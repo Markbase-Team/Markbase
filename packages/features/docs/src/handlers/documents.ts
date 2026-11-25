@@ -16,6 +16,7 @@ import {
   deleteDocumentGroup,
   fileWriterOf,
   ensureDefaultVault,
+  indexPropertiesQuietly,
   getDocument,
   listDocumentsForUser,
   listSharedDocumentsForUser,
@@ -218,6 +219,9 @@ export const createDocEndpoint = endpoint({
     // Every document must live in a vault or it syncs to no folder at all.
     vault_id: body.vault_id ?? (await ensureDefaultVault(a.actor.userId)).id,
   });
+  // A document can be born with front matter; its properties are indexed from
+  // the first version, not the first edit.
+  await indexPropertiesQuietly(created.id, created.content);
   // An agent's app cuts a long answer short (see forAgent): the text is what
   // it created, and the editor's copies are not worth losing the card over.
   return json({ doc: viaMcp(req) ? forAgent(created) : created }, 201);

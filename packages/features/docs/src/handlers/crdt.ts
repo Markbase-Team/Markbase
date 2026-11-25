@@ -2,6 +2,7 @@ import { answerFailure, thrownMessage } from "@markbase/shared/failure";
 import { base64ToBytes, bytesToBase64, getMarkdown, restore } from "@markbase/shared/docs";
 import {
   broadcastCrdt,
+  indexPropertiesQuietly,
   listCrdtChanges,
   loadCrdtSnapshot,
   mirrorDocContent,
@@ -95,10 +96,15 @@ export const writeCrdtEndpoint = endpoint({
   if (saved.changed && saved.delta) await broadcastCrdt(id, saved.delta);
   if (saved.changed) {
     // The editor and the sync daemon save here, not through editDocCrdt, so
-    // this is where their text reaches the row's copies of it. One restore
-    // serves every copy derived from the merged markdown.
+    // this is where their text reaches the row's copies of it and their front
+    // matter reaches the property index. One restore serves every copy
+    // derived from the merged markdown; unchanged front matter (nearly every
+    // save while someone types) costs the index one comparison.
     const markdown = markdownOf(id, saved.state);
-    if (markdown !== null) await mirrorMarkdownQuietly(id, markdown, a.doc.content);
+    if (markdown !== null) {
+      await mirrorMarkdownQuietly(id, markdown, a.doc.content);
+      await indexPropertiesQuietly(id, markdown);
+    }
   }
   return json({ version: saved.version });
 });
