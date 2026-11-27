@@ -688,5 +688,175 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
       "output": "{ verified: { by, at }, trust }  ·  409 if you made the last change",
       "example": "curl -s -X POST -H \"$AUTH\" -H \"$CLIENT\" \"$BASE/docs/$ID/verify\""
     }
+  },
+  {
+    "id": "docs_saveView",
+    "method": "POST",
+    "path": "/docs/views",
+    "capability": null,
+    "scope": "write",
+    "params": [
+      {
+        "name": "name",
+        "type": "string",
+        "required": true,
+        "description": "What it is asked for by: lowercase, digits, - and _ (e.g. today, needs-review)."
+      },
+      {
+        "name": "spec",
+        "type": "json",
+        "required": true,
+        "description": "A view: { filter, sort, group_by, columns, limit, title, description }. A filter is { field, op, value } (op: eq ne in exists missing lt lte gt gte path_matches), or { all | any: [...] } or { not }. Fields are front matter as written, plus $title $path $updated_at. Values may be $me, $today, $today+7d, $now, $params.<name>."
+      },
+      {
+        "name": "vault_id",
+        "type": "string",
+        "description": "One of your vaults; omitted, your default vault."
+      }
+    ],
+    "summary": "Save a view: a named way to find documents by their properties",
+    "skill": {
+      "whenToUse": "To keep a retrieval for later, for you, other agents and people: today's todos, the documents a commit affects, what needs review. Saving under an existing name changes it, and the next query shows the change.",
+      "input": "{ name, spec: { filter, sort?, group_by?, columns? }, vault_id? }",
+      "output": "{ name, id, vault_id, created }",
+      "example": "curl -s -X POST -H \"$AUTH\" -H \"$CLIENT\" -H 'content-type: application/json' -d '{\"name\":\"needs-review\",\"spec\":{\"filter\":{\"field\":\"needs_review\",\"op\":\"eq\",\"value\":true}}}' \"$BASE/docs/views\""
+    }
+  },
+  {
+    "id": "docs_listViews",
+    "method": "GET",
+    "path": "/docs/views",
+    "capability": null,
+    "scope": "read",
+    "params": [
+      {
+        "name": "vault",
+        "type": "string",
+        "description": "Only the views saved in this vault."
+      }
+    ],
+    "summary": "List saved views",
+    "skill": {
+      "whenToUse": "To see which retrievals already exist before writing a new one.",
+      "input": "?vault=<id>",
+      "output": "{ views: [{ name, title, description, vault_id, id, updated_at, error? }] }",
+      "example": "curl -s -H \"$AUTH\" -H \"$CLIENT\" \"$BASE/docs/views\" | jq '.views[].name'"
+    }
+  },
+  {
+    "id": "docs_queryView",
+    "method": "GET",
+    "path": "/docs/views/query",
+    "capability": null,
+    "scope": "read",
+    "params": [
+      {
+        "name": "view",
+        "type": "string",
+        "description": "A saved view by name (docs_listViews)."
+      },
+      {
+        "name": "spec",
+        "type": "json",
+        "description": "Or a view given here. A view: { filter, sort, group_by, columns, limit, title, description }. A filter is { field, op, value } (op: eq ne in exists missing lt lte gt gte path_matches), or { all | any: [...] } or { not }. Fields are front matter as written, plus $title $path $updated_at. Values may be $me, $today, $today+7d, $now, $params.<name>."
+      },
+      {
+        "name": "params",
+        "type": "json",
+        "description": "Values for $params.<name>, e.g. {\"files\": [\"src/billing/pay.ts\"]}."
+      },
+      {
+        "name": "vault",
+        "type": "string",
+        "description": "Look in this vault only (a saved view looks in its own)."
+      },
+      {
+        "name": "tz",
+        "type": "string",
+        "description": "The time zone $today is in, e.g. America/Los_Angeles (default UTC)."
+      }
+    ],
+    "summary": "Query a view: documents found, sorted and grouped by their properties",
+    "skill": {
+      "whenToUse": "To find documents by their front matter rather than their words: a saved view by name, or a retrieval of your own. The answer is always current.",
+      "input": "?view=today&tz=America/Los_Angeles · ?view=affected-by-commit&params={\"files\":[…]} · ?spec={…}",
+      "output": "{ name, title, today, time_zone, rows: [{ id, title, path, vault_id, updated_at, fields }], groups?, truncated }",
+      "example": "curl -s -G -H \"$AUTH\" -H \"$CLIENT\" \"$BASE/docs/views/query\" --data-urlencode 'view=needs-review' | jq '.rows[].title'"
+    }
+  },
+  {
+    "id": "docs_setProperty",
+    "method": "POST",
+    "path": "/docs/:id/properties",
+    "capability": "editor",
+    "scope": "write",
+    "params": [
+      {
+        "name": "key",
+        "type": "string",
+        "required": true,
+        "description": "The front matter field, e.g. done, due, needs_review."
+      },
+      {
+        "name": "value",
+        "type": "json",
+        "required": true,
+        "description": "Its new value: text, a number, true/false, null, or a list."
+      }
+    ],
+    "summary": "Set one property (front matter field) of a document",
+    "skill": {
+      "whenToUse": "To change one field of a document's front matter without touching the rest: mark a todo done, move a due date, clear needs_review after a review.",
+      "input": "{ key: string, value: JSON }",
+      "output": "{ key, value, changed }",
+      "example": "curl -s -X POST -H \"$AUTH\" -H \"$CLIENT\" -H 'content-type: application/json' -d '{\"key\":\"done\",\"value\":true}' \"$BASE/docs/$ID/properties\""
+    }
+  },
+  {
+    "id": "docs_updateWhere",
+    "method": "POST",
+    "path": "/docs/views/update",
+    "capability": null,
+    "scope": "write",
+    "params": [
+      {
+        "name": "view",
+        "type": "string",
+        "description": "A saved view by name."
+      },
+      {
+        "name": "spec",
+        "type": "json",
+        "description": "Or a view given here. A view: { filter, sort, group_by, columns, limit, title, description }. A filter is { field, op, value } (op: eq ne in exists missing lt lte gt gte path_matches), or { all | any: [...] } or { not }. Fields are front matter as written, plus $title $path $updated_at. Values may be $me, $today, $today+7d, $now, $params.<name>."
+      },
+      {
+        "name": "params",
+        "type": "json",
+        "description": "Values for $params.<name> in the view and in `set`."
+      },
+      {
+        "name": "set",
+        "type": "json",
+        "required": true,
+        "description": "Properties to set on each document found, e.g. {\"needs_review\": true, \"review_commit\": \"$params.sha\"}."
+      },
+      {
+        "name": "vault",
+        "type": "string",
+        "description": "Look in this vault only (a saved view looks in its own)."
+      },
+      {
+        "name": "tz",
+        "type": "string",
+        "description": "The time zone $today is in (default UTC)."
+      }
+    ],
+    "summary": "Set properties on every document a view finds",
+    "skill": {
+      "whenToUse": "To act on a retrieval: after a commit, flag the documents it affects for review (view affected-by-commit, set needs_review). Each change is a front matter edit in your name; documents you can't edit are skipped and listed.",
+      "input": "{ view | spec, params?, set: { field: value } }",
+      "output": "{ matched, updated: [{ id, title }], unchanged: [id], skipped: [{ id, reason }], truncated }",
+      "example": "curl -s -X POST -H \"$AUTH\" -H \"$CLIENT\" -H 'content-type: application/json' -d '{\"view\":\"affected-by-commit\",\"params\":{\"files\":[\"src/billing/pay.ts\"],\"sha\":\"abc123\"},\"set\":{\"needs_review\":true,\"review_commit\":\"$params.sha\"}}' \"$BASE/docs/views/update\""
+    }
   }
 ];

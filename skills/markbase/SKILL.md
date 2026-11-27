@@ -105,6 +105,11 @@ Each endpoint lists the **minimum role** it needs. Roles are ranked `owner > edi
 | `GET    $BASE/assets` | signed-in | List the images and files in a vault, or the ones a document links to |
 | `GET    $BASE/docs/:id/status` | viewer | Status (core fields, warnings, trust, whether a review is due) |
 | `POST   $BASE/docs/:id/verify` | editor | Confirm the current text is right, as you |
+| `POST   $BASE/docs/views` | signed-in | Save a view: a named way to find documents by their properties |
+| `GET    $BASE/docs/views` | signed-in | List saved views |
+| `GET    $BASE/docs/views/query` | signed-in | Query a view: documents found, sorted and grouped by their properties |
+| `POST   $BASE/docs/:id/properties` | editor | Set one property (front matter field) of a document |
+| `POST   $BASE/docs/views/update` | signed-in | Set properties on every document a view finds |
 | `GET    $BASE/me` | signed-in | Whose key this is: the owner's id and name, and the connection |
 | `GET    $BASE/me/profile` | signed-in | The account's display name and sign-in name |
 
@@ -250,6 +255,61 @@ curl -s -H "$AUTH" -H "$CLIENT" "$BASE/docs/$ID/status" | jq '{trust, needs_revi
 
 ```bash
 curl -s -X POST -H "$AUTH" -H "$CLIENT" "$BASE/docs/$ID/verify"
+```
+
+### Save a view: a named way to find documents by their properties
+`POST /docs/views` · role: **signed-in** · scope: write
+
+- **When:** To keep a retrieval for later, for you, other agents and people: today's todos, the documents a commit affects, what needs review. Saving under an existing name changes it, and the next query shows the change.
+- **Input:** `{ name, spec: { filter, sort?, group_by?, columns? }, vault_id? }`
+- **Output:** { name, id, vault_id, created }
+
+```bash
+curl -s -X POST -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' -d '{"name":"needs-review","spec":{"filter":{"field":"needs_review","op":"eq","value":true}}}' "$BASE/docs/views"
+```
+
+### List saved views
+`GET /docs/views` · role: **signed-in** · scope: read
+
+- **When:** To see which retrievals already exist before writing a new one.
+- **Input:** `?vault=<id>`
+- **Output:** { views: [{ name, title, description, vault_id, id, updated_at, error? }] }
+
+```bash
+curl -s -H "$AUTH" -H "$CLIENT" "$BASE/docs/views" | jq '.views[].name'
+```
+
+### Query a view: documents found, sorted and grouped by their properties
+`GET /docs/views/query` · role: **signed-in** · scope: read
+
+- **When:** To find documents by their front matter rather than their words: a saved view by name, or a retrieval of your own. The answer is always current.
+- **Input:** `?view=today&tz=America/Los_Angeles · ?view=affected-by-commit&params={"files":[…]} · ?spec={…}`
+- **Output:** { name, title, today, time_zone, rows: [{ id, title, path, vault_id, updated_at, fields }], groups?, truncated }
+
+```bash
+curl -s -G -H "$AUTH" -H "$CLIENT" "$BASE/docs/views/query" --data-urlencode 'view=needs-review' | jq '.rows[].title'
+```
+
+### Set one property (front matter field) of a document
+`POST /docs/:id/properties` · role: **editor** · scope: write
+
+- **When:** To change one field of a document's front matter without touching the rest: mark a todo done, move a due date, clear needs_review after a review.
+- **Input:** `{ key: string, value: JSON }`
+- **Output:** { key, value, changed }
+
+```bash
+curl -s -X POST -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' -d '{"key":"done","value":true}' "$BASE/docs/$ID/properties"
+```
+
+### Set properties on every document a view finds
+`POST /docs/views/update` · role: **signed-in** · scope: write
+
+- **When:** To act on a retrieval: after a commit, flag the documents it affects for review (view affected-by-commit, set needs_review). Each change is a front matter edit in your name; documents you can't edit are skipped and listed.
+- **Input:** `{ view | spec, params?, set: { field: value } }`
+- **Output:** { matched, updated: [{ id, title }], unchanged: [id], skipped: [{ id, reason }], truncated }
+
+```bash
+curl -s -X POST -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' -d '{"view":"affected-by-commit","params":{"files":["src/billing/pay.ts"],"sha":"abc123"},"set":{"needs_review":true,"review_commit":"$params.sha"}}' "$BASE/docs/views/update"
 ```
 
 ## Capabilities
