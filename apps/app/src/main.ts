@@ -54,6 +54,7 @@ import { homedir } from "node:os";
 import { basename, dirname, extname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { SUPABASE_KEY_DEFAULT, SUPABASE_URL_DEFAULT } from "./supabase-defaults";
+import { fillSupabaseOrigin } from "./page-policy";
 import { DEFAULT_APP_URL, parseConnectLink, parseOpenLink } from "@markbase/shared/instance";
 import { connectToInstance, instanceStatus, type InstanceStatus } from "./instance";
 import {
@@ -2977,6 +2978,14 @@ function registerLocalScheme(): void {
     // than with whatever it was reaching for.
     if (file !== rendererRoot && !file.startsWith(rendererRoot + sep)) {
       return new Response("Not found", { status: 404 });
+    }
+    // A page's policy has a slot only this process can fill: the Supabase
+    // origin of the instance this machine is pointed at. See page-policy.ts.
+    if (extname(file) === ".html") {
+      if (!existsSync(file)) return new Response("Not found", { status: 404 });
+      return new Response(fillSupabaseOrigin(readFileSync(file, "utf8"), SUPABASE_URL), {
+        headers: { "content-type": "text/html; charset=utf-8" },
+      });
     }
     return net.fetch(pathToFileURL(file).toString());
   });
