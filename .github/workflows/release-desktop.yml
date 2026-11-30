@@ -93,6 +93,12 @@ jobs:
         with:
           node-version: 22
 
+      # node-gyp (rebuilding node-pty for Electron) imports distutils, which
+      # Python 3.12 removed; the macOS runner's default Python is newer.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
       # A daily run brings its version (inputs.version); a tag push names it;
       # a manual run takes package.json's.
       - name: Which tag
