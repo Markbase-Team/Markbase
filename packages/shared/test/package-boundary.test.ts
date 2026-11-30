@@ -731,6 +731,16 @@ const ONE_DEFINITION: { what: string; home: string; copy: RegExp }[] = [
     home: "packages/shared/src/docs/markdown.ts",
     copy: /\bfunction\s+linesOf\s*\(/,
   },
+  {
+    what: "the tools a vault takes webhooks from",
+    home: "packages/shared/src/docs/doc-events.ts",
+    copy: /\bconst\s+WEBHOOK_SOURCES\s*=|\bfunction\s+isWebhookSource\s*\(/,
+  },
+  {
+    what: "the copy button",
+    home: "packages/platform/ui/src/copy-button.tsx",
+    copy: /\bfunction\s+CopyButton\s*\(/,
+  },
 ];
 
 function dependsOnShared(dir: string): boolean {

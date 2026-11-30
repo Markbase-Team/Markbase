@@ -18,7 +18,7 @@ beforeEach(() => {
 
 describe("useVaultKnown", () => {
   it("asks the vault once and offers what it answered, with empty lists for what it left out", async () => {
-    const { result, rerender } = renderHook(({ id }: { id: string | null }) => useVaultKnown(id), { initialProps: { id: "v1" } });
+    const { result, rerender } = renderHook(({ id }: { id: string | null }) => useVaultKnown(id), { initialProps: { id: "v1" as string | null } });
     expect(result.current).toEqual(NOTHING_KNOWN);
     await waitFor(() => expect(result.current.repository).toBe("acme/api"));
     expect(result.current).toEqual({ repository: "acme/api", paths: ["src/a.ts"], services: ["api"] });
@@ -34,7 +34,7 @@ describe("useVaultKnown", () => {
 
   it("offers nothing when refused, and drops an answer for a vault no longer shown", async () => {
     json.mockRejectedValueOnce(new Error("HTTP 404"));
-    const { result, rerender } = renderHook(({ id }: { id: string | null }) => useVaultKnown(id), { initialProps: { id: "v1" } });
+    const { result, rerender } = renderHook(({ id }: { id: string | null }) => useVaultKnown(id), { initialProps: { id: "v1" as string | null } });
     await waitFor(() => expect(json).toHaveBeenCalledTimes(1));
     expect(result.current).toEqual(NOTHING_KNOWN);
     let answer: (v: Partial<VaultKnown>) => void = () => {};

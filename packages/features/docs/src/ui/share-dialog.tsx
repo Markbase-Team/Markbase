@@ -19,7 +19,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@markbase/ui/select";
-import { CopyButton } from "./copy-button";
+import { CopyButton } from "@markbase/ui/copy-button";
 
 type LinkRow = {
   id: string;
@@ -170,7 +170,7 @@ export function ShareDialog({
                       · {l.mode === "guest" ? "guest" : "member"}
                     </span>
                   </span>
-                  <CopyButton text={l.url} label="Copy link" />
+                  <CopyButton text={l.url} label="Copy link" iconOnly />
                   <Button
                     size="icon-sm"
                     variant="ghost"

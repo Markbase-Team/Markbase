@@ -4,10 +4,10 @@ import { useState } from "react";
 import { GitMerge, Loader2, Plug, RefreshCw, Siren } from "lucide-react";
 import { WEBHOOK_SOURCES, type WebhookSource } from "@markbase/shared/docs";
 import { Button } from "@markbase/ui/button";
+import { CopyButton } from "@markbase/ui/copy-button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@markbase/ui/dialog";
 import { RelativeTime } from "@markbase/ui/relative-time";
 import { cn } from "@markbase/ui/utils";
-import { CopyButton } from "./copy-button";
 import type { VaultMeta } from "./new-vault-modal";
 import { useVaultConnections, type Connection, type FreshSecret } from "./use-vault-connections";
 
@@ -118,7 +118,7 @@ export function ConnectionCard({
           <Row label="URL">
             <span className="flex min-w-0 items-center gap-1">
               <code className="min-w-0 truncate text-xs">{connection.url}</code>
-              <CopyButton text={connection.url} label={`Copy the ${tool.name} URL`} />
+              <CopyButton text={connection.url} label={`Copy the ${tool.name} URL`} iconOnly />
             </span>
           </Row>
           <Row label="Last delivery">{connection.last_received_at ? <RelativeTime value={connection.last_received_at} /> : "never"}</Row>
@@ -184,7 +184,7 @@ function FreshSecretBlock({ tool, fresh }: { tool: (typeof TOOLS)[WebhookSource]
         <Row label="URL">
           <span className="flex min-w-0 items-center gap-1">
             <code className="min-w-0 truncate text-xs">{fresh.url}</code>
-            <CopyButton text={fresh.url} label={`Copy the ${tool.name} URL`} />
+            <CopyButton text={fresh.url} label={`Copy the ${tool.name} URL`} iconOnly />
           </span>
         </Row>
         <Row label="Secret">
@@ -192,7 +192,7 @@ function FreshSecretBlock({ tool, fresh }: { tool: (typeof TOOLS)[WebhookSource]
             <code className="min-w-0 truncate text-xs" data-testid="secret">
               {fresh.secret}
             </code>
-            <CopyButton text={fresh.secret} label={`Copy the ${tool.name} secret`} />
+            <CopyButton text={fresh.secret} label={`Copy the ${tool.name} secret`} iconOnly />
           </span>
         </Row>
       </dl>

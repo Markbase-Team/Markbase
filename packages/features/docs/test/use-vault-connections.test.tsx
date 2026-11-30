@@ -17,7 +17,7 @@ beforeEach(() => {
 
 describe("useVaultConnections", () => {
   it("asks nothing without a vault or while not enabled, and connect does nothing without a vault", async () => {
-    const { result, rerender } = renderHook(({ id, on }: { id: string | null; on: boolean }) => useVaultConnections(id, on), { initialProps: { id: null, on: true } });
+    const { result, rerender } = renderHook(({ id, on }: { id: string | null; on: boolean }) => useVaultConnections(id, on), { initialProps: { id: null as string | null, on: true } });
     await act(async () => result.current.connect("github", "acme/api"));
     expect(json).not.toHaveBeenCalled();
     expect(result.current.busy).toBeNull();

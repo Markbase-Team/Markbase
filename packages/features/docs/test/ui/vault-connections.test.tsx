@@ -12,9 +12,8 @@ import type { Connection, FreshSecret } from "../../src/ui/use-vault-connections
 
 const json = vi.fn<(path: string, init?: RequestInit) => Promise<Connection[] | FreshSecret | { webhooks: Connection[] }>>();
 vi.mock("@markbase/shared/api-client", () => ({ api: { json: (path: string, init?: RequestInit) => json(path, init) } }));
-const toastSuccess = vi.fn();
 const toastError = vi.fn();
-vi.mock("sonner", () => ({ toast: { success: (m: string) => toastSuccess(m), error: (m: string) => toastError(m) } }));
+vi.mock("sonner", () => ({ toast: { error: (m: string) => toastError(m) } }));
 
 const { VaultConnections, VaultConnectionsDialog } = await import("../../src/ui/vault-connections");
 
@@ -33,7 +32,6 @@ beforeEach(() => {
     const base = body.source === "github" ? { ...GITHUB, repository: body.repository ?? null } : GRAFANA;
     return made(base, { created: !listed.some((c) => c.source === body.source) });
   });
-  toastSuccess.mockReset();
   toastError.mockReset();
   writeText = vi.fn(async () => {});
   Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
@@ -106,7 +104,6 @@ describe("VaultConnections", () => {
     await waitFor(() => expect(text(card("github"))).toContain("Connected"));
     fireEvent.click(within(card("github")).getByRole("button", { name: "Copy the GitHub URL" }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(GITHUB.url));
-    expect(toastSuccess).toHaveBeenCalledWith("Copied");
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
     fireEvent.click(within(card("github")).getByRole("button", { name: /Rotate secret/ }));
     const fresh = await within(card("github")).findByTestId("fresh-secret");
