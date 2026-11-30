@@ -32,6 +32,7 @@ import {
 import { cn } from "@markbase/ui/utils";
 import { SHARED_SCOPE, isSharedScope } from "./scope";
 import type { VaultMeta } from "./new-vault-modal";
+import { MountVaultDialog } from "./mount-vault-form";
 
 /**
  * Pinned to the bottom of the documentation sidebar. Shows the focused vault by
@@ -96,23 +97,11 @@ export function VaultSwitcher({
    * through that modal, so a vault created on another machine (or on the web)
    * could be read here but never synced to disk.
    */
-  async function mount(v: VaultMeta) {
+  // Asked in the window (./mount-vault-form): the folder, and — for one that
+  // already holds many markdown files — whether to sync them all.
+  function mount(v: VaultMeta) {
     if (!vaultsPort) return;
     setMounting(v.id);
-    try {
-      const first = Object.keys(mountedDirs).length === 0;
-      const res = await vaultsPort.mount(v.id, v.name, first);
-      // A cancelled folder picker is not a failure — say nothing and leave the
-      // row alone.
-      if (res.canceled) return;
-      if (!res.ok) {
-        alert(res.error ?? `Couldn't mount "${v.name}" here.`);
-        return;
-      }
-      await refreshMounts();
-    } finally {
-      setMounting(null);
-    }
   }
 
   async function remove(v: VaultMeta) {
@@ -279,11 +268,11 @@ export function VaultSwitcher({
                     ) : (
                       <>
                         <DropdownMenuItem
-                          onSelect={() => later(() => void mount(v))}
+                          onSelect={() => later(() => mount(v))}
                           disabled={mounting === v.id}
                         >
                           <FolderDown className="size-4" />
-                          {mounting === v.id ? "Mounting…" : "Mount to local folder"}
+                          Mount to local folder
                         </DropdownMenuItem>
                         <DropdownMenuSeparator />
                       </>
@@ -328,6 +317,18 @@ export function VaultSwitcher({
           </button>
         </DropdownMenuContent>
       </DropdownMenu>
+      {(() => {
+        const v = vaults.find((x) => x.id === mounting);
+        return (
+          <MountVaultDialog
+            open={v !== undefined}
+            onOpenChange={(o) => !o && setMounting(null)}
+            choices={v ? [v] : []}
+            isFirstMount={Object.keys(mountedDirs).length === 0}
+            onMounted={() => void refreshMounts()}
+          />
+        );
+      })()}
     </div>
   );
 }

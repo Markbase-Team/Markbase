@@ -1,0 +1,274 @@
+name: Release desktop
+
+# Builds, signs, notarises and publishes the Mac app (apps/app) to this
+# repository's GitHub Releases: the DMG the site's download button points at,
+# and the zip + latest-mac.yml the app's auto-updater reads. The work is
+# apps/app/scripts/publish-dmg.sh, the same script a release from a Mac runs;
+# this file gives it a keychain and credentials. See apps/app/README.md.
+#
+# Three ways in, one release job:
+#   - Daily (schedule, 10:23 UTC) and by hand (Actions → Release desktop →
+#     Run workflow): the plan job runs apps/app/scripts/plan-release.sh, which
+#     compares the last v* tag with main over the paths the app is built from,
+#     picks the next patch (2.2.1 → 2.2.2) and drafts notes from the merged PR
+#     titles. Nothing changed: nothing is released, and the summary says so.
+#     "force" releases the next patch anyway; "dry run" builds, signs and
+#     notarises and uploads nothing.
+#   - A pushed tag (git tag v2.3.0 origin/main && git push origin v2.3.0):
+#     releases that tag, which must match apps/app/package.json.
+#
+# The planned version is never committed. "Set the version" writes it into
+# apps/app/package.json on the runner, so the build, latest-mac.yml and the
+# tag agree. Why not a bot commit to main with the bump: main is protected and
+# GITHUB_TOKEN cannot push to it, and a bump commit would itself be a change
+# the next day's plan sees. package.json on main is the floor: a PR that bumps
+# it to 2.3.0 is released as 2.3.0 by the next run, and patches count up from
+# there.
+#
+# Safe to run again. The tag only appears when a release goes public, so a run
+# that failed part-way leaves the last tag where it was; the next run plans the
+# same version and publish-dmg.sh finishes the draft it left. A published
+# version is never rebuilt over: the auto-updater has already handed it out.
+# The tag a release creates comes from GITHUB_TOKEN, and GitHub starts no
+# workflow for a push made with that token, so it does not trigger the tag
+# path below a second time.
+#
+# Pause the daily run: set the repository variable DESKTOP_DAILY_RELEASE to
+# "off" (Settings → Secrets and variables → Actions → Variables). A run by
+# hand always plans.
+#
+# Secrets (Settings → Secrets and variables → Actions):
+#   CSC_LINK          the "Developer ID Application" certificate + private key,
+#                     exported from Keychain Access as .p12, then base64:
+#                       base64 -i Certificates.p12 | gh secret set CSC_LINK
+#   CSC_KEY_PASSWORD  the password set on that .p12 export
+#   APPLE_API_KEY     the App Store Connect API key's .p8 file, its full text;
+#                     Users and Access → Integrations → App Store Connect API,
+#                     role Developer
+#   APPLE_API_KEY_ID  that key's Key ID
+#   APPLE_API_ISSUER  the Issuer ID shown above the keys list
+
+on:
+  schedule:
+    # Early morning in California, after the day's merges. Off the hour, when
+    # GitHub's scheduler is least busy.
+    - cron: "23 10 * * *"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Release the next patch even if nothing in the app changed"
+        type: boolean
+        default: false
+      dry_run:
+        description: "Build, sign and notarise, but upload nothing"
+        type: boolean
+        default: false
+  push:
+    tags: ["v*"]
+
+# One release at a time, whichever way it came in; the second waits rather
+# than racing the first.
+concurrency:
+  group: release-desktop
+  cancel-in-progress: false
+
+permissions:
+  contents: write # create the release, its tag and its assets
+  pull-requests: read # PR titles for the notes
+
+jobs:
+  plan:
+    # A tag names its own version; only the daily and manual runs plan. The
+    # variable pauses the schedule; a run by hand always plans.
+    if: github.event_name != 'push' && (github.event_name == 'workflow_dispatch' || vars.DESKTOP_DAILY_RELEASE != 'off')
+    runs-on: ubuntu-latest
+    outputs:
+      release: ${{ steps.plan.outputs.release }}
+      version: ${{ steps.plan.outputs.version }}
+      notes: ${{ steps.plan.outputs.notes }}
+    steps:
+      - name: Only from main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::a planned release runs on main, not $GITHUB_REF"
+          exit 1
+
+      # Full history and every tag: the plan compares with the last v* tag.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Plan
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FORCE: ${{ inputs.force || false }}
+        run: |
+          args=()
+          if [ "$FORCE" = "true" ]; then args+=(--force); fi
+          apps/app/scripts/plan-release.sh "${args[@]}"
+
+  release:
+    needs: plan
+    # A tag push skips the plan, so this cannot simply require it: run for a
+    # tag, or when a plan that ran said there is something to ship.
+    if: >-
+      !cancelled() && (
+        (github.event_name == 'push' && needs.plan.result == 'skipped') ||
+        (needs.plan.result == 'success' && needs.plan.outputs.release == 'true')
+      )
+    runs-on: macos-15 # Apple silicon; the app is arm64 only
+    timeout-minutes: 90 # notarisation alone can take a while
+    steps:
+      - uses: actions/checkout@v4
+
+      # Node 22 like CI. No dependency cache: a release builds from a clean install.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # node-gyp (rebuilding node-pty for Electron) imports distutils, which
+      # Python 3.12 removed; the macOS runner's default Python is newer.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      # A planned run brings its version; a tag push names it.
+      - name: Which tag
+        id: tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CALLED_VERSION: ${{ needs.plan.outputs.version }}
+          DRY_RUN: ${{ inputs.dry_run || false }}
+        run: |
+          version=$(node -p "require('./apps/app/package.json').version")
+          if [ -n "$CALLED_VERSION" ]; then
+            if ! [[ "$CALLED_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "::error::version '$CALLED_VERSION' is not x.y.z"
+              exit 1
+            fi
+            # Never below what main says: package.json is the floor the plan
+            # counts up from.
+            lowest=$(printf '%s\n%s\n' "$version" "$CALLED_VERSION" | sort -t. -k1,1n -k2,2n -k3,3n | head -n 1)
+            if [ "$lowest" != "$version" ]; then
+              echo "::error::version $CALLED_VERSION is below apps/app/package.json's $version"
+              exit 1
+            fi
+            tag="v$CALLED_VERSION"
+          else
+            tag="$GITHUB_REF_NAME"
+            if [ "$tag" != "v$version" ]; then
+              echo "::error::tag $tag does not match apps/app/package.json version $version"
+              exit 1
+            fi
+          fi
+          # Published already: finished, and handed out by the updater. (A
+          # draft is a run that stopped part-way; publish-dmg.sh finishes it.)
+          state=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq 'if .isDraft then "draft" else "published" end' 2>/dev/null || echo missing)
+          if [ "$state" = "published" ] && [ "$DRY_RUN" != "true" ]; then
+            echo "::error::$tag is already published. Bump apps/app/package.json in a PR, or run Release desktop with force for the next patch."
+            exit 1
+          fi
+          # A planned run's tag must not exist yet: publish-dmg.sh creates it at
+          # the commit it built when it publishes.
+          if [ -n "$CALLED_VERSION" ] && [ "$state" != "draft" ] && git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null; then
+            echo "::error::tag $tag exists without a release; not releasing this build under it"
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - name: Install
+        run: |
+          npm ci
+          # Electron's binary comes from its install script; make sure it ran.
+          [ -d node_modules/electron/dist/Electron.app ] || node node_modules/electron/install.js
+
+      # A planned version lives only here, never in a commit.
+      # After npm ci, which checks package.json against the lockfile.
+      - name: Set the version
+        if: needs.plan.outputs.version
+        env:
+          CALLED_VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          npm pkg set version="$CALLED_VERSION" --workspace apps/app
+          test "$(node -p "require('./apps/app/package.json').version")" = "$CALLED_VERSION"
+
+      - name: Typecheck and test the app
+        working-directory: apps/app
+        run: |
+          npm run typecheck
+          npm test
+
+      # A keychain of its own for the run, holding only the Developer ID
+      # identity. electron-builder signs from it (CSC_KEYCHAIN) and the script
+      # signs the DMG from it, the same as from a login keychain on a Mac.
+      - name: Import the signing certificate
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+        run: |
+          if [ -z "$CSC_LINK" ] || [ -z "$CSC_KEY_PASSWORD" ]; then
+            echo "::error::CSC_LINK and CSC_KEY_PASSWORD secrets are required"
+            exit 1
+          fi
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          pass="$(openssl rand -hex 24)"
+          security create-keychain -p "$pass" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$pass" "$keychain"
+          echo "$CSC_LINK" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -k "$keychain" -P "$CSC_KEY_PASSWORD" \
+            -T /usr/bin/codesign -T /usr/bin/security
+          rm -f "$RUNNER_TEMP/cert.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$pass" "$keychain" >/dev/null
+          # Searched alongside the existing keychains, so codesign finds it by name.
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          security find-identity -v -p codesigning "$keychain"
+          echo "CSC_KEYCHAIN=$keychain" >> "$GITHUB_ENV"
+
+      - name: Write the notary API key
+        env:
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY }}
+        run: |
+          if [ -z "$APPLE_API_KEY_P8" ]; then
+            echo "::error::APPLE_API_KEY secret is required"
+            exit 1
+          fi
+          printf '%s\n' "$APPLE_API_KEY_P8" > "$RUNNER_TEMP/notary.p8"
+          echo "APPLE_API_KEY=$RUNNER_TEMP/notary.p8" >> "$GITHUB_ENV"
+
+      - name: Build, notarise and publish
+        working-directory: apps/app
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          RELEASE_NOTES: ${{ needs.plan.outputs.notes }}
+        run: |
+          args=()
+          if [ "${{ inputs.dry_run || false }}" = "true" ]; then args+=(--dry-run); fi
+          if [ -n "$RELEASE_NOTES" ]; then
+            printf '%s\n' "$RELEASE_NOTES" > "$RUNNER_TEMP/release-notes.md"
+            args+=(--notes-file "$RUNNER_TEMP/release-notes.md")
+          fi
+          ./scripts/publish-dmg.sh "${{ steps.tag.outputs.tag }}" "${args[@]}"
+          echo "Released Markbase ${{ steps.tag.outputs.tag }} (dry run: ${{ inputs.dry_run || false }})." >> "$GITHUB_STEP_SUMMARY"
+
+      # Kept for a week on a dry run, to install and try.
+      - name: Keep the build (dry run)
+        if: inputs.dry_run
+        uses: actions/upload-artifact@v4
+        with:
+          name: markbase-${{ steps.tag.outputs.tag }}
+          path: |
+            apps/app/release/Markbase-arm64.dmg
+            apps/app/release/Markbase-arm64.zip
+            apps/app/release/latest-mac.yml
+          retention-days: 7
+
+      - name: Remove the keychain and key
+        if: always()
+        run: |
+          [ -n "${CSC_KEYCHAIN:-}" ] && security delete-keychain "$CSC_KEYCHAIN" || true
+          rm -f "$RUNNER_TEMP/notary.p8"

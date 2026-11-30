@@ -54,6 +54,7 @@ export {
   getUserDisplay,
   getUserProfile,
   setUserDisplayName,
+  markConnectModalSeen,
   resolveName,
   DISPLAY_NAME_MAX,
   type UserProfile,

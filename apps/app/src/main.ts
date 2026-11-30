@@ -16,10 +16,13 @@ import { syncHeaders } from "@markbase/local/vault/sync-headers";
 import { SyncNudges } from "@markbase/local/vault/sync-nudges";
 import { NUDGED_FEED_MS } from "@markbase/local/vault/vault-sync-run";
 import { fetchWithTimeout } from "@markbase/shared/timeout-fetch";
+import { DESKTOP_UA_TOKEN } from "@markbase/shared/host";
 import type { MenuItemConstructorOptions } from "electron";
 import { startTicketWorkerHost, type TicketWorkerHost, type TicketWorkerStatus } from "./ticket-worker";
 import { reportClaudeRun } from "@markbase/local/runner";
 import { installTray } from "./tray";
+import { isAgentInstallLink } from "./agent-install-link";
+import { startUpdater, type Updater } from "./updater";
 import {
   AT_LOGIN_FLAG,
   diskFs,
@@ -54,6 +57,7 @@ import { homedir } from "node:os";
 import { basename, dirname, extname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { SUPABASE_KEY_DEFAULT, SUPABASE_URL_DEFAULT } from "./supabase-defaults";
+import { fillSupabaseOrigin } from "./page-policy";
 import { DEFAULT_APP_URL, parseConnectLink, parseOpenLink } from "@markbase/shared/instance";
 import { connectToInstance, instanceStatus, type InstanceStatus } from "./instance";
 import {
@@ -115,6 +119,7 @@ import {
   type VaultSupervisor,
 } from "@markbase/local/flows/node";
 import { dialogOperator } from "./dialog-operator";
+import type { Operator } from "@markbase/local/flows";
 import { spawn as spawnPty, type IPty } from "node-pty";
 import {
   configureCrdtHost,
@@ -602,7 +607,9 @@ async function signIn(question?: {
     const previous = currentOwnerId();
     await rememberOwnerId();
     invitePendingDone();
-    void offerFirstMount().catch(() => {});
+    // Vault folders already in ~/Markbase are taken back without asking; the
+    // offer to put one here is the window's (the onboarding modal).
+    void reclaimVaultsAtDefaultHome().catch(() => {});
     if (supervisorStopped || previous !== currentOwnerId()) {
       supervisorStopped = false;
       void restartSupervisor();
@@ -1241,46 +1248,6 @@ async function confirmVaultDeleted(vaultId: string): Promise<boolean> {
 }
 
 /**
- * Mount a vault: pick which one, then where it lives. The folder is refused if it
- * overlaps an already-mounted vault — nesting sync roots is the one thing that
- * genuinely corrupts (two daemons claiming one file), and it's far kinder to stop
- * it here than to detect it later.
- */
-async function addVault(): Promise<void> {
-  const cloud = await fetchCloudVaults();
-  if (cloud === null) {
-    void dialog.showMessageBox({
-      type: "error",
-      message: "Couldn't load your vaults",
-      detail: "The app couldn't reach the server, or the answer wasn't usable. Try again in a moment.",
-    });
-    return;
-  }
-  const mounted = myMounts();
-  const choices = cloud.filter((c) => !mounted.some((m) => m.vaultId === c.id));
-  if (choices.length === 0) {
-    void dialog.showMessageBox({
-      type: "info",
-      message: "Every vault is already mounted",
-      detail: "Create another vault on the web to mount it here.",
-    });
-    return;
-  }
-
-  const pick = await dialog.showMessageBox({
-    type: "question",
-    message: "Which vault do you want on this machine?",
-    buttons: [...choices.map((c) => c.name), "Cancel"],
-    cancelId: choices.length,
-  });
-  if (pick.response === choices.length) return;
-  const chosen = choices[pick.response];
-  await mountVaultToFolder(chosen.id, chosen.name, mounted.length === 0);
-}
-
-
-
-/**
  * Re-adopt vault folders that are already sitting in the default home.
  *
  * The registry is the app's memory of what is mounted, and it is not the only
@@ -1301,56 +1268,25 @@ async function reclaimVaultsAtDefaultHome(): Promise<number> {
   return reclaimed;
 }
 
-/**
- * Offer to put a cloud vault on this Mac, once, on a machine that has none.
- *
- * The gap this closes: someone who created vaults in the browser and then
- * downloaded the desktop app got a window showing all their documents — from the
- * cloud, in the embedded web app — and no folder anywhere. It looked identical to
- * the website, which is to say it looked like the app did nothing. `addVault` has
- * done exactly the right thing all along; it just had a single caller, a menu item
- * a new user has no reason to open.
- *
- * Asked once (recorded either way). Someone who says no has said no; the menu is
- * still there, and mounting from the web New Vault modal still works.
- */
-async function offerFirstMount(): Promise<void> {
-  if (myMounts().length > 0) return; // already has a folder here
-  if (loadSettings().firstMountPromptedAt) return; // asked before
-  if (!readApiKey()) return; // not signed in yet — signIn calls us again
+// Offering to keep a cloud vault as files on this Mac, and choosing which vault
+// a "Mount a Vault…" puts here, happen in the window — the onboarding modal's
+// first step and its vault picker (@markbase/docs/ui) — never in a native
+// dialog. Main answers the questions those ask over IPC (check-folder,
+// choose-folder, mount-vault, first-mount-offered) and, for the menu item,
+// asks the window to show the picker (requestMountInWindow).
 
-  // The folder may already be here even though the registry forgot. Asking in
-  // that case invites a second home for one vault.
-  if ((await reclaimVaultsAtDefaultHome()) > 0) return;
-
-  // Offline or an unusable answer: this is a nicety, never an error.
-  const cloud = await fetchCloudVaults();
-  if (cloud === null) return;
-  if (cloud.length === 0) return; // nothing to mount; the web modal covers this
-
-  const s = loadSettings();
-  s.firstMountPromptedAt = new Date().toISOString();
-  saveSettings(s);
-
-  logVault(`no vault is on this machine — offering to mount one of ${cloud.length}`);
-  const { response } = await dialog.showMessageBox({
-    type: "question",
-    buttons: ["Choose a folder…", "Not now"],
-    defaultId: 0,
-    cancelId: 1,
-    message: "Keep your documents as files on this Mac",
-    detail:
-      `You have ${cloud.length} vault${cloud.length === 1 ? "" : "s"} in the cloud. ` +
-      `Pick one and choose a folder, and every document in it becomes a .md file there — ` +
-      `editable in Obsidian or any editor, and synced both ways.\n\n` +
-      `You can do this later from the Vaults menu.`,
-  });
-  if (response !== 0) {
-    logVault("first mount declined — the Vaults menu still offers it");
-    return;
-  }
-  await addVault();
-  buildMenu();
+/** The app menu's "Mount a Vault…": bring the window up and let it ask. */
+function requestMountInWindow(): void {
+  showMainWindow();
+  const win = appWindow();
+  if (!win || win.isDestroyed()) return;
+  const send = (): void => {
+    if (!win.isDestroyed()) win.webContents.send("markbase:mount-request");
+  };
+  // A window that was just created is still loading; its listener is not
+  // there yet.
+  if (win.webContents.isLoading()) win.webContents.once("did-finish-load", send);
+  else send();
 }
 
 /** The result of trying to mount a vault to a local folder — shared by the Vaults
@@ -1373,7 +1309,7 @@ interface MountOutcome {
 async function chooseVaultFolder(
   name: string,
   isFirstVault: boolean
-): Promise<{ dir?: string; canceled?: boolean; refused?: boolean }> {
+): Promise<{ dir?: string; canceled?: boolean; refused?: string }> {
   let defaultPath: string | undefined;
   if (isFirstVault) {
     defaultPath = join(homedir(), "Markbase");
@@ -1395,10 +1331,8 @@ async function chooseVaultFolder(
   // by then the cloud row exists, and a refusal that late reads as "it said no
   // and created it anyway".
   const refused = newVaultFolderRefusal(dir, name);
-  if (refused) {
-    await dialog.showMessageBox({ type: "warning", message: refused, buttons: ["OK"] });
-    return { refused: true };
-  }
+  // Said by the window that asked, not by a dialog of ours.
+  if (refused) return { refused };
   return { dir };
 }
 
@@ -1425,10 +1359,27 @@ function newVaultFolderRefusal(dir: string, name: string): string | null {
  * name mounted here by another account, say), and finding that out after the
  * row exists is the bug the pick-time check fixed for picked folders.
  */
-function checkNewVaultFolder(name: string, dir?: string): { dir?: string; refused?: string } {
+function checkVaultFolder(
+  name: string,
+  dir?: string,
+  /** An existing vault being mounted: its own marker in the folder is fine. */
+  vaultId?: string
+): { dir?: string; refused?: string; markdown?: number } {
   const target = dir ?? defaultVaultDir(name);
-  const refused = newVaultFolderRefusal(target, name);
-  return refused ? { refused } : { dir: target };
+  const refused = vaultId
+    ? folderRefusal(
+        target,
+        vaultId,
+        name || "this vault",
+        mountedForOverlapCheck(currentOwnerId()),
+        readVaultMarker,
+        join(homedir(), "Markbase")
+      )
+    : newVaultFolderRefusal(target, name);
+  if (refused) return { refused };
+  // How much mounting would upload — the window asks before a big one.
+  const markdown = existsSync(target) ? listMarkdown(target).length : 0;
+  return { dir: target, markdown };
 }
 
 /**
@@ -1465,23 +1416,57 @@ async function mountVaultToFolder(
    * mean create. The Vaults menu's "Mount a Vault…" leaves this off and asks —
    * an existing vault often already has a folder somewhere.
    */
-  opts: { defaultToHome?: boolean } = {}
+  opts: {
+    defaultToHome?: boolean;
+    /** The person agreed, in the window, to upload a folder of many files. */
+    adopt?: boolean;
+  } = {}
 ): Promise<MountOutcome> {
   // The steps below — pick a folder, warn before adopting a big one, refuse a
   // folder that belongs to or sits inside another vault, register, start syncing
   // — are the same ones `markbase vault mount` runs. They live in
-  // @markbase/local/flows now, and this host supplies the dialogs and the menu.
-  const operator = dialogOperator({
-    showMessageBox: (req) => dialog.showMessageBox(req),
-    showOpenDialog: (req) => dialog.showOpenDialog(req),
-    log: logVault,
-  });
+  // @markbase/local/flows now. This host asks nothing with a dialog of its own:
+  // the window asked already (checkVaultFolder told it the count, and `adopt`
+  // is its answer), and a refusal goes back to the window as text.
+  let refusal: string | null = null;
+  const operator: Operator = {
+    approve: async (req) => {
+      logVault(`${req.action} — ${opts.adopt ? "agreed in the window" : "not agreed; not mounted"}`);
+      return opts.adopt === true;
+    },
+    chooseOption: async () => null,
+    // The operating system's folder picker, when no folder was chosen yet.
+    chooseFolder: async (req) => {
+      const res = await dialog.showOpenDialog({
+        title: req.purpose,
+        defaultPath: req.startAt,
+        properties: ["openDirectory", "createDirectory"],
+      });
+      const dir = res.filePaths[0];
+      return res.canceled || !dir ? null : dir;
+    },
+    reportEvent: (e) => {
+      logVault(`[${e.level}] ${e.message}`);
+      if (e.level === "error") refusal = e.message;
+    },
+    reportProgress: (p) => logVault(`[progress] ${p.task}: ${p.done}/${p.total}`),
+  };
 
   // The Shared Vault has a home of its own beside the person's vaults, and
   // nothing in its folder is ever adopted, so the big-folder warning has
   // nothing to warn about.
   const isShared = vaultId === SHARED_VAULT_ID;
   let dir = preChosenDir;
+  // A folder the window settled on may not exist yet — the default it showed,
+  // ~/Markbase/<name>, usually does not. Made now: the flow counts the
+  // folder's markdown before it mounts, and a missing folder fails that count.
+  if (dir && !existsSync(dir)) {
+    try {
+      mkdirSync(dir, { recursive: true });
+    } catch (e) {
+      return { ok: false, error: `Couldn't create ${dir}: ${e instanceof Error ? e.message : String(e)}` };
+    }
+  }
   if (isShared && !dir) {
     dir = defaultSharedVaultDir();
     try {
@@ -1530,9 +1515,11 @@ async function mountVaultToFolder(
   );
 
   if (outcome.ok) return { ok: true, dir: outcome.dir };
-  return outcome.reason === "refused"
-    ? { ok: false, error: "That folder can't hold this vault" }
-    : { ok: false, canceled: true };
+  if (outcome.reason === "refused") return { ok: false, error: refusal ?? "That folder can't hold this vault." };
+  if (outcome.reason === "declined") {
+    return { ok: false, error: "That folder already holds many markdown files. Confirm to sync them all, or pick another folder." };
+  }
+  return { ok: false, canceled: true };
 }
 
 async function unmountVault(v: MountedVault): Promise<void> {
@@ -2065,11 +2052,26 @@ function buildMenu(): void {
   sendMountsChanged();
   const mounted = myMounts();
   const template: Parameters<typeof Menu.buildFromTemplate>[0] = [
-    { role: "appMenu" },
+    {
+      // `role: "appMenu"` spelled out, to put the updater's item under About.
+      label: app.name,
+      submenu: [
+        { role: "about" },
+        ...updateMenuEntries(),
+        { type: "separator" },
+        { role: "services" },
+        { type: "separator" },
+        { role: "hide" },
+        { role: "hideOthers" },
+        { role: "unhide" },
+        { type: "separator" },
+        { role: "quit" },
+      ],
+    },
     {
       label: "Vaults",
       submenu: [
-        { label: "Mount a Vault…", click: () => void addVault().then(buildMenu) },
+        { label: "Mount a Vault…", click: requestMountInWindow },
         ...(mounted.some((m) => m.vaultId === SHARED_VAULT_ID)
           ? []
           : [
@@ -2145,6 +2147,29 @@ function buildMenu(): void {
     },
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+}
+
+/** Set on launch; null until then and in development builds it stays inactive. */
+let updater: Updater | null = null;
+
+/**
+ * The updater's line in the app menu and the tray: "Check for Updates…", its
+ * progress, or "Restart to Update" once a release has downloaded. Nothing in a
+ * development build, which has no feed.
+ */
+function updateMenuEntries(): MenuItemConstructorOptions[] {
+  const item = updater?.menuItem();
+  if (!item) return [];
+  return [
+    {
+      label: item.label,
+      enabled: item.enabled,
+      click: () => {
+        if (item.action === "restart") updater?.restart();
+        else if (item.action === "check") updater?.check(true);
+      },
+    },
+  ];
 }
 
 // What a window is painted with before its page has drawn a frame. Electron's
@@ -2978,6 +3003,14 @@ function registerLocalScheme(): void {
     if (file !== rendererRoot && !file.startsWith(rendererRoot + sep)) {
       return new Response("Not found", { status: 404 });
     }
+    // A page's policy has a slot only this process can fill: the Supabase
+    // origin of the instance this machine is pointed at. See page-policy.ts.
+    if (extname(file) === ".html") {
+      if (!existsSync(file)) return new Response("Not found", { status: 404 });
+      return new Response(fillSupabaseOrigin(readFileSync(file, "utf8"), SUPABASE_URL), {
+        headers: { "content-type": "text/html; charset=utf-8" },
+      });
+    }
     return net.fetch(pathToFileURL(file).toString());
   });
 }
@@ -3454,7 +3487,13 @@ function registerClaudeAuthIpc(): void {
     // The browser can't do this (an http: page may not follow file:), which is
     // why it has to be the shell.
     if (arg.url.startsWith("file://")) void openLocalFile(arg.url);
-    // Anything else — mailto:, custom schemes — is deliberately not handled.
+    // Cursor's and VS Code's MCP install links, from the Connect an agent
+    // buttons, and nothing else of their schemes (./agent-install-link).
+    if (isAgentInstallLink(arg.url)) {
+      logVault(`opening an agent's MCP install link (${arg.url.split(":")[0]})`);
+      void shell.openExternal(arg.url);
+    }
+    // Anything else — mailto:, other custom schemes — is deliberately not handled.
   });
 }
 
@@ -3473,6 +3512,12 @@ if (!app.requestSingleInstanceLock()) {
 }
 
 app.whenReady().then(async () => {
+  // Name this app in its windows' user agent, before any window exists. The
+  // website's sign-in pages (shown in this window) and the server tell the
+  // desktop app apart by this token, not by "Electron/", which every
+  // Electron app carries (isDesktopUserAgent, @markbase/shared/host).
+  app.userAgentFallback = `${app.userAgentFallback} ${DESKTOP_UA_TOKEN}/${app.getVersion()}`;
+
   // The join link's scheme (SELF-HOSTING.md): the same name as the renderer's
   // own pages use, which is what the packaged Info.plist declares (package.json
   // build.protocols). Registering here covers the development binary too.
@@ -3491,6 +3536,16 @@ app.whenReady().then(async () => {
   // SUPABASE_KEY above is handed to the windows alone (windowArgs), for the
   // renderer's live document channel.
   configureCrdtHost(APP_URL, readApiKey, logVault, changesFeed);
+  // Updates download in the background and wait for the person to restart.
+  updater = startUpdater({
+    log: logVault,
+    onChange: buildMenu,
+    // Squirrel closes the windows before before-quit runs; the main window's
+    // close-to-hide must already see a quit in progress, or it stops it.
+    beforeRestart: () => {
+      quitRequested = true;
+    },
+  });
   // Find out where to listen. With no key yet it asks again later; polling
   // carries on meanwhile.
   void syncNudges.start();
@@ -3599,12 +3654,26 @@ app.whenReady().then(async () => {
     "markbase:mount-vault",
     (
       _e,
-      arg: { vaultId: string; name: string; isFirstVault: boolean; dir?: string }
+      arg: { vaultId: string; name: string; isFirstVault: boolean; dir?: string; adopt?: boolean }
     ): Promise<MountOutcome> =>
       // No folder picked in the dialog: it said ~/Markbase/<name> is the
       // default, so that is where it goes — without a picker.
-      mountVaultToFolder(arg.vaultId, arg.name, arg.isFirstVault, arg.dir, { defaultToHome: true })
+      mountVaultToFolder(arg.vaultId, arg.name, arg.isFirstVault, arg.dir, {
+        defaultToHome: true,
+        adopt: arg.adopt === true,
+      })
   );
+
+  // The onboarding modal's "keep a vault as files on this Mac" step is offered
+  // once per machine, whatever the answer.
+  ipcMain.handle("markbase:first-mount-offered", () => Boolean(loadSettings().firstMountPromptedAt));
+  ipcMain.handle("markbase:mark-first-mount-offered", () => {
+    const s = loadSettings();
+    if (!s.firstMountPromptedAt) {
+      s.firstMountPromptedAt = new Date().toISOString();
+      saveSettings(s);
+    }
+  });
 
   /**
    * Stop syncing a vault on THIS machine, from the vault settings menu.
@@ -3636,9 +3705,10 @@ app.whenReady().then(async () => {
     }
   );
 
-  // Where a new vault would go, and whether it may — asked before Create.
-  ipcMain.handle("markbase:check-folder", (_e, arg: { name: string; dir?: string }) =>
-    checkNewVaultFolder(arg.name, arg.dir)
+  // Where a vault would go, whether it may, and how many markdown files are
+  // already there — asked before Create, and before mounting an existing one.
+  ipcMain.handle("markbase:check-folder", (_e, arg: { name: string; dir?: string; vaultId?: string }) =>
+    checkVaultFolder(arg.name, arg.dir, arg.vaultId)
   );
 
   // Just the folder picker, with no vault to mount yet. The modal's "Local folder"
@@ -3816,11 +3886,9 @@ app.whenReady().then(async () => {
   // it the least-tested surface in the app — and the one every new user meets first.
   if (process.env.MARKBASE_ONBOARDING === "1") openOnboarding();
 
-  // Not awaited: it asks the API which vaults exist, and the window must not wait
-  // on that. Runs again after a sign-in, for the (normal) case where this machine
-  // had no key yet when it first fired.
-  void offerFirstMount().catch((e) =>
-    logVault(`couldn't offer a first mount: ${e instanceof Error ? e.message : String(e)}`)
+  // Not awaited: the window must not wait on it. Runs again after a sign-in.
+  void reclaimVaultsAtDefaultHome().catch((e) =>
+    logVault(`couldn't reclaim vault folders: ${e instanceof Error ? e.message : String(e)}`)
   );
 
   // Whose key is this? Asked before the first pass so the pass already knows
@@ -4008,6 +4076,7 @@ function trayItems(): MenuItemConstructorOptions[] {
             void signIn().then(buildMenu);
           },
         },
+    ...updateMenuEntries(),
     { label: "Quit Markbase", click: () => app.quit() },
   ];
 }

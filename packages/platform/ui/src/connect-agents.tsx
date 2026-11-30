@@ -18,8 +18,8 @@ function iconFor(option: ConnectOption) {
 // API keys page and after a first vault is created.
 //
 // `appLinks={false}` leaves out the agents that are added by a link their own
-// app opens (`cursor://…`). The desktop app's window only lets web addresses
-// out, so there those buttons would do nothing.
+// app opens (`cursor://…`). `openLink` opens those links where the page cannot
+// navigate to them itself: the desktop app hands them to macOS.
 //
 // `onAction` hears which agent was pressed, before anything else happens, for
 // a caller that counts it.
@@ -27,10 +27,16 @@ export function ConnectAgents({
   mcpUrl,
   appLinks = true,
   onAction,
+  footer = true,
+  openLink,
 }: {
   mcpUrl: string;
   appLinks?: boolean;
   onAction?: (agentId: string) => void;
+  /** The line about the sign-in and the MCP address; off where space is short (onboarding). */
+  footer?: boolean;
+  /** Opens an agent's own app link; without it the page navigates to it. */
+  openLink?: (url: string) => void;
 }) {
   const [done, setDone] = useState<string | null>(null);
   // The last command or address a button copied, kept on the page: it says
@@ -55,7 +61,8 @@ export function ConnectAgents({
       // app opened, the page cannot tell, so nothing here says it did, and
       // the way to do it by hand is shown under the buttons every time.
       toast.message(option.after);
-      window.location.href = option.href;
+      if (openLink) openLink(option.href);
+      else window.location.href = option.href;
       return;
     }
     const copied = option.copy ? await copyText(option.copy) : true;
@@ -152,11 +159,13 @@ export function ConnectAgents({
           </ol>
         </div>
       )}
+      {footer && (
       <p className="mt-3 text-xs text-muted-foreground">
         Each one ends with a sign-in in your browser, where you choose what the agent may do. Any other agent: add{" "}
         <code className="rounded bg-muted px-1 py-0.5 font-mono text-[11px] break-all">{mcpUrl}</code> as a remote
         MCP server.
       </p>
+      )}
     </div>
   );
 }

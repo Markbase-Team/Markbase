@@ -23,7 +23,9 @@ export default defineConfig({
   // node-pty is a prebuilt N-API
   // native module, and the Claude Agent SDK is ESM-only — it must stay a runtime
   // dynamic import() (see loadClaudeAgentSdk), never a bundled require().
-  external: ["electron", "node-pty", "@anthropic-ai/claude-agent-sdk"],
+  // electron-updater reads its own app-update.yml beside the app at runtime
+  // and is packed into the app's node_modules like the others.
+  external: ["electron", "node-pty", "@anthropic-ai/claude-agent-sdk", "electron-updater"],
   // The docs package imports SKILL.md-style raw text; inline it as a string.
   // The onboarding screen is inlined the same way, and the tray icon as a data
   // URL, so the built main.js carries its own UI and there is no asset to copy

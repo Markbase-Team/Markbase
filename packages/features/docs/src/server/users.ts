@@ -55,17 +55,44 @@ export interface UserProfile {
   display_name: string | null;
   /** The sign-in's name — what is used while `display_name` is null. */
   fallback_name: string | null;
+  /** Whether the "Connect an agent" modal has been shown to this account. */
+  connect_modal_seen: boolean;
+}
+
+/**
+ * The one-time "Connect an agent" modal is remembered in the same metadata,
+ * per account rather than per browser, so it is shown once to a person — not
+ * once on each device they open Markbase on.
+ */
+interface OnboardingMetadata {
+  connect_modal_seen_at?: string | null;
 }
 
 export async function getUserProfile(userId: string): Promise<UserProfile> {
   const { data, error } = await supabase.auth.admin.getUserById(userId);
   if (error) throw new Error(error.message);
-  const meta = (data.user?.user_metadata ?? {}) as NameMetadata;
+  const meta = (data.user?.user_metadata ?? {}) as NameMetadata & OnboardingMetadata;
   return {
     email: data.user?.email ?? null,
     display_name: clean(meta.display_name),
     fallback_name: clean(meta.full_name) ?? clean(meta.name),
+    connect_modal_seen: Boolean(clean(meta.connect_modal_seen_at)),
   };
+}
+
+/**
+ * Record that this account has been shown the "Connect an agent" modal. The
+ * first time is kept: a second call (two tabs, a retry) leaves it as it was.
+ */
+export async function markConnectModalSeen(userId: string): Promise<UserProfile> {
+  const { data, error } = await supabase.auth.admin.getUserById(userId);
+  if (error) throw new Error(error.message);
+  const current = (data.user?.user_metadata ?? {}) as OnboardingMetadata;
+  if (clean(current.connect_modal_seen_at)) return getUserProfile(userId);
+  const meta = { ...(data.user?.user_metadata ?? {}), connect_modal_seen_at: new Date().toISOString() };
+  const updated = await supabase.auth.admin.updateUserById(userId, { user_metadata: meta });
+  if (updated.error) throw new Error(updated.error.message);
+  return getUserProfile(userId);
 }
 
 /**

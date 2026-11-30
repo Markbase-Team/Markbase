@@ -73,6 +73,16 @@ export const ACCOUNT_ENDPOINTS: readonly DocEndpoint[] = [
     why: "The name edits are credited under is the person's to choose.",
   },
   {
+    id: "me_markConnectModalSeen",
+    method: "POST",
+    path: "/me/connect-modal",
+    capability: null,
+    scope: "write",
+    summary: "Record that the account has been shown the Connect an agent modal",
+    humanOnly: true,
+    why: "Onboarding state for the app's own modal; nothing an agent needs to change.",
+  },
+  {
     id: "agent_listTools",
     method: "GET",
     path: "/agent/tools",

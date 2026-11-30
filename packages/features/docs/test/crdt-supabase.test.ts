@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, afterAll } from "vitest";
 import { createClient } from "@supabase/supabase-js";
 import { configureSupabase } from "@markbase/server/supabase";
 import { SupabaseDocPubSub, bytesToBase64, base64ToBytes } from "@markbase/shared/docs/crdt-supabase";
@@ -33,6 +33,26 @@ describe.skipIf(!URL || !KEY)("server CRDT store + Realtime pub/sub (live)", () 
   const makeClient = () => createClient(URL!, KEY!, { auth: { persistSession: false } });
   const empty = { type: "doc", content: [] };
 
+  // A document needs an owner that exists (docs.documents.owner_id references
+  // auth.users), so the tests make one account, and delete it at the end.
+  let ownerId: string | null = null;
+  async function owner(client: ReturnType<typeof makeClient>): Promise<string> {
+    if (ownerId) return ownerId;
+    const { data, error } = await client.auth.admin.createUser({
+      email: `crdt-${Date.now().toString(36)}@example.com`,
+      email_confirm: true,
+    });
+    if (error) throw error;
+    ownerId = data.user.id;
+    return ownerId;
+  }
+  afterAll(async () => {
+    if (!ownerId) return;
+    const client = makeClient();
+    await client.schema("docs").from("documents").delete().eq("owner_id", ownerId);
+    await client.auth.admin.deleteUser(ownerId);
+  });
+
   async function seedDocument(client: ReturnType<typeof makeClient>, title: string) {
     const docId = crypto.randomUUID();
     const { error } = await client.schema("docs").from("documents").insert({
@@ -41,7 +61,7 @@ describe.skipIf(!URL || !KEY)("server CRDT store + Realtime pub/sub (live)", () 
       doc_json: empty,
       base_doc: empty,
       content: "",
-      owner_id: crypto.randomUUID(),
+      owner_id: await owner(client),
     });
     expect(error).toBeNull();
     return docId;

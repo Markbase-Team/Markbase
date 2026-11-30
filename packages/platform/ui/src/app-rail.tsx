@@ -27,7 +27,7 @@ import {
   useSidebar,
 } from "./sidebar";
 import type { SidebarSlotMap, SidebarSlotProps } from "./sidebar-slot";
-import { useIsDesktop } from "./use-is-desktop";
+import { isDesktopApp } from "@markbase/shared/host";
 import { cn } from "./utils";
 
 // The app's main sidebar — the icon rail every feature sits beside.
@@ -85,7 +85,7 @@ export function AppRail({
   children?: ReactNode;
 }) {
   const { Link } = useNavigation();
-  const isDesktop = useIsDesktop();
+  const isDesktop = isDesktopApp();
   // Desktop and web alike: the sidebar sits collapsed to an icon rail and
   // expands (as an overlay) only while hovered. Below the md breakpoint it is
   // still that rail (`mobile="rail"`), not a drawer: a window made narrow used

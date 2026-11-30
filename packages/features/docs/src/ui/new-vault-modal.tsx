@@ -48,13 +48,65 @@ export function NewVaultModal({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /**
-   * `agentConnected`: the account already has an agent connected (it came in
-   * through a connector, or installed one). Only ever true for a first vault.
-   */
-  onCreated: (vault: VaultMeta, agentConnected: boolean) => void;
+  onCreated: (vault: VaultMeta) => void;
   /** The very first vault defaults its local folder to ~/Markbase (desktop). */
   isFirstVault: boolean;
+}) {
+  const { vaults } = useDocsPorts();
+  const copy = newVaultCopy(vaults !== null, isFirstVault);
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <Library className="size-5" />
+            {copy.title}
+          </DialogTitle>
+          <DialogDescription>{copy.description}</DialogDescription>
+        </DialogHeader>
+        {/* Mounted only while open, so every opening starts from a clean form:
+            never the last attempt's name or error. */}
+        {open && (
+          <NewVaultForm
+            isFirstVault={isFirstVault}
+            onCreated={onCreated}
+            onDone={() => onOpenChange(false)}
+            onCancel={() => onOpenChange(false)}
+          />
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** What the vault dialog says, for the standalone dialog and the onboarding step alike. */
+export function newVaultCopy(isDesktop: boolean, isFirstVault: boolean): { title: string; description: string } {
+  // One line that says what to do (see the copy rule: short, no dashes).
+  return {
+    title: isFirstVault ? "Create your first vault" : "New vault",
+    description: isDesktop ? "Name it and choose where it lives on your Mac." : "Give it a name.",
+  };
+}
+
+/**
+ * The vault's name and (on desktop) its folder, and Create. Shared by the "New
+ * vault" dialog and the onboarding modal's first step, which put their own
+ * header above it.
+ */
+export function NewVaultForm({
+  isFirstVault,
+  onCreated,
+  onDone,
+  onCancel,
+  cancelLabel = "Cancel",
+}: {
+  isFirstVault: boolean;
+  /** The vault exists. Called before its folder is mounted, which is best effort. */
+  onCreated: (vault: VaultMeta) => void;
+  /** Created, and mounted where there is a folder to mount. */
+  onDone: () => void;
+  onCancel: () => void;
+  cancelLabel?: string;
 }) {
   // Only a host with a vaults port can give the vault a folder — so "is this
   // the desktop" is "is there a vaults port". A browser creates the vault and
@@ -74,20 +126,6 @@ export function NewVaultModal({
   // A folder picked BEFORE the vault exists. The mount API needs a vault id, which
   // only exists after Create — so the path is held here and handed over after.
   const [folder, setFolder] = useState<string | null>(null);
-
-  // Cleared on the render that opens it, not from an effect: the dialog must
-  // never paint the last attempt's name or error, and an effect would show them
-  // for a frame first.
-  const [wasOpen, setWasOpen] = useState(open);
-  if (open !== wasOpen) {
-    setWasOpen(open);
-    if (open) {
-      setName(isFirstVault ? FIRST_VAULT_NAME : "");
-      setError(null);
-      setSaving(false);
-      setFolder(null);
-    }
-  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -124,12 +162,12 @@ export function NewVaultModal({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name: trimmed }),
       });
-      const data: { vault?: VaultMeta; agent_connected?: boolean; error?: string } = await res.json();
+      const data: { vault?: VaultMeta; error?: string } = await res.json();
       if (!res.ok || !data.vault) {
         setError(data.error ?? "Couldn't create the vault.");
         return;
       }
-      onCreated(data.vault, data.agent_connected === true);
+      onCreated(data.vault);
       if (vaults) {
         // On desktop, mount the new vault to a local folder now. Best effort: the
         // native picker owns its own errors/cancel, and the vault already exists in
@@ -153,7 +191,6 @@ export function NewVaultModal({
           embed
             ? undefined
             : {
-                description: "It syncs to a folder on your Mac through the desktop app.",
                 action: {
                   label: "Download for Mac",
                   onClick: () => window.open(MAC_DOWNLOAD_URL, "_blank", "noopener"),
@@ -161,7 +198,7 @@ export function NewVaultModal({
               }
         );
       }
-      onOpenChange(false);
+      onDone();
     } catch {
       setError("Couldn't create the vault.");
     } finally {
@@ -184,105 +221,75 @@ export function NewVaultModal({
       setFolder(picked.dir);
       setError(null);
     } else if (picked.refused) {
-      // The host already said why, in its own dialog. Nothing is kept: Create
-      // goes to the default folder unless another one is picked.
+      // Nothing is kept: Create goes to the default folder unless another one
+      // is picked.
       setFolder(null);
-      setError("That folder can't hold this vault. Pick another, or leave it to the default.");
+      setError(`${picked.refused} Pick another, or leave it to the default.`);
     }
   }
 
   const canPickNow = vaults !== null;
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Library className="size-5" />
-            {isFirstVault ? "Create your first vault" : "New vault"}
-          </DialogTitle>
-          <DialogDescription>
-            {!isDesktop
-              ? // In a browser the folder is not part of what Create does, so
-                // the definition leads with what it does make.
-                "A vault holds a set of documents — Work, Personal, a team wiki. The desktop app can sync it to a folder on your Mac as markdown, both ways."
-              : isFirstVault
-                ? "A vault is one local folder for all your docs — new, or one you already have. Its markdown syncs both ways."
-                : "A vault is one local folder that syncs all its markdown to the cloud."}
-          </DialogDescription>
-        </DialogHeader>
+    <form onSubmit={submit} className="space-y-4 pt-1">
+      <div className="space-y-1.5">
+        <Label htmlFor="vault-name">Name</Label>
+        <Input
+          id="vault-name"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          onFocus={(e) => e.currentTarget.select()}
+          placeholder="Work, Personal, Team wiki…"
+          autoFocus
+        />
+      </div>
 
-        <form onSubmit={submit} className="space-y-4 pt-1">
-          <div className="space-y-1.5">
-            <Label htmlFor="vault-name">Name</Label>
-            <Input
-              id="vault-name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              onFocus={(e) => e.currentTarget.select()}
-              placeholder="Work, Personal, Team wiki…"
-              autoFocus
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <Label>Local folder</Label>
-            {canPickNow ? (
-              <button
-                type="button"
-                onClick={() => void pickFolder()}
-                className="flex w-full items-center gap-2 rounded-lg border border-dashed px-3 py-2.5 text-left text-sm text-muted-foreground transition hover:border-solid hover:text-foreground"
-              >
-                <FolderInput className="size-4 shrink-0" />
-                <span className="min-w-0 flex-1 truncate">
-                  {folder ??
-                    // The folder Create will use unless another is picked: one of
-                    // its own inside ~/Markbase, named after the vault. Shown as
-                    // the real path, live, because "defaults to ~/Markbase" used
-                    // to mean "the picker opens there", and Create then asked
-                    // anyway — which read as the mount not having happened.
-                    `~/Markbase/${name.trim() ? sanitizePathSegment(name.trim()) : "<name>"} — or choose another folder`}
-                </span>
-              </button>
-            ) : isDesktop ? (
-              <p className="flex items-center gap-2 rounded-lg border border-dashed px-3 py-2.5 text-sm text-muted-foreground">
-                <FolderInput className="size-4 shrink-0" />
-                {`Defaults to ~/Markbase/${name.trim() ? sanitizePathSegment(name.trim()) : "<name>"} — you can choose a different folder after creating.`}
-              </p>
-            ) : (
-              // A browser has no folder to offer, and this row says so as a
-              // secondary line — the vault is created either way, and the
-              // folder is added later, on a Mac, from the desktop app. Not a
-              // chooser (nothing dashed to click), and not a gate: the download
-              // is a link inside the sentence, and Create stays Create.
-              <p className="flex items-start gap-2 rounded-lg bg-muted/50 px-3 py-2.5 text-sm text-muted-foreground">
-                <FolderInput className="mt-0.5 size-4 shrink-0" />
-                <span className="min-w-0 flex-1">
-                  Added later, on your Mac: the desktop app syncs this vault to a
-                  folder of your choice.
-                  {!embed && <DownloadButton size="sm" className="mt-2 flex w-fit" />}
-                </span>
-              </p>
-            )}
-          </div>
-
-          {error && (
-            <div className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
-              {error}
-            </div>
+      {isDesktop ? (
+        <div className="space-y-1.5">
+          <Label>Local folder</Label>
+          {canPickNow ? (
+            <button
+              type="button"
+              onClick={() => void pickFolder()}
+              className="flex w-full items-center gap-2 rounded-lg border border-dashed px-3 py-2.5 text-left text-sm text-muted-foreground transition hover:border-solid hover:text-foreground"
+            >
+              <FolderInput className="size-4 shrink-0" />
+              <span className="min-w-0 flex-1 truncate">
+                {/* The folder Create will use unless another is picked: one of
+                    its own inside ~/Markbase, named after the vault, shown as
+                    the real path so Create plainly means "there". */}
+                {folder ?? `~/Markbase/${name.trim() ? sanitizePathSegment(name.trim()) : "<name>"}`}
+              </span>
+              <span className="shrink-0 text-xs">Change</span>
+            </button>
+          ) : (
+            <p className="flex items-center gap-2 rounded-lg border border-dashed px-3 py-2.5 text-sm text-muted-foreground">
+              <FolderInput className="size-4 shrink-0" />
+              {`~/Markbase/${name.trim() ? sanitizePathSegment(name.trim()) : "<name>"}`}
+            </p>
           )}
+        </div>
+      ) : (
+        // A browser has no folder to offer: the vault is made either way, and
+        // the Mac app adds the folder. Just the download, never a gate.
+        !embed && <DownloadButton size="sm" className="flex w-fit" />
+      )}
 
-          <div className="flex justify-end gap-2 pt-1">
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={saving || !name.trim()}>
-              {saving && <Loader2 className="size-4 animate-spin" />}
-              Create vault
-            </Button>
-          </div>
-        </form>
-      </DialogContent>
-    </Dialog>
+      {error && (
+        <div className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
+          {error}
+        </div>
+      )}
+
+      <div className="flex justify-end gap-2 pt-1">
+        <Button type="button" variant="outline" onClick={onCancel}>
+          {cancelLabel}
+        </Button>
+        <Button type="submit" disabled={saving || !name.trim()}>
+          {saving && <Loader2 className="size-4 animate-spin" />}
+          Create vault
+        </Button>
+      </div>
+    </form>
   );
 }

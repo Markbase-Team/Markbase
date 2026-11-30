@@ -1,6 +1,6 @@
 {
   "name": "@markbase/app",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "private": true,
   "description": "Mac desktop shell for the Markbase ticketing + docs web app",
   "author": "Jessie Jia",
@@ -8,7 +8,7 @@
   "scripts": {
     "build": "node scripts/fix-node-pty.cjs && npm run icon && tsup && vite build",
     "start": "node scripts/fix-node-pty.cjs && npm run build && electron .",
-    "dist": "npm run build && electron-builder --mac",
+    "dist": "npm run build && electron-builder --mac --publish never",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "icon": "node scripts/make-icon.mjs"
@@ -42,8 +42,10 @@
     "mac": {
       "category": "public.app-category.productivity",
       "target": [
-        "dmg"
+        "dmg",
+        "zip"
       ],
+      "artifactName": "${productName}-${arch}.${ext}",
       "icon": "build/icon.icns",
       "hardenedRuntime": true,
       "gatekeeperAssess": false,
@@ -51,6 +53,14 @@
       "entitlementsInherit": "entitlements.mac.plist",
       "notarize": true
     },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "Markbase-Team",
+        "repo": "Markbase",
+        "releaseType": "release"
+      }
+    ],
     "fileAssociations": [
       {
         "ext": [
@@ -79,11 +89,12 @@
     "@markbase/agent": "*",
     "@markbase/docs": "*",
     "@markbase/local": "*",
-    "@markbase/shared": "*",
     "@markbase/registry": "*",
+    "@markbase/shared": "*",
     "@markbase/terms": "*",
     "@markbase/ui": "*",
     "@supabase/supabase-js": "^2.106.2",
+    "electron-updater": "6.3.9",
     "node-pty": "^1.1.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
