@@ -11,7 +11,7 @@ name: Deploy
 #
 # A migration that destroys data (drop table, drop column, a column's type,
 # set not null, truncate; scripts/destructive-migrations.mjs is the
-# definition) is applied in the `production` environment, so with a required
+# definition) is applied in the `Production` environment, so with a required
 # reviewer on that environment the run pauses in Actions until a person
 # approves it, and the tables it touches are dumped to a run artifact first.
 # Migrations that only add run straight through.
@@ -125,7 +125,7 @@ jobs:
         with:
           db-url: ${{ secrets.SUPABASE_DB_URL }}
 
-  # The same push, after a person said yes. The `production` environment is
+  # The same push, after a person said yes. The `Production` environment is
   # where the required reviewer is set (repository Settings, Environments);
   # without one the job runs through like `migrate` does. The run's summary
   # page lists the statements for the reviewer, from the plan job.
@@ -134,7 +134,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.database == 'true' && needs.plan.outputs.destructive == 'true'
     runs-on: ubuntu-latest
-    environment: production
+    environment: Production
     env:
       SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
     steps:

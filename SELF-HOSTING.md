@@ -156,9 +156,10 @@ A migration that destroys data (dropping a table or a column, changing a
 column's type, adding `not null`, truncating) waits: the run pauses in the
 Actions tab until someone approves it, and the tables it touches are dumped
 to the run's artifacts (kept 30 days) before it is applied. The pause needs a
-GitHub environment named `production` with a required reviewer (**Settings →
-Environments → New environment**, then **Required reviewers**); without one
-the run goes straight through, like a migration that only adds.
+GitHub environment named `Production` with a required reviewer (**Settings →
+Environments**; Vercel's GitHub app creates `Production` already, otherwise
+**New environment**; then **Required reviewers**); without one the run goes
+straight through, like a migration that only adds.
 
 Once the Vercel secrets are set, stop Vercel deploying `main` itself, or the
 two deploys race again: in the Vercel project, **Settings → Git → Production
