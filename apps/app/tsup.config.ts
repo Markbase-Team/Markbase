@@ -8,6 +8,9 @@ export default defineConfig({
   // sees as window.markbase (built to dist/preload.js, loaded by createWindow).
   entry: { main: "src/main.ts", preload: "src/preload.ts" },
   format: ["cjs"],
+  // Source maps only for the end-to-end coverage run (scripts/e2e-main-coverage.mjs),
+  // which maps V8's coverage of dist/main.js back to src/. Not in a release.
+  sourcemap: process.env.MARKBASE_COVERAGE === "1",
   target: "node20",
   platform: "node",
   bundle: true,

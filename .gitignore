@@ -13,6 +13,7 @@ next-env.d.ts
 
 # testing
 coverage/
+coverage-e2e/
 
 # misc
 .DS_Store

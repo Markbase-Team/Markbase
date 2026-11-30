@@ -215,6 +215,7 @@ export function NewVaultForm({
    *
    */
   async function pickFolder() {
+    // Only reachable on desktop, where the folder row is drawn.
     if (!vaults) return;
     const picked = await vaults.chooseFolder(name.trim(), isFirstVault);
     if (picked.dir) {
@@ -227,8 +228,6 @@ export function NewVaultForm({
       setError(`${picked.refused} Pick another, or leave it to the default.`);
     }
   }
-
-  const canPickNow = vaults !== null;
 
   return (
     <form onSubmit={submit} className="space-y-4 pt-1">
@@ -247,27 +246,20 @@ export function NewVaultForm({
       {isDesktop ? (
         <div className="space-y-1.5">
           <Label>Local folder</Label>
-          {canPickNow ? (
-            <button
-              type="button"
-              onClick={() => void pickFolder()}
-              className="flex w-full items-center gap-2 rounded-lg border border-dashed px-3 py-2.5 text-left text-sm text-muted-foreground transition hover:border-solid hover:text-foreground"
-            >
-              <FolderInput className="size-4 shrink-0" />
-              <span className="min-w-0 flex-1 truncate">
-                {/* The folder Create will use unless another is picked: one of
-                    its own inside ~/Markbase, named after the vault, shown as
-                    the real path so Create plainly means "there". */}
-                {folder ?? `~/Markbase/${name.trim() ? sanitizePathSegment(name.trim()) : "<name>"}`}
-              </span>
-              <span className="shrink-0 text-xs">Change</span>
-            </button>
-          ) : (
-            <p className="flex items-center gap-2 rounded-lg border border-dashed px-3 py-2.5 text-sm text-muted-foreground">
-              <FolderInput className="size-4 shrink-0" />
-              {`~/Markbase/${name.trim() ? sanitizePathSegment(name.trim()) : "<name>"}`}
-            </p>
-          )}
+          <button
+            type="button"
+            onClick={() => void pickFolder()}
+            className="flex w-full items-center gap-2 rounded-lg border border-dashed px-3 py-2.5 text-left text-sm text-muted-foreground transition hover:border-solid hover:text-foreground"
+          >
+            <FolderInput className="size-4 shrink-0" />
+            <span className="min-w-0 flex-1 truncate">
+              {/* The folder Create will use unless another is picked: one of
+                  its own inside ~/Markbase, named after the vault, shown as
+                  the real path so Create plainly means "there". */}
+              {folder ?? `~/Markbase/${name.trim() ? sanitizePathSegment(name.trim()) : "<name>"}`}
+            </span>
+            <span className="shrink-0 text-xs">Change</span>
+          </button>
         </div>
       ) : (
         // A browser has no folder to offer: the vault is made either way, and

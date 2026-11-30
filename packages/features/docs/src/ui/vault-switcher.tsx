@@ -100,7 +100,6 @@ export function VaultSwitcher({
   // Asked in the window (./mount-vault-form): the folder, and — for one that
   // already holds many markdown files — whether to sync them all.
   function mount(v: VaultMeta) {
-    if (!vaultsPort) return;
     setMounting(v.id);
   }
 

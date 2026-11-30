@@ -232,3 +232,25 @@ one check that the app hosting it works end to end.
   the hosted backend (Supabase), exactly like the website.
 - To make it more native later: add app menus, a custom title bar, deep links,
   offline handling, or migrate the shell to **Tauri** for a ~10 MB binary.
+
+## Test coverage
+
+Every change ships with tests that cover all of its changed lines and
+branches. Unit tests cover the modules (`npx vitest run --coverage`).
+`src/main.ts` only runs inside Electron, so it is covered end to end:
+
+```bash
+MARKBASE_COVERAGE=1 npm run build
+APP_URL=http://localhost:3002 SUPABASE_URL=http://127.0.0.1:54321 \
+  SUPABASE_SERVICE_ROLE_KEY=<local service key> node scripts/e2e-main-coverage.mjs
+```
+
+That runs the real app three times in throwaway folders against the local
+stack and dev server, drives the onboarding, the vault picker, the menus and
+every link route, and fails if any native message box appears. Then, from the
+repo root, check the changed lines against the branch's base:
+
+```bash
+node scripts/changed-coverage.mjs origin/main apps/app/coverage/coverage-final.json \
+  apps/app/coverage-e2e/coverage-final.json packages/features/docs/coverage/coverage-final.json
+```

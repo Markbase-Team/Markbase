@@ -19,7 +19,7 @@
 // Each release carries latest-mac.yml and the zip it names; Squirrel.Mac
 // installs from the zip, never the DMG. See apps/app/README.md.
 
-import { app, dialog, Notification } from "electron";
+import { app, dialog, Notification, type MenuItemConstructorOptions } from "electron";
 import { autoUpdater, type UpdateInfo } from "electron-updater";
 import {
   UPDATE_CHECK_INTERVAL_MS,
@@ -116,7 +116,7 @@ export function startUpdater(deps: UpdaterDeps): Updater {
       void dialog.showMessageBox({
         type: "info",
         message: `Markbase ${info.version} is available`,
-        detail: "It is downloading in the background. You'll be told when it's ready to install.",
+        detail: "It's downloading. You'll be told when it's ready.",
       });
     }
     set({ kind: "downloading", version: info.version, percent: 0 });
@@ -136,9 +136,9 @@ export function startUpdater(deps: UpdaterDeps): Updater {
     announced = info.version;
     notice = new Notification({
       title: `Markbase ${info.version} is ready`,
-      body: "Click to restart and update, or keep working — it installs when you quit.",
+      body: "Click to restart and update. It also installs when you quit.",
     });
-    notice.on("click", () => askToRestart());
+    notice.on("click", () => askToRestart(info.version));
     notice.show();
   });
   autoUpdater.on("error", (err: Error) => {
@@ -166,29 +166,25 @@ export function startUpdater(deps: UpdaterDeps): Updater {
     });
   };
 
-  const restart = (): void => {
-    if (state.kind !== "ready") return;
-    deps.beforeRestart();
-    autoUpdater.quitAndInstall();
-  };
-
   // Asked only from a click (the notification, or the menu item), so the
   // person is looking at it. A file window with unsaved edits still holds the
-  // quit until they are written (see openViewer in main.ts).
-  const askToRestart = (): void => {
-    if (state.kind !== "ready") return;
-    const version = state.version;
+  // quit until they are written (see openViewer in main.ts). Once an update
+  // is ready it stays ready until the app quits, so there is nothing to
+  // re-check here.
+  const askToRestart = (version: string): void => {
     void dialog
       .showMessageBox({
         type: "info",
         message: `Restart to update to Markbase ${version}?`,
-        detail: "Markbase will quit and open again. If you'd rather keep working, it installs the next time you quit.",
+        detail: "Markbase will quit and open again. Or keep working: it installs the next time you quit.",
         buttons: ["Restart Now", "Later"],
         defaultId: 0,
         cancelId: 1,
       })
       .then(({ response }) => {
-        if (response === 0) restart();
+        if (response !== 0) return;
+        deps.beforeRestart();
+        autoUpdater.quitAndInstall();
       });
   };
 
@@ -200,6 +196,29 @@ export function startUpdater(deps: UpdaterDeps): Updater {
     state: () => state,
     menuItem: () => updateMenuItem(state),
     check,
-    restart: askToRestart,
+    // From the menu item, which offers it only once an update is ready.
+    restart: () => {
+      if (state.kind === "ready") askToRestart(state.version);
+    },
   };
+}
+
+/**
+ * The updater's line in the app menu and the tray: "Check for Updates…", its
+ * progress, or "Restart to Update" once a release has downloaded. Nothing in a
+ * development build, which has no feed.
+ */
+export function updateMenuEntries(updater: Updater | null): MenuItemConstructorOptions[] {
+  const item = updater?.menuItem();
+  if (!item) return [];
+  return [
+    {
+      label: item.label,
+      enabled: item.enabled,
+      click: () => {
+        if (item.action === "restart") updater?.restart();
+        else if (item.action === "check") updater?.check(true);
+      },
+    },
+  ];
 }
