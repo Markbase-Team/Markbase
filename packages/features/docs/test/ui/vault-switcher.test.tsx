@@ -9,6 +9,41 @@ import { fakeVaultsPort, withPorts } from "./fakes";
 // The switcher's "Mount to local folder" opens the in-window vault picker for
 // that vault — no native dialog — and the row turns local once it is mounted.
 
+vi.mock("@markbase/shared/api-client", () => ({ api: { request: vi.fn(), json: vi.fn(async () => ({ webhooks: [] })) } }));
+
+describe("VaultSwitcher's Connections", () => {
+  it("opens the vault's Connections dialog from its settings", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    render(
+      <PromptProvider>
+        <VaultSwitcher
+          vaults={[{ id: "v1", name: "Work" }]}
+          focusedVaultId="v1"
+          onFocus={() => {}}
+          onNewVault={() => {}}
+          onRenamed={() => {}}
+          onDeleted={() => {}}
+          onUnmounted={() => {}}
+        />
+      </PromptProvider>
+    );
+    await act(async () => {});
+    const trigger = screen.getAllByRole("button")[0];
+    trigger.focus();
+    fireEvent.keyDown(trigger, { key: "Enter" });
+    const settings = await screen.findByLabelText("Work settings");
+    settings.focus();
+    fireEvent.keyDown(settings, { key: "ArrowRight" });
+    fireEvent.click(await screen.findByText("Connections"));
+    await act(async () => {
+      vi.runAllTimers();
+    });
+    expect(await screen.findByText(/Tell “Work” what happens in your tools/)).toBeTruthy();
+    expect(await screen.findByTestId("connection-github")).toBeTruthy();
+    vi.useRealTimers();
+  });
+});
+
 describe("VaultSwitcher's Mount", () => {
   it("opens the vault picker for the vault, and refreshes the rows after a mount", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });

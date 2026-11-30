@@ -11,6 +11,7 @@ import {
   FolderMinus,
   HardDrive,
   Pencil,
+  Plug,
   Plus,
   Settings,
   Trash2,
@@ -33,6 +34,7 @@ import { cn } from "@markbase/ui/utils";
 import { SHARED_SCOPE, isSharedScope } from "./scope";
 import type { VaultMeta } from "./new-vault-modal";
 import { MountVaultDialog } from "./mount-vault-form";
+import { VaultConnectionsDialog } from "./vault-connections";
 
 /**
  * Pinned to the bottom of the documentation sidebar. Shows the focused vault by
@@ -71,6 +73,8 @@ export function VaultSwitcher({
   const { vaults: vaultsPort } = useDocsPorts();
   const canUnmount = vaultsPort !== null;
   const [mounting, setMounting] = useState<string | null>(null);
+  // Whose Connections dialog is open: GitHub and Grafana OnCall for one vault.
+  const [connecting, setConnecting] = useState<string | null>(null);
   const sharedFocused = isSharedScope(focusedVaultId);
   const focused = sharedFocused
     ? null
@@ -276,6 +280,10 @@ export function VaultSwitcher({
                         <DropdownMenuSeparator />
                       </>
                     ))}
+                  <DropdownMenuItem onSelect={() => later(() => setConnecting(v.id))}>
+                    <Plug className="size-4" />
+                    Connections
+                  </DropdownMenuItem>
                   <DropdownMenuItem onSelect={() => later(() => rename(v))}>
                     <Pencil className="size-4" />
                     Rename
@@ -328,6 +336,11 @@ export function VaultSwitcher({
           />
         );
       })()}
+      <VaultConnectionsDialog
+        vault={vaults.find((x) => x.id === connecting) ?? null}
+        open={connecting !== null}
+        onOpenChange={(o) => !o && setConnecting(null)}
+      />
     </div>
   );
 }

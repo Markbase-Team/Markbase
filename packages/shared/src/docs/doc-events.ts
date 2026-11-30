@@ -28,6 +28,14 @@ export type DocEventKind =
 
 export type DocEventSource = "github" | "grafana" | "markbase";
 
+/** The tools a vault takes events from over a webhook; "markbase" is the document's own history. */
+export const WEBHOOK_SOURCES = ["github", "grafana"] as const satisfies readonly Exclude<DocEventSource, "markbase">[];
+export type WebhookSource = (typeof WEBHOOK_SOURCES)[number];
+
+export function isWebhookSource(value: string | null | undefined): value is WebhookSource {
+  return (WEBHOOK_SOURCES as readonly string[]).includes(value ?? "");
+}
+
 /** Why an outside event is on this document's timeline. */
 export type LinkReason = "covers" | "mentions" | "service" | "read_during" | "self";
 

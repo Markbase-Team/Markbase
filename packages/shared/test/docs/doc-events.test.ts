@@ -7,6 +7,8 @@ import {
   eventsOfVersions,
   githubUrlOf,
   isCard,
+  isWebhookSource,
+  WEBHOOK_SOURCES,
   mentionOf,
   stepOf,
   timelineOf,
@@ -246,6 +248,17 @@ describe("timelineOf", () => {
     expect(timelineOf({ versions: [], confirmations: [], external: [{ ...pr, url: null }], markdown: "" }).events[0].url).toBeNull();
     expect(githubUrlOf("acme/api", { source: "grafana", kind: "incident.resolved", external_id: "I1" })).toBeNull();
     expect(githubUrlOf(null, pr)).toBeNull();
+    // Only a PR or a commit has a page; nothing else GitHub might send does.
+    expect(githubUrlOf("acme/api", { source: "github", kind: "incident.triggered", external_id: "x" })).toBeNull();
+  });
+
+  it("knows which sources are tools a webhook takes events from", () => {
+    expect(WEBHOOK_SOURCES).toEqual(["github", "grafana"]);
+    expect(isWebhookSource("github")).toBe(true);
+    expect(isWebhookSource("grafana")).toBe(true);
+    expect(isWebhookSource("markbase")).toBe(false);
+    expect(isWebhookSource(null)).toBe(false);
+    expect(isWebhookSource(undefined)).toBe(false);
   });
 
   it("keeps a stable order for events at the same instant", () => {
