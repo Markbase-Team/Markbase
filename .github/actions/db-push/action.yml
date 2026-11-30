@@ -1,0 +1,39 @@
+name: Apply pending migrations
+description: >
+  supabase db push against the database at db-url, with the migration list
+  before and after so the log shows what the run applied. Used by deploy.yml
+  for both the plain push and the one that waited for approval.
+
+inputs:
+  db-url:
+    description: The database's connection string (the SUPABASE_DB_URL secret)
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+
+    # What the database has and what the repository has, side by side.
+    - name: Migrations before
+      shell: bash
+      env:
+        DB_URL: ${{ inputs.db-url }}
+      run: npx supabase@2 migration list --db-url "$DB_URL"
+
+    # `--yes` answers the "push these migrations?" prompt; without it the CLI
+    # waits on a terminal nobody is at. A failed push fails the job, and the
+    # deploy job after it does not run.
+    - name: Apply the pending migrations
+      shell: bash
+      env:
+        DB_URL: ${{ inputs.db-url }}
+      run: npx supabase@2 db push --db-url "$DB_URL" --yes
+
+    - name: Migrations after
+      shell: bash
+      env:
+        DB_URL: ${{ inputs.db-url }}
+      run: npx supabase@2 migration list --db-url "$DB_URL"

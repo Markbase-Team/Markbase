@@ -1,0 +1,234 @@
+name: Deploy
+
+# Ships a push to main to the hosted instance in the order that keeps it up:
+# first supabase/migrations to the database, then apps/web to Vercel. The
+# schema is always ahead of the code, so a build can rely on the migration it
+# merged with. Until this workflow, Vercel deployed from git on the same push
+# and the schema moved only when somebody ran `supabase db push` by hand: on
+# 2026-11-30 a merge dropped a NOT NULL column from the code and not from the
+# database, and every document create failed for nine hours
+# (https://github.com/Markbase-Team/Markbase/pull/114).
+#
+# A migration that destroys data (drop table, drop column, a column's type,
+# set not null, truncate; scripts/destructive-migrations.mjs is the
+# definition) is applied in the `production` environment, so with a required
+# reviewer on that environment the run pauses in Actions until a person
+# approves it, and the tables it touches are dumped to a run artifact first.
+# Migrations that only add run straight through.
+#
+# Four repository secrets, each optional, each skipping its part with a message
+# when unset, so a fork or a self-hosted copy is not broken by this file:
+#   SUPABASE_DB_URL     the production database's connection string. Use the
+#                       session pooler (port 5432): the direct host is IPv6
+#                       only and GitHub's runners have no IPv6.
+#   VERCEL_TOKEN, VERCEL_ORG_ID, VERCEL_PROJECT_ID
+#                       the Vercel project apps/web deploys to.
+# With these set, Vercel's own deploy of main must be off, or the two race
+# again: SELF-HOSTING.md, "Deploying from GitHub Actions", has the one-time
+# step. PR previews stay with Vercel's git integration.
+on:
+  push:
+    branches: [main]
+  # To run it by hand: after adding a secret, or to apply a migration that
+  # merged before this workflow existed.
+  workflow_dispatch:
+    inputs:
+      deploy_unchanged:
+        description: Deploy apps/web even if this commit changed nothing it ships
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# One push at a time, in order, and never cancelled part-way: a db push that
+# is interrupted leaves the next one to work out where it stopped, and a
+# deploy must not overtake the migration it needs. A run waiting for approval
+# holds the group; the pushes behind it wait.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: What is pending
+    runs-on: ubuntu-latest
+    outputs:
+      database: ${{ steps.secrets.outputs.database }}
+      vercel: ${{ steps.secrets.outputs.vercel }}
+      destructive: ${{ steps.migrations.outputs.destructive }}
+      tables: ${{ steps.migrations.outputs.tables }}
+    env:
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+    steps:
+      # A secret cannot be tested in a job's `if`, so the first step reads
+      # them and every later step and job keys off the answers.
+      - name: Which secrets are set?
+        id: secrets
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          if [ -z "$SUPABASE_DB_URL" ]; then
+            echo "SUPABASE_DB_URL is not set, so there is no database to migrate from here."
+            echo "Set that repository secret to the production connection string and this workflow applies supabase/migrations on every push to main."
+            echo "database=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "database=true" >> "$GITHUB_OUTPUT"
+          fi
+          if [ -z "$VERCEL_TOKEN" ] || [ -z "$VERCEL_ORG_ID" ] || [ -z "$VERCEL_PROJECT_ID" ]; then
+            echo "VERCEL_TOKEN, VERCEL_ORG_ID and VERCEL_PROJECT_ID are not all set, so the web app is not deployed from here."
+            echo "Set the three repository secrets and this workflow deploys apps/web to Vercel once the migrations are in."
+            echo "vercel=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "vercel=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.secrets.outputs.database == 'true'
+
+      - uses: actions/setup-node@v4
+        if: steps.secrets.outputs.database == 'true'
+        with:
+          node-version: 22
+
+      # The versions the database has, one per line, from the table the
+      # Supabase CLI keeps them in. Before the first push the table itself is
+      # missing: nothing is applied, everything is pending. Any other error
+      # (the runner cannot reach the database, say) fails the run here, before
+      # anything is touched.
+      - name: Which migrations are pending, and does one destroy data?
+        if: steps.secrets.outputs.database == 'true'
+        id: migrations
+        run: |
+          if ! psql "$SUPABASE_DB_URL" -At -c "select version from supabase_migrations.schema_migrations" > "$RUNNER_TEMP/applied" 2> "$RUNNER_TEMP/applied.err"; then
+            if grep -q 'relation "supabase_migrations.schema_migrations" does not exist' "$RUNNER_TEMP/applied.err"; then
+              echo "The database has no migration history yet: every migration is pending."
+              : > "$RUNNER_TEMP/applied"
+            else
+              cat "$RUNNER_TEMP/applied.err" >&2
+              exit 1
+            fi
+          fi
+          node scripts/destructive-migrations.mjs supabase/migrations "$RUNNER_TEMP/applied"
+
+  migrate:
+    name: Apply migrations
+    needs: plan
+    if: needs.plan.outputs.database == 'true' && needs.plan.outputs.destructive != 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/db-push
+        with:
+          db-url: ${{ secrets.SUPABASE_DB_URL }}
+
+  # The same push, after a person said yes. The `production` environment is
+  # where the required reviewer is set (repository Settings, Environments);
+  # without one the job runs through like `migrate` does. The run's summary
+  # page lists the statements for the reviewer, from the plan job.
+  migrate_destructive:
+    name: Apply migrations that destroy data
+    needs: plan
+    if: needs.plan.outputs.database == 'true' && needs.plan.outputs.destructive == 'true'
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # pg_dump has to be at least the server's version. The runner's own is
+      # behind the Postgres Supabase runs, so the current client comes from
+      # postgresql.org's repository.
+      - name: A pg_dump that can read the hosted Postgres
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl --fail --silent --show-error -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-18
+          pg_dump --version
+
+      # Schema and data of every table the destructive statements name, as
+      # they are right before the push. A table that is already gone (a
+      # migration written as `drop table if exists` for one dropped by hand)
+      # has nothing to dump and is said so.
+      - name: Back up the tables the migrations touch
+        env:
+          TABLES: ${{ needs.plan.outputs.tables }}
+        run: |
+          mkdir -p backup
+          args=()
+          for table in $TABLES; do
+            if [ "$(psql "$SUPABASE_DB_URL" -At -c "select to_regclass('$table') is not null")" = "t" ]; then
+              args+=(--table "$table")
+            else
+              echo "$table is not in the database, so there is nothing of it to back up."
+            fi
+          done
+          if [ "${#args[@]}" -eq 0 ]; then
+            echo "None of the tables these migrations touch exist in the database; nothing to dump." | tee backup/README.txt
+          else
+            pg_dump "$SUPABASE_DB_URL" --no-owner --no-privileges "${args[@]}" > "backup/tables-before-$GITHUB_SHA.sql"
+            ls -l backup
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: database-backup-${{ github.run_id }}
+          path: backup
+          retention-days: 30
+          if-no-files-found: error
+
+      - uses: ./.github/actions/db-push
+        with:
+          db-url: ${{ secrets.SUPABASE_DB_URL }}
+
+  # After the database, never alongside it. `!cancelled()` lets this run when
+  # a migrate job was skipped (nothing pending, or no database secret); a
+  # failed or rejected one leaves it skipped.
+  deploy:
+    name: Deploy apps/web
+    needs: [plan, migrate, migrate_destructive]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.vercel == 'true' && needs.migrate.result != 'failure' && needs.migrate_destructive.result != 'failure' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2 # vercel-ignore.sh compares HEAD with HEAD^
+
+      # The same answer Vercel's Ignored Build Step gives for a git deploy:
+      # a push that changes nothing the web app ships is not deployed.
+      - name: Does this push change what the web app ships?
+        id: changes
+        env:
+          DEPLOY_UNCHANGED: ${{ inputs.deploy_unchanged }}
+        run: |
+          if [ "$DEPLOY_UNCHANGED" = "true" ]; then
+            echo "Deploying as asked, whatever changed."
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          elif bash apps/web/vercel-ignore.sh; then
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-node@v4
+        if: steps.changes.outputs.deploy == 'true'
+        with:
+          node-version: 22
+
+      # From the repository root: the project's Root Directory is apps/web,
+      # and the workspace packages it compiles in come along. VERCEL_ORG_ID
+      # and VERCEL_PROJECT_ID stand in for `vercel link`. Vercel builds it, as
+      # it did for git pushes, with the project's production settings.
+      - name: Deploy to production
+        if: steps.changes.outputs.deploy == 'true'
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: npx --yes vercel@latest deploy --prod --yes --token "$VERCEL_TOKEN"
