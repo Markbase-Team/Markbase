@@ -3,11 +3,11 @@
 import { useId, useState } from "react";
 import { type Editor, useEditorState } from "@tiptap/react";
 import { AlertTriangle, Calendar, ChevronDown, ChevronRight, CheckSquare, Hash, Link2, List, Plus, Type, UserRound, X } from "lucide-react";
-import { AUDIENCES, CORE_FIELDS, DOC_STATUSES, timestampMs, type FieldWarning, type JSONValue } from "@markbase/shared/docs";
+import { AUDIENCES, CORE_FIELDS, DOC_STATUSES, timestampMs, type FieldWarning, type JSONValue, type VaultKnown } from "@markbase/shared/docs";
 import { submitKeys } from "@markbase/ui/keys";
 import { cn } from "@markbase/ui/utils";
 import { useDocStatus } from "./use-doc-status";
-import { useVaultKnown, type VaultKnown } from "./use-vault-known";
+import { useVaultKnown } from "./use-vault-known";
 
 // The Properties panel: the document's front matter, read from and written to
 // the single `frontmatter` node at the top of the document.

@@ -2,7 +2,7 @@
 import "./setup";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { Connection, FreshSecret } from "../../src/ui/use-vault-connections";
+import type { NewWebhookSecret as FreshSecret, WebhookConnection as Connection } from "@markbase/shared/docs";
 
 // The Connections section of a vault's settings: a card per tool, Connect
 // making the webhook and showing its URL and secret once with the tool's

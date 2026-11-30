@@ -8,35 +8,15 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@markbase/shared/api-client";
-import type { WebhookSource } from "@markbase/shared/docs";
+import type { NewWebhookSecret, WebhookConnection, WebhookSource } from "@markbase/shared/docs";
 
 const BASE = "/api/v1/docs/webhooks";
 
-/** A webhook as the list answers it: no secret. */
-export interface Connection {
-  id: string;
-  source: WebhookSource;
-  vault_id: string;
-  /** GitHub: "owner/name" as the owner typed it. */
-  repository: string | null;
-  url: string;
-  created_at: string;
-  last_received_at: string | null;
-}
-
-/** What making or rotating a webhook answers, shown once. */
-export interface FreshSecret extends Connection {
-  secret: string;
-  created: boolean;
-  /** The tool's own setup steps. */
-  how: string;
-}
-
 export interface VaultConnectionsState {
   /** By source; null until the list is in, and for a source with no webhook. */
-  connections: Record<WebhookSource, Connection | null>;
+  connections: Record<WebhookSource, WebhookConnection | null>;
   /** The secret the last connect or rotation gave for a source, until the dialog closes. */
-  fresh: Partial<Record<WebhookSource, FreshSecret>>;
+  fresh: Partial<Record<WebhookSource, NewWebhookSecret>>;
   loading: boolean;
   /** The source whose call is in flight. */
   busy: WebhookSource | null;
@@ -45,11 +25,11 @@ export interface VaultConnectionsState {
   connect: (source: WebhookSource, repository?: string) => Promise<void>;
 }
 
-const NONE: Record<WebhookSource, Connection | null> = { github: null, grafana: null };
+const NONE: Record<WebhookSource, WebhookConnection | null> = { github: null, grafana: null };
 
 export function useVaultConnections(vaultId: string | null, enabled: boolean): VaultConnectionsState {
-  const [connections, setConnections] = useState<Record<WebhookSource, Connection | null>>(NONE);
-  const [fresh, setFresh] = useState<Partial<Record<WebhookSource, FreshSecret>>>({});
+  const [connections, setConnections] = useState<Record<WebhookSource, WebhookConnection | null>>(NONE);
+  const [fresh, setFresh] = useState<Partial<Record<WebhookSource, NewWebhookSecret>>>({});
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState<WebhookSource | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -62,7 +42,7 @@ export function useVaultConnections(vaultId: string | null, enabled: boolean): V
     let live = true;
     setLoading(true);
     api
-      .json<{ webhooks: Connection[] }>(`${BASE}?vault=${encodeURIComponent(vaultId)}`, { cache: "no-store" })
+      .json<{ webhooks: WebhookConnection[] }>(`${BASE}?vault=${encodeURIComponent(vaultId)}`, { cache: "no-store" })
       .then((body) => {
         if (!live) return;
         const next = { ...NONE };
@@ -82,7 +62,7 @@ export function useVaultConnections(vaultId: string | null, enabled: boolean): V
       setBusy(source);
       setError(null);
       try {
-        const made = await api.json<FreshSecret>(BASE, {
+        const made = await api.json<NewWebhookSecret>(BASE, {
           method: "POST",
           body: JSON.stringify({ vault_id: vaultId, source, ...(repository === undefined ? {} : { repository }) }),
         });

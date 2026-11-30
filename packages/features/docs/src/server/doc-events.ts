@@ -1,5 +1,5 @@
 import { supabase } from "@markbase/server/supabase";
-import type { DocEventFields, LinkReason, StoredDocEvent } from "@markbase/shared/docs";
+import type { DocEventFields, LinkReason, StoredDocEvent, VaultKnown } from "@markbase/shared/docs";
 import type { IncomingEvent, WebhookSource } from "./webhook-sources";
 
 // Outside events on a document's timeline (docs.doc_events): one row per
@@ -43,11 +43,8 @@ export async function addDocEvents(events: readonly NewDocEvent[]): Promise<numb
   return (data ?? []).length;
 }
 
-/** What a vault's events have named so far: the paths code changes touched, the services incidents were about. Each sorted, no repeats. */
-export interface KnownInVault {
-  paths: string[];
-  services: string[];
-}
+/** What a vault's events have named so far: the paths code changes touched, the services incidents were about. */
+export type KnownInVault = Omit<VaultKnown, "repository">;
 
 /** The most events one vault's known paths and services are read from: the newest. */
 const KNOWN_FROM = 5000;

@@ -2,14 +2,14 @@
 
 import { useState } from "react";
 import { GitMerge, Loader2, Plug, RefreshCw, Siren } from "lucide-react";
-import { WEBHOOK_SOURCES, type WebhookSource } from "@markbase/shared/docs";
+import { WEBHOOK_SOURCES, type NewWebhookSecret, type WebhookConnection, type WebhookSource } from "@markbase/shared/docs";
 import { Button } from "@markbase/ui/button";
 import { CopyButton } from "@markbase/ui/copy-button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@markbase/ui/dialog";
 import { RelativeTime } from "@markbase/ui/relative-time";
 import { cn } from "@markbase/ui/utils";
 import type { VaultMeta } from "./new-vault-modal";
-import { useVaultConnections, type Connection, type FreshSecret } from "./use-vault-connections";
+import { useVaultConnections } from "./use-vault-connections";
 
 // The Connections section of a vault's settings: where its owner connects
 // GitHub and Grafana OnCall, so merged pull requests and incidents land on
@@ -85,8 +85,8 @@ export function ConnectionCard({
   onConnect,
 }: {
   source: WebhookSource;
-  connection: Connection | null;
-  fresh: FreshSecret | null;
+  connection: WebhookConnection | null;
+  fresh: NewWebhookSecret | null;
   loading: boolean;
   busy: boolean;
   /** Connect (with the repository for GitHub), or rotate when connected. */
@@ -146,15 +146,15 @@ export function ConnectionCard({
               Rotate secret
             </Button>
           ) : (
-            <button
-              type="button"
+            <Button
+              variant="accent"
+              size="cta"
               onClick={() => onConnect(needsRepository ? repository.trim() : undefined)}
               disabled={busy || (needsRepository && repository.trim() === "")}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#e5ff6e] px-4 py-2 text-[13px] font-semibold text-zinc-900 hover:shadow-[0_0_24px_rgba(229,255,110,0.6)] disabled:opacity-50"
             >
-              {busy ? <Loader2 className="size-3.5 animate-spin" /> : <Plug className="size-3.5" />}
+              {busy ? <Loader2 className="animate-spin" /> : <Plug />}
               Connect
-            </button>
+            </Button>
           )}
         </div>
       )}
@@ -174,7 +174,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 }
 
 /** The URL and the secret, shown once, with the tool's own setup steps. */
-function FreshSecretBlock({ tool, fresh }: { tool: (typeof TOOLS)[WebhookSource]; fresh: FreshSecret }) {
+function FreshSecretBlock({ tool, fresh }: { tool: (typeof TOOLS)[WebhookSource]; fresh: NewWebhookSecret }) {
   return (
     <div className="mt-3 rounded-lg border border-l-[3px] border-l-[#c7e600] bg-[#fbffe9] p-3 text-sm dark:bg-[#e5ff6e]/10" data-testid="fresh-secret">
       <p className="font-semibold">{tool.setUp}</p>

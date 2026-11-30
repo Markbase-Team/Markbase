@@ -9,12 +9,7 @@
 
 import { useEffect, useState } from "react";
 import { api } from "@markbase/shared/api-client";
-
-export interface VaultKnown {
-  repository: string | null;
-  paths: string[];
-  services: string[];
-}
+import type { VaultKnown } from "@markbase/shared/docs";
 
 export const NOTHING_KNOWN: VaultKnown = { repository: null, paths: [], services: [] };
 

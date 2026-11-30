@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Editor } from "@tiptap/core";
 import { docExtensions, docJsonToMarkdown, markdownToDoc, type DocJSON, type FieldWarning } from "@markbase/shared/docs";
 import type { DocStatusAnswer } from "../src/ui/use-doc-status";
-import type { VaultKnown } from "../src/ui/use-vault-known";
+import type { VaultKnown } from "@markbase/shared/docs";
 
 // The Properties panel over a real editor: Markbase's fields first, each with
 // its own input (a choice field offers only Markbase's choices), then the

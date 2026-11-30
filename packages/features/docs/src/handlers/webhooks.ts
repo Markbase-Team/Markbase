@@ -1,4 +1,5 @@
 import { addDocEvents, createWebhook, getVault, getWebhook, isWebhookSource, linkEvent, listWebhooks, touchWebhook, userOwnsVault, WEBHOOK_ADAPTERS, WEBHOOK_SOURCES, type NewDocEvent, type WebhookRow } from "../server";
+import type { WebhookConnection } from "@markbase/shared/docs";
 import { endpoint, selfCheckedEndpoint } from "./define";
 import { json } from "./respond";
 
@@ -15,12 +16,12 @@ function receiverUrl(req: Request, hook: Pick<WebhookRow, "source" | "id">): str
   return `${new URL(req.url).origin}/api/v1/webhooks/${hook.source}/${hook.id}`;
 }
 
-function shown(req: Request, hook: WebhookRow) {
+function shown(req: Request, hook: WebhookRow): WebhookConnection {
   return { id: hook.id, source: hook.source, vault_id: hook.vault_id, repository: hook.repository, url: receiverUrl(req, hook), created_at: hook.created_at, last_received_at: hook.last_received_at };
 }
 
 /** "owner/name", as GitHub writes a repository's full name. */
-export const REPOSITORY_RE = /^[\w.-]+\/[\w.-]+$/;
+const REPOSITORY_RE = /^[\w.-]+\/[\w.-]+$/;
 
 /**
  * The repository a GitHub webhook is for, from the body: absent keeps what the

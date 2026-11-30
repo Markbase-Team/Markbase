@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Bot, Check, CircleCheck, GitMerge, Siren } from "lucide-react";
 import { eventLine, isCard, type DocEvent, type Timeline } from "@markbase/shared/docs";
+import { Button } from "@markbase/ui/button";
 import { cn } from "@markbase/ui/utils";
 
 // The Timeline panel: what happened to this document, oldest first, in two
@@ -221,16 +222,16 @@ function ConfirmBar({
           </span>
         ) : (
           editable && (
-            <button
-              type="button"
+            <Button
+              variant="accent"
+              size="cta"
               onClick={onConfirm}
               disabled={confirming}
               title="Confirm the current text is right. The next meaningful edit ends it."
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[#e5ff6e] px-4 py-2.5 text-[13px] font-semibold text-zinc-900 hover:shadow-[0_0_24px_rgba(229,255,110,0.6)] disabled:opacity-50"
             >
-              <Check className="size-3.5" strokeWidth={2.5} />
+              <Check strokeWidth={2.5} />
               {confirming ? "Confirming…" : "Confirm"}
-            </button>
+            </Button>
           )
         )}
       </div>

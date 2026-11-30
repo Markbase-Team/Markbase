@@ -36,6 +36,38 @@ export function isWebhookSource(value: string | null | undefined): value is Webh
   return (WEBHOOK_SOURCES as readonly string[]).includes(value ?? "");
 }
 
+/** A vault's webhook for one tool, as docs_listWebhooks answers it: never its secret. */
+export interface WebhookConnection {
+  id: string;
+  source: WebhookSource;
+  vault_id: string;
+  /** GitHub: "owner/name" as the vault's owner typed it. */
+  repository: string | null;
+  /** Where the tool sends its deliveries. */
+  url: string;
+  created_at: string;
+  last_received_at: string | null;
+}
+
+/** What docs_createWebhook answers: the webhook and its secret, shown this once. */
+export interface NewWebhookSecret extends WebhookConnection {
+  secret: string;
+  /** False: an existing webhook was given a new secret, and the old one stopped working. */
+  created: boolean;
+  /** The tool's own setup steps. */
+  how: string;
+}
+
+/** What a vault's connections have seen (docs_vaultKnown), for the Properties panel to offer. */
+export interface VaultKnown {
+  /** The repository its GitHub connection names. */
+  repository: string | null;
+  /** Every path its code changes touched, sorted. */
+  paths: string[];
+  /** Every service its incidents named, sorted. */
+  services: string[];
+}
+
 /** Why an outside event is on this document's timeline. */
 export type LinkReason = "covers" | "mentions" | "service" | "read_during" | "self";
 
