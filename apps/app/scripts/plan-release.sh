@@ -3,7 +3,7 @@
 # Decide whether the desktop app has anything new to ship, and if so under
 # which version and with which notes. Read-only: it looks at git history and
 # (through gh) at pull request titles, and changes nothing. The daily release
-# workflow (.github/workflows/release-desktop-daily.yml) runs it; it is just
+# workflow (.github/workflows/release-desktop.yml) runs it; it is just
 # as useful by hand, to see what the next run would do:
 #
 #   ./scripts/plan-release.sh                  # compare HEAD with the last release

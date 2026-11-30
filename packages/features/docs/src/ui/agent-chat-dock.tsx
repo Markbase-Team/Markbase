@@ -49,7 +49,7 @@ import {
   setCurrentSession,
   subscribeCurrentSession,
 } from "./agent-session-store";
-import { useIsDesktop } from "@markbase/ui/use-is-desktop";
+import { isDesktopApp } from "@markbase/shared/host";
 import { useStickToBottom } from "./stick-to-bottom";
 import { useDocsPorts } from "./ports";
 
@@ -193,7 +193,7 @@ export function AgentChatDock({
   embedded?: boolean;
 }) {
   const theme = agentTheme(agentId);
-  const isDesktop = useIsDesktop();
+  const isDesktop = isDesktopApp();
   const [turns, setTurns] = useState<Turn[]>([]);
   // Follow the bottom while the transcript grows, and leave a reader who has
   // scrolled up alone. See the hook for why watching the height matters.

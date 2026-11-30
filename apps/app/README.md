@@ -60,15 +60,15 @@ Its log lines go to `~/Library/Application Support/Markbase/vault.log`, prefixed
 
 ### Every day, by itself
 
-`.github/workflows/release-desktop-daily.yml` runs once a day (10:23 UTC).
+`.github/workflows/release-desktop.yml` runs once a day (10:23 UTC); the same
+workflow releases a pushed `v*` tag and runs by hand.
 `scripts/plan-release.sh` compares `main` with the last `v*` tag over the
 files the app is built from: `apps/app`, `packages/shared`,
 `packages/platform/{local,ui,agent,registry}`, `packages/features/{docs,terms}`,
 every feature's `markbase.json`, and the root `package.json` and
 `package-lock.json` (READMEs and tests left out). If none of them changed, the
 run does nothing and its summary says so. If something did, it releases the
-next patch (2.2.0 → 2.2.1) through `release-desktop.yml`, the same job as a
-manual release, with the titles and links of the PRs that touched those files
+next patch (2.2.0 → 2.2.1) in the same workflow's release job, with the titles and links of the PRs that touched those files
 as the GitHub release's notes.
 
 The patch version is **not committed**. The run writes it into this
@@ -87,16 +87,17 @@ To see what tomorrow's run would do, without touching anything:
 ```
 
 - **Skip it:** set the repository variable `DESKTOP_DAILY_RELEASE` to `off`
-  (Settings → Secrets and variables → Actions → Variables), or disable the
-  workflow in the Actions tab. Delete the variable to resume.
-- **Force it:** Actions → Release desktop (daily) → Run workflow with
+  (Settings → Secrets and variables → Actions → Variables). Delete the
+  variable to resume. (Disabling the workflow in the Actions tab stops tag
+  releases too.)
+- **Force it:** Actions → Release desktop → Run workflow with
   **force**: the next patch even when nothing changed. Its **dry run**
   builds, signs and notarises the planned version and uploads nothing.
 - **A failed run:** re-run it (or wait a day). The tag is made only when the
   release goes public, so the plan comes out the same and the draft the
   failed run left is finished, not a second version started.
-- A daily run and any other desktop release never build at once (one
-  `release-desktop` concurrency group), and a version that is already
+- Two desktop releases never build at once (one `release-desktop`
+  concurrency group), and a version that is already
   published is never rebuilt over.
 
 The site's [/releases](https://markbase.so/releases) page is written by hand
@@ -119,12 +120,11 @@ the PR that bumps the minor.
 
    `.github/workflows/release-desktop.yml` then builds on a macOS arm64
    runner, signs, notarises, and publishes. Or run the workflow by hand from
-   the Actions tab on `main`; it tags `v<version>` itself. Its **Dry run**
-   option does everything except upload, and keeps the build as a workflow
-   artifact — use it to check the secrets. A version that is already
-   published is refused (except as a dry run): once the daily release has
-   shipped 2.2.3, a manual run with `package.json` still at 2.2.0 fails
-   rather than rebuild 2.2.0.
+   the Actions tab on `main`: it plans like the daily run, so a bumped
+   `package.json` is released at that version, and it tags it itself. Its
+   **Dry run** option does everything except upload, and keeps the build as a
+   workflow artifact — use it to check the secrets. A tag whose version is
+   already published is refused: the auto-updater has handed it out.
 
 A new release is created as a draft, the DMG, zip and blockmap go up, then
 `latest-mac.yml`, and only then is the release made public. So neither the
@@ -152,9 +152,8 @@ Repository → Settings → Secrets and variables → Actions:
 | `APPLE_API_KEY_ID` | That key's Key ID |
 | `APPLE_API_ISSUER` | The Issuer ID shown above the keys list |
 
-The daily workflow uses the same five (`secrets: inherit`); nothing new is
-needed for it. No GitHub token is needed either; both workflows use their own
-(`contents: write`, and `pull-requests: read` for the PR titles). The only
+No GitHub token is needed; the workflow uses its own (`contents: write`, and
+`pull-requests: read` for the PR titles). The only
 other setting is the optional `DESKTOP_DAILY_RELEASE` variable above.
 Scheduled workflows run from the default branch, so the daily run starts once
 its file is on `main`, and GitHub pauses a schedule after 60 days without

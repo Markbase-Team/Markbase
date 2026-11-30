@@ -16,6 +16,7 @@ import { syncHeaders } from "@markbase/local/vault/sync-headers";
 import { SyncNudges } from "@markbase/local/vault/sync-nudges";
 import { NUDGED_FEED_MS } from "@markbase/local/vault/vault-sync-run";
 import { fetchWithTimeout } from "@markbase/shared/timeout-fetch";
+import { DESKTOP_UA_TOKEN } from "@markbase/shared/host";
 import type { MenuItemConstructorOptions } from "electron";
 import { startTicketWorkerHost, type TicketWorkerHost, type TicketWorkerStatus } from "./ticket-worker";
 import { reportClaudeRun } from "@markbase/local/runner";
@@ -3466,6 +3467,12 @@ if (!app.requestSingleInstanceLock()) {
 }
 
 app.whenReady().then(async () => {
+  // Name this app in its windows' user agent, before any window exists. The
+  // website's sign-in pages (shown in this window) and the server tell the
+  // desktop app apart by this token, not by "Electron/", which every
+  // Electron app carries (isDesktopUserAgent, @markbase/shared/host).
+  app.userAgentFallback = `${app.userAgentFallback} ${DESKTOP_UA_TOKEN}/${app.getVersion()}`;
+
   // The join link's scheme (SELF-HOSTING.md): the same name as the renderer's
   // own pages use, which is what the packaged Info.plist declares (package.json
   // build.protocols). Registering here covers the development binary too.

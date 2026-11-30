@@ -1,5 +1,6 @@
 import "./markbase.d";
 import type { BridgeByKind, WindowKind } from "../preload";
+import { declareDesktopApp } from "@markbase/shared/host";
 
 /**
  * The preload bridge, for a page this app renders itself.
@@ -22,5 +23,8 @@ export function shell<K extends WindowKind>(kind: K): BridgeByKind[K] {
   if (bridge.kind !== kind) {
     throw new Error(`This is the ${kind} page, but the window was opened as "${bridge.kind}".`);
   }
+  // Every page this app renders comes through here, so this is where the
+  // shared components learn they are in the desktop app (isDesktopApp).
+  declareDesktopApp();
   return bridge as BridgeByKind[K];
 }

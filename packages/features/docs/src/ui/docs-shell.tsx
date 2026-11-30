@@ -37,7 +37,7 @@ import { fetchDocList, refreshDocList, invalidateDocLists } from "./doc-list-fet
 import { cachedGet, invalidateUrl } from "@markbase/ui/app-cache";
 import { usePrompt } from "@markbase/ui/prompt-dialog";
 import { AgentLauncherProvider } from "./agent-launcher";
-import { useIsDesktop } from "@markbase/ui/use-is-desktop";
+import { isDesktopApp } from "@markbase/shared/host";
 import { useIsMobile } from "@markbase/ui/use-mobile";
 import { isEditableTarget } from "@markbase/ui/utils";
 import { DocsPortsProvider, type DocsPorts, type VaultsPort } from "./ports";
@@ -195,7 +195,7 @@ export function DocsShell({
 }) {
   const { docUrl, idFromPath } = routing;
   const { push, refresh, pathname, searchParams } = useNavigation();
-  const isDesktop = useIsDesktop();
+  const isDesktop = isDesktopApp();
 
   const [vaults, setVaults] = useState<VaultMeta[]>([]);
   const [loadingVaults, setLoadingVaults] = useState(true);

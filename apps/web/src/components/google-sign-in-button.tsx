@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Button } from "@markbase/ui/button";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { isDesktopUserAgent } from "@markbase/shared/host";
 
 // "Continue with Google" CTA (Amplyo login style). Kicks off Supabase's OAuth
 // flow; requires the Google provider to be enabled on the Supabase project
@@ -38,7 +39,7 @@ export function GoogleSignInButton({
     // browser so the verifier and the exchange share one. The `next` carries the
     // desktop loopback chain (/auth/callback → /cli-auth → approve → loopback). On
     // the web this branch never runs.
-    const inElectron = /\bElectron\//.test(navigator.userAgent);
+    const inElectron = isDesktopUserAgent(navigator.userAgent);
     if (inElectron) {
       window.open(`${window.location.origin}/auth/google?next=${encodeURIComponent(next)}`, "_blank");
       // Deliberately NOT re-enabled. The flow now lives in the system browser, and
