@@ -14,7 +14,12 @@ import type { DashboardBridge } from "../../preload";
  */
 export function desktopDocsPorts(bridge: DashboardBridge): DocsPorts {
   return {
-    links: { openExternal: bridge.openExternal },
+    links: {
+      openExternal: bridge.openExternal,
+      // The pages are markbase://app; the instance the app talks to is the
+      // address an agent or a published link needs.
+      siteOrigin: () => bridge.auth.credentials().then((c) => c.appUrl.replace(/\/+$/, "")),
+    },
     vaults: bridge.vaults,
     agent: bridge.agent,
     tabMenu: bridge.tabs,

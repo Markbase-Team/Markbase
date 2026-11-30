@@ -44,9 +44,24 @@ export interface MountResult {
   dir?: string;
   /** The user dismissed the folder picker. */
   canceled?: boolean;
-  /** A refusal (e.g. the folder overlaps another vault); already shown natively. */
+  /** Why it was not mounted (e.g. the folder overlaps another vault), for the
+   *  window to show. The host shows no dialog of its own. */
   error?: string;
 }
+
+/** Where a vault would go, whether it may, and how much is already there. */
+export interface FolderCheck {
+  /** The folder it would use: the one asked about, or the host's default. */
+  dir?: string;
+  /** Why it may not, said for a person. */
+  refused?: string;
+  /** Markdown files already in that folder, which mounting would upload. */
+  markdown?: number;
+}
+
+/** Above this many markdown files, mounting a folder asks first (the CLI's
+ *  threshold too: a source repository or a home directory looks like this). */
+export const ADOPT_CONFIRM_AT = 50;
 
 /** How far a vault's first sync has got. */
 export interface VaultProgress {
@@ -102,6 +117,13 @@ export interface Outcome {
  */
 export interface LinksPort {
   openExternal(url: string): void;
+  /**
+   * The address of the Markbase these documents live on — its MCP server and
+   * published pages hang off it. A browser page IS that address
+   * (window.location.origin); the desktop's pages are markbase://app, so it
+   * asks the app which instance it is on. Absent means the page's own origin.
+   */
+  siteOrigin?(): Promise<string>;
 }
 
 /**
@@ -125,7 +147,13 @@ export interface VaultsPort {
     name: string,
     isFirstVault: boolean,
     /** A folder already chosen with `chooseFolder`; omit to pick one now. */
-    dir?: string
+    dir?: string,
+    /**
+     * The person agreed, in the window, to upload a folder that already holds
+     * more than ADOPT_CONFIRM_AT markdown files. Without it such a folder is
+     * not mounted: the host never asks with a dialog of its own.
+     */
+    adopt?: boolean
   ): Promise<MountResult>;
   /** Stop syncing a vault here. The folder and its files stay where they are. */
   unmount(vaultId: string): Promise<Outcome>;
@@ -135,13 +163,20 @@ export interface VaultsPort {
    * it cannot. Asked before the vault is created, so a taken folder — the
    * default one included — is refused while there is still nothing to undo.
    */
-  checkFolder(name: string, dir?: string): Promise<{ dir?: string; refused?: string }>;
-  /** The native folder picker on its own, before any vault exists. `refused`:
-   *  the folder belongs to or overlaps another vault, and the host has said so. */
+  checkFolder(name: string, dir?: string, vaultId?: string): Promise<FolderCheck>;
+  /** The operating system's folder picker, on its own. `refused`: why the
+   *  folder picked may not hold this vault — for the window to say. */
   chooseFolder(
     name?: string,
     isFirstVault?: boolean
-  ): Promise<{ dir?: string; canceled?: boolean; refused?: boolean }>;
+  ): Promise<{ dir?: string; canceled?: boolean; refused?: string }>;
+  /** Whether this machine has been offered to keep a vault as files — once per
+   *  machine, answered or not. */
+  firstMountOffered(): Promise<boolean>;
+  markFirstMountOffered(): Promise<void>;
+  /** The app menu's "Mount a Vault…": the window shows the vault picker.
+   *  Returns an unsubscribe. */
+  onMountRequest(cb: () => void): () => void;
   /** What the vault folder knows about itself; null when it isn't mounted here
    *  or has never synced. */
   index(vaultId: string): Promise<VaultIndex | null>;

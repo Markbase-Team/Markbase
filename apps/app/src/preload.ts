@@ -289,19 +289,21 @@ const vaults: VaultsPort = {
    * is created on the web first; this only does the local half. `isFirstVault`
    * pre-fills the picker at ~/Markbase.
    */
-  mount: (vaultId, name, isFirstVault, dir): Promise<MountResult> =>
-    ipcRenderer.invoke("markbase:mount-vault", { vaultId, name, isFirstVault, dir }),
+  mount: (vaultId, name, isFirstVault, dir, adopt): Promise<MountResult> =>
+    ipcRenderer.invoke("markbase:mount-vault", { vaultId, name, isFirstVault, dir, adopt }),
   /**
    * Stop syncing a vault on this machine. The folder and its files stay exactly
    * where they are — this only removes the mount, and records that it was
    * deliberate so nothing reconnects it behind the user's back.
    */
   unmount: (vaultId): Promise<Outcome> => ipcRenderer.invoke("markbase:unmount-vault", { vaultId }),
-  /** The folder a new vault would get (the one picked, or the default), and
-   *  whether it may have it — asked before the vault is created. */
-  checkFolder: (name, dir) => ipcRenderer.invoke("markbase:check-folder", { name, dir }),
-  /** Open the native folder picker on its own, before any vault exists. Resolves
-   *  `{ canceled: true }` if the user dismisses it. */
+  /** The folder a vault would get (the one picked, or the default), whether it
+   *  may have it, and how many markdown files are already there — asked before
+   *  a vault is created, and before an existing one is mounted. */
+  checkFolder: (name, dir, vaultId) => ipcRenderer.invoke("markbase:check-folder", { name, dir, vaultId }),
+  /** Open the operating system's folder picker on its own. Resolves
+   *  `{ canceled: true }` if the user dismisses it, `{ refused }` with the
+   *  reason when the folder may not hold this vault. */
   chooseFolder: (name, isFirstVault) =>
     ipcRenderer.invoke("markbase:choose-folder", { name, isFirstVault }),
   /** What the vault folder on disk knows about itself: which document each file
@@ -320,6 +322,11 @@ const vaults: VaultsPort = {
   /** The mounted-vault set changed, from any surface (main sends it wherever
    *  it rebuilds the Vaults menu). The switcher re-reads `mounted()` on it. */
   onMountsChanged: (cb) => on<void>("markbase:mounts-changed", () => cb()),
+  /** Offered "keep a vault as files on this Mac" on this machine yet? */
+  firstMountOffered: (): Promise<boolean> => ipcRenderer.invoke("markbase:first-mount-offered"),
+  markFirstMountOffered: (): Promise<void> => ipcRenderer.invoke("markbase:mark-first-mount-offered"),
+  /** The app menu's "Mount a Vault…" — the window shows its vault picker. */
+  onMountRequest: (cb) => on<void>("markbase:mount-request", () => cb()),
 };
 
 // The editor's CRDT transport. The renderer implements DocStore/DocPubSub over
