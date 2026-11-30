@@ -171,8 +171,6 @@ export const crdtChangesEndpoint = endpoint({
   try {
     return json(await listCrdtChanges(a.actor.userId, since, scope === "shared" ? "shared" : { vaultId: vault }));
   } catch (e) {
-    const message = thrownMessage(e);
-    if (/ISO timestamp/.test(message)) return json({ error: message }, 400);
-    return answerFailure("docs_crdtChanges", e, { kind: "busy" });
+    return answerFailure("docs_crdtChanges", e, { kind: "busy", expected: { matching: /ISO timestamp/, status: 400 } });
   }
 });

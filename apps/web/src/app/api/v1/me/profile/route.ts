@@ -1,5 +1,5 @@
 import { CORS_HEADERS, agentJson, authenticateAgent, preflight } from "@/lib/agent-auth";
-import { answerFailure, thrownMessage } from "@markbase/shared/failure";
+import { answerFailure } from "@markbase/shared/failure";
 import { forgetOwnerName, getUserProfile, setUserDisplayName } from "@markbase/docs/server";
 
 export const runtime = "nodejs";
@@ -42,8 +42,6 @@ export async function PUT(req: Request) {
     return agentJson(profile);
   } catch (e) {
     // A name that is too long is the caller's to fix; anything else is the server's.
-    const message = thrownMessage(e);
-    if (/at most/.test(message)) return agentJson({ error: message }, 400);
-    return answerFailure("me profile", e, { headers: CORS_HEADERS });
+    return answerFailure("me profile", e, { headers: CORS_HEADERS, expected: { matching: /at most/, status: 400 } });
   }
 }

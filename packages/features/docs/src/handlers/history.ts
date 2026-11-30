@@ -1,4 +1,4 @@
-import { answerFailure, thrownMessage } from "@markbase/shared/failure";
+import { answerFailure } from "@markbase/shared/failure";
 import {
   diffSegments,
   docAnalytics,
@@ -136,9 +136,7 @@ export const docAtEndpoint = endpoint({
     return json({ doc_json, version });
   } catch (e) {
     // versionContent throws for an index that doesn't exist.
-    const message = thrownMessage(e);
-    if (/^No version/.test(message)) return json({ error: message }, 404);
-    return answerFailure("docs_docAt", e);
+    return answerFailure("docs_docAt", e, { expected: { matching: /^No version/, status: 404 } });
   }
 });
 
@@ -169,9 +167,7 @@ export const docDiffEndpoint = endpoint({
     return json({ segments });
   } catch (e) {
     // versionContent throws for an index that doesn't exist.
-    const message = thrownMessage(e);
-    if (/^No version/.test(message)) return json({ error: message }, 404);
-    return answerFailure("docs_docDiff", e);
+    return answerFailure("docs_docDiff", e, { expected: { matching: /^No version/, status: 404 } });
   }
 });
 

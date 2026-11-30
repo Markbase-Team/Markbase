@@ -9,25 +9,11 @@
 // insert, the database had not dropped the column, and each create came back
 // as a bare 500 that said nothing about why.
 //
-// This is the one place such an error is recognised. Two readers get two
-// different sentences: the server's log gets the gap, the database's own
-// words and the step that mends it, for the operator; the caller gets a short
-// answer and a code, because the caller is the instance's user (a person in
-// Claude, an agent), not the person who runs `db push`, and the schema is not
-// theirs to see. A feature that wants to degrade instead (an optional table
-// that may not exist yet) asks the same question here rather than matching
-// codes of its own.
-
-/** A database error as PostgREST and Postgres report one: a code and a message. */
-export interface DbError {
-  code?: string | null;
-  message?: string | null;
-}
-
-/** Does this thrown value have the shape of a database error? */
-export function isDbError(value: object | null | undefined): value is DbError {
-  return value !== null && value !== undefined && ("code" in value || "message" in value);
-}
+// This is the one place such an error is recognised, and it writes the line
+// the operator reads for it. What the caller is told is ./failure's, like
+// every other failure's. A feature that wants to degrade instead (an optional
+// table that may not exist yet) asks `schemaGap` rather than matching codes
+// of its own.
 
 /**
  * What the database lacks, from this build's point of view.
@@ -55,12 +41,19 @@ const BY_MESSAGE: ReadonlyArray<[RegExp, SchemaGap]> = [
   [/null value in column/i, "required_column"],
 ];
 
-/** The gap this error reports, or null for an error that says nothing of the kind. */
-export function schemaGap(error: DbError | null | undefined): SchemaGap | null {
-  if (!error) return null;
-  const byCode = error.code ? BY_CODE[error.code] : undefined;
+/** A database error as PostgREST and Postgres report one, read off whatever was thrown. */
+function codeAndMessage(thrown: {} | null | undefined): { code: string; message: string } {
+  if (typeof thrown !== "object" || thrown === null) return { code: "", message: "" };
+  const code = "code" in thrown && typeof thrown.code === "string" ? thrown.code : "";
+  const message = "message" in thrown && typeof thrown.message === "string" ? thrown.message : "";
+  return { code, message };
+}
+
+/** The gap this error reports, or null for anything that says nothing of the kind. */
+export function schemaGap(thrown: {} | null | undefined): SchemaGap | null {
+  const { code, message } = codeAndMessage(thrown);
+  const byCode = code ? BY_CODE[code] : undefined;
   if (byCode) return byCode;
-  const message = error.message ?? "";
   return BY_MESSAGE.find(([pattern]) => pattern.test(message))?.[1] ?? null;
 }
 
@@ -76,22 +69,11 @@ const LACKS: { [gap in SchemaGap]: string } = {
 /**
  * The line for the server's log when the database is behind the build: the
  * gap, the database's own words, and the step that mends it. For the operator,
- * never the caller. Null for any other error.
+ * never the caller. Null for anything else.
  */
-export function schemaBehindLogLine(error: DbError | null | undefined): string | null {
-  if (!error) return null;
-  const gap = schemaGap(error);
+export function schemaBehindLogLine(thrown: {} | null | undefined): string | null {
+  const gap = schemaGap(thrown);
   if (!gap) return null;
-  const said = error.message?.trim() || "no detail given";
+  const said = codeAndMessage(thrown).message.trim() || "no detail given";
   return `The database ${LACKS[gap]}: ${said}. A migration in supabase/migrations has not been applied to it. Run ${APPLY_MIGRATIONS} and try again.`;
 }
-
-/** The `code` an API's answer carries for this failure, so a client can tell it apart. */
-export const SCHEMA_BEHIND_CODE = "schema_behind";
-
-/**
- * What the caller is told. No table, no column, no command: the caller uses
- * this instance and did not deploy it. The operator reads the log.
- */
-export const SCHEMA_BEHIND_ANSWER =
-  "This Markbase instance's database does not match the code it is running. Its operator has the details in the server log. Try again later.";

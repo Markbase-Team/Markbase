@@ -620,8 +620,8 @@ describe("feature manifests", () => {
  * Files that read a database error for a missing table or column themselves.
  *
  * There is one answer, in @markbase/shared/schema-behind: `schemaGap(error)`
- * says what the database lacks, and `schemaBehindMessage(error)` is what an
- * API answers. A local check drifts from it: the one in skill-files matched
+ * says what the database lacks, and `schemaBehindLogLine(error)` is the line the
+ * operator reads for it. A local check drifts from it: the one in skill-files matched
  * two codes and one table's name, and would have let a missing column through
  * as an ordinary 500. Looked for in every package and app source, by the codes
  * Postgres and PostgREST give these errors.

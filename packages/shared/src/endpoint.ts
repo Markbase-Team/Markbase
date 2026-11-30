@@ -1,5 +1,5 @@
 import { callerFromHeaders, type Caller } from "./auth";
-import { failureBody, failureLogLine, failureOf } from "./failure";
+import { failureAnswer, logFailure } from "./failure";
 
 // One endpoint, in one place — for any feature.
 //
@@ -288,18 +288,9 @@ export function endpointSet<Def extends EndpointDef>(feature: string): EndpointS
           // it was the server, with a code. The framework's own answer to a
           // throw was a bare 500 that told the caller nothing and the log
           // little more; a database behind the build is told apart here too.
-          const failure = failureOf(err);
-          console.error(failureLogLine(`endpoint ${e.def.id}`, failure), err);
-          const body: JsonValue = failureBody(failure);
-          observed({
-            def: e.def,
-            req,
-            params: named,
-            status: failure.status,
-            durationMs: Date.now() - started,
-            readBody: () => Promise.resolve(body),
-          });
-          return Response.json(body, { status: failure.status });
+          const { status, body } = failureAnswer(logFailure(`endpoint ${e.def.id}`, err));
+          observed({ def: e.def, req, params: named, status, durationMs: Date.now() - started, readBody: () => Promise.resolve(body) });
+          return Response.json(body, { status });
         }
       };
     },

@@ -1,4 +1,4 @@
-import { answerFailure, thrownMessage } from "@markbase/shared/failure";
+import { answerFailure } from "@markbase/shared/failure";
 import { applyAnchoredEdit, restoreVersion } from "@markbase/shared/docs";
 import { editDocCrdt } from "../server";
 import { endpoint } from "./define";
@@ -57,10 +57,8 @@ export const editDocEndpoint = endpoint({
       applyAnchoredEdit(doc, { quote, insert });
     });
   } catch (e) {
-    const message = thrownMessage(e);
     // A quote that no longer matches is a client error, not a server fault.
-    if (/anchor not found/i.test(message)) return json({ error: message }, 422);
-    return answerFailure("docs_editDoc", e);
+    return answerFailure("docs_editDoc", e, { expected: { matching: /anchor not found/i, status: 422 } });
   }
   return json({ ok: true });
 });
@@ -104,8 +102,6 @@ export const restoreDocEndpoint = endpoint({
     });
     return json({ ok: true });
   } catch (e) {
-    const message = thrownMessage(e);
-    if (/no version/i.test(message)) return json({ error: message }, 422);
-    return answerFailure("docs_restoreDoc", e);
+    return answerFailure("docs_restoreDoc", e, { expected: { matching: /no version/i, status: 422 } });
   }
 });

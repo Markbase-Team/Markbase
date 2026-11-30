@@ -1,27 +1,10 @@
 import { describe, it, expect } from "vitest";
-import {
-  APPLY_MIGRATIONS,
-  SCHEMA_BEHIND_ANSWER,
-  isDbError,
-  schemaBehindLogLine,
-  schemaGap,
-} from "../src/schema-behind";
+import { APPLY_MIGRATIONS, schemaBehindLogLine, schemaGap } from "../src/schema-behind";
 
-// What a database error has to say before it counts as "the database is
-// behind this build", and what an API then tells the caller.
+// What a thrown value has to say before it counts as "the database is behind
+// this build", and the line the operator then reads.
 
 const NOT_NULL = 'null value in column "doc_json" of relation "documents" violates not-null constraint';
-
-describe("isDbError", () => {
-  it("takes anything with a code or a message, and nothing else", () => {
-    expect(isDbError({ code: "23502" })).toBe(true);
-    expect(isDbError({ message: NOT_NULL })).toBe(true);
-    expect(isDbError(new Error("boom"))).toBe(true);
-    expect(isDbError({})).toBe(false);
-    expect(isDbError(null)).toBe(false);
-    expect(isDbError(undefined)).toBe(false);
-  });
-});
 
 describe("schemaGap", () => {
   it("reads the gap off the code when there is one", () => {
@@ -40,13 +23,16 @@ describe("schemaGap", () => {
       "column"
     );
     expect(schemaGap({ code: "XX000", message: NOT_NULL })).toBe("required_column");
+    expect(schemaGap(new Error('relation "docs.webhooks" does not exist'))).toBe("table");
   });
 
-  it("says nothing of any other error", () => {
+  it("says nothing of any other error, or of anything that is not one", () => {
     expect(schemaGap({ code: "23505", message: "duplicate key value violates unique constraint" })).toBeNull();
     expect(schemaGap({ code: "23503" })).toBeNull();
     expect(schemaGap({ message: "fetch failed" })).toBeNull();
+    expect(schemaGap({ code: 42, message: 7 })).toBeNull();
     expect(schemaGap({})).toBeNull();
+    expect(schemaGap("a string")).toBeNull();
     expect(schemaGap(null)).toBeNull();
     expect(schemaGap(undefined)).toBeNull();
   });
@@ -54,8 +40,7 @@ describe("schemaGap", () => {
 
 describe("schemaBehindLogLine", () => {
   it("names the gap, quotes the database, and says what to run", () => {
-    const said = schemaBehindLogLine({ code: "23502", message: NOT_NULL });
-    expect(said).toBe(
+    expect(schemaBehindLogLine({ code: "23502", message: NOT_NULL })).toBe(
       `The database requires a column this build does not fill: ${NOT_NULL}. A migration in supabase/migrations has not been applied to it. Run ${APPLY_MIGRATIONS} and try again.`
     );
     expect(schemaBehindLogLine({ code: "42P01", message: 'relation "docs.webhooks" does not exist' })).toMatch(
@@ -71,18 +56,10 @@ describe("schemaBehindLogLine", () => {
     expect(schemaBehindLogLine({ code: "PGRST204", message: "  " })).toMatch(/uses: no detail given\./);
   });
 
-  it("is null for an error that is not the schema, and for no error", () => {
+  it("is null for anything that is not the schema", () => {
     expect(schemaBehindLogLine({ code: "23505", message: "duplicate key" })).toBeNull();
+    expect(schemaBehindLogLine(new Error("boom"))).toBeNull();
     expect(schemaBehindLogLine(null)).toBeNull();
     expect(schemaBehindLogLine(undefined)).toBeNull();
-  });
-});
-
-describe("SCHEMA_BEHIND_ANSWER", () => {
-  // The caller is the instance's user, not its operator: nothing of the schema
-  // and nothing to run.
-  it("names no table, no column and no command", () => {
-    expect(SCHEMA_BEHIND_ANSWER).not.toMatch(/db push|supabase|migration|column|table|relation/i);
-    expect(SCHEMA_BEHIND_ANSWER).toMatch(/operator/);
   });
 });

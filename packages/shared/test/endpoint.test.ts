@@ -12,8 +12,7 @@ import {
 } from "../src/endpoint";
 import { descriptionModule, routeFiles } from "../src/endpoint-gen";
 import { toolsFrom } from "../src/endpoint-tools";
-import { SCHEMA_BEHIND_ANSWER } from "../src/schema-behind";
-import { UNEXPECTED_ANSWER } from "../src/failure";
+import { SCHEMA_BEHIND_ANSWER, UNEXPECTED_ANSWER } from "../src/failure";
 
 // The machinery every feature defines its endpoints with. What a feature
 // relies on: that the access check runs before its code and can refuse, that a
