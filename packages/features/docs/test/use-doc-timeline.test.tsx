@@ -24,7 +24,7 @@ vi.mock("../src/ui/use-live-doc", async () => {
 const fetchMock = vi.fn();
 vi.mock("../src/ui/doc-client", () => ({ useDocFetch: () => fetchMock }));
 
-const { useDocTimeline } = await import("../src/ui/use-doc-timeline");
+const { useDocTimeline, changedSinceOf } = await import("../src/ui/use-doc-timeline");
 const { useDocStatus } = await import("../src/ui/use-doc-status");
 
 const TL = (n: number): Timeline => ({ events: [], last_check: null, changes_since: n, changed_blocks: [] });
@@ -34,6 +34,16 @@ const settle = () => act(async () => {});
 beforeEach(() => {
   live = { tick: 0, local: false, ydoc: null, join: "joined" };
   fetchMock.mockReset();
+});
+
+describe("changedSinceOf", () => {
+  it("names the units to mark and who checked, or nothing when there is no check or no change", () => {
+    expect(changedSinceOf(null)).toBeNull();
+    expect(changedSinceOf(TL(0))).toBeNull();
+    const check = { name: "Sam", at: "2026-11-22T12:10:00Z", version: 1 };
+    expect(changedSinceOf({ ...TL(0), last_check: check })).toBeNull();
+    expect(changedSinceOf({ ...TL(2), last_check: check, changed_blocks: [2, 3] })).toEqual({ blocks: [2, 3], name: "Sam" });
+  });
 });
 
 describe("useDocTimeline", () => {

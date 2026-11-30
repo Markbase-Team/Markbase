@@ -240,7 +240,7 @@ function Field({
 }
 
 function Input({ field, kind, value, editable, onChange }: { field: string; kind: Kind; value: JSONValue; editable: boolean; onChange: (value: JSONValue) => void }) {
-  const text = value === null || value === undefined ? "" : typeof value === "object" ? JSON.stringify(value) : String(value);
+  const text = value === null ? "" : typeof value === "object" ? JSON.stringify(value) : String(value);
   switch (kind) {
     case "select": {
       const options = OPTIONS[field];

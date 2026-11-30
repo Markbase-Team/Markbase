@@ -90,13 +90,21 @@ function Line({ event, now }: { event: DocEvent; now: Date }) {
   return (
     <div className="flex items-baseline gap-2.5 pt-0.5 text-[13.5px] leading-relaxed text-muted-foreground">
       <span className="min-w-0 flex-1">
-        {line.who && <b className="font-medium text-foreground">{line.who}</b>}
-        {line.who ? ` ${line.verb}` : line.chip ? null : line.verb}
-        {line.chip && (
+        {line.who ? (
+          // "Sam merged #512 …", "Jessie checked it"
           <>
-            {line.who ? " " : ""}
-            <Chip text={line.chip.text} url={line.chip.url} />
-            {!line.who && ` ${line.verb}`}
+            <b className="font-medium text-foreground">{line.who}</b> {line.verb}
+            {line.chip && (
+              <>
+                {" "}
+                <Chip text={line.chip.text} url={line.chip.url} />
+              </>
+            )}
+          </>
+        ) : (
+          // "INC-530 triggered …": the thing comes first, then what happened to it
+          <>
+            {line.chip && <Chip text={line.chip.text} url={line.chip.url} />} {line.verb}
           </>
         )}
         {line.rest}

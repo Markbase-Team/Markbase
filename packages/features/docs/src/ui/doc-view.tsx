@@ -30,7 +30,8 @@ import { useDocVersions } from "./use-doc-versions";
 import { CommentsPanel } from "./comments-panel";
 import { DocAnalytics } from "./doc-analytics";
 import { DocTimeline } from "./doc-timeline";
-import { useDocTimeline } from "./use-doc-timeline";
+import { changedSinceOf, useDocTimeline } from "./use-doc-timeline";
+import { usePanelOverlay } from "./use-panel-overlay";
 import type { PanelTab } from "./panel-tabs";
 import { AgentChatDock } from "./agent-chat-dock";
 import { DocActionSet } from "./doc-action-set";
@@ -39,9 +40,6 @@ import { invalidateDocLists } from "./doc-list-fetch";
 import { DEFAULT_PANEL_WIDTH, savedPanelWidth, startPanelDrag } from "./panel-width";
 import { useClientValue } from "./client-value";
 import { submitKeys } from "@markbase/ui/keys";
-
-/** Below this width (the `@max-[36rem]/doc` rules) the panel lays over the document. */
-const PANEL_OVERLAY_REM = 36;
 
 export type TabDoc = {
   id: string;
@@ -246,26 +244,10 @@ export function DocView({
   // Controlled by the workspace when it hosts the panel tabs (so its top-strip tab
   // bar matches this width); otherwise (guest page) DocView owns it locally.
   const gridRef = useRef<HTMLDivElement>(null);
-  // The container the `@container/doc` rules measure; the overlay starts
-  // where they do, at 36rem of its width.
+  // The container the `@container/doc` rules measure: the workspace is told
+  // when the panel lays over the document rather than beside it.
   const containerRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = containerRef.current;
-    if (!el || !onPanelOverlayChange || typeof ResizeObserver === "undefined") return;
-    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-    let last: boolean | null = null;
-    const report = (): void => {
-      const overlay = el.getBoundingClientRect().width < PANEL_OVERLAY_REM * rem;
-      if (overlay !== last) {
-        last = overlay;
-        onPanelOverlayChange(overlay);
-      }
-    };
-    const ro = new ResizeObserver(report);
-    ro.observe(el);
-    report();
-    return () => ro.disconnect();
-  }, [onPanelOverlayChange]);
+  usePanelOverlay(containerRef, onPanelOverlayChange);
   // Uncontrolled (the guest page) reads the stored width through useClientValue,
   // so the server renders the default and the browser corrects it at hydration
   // rather than an effect doing it a commit later. Controlled, the workspace owns
@@ -407,10 +389,7 @@ export function DocView({
   // editor marks the blocks that changed since the last check whether or not
   // the panel is open. A guest has no account to confirm with and sees none.
   const timeline = useDocTimeline(activeTabId, !isGuest);
-  const changedSince =
-    timeline.timeline?.last_check && timeline.timeline.changed_blocks.length > 0
-      ? { blocks: timeline.timeline.changed_blocks, name: timeline.timeline.last_check.name }
-      : null;
+  const changedSince = changedSinceOf(timeline.timeline);
 
   return (
     <main ref={rootRef} className="relative flex h-full w-full min-w-0">

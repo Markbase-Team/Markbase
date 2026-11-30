@@ -20,7 +20,7 @@ describe.skipIf(!URL || !KEY)("the timeline, end to end (live)", () => {
   let admin: SupabaseClient;
   let jessie: string;
   let vault: string;
-  /** When the run started: the tools' times in the mimicked deliveries are moments after it. */
+  /** When the documents were made: the tools' times in the mimicked deliveries are moments after it. */
   let T0: number;
   const iso = (ms: number) => new Date(ms).toISOString();
   const made: string[] = [];
@@ -99,7 +99,6 @@ covers:
     const v = await admin.schema("docs").from("vaults").insert({ name: `Timeline ${run}`, owner_id: jessie }).select("id").single();
     if (v.error) throw v.error;
     vault = v.data.id;
-    T0 = Date.now();
   }, 30_000);
 
   afterAll(async () => {
@@ -116,6 +115,7 @@ covers:
     runbook = await create("API 5xx runbook", RUNBOOK);
     note = await create("Meeting notes", "# Notes\n\nNothing about the API.\n");
     billing = await create("Billing runbook", "---\ntype: runbook\nservice: billing\ncovers: src/billing/**\n---\n\n# Billing\n\n1. Check Stripe.\n");
+    T0 = Date.now();
     const t = await timeline(runbook);
     expect(kinds(t)).toEqual(["doc.created"]);
     expect(t.events[0].actor).toEqual({ name: "Jessie", agent: false });

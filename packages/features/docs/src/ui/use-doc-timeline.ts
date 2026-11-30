@@ -11,6 +11,12 @@ import type { Timeline } from "@markbase/shared/docs";
 import { useDocFetch } from "./doc-client";
 import { useLiveDoc } from "./use-live-doc";
 
+/** What the editor marks: the units that changed since the last check, and who checked. Null: nothing to mark. */
+export function changedSinceOf(timeline: Timeline | null): { blocks: number[]; name: string } | null {
+  if (!timeline?.last_check || timeline.changed_blocks.length === 0) return null;
+  return { blocks: timeline.changed_blocks, name: timeline.last_check.name };
+}
+
 export interface DocTimelineState {
   /** A loose file on the desktop has no server copy, so no timeline. */
   available: boolean;

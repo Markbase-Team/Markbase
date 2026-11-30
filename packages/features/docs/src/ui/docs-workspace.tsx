@@ -9,10 +9,11 @@ import {
   type ComponentType,
   type CSSProperties,
 } from "react";
-import { Activity, ChartColumn, Clock, FileText, MessageSquare, PanelRightClose, X } from "lucide-react";
+import { FileText, X } from "lucide-react";
 import type { Capability } from "@markbase/docs/server";
 import { cn } from "@markbase/ui/utils";
 import { AgentMenu } from "./doc-action-set";
+import { PanelTabBar } from "./panel-tab-bar";
 import type { PanelTab } from "./panel-tabs";
 import { OpenDocTabs } from "./open-doc-tabs";
 import {
@@ -290,16 +291,23 @@ export function DocsWorkspace({
             overlay={panelOverlay}
             onPanelTabChange={setPanelTab}
             onPanelOpenChange={setPanelOpen}
-            // The agent column's vault, not the loading document's: AgentMenu hides
-            // itself without one, so `data?.vaultId` made the icon vanish and come
-            // back on every switch to a document that wasn't cached yet.
-            vaultId={agentVault}
-            docId={activeId}
-            docPath={data?.path ?? null}
-            onOpenAgentPanel={() => {
-              setPanelTab("claude");
-              setPanelOpen(true);
-            }}
+            agent={
+              // The Claude Code icon is replaced by the agent menu ("Open in this
+              // vault's folder"): its Claude Code item opens the same right panel.
+              // The agent column's vault, not the loading document's: AgentMenu
+              // hides itself without one, so `data?.vaultId` made the icon vanish
+              // and come back on every switch to a document that wasn't cached yet.
+              <AgentMenu
+                vaultId={agentVault}
+                docId={activeId}
+                docPath={data?.path ?? null}
+                active={panelOpen && panelTab === "claude"}
+                onOpenAgentPanel={() => {
+                  setPanelTab("claude");
+                  setPanelOpen(true);
+                }}
+              />
+            }
           />
         ) : null
       }
@@ -461,105 +469,6 @@ const DocViewSlot = memo(function DocViewSlot({
   );
 });
 
-// The panel's tab bar, living in the top strip's right side (split from the doc
-// tabs). Clicking a tab opens the right panel to it; clicking the active one again
-// closes the panel. Timeline / Analytics / Comments / History always show; Claude
-// Code needs a vault.
-function PanelTabBar({
-  panelTab,
-  panelOpen,
-  overlay,
-  onPanelTabChange,
-  onPanelOpenChange,
-  vaultId,
-  docId,
-  docPath,
-  onOpenAgentPanel,
-}: {
-  panelTab: PanelTab;
-  panelOpen: boolean;
-  /** The panel lays over the document: it has no left edge for the bar to match. */
-  overlay: boolean;
-  onPanelTabChange: (tab: PanelTab) => void;
-  onPanelOpenChange: (open: boolean) => void;
-  vaultId: string | null;
-  docId: string;
-  docPath: string | null;
-  onOpenAgentPanel: () => void;
-}) {
-  const tab = (id: PanelTab, label: string, Icon: ComponentType<{ className?: string }>) => (
-    <button
-      key={id}
-      type="button"
-      onClick={() => {
-        if (panelOpen && panelTab === id) onPanelOpenChange(false);
-        else {
-          onPanelTabChange(id);
-          onPanelOpenChange(true);
-        }
-      }}
-      aria-label={label}
-      title={label}
-      className={cn(
-        "rounded-md p-1.5 transition-colors",
-        panelOpen && panelTab === id
-          ? "bg-muted text-foreground"
-          : "text-muted-foreground hover:bg-muted hover:text-foreground"
-      )}
-    >
-      <Icon className="size-4" />
-    </button>
-  );
-  // When the panel is open beside the document the bar becomes the panel
-  // column's header: exactly panelWidth wide with a left border, so the split
-  // lines up with the panel's border below and the tabs sit at its left
-  // (aligned with the panel content). Closed, or with the panel over the
-  // document (which has no border), it's the compact icon row pinned to the
-  // strip's right edge: a line in the strip that nothing below continues is
-  // worse than none.
-  const beside = panelOpen && !overlay;
-  return (
-    <div
-      className={cn(
-        "flex h-full items-center",
-        beside ? "border-l border-border pl-4" : "justify-end"
-      )}
-      style={beside ? { width: "var(--doc-panel-w, 320px)" } : undefined}
-    >
-      <div className="flex items-center gap-0.5">
-        {tab("timeline", "Timeline", Activity)}
-        {tab("analytics", "Analytics", ChartColumn)}
-        {tab("comments", "Comments", MessageSquare)}
-        {tab("history", "History", Clock)}
-        {/* The Claude Code icon is replaced by the agent menu ("Open in this
-            vault's folder"): its Claude Code item opens the same right panel. */}
-        <AgentMenu
-          vaultId={vaultId}
-          docId={docId}
-          docPath={docPath}
-          active={panelOpen && panelTab === "claude"}
-          onOpenAgentPanel={onOpenAgentPanel}
-        />
-      </div>
-      {/* When the panel is expanded, a right-aligned shrink button collapses it
-          (replacing the old in-panel close button). */}
-      {panelOpen && (
-        <>
-          <div className="flex-1" />
-          <button
-            type="button"
-            onClick={() => onPanelOpenChange(false)}
-            aria-label="Collapse panel"
-            title="Collapse panel"
-            className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-          >
-            <PanelRightClose className="size-4" />
-          </button>
-        </>
-      )}
-    </div>
-  );
-}
 
 /**
  * The shape of a document, while the document loads.

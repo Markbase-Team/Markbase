@@ -118,6 +118,10 @@ describe("GitHub", () => {
     expect(github.parse(signed(noTime), noTime)).toEqual({ error: "The head commit has no timestamp." });
     const odd = push({ commits: ["x", commit()], pusher: null });
     expect(github.parse(signed(odd), odd)).toMatchObject({ events: [{ actorName: "sam" }] });
+    const notList = push({ commits: "nope" });
+    expect(github.parse(signed(notList), notList)).toEqual({ ignored: "a push with no commits" });
+    const mute = push({ head_commit: commit({ message: undefined }), commits: [commit({ message: undefined })] });
+    expect(github.parse(signed(mute), mute)).toMatchObject({ events: [{ kind: "commit.pushed", title: "" }] });
   });
 });
 

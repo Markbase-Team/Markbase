@@ -80,6 +80,17 @@ describe("useDocAnalytics", () => {
     expect(gone.result.current).toEqual({ analytics: null, loading: false });
   });
 
+  it("lets a request that fails after the panel is gone fall silently", async () => {
+    let fail: (e: Error) => void = () => {};
+    fetchMock.mockImplementationOnce(() => new Promise((_r, reject) => (fail = reject)));
+    const { result, unmount } = renderHook(() => useDocAnalytics("d1", true));
+    await settle();
+    unmount();
+    fail(new Error("offline"));
+    await settle();
+    expect(result.current).toEqual({ analytics: null, loading: true });
+  });
+
   it("asks nothing when disabled, and forgets one document on the next", async () => {
     const off = renderHook(() => useDocAnalytics("d1", false));
     await settle();

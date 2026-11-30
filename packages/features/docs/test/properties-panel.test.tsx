@@ -173,6 +173,18 @@ describe("PropertiesPanel", () => {
     expect(screen.queryByRole("button", { name: "Remove service" })).toBeNull();
   });
 
+  it("reads a front matter node with no data as empty, and asks for no status without a document id", () => {
+    editor = new Editor({ extensions: docExtensions, content: { type: "doc", content: [{ type: "frontmatter", attrs: { data: null } }, { type: "paragraph" }] } });
+    render(<PropertiesPanel editor={editor} editable />);
+    expect(rows()).toEqual([]);
+    expect(screen.getAllByRole("button", { name: /^\+ / })).toHaveLength(7);
+  });
+
+  it("shows a single path written as text as one chip", () => {
+    mount("---\ncovers: src/api/**\n---\n\n# A\n");
+    expect(within(screen.getByTestId("field-covers")).getByText("src/api/**").className).toContain("font-mono");
+  });
+
   it("removes the front matter block entirely when the last field goes", () => {
     mount("---\nonly: one\n---\n\n# A\n");
     fireEvent.click(screen.getByRole("button", { name: "Remove only" }));
