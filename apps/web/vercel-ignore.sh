@@ -11,6 +11,17 @@
 
 set -uo pipefail
 
+# A push to main that Vercel builds as a preview: the hosted project deploys
+# main to production from GitHub Actions (.github/workflows/deploy.yml), and
+# its Production Branch was moved off main so that Vercel does not also deploy
+# it (SELF-HOSTING.md, "Deploying from GitHub Actions"). A fork that lets
+# Vercel deploy main sees VERCEL_ENV=production here and is not affected, and
+# nor is the Actions deploy itself, which targets production.
+if [ "${VERCEL_ENV:-}" = "preview" ] && [ "${VERCEL_GIT_COMMIT_REF:-}" = "main" ]; then
+  echo "main is deployed to production by GitHub Actions; skipping Vercel's preview build of it."
+  exit 0
+fi
+
 # Can't diff against a parent (first deploy / shallow clone) — build to be safe.
 if ! git rev-parse "HEAD^" >/dev/null 2>&1; then
   echo "No parent commit — building."

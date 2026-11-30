@@ -35,3 +35,26 @@ you create a new shared one. A rule only holds if a test checks it:
 `packages/shared/test/package-boundary.test.ts` fails the build on a local
 desktop check, a `next/*` import or a `window.markbase` read in a package — add
 a check there when you add a row that can be broken.
+
+# Expand and contract: drop one release after the last reader
+
+A column or table is dropped one release after the last code that used it is
+deployed, never in the same PR. The PR that stops reading and writing it
+ships first; the migration that drops it comes in a later PR, once that code
+is in production. The other direction is the same: a column the new code
+needs is added nullable or with a default, in a PR before the one that writes
+it, and `set not null` waits until every row has a value and the old code is
+gone.
+
+Why: the code and the schema do not move together. `deploy.yml` applies the
+migrations before it deploys the code, but the build serving production in
+the minute between is the old one, a rollback brings old code back against
+the new schema, and a self-hosted instance runs `db push` whenever it pulls.
+With one release between the two, either order is safe. On 2026-11-30
+https://github.com/Markbase-Team/Markbase/pull/113 dropped `doc_json`, a NOT
+NULL column, from the insert and from the schema in one PR; the code
+deployed, the migration did not run, and every document create failed for
+nine hours (https://github.com/Markbase-Team/Markbase/pull/114 has the
+account). A migration that drops, retypes, truncates or adds `not null` also
+waits for approval in `deploy.yml` (`scripts/destructive-migrations.mjs` is
+the definition), so its PR says which release removed the last reader.
