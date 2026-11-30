@@ -17,7 +17,6 @@
     "./tab-bar": "./src/tab-bar.tsx",
     "./theme.css": "./src/theme.css",
     "./use-agent-sessions": "./src/use-agent-sessions.ts",
-    "./use-is-desktop": "./src/use-is-desktop.ts",
     "./use-mobile": "./src/use-mobile.ts",
     "./utils": "./src/utils.ts",
     "./*": "./src/*.tsx"

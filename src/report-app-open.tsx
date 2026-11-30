@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { appFunnel } from "@markbase/shared/analytics/funnel/onboarding";
 import type { FunnelSource } from "@markbase/shared/analytics/funnel/events";
-import { useIsDesktop } from "./use-is-desktop";
+import { isDesktopApp } from "@markbase/shared/host";
 
 // Reports that someone opened the app, once a day per place it was opened:
 // the browser, the desktop app, or inside an AI app's card. The server keeps
@@ -16,7 +16,7 @@ function today(): string {
 
 /** Mount once in an app shell. `embedded`: the app is inside an AI app's card. */
 export function ReportAppOpen({ embedded = false }: { embedded?: boolean }) {
-  const desktop = useIsDesktop();
+  const desktop = isDesktopApp();
   useEffect(() => {
     const source: FunnelSource = embedded ? "mcp" : desktop ? "desktop" : "web";
     const key = `markbase:app-open:${source}`;
