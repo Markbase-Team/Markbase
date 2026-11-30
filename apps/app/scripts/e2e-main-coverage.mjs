@@ -98,7 +98,19 @@ const listTargets = (port) => fetch(`http://127.0.0.1:${port}/json/list`).then((
 // with --require before the app's own code (scripts/e2e-patches.cjs).
 const PATCHES = join(here, "e2e-patches.cjs");
 
+/** Another app on the debugging ports would answer in its place. */
+async function portsFree() {
+  for (const port of [9333, 9339]) {
+    const answered = await fetch(`http://127.0.0.1:${port}/json/version`).then(
+      () => true,
+      () => false
+    );
+    if (answered) throw new Error(`port ${port} is in use: close the app holding it (another Electron?) and run again`);
+  }
+}
+
 async function launch(sandbox, covDir, { failSweep }) {
+  await portsFree();
   const child = spawn(electron, [appDir, "--inspect=9339", "--remote-debugging-port=9333"], {
     env: {
       ...process.env,

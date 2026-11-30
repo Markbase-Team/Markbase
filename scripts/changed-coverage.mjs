@@ -2,7 +2,12 @@
 // Coverage of the lines a branch changed — the bar every PR has to meet: every
 // changed statement run and every changed branch taken (both ways), by tests.
 //
-//   node scripts/changed-coverage.mjs <base-ref> <coverage-final.json>...
+//   node scripts/changed-coverage.mjs <base-ref> [--commits <sha>,<sha>...] <coverage-final.json>...
+//
+// --commits narrows the changed lines to those `git blame` gives to these
+// commits (or to no commit yet: uncommitted work). For checking a body of work
+// whose base has since taken other people's changes: e.g. the commits of
+// several merged PRs, after main moved on.
 //
 // Run each workspace's tests with coverage first, e.g.
 //   (cd apps/app && npx vitest run --coverage --coverage.reporter=json)
@@ -19,9 +24,13 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import libCoverage from "istanbul-lib-coverage";
 
-const [base, ...reports] = process.argv.slice(2);
-if (!base || reports.length === 0) {
-  console.error("usage: changed-coverage.mjs <base-ref> <coverage-final.json>...");
+const args = process.argv.slice(2);
+const commitsAt = args.indexOf("--commits");
+const onlyCommits =
+  commitsAt === -1 ? null : args.splice(commitsAt, 2)[1]?.split(",").map((c) => c.trim()).filter(Boolean) ?? [];
+const [base, ...reports] = args;
+if (!base || reports.length === 0 || (onlyCommits && onlyCommits.length === 0)) {
+  console.error("usage: changed-coverage.mjs <base-ref> [--commits <sha>,...] <coverage-final.json>...");
   process.exit(2);
 }
 
@@ -84,7 +93,39 @@ for (const report of reports) {
   }
 }
 
+/** The working-tree lines of `file` that blame gives to one of `commits`, or to no commit yet. */
+function linesFrom(file, commits) {
+  const out = new Set();
+  let porcelain;
+  try {
+    porcelain = execFileSync("git", ["blame", "--line-porcelain", "--", file], {
+      cwd: root,
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+    });
+  } catch {
+    // Not in git yet: all of it is new.
+    return null;
+  }
+  for (const line of porcelain.split("\n")) {
+    const m = line.match(/^([0-9a-f]{40}) \d+ (\d+)/);
+    if (!m) continue;
+    const [, sha, finalLine] = m;
+    if (/^0+$/.test(sha) || commits.some((c) => sha.startsWith(c))) out.add(Number(finalLine));
+  }
+  return out;
+}
+
 const changed = changedLines();
+if (onlyCommits) {
+  for (const [file, lines] of changed) {
+    const ours = linesFrom(file, onlyCommits);
+    if (ours === null) continue;
+    const kept = new Set([...lines].filter((n) => ours.has(n)));
+    if (kept.size) changed.set(file, kept);
+    else changed.delete(file);
+  }
+}
 let failed = false;
 const rows = [];
 for (const [file, lines] of changed) {
@@ -142,7 +183,7 @@ for (const [file, lines] of changed) {
   });
 }
 
-console.log(`Changed-line coverage against ${base}\n`);
+console.log(`Changed-line coverage against ${base}${onlyCommits ? ` (lines from ${onlyCommits.join(", ")} and uncommitted work)` : ""}\n`);
 console.log("| File | Statements | Branches | Not covered |");
 console.log("| --- | --- | --- | --- |");
 for (const r of rows) console.log(`| ${r.file} | ${r.statements} | ${r.branches} | ${r.missing} |`);
