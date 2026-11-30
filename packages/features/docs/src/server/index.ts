@@ -40,6 +40,7 @@ export {
   listVaultsForUser,
   getVault,
   userOwnsVault,
+  userCanSeeVault,
   createVault,
   renameVault,
   deleteVault,
@@ -140,9 +141,9 @@ export type { Revived } from "./revive-doc";
 export { reviveForFile } from "./revive-doc";
 export { dispatchMentions } from "./dispatch-mentions";
 export { addConfirmation, listConfirmations, type ConfirmationRecord } from "./confirmations";
-export { createWebhook, getWebhook, listWebhooks, touchWebhook, type WebhookRow } from "./webhooks";
+export { createWebhook, getWebhook, githubRepositoryOf, listWebhooks, touchWebhook, type WebhookRow } from "./webhooks";
 export { WEBHOOK_ADAPTERS, WEBHOOK_SOURCES, isWebhookSource, prNumberOf, type IncomingEvent, type Parsed, type WebhookSource, type WebhookSourceAdapter } from "./webhook-sources";
-export { addDocEvents, listDocEvents, type NewDocEvent } from "./doc-events";
+export { addDocEvents, knownInVault, listDocEvents, type KnownInVault, type NewDocEvent } from "./doc-events";
 export { linkEvent, type DocLink } from "./resolve-events";
 export { indexDocProperties } from "./properties";
 export { queryDocuments } from "./query-documents";

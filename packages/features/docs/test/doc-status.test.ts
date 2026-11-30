@@ -9,11 +9,13 @@ import type { ConfirmationRecord } from "../src/server/confirmations";
 // what is confirmed, and what a later edit does to it, is worked out from real
 // versions.
 
-const ROW = { id: "doc_1", title: "Runbook", owner_id: "owner_1", tab_group_id: "doc_1", version: 1, content: "" };
+const ROW = { id: "doc_1", title: "Runbook", owner_id: "owner_1", tab_group_id: "doc_1", version: 1, content: "", vault_id: "vault_1" };
 
 let doc: YDoc;
 let rows: ConfirmationRecord[];
 let external: StoredDocEvent[];
+/** The repository the vault's GitHub connection names. */
+let repository: string | null;
 
 vi.mock("../src/server/documents", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/server/documents")>()),
@@ -32,6 +34,7 @@ vi.mock("../src/server/confirmations", () => ({
   listConfirmations: async () => [...rows],
 }));
 vi.mock("../src/server/doc-events", () => ({ listDocEvents: async () => [...external] }));
+vi.mock("../src/server/webhooks", () => ({ githubRepositoryOf: async (vaultId: string | null) => (vaultId === "vault_1" ? repository : null) }));
 vi.mock("../src/server/members", () => ({ getMemberCapability: async () => null, setMemberPath: async () => true, removeMember: async () => true }));
 vi.mock("../src/server/links", () => ({ getLinkByToken: async () => null }));
 vi.mock("../src/server/owner-name", () => ({ ownerDisplayName: async () => "Jessie" }));
@@ -59,6 +62,7 @@ const TEXT = "---\nowner: human:owner_1\nreview_by: 2000-01-01\n---\n\n# Runbook
 beforeEach(() => {
   rows = [];
   external = [];
+  repository = null;
   doc = createDoc(TEXT);
   // Written by Jessie's Claude, so Jessie herself may confirm it.
   checkpoint(doc, { author: "Jessie", agents: ["claude"] });
@@ -152,10 +156,21 @@ describe("docs_docTimeline", () => {
     expect(body.events[0].actor).toEqual({ name: "Jessie's Claude", agent: true });
     expect(body.events[1].actor).toEqual({ name: "Jessie", agent: false });
     expect(body.events[2].fields.text).toBe("Then check the queue.");
+    // The PR came without a URL and the vault names no repository: no link.
+    expect(body.events[3].url).toBeNull();
     expect(body.last_check).toMatchObject({ name: "Jessie", version: 0 });
     expect(body.changes_since).toBe(2);
     // Units: heading, paragraph, the new paragraph.
     expect(body.changed_blocks).toEqual([2]);
+  });
+
+  it("links a PR that came without a URL through the repository the vault's GitHub connection names", async () => {
+    repository = "acme/api";
+    external = [
+      { id: "e1", source: "github", kind: "pr.merged", external_id: "512", at: new Date(Date.now() + 1000).toISOString(), actor_name: "Sam", title: "retry budget", ref: "#512", url: null, fields: {}, link_reason: "covers", link_detail: "src/api/**" },
+    ];
+    const body = await timeline();
+    expect(body.events.at(-1)).toMatchObject({ kind: "pr.merged", url: "https://github.com/acme/api/pull/512" });
   });
 
   it("is empty for a document nobody checked, with its history still there", async () => {

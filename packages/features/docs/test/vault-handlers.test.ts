@@ -15,6 +15,9 @@ const listVaultsForUser = vi.fn();
 const createVault = vi.fn();
 const seedWelcomeDoc = vi.fn();
 const hasAgentConnection = vi.fn();
+const userCanSeeVault = vi.fn();
+const knownInVault = vi.fn();
+const githubRepositoryOf = vi.fn();
 
 vi.mock("../src/server/vaults", () => ({
   getVault: (id: string) => getVault(id),
@@ -28,7 +31,10 @@ vi.mock("../src/server/vaults", () => ({
     const v = (await getVault(id)) as { owner_id: string } | null;
     return v !== null && v.owner_id === userId;
   },
+  userCanSeeVault: (id: string, userId: string) => userCanSeeVault(id, userId),
 }));
+vi.mock("../src/server/doc-events", () => ({ knownInVault: (id: string) => knownInVault(id), addDocEvents: async () => 0, listDocEvents: async () => [] }));
+vi.mock("../src/server/webhooks", () => ({ githubRepositoryOf: (id: string) => githubRepositoryOf(id), createWebhook: async () => null, getWebhook: async () => null, listWebhooks: async () => [], touchWebhook: async () => {} }));
 vi.mock("../src/server/welcome", () => ({
   seedWelcomeDoc: (u: string, v: string) => seedWelcomeDoc(u, v),
   WELCOME_DOC_PATH: "Welcome to Markbase.md",
@@ -49,7 +55,7 @@ vi.mock("@markbase/server/db/agent-sessions", async (importOriginal) => ({
   claimAgentSession: async () => null,
 }));
 
-const { createVaultEndpoint, readVaultEndpoint, renameVaultEndpoint, deleteVaultEndpoint } = await import(
+const { createVaultEndpoint, readVaultEndpoint, renameVaultEndpoint, deleteVaultEndpoint, vaultKnownEndpoint } = await import(
   "../src/handlers/vaults"
 );
 // The tests below call an endpoint the way a route does: its `handle`, with the
@@ -85,6 +91,31 @@ beforeEach(() => {
   createVault.mockReset().mockImplementation(async (input) => ({ id: "vault_new", ...input }));
   seedWelcomeDoc.mockReset().mockResolvedValue(undefined);
   hasAgentConnection.mockReset().mockResolvedValue(false);
+  userCanSeeVault.mockReset().mockImplementation(async (id: string, userId: string) => id === "vault_a" && userId === "owner_1");
+  knownInVault.mockReset().mockResolvedValue({ paths: ["src/api/errors.ts"], services: ["api"] });
+  githubRepositoryOf.mockReset().mockResolvedValue("acme/api");
+});
+
+// What the vault's connections have brought in, for the Properties panel's
+// offers: its owner and anyone with a document in it may read it; a stranger
+// learns nothing.
+describe("GET /vaults/:id/known", () => {
+  const known = (caller: Caller, id = "vault_a") => vaultKnownEndpoint.handle(req(caller), { id });
+
+  it("answers the repository, the paths and the services for someone who can see the vault", async () => {
+    const res = await known(OWNER);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ repository: "acme/api", paths: ["src/api/errors.ts"], services: ["api"] });
+    expect(userCanSeeVault).toHaveBeenCalledWith("vault_a", "owner_1");
+    expect(knownInVault).toHaveBeenCalledWith("vault_a");
+    expect(githubRepositoryOf).toHaveBeenCalledWith("vault_a");
+  });
+
+  it("is 404 for a stranger and for a vault that isn't there, without reading anything", async () => {
+    expect((await known(OTHER)).status).toBe(404);
+    expect((await known(OWNER, "vault_z")).status).toBe(404);
+    expect(knownInVault).not.toHaveBeenCalled();
+  });
 });
 
 function postVault(caller: Caller, name: string): Request {

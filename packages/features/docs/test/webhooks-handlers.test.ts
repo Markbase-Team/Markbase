@@ -25,10 +25,13 @@ vi.mock("../src/server/vaults", async (importOriginal) => ({
   getVault: async (id: string) => vaults[id] ?? null,
 }));
 vi.mock("../src/server/webhooks", () => ({
-  createWebhook: async (input: { vaultId: string; ownerId: string; source: "github" | "grafana" }) => {
+  createWebhook: async (input: { vaultId: string; ownerId: string; source: "github" | "grafana"; repository?: string | null }) => {
     const existing = hooks.find((h) => h.vault_id === input.vaultId && h.source === input.source);
-    if (existing) return { webhook: existing, secret: "mbw_new", created: false };
-    const webhook = { id: `w${hooks.length + 1}`, vault_id: input.vaultId, owner_id: input.ownerId, source: input.source, created_at: "2026-11-30T00:00:00Z", last_received_at: null, secret: SECRET };
+    if (existing) {
+      if (input.repository !== undefined) existing.repository = input.repository;
+      return { webhook: existing, secret: "mbw_new", created: false };
+    }
+    const webhook = { id: `w${hooks.length + 1}`, vault_id: input.vaultId, owner_id: input.ownerId, source: input.source, repository: input.repository ?? null, created_at: "2026-11-30T00:00:00Z", last_received_at: null, secret: SECRET };
     hooks.push(webhook);
     return { webhook, secret: SECRET, created: true };
   },
@@ -95,10 +98,34 @@ describe("docs_createWebhook", () => {
     const res = await createWebhookEndpoint.handle(as(OWNER, "/docs/webhooks", { vault_id: "v1", source: "github" }), {});
     expect(res.status).toBe(201);
     const body = await res.json();
-    expect(body).toMatchObject({ id: "w1", source: "github", vault_id: "v1", url: `${BASE}/webhooks/github/w1`, secret: SECRET, created: true });
+    expect(body).toMatchObject({ id: "w1", source: "github", vault_id: "v1", repository: null, url: `${BASE}/webhooks/github/w1`, secret: SECRET, created: true });
     expect(body.how).toContain("GitHub");
     const again = await (await createWebhookEndpoint.handle(as(OWNER, "/docs/webhooks", { vault_id: "v1", source: "github" }), {})).json();
     expect(again).toMatchObject({ id: "w1", secret: "mbw_new", created: false });
+  });
+
+  it("takes the repository a GitHub webhook is for, as owner/name however it was pasted, and keeps it across a rotation", async () => {
+    const made = await (await createWebhookEndpoint.handle(as(OWNER, "/docs/webhooks", { vault_id: "v1", source: "github", repository: " https://github.com/acme/api.git/ " }), {})).json();
+    expect(made.repository).toBe("acme/api");
+    const rotated = await (await createWebhookEndpoint.handle(as(OWNER, "/docs/webhooks", { vault_id: "v1", source: "github" }), {})).json();
+    expect(rotated).toMatchObject({ repository: "acme/api", created: false });
+    const changed = await (await createWebhookEndpoint.handle(as(OWNER, "/docs/webhooks", { vault_id: "v1", source: "github", repository: "acme/web" }), {})).json();
+    expect(changed.repository).toBe("acme/web");
+    const cleared = await (await createWebhookEndpoint.handle(as(OWNER, "/docs/webhooks", { vault_id: "v1", source: "github", repository: "" }), {})).json();
+    expect(cleared.repository).toBeNull();
+    const nulled = await (await createWebhookEndpoint.handle(as(OWNER, "/docs/webhooks", { vault_id: "v1", source: "github", repository: null }), {})).json();
+    expect(nulled.repository).toBeNull();
+    const listed = await (await listWebhooksEndpoint.handle(as(OWNER, "/docs/webhooks?vault=v1"), {})).json();
+    expect(listed.webhooks[0].repository).toBeNull();
+  });
+
+  it("refuses a repository that isn't owner/name, isn't text, or is given for Grafana", async () => {
+    const bad = async (body: object) => (await createWebhookEndpoint.handle(as(OWNER, "/docs/webhooks", body), {})).json();
+    expect((await bad({ vault_id: "v1", source: "github", repository: "acme" })).error).toBe("repository should be owner/name");
+    expect((await bad({ vault_id: "v1", source: "github", repository: "a/b/c" })).error).toBe("repository should be owner/name");
+    expect((await bad({ vault_id: "v1", source: "github", repository: 7 })).error).toContain("should be text");
+    expect((await bad({ vault_id: "v1", source: "grafana", repository: "acme/api" })).error).toBe("repository is for a GitHub webhook");
+    expect(hooks).toEqual([]);
   });
 
   it("refuses a vault that isn't the caller's, an unknown source, and a bad body", async () => {

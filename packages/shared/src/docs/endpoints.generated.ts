@@ -512,6 +512,20 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "summary": "One of your vaults (404: gone; 403: somebody else's)"
   },
   {
+    "id": "docs_vaultKnown",
+    "method": "GET",
+    "path": "/vaults/:id/known",
+    "capability": null,
+    "scope": "read",
+    "summary": "What a vault's connections have seen: its repository, the paths changes touched, the services incidents named",
+    "skill": {
+      "whenToUse": "Before setting `covers` or `service` on a document, to use the paths and service names the vault's GitHub and Grafana OnCall connections have already sent, rather than guessing them. Empty until a connection has delivered something.",
+      "input": "",
+      "output": "{ repository: string | null, paths: [string], services: [string] }",
+      "example": "curl -s -H \"$AUTH\" -H \"$CLIENT\" \"$BASE/vaults/$VAULT/known\" | jq '.services'"
+    }
+  },
+  {
     "id": "docs_renameVault",
     "method": "PATCH",
     "path": "/vaults/:id",
@@ -891,14 +905,19 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
         "type": "string",
         "required": true,
         "description": "The tool: github or grafana."
+      },
+      {
+        "name": "repository",
+        "type": "string",
+        "description": "GitHub only: the repository the webhook is for, as owner/name. Left out, an existing webhook keeps its repository."
       }
     ],
     "summary": "Make a webhook a tool (GitHub, Grafana OnCall) sends events to, for a vault's timelines",
     "skill": {
-      "whenToUse": "To put merged pull requests or incidents on the timelines of the documents they are about. Gives the URL and secret to paste into the tool; the secret is shown once, and asking again makes a new one.",
-      "input": "{ vault_id, source: github | grafana }",
-      "output": "{ id, source, vault_id, url, secret, created, how }",
-      "example": "curl -s -X POST -H \"$AUTH\" -H \"$CLIENT\" -H 'content-type: application/json' -d '{\"vault_id\":\"'$VAULT'\",\"source\":\"github\"}' \"$BASE/docs/webhooks\""
+      "whenToUse": "To put merged pull requests or incidents on the timelines of the documents they are about. Gives the URL and secret to paste into the tool; the secret is shown once, and asking again makes a new one. A person does the same under the vault's settings, Connections.",
+      "input": "{ vault_id, source: github | grafana, repository? }",
+      "output": "{ id, source, vault_id, repository, url, secret, created, how }",
+      "example": "curl -s -X POST -H \"$AUTH\" -H \"$CLIENT\" -H 'content-type: application/json' -d '{\"vault_id\":\"'$VAULT'\",\"source\":\"github\",\"repository\":\"acme/api\"}' \"$BASE/docs/webhooks\""
     }
   },
   {

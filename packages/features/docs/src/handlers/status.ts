@@ -8,7 +8,7 @@ import {
   type VersionText,
 } from "@markbase/shared/docs";
 import type * as Y from "yjs";
-import { addConfirmation, listConfirmations, listDocEvents, ownerDisplayName, readDocCrdt, type Actor } from "../server";
+import { addConfirmation, githubRepositoryOf, listConfirmations, listDocEvents, ownerDisplayName, readDocCrdt, type Actor } from "../server";
 import { endpoint } from "./define";
 import { json } from "./respond";
 
@@ -124,11 +124,12 @@ export const docTimelineEndpoint = endpoint({
     example: `curl -s -H "$AUTH" -H "$CLIENT" "$BASE/docs/$ID/timeline" | jq '{last_check, changes_since}'`,
   },
 }, async (_req, { id }, auth) => {
-  const [{ markdown, versions }, confirmations, external] = await Promise.all([
+  const [{ markdown, versions }, confirmations, external, repository] = await Promise.all([
     readDocCrdt(id, auth.doc.content, textAndHistory),
     listConfirmations(id),
     listDocEvents(id),
+    githubRepositoryOf(auth.doc.vault_id),
   ]);
   const named = await Promise.all(confirmations.map(async (c) => ({ ...c, name: await nameOf(c.by) })));
-  return json(timelineOf({ versions: versions.map((v, index) => ({ ...v, index })), confirmations: named, external, markdown }));
+  return json(timelineOf({ versions: versions.map((v, index) => ({ ...v, index })), confirmations: named, external, markdown, repository }));
 });

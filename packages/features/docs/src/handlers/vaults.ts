@@ -5,8 +5,11 @@ import {
   createVaultForAccount,
   deleteVault,
   getVault,
+  githubRepositoryOf,
+  knownInVault,
   listVaultsForUser,
   renameVault,
+  userCanSeeVault,
   type VaultRow,
 } from "../server";
 import { endpoint } from "./define";
@@ -124,6 +127,29 @@ export const readVaultEndpoint = endpoint({
   const own = await ownVault(id, a.actor.userId);
   if ("error" in own) return own.error;
   return json({ vault: own.vault });
+});
+
+// GET — what the vault's connections have brought in, for offering under a
+// document's properties: the repository its GitHub connection names, the
+// paths its code changes touched, the services its incidents named.
+export const vaultKnownEndpoint = endpoint({
+  id: "docs_vaultKnown",
+  method: "GET",
+  path: "/vaults/:id/known",
+  capability: null,
+  scope: "read",
+  summary: "What a vault's connections have seen: its repository, the paths changes touched, the services incidents named",
+  skill: {
+    whenToUse:
+      "Before setting `covers` or `service` on a document, to use the paths and service names the vault's GitHub and Grafana OnCall connections have already sent, rather than guessing them. Empty until a connection has delivered something.",
+    input: "",
+    output: "{ repository: string | null, paths: [string], services: [string] }",
+    example: `curl -s -H "$AUTH" -H "$CLIENT" "$BASE/vaults/$VAULT/known" | jq '.services'`,
+  },
+}, async (_req, { id }, a) => {
+  if (!(await userCanSeeVault(id, a.actor.userId))) return json({ error: "Vault not found" }, 404);
+  const [repository, known] = await Promise.all([githubRepositoryOf(id), knownInVault(id)]);
+  return json({ repository, ...known });
 });
 
 // PATCH — rename a vault. { name }

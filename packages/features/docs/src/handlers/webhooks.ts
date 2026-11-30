@@ -16,10 +16,28 @@ function receiverUrl(req: Request, hook: Pick<WebhookRow, "source" | "id">): str
 }
 
 function shown(req: Request, hook: WebhookRow) {
-  return { id: hook.id, source: hook.source, vault_id: hook.vault_id, url: receiverUrl(req, hook), created_at: hook.created_at, last_received_at: hook.last_received_at };
+  return { id: hook.id, source: hook.source, vault_id: hook.vault_id, repository: hook.repository, url: receiverUrl(req, hook), created_at: hook.created_at, last_received_at: hook.last_received_at };
 }
 
-// POST { vault_id, source } — make the webhook for a source in one of your vaults, or give it a new secret.
+/** "owner/name", as GitHub writes a repository's full name. */
+export const REPOSITORY_RE = /^[\w.-]+\/[\w.-]+$/;
+
+/**
+ * The repository a GitHub webhook is for, from the body: absent keeps what the
+ * webhook has, null or "" clears it, anything else must be "owner/name".
+ */
+function repositoryOf(body: { repository?: string | null }, source: string): { repository: string | null | undefined } | { error: string } {
+  if (body.repository === undefined) return { repository: undefined };
+  if (source !== "github") return { error: "repository is for a GitHub webhook" };
+  if (body.repository === null) return { repository: null };
+  if (typeof body.repository !== "string") return { error: "repository should be text, like owner/name" };
+  const repository = body.repository.trim().replace(/^https?:\/\/github\.com\//, "").replace(/\/$/, "").replace(/\.git$/, "");
+  if (repository === "") return { repository: null };
+  if (!REPOSITORY_RE.test(repository)) return { error: "repository should be owner/name" };
+  return { repository };
+}
+
+// POST { vault_id, source, repository? } — make the webhook for a source in one of your vaults, or give it a new secret.
 export const createWebhookEndpoint = endpoint({
   id: "docs_createWebhook",
   method: "POST",
@@ -29,17 +47,18 @@ export const createWebhookEndpoint = endpoint({
   params: [
     { name: "vault_id", type: "string", required: true, description: "One of your vaults." },
     { name: "source", type: "string", required: true, description: `The tool: ${WEBHOOK_SOURCES.join(" or ")}.` },
+    { name: "repository", type: "string", description: "GitHub only: the repository the webhook is for, as owner/name. Left out, an existing webhook keeps its repository." },
   ],
   summary: "Make a webhook a tool (GitHub, Grafana OnCall) sends events to, for a vault's timelines",
   skill: {
     whenToUse:
-      "To put merged pull requests or incidents on the timelines of the documents they are about. Gives the URL and secret to paste into the tool; the secret is shown once, and asking again makes a new one.",
-    input: "{ vault_id, source: github | grafana }",
-    output: "{ id, source, vault_id, url, secret, created, how }",
-    example: `curl -s -X POST -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' -d '{"vault_id":"'$VAULT'","source":"github"}' "$BASE/docs/webhooks"`,
+      "To put merged pull requests or incidents on the timelines of the documents they are about. Gives the URL and secret to paste into the tool; the secret is shown once, and asking again makes a new one. A person does the same under the vault's settings, Connections.",
+    input: "{ vault_id, source: github | grafana, repository? }",
+    output: "{ id, source, vault_id, repository, url, secret, created, how }",
+    example: `curl -s -X POST -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' -d '{"vault_id":"'$VAULT'","source":"github","repository":"acme/api"}' "$BASE/docs/webhooks"`,
   },
 }, async (req, _params, a) => {
-  let body: { vault_id?: string; source?: string } = {};
+  let body: { vault_id?: string; source?: string; repository?: string | null } = {};
   try {
     body = await req.json();
   } catch {
@@ -47,8 +66,10 @@ export const createWebhookEndpoint = endpoint({
   }
   if (typeof body.vault_id !== "string" || !body.vault_id) return json({ error: "vault_id is required" }, 400);
   if (!isWebhookSource(body.source)) return json({ error: `source is one of ${WEBHOOK_SOURCES.join(", ")}` }, 400);
+  const repo = repositoryOf(body, body.source);
+  if ("error" in repo) return json({ error: repo.error }, 400);
   if (!(await userOwnsVault(body.vault_id, a.actor.userId))) return json({ error: "Not your vault" }, 404);
-  const { webhook, secret, created } = await createWebhook({ vaultId: body.vault_id, ownerId: a.actor.userId, source: body.source });
+  const { webhook, secret, created } = await createWebhook({ vaultId: body.vault_id, ownerId: a.actor.userId, source: body.source, repository: repo.repository });
   return json({ ...shown(req, webhook), secret, created, how: WEBHOOK_ADAPTERS[body.source].howToAuthenticate }, created ? 201 : 200);
 });
 

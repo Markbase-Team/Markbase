@@ -214,6 +214,7 @@ export {
   timelineOf,
   eventsOfVersions,
   eventLine,
+  githubUrlOf,
   isCard,
   changedBlocks,
   forEachChangeUnit,
