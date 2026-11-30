@@ -44,10 +44,10 @@ import {
 } from "./launch-agent";
 import {
   becomeDefaultMarkdownOpener,
-  defaultMarkdownOpener,
-  shouldOfferDefaultOpener,
+  defaultOpenerStatus,
 } from "./default-opener";
 import { ensureAuditHooks } from "./audit-hooks";
+import { PRIVACY_FILES_SETTINGS_URL, describeWatchError, readLocalFile, type LocalFile } from "./local-file";
 import {
   appendFileSync,
   chmodSync,
@@ -161,6 +161,7 @@ import {
 import { bundledClaudePath, bundledClaudeSearchPaths } from "./claude-bin";
 import type { DesktopApiRequest, DesktopApiResponse } from "./api-bridge";
 import type { DesktopCredentials, WindowKind } from "./preload";
+import type { DefaultOpenerStatus } from "@markbase/docs/ui/ports";
 // Inlined by tsup's .html text loader — see tsup.config.ts.
 import ONBOARDING_HTML from "./onboarding.html";
 
@@ -333,11 +334,12 @@ interface Settings {
    */
   startAtLogin?: boolean;
   /**
-   * When the main window offered to make this app the Mac's default for
-   * markdown files (default-opener.ts). Set whatever the answer was — the
-   * offer is made once, after the first sign-in, not on every launch.
+   * When the onboarding's opener step came up on this Mac (default-opener.ts).
+   * Set whatever the answer was: the step is shown once per machine. Its own
+   * key, not the old toast's `defaultOpenerOfferedAt`: that one recorded a
+   * check nobody saw, and a Mac that has it should still get the step once.
    */
-  defaultOpenerOfferedAt?: string;
+  openerStepOfferedAt?: string;
 }
 
 interface CloudVault {
@@ -2499,49 +2501,22 @@ function createWindow(initialUrl?: string): void {
 // feature for the renderer half. This side owns the disk: it is the only thing
 // that knows the path, and the renderer never sends one.
 
-/** What a file window is showing. Resolved in main, read over IPC. */
-interface LocalFile {
-  path: string;
-  dir: string;
-  name: string;
-  content: string;
-  /** Set instead of content when the file could not be read. */
-  error?: string;
-  /** Set when the file could not be watched: edits made elsewhere will not show. */
-  watchError?: string;
-}
+// What a file window is showing (LocalFile) is resolved here and read over
+// IPC; the read itself, and how a refused one is reported, is ./local-file.ts.
 
 /** How a write back to the file went. A plain value, not a thrown error, so the
  *  message reaches the page as written rather than wrapped by IPC. */
 type LocalSaveResult = { ok: true } | { ok: false; error: string };
-
-/** Bigger than this is not a document somebody meant to read in a window. */
-const MAX_VIEWABLE_BYTES = 8 * 1024 * 1024;
 
 /** Which file each file window is showing, by its WebContents id. The
  *  `content` is kept current with every write and every change noticed on disk,
  *  so it is what the window has — which is how a watcher event for our own
  *  write is told apart from somebody else's. */
 const viewerFiles = new Map<number, LocalFile>();
+/** How to stop watching each file window's file, by WebContents id. */
+const viewerWatchers = new Map<number, () => void>();
 /** The file windows holding edits not yet on disk, by WebContents id. */
 const viewerDirty = new Set<number>();
-
-function readLocalFile(filePath: string): LocalFile {
-  const base = { path: filePath, dir: dirname(filePath), name: basename(filePath) };
-  try {
-    const { size } = statSync(filePath);
-    if (size > MAX_VIEWABLE_BYTES) {
-      return {
-        ...base,
-        content: "",
-        error: `This file is ${Math.round(size / 1024 / 1024)}MB. The viewer stops at ${MAX_VIEWABLE_BYTES / 1024 / 1024}MB.`,
-      };
-    }
-    return { ...base, content: readFileSync(filePath, "utf8") };
-  } catch (e) {
-    return { ...base, content: "", error: e instanceof Error ? e.message : String(e) };
-  }
-}
 
 /**
  * The document this path already is, if it is inside a mounted vault.
@@ -2614,14 +2589,14 @@ function watchLocalFile(win: BrowserWindow, file: LocalFile): () => void {
   let timer: ReturnType<typeof setTimeout> | null = null;
   const announce = (): void => {
     timer = null;
-    if (win.isDestroyed()) return;
-    const next = readLocalFile(file.path);
-    if (!next.error && next.content === file.content) return;
-    if (!next.error) file.content = next.content;
-    win.webContents.send("markbase:local-file-changed", next);
+    void readLocalFile(file.path).then((next) => {
+      if (win.isDestroyed()) return;
+      if (!next.error && next.content === file.content) return;
+      if (!next.error) file.content = next.content;
+      win.webContents.send("markbase:local-file-changed", next);
+    });
   };
-  const cannotWatch = (e: Error): string =>
-    `Changes made outside Markbase won't show up here: ${e.message}`;
+  const cannotWatch = describeWatchError;
   let watcher: FSWatcher;
   try {
     watcher = watch(file.dir, (_event, name) => {
@@ -2690,7 +2665,28 @@ function noteQuitRequested(): void {
  *  passes straight through before-quit instead of starting a second shutdown. */
 let shuttingDown = false;
 
-function openViewer(filePath: string): void {
+/**
+ * Give a file window its file: read it, remember it for the window's IPC,
+ * name it in the title bar, and watch it. Also how a window gets its file
+ * AGAIN — after macOS was told to allow a read it refused, or for a file
+ * picked in the Open dialog in place of one it could not read.
+ */
+async function attachViewerFile(win: BrowserWindow, filePath: string): Promise<LocalFile> {
+  const file = await readLocalFile(filePath);
+  if (win.isDestroyed()) return file;
+  const id = win.webContents.id;
+  viewerWatchers.get(id)?.();
+  viewerFiles.set(id, file);
+  // The title bar's proxy icon: drag it to move the file, ⌘-click it for the
+  // path. The unsaved dot beside it is the renderer's to set — it is the only
+  // side that knows an edit has happened before the write lands.
+  win.setRepresentedFilename(filePath);
+  win.setTitle(file.name);
+  viewerWatchers.set(id, file.error ? (): void => {} : watchLocalFile(win, file));
+  return file;
+}
+
+async function openViewer(filePath: string): Promise<void> {
   const win = new BrowserWindow({
     width: 820,
     height: 900,
@@ -2721,15 +2717,13 @@ function openViewer(filePath: string): void {
   // The frame is ready: reveal the window now, so the first thing on screen is
   // the document and not the empty background.
   win.once("ready-to-show", () => win.show());
-  // Recorded BEFORE the load, because the page asks for it as it mounts.
-  const file = readLocalFile(filePath);
   const id = win.webContents.id;
-  viewerFiles.set(id, file);
-  // The title bar's proxy icon: drag it to move the file, ⌘-click it for the
-  // path. The unsaved dot beside it is the renderer's to set — it is the only
-  // side that knows an edit has happened before the write lands.
-  win.setRepresentedFilename(filePath);
-  const unwatch = file.error ? (): void => {} : watchLocalFile(win, file);
+  // Listed as a file window from the start, before the read: appWindow()
+  // tells the main window apart by this map, and the read may wait on macOS.
+  viewerFiles.set(id, { path: filePath, dir: dirname(filePath), name: basename(filePath), content: "" });
+  // Read BEFORE the load, because the page asks for it as it mounts.
+  const file = await attachViewerFile(win, filePath);
+  if (win.isDestroyed()) return;
 
   // Closing with unsaved edits: hold the window until they are written. A save
   // that fails is put to the user — losing their edits silently is the one
@@ -2763,7 +2757,8 @@ function openViewer(filePath: string): void {
     });
   });
   win.on("closed", () => {
-    unwatch();
+    viewerWatchers.get(id)?.();
+    viewerWatchers.delete(id);
     viewerFiles.delete(id);
     viewerDirty.delete(id);
   });
@@ -2804,7 +2799,7 @@ function openMarkdownPath(filePath: string): void {
     createWindow(docUrl);
     return;
   }
-  openViewer(filePath);
+  void openViewer(filePath);
 }
 
 /**
@@ -2873,6 +2868,35 @@ function registerViewerIpc(): void {
       return { ok: true };
     }
   );
+  // A read macOS refused, tried again — once the person has allowed it in
+  // System Settings. Answers the file as it reads now; the page redraws from it.
+  ipcMain.handle("markbase:local-file-retry", (e): Promise<LocalFile | null> => {
+    const win = viewerWindow(e);
+    const file = viewerFiles.get(e.sender.id);
+    if (!win || !file) return Promise.resolve(null);
+    return attachViewerFile(win, file.path);
+  });
+  // The other way round a refused read: a file chosen in the system's Open
+  // dialog is one the person meant to open, and macOS lets it through. Only
+  // for a window whose file could not be read — a window with a document in
+  // it never swaps it for another, whatever the page sends.
+  ipcMain.handle("markbase:local-file-choose", async (e): Promise<LocalFile | null> => {
+    const win = viewerWindow(e);
+    const file = viewerFiles.get(e.sender.id);
+    if (!win || !file || !file.error) return null;
+    const { canceled, filePaths } = await dialog.showOpenDialog(win, {
+      defaultPath: file.path,
+      properties: ["openFile"],
+      filters: [{ name: "Markdown", extensions: ["md", "markdown", "mdown", "mkd"] }],
+    });
+    if (canceled || !filePaths[0]) return null;
+    return attachViewerFile(win, filePaths[0]);
+  });
+  // System Settings, at the pane where a refused read is allowed. Its own
+  // channel: the open-external bridge hands the OS http(s) and file links only.
+  ipcMain.on("markbase:open-privacy-settings", () => {
+    void shell.openExternal(PRIVACY_FILES_SETTINGS_URL);
+  });
   // The dot in the title bar. Set by the window, because the write is debounced
   // and only the window knows an edit is waiting.
   ipcMain.on("markbase:local-file-edited", (e, arg: { edited: boolean }) => {
@@ -3078,26 +3102,24 @@ function registerCredentialsIpc(): void {
   ipcMain.handle("markbase:sign-out", async (): Promise<void> => {
     await signOut();
   });
-  // The main window asks, once it is showing a signed-in account, whether to
-  // offer making this app the default for markdown files. A yes is recorded
-  // here, before the toast is even drawn: the offer is made once per machine.
-  ipcMain.handle("markbase:default-opener-offer", async (): Promise<boolean> => {
-    const facts = {
+  // The onboarding's last step (the documents surface asks, once it is showing
+  // a signed-in account): is there anything to say about opening markdown
+  // files with this app? "ask" when another app opens them, "already" when
+  // this one does, "skip" where it means nothing — a dev build, another OS,
+  // or a machine that was asked before (see default-opener.ts).
+  ipcMain.handle("markbase:default-opener-status", (): Promise<DefaultOpenerStatus> =>
+    defaultOpenerStatus({
       platform: process.platform,
       packaged: app.isPackaged,
       signedIn: signedIn(),
-      offeredBefore: Boolean(loadSettings().defaultOpenerOfferedAt),
-    };
-    // Asked without the opener first: it is the one fact that costs a process
-    // to learn, and on every launch after the first the answer is no without it.
-    if (!shouldOfferDefaultOpener({ ...facts, currentOpener: null })) return false;
-    const offer = shouldOfferDefaultOpener({
-      ...facts,
-      currentOpener: await defaultMarkdownOpener(),
-    });
-    // Re-read: the await let other writers in.
-    saveSettings({ ...loadSettings(), defaultOpenerOfferedAt: new Date().toISOString() });
-    return offer;
+      offeredBefore: Boolean(loadSettings().openerStepOfferedAt),
+    })
+  );
+  // Recorded as the step comes up, whatever the answer: it is made once per
+  // machine. Separate from the question so that an onboarding closed at an
+  // earlier step still gets this one next time.
+  ipcMain.handle("markbase:default-opener-offered", (): void => {
+    saveSettings({ ...loadSettings(), openerStepOfferedAt: new Date().toISOString() });
   });
   ipcMain.handle("markbase:default-opener-accept", (): Promise<boolean> =>
     becomeDefaultMarkdownOpener()
@@ -3475,8 +3497,14 @@ app.whenReady().then(async () => {
 
   // The join link's scheme (SELF-HOSTING.md): the same name as the renderer's
   // own pages use, which is what the packaged Info.plist declares (package.json
-  // build.protocols). Registering here covers the development binary too.
-  app.setAsDefaultProtocolClient(LOCAL_SCHEME);
+  // build.protocols). The PACKAGED app only. A development run is Electron.app
+  // out of node_modules, and registering that made every markbase:// link on
+  // the machine — "Open in Markbase" from a card in Claude — open a bare
+  // Electron window until the real app was launched again. A development run
+  // that still holds the scheme from before this check hands it back, and
+  // macOS falls through to the installed app.
+  if (app.isPackaged) app.setAsDefaultProtocolClient(LOCAL_SCHEME);
+  else if (app.isDefaultProtocolClient(LOCAL_SCHEME)) app.removeAsDefaultProtocolClient(LOCAL_SCHEME);
 
   // FIRST, before anything reads the registry, the locks, or a sync base: this
   // and the CLI both call it, because whichever starts first has to be the one

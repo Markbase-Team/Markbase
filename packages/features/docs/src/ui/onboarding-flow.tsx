@@ -5,7 +5,7 @@ import { api } from "@markbase/shared/api-client";
 import { OnboardingDialog, type OnboardingStep } from "./onboarding-dialog";
 import { MountVaultDialog } from "./mount-vault-form";
 import { SHARED_SCOPE } from "./scope";
-import type { VaultsPort } from "./ports";
+import type { DefaultOpenerPort, DefaultOpenerStatus, VaultsPort } from "./ports";
 import type { VaultMeta } from "./new-vault-modal";
 
 // Which onboarding steps a person gets, where they are, and the vault picker
@@ -15,15 +15,23 @@ import type { VaultMeta } from "./new-vault-modal";
 // "mount" on a Mac that has no vault as files yet (offered once per machine).
 // Then "connect" for an account that has never seen Connect an agent,
 // remembered per account (GET /api/v1/me/profile's connect_modal_seen), so
-// once per person, not once per device. Inside an AI app's card (embed) none
-// of it: the person is in their agent already.
+// once per person, not once per device. Last, on the desktop, "opener":
+// opening markdown files with the app, offered once per machine (the host
+// says whether there is anything to offer — see DefaultOpenerPort). Inside
+// an AI app's card (embed) none of it: the person is in their agent already.
 //
 // Where the person is lives here, for the life of the page, not in the shell's
 // state: the shell remounts (a route change, the empty state turning into the
 // full one, React's development double mount), and state held there would
 // close the modal mid-step or open it a second time.
 
-type Onboarding = { steps: OnboardingStep[]; index: number; afterFirstVault: boolean } | null;
+type Onboarding = {
+  steps: OnboardingStep[];
+  index: number;
+  afterFirstVault: boolean;
+  /** What the opener step says, when there is one. */
+  opener: DefaultOpenerStatus;
+} | null;
 let onboardingState: Onboarding = null;
 /** Steps have been worked out for this page; never again until a reload. */
 let onboardingDecided = false;
@@ -31,6 +39,8 @@ let onboardingDecided = false;
 let connectSeenThisPage: boolean | null = null;
 /** This Mac has been told it was offered the "mount" step. */
 let mountOfferRecorded = false;
+/** This Mac has been told it was offered the "opener" step. */
+let openerOfferRecorded = false;
 const listeners = new Set<() => void>();
 
 function setOnboarding(next: Onboarding): void {
@@ -55,6 +65,7 @@ export function resetOnboardingForTests(): void {
   onboardingDecided = false;
   connectSeenThisPage = null;
   mountOfferRecorded = false;
+  openerOfferRecorded = false;
   listeners.clear();
 }
 
@@ -65,16 +76,20 @@ export function planOnboarding(input: {
   /** Desktop only; null in a browser. */
   machine: { mountedCount: number; offered: boolean } | null;
   mountChoices: number;
+  /** Desktop only; "skip" in a browser. */
+  opener: DefaultOpenerStatus;
 }): OnboardingStep[] {
   const connect: OnboardingStep[] = input.connectSeen ? [] : ["connect"];
-  if (input.noVaults) return ["create", ...connect];
+  const opener: OnboardingStep[] = input.opener === "skip" ? [] : ["opener"];
+  if (input.noVaults) return ["create", ...connect, ...opener];
   const offerMount =
     input.machine !== null && !input.machine.offered && input.machine.mountedCount === 0 && input.mountChoices > 0;
-  return [...(offerMount ? (["mount"] as const) : []), ...connect];
+  return [...(offerMount ? (["mount"] as const) : []), ...connect, ...opener];
 }
 
 export function useOnboardingFlow({
   vaultsPort,
+  defaultOpenerPort,
   vaults,
   loadingVaults,
   sharedExists,
@@ -83,6 +98,7 @@ export function useOnboardingFlow({
   addCreatedVault,
 }: {
   vaultsPort: VaultsPort | null;
+  defaultOpenerPort: DefaultOpenerPort | null;
   vaults: VaultMeta[];
   loadingVaults: boolean;
   sharedExists: boolean;
@@ -138,6 +154,26 @@ export function useOnboardingFlow({
     };
   }, [vaultsPort, embed]);
 
+  // Desktop: is there anything to offer about opening markdown files here?
+  // null until the host answers; a host that cannot answer has nothing to
+  // offer, and a browser never does.
+  const [opener, setOpener] = useState<DefaultOpenerStatus | null>(null);
+  useEffect(() => {
+    if (!defaultOpenerPort || embed) return;
+    let live = true;
+    defaultOpenerPort.status().then(
+      (status) => {
+        if (live) setOpener(status);
+      },
+      () => {
+        if (live) setOpener("skip");
+      }
+    );
+    return () => {
+      live = false;
+    };
+  }, [defaultOpenerPort, embed]);
+
   const noVaults = !loadingVaults && vaults.length === 0 && !sharedExists;
   const mountChoices = vaults.filter((v) => v.id !== SHARED_SCOPE && !machine?.mounted.has(v.id));
 
@@ -145,15 +181,19 @@ export function useOnboardingFlow({
   useEffect(() => {
     if (embed || onboardingDecided || loadingVaults || connectSeen === null) return;
     if (vaultsPort && machine === null) return;
+    if (defaultOpenerPort && opener === null) return;
     onboardingDecided = true;
+    // A browser, or an AI app's card: nothing to offer about files.
+    const openerStatus: DefaultOpenerStatus = opener ?? "skip";
     const steps = planOnboarding({
       noVaults,
       connectSeen,
       machine: vaultsPort && machine ? { mountedCount: machine.mounted.size, offered: machine.offered } : null,
       mountChoices: mountChoices.length,
+      opener: openerStatus,
     });
-    if (steps.length > 0) setOnboarding({ steps, index: 0, afterFirstVault: noVaults });
-  }, [embed, loadingVaults, connectSeen, machine, noVaults, mountChoices.length, vaultsPort]);
+    if (steps.length > 0) setOnboarding({ steps, index: 0, afterFirstVault: noVaults, opener: openerStatus });
+  }, [embed, loadingVaults, connectSeen, machine, noVaults, mountChoices.length, vaultsPort, defaultOpenerPort, opener]);
 
   // Recorded as each step comes up, not as it closes: seen is seen, however
   // it ends.
@@ -167,7 +207,11 @@ export function useOnboardingFlow({
       mountOfferRecorded = true;
       void vaultsPort.markFirstMountOffered().catch(() => {});
     }
-  }, [step, vaultsPort]);
+    if (step === "opener" && !openerOfferRecorded && defaultOpenerPort) {
+      openerOfferRecorded = true;
+      void defaultOpenerPort.markOffered().catch(() => {});
+    }
+  }, [step, vaultsPort, defaultOpenerPort]);
 
   const next = useCallback(() => {
     const o = onboardingState;
@@ -180,7 +224,7 @@ export function useOnboardingFlow({
     (vault: VaultMeta) => {
       addCreatedVault(vault);
       if (connectSeenThisPage === false && !embed && !onboardingState) {
-        setOnboarding({ steps: ["connect"], index: 0, afterFirstVault: true });
+        setOnboarding({ steps: ["connect"], index: 0, afterFirstVault: true, opener: "skip" });
       }
     },
     [addCreatedVault, embed]
@@ -215,6 +259,7 @@ export function useOnboardingFlow({
         afterFirstVault={onboarding?.afterFirstVault ?? false}
         mountChoices={mountChoices}
         onVaultCreated={addCreatedVault}
+        openerStatus={onboarding?.opener === "already" ? "already" : "ask"}
       />
       <MountVaultDialog
         open={mountRequest !== null}

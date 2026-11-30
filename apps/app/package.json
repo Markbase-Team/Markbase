@@ -5,6 +5,7 @@
   "description": "Mac desktop shell for the Markbase ticketing + docs web app",
   "author": "Jessie Jia",
   "main": "dist/main.js",
+  "//build.mac.extendInfo": "NSAppDataUsageDescription: without a usage description macOS (15+) refuses a read inside another app's data — a .md WeChat saved — outright, with no prompt and no way to allow it (TCC: 'does not allow prompting for unentitled binaries'). With it the app is listed under Privacy & Security › Files & Folders, where the read can be allowed.",
   "scripts": {
     "build": "node scripts/fix-node-pty.cjs && npm run icon && tsup && vite build",
     "start": "node scripts/fix-node-pty.cjs && npm run build && electron .",
@@ -53,7 +54,10 @@
       "gatekeeperAssess": false,
       "entitlements": "entitlements.mac.plist",
       "entitlementsInherit": "entitlements.mac.plist",
-      "notarize": true
+      "notarize": true,
+      "extendInfo": {
+        "NSAppDataUsageDescription": "Markbase opens the markdown files you choose, including files another app saved."
+      }
     },
     "publish": [
       {

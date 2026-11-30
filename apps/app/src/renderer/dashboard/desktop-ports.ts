@@ -2,7 +2,10 @@ import type { DocsPorts } from "@markbase/docs/ui";
 import type { AuthBridge, DashboardBridge } from "../../preload";
 
 /** The parts of the dashboard's bridge the documents surface uses. */
-export type DocsPortsBridge = Pick<DashboardBridge, "openExternal" | "vaults" | "agent" | "tabs" | "crdt" | "forks"> & {
+export type DocsPortsBridge = Pick<
+  DashboardBridge,
+  "openExternal" | "vaults" | "agent" | "tabs" | "crdt" | "forks" | "defaultOpener"
+> & {
   auth: Pick<AuthBridge, "credentials">;
 };
 
@@ -31,5 +34,6 @@ export function desktopDocsPorts(bridge: DocsPortsBridge): DocsPorts {
     crdt: bridge.crdt,
     localFile: null,
     forks: bridge.forks,
+    defaultOpener: bridge.defaultOpener,
   };
 }

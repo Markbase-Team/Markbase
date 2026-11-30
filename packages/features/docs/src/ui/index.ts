@@ -13,6 +13,8 @@ export {
   browserDocsPorts,
   type AgentPort,
   type CrdtPort,
+  type DefaultOpenerPort,
+  type DefaultOpenerStatus,
   type DocsPorts,
   type LinksPort,
   type LocalFilePort,

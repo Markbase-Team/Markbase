@@ -4,6 +4,7 @@ import {
   MARKDOWN_CONTENT_TYPE,
   becomeDefaultMarkdownOpener,
   defaultMarkdownOpener,
+  defaultOpenerStatus,
   shouldOfferDefaultOpener,
   type OfferFacts,
   type RunScript,
@@ -82,5 +83,21 @@ describe("the default markdown opener", () => {
   it("says no when macOS refuses", async () => {
     const run = fakeLaunchServices("com.apple.TextEdit", "-54");
     expect(await becomeDefaultMarkdownOpener(run)).toBe(false);
+  });
+});
+
+describe("defaultOpenerStatus", () => {
+  const { currentOpener: _ignored, ...facts } = firstSignIn;
+
+  it("asks when another app opens markdown, and says so when this one does", async () => {
+    expect(await defaultOpenerStatus(facts, fakeLaunchServices("com.apple.TextEdit"))).toBe("ask");
+    expect(await defaultOpenerStatus(facts, fakeLaunchServices(APP_BUNDLE_ID))).toBe("already");
+  });
+
+  it("skips without asking macOS where the question means nothing", async () => {
+    const run = fakeLaunchServices("com.apple.TextEdit");
+    expect(await defaultOpenerStatus({ ...facts, offeredBefore: true }, run)).toBe("skip");
+    expect(await defaultOpenerStatus({ ...facts, packaged: false }, run)).toBe("skip");
+    expect(run.calls).toEqual([]);
   });
 });

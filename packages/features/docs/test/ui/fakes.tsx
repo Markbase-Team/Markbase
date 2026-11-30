@@ -3,6 +3,7 @@ import { vi } from "vitest";
 import {
   DocsPortsProvider,
   browserDocsPorts,
+  type DefaultOpenerPort,
   type DocsPorts,
   type FolderCheck,
   type MountResult,
@@ -28,6 +29,16 @@ export function fakeVaultsPort(over: Partial<VaultsPort> = {}): VaultsPort {
     index: vi.fn(async () => null),
     onProgress: vi.fn(() => () => {}),
     onDocsChanged: vi.fn(() => () => {}),
+    ...over,
+  };
+}
+
+/** A desktop's default-opener port: something to ask, and a Mac that says yes. */
+export function fakeDefaultOpenerPort(over: Partial<DefaultOpenerPort> = {}): DefaultOpenerPort {
+  return {
+    status: vi.fn(async () => "ask" as const),
+    markOffered: vi.fn(async () => {}),
+    accept: vi.fn(async () => true),
     ...over,
   };
 }
