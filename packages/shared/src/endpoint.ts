@@ -1,4 +1,5 @@
 import { callerFromHeaders, type Caller } from "./auth";
+import { isDbError, schemaBehindMessage } from "./schema-behind";
 
 // One endpoint, in one place — for any feature.
 //
@@ -281,7 +282,25 @@ export function endpointSet<Def extends EndpointDef>(feature: string): EndpointS
           observed({ def: e.def, req, params: named, status: response.status, durationMs: Date.now() - started, readBody });
           return response;
         } catch (err) {
-          // What a thrown handler becomes once the framework answers for it.
+          // One failure is answered in words: the database is behind this
+          // build (a migration not applied), which no retry mends and which
+          // the framework's bare 500 hides. The error itself still goes to the
+          // server's log, where it was found the first time.
+          const behind = typeof err === "object" && isDbError(err) ? schemaBehindMessage(err) : null;
+          if (behind) {
+            console.error(`[endpoint] ${e.def.id}: ${behind}`, err);
+            const body: JsonValue = { error: behind };
+            observed({
+              def: e.def,
+              req,
+              params: named,
+              status: 500,
+              durationMs: Date.now() - started,
+              readBody: () => Promise.resolve(body),
+            });
+            return Response.json(body, { status: 500 });
+          }
+          // What any other thrown handler becomes once the framework answers for it.
           const readBody = (): Promise<JsonValue | null> => Promise.resolve(null);
           observed({ def: e.def, req, params: named, status: 500, durationMs: Date.now() - started, readBody });
           throw err;

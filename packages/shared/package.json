@@ -32,6 +32,7 @@
     "./analytics/hook-events": "./src/analytics/hook-events.ts",
     "./analytics/user-analytics": "./src/analytics/user-analytics.ts",
     "./poll-backoff": "./src/poll-backoff.ts",
+    "./schema-behind": "./src/schema-behind.ts",
     "./project-docs": "./src/project-docs.ts",
     "./shared-vault": "./src/shared-vault.ts",
     "./skill-files": "./src/skill-files.ts",

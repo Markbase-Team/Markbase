@@ -615,3 +615,44 @@ describe("feature manifests", () => {
     }
   });
 });
+
+/**
+ * Files that read a database error for a missing table or column themselves.
+ *
+ * There is one answer, in @markbase/shared/schema-behind: `schemaGap(error)`
+ * says what the database lacks, and `schemaBehindMessage(error)` is what an
+ * API answers. A local check drifts from it: the one in skill-files matched
+ * two codes and one table's name, and would have let a missing column through
+ * as an ordinary 500. Looked for in every package and app source, by the codes
+ * Postgres and PostgREST give these errors.
+ */
+const SCHEMA_CODES = /["'](?:42P01|42703|23502|PGRST204|PGRST205)["']/;
+const SCHEMA_GAP_HOME = "packages/shared/src/schema-behind.ts";
+
+function filesReadingSchemaCodes(): string[] {
+  const roots = [...Object.values(PKG_DIR).map((d) => join(d, "src")), join(REPO, "apps")];
+  const found: string[] = [];
+  for (const root of roots) {
+    for (const f of sourceFiles(root)) {
+      const rel = f.slice(REPO.length + 1);
+      if (rel === SCHEMA_GAP_HOME || rel.includes("/test/") || rel.includes("/.next/")) continue;
+      // Comments may name a code; code may not match on it.
+      const code = readFileSync(f, "utf8")
+        .split("\n")
+        .filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l))
+        .join("\n");
+      if (SCHEMA_CODES.test(code)) found.push(rel);
+    }
+  }
+  return [...new Set(found)].sort();
+}
+
+describe("one answer to a database behind the build", () => {
+  it("only @markbase/shared/schema-behind reads the codes for a missing table or column", () => {
+    expect(filesReadingSchemaCodes()).toEqual([]);
+  });
+
+  it("and it is still there to read them", () => {
+    expect(SCHEMA_CODES.test(readFileSync(join(REPO, SCHEMA_GAP_HOME), "utf8"))).toBe(true);
+  });
+});

@@ -190,6 +190,45 @@ describe("observing endpoint calls", () => {
     expect(seen.map((c) => [c.def.id, c.status])).toEqual([["thrown_boom", 500]]);
   });
 
+  it("still throws a handler whose error is not an error at all", async () => {
+    const notes = endpointSet<EndpointDef>("flung");
+    notes.define(def({ id: "flung_text" }), allow, async () => {
+      throw "a string";
+    });
+    await expect(route(notes, "flung_text")).rejects.toBe("a string");
+  });
+
+  // The 500 the connector answered every document create with on 2026-11-30:
+  // the build had stopped filling `doc_json`, the database still required it.
+  // What the caller got then was a bare 500; what it gets now says what to run.
+  it("answers a database behind the build with a 500 that says so, and logs the error", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const seen: EndpointCall[] = [];
+    observeEndpointCalls((call) => seen.push(call));
+    const notes = endpointSet<EndpointDef>("behind");
+    const fromPostgrest = {
+      code: "23502",
+      details: "Failing row contains (…)",
+      hint: null,
+      message: 'null value in column "doc_json" of relation "documents" violates not-null constraint',
+    };
+    notes.define(def({ id: "behind_create", method: "POST" }), allow, async () => {
+      throw fromPostgrest;
+    });
+    const res = await route(notes, "behind_create");
+    observeEndpointCalls(null);
+    const body = (await res.json()) as { error: string };
+    expect(res.status).toBe(500);
+    expect(body.error).toMatch(/^The database requires a column this build does not fill: null value in column "doc_json"/);
+    expect(body.error).toMatch(/Run npx supabase@2 db push and try again\.$/);
+    // The observer is told, and can read the answer like any other.
+    expect(seen.map((c) => [c.def.id, c.status])).toEqual([["behind_create", 500]]);
+    expect(await seen[0].readBody()).toEqual(body);
+    // The server's log keeps the database's own error.
+    expect(error).toHaveBeenCalledWith(expect.stringContaining("[endpoint] behind_create: The database requires"), fromPostgrest);
+    error.mockRestore();
+  });
+
   it("answers the caller even when the observer throws", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     observeEndpointCalls(() => {
