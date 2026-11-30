@@ -2,6 +2,8 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { fileURLToPath } from "node:url";
+import { cpSync } from "node:fs";
+import type { Plugin } from "vite";
 // Imported by path, not as @markbase/registry/web: Vite externalizes anything it
 // resolves through node_modules when it loads this config, and Node then cannot
 // follow the package's extensionless relative imports. A relative path is
@@ -9,6 +11,26 @@ import { fileURLToPath } from "node:url";
 import { featuresEnvValue } from "../../packages/platform/registry/src/web";
 
 const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
+
+/**
+ * The agents' logos that are their owners' own files (Codex's, VS Code's — see
+ * packages/platform/ui/src/agent-logo.tsx) are served by the website from
+ * apps/web/public/agent-logos and referenced as /agent-logos/<file>. These
+ * pages are markbase://app, which serves dist/renderer, so the same files are
+ * copied there — the one source, not a second copy in git.
+ */
+function agentLogos(): Plugin {
+  return {
+    name: "markbase-agent-logos",
+    apply: "build",
+    closeBundle() {
+      cpSync(here("../web/public/agent-logos"), here("./dist/renderer/agent-logos"), {
+        recursive: true,
+        filter: (src) => !src.endsWith(".md"),
+      });
+    },
+  };
+}
 
 // The renderer half of this app.
 //
@@ -30,7 +52,7 @@ const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 export default defineConfig({
   root: here("./src/renderer"),
   base: "./",
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), agentLogos()],
   // @markbase/shared/browser reads the Supabase project from the names the
   // website's build gives it. These pages have no Next build, and the pair
   // cannot be baked in either: this app is built once and the machine it runs
