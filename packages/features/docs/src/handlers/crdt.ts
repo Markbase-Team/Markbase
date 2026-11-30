@@ -1,3 +1,4 @@
+import { answerFailure, thrownMessage } from "@markbase/shared/failure";
 import { base64ToBytes, bytesToBase64, getMarkdown, restore } from "@markbase/shared/docs";
 import {
   broadcastCrdt,
@@ -87,8 +88,8 @@ export const writeCrdtEndpoint = endpoint({
     // mergeSnapshot refuses bytes that are not a Yjs update. Everything else
     // — the cloud failing past the retry policy, a race lost six times — is
     // the server's fault, and said so.
-    const message = e instanceof Error ? e.message : String(e);
-    if (/lost the race|snapshot for/.test(message)) return json({ error: message }, 503);
+    const message = thrownMessage(e);
+    if (/lost the race|snapshot for/.test(message)) return answerFailure("docs_writeCrdt", e, { kind: "busy" });
     return json({ error: `state is not a Yjs update: ${message}` }, 400);
   }
   if (saved.changed && saved.delta) await broadcastCrdt(id, saved.delta);
@@ -170,7 +171,6 @@ export const crdtChangesEndpoint = endpoint({
   try {
     return json(await listCrdtChanges(a.actor.userId, since, scope === "shared" ? "shared" : { vaultId: vault }));
   } catch (e) {
-    const message = e instanceof Error ? e.message : String(e);
-    return json({ error: message }, /ISO timestamp/.test(message) ? 400 : 503);
+    return answerFailure("docs_crdtChanges", e, { kind: "busy", expected: { matching: /ISO timestamp/, status: 400 } });
   }
 });

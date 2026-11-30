@@ -12,6 +12,7 @@ import {
 } from "../src/endpoint";
 import { descriptionModule, routeFiles } from "../src/endpoint-gen";
 import { toolsFrom } from "../src/endpoint-tools";
+import { SCHEMA_BEHIND_ANSWER, UNEXPECTED_ANSWER } from "../src/failure";
 
 // The machinery every feature defines its endpoints with. What a feature
 // relies on: that the access check runs before its code and can refuse, that a
@@ -178,16 +179,77 @@ describe("observing endpoint calls", () => {
     expect(seen.map((c) => c.params)).toEqual([{}]);
   });
 
-  it("reports a handler that throws as a 500, and still throws", async () => {
+  // What a thrown handler becomes: never the framework's bare 500. The caller
+  // gets the shared sentence and a code, the observer is told, and the log
+  // gets the error's own words with the error.
+  it("answers a handler that throws with a plain 500, tells the observer, and logs the error", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const seen: EndpointCall[] = [];
     observeEndpointCalls((call) => seen.push(call));
     const notes = endpointSet<EndpointDef>("thrown");
+    const boom = new Error("boom");
     notes.define(def({ id: "thrown_boom" }), allow, async () => {
-      throw new Error("boom");
+      throw boom;
     });
-    await expect(route(notes, "thrown_boom")).rejects.toThrow("boom");
+    const res = await route(notes, "thrown_boom");
     observeEndpointCalls(null);
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: UNEXPECTED_ANSWER, code: "unexpected" });
     expect(seen.map((c) => [c.def.id, c.status])).toEqual([["thrown_boom", 500]]);
+    expect(await seen[0].readBody()).toEqual({ error: UNEXPECTED_ANSWER, code: "unexpected" });
+    expect(error).toHaveBeenCalledWith("[endpoint thrown_boom] boom", boom);
+    error.mockRestore();
+  });
+
+  it("answers the same when what was thrown is not an error at all", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const notes = endpointSet<EndpointDef>("flung");
+    notes.define(def({ id: "flung_text" }), allow, async () => {
+      throw "a string";
+    });
+    const res = await route(notes, "flung_text");
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: UNEXPECTED_ANSWER, code: "unexpected" });
+    expect(error).toHaveBeenCalledWith("[endpoint flung_text] a string", "a string");
+    error.mockRestore();
+  });
+
+  // The 500 the connector answered every document create with on 2026-11-30:
+  // the build had stopped filling `doc_json`, the database still required it.
+  // What the caller got then was a bare 500; what it gets now is a sentence it
+  // can act on and a code, while the operator's detail goes to the log.
+  it("answers a database behind the build with a 500 that says so, and logs the detail", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const seen: EndpointCall[] = [];
+    observeEndpointCalls((call) => seen.push(call));
+    const notes = endpointSet<EndpointDef>("behind");
+    const fromPostgrest = {
+      code: "23502",
+      details: "Failing row contains (…)",
+      hint: null,
+      message: 'null value in column "doc_json" of relation "documents" violates not-null constraint',
+    };
+    notes.define(def({ id: "behind_create", method: "POST" }), allow, async () => {
+      throw fromPostgrest;
+    });
+    const res = await route(notes, "behind_create");
+    observeEndpointCalls(null);
+    const body = (await res.json()) as { error: string; code: string };
+    expect(res.status).toBe(500);
+    // The caller is a user of this instance: no column names, no command.
+    expect(body).toEqual({ error: SCHEMA_BEHIND_ANSWER, code: "schema_behind" });
+    expect(JSON.stringify(body)).not.toMatch(/doc_json|db push/);
+    // The observer is told, and can read the answer like any other.
+    expect(seen.map((c) => [c.def.id, c.status])).toEqual([["behind_create", 500]]);
+    expect(await seen[0].readBody()).toEqual(body);
+    // The server's log gets the gap, the database's own words, the step to run, and the error.
+    expect(error).toHaveBeenCalledWith(
+      expect.stringMatching(
+        /^\[endpoint behind_create\] The database requires a column this build does not fill: null value in column "doc_json".*Run npx supabase@2 db push and try again\.$/
+      ),
+      fromPostgrest
+    );
+    error.mockRestore();
   });
 
   it("answers the caller even when the observer throws", async () => {

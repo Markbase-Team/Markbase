@@ -1,3 +1,4 @@
+import { answerFailure } from "@markbase/shared/failure";
 import { hasAgentConnection } from "@markbase/server/api-keys";
 import {
   convertFolderToVault,
@@ -172,8 +173,7 @@ export const deleteVaultEndpoint = endpoint({
     await deleteVault(id, a.actor.userId);
     return json({ ok: true });
   } catch (e) {
-    const message = e instanceof Error ? e.message : String(e);
-    return json({ error: message }, /not found/i.test(message) ? 404 : 500);
+    return answerFailure("docs_deleteVault", e, { expected: { matching: /not found/i, status: 404 } });
   }
 });
 
@@ -220,9 +220,8 @@ export const convertFolderToVaultEndpoint = endpoint({
     });
     return json({ vault, moved }, 201);
   } catch (e) {
-    const message = e instanceof Error ? e.message : String(e);
     // "Vault not found" covers both a bad id and someone else's vault: the
     // caller learns nothing about vaults that aren't theirs.
-    return json({ error: message }, /not found|root/i.test(message) ? 400 : 500);
+    return answerFailure("docs_convertFolderToVault", e, { expected: { matching: /not found|root/i, status: 400 } });
   }
 });

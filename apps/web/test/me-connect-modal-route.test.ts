@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import config from "../vitest.config";
+import { UNEXPECTED_ANSWER } from "@markbase/shared/failure";
 
 // POST /api/v1/me/connect-modal: the onboarding's connect step was shown to
 // this account. The auth gate and the metadata write are faked; what is
@@ -18,6 +19,7 @@ vi.mock("@/lib/agent-auth", async () => {
       return auth;
     }),
     agentJson: (data: object, status = 200) => NextResponse.json(data, { status }),
+    CORS_HEADERS: { "Access-Control-Allow-Origin": "*" },
     preflight: () => new NextResponse(null, { status: 204 }),
   };
 });
@@ -48,14 +50,21 @@ describe("POST /api/v1/me/connect-modal", () => {
     expect(mark).not.toHaveBeenCalled();
   });
 
-  it("says why it could not save, for an Error and anything else", async () => {
-    mark.mockRejectedValueOnce(new Error("rate limited"));
+  // The caller gets the shared sentence and the CORS headers every /api/v1
+  // answer carries; the error's own words go to the log.
+  it("answers a failed save with the shared sentence, and logs why", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const limited = new Error("rate limited");
+    mark.mockRejectedValueOnce(limited);
     let res = await route.POST(new Request("http://x", { method: "POST" }));
     expect(res.status).toBe(500);
-    expect(await res.json()).toEqual({ error: "rate limited" });
+    expect(await res.json()).toEqual({ error: UNEXPECTED_ANSWER, code: "unexpected" });
+    expect(res.headers.get("Access-Control-Allow-Origin")).toBe("*");
+    expect(error).toHaveBeenCalledWith("[me connect-modal] rate limited", limited);
     mark.mockRejectedValueOnce("??");
     res = await route.POST(new Request("http://x", { method: "POST" }));
-    expect(await res.json()).toEqual({ error: "Could not save." });
+    expect(await res.json()).toEqual({ error: UNEXPECTED_ANSWER, code: "unexpected" });
+    error.mockRestore();
   });
 
   it("answers the CORS preflight", () => {

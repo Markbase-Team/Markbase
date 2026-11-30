@@ -1,3 +1,4 @@
+import { answerFailure } from "@markbase/shared/failure";
 import { callerFromHeaders } from "@markbase/shared/auth";
 import { classifyUnreadEmails } from "../../../../../server";
 
@@ -14,7 +15,6 @@ export async function POST(req: Request) {
     const result = await classifyUnreadEmails();
     return Response.json(result);
   } catch (e) {
-    const message = e instanceof Error ? e.message : "Classify failed";
-    return Response.json({ error: message }, { status: 502 });
+    return answerFailure("attention classify-unread", e, { kind: "upstream" });
   }
 }

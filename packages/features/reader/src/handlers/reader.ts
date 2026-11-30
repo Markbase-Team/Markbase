@@ -1,3 +1,4 @@
+import { answerFailure } from "@markbase/shared/failure";
 import { chatJson, type ContentPart } from "@markbase/server/llm";
 import {
   addReaderMessage,
@@ -351,8 +352,7 @@ export function readerAskHandler(authorize: Authorize) {
         }
         return Response.json({ answer, messageId });
       } catch (err) {
-        const message = err instanceof Error ? err.message : "Failed to ask";
-        return Response.json({ error: message }, { status: 500 });
+        return answerFailure("reader ask", err);
       }
     },
   };

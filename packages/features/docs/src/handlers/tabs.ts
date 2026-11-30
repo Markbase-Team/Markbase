@@ -1,3 +1,4 @@
+import { answerFailure } from "@markbase/shared/failure";
 import {
   createTab,
   deleteDocument,
@@ -155,7 +156,9 @@ export const publishEndpoint = endpoint({
   try {
     await publishDocument(id, auth.actor, body.version);
   } catch (e) {
-    return json({ error: e instanceof Error ? e.message : "Could not publish" }, 400);
+    // A document that is gone, or a version that does not exist, is the
+    // caller's to know; anything else is the server's.
+    return answerFailure("docs_publish", e, { expected: { matching: /not found|^No version/i, status: 400 } });
   }
   return publishAnswer(req, id);
 });

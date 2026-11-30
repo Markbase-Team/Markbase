@@ -1,4 +1,5 @@
 import { callerFromHeaders, type Caller } from "./auth";
+import { failureAnswer, logFailure } from "./failure";
 
 // One endpoint, in one place — for any feature.
 //
@@ -281,10 +282,15 @@ export function endpointSet<Def extends EndpointDef>(feature: string): EndpointS
           observed({ def: e.def, req, params: named, status: response.status, durationMs: Date.now() - started, readBody });
           return response;
         } catch (err) {
-          // What a thrown handler becomes once the framework answers for it.
-          const readBody = (): Promise<JsonValue | null> => Promise.resolve(null);
-          observed({ def: e.def, req, params: named, status: 500, durationMs: Date.now() - started, readBody });
-          throw err;
+          // Every thrown handler is answered here, the same way (see
+          // ./failure): the detail and the error go to the server's log, where
+          // the operator reads them, and the caller gets a sentence that says
+          // it was the server, with a code. The framework's own answer to a
+          // throw was a bare 500 that told the caller nothing and the log
+          // little more; a database behind the build is told apart here too.
+          const { status, body } = failureAnswer(logFailure(`endpoint ${e.def.id}`, err));
+          observed({ def: e.def, req, params: named, status, durationMs: Date.now() - started, readBody: () => Promise.resolve(body) });
+          return Response.json(body, { status });
         }
       };
     },

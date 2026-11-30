@@ -1,3 +1,4 @@
+import { answerFailure } from "@markbase/shared/failure";
 import { sweepOrphanAssets } from "@markbase/docs/server";
 
 export const runtime = "nodejs";
@@ -29,7 +30,6 @@ export async function GET(request: Request) {
     const { orphans, removed } = await sweepOrphanAssets({ commit: !dry });
     return Response.json({ dryRun: dry, found: orphans.length, removed, orphans });
   } catch (e) {
-    const message = e instanceof Error ? e.message : "Sweep failed";
-    return Response.json({ error: message }, { status: 502 });
+    return answerFailure("cron sweep-vault-assets", e, { kind: "upstream" });
   }
 }

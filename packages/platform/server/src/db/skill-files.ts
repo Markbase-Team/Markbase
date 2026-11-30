@@ -7,18 +7,7 @@ import {
   type SkillFileInput,
   isSafeSkillPath,
 } from "@markbase/shared/skill-files";
-
-// True when the error is "the skill_files table doesn't exist yet" — i.e. the
-// migration hasn't run. Lets read paths degrade to "no files" so the rest of
-// the skills API keeps working before the table is created.
-function isMissingTable(error: { code?: string; message?: string }): boolean {
-  return (
-    error.code === "42P01" || // postgres: undefined_table
-    error.code === "PGRST205" || // postgrest: table not in schema cache
-    (/skill_files/.test(error.message ?? "") &&
-      /(does not exist|schema cache)/.test(error.message ?? ""))
-  );
-}
+import { schemaGap } from "@markbase/shared/schema-behind";
 
 export async function listSkillFiles(skillId: string): Promise<SkillFile[]> {
   const { data, error } = await supabase
@@ -27,7 +16,10 @@ export async function listSkillFiles(skillId: string): Promise<SkillFile[]> {
     .eq("skill_id", skillId)
     .order("path");
   if (error) {
-    if (isMissingTable(error)) return [];
+    // "The skill_files table doesn't exist yet", i.e. its migration hasn't
+    // run: reads degrade to "no files" so the rest of the skills API keeps
+    // working before the table is created.
+    if (schemaGap(error) === "table") return [];
     throw error;
   }
   return (data ?? []) as SkillFile[];

@@ -1,3 +1,4 @@
+import { answerFailure } from "@markbase/shared/failure";
 import type { Authorize } from "@markbase/shared/caller";
 import { listEmailAccounts, getEmailAccount } from "../server/accounts";
 import { listInbox, getMessage, markMessageRead } from "../server/gmail";
@@ -39,8 +40,7 @@ export function inboxListHandler(authorize: Authorize) {
     try {
       return Response.json(await listInbox(account, pageToken));
     } catch (e) {
-      const message = e instanceof Error ? e.message : "Gmail fetch failed";
-      return Response.json({ error: message }, { status: 502 });
+      return answerFailure("inbox read", e, { kind: "upstream" });
     }
   };
 }
@@ -68,8 +68,7 @@ export function inboxMessageHandler(authorize: Authorize) {
     try {
       return Response.json({ message: await getMessage(account, messageId) });
     } catch (e) {
-      const message = e instanceof Error ? e.message : "Gmail fetch failed";
-      return Response.json({ error: message }, { status: 502 });
+      return answerFailure("inbox read", e, { kind: "upstream" });
     }
   };
 }
@@ -102,8 +101,7 @@ export function inboxMarkReadHandler(authorize: Authorize) {
       await markMessageRead(account, id);
       return Response.json({ ok: true });
     } catch (e) {
-      const message = e instanceof Error ? e.message : "Gmail modify failed";
-      return Response.json({ error: message }, { status: 502 });
+      return answerFailure("inbox mark read", e, { kind: "upstream" });
     }
   };
 }
