@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Bot, HardDrive, Library } from "lucide-react";
+import { Bot, FileText, HardDrive, Library } from "lucide-react";
 import { docsFunnel } from "../funnels";
 import { Button } from "@markbase/ui/button";
 import { ConnectAgents } from "@markbase/ui/connect-agents";
@@ -18,6 +18,9 @@ import { MOUNT_VAULT_COPY, MountVaultForm } from "./mount-vault-form";
  *      folder for it.
  *   2. "connect" — Connect an agent, shown once to each account (remembered per
  *      account: GET /api/v1/me/profile's connect_modal_seen).
+ *   3. "opener" — on the desktop, opening markdown files with the app: an
+ *      offer to become the Mac's default for .md, or, where it already is,
+ *      a word that double-clicking one opens it here. Once per machine.
  *
  * docs-shell decides which steps a person needs and holds where they are, so
  * the modal survives the empty state turning into the full one when the first
@@ -29,7 +32,7 @@ import { MOUNT_VAULT_COPY, MountVaultForm } from "./mount-vault-form";
  * own: a person who skips it and one who copies a command and never runs it
  * both end with no key.
  */
-export type OnboardingStep = "create" | "mount" | "connect";
+export type OnboardingStep = "create" | "mount" | "connect" | "opener";
 
 export function OnboardingDialog({
   steps,
@@ -40,6 +43,7 @@ export function OnboardingDialog({
   afterFirstVault,
   mountChoices,
   onVaultCreated,
+  openerStatus = "ask",
 }: {
   /** The steps this person gets, in order; empty or null when closed. */
   steps: OnboardingStep[] | null;
@@ -55,6 +59,8 @@ export function OnboardingDialog({
   mountChoices: VaultMeta[];
   /** For "create": the vault exists (its folder may still be mounting). */
   onVaultCreated: (vault: VaultMeta) => void;
+  /** For "opener": whether to ask, or to say it is so already. */
+  openerStatus?: "ask" | "already";
 }) {
   const step = steps?.[index] ?? null;
   const open = step !== null;
@@ -81,9 +87,13 @@ export function OnboardingDialog({
     });
   }, [step, surface, afterFirstVault]);
 
+  // "Not now" moves on when a step follows (the opener step, on the desktop);
+  // the X ends the onboarding wherever it is.
+  const hasNext = steps !== null && index + 1 < steps.length;
   function closeConnect(via: "not_now" | "closed") {
     docsFunnel.track("connect_modal.dismiss", surface, { via });
-    onClose();
+    if (via === "not_now" && hasNext) onNext();
+    else onClose();
   }
 
   const header = (() => {
@@ -100,6 +110,8 @@ export function OnboardingDialog({
           title: "Connect an agent",
           description: "Let your agent read and edit your documents.",
         };
+      case "opener":
+        return { icon: <FileText className="size-5" />, ...OPENER_COPY[openerStatus] };
       default:
         return null;
     }
@@ -156,8 +168,76 @@ export function OnboardingDialog({
           />
         )}
         {step === "connect" && <ConnectStep surface={surface} isDesktop={isDesktop} onClose={closeConnect} />}
+        {step === "opener" && <OpenerStep status={openerStatus} onDone={onNext} onNotNow={onClose} />}
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** What the opener step says, by what there is to say. */
+export const OPENER_COPY = {
+  ask: {
+    title: "Open markdown files with Markbase",
+    description: "Make Markbase the default app for .md files on this Mac. A file in a vault opens as its synced document.",
+  },
+  already: {
+    title: "Markdown files open in Markbase",
+    description: "Double-click a .md file in Finder and it opens here. A file in a vault opens as its synced document.",
+  },
+} as const;
+
+/** What to do when macOS would not take the change: the Finder route. */
+export const OPENER_FALLBACK =
+  "Couldn't change the default app. In Finder, choose Get Info on a .md file, then Open with › Markbase › Change All.";
+
+function OpenerStep({
+  status,
+  onDone,
+  onNotNow,
+}: {
+  status: "ask" | "already";
+  onDone: () => void;
+  onNotNow: () => void;
+}) {
+  const { defaultOpener } = useDocsPorts();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function accept() {
+    if (!defaultOpener) return;
+    setBusy(true);
+    setError(null);
+    const ok = await defaultOpener.accept().catch(() => false);
+    setBusy(false);
+    if (ok) onDone();
+    else setError(OPENER_FALLBACK);
+  }
+
+  if (status === "already") {
+    return (
+      <div className="flex justify-end">
+        <Button type="button" onClick={onDone}>
+          Done
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <>
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
+      <div className="flex justify-end gap-2">
+        <Button type="button" variant="ghost" onClick={onNotNow}>
+          Not now
+        </Button>
+        <Button type="button" disabled={busy} onClick={() => void accept()}>
+          Set as default
+        </Button>
+      </div>
+    </>
   );
 }
 

@@ -30,6 +30,10 @@ export interface LocalFile {
   content: string;
   /** Set instead of content when the file could not be read. */
   error?: string;
+  /** With `error`: the host's error code (EPERM, ENOENT, …), when the failure
+   *  had one. EPERM on a Mac is a read the system refused — the file is in
+   *  another app's data — which the window explains rather than prints. */
+  errorCode?: string;
   /** Set when the file could not be watched: edits made elsewhere will not show. */
   watchError?: string;
 }
@@ -271,6 +275,15 @@ export interface CrdtPort {
  */
 export interface LocalFilePort {
   save(content: string): Promise<LocalSaveResult>;
+  /** Read the window's file again — after a refused read was allowed in
+   *  System Settings. Null when there is no file window to read for. */
+  retry(): Promise<LocalFile | null>;
+  /** Pick a file in the system's Open dialog, in place of one the host could
+   *  not read: a file the person chose is one the system lets through. Null
+   *  when the dialog was dismissed, or the window has a readable file already. */
+  choose(): Promise<LocalFile | null>;
+  /** System Settings, at the pane where the host is allowed to read files. */
+  openPrivacySettings(): void;
   /** Show or clear the unsaved dot in the window's title bar. */
   setEdited(edited: boolean): void;
   /** The file changed on disk under the window — not by us. Returns an unsubscribe. */
@@ -308,6 +321,26 @@ export interface ForksPort {
   onChanged(cb: (forks: LocalFork[]) => void): () => void;
 }
 
+/**
+ * Whether the onboarding has anything to say about opening markdown files
+ * with the host app. "ask": another app opens them, offer to take over.
+ * "already": this app does, say so once. "skip": nothing — not a packaged
+ * Mac app, or this machine was asked before.
+ */
+export type DefaultOpenerStatus = "ask" | "already" | "skip";
+
+/**
+ * Being the machine's default app for markdown files. Null in a browser,
+ * which opens nothing from disk. The onboarding's last step on the desktop.
+ */
+export interface DefaultOpenerPort {
+  status(): Promise<DefaultOpenerStatus>;
+  /** The step came up: it is offered once per machine, whatever the answer. */
+  markOffered(): Promise<void>;
+  /** Make the host the default. True when the system took it. */
+  accept(): Promise<boolean>;
+}
+
 /** Everything the documents surface may ask its host for. */
 export interface DocsPorts {
   links: LinksPort;
@@ -317,6 +350,7 @@ export interface DocsPorts {
   crdt: CrdtPort | null;
   localFile: LocalFilePort | null;
   forks: ForksPort | null;
+  defaultOpener: DefaultOpenerPort | null;
 }
 
 /**
@@ -336,6 +370,7 @@ export const browserDocsPorts: DocsPorts = {
   crdt: null,
   localFile: null,
   forks: null,
+  defaultOpener: null,
 };
 
 const DocsPortsContext = createContext<DocsPorts | null>(null);

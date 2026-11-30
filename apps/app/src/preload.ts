@@ -3,6 +3,7 @@ import type { StreamChunk, ChatSessionMeta, ChatTurn } from "@markbase/agent";
 import type {
   AgentPort,
   CrdtPort,
+  DefaultOpenerPort,
   ForksPort,
   LocalFile,
   LocalFork,
@@ -96,13 +97,9 @@ export interface AgentsBridge {
   connectMcp(): Promise<McpInstallResult[]>;
 }
 
-/** Being the Mac's default app for markdown files (see ../default-opener.ts). */
-export interface DefaultOpenerBridge {
-  /** Should the window offer it now? True at most once per machine. */
-  shouldOffer(): Promise<boolean>;
-  /** The person said yes. True when macOS made this app the default. */
-  accept(): Promise<boolean>;
-}
+/** Being the Mac's default app for markdown files (see ../default-opener.ts):
+ *  the onboarding's last step asks main what there is to offer. */
+export type DefaultOpenerBridge = DefaultOpenerPort;
 
 /** The file this viewer window was opened on, and the way to write it back. */
 export interface FileBridge extends LocalFilePort {
@@ -232,6 +229,11 @@ const file: FileBridge = {
   /** The file changed on disk under this window — somebody else wrote it, or it
    *  went away (`error`). Our own writes are not reported. */
   onChanged: (cb) => on<LocalFile>("markbase:local-file-changed", cb),
+  // A read macOS refused: read it again once allowed, or have the person pick
+  // the file in the Open dialog, which is allowed. Neither takes a path.
+  retry: (): Promise<LocalFile | null> => ipcRenderer.invoke("markbase:local-file-retry"),
+  choose: (): Promise<LocalFile | null> => ipcRenderer.invoke("markbase:local-file-choose"),
+  openPrivacySettings: (): void => ipcRenderer.send("markbase:open-privacy-settings"),
   /**
    * Main is closing this window and wants anything unsaved written first. The
    * callback writes and resolves with how it went; the answer goes back on its
@@ -265,7 +267,8 @@ const agents: AgentsBridge = {
 };
 
 const defaultOpener: DefaultOpenerBridge = {
-  shouldOffer: () => ipcRenderer.invoke("markbase:default-opener-offer"),
+  status: () => ipcRenderer.invoke("markbase:default-opener-status"),
+  markOffered: () => ipcRenderer.invoke("markbase:default-opener-offered"),
   accept: () => ipcRenderer.invoke("markbase:default-opener-accept"),
 };
 

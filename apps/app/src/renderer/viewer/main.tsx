@@ -50,7 +50,9 @@ function Viewer() {
     return <LocalFileDoc file={{ path: "", dir: "", name: "Markbase", content: "", error }} />;
   }
   if (!file) return null;
-  return <LocalFileDoc file={file} />;
+  // A file macOS refused to read can be read again from the page (allowed in
+  // System Settings, or picked in the Open dialog); what it got replaces this.
+  return <LocalFileDoc file={file} onFile={setFile} />;
 }
 
 createRoot(document.getElementById("root")!).render(

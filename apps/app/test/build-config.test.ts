@@ -33,6 +33,15 @@ describe("vite.config.mts", () => {
   });
 });
 
+describe("package.json build", () => {
+  it("tells macOS why the app reads files another app saved, so a refused read can be allowed", async () => {
+    const { default: pkg } = await import("../package.json");
+    const info = pkg.build.mac.extendInfo;
+    expect(typeof info.NSAppDataUsageDescription).toBe("string");
+    expect(info.NSAppDataUsageDescription.length).toBeGreaterThan(20);
+  });
+});
+
 describe("vitest.config.ts", () => {
   it("measures the build configs along with the source", async () => {
     const { default: config } = await import("../vitest.config");

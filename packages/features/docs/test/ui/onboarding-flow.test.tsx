@@ -2,9 +2,9 @@
 import "./setup";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { VaultsPort } from "../../src/ui/ports";
+import type { DefaultOpenerPort, VaultsPort } from "../../src/ui/ports";
 import type { VaultMeta } from "../../src/ui/new-vault-modal";
-import { fakeVaultsPort, withPorts } from "./fakes";
+import { fakeDefaultOpenerPort, fakeVaultsPort, withPorts } from "./fakes";
 
 const json = vi.fn();
 const request = vi.fn();
@@ -33,6 +33,7 @@ function profile(seen: boolean | "fail") {
 
 function Harness(props: {
   vaultsPort: VaultsPort | null;
+  defaultOpenerPort?: DefaultOpenerPort | null;
   vaults: VaultMeta[];
   loadingVaults?: boolean;
   sharedExists?: boolean;
@@ -41,6 +42,7 @@ function Harness(props: {
 }) {
   const { dialogs, onCreatedVault } = useOnboardingFlow({
     vaultsPort: props.vaultsPort,
+    defaultOpenerPort: props.defaultOpenerPort ?? null,
     vaults: props.vaults,
     loadingVaults: props.loadingVaults ?? false,
     sharedExists: props.sharedExists ?? false,
@@ -59,7 +61,15 @@ function Harness(props: {
 }
 
 function show(props: Parameters<typeof Harness>[0]) {
-  return render(withPorts(props.vaultsPort ? { vaults: props.vaultsPort } : {}, <Harness {...props} />));
+  return render(
+    withPorts(
+      {
+        ...(props.vaultsPort ? { vaults: props.vaultsPort } : {}),
+        ...(props.defaultOpenerPort ? { defaultOpener: props.defaultOpenerPort } : {}),
+      },
+      <Harness {...props} />
+    )
+  );
 }
 
 const work = { id: "v1", name: "Work" };
@@ -72,12 +82,20 @@ beforeEach(() => {
 
 describe("planOnboarding", () => {
   it("creates a vault first for an account with none", () => {
-    expect(planOnboarding({ noVaults: true, connectSeen: false, machine: null, mountChoices: 0 })).toEqual(["create", "connect"]);
-    expect(planOnboarding({ noVaults: true, connectSeen: true, machine: null, mountChoices: 0 })).toEqual(["create"]);
+    expect(planOnboarding({ noVaults: true, connectSeen: false, machine: null, mountChoices: 0, opener: "skip" })).toEqual(["create", "connect"]);
+    expect(planOnboarding({ noVaults: true, connectSeen: true, machine: null, mountChoices: 0, opener: "skip" })).toEqual(["create"]);
+  });
+
+  it("puts opening markdown files last, whenever the Mac has something to say about it", () => {
+    const mac = { mountedCount: 1, offered: true };
+    expect(planOnboarding({ noVaults: true, connectSeen: false, machine: mac, mountChoices: 0, opener: "ask" })).toEqual(["create", "connect", "opener"]);
+    expect(planOnboarding({ noVaults: false, connectSeen: true, machine: mac, mountChoices: 0, opener: "already" })).toEqual(["opener"]);
+    expect(planOnboarding({ noVaults: false, connectSeen: false, machine: { mountedCount: 0, offered: false }, mountChoices: 1, opener: "ask" })).toEqual(["mount", "connect", "opener"]);
+    expect(planOnboarding({ noVaults: false, connectSeen: true, machine: mac, mountChoices: 0, opener: "skip" })).toEqual([]);
   });
 
   it("offers a mount only on a Mac never offered, with nothing here and something to put here", () => {
-    const base = { noVaults: false, connectSeen: true, mountChoices: 1 };
+    const base = { noVaults: false, connectSeen: true, mountChoices: 1, opener: "skip" as const };
     expect(planOnboarding({ ...base, machine: { mountedCount: 0, offered: false } })).toEqual(["mount"]);
     expect(planOnboarding({ ...base, machine: { mountedCount: 0, offered: true } })).toEqual([]);
     expect(planOnboarding({ ...base, machine: { mountedCount: 1, offered: false } })).toEqual([]);
@@ -271,6 +289,68 @@ describe("useOnboardingFlow on a Mac", () => {
     answer([]);
     await act(async () => {});
     show({ vaultsPort: late, vaults: [work] }).unmount();
+    fail(new Error("late"));
+    await act(async () => {});
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("asks about opening markdown files last, recorded as the step comes up", async () => {
+    profile(false);
+    const opener = fakeDefaultOpenerPort();
+    show({ vaultsPort: fakeVaultsPort({ firstMountOffered: vi.fn(async () => true) }), defaultOpenerPort: opener, vaults: [work] });
+    expect(await screen.findByText("Connect an agent")).toBeTruthy();
+    expect(screen.getByText("Step 1 of 2")).toBeTruthy();
+    expect(opener.markOffered).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("Not now"));
+    expect(await screen.findByText("Open markdown files with Markbase")).toBeTruthy();
+    expect(screen.getByText("Step 2 of 2")).toBeTruthy();
+    await waitFor(() => expect(opener.markOffered).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByText("Set as default"));
+    await waitFor(() => expect(opener.accept).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("says so, once, on a Mac where markdown files open here already", async () => {
+    profile(true);
+    const opener = fakeDefaultOpenerPort({ status: vi.fn(async () => "already" as const) });
+    show({ vaultsPort: fakeVaultsPort({ firstMountOffered: vi.fn(async () => true) }), defaultOpenerPort: opener, vaults: [work] });
+    expect(await screen.findByText("Markdown files open in Markbase")).toBeTruthy();
+    expect(screen.queryByText(/Step \d/)).toBeNull();
+    await waitFor(() => expect(opener.markOffered).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByText("Done"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(opener.accept).not.toHaveBeenCalled();
+  });
+
+  it("asks nothing about files when the Mac has nothing to say, or cannot say", async () => {
+    profile(true);
+    const machine = () => fakeVaultsPort({ firstMountOffered: vi.fn(async () => true) });
+    show({ vaultsPort: machine(), defaultOpenerPort: fakeDefaultOpenerPort({ status: vi.fn(async () => "skip" as const) }), vaults: [work] });
+    await act(async () => {});
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    resetOnboardingForTests();
+    profile(true);
+    show({ vaultsPort: machine(), defaultOpenerPort: fakeDefaultOpenerPort({ status: vi.fn(async () => Promise.reject(new Error("ipc"))) }), vaults: [work] });
+    await act(async () => {});
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("drops a file answer that arrives after the shell went away", async () => {
+    profile(true);
+    let answer: (s: "ask") => void = () => {};
+    let fail: (e: Error) => void = () => {};
+    const late = fakeDefaultOpenerPort({
+      status: vi
+        .fn()
+        .mockReturnValueOnce(new Promise((r) => (answer = r)))
+        .mockReturnValueOnce(new Promise((_r, j) => (fail = j))),
+    });
+    const machine = fakeVaultsPort({ firstMountOffered: vi.fn(async () => true) });
+    show({ vaultsPort: machine, defaultOpenerPort: late, vaults: [work] }).unmount();
+    answer("ask");
+    await act(async () => {});
+    show({ vaultsPort: machine, defaultOpenerPort: late, vaults: [work] }).unmount();
     fail(new Error("late"));
     await act(async () => {});
     expect(screen.queryByRole("dialog")).toBeNull();

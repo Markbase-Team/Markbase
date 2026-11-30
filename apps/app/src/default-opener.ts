@@ -7,13 +7,16 @@
 // JavaScript`: it ships with every Mac, where a compiled helper would be one
 // more binary to sign.
 //
-// The offer is made once, in the main window after the first sign-in (see
-// DefaultOpenerOffer in renderer/dashboard), and only where it means
-// something: a packaged app on a Mac that is not the default already.
+// The offer is the onboarding's last step (the "opener" step of the docs
+// feature's OnboardingDialog, reached through the dashboard's default-opener
+// port), made once per machine, and only where it means something: a
+// packaged app on a Mac. Where this app opens markdown already, the step only
+// says so.
 //
 // Nothing here imports electron, so the decision is unit-tested.
 
 import { execFile } from "node:child_process";
+import type { DefaultOpenerStatus } from "@markbase/docs/ui/ports";
 import { LAUNCH_AGENT_LABEL } from "./launch-agent";
 
 /** The app's bundle id (`build.appId` in package.json). */
@@ -77,4 +80,20 @@ export function shouldOfferDefaultOpener(facts: OfferFacts): boolean {
   if (facts.platform !== "darwin" || !facts.packaged) return false;
   if (!facts.signedIn || facts.offeredBefore) return false;
   return facts.currentOpener?.toLowerCase() !== APP_BUNDLE_ID.toLowerCase();
+}
+
+/**
+ * What the onboarding's opener step has to say: "ask" when another app opens
+ * markdown, "already" when this one does, "skip" where the question means
+ * nothing (see DefaultOpenerStatus in @markbase/docs/ui/ports). Asked without
+ * the current opener first: it is the one fact that costs a process to
+ * learn, and on every launch after the first the answer is "skip" without it.
+ */
+export async function defaultOpenerStatus(
+  facts: Omit<OfferFacts, "currentOpener">,
+  run: RunScript = osascript
+): Promise<DefaultOpenerStatus> {
+  if (!shouldOfferDefaultOpener({ ...facts, currentOpener: null })) return "skip";
+  const currentOpener = await defaultMarkdownOpener(run);
+  return shouldOfferDefaultOpener({ ...facts, currentOpener }) ? "ask" : "already";
 }

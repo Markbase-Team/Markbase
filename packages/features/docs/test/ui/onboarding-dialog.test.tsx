@@ -3,7 +3,7 @@ import "./setup";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { OnboardingStep } from "../../src/ui/onboarding-dialog";
-import { fakeVaultsPort, withPorts } from "./fakes";
+import { fakeDefaultOpenerPort, fakeVaultsPort, withPorts } from "./fakes";
 
 const track = vi.fn();
 vi.mock("../../src/funnels", () => ({ docsFunnel: { track: (...a: [string, string, object?]) => track(...a) } }));
@@ -11,7 +11,7 @@ const request = vi.fn();
 vi.mock("@markbase/shared/api-client", () => ({ api: { request: (...a: [string, RequestInit]) => request(...a) } }));
 vi.mock("../../src/ui/embed-mode", () => ({ useEmbedMode: () => false }));
 
-const { OnboardingDialog } = await import("../../src/ui/onboarding-dialog");
+const { OnboardingDialog, OPENER_FALLBACK } = await import("../../src/ui/onboarding-dialog");
 
 beforeEach(() => {
   track.mockReset();
@@ -21,7 +21,12 @@ beforeEach(() => {
 function dialog(
   steps: OnboardingStep[] | null,
   index = 0,
-  opts: { isDesktop?: boolean; afterFirstVault?: boolean; ports?: Parameters<typeof withPorts>[0] } = {}
+  opts: {
+    isDesktop?: boolean;
+    afterFirstVault?: boolean;
+    ports?: Parameters<typeof withPorts>[0];
+    openerStatus?: "ask" | "already";
+  } = {}
 ) {
   const onNext = vi.fn();
   const onClose = vi.fn();
@@ -38,6 +43,7 @@ function dialog(
         afterFirstVault={opts.afterFirstVault ?? false}
         mountChoices={[{ id: "v1", name: "Work" }]}
         onVaultCreated={onVaultCreated}
+        openerStatus={opts.openerStatus}
       />
     )
   );
@@ -171,5 +177,61 @@ describe("OnboardingDialog", () => {
     dialog(["connect"]);
     fireEvent.click(await screen.findByText("Cursor"));
     expect(track).toHaveBeenCalledWith("connect_modal.click", "web", { agent: "cursor" });
+  });
+
+  it("the connect step's Not now moves on when the opener step follows; the X still ends it", () => {
+    const { onNext, onClose } = dialog(["connect", "opener"], 0, { isDesktop: true, ports: { defaultOpener: fakeDefaultOpenerPort() } });
+    fireEvent.click(screen.getByText("Not now"));
+    expect(onNext).toHaveBeenCalledTimes(1);
+    expect(track).toHaveBeenCalledWith("connect_modal.dismiss", "desktop", { via: "not_now" });
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("the opener step, third of three: Set as default asks the Mac and goes on", async () => {
+    const defaultOpener = fakeDefaultOpenerPort();
+    const { onNext, onClose } = dialog(["create", "connect", "opener"], 2, { isDesktop: true, ports: { defaultOpener } });
+    expect(screen.getByText("Step 3 of 3")).toBeTruthy();
+    expect(screen.getByText("Open markdown files with Markbase")).toBeTruthy();
+    expect(screen.getByText(/Make Markbase the default app for \.md files on this Mac/)).toBeTruthy();
+    fireEvent.click(screen.getByText("Set as default"));
+    await waitFor(() => expect(onNext).toHaveBeenCalledTimes(1));
+    expect(defaultOpener.accept).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("the opener step's Not now closes, and a Mac that refuses is said in words", async () => {
+    const defaultOpener = fakeDefaultOpenerPort({ accept: vi.fn(async () => false) });
+    const { onNext, onClose } = dialog(["opener"], 0, { isDesktop: true, ports: { defaultOpener } });
+    fireEvent.click(screen.getByText("Set as default"));
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(screen.getByText(OPENER_FALLBACK)).toBeTruthy();
+    expect(onNext).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("Not now"));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("the opener step treats a bridge that throws as a refusal, and does nothing without one", async () => {
+    const defaultOpener = fakeDefaultOpenerPort({ accept: vi.fn(async () => Promise.reject(new Error("ipc"))) });
+    const { onNext, view } = dialog(["opener"], 0, { isDesktop: true, ports: { defaultOpener } });
+    fireEvent.click(screen.getByText("Set as default"));
+    expect(await screen.findByText(OPENER_FALLBACK)).toBeTruthy();
+    view.unmount();
+    const none = dialog(["opener"], 0, { isDesktop: true });
+    fireEvent.click(screen.getByText("Set as default"));
+    await waitFor(() => expect(none.onNext).not.toHaveBeenCalled());
+    expect(onNext).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("the opener step on a Mac where it is so already only says so", () => {
+    const defaultOpener = fakeDefaultOpenerPort();
+    const { onNext } = dialog(["opener"], 0, { isDesktop: true, ports: { defaultOpener }, openerStatus: "already" });
+    expect(screen.getByText("Markdown files open in Markbase")).toBeTruthy();
+    expect(screen.getByText(/Double-click a \.md file in Finder and it opens here/)).toBeTruthy();
+    expect(screen.queryByText("Set as default")).toBeNull();
+    fireEvent.click(screen.getByText("Done"));
+    expect(onNext).toHaveBeenCalledTimes(1);
+    expect(defaultOpener.accept).not.toHaveBeenCalled();
   });
 });

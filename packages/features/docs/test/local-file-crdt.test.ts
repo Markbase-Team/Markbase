@@ -20,6 +20,9 @@ class FakeBridge implements LocalFilePort {
   setEdited = (edited: boolean): void => {
     this.edited.push(edited);
   };
+  retry = async (): Promise<LocalFile | null> => null;
+  choose = async (): Promise<LocalFile | null> => null;
+  openPrivacySettings = (): void => {};
   onChanged = (cb: (file: LocalFile) => void): (() => void) => {
     this.changed = cb;
     return () => {

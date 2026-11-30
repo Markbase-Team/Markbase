@@ -807,6 +807,7 @@ export function DocsShell({
   // Onboarding (./onboarding-flow): the steps, the modal, the menu's vault picker.
   const { dialogs: onboardingDialogs, onCreatedVault } = useOnboardingFlow({
     vaultsPort: ports.vaults,
+    defaultOpenerPort: ports.defaultOpener,
     vaults,
     loadingVaults,
     sharedExists,

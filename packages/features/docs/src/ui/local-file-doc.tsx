@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { AlertTriangle, RefreshCw } from "lucide-react";
+import { AlertTriangle, FolderOpen, RefreshCw, Settings } from "lucide-react";
+import { Button } from "@markbase/ui/button";
 import { markdownToDoc, type DocJSON } from "@markbase/shared/docs";
 import { AppHeader, headerNoDrag } from "@markbase/ui/app-header";
 import { cn } from "@markbase/ui/utils";
@@ -28,19 +29,117 @@ type PanelTab = "analytics" | "comments" | "history" | "claude";
 
 const MARKDOWN_EXT = /\.(md|markdown|mdown|mkd)$/i;
 
-export function LocalFileDoc({ file }: { file: LocalFile }) {
+export function LocalFileDoc({
+  file,
+  onFile,
+}: {
+  file: LocalFile;
+  /** The window read a file again, or another one, in place of one it could
+   *  not read (see AccessDenied): this is what it got. */
+  onFile?: (file: LocalFile) => void;
+}) {
   if (file.error) {
     return (
       <Frame file={file}>
         <div className="min-h-0 flex-1 overflow-y-auto">
           <main className="mx-auto w-full max-w-3xl px-6 py-8">
-            <Problem title="This file couldn't be opened" detail={file.error} path={file.path} />
+            {accessDenied(file) ? (
+              <AccessDenied file={file} onFile={onFile} />
+            ) : (
+              <Problem title="This file couldn't be opened" detail={file.error} path={file.path} />
+            )}
           </main>
         </div>
       </Frame>
     );
   }
   return <LocalFileEditor file={file} />;
+}
+
+/** The errno names macOS answers a read it refuses with. */
+const ACCESS_DENIED = new Set(["EPERM", "EACCES"]);
+
+/** Was this read refused by the system (as opposed to failing)? */
+export function accessDenied(file: LocalFile): boolean {
+  return ACCESS_DENIED.has(file.errorCode ?? "");
+}
+
+/**
+ * The app whose data a path is inside — its bundle id, as the folder is named
+ * — or null. A sandboxed app's files live under ~/Library/Containers/<id>/
+ * (or Group Containers), and macOS keeps them from every other app until the
+ * person allows it; naming the app says why a file saved from WeChat will
+ * not open.
+ */
+export function otherAppContainer(path: string): string | null {
+  const match = /\/Library\/(?:Group )?Containers\/([^/]+)\//.exec(path);
+  return match ? match[1] : null;
+}
+
+/**
+ * A read macOS refused, and the two ways out: allow Markbase in System
+ * Settings and try again, or pick the file in the Open dialog, which the
+ * system treats as permission. A read that still fails says so here; one
+ * that works hands the file up and the editor takes over.
+ */
+function AccessDenied({ file, onFile }: { file: LocalFile; onFile?: (file: LocalFile) => void }) {
+  const { localFile } = useDocsPorts();
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const container = otherAppContainer(file.path);
+
+  async function read(how: () => Promise<LocalFile | null>) {
+    setBusy(true);
+    setNote(null);
+    try {
+      const next = await how();
+      if (!next) return; // the dialog was dismissed
+      if (next.error) {
+        setNote(accessDenied(next) ? "macOS still won't let Markbase read it." : next.error);
+        return;
+      }
+      onFile?.(next);
+    } catch (e) {
+      setNote(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const where = container
+    ? `It is inside another app's data (${container}), which macOS keeps from other apps until you allow it.`
+    : "It is somewhere macOS keeps from other apps until you allow it.";
+  return (
+    <div className="rounded-lg border bg-card p-4">
+      <p className="text-sm font-medium">macOS didn't let Markbase read this file</p>
+      <p className="mt-1 text-sm text-muted-foreground">
+        {where} Allow Markbase under System Settings › Privacy & Security › Files & Folders, then try
+        again. Or choose the file in the Open dialog, which lets Markbase read it.
+      </p>
+      {note && (
+        <p role="alert" className="mt-2 text-sm text-destructive">
+          {note}
+        </p>
+      )}
+      {localFile && (
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Button type="button" variant="outline" onClick={() => localFile.openPrivacySettings()}>
+            <Settings className="size-4" />
+            Open System Settings
+          </Button>
+          <Button type="button" variant="outline" disabled={busy} onClick={() => void read(() => localFile.retry())}>
+            <RefreshCw className="size-4" />
+            Try again
+          </Button>
+          <Button type="button" disabled={busy} onClick={() => void read(() => localFile.choose())}>
+            <FolderOpen className="size-4" />
+            Choose the file…
+          </Button>
+        </div>
+      )}
+      <p className="mt-3 font-mono text-xs break-all text-muted-foreground">{file.path}</p>
+    </div>
+  );
 }
 
 function LocalFileEditor({ file }: { file: LocalFile }) {

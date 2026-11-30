@@ -25,13 +25,15 @@
 //      mount a second vault from the app menu, every external-link route,
 //      the tray menu, then quit;
 //   2. the same account on another new Mac: the "keep a vault as files" step;
-//   3. signed in at launch, with the vault-folder sweep failing (its handler).
+//   3. signed in at launch, with the vault-folder sweep failing (its handler);
+//      then a .md file handed over by Finder — one that reads, and one the
+//      system refuses, with every way out of that the file window offers.
 // Native windows that would show on screen (the folder picker, the tray
 // menu, macOS opening a link) are replaced from the main process's debugger
 // before the app starts.
 
 import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -136,8 +138,12 @@ async function launch(sandbox, covDir, { failSweep }) {
   const main = await cdp(mainTarget.webSocketDebuggerUrl);
   await main.call("Runtime.enable");
   await until("the patches", () => main.evaluate("globalThis.__e2e?.app !== undefined"));
+  // By URL, or by title: the file windows all share one URL and are told
+  // apart by the file they are named after.
   const page = async (match) => {
-    const t = await until(`a page at ${match}`, () => listTargets(9333).then((ts) => ts.find((x) => x.type === "page" && x.url.includes(match))));
+    const t = await until(`a page at ${match}`, () =>
+      listTargets(9333).then((ts) => ts.find((x) => x.type === "page" && (x.url.includes(match) || x.title === match)))
+    );
     return cdp(t.webSocketDebuggerUrl);
   };
   return { child, main, page, exited, output: () => output };
@@ -298,6 +304,56 @@ try {
   );
   check(true, "a failed sweep is logged, not thrown");
   app.close();
+
+  // A .md file from Finder opens in its own window. `open-file` is how macOS
+  // hands one over; emitting it is what a double-click does to the process.
+  const openFile = (path) =>
+    run.main.evaluate(`globalThis.__e2e.app.emit("open-file", { preventDefault() {} }, ${JSON.stringify(path)})`);
+  const readable = join(mac2.home, "notes.md");
+  writeFileSync(readable, "# From Finder\n\nE2E file window.\n");
+  await openFile(readable);
+  let viewer = await run.page("notes.md");
+  await until("the file's text", () => viewer.evaluate(`document.body.innerText.includes("E2E file window")`));
+  check((await viewer.evaluate(`document.title`)) === "notes.md", "the file window is titled after its file");
+  // Written by something else while the window is open: the window hears it.
+  writeFileSync(readable, "# From Finder\n\nChanged on disk.\n");
+  await until("the change on disk", () => viewer.evaluate(`document.body.innerText.includes("Changed on disk")`));
+  check(true, "an edit made outside the window shows up in it");
+  viewer.close();
+
+  // A file the system refuses to read (here: a mode of 000; on a Mac in real
+  // life, a file inside another app's data). The window says so and offers
+  // the ways out: System Settings, a retry, the Open dialog.
+  const locked = join(mac2.home, "locked.md");
+  writeFileSync(locked, "secret");
+  chmodSync(locked, 0o000);
+  await openFile(locked);
+  viewer = await run.page("locked.md");
+  const viewerText = () => viewer.evaluate(`document.body.innerText`);
+  await until("the refused read", async () => (await viewerText()).includes("didn't let Markbase read this file"));
+  const press = (label) => viewer.evaluate(`(() => {
+    const b = [...document.querySelectorAll("button")].find((x) => x.innerText.trim() === ${JSON.stringify(label)});
+    if (!b) throw new Error("no button " + ${JSON.stringify(label)});
+    b.click();
+    return true;
+  })()`);
+  await press("Open System Settings");
+  await until("System Settings handed to macOS", () =>
+    run.main.evaluate(`globalThis.__e2e.opened.some((u) => u.startsWith("x-apple.systempreferences:"))`)
+  );
+  await press("Try again");
+  await until("the retry refused again", async () => (await viewerText()).includes("still won't let Markbase read it"));
+  // The Open dialog dismissed: nothing changes.
+  await press("Choose the file…");
+  await sleep(300);
+  check((await viewerText()).includes("didn't let Markbase read this file"), "a dismissed Open dialog leaves the window as it was");
+  // A file picked in the Open dialog takes the window over.
+  await run.main.evaluate(`globalThis.__e2e.picks.push(${JSON.stringify(readable)})`);
+  await press("Choose the file…");
+  await until("the chosen file's text", async () => (await viewerText()).includes("Changed on disk"));
+  check((await viewer.evaluate(`document.title`)) === "notes.md", "the window is now the chosen file's");
+  check((await run.main.evaluate(`globalThis.__e2e.boxes`)).length === 0, "no native message box in run 3");
+  viewer.close();
   await quit(run);
 } catch (e) {
   console.error(e);
