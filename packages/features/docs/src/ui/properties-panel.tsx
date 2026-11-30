@@ -2,32 +2,32 @@
 
 import { useState } from "react";
 import { type Editor, useEditorState } from "@tiptap/react";
+import { AlertTriangle, Calendar, ChevronDown, ChevronRight, CheckSquare, Hash, Link2, List, Plus, Type, UserRound, X } from "lucide-react";
+import { AUDIENCES, CORE_FIELDS, DOC_STATUSES, type FieldWarning, type JSONValue } from "@markbase/shared/docs";
 import { submitKeys } from "@markbase/ui/keys";
+import { cn } from "@markbase/ui/utils";
 import { useDocStatus } from "./use-doc-status";
-import {
-  AlertTriangle,
-  Calendar,
-  Check,
-  ChevronDown,
-  ChevronRight,
-  List,
-  Plus,
-  Type,
-  X,
-} from "lucide-react";
 
-// Editor chrome for document frontmatter (the "Properties" panel). Reads/writes
-// the single `frontmatter` node at the top of the doc (its `data` attr). Always
-// shown for editors (with "+ Add"); hidden when empty for read-only viewers.
+// The Properties panel: the document's front matter, read from and written to
+// the single `frontmatter` node at the top of the document.
+//
+// Two groups. First Markbase's own fields (doc types, layer 1), in a fixed
+// order, each with the input its meaning calls for: a dropdown for `status`
+// and `audience`, path chips for `covers`, a date for `review_by`. Then the
+// team's own fields, typed by their values. A warning Markbase has about a
+// field sits beside that field. Collapsed, the header sums the document up in
+// a few chips. Trust and the Confirm button are the Timeline panel's.
 
-type FMValue = string | string[];
-type FM = Record<string, FMValue>;
+type FM = Record<string, JSONValue>;
+
+/** The core fields a person sets by hand, in the order they are shown. `verified` is never typed. */
+const CORE: readonly string[] = ["type", "status", "owner", "audience", "covers", "review_by", "superseded_by"].filter((f) => (CORE_FIELDS as readonly string[]).includes(f));
+/** What a core field holds when it is added with nothing typed yet. */
+const CORE_DEFAULTS: Record<string, JSONValue> = { status: "stable", audience: "both", covers: [] };
 
 function readFrontmatter(editor: Editor): FM {
   const first = editor.state.doc.firstChild;
-  if (first?.type.name === "frontmatter") {
-    return { ...((first.attrs.data as FM) ?? {}) };
-  }
+  if (first?.type.name === "frontmatter") return { ...((first.attrs.data as FM) ?? {}) };
   return {};
 }
 
@@ -46,166 +46,269 @@ function writeFrontmatter(editor: Editor, data: FM) {
   });
 }
 
-function fieldType(value: FMValue): "tags" | "date" | "text" {
+type Kind = "select" | "paths" | "tags" | "date" | "checkbox" | "number" | "person" | "link" | "text";
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}/;
+
+/** The input a field gets: its core meaning first, else what its value is. */
+export function fieldKind(key: string, value: JSONValue): Kind {
+  if (key === "status" || key === "audience") return "select";
+  if (key === "covers") return "paths";
+  if (key === "owner") return "person";
+  if (key === "superseded_by") return "link";
+  if (typeof value === "boolean") return "checkbox";
+  if (typeof value === "number") return "number";
   if (Array.isArray(value)) return "tags";
-  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}/.test(value)) return "date";
+  if (key === "review_by" || (typeof value === "string" && DATE_RE.test(value))) return "date";
   return "text";
 }
 
-export function PropertiesPanel({
-  editor,
-  editable,
-  docId,
-}: {
-  editor: Editor;
-  editable: boolean;
-  /** The document's id, for its status. Without one, no status is shown. */
-  docId?: string;
-}) {
-  const dataJson = useEditorState({
-    editor,
-    selector: ({ editor: ed }) => JSON.stringify(readFrontmatter(ed)),
-  });
+const ICONS: Record<Kind, typeof Type> = {
+  select: List,
+  paths: Hash,
+  tags: List,
+  date: Calendar,
+  checkbox: CheckSquare,
+  number: Hash,
+  person: UserRound,
+  link: Link2,
+  text: Type,
+};
+
+const OPTIONS: Record<string, readonly string[]> = { status: DOC_STATUSES, audience: AUDIENCES };
+
+/** "Dec 15" for a date as written; a date-only value is a day, not midnight UTC. */
+function shortDate(value: string): string {
+  const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const d = day ? new Date(Number(day[1]), Number(day[2]) - 1, Number(day[3])) : new Date(value);
+  return Number.isNaN(d.getTime()) ? value : d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}
+
+/** What the collapsed header says: the type, a status worth a word, the review date, the owner, and how many more. */
+export function summaryChips(data: FM): string[] {
+  const chips: string[] = [];
+  if (typeof data.type === "string" && data.type) chips.push(data.type);
+  if (data.status === "draft" || data.status === "deprecated") chips.push(String(data.status));
+  if (typeof data.review_by === "string" && data.review_by) chips.push(`review ${shortDate(data.review_by)}`);
+  if (typeof data.owner === "string" && data.owner) chips.push(data.owner.replace(/^(human|team):/, ""));
+  const more = Object.keys(data).filter((k) => !CORE.includes(k)).length;
+  if (more > 0) chips.push(`+${more}`);
+  return chips;
+}
+
+export function PropertiesPanel({ editor, editable, docId }: { editor: Editor; editable: boolean; docId?: string }) {
+  const dataJson = useEditorState({ editor, selector: ({ editor: ed }) => JSON.stringify(readFrontmatter(ed)) });
   const data: FM = JSON.parse(dataJson ?? "{}");
   const keys = Object.keys(data);
+  const core = CORE.filter((k) => k in data);
+  const own = keys.filter((k) => !CORE.includes(k));
+  const unset = CORE.filter((k) => !(k in data));
+  const { status } = useDocStatus(docId ?? "", docId !== undefined);
+  const warnings = status?.warnings ?? [];
 
   const [open, setOpen] = useState(true);
   const [adding, setAdding] = useState(false);
   const [newKey, setNewKey] = useState("");
 
-  function set(key: string, value: FMValue) {
-    writeFrontmatter(editor, { ...data, [key]: value });
-  }
-  function remove(key: string) {
+  const set = (key: string, value: JSONValue) => writeFrontmatter(editor, { ...data, [key]: value });
+  const remove = (key: string) => {
     const next = { ...data };
     delete next[key];
     writeFrontmatter(editor, next);
-  }
-  function addKey() {
+  };
+  const addKey = () => {
     const k = newKey.trim();
-    if (k && !(k in data)) writeFrontmatter(editor, { ...data, [k]: "" });
+    if (k && !(k in data)) writeFrontmatter(editor, { ...data, [k]: CORE_DEFAULTS[k] ?? "" });
     setNewKey("");
     setAdding(false);
-  }
+  };
 
   if (keys.length === 0 && !editable) return null;
+  const chips = summaryChips(data);
 
   return (
-    <div className="mb-5">
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        className="flex items-center gap-1 text-sm font-semibold hover:text-foreground"
-      >
-        {open ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
-        Properties
-      </button>
-
-      {docId && <DocStatusBar docId={docId} editor={editor} editable={editable} />}
+    <div className="mb-5" data-testid="properties-panel">
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" onClick={() => setOpen((o) => !o)} className="flex items-center gap-1 text-sm font-semibold hover:text-foreground">
+          {open ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
+          Properties
+        </button>
+        {!open &&
+          chips.map((chip) => (
+            <span key={chip} className="rounded-full border px-2 py-0.5 text-xs">
+              {chip}
+            </span>
+          ))}
+      </div>
 
       {open && (
         <div className="mt-2 space-y-1.5 text-sm">
-          {keys.map((key) => {
-            const type = fieldType(data[key]);
-            const Icon = type === "tags" ? List : type === "date" ? Calendar : Type;
-            return (
-              <div key={key} className="group flex items-start gap-3">
-                <Icon className="mt-1 size-3.5 shrink-0 text-muted-foreground" />
-                <span className="mt-0.5 w-32 shrink-0 truncate text-muted-foreground">
-                  {key}
-                </span>
-                <div className="min-w-0 flex-1">
-                  {type === "tags" ? (
-                    <TagsField
-                      values={data[key] as string[]}
-                      editable={editable}
-                      onChange={(v) => set(key, v)}
-                    />
-                  ) : type === "date" ? (
-                    <input
-                      type="date"
-                      disabled={!editable}
-                      defaultValue={data[key] as string}
-                      onChange={(e) => set(key, e.target.value)}
-                      className="bg-transparent outline-none"
-                    />
-                  ) : (
-                    <input
-                      disabled={!editable}
-                      defaultValue={data[key] as string}
-                      onBlur={(e) => {
-                        if (e.target.value !== data[key]) set(key, e.target.value);
-                      }}
-                      placeholder="Empty"
-                      className="w-full bg-transparent outline-none placeholder:text-muted-foreground"
-                    />
-                  )}
-                </div>
-                {editable && (
-                  <button
-                    type="button"
-                    onClick={() => remove(key)}
-                    className="text-muted-foreground opacity-0 transition group-hover:opacity-100 hover:text-destructive"
-                    aria-label={`Remove ${key}`}
-                  >
-                    <X className="size-3.5" />
-                  </button>
-                )}
-              </div>
-            );
-          })}
+          {core.map((key) => (
+            <Field key={key} field={key} value={data[key]} editable={editable} warnings={warnings} onChange={(v) => set(key, v)} onRemove={() => remove(key)} />
+          ))}
+          {editable && unset.length > 0 && (
+            <div className="ml-6 flex flex-wrap items-center gap-1.5 pt-0.5">
+              {unset.map((key) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => set(key, CORE_DEFAULTS[key] ?? "")}
+                  className="rounded-full border border-dashed px-2 py-0.5 text-xs text-muted-foreground hover:border-solid hover:text-foreground"
+                >
+                  + {key}
+                </button>
+              ))}
+            </div>
+          )}
 
-          {editable &&
-            (adding ? (
-              <input
-                autoFocus
-                value={newKey}
-                onChange={(e) => setNewKey(e.target.value)}
-                onKeyDown={submitKeys({ onSubmit: addKey, onEscape: () => setAdding(false) })}
-                onBlur={addKey}
-                placeholder="Property name"
-                className="ml-6 bg-transparent text-muted-foreground outline-none"
-              />
-            ) : (
-              <button
-                type="button"
-                onClick={() => setAdding(true)}
-                className="ml-6 flex items-center gap-1 text-muted-foreground hover:text-foreground"
-              >
-                <Plus className="size-3.5" />
-                Add
-              </button>
-            ))}
+          {(own.length > 0 || editable) && (
+            <div className={cn("space-y-1.5", core.length + unset.length > 0 && "mt-3 border-t border-dashed pt-2.5")}>
+              {own.length > 0 && <div className="ml-6 text-[11px] font-medium text-muted-foreground">Yours</div>}
+              {own.map((key) => (
+                <Field key={key} field={key} value={data[key]} editable={editable} warnings={warnings} onChange={(v) => set(key, v)} onRemove={() => remove(key)} />
+              ))}
+              {editable &&
+                (adding ? (
+                  <input
+                    autoFocus
+                    value={newKey}
+                    onChange={(e) => setNewKey(e.target.value)}
+                    onKeyDown={submitKeys({ onSubmit: addKey, onEscape: () => setAdding(false) })}
+                    onBlur={addKey}
+                    placeholder="Property name"
+                    className="ml-6 bg-transparent text-muted-foreground outline-none"
+                  />
+                ) : (
+                  <button type="button" onClick={() => setAdding(true)} className="ml-6 flex items-center gap-1 text-muted-foreground hover:text-foreground">
+                    <Plus className="size-3.5" />
+                    Add
+                  </button>
+                ))}
+            </div>
+          )}
         </div>
       )}
     </div>
   );
 }
 
-function TagsField({
-  values,
+function Field({
+  field,
+  value,
   editable,
+  warnings,
   onChange,
+  onRemove,
 }: {
-  values: string[];
+  field: string;
+  value: JSONValue;
   editable: boolean;
-  onChange: (values: string[]) => void;
+  warnings: FieldWarning[];
+  onChange: (value: JSONValue) => void;
+  onRemove: () => void;
 }) {
+  const kind = fieldKind(field, value);
+  const Icon = ICONS[kind];
+  const own = warnings.filter((w) => w.field === field);
+  return (
+    <div className="group" data-testid={`field-${field}`}>
+      <div className="flex items-start gap-3">
+        <Icon className="mt-1 size-3.5 shrink-0 text-muted-foreground" />
+        <span className="mt-0.5 w-32 shrink-0 truncate text-muted-foreground">{field}</span>
+        <div className="min-w-0 flex-1">
+          <Input field={field} kind={kind} value={value} editable={editable} onChange={onChange} />
+        </div>
+        {editable && (
+          <button
+            type="button"
+            onClick={onRemove}
+            className="text-muted-foreground opacity-0 transition group-hover:opacity-100 hover:text-destructive"
+            aria-label={`Remove ${field}`}
+          >
+            <X className="size-3.5" />
+          </button>
+        )}
+      </div>
+      {own.map((w) => (
+        <div key={w.message} className="ml-[6.5rem] mt-0.5 flex items-start gap-1 text-xs text-amber-700 dark:text-amber-400">
+          <AlertTriangle className="mt-0.5 size-3 shrink-0" />
+          {w.message}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Input({ field, kind, value, editable, onChange }: { field: string; kind: Kind; value: JSONValue; editable: boolean; onChange: (value: JSONValue) => void }) {
+  const text = value === null || value === undefined ? "" : typeof value === "object" ? JSON.stringify(value) : String(value);
+  switch (kind) {
+    case "select": {
+      const options = OPTIONS[field];
+      // A value Markbase doesn't understand stays as typed, and shows as typed.
+      if (typeof value === "string" && options.includes(value)) {
+        return (
+          <select disabled={!editable} value={value} onChange={(e) => onChange(e.target.value)} className="bg-transparent outline-none">
+            {options.map((o) => (
+              <option key={o} value={o}>
+                {o}
+              </option>
+            ))}
+          </select>
+        );
+      }
+      return <TextInput value={text} editable={editable} onCommit={onChange} />;
+    }
+    case "paths":
+    case "tags":
+      return <TagsField values={Array.isArray(value) ? value.map((v) => String(v)) : text ? [text] : []} editable={editable} mono={kind === "paths"} placeholder={kind === "paths" ? "Add a path" : "Add"} onChange={onChange} />;
+    case "date":
+      return <input type="date" disabled={!editable} value={text.slice(0, 10)} onChange={(e) => onChange(e.target.value)} className="bg-transparent outline-none" />;
+    case "checkbox":
+      return <input type="checkbox" disabled={!editable} checked={value === true} onChange={(e) => onChange(e.target.checked)} />;
+    case "number":
+      return <TextInput value={text} editable={editable} type="number" onCommit={(v) => onChange(v === "" ? null : Number(v))} />;
+    default:
+      return <TextInput value={text} editable={editable} onCommit={onChange} />;
+  }
+}
+
+/**
+ * A text input that keeps what is typed until it is left, and takes a value
+ * that changed elsewhere (an agent set the field) the moment it changes:
+ * the key resets the draft.
+ */
+function TextInput({ value, editable, type = "text", onCommit }: { value: string; editable: boolean; type?: "text" | "number"; onCommit: (value: string) => void }) {
+  return <Draft key={value} value={value} editable={editable} type={type} onCommit={onCommit} />;
+}
+
+function Draft({ value, editable, type, onCommit }: { value: string; editable: boolean; type: "text" | "number"; onCommit: (value: string) => void }) {
+  const [draft, setDraft] = useState(value);
+  const commit = () => {
+    if (draft !== value) onCommit(draft);
+  };
+  return (
+    <input
+      type={type}
+      disabled={!editable}
+      value={draft}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={submitKeys({ onSubmit: commit })}
+      placeholder="Empty"
+      className="w-full bg-transparent outline-none placeholder:text-muted-foreground"
+    />
+  );
+}
+
+function TagsField({ values, editable, mono, placeholder, onChange }: { values: string[]; editable: boolean; mono: boolean; placeholder: string; onChange: (values: string[]) => void }) {
   const [input, setInput] = useState("");
   return (
     <div className="flex flex-wrap items-center gap-1.5">
       {values.map((tag, i) => (
-        <span
-          key={`${tag}-${i}`}
-          className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs text-blue-600 dark:text-blue-400"
-        >
-          #{tag}
+        <span key={`${tag}-${i}`} className={cn("inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs", mono ? "font-mono" : "text-blue-600 dark:text-blue-400")}>
+          {mono ? tag : `#${tag}`}
           {editable && (
-            <button
-              type="button"
-              onClick={() => onChange(values.filter((_, j) => j !== i))}
-              aria-label={`Remove ${tag}`}
-            >
+            <button type="button" onClick={() => onChange(values.filter((_, j) => j !== i))} aria-label={`Remove ${tag}`}>
               <X className="size-3" />
             </button>
           )}
@@ -222,81 +325,10 @@ function TagsField({
               setInput("");
             },
           })}
-          placeholder="Add tag"
-          className="w-20 bg-transparent text-xs outline-none placeholder:text-muted-foreground"
+          placeholder={placeholder}
+          className="w-24 bg-transparent text-xs outline-none placeholder:text-muted-foreground"
         />
       )}
     </div>
   );
-}
-
-// What Markbase works out about the document (doc types, layer 1): read-only
-// badges, never stored in its front matter, and the Confirm button that feeds
-// them.
-export function DocStatusBar({ docId, editor, editable }: { docId: string; editor: Editor; editable: boolean }) {
-  const { available, status, confirm, confirming, error } = useDocStatus(docId, editor);
-  if (!available || !status) return null;
-
-  const people = status.current_confirmations.filter((c) => c.by.startsWith("human:"));
-  const latest = (people.length ? people : status.current_confirmations).at(-1);
-  const trustText =
-    status.trust === "human_confirmed"
-      ? `Confirmed by ${latest?.name ?? "a person"} · ${shortDate(latest?.at)}`
-      : status.trust === "agent_confirmed"
-        ? `Confirmed by ${latest?.name ?? "an agent"} (agent) · ${shortDate(latest?.at)}`
-        : "Not confirmed since the last change";
-
-  return (
-    <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
-      <Badge tone={status.trust === "human_confirmed" ? "good" : status.trust === "agent_confirmed" ? "info" : "muted"}>
-        {trustText}
-      </Badge>
-      {status.fields.status === "draft" && <Badge tone="warn">Draft</Badge>}
-      {status.fields.status === "deprecated" && (
-        <Badge tone="bad">
-          Deprecated{status.fields.superseded_by ? ` · see ${status.fields.superseded_by}` : ""}
-        </Badge>
-      )}
-      {status.needs_review && <Badge tone="warn">Review due</Badge>}
-      {status.warnings.length > 0 && (
-        <span title={status.warnings.map((w) => w.message).join("\n")}>
-          <Badge tone="warn">
-            <AlertTriangle className="size-3" />
-            {status.warnings.length} property {status.warnings.length === 1 ? "warning" : "warnings"}
-          </Badge>
-        </span>
-      )}
-      {editable && (
-        <button
-          type="button"
-          onClick={() => void confirm()}
-          disabled={confirming}
-          title="Confirm the current text is right. The next meaningful edit ends it."
-          className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-muted-foreground hover:text-foreground disabled:opacity-50"
-        >
-          <Check className="size-3" />
-          {confirming ? "Confirming…" : "Confirm"}
-        </button>
-      )}
-      {error && <span className="text-destructive">{error}</span>}
-    </div>
-  );
-}
-
-const TONES = {
-  good: "bg-green-500/10 text-green-700 dark:text-green-400",
-  info: "bg-blue-500/10 text-blue-700 dark:text-blue-400",
-  warn: "bg-amber-500/10 text-amber-700 dark:text-amber-400",
-  bad: "bg-red-500/10 text-red-700 dark:text-red-400",
-  muted: "bg-muted text-muted-foreground",
-} as const;
-
-function Badge({ tone, children }: { tone: keyof typeof TONES; children: React.ReactNode }) {
-  return <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 ${TONES[tone]}`}>{children}</span>;
-}
-
-function shortDate(iso: string | undefined): string {
-  if (!iso) return "";
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }

@@ -9,10 +9,11 @@ import {
   type ComponentType,
   type CSSProperties,
 } from "react";
-import { ChartColumn, Clock, FileText, MessageSquare, PanelRightClose, X } from "lucide-react";
+import { Activity, ChartColumn, Clock, FileText, MessageSquare, PanelRightClose, X } from "lucide-react";
 import type { Capability } from "@markbase/docs/server";
 import { cn } from "@markbase/ui/utils";
 import { AgentMenu } from "./doc-action-set";
+import type { PanelTab } from "./panel-tabs";
 import { OpenDocTabs } from "./open-doc-tabs";
 import {
   currentEntry,
@@ -33,7 +34,6 @@ import { useClientValue } from "./client-value";
 import { AgentChatDock } from "./agent-chat-dock";
 import type { EditorSelection } from "./doc-editor";
 
-type PanelTab = "analytics" | "comments" | "history" | "claude";
 
 // How many recently-viewed docs keep their editors mounted. Flipping among these
 // is an instant visibility toggle (no content rebuild, no refetch); older docs
@@ -110,7 +110,7 @@ export function DocsWorkspace({
   // doc switches as a workspace-level preference — the shared top-row actions and
   // the surface both read them, so they live here.
   const [panelOpen, setPanelOpen] = useState(false);
-  const [panelTab, setPanelTab] = useState<PanelTab>("analytics");
+  const [panelTab, setPanelTab] = useState<PanelTab>("timeline");
   const [shareOpen, setShareOpen] = useState(false);
   // The panel column width lives here too (not just in DocView) so the top strip's
   // panel-tab bar can be exactly this wide — the split lines up with the panel
@@ -455,8 +455,8 @@ const DocViewSlot = memo(function DocViewSlot({
 
 // The panel's tab bar, living in the top strip's right side (split from the doc
 // tabs). Clicking a tab opens the right panel to it; clicking the active one again
-// closes the panel. Analytics / Comments / History always show; Claude Code needs a
-// vault.
+// closes the panel. Timeline / Analytics / Comments / History always show; Claude
+// Code needs a vault.
 function PanelTabBar({
   panelTab,
   panelOpen,
@@ -512,6 +512,7 @@ function PanelTabBar({
       style={panelOpen ? { width: "var(--doc-panel-w, 320px)" } : undefined}
     >
       <div className="flex items-center gap-0.5">
+        {tab("timeline", "Timeline", Activity)}
         {tab("analytics", "Analytics", ChartColumn)}
         {tab("comments", "Comments", MessageSquare)}
         {tab("history", "History", Clock)}

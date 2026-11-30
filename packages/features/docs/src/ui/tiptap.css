@@ -267,3 +267,17 @@ a[href^="agent:"] {
   max-width: 100%;
   height: auto;
 }
+
+/* The blocks that changed since the document was last checked (the Timeline
+   panel's changed_blocks): the same lime mark the timeline's cards carry, on
+   the block itself, never in the text. */
+.ProseMirror .doc-changed {
+  background-color: #f7ffcf;
+  border-left: 3px solid #c7e600;
+  margin-left: -12px;
+  padding-left: 9px;
+  border-radius: 0 4px 4px 0;
+}
+.dark .ProseMirror .doc-changed {
+  background-color: rgba(229, 255, 110, 0.12);
+}

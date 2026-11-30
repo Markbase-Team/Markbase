@@ -171,7 +171,7 @@ describe("Grafana OnCall", () => {
     for (const type of ["alert group created", "Alert_Group_Created", "escalation", "triggered"]) {
       const parsed = grafana.parse(H(), delivery({ event: { type }, user: null }));
       expect(parsed, type).toMatchObject({ events: [{ kind: "incident.triggered", at: "2026-11-30T02:14:00.000Z", actorName: "Grafana OnCall", fields: { service: "api", severity: "sev1" } }] });
-      expect((parsed as { events: { fields: Record<string, unknown> }[] }).events[0].fields).not.toHaveProperty("duration_s");
+      expect("events" in parsed ? parsed.events[0].fields : {}).not.toHaveProperty("duration_s");
     }
   });
 

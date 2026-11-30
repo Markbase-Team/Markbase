@@ -4,7 +4,7 @@ import { api } from "@markbase/shared/api-client";
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { useDocsPorts } from "./ports";
 import { CachedCopyBadge, useCachedCopy } from "./use-cached-copy";
-import { ChartColumn, ChevronDown, ChevronUp, Clock, Code2, Eye, MessageSquare, Search, X } from "lucide-react";
+import { Activity, ChartColumn, ChevronDown, ChevronUp, Clock, Code2, Eye, MessageSquare, Search, X } from "lucide-react";
 import { ClaudeMark } from "./claude-mark";
 import {
   getMarkdown,
@@ -29,6 +29,9 @@ import { VersionPreview } from "./version-preview";
 import { useDocVersions } from "./use-doc-versions";
 import { CommentsPanel } from "./comments-panel";
 import { DocAnalytics } from "./doc-analytics";
+import { DocTimeline } from "./doc-timeline";
+import { useDocTimeline } from "./use-doc-timeline";
+import type { PanelTab } from "./panel-tabs";
 import { AgentChatDock } from "./agent-chat-dock";
 import { DocActionSet } from "./doc-action-set";
 import { LocalForkBanner } from "./local-fork-banner";
@@ -46,8 +49,6 @@ export type TabDoc = {
   seedMarkdown: string;
 };
 
-
-type PanelTab = "analytics" | "comments" | "history" | "claude";
 
 /** The rendered editor, or the raw markdown it is derived from. */
 export type DocViewMode = "preview" | "markdown";
@@ -371,6 +372,15 @@ export function DocView({
   // its column rather than showing an empty one.
   const showAside = panelOpen && !(agentHosted && panelTab === "claude");
 
+  // The active document's timeline, owned here rather than by the panel: the
+  // editor marks the blocks that changed since the last check whether or not
+  // the panel is open. A guest has no account to confirm with and sees none.
+  const timeline = useDocTimeline(activeTabId, !isGuest);
+  const changedSince =
+    timeline.timeline?.last_check && timeline.timeline.changed_blocks.length > 0
+      ? { blocks: timeline.timeline.changed_blocks, name: timeline.timeline.last_check.name }
+      : null;
+
   return (
     <main ref={rootRef} className="relative flex h-full w-full min-w-0">
       {findOpen && (
@@ -564,6 +574,7 @@ export function DocView({
                         initialDoc={t.doc_json}
                         seedMarkdown={t.seedMarkdown}
                         editable={editable}
+                        changedSince={t.id === activeTabId ? changedSince : null}
                         author={userName}
                         onSelectionChange={(sel) => onTabSelection(t.id, sel)}
                         onTitleChange={(title, source) => {
@@ -597,6 +608,15 @@ export function DocView({
                   keeps it (it has no top strip). */}
               {!chromeInHeader && (
                 <div className="mb-2 flex shrink-0 items-center gap-1">
+                  {!isGuest && (
+                    <TabButton
+                      active={panelTab === "timeline"}
+                      onClick={() => onPanelTabChange("timeline")}
+                      label="Timeline"
+                    >
+                      <Activity className="size-4" />
+                    </TabButton>
+                  )}
                   {!isGuest && (
                     <TabButton
                       active={panelTab === "analytics"}
@@ -648,8 +668,18 @@ export function DocView({
                   />
                 </div>
               ) : (
-                <div className="min-h-0 flex-1 overflow-y-auto pr-1">
-                  {panelTab === "analytics" ? (
+                <div className={cn("min-h-0 flex-1", panelTab === "timeline" ? "flex flex-col" : "overflow-y-auto pr-1")}>
+                  {panelTab === "timeline" ? (
+                    <DocTimeline
+                      key={activeTabId}
+                      timeline={timeline.timeline}
+                      loading={timeline.loading}
+                      editable={editable && !isGuest}
+                      onConfirm={() => void timeline.confirm()}
+                      confirming={timeline.confirming}
+                      error={timeline.error}
+                    />
+                  ) : panelTab === "analytics" ? (
                     // The ACTIVE subtab's document: reads and line credit are per file.
                     <DocAnalytics key={activeTabId} docId={activeTabId} />
                   ) : panelTab === "comments" ? (

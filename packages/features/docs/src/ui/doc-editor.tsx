@@ -59,6 +59,7 @@ import {
   stepSearch,
   clearSearch as clearDocSearch,
 } from "./doc-search-highlight";
+import { DocChangedBlocks, setChangedBlocks } from "./doc-changed-blocks";
 import { SlashCommand } from "./slash-command";
 import { MentionCommand } from "./mention-command";
 import { useAgentSessions } from "@markbase/ui/use-agent-sessions";
@@ -209,6 +210,12 @@ export const DocEditor = forwardRef<
     /** Follow a `[[wiki-link]]` or a link to another doc — resolve it in the
      *  vault and open it: in this tab on a click, a new one on ⌘/Ctrl-click. */
     onOpenWikiLink?: (target: string, intent: OpenIntent) => void;
+    /**
+     * The blocks that changed since the document was last checked, and who
+     * checked it (the Timeline's changed_blocks and last_check): marked in the
+     * text, with a legend under it. Null: nothing to mark.
+     */
+    changedSince?: { blocks: number[]; name: string } | null;
   }
 >(function DocEditor(
   {
@@ -222,6 +229,7 @@ export const DocEditor = forwardRef<
     onSelectionChange,
     onTitleChange,
     onOpenWikiLink,
+    changedSince = null,
   },
   ref
 ) {
@@ -288,6 +296,8 @@ export const DocEditor = forwardRef<
       // ```mermaid draws as a diagram; its source appears when the cursor is in it.
       MermaidBlock,
       DocSearchHighlight,
+      // The blocks that changed since the last check, marked in the text.
+      DocChangedBlocks,
       // ⌘Z/⌘⇧Z → the bound doc's Y.UndoManager (PM history is off).
       YUndo.configure({ getManager: getUndoManager }),
       // `[[wiki-link]]` → ⌘/Ctrl+click opens the referenced doc.
@@ -453,6 +463,13 @@ export const DocEditor = forwardRef<
     editor.view.dispatch(editor.state.tr.setMeta(commentHighlightKey, { ranges }));
   }, [editor, commentThreads]);
 
+  // The marks follow the timeline's answer; a document that changed on
+  // another device is re-marked when the next answer comes.
+  const changedBlocks = changedSince?.blocks ?? EMPTY_BLOCKS;
+  useEffect(() => {
+    if (editor) setChangedBlocks(editor, changedBlocks);
+  }, [editor, changedBlocks]);
+
   useImperativeHandle(
     ref,
     () => ({
@@ -605,9 +622,18 @@ export const DocEditor = forwardRef<
             : "min-h-0 flex-1 overflow-y-auto py-2 pl-6 pr-4 [scrollbar-gutter:stable]"
         }
       />
+      {changedSince && changedSince.blocks.length > 0 && (
+        <div className="flex shrink-0 items-center gap-2 py-2 pl-6 text-xs text-muted-foreground" data-testid="changed-legend">
+          <span className="inline-block size-3 rounded-sm border-l-[3px] border-[#c7e600] bg-[#f7ffcf] dark:bg-[#e5ff6e]/20" aria-hidden="true" />
+          Changed since {changedSince.name} checked it
+        </div>
+      )}
     </div>
   );
 });
+
+/** One empty list, so an editor with nothing to mark never re-marks on every render. */
+const EMPTY_BLOCKS: number[] = [];
 
 function applyLink(editor: Editor, value: string) {
   const href = value.trim();
