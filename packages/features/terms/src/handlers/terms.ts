@@ -1,3 +1,4 @@
+import { answerFailure } from "@markbase/shared/failure";
 import { chatJson } from "@markbase/server/llm";
 import {
   addTermMessage,
@@ -133,8 +134,7 @@ export const termAskHandler = {
       }
       return Response.json({ answer, messageId });
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Failed to ask";
-      return Response.json({ error: message }, { status: 500 });
+      return answerFailure("terms ask", err);
     }
   },
 };

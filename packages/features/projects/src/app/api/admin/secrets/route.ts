@@ -1,3 +1,4 @@
+import { answerFailure, thrownMessage } from "@markbase/shared/failure";
 import { createSecret, isSecretsConfigured, listSecrets } from "../../../../server";
 import { getProject } from "@markbase/server/db/tickets";
 import { callerFromHeaders } from "@markbase/shared/auth";
@@ -61,12 +62,10 @@ export async function POST(req: Request) {
     });
     return Response.json({ secret }, { status: 201 });
   } catch (err) {
-    // Unique-violation → friendly 409; otherwise generic 500 (no value leaked).
-    const message = err instanceof Error ? err.message : "Failed to save secret";
-    const conflict = /duplicate key|unique/i.test(message);
-    return Response.json(
-      { error: conflict ? "A secret with that name already exists" : message },
-      { status: conflict ? 409 : 500 }
-    );
+    // Unique-violation → friendly 409; otherwise the shared answer (no value leaked).
+    if (/duplicate key|unique/i.test(thrownMessage(err))) {
+      return Response.json({ error: "A secret with that name already exists" }, { status: 409 });
+    }
+    return answerFailure("admin secrets create", err);
   }
 }

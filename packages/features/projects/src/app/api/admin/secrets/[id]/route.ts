@@ -1,3 +1,4 @@
+import { answerFailure, thrownMessage } from "@markbase/shared/failure";
 import { deleteSecret, updateSecret } from "../../../../../server";
 import { callerFromHeaders } from "@markbase/shared/auth";
 
@@ -35,12 +36,10 @@ export async function PATCH(
     }
     return Response.json({ secret });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Failed to update secret";
-    const conflict = /duplicate key|unique/i.test(message);
-    return Response.json(
-      { error: conflict ? "A secret with that name already exists" : message },
-      { status: conflict ? 409 : 500 }
-    );
+    if (/duplicate key|unique/i.test(thrownMessage(err))) {
+      return Response.json({ error: "A secret with that name already exists" }, { status: 409 });
+    }
+    return answerFailure("admin secrets update", err);
   }
 }
 

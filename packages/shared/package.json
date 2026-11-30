@@ -17,6 +17,7 @@
     "./host": "./src/host.ts",
     "./embed-cookies": "./src/embed-cookies.ts",
     "./endpoint": "./src/endpoint.ts",
+    "./failure": "./src/failure.ts",
     "./endpoint-gen": "./src/endpoint-gen.ts",
     "./endpoint-tools": "./src/endpoint-tools.ts",
     "./mcp-http": "./src/mcp-http.ts",

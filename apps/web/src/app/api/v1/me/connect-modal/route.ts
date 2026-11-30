@@ -1,4 +1,5 @@
-import { agentJson, authenticateAgent, preflight } from "@/lib/agent-auth";
+import { CORS_HEADERS, agentJson, authenticateAgent, preflight } from "@/lib/agent-auth";
+import { answerFailure } from "@markbase/shared/failure";
 import { markConnectModalSeen } from "@markbase/docs/server";
 
 export const runtime = "nodejs";
@@ -16,6 +17,6 @@ export async function POST(req: Request) {
   try {
     return agentJson(await markConnectModalSeen(auth.ownerId));
   } catch (e) {
-    return agentJson({ error: e instanceof Error ? e.message : "Could not save." }, 500);
+    return answerFailure("me connect-modal", e, { headers: CORS_HEADERS });
   }
 }

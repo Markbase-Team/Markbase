@@ -1,5 +1,5 @@
 import { callerFromHeaders, type Caller } from "./auth";
-import { SCHEMA_BEHIND_ANSWER, SCHEMA_BEHIND_CODE, isDbError, schemaBehindLogLine } from "./schema-behind";
+import { failureBody, failureLogLine, failureOf } from "./failure";
 
 // One endpoint, in one place — for any feature.
 //
@@ -282,29 +282,24 @@ export function endpointSet<Def extends EndpointDef>(feature: string): EndpointS
           observed({ def: e.def, req, params: named, status: response.status, durationMs: Date.now() - started, readBody });
           return response;
         } catch (err) {
-          // One failure is answered in words: the database is behind this
-          // build (a migration not applied), which no retry mends and which
-          // the framework's bare 500 hides. The operator's words go to the
-          // server's log, with the error itself; the caller, who uses this
-          // instance and did not deploy it, gets a short answer and a code.
-          const behind = typeof err === "object" && isDbError(err) ? schemaBehindLogLine(err) : null;
-          if (behind) {
-            console.error(`[endpoint] ${e.def.id}: ${behind}`, err);
-            const body: JsonValue = { error: SCHEMA_BEHIND_ANSWER, code: SCHEMA_BEHIND_CODE };
-            observed({
-              def: e.def,
-              req,
-              params: named,
-              status: 500,
-              durationMs: Date.now() - started,
-              readBody: () => Promise.resolve(body),
-            });
-            return Response.json(body, { status: 500 });
-          }
-          // What any other thrown handler becomes once the framework answers for it.
-          const readBody = (): Promise<JsonValue | null> => Promise.resolve(null);
-          observed({ def: e.def, req, params: named, status: 500, durationMs: Date.now() - started, readBody });
-          throw err;
+          // Every thrown handler is answered here, the same way (see
+          // ./failure): the detail and the error go to the server's log, where
+          // the operator reads them, and the caller gets a sentence that says
+          // it was the server, with a code. The framework's own answer to a
+          // throw was a bare 500 that told the caller nothing and the log
+          // little more; a database behind the build is told apart here too.
+          const failure = failureOf(err);
+          console.error(failureLogLine(`endpoint ${e.def.id}`, failure), err);
+          const body: JsonValue = failureBody(failure);
+          observed({
+            def: e.def,
+            req,
+            params: named,
+            status: failure.status,
+            durationMs: Date.now() - started,
+            readBody: () => Promise.resolve(body),
+          });
+          return Response.json(body, { status: failure.status });
         }
       };
     },

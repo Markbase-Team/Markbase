@@ -1,3 +1,4 @@
+import { answerFailure } from "@markbase/shared/failure";
 import { callerFromHeaders } from "@markbase/shared/auth";
 import { runUnsubscribe } from "../../../../../server/browser-agent";
 import { getEmailAccount, getMessage } from "../../../../../server";
@@ -37,7 +38,6 @@ export async function POST(req: Request): Promise<Response> {
     const result = await runUnsubscribe(message.unsubscribe);
     return Response.json({ result });
   } catch (e) {
-    const message = e instanceof Error ? e.message : "Unsubscribe failed";
-    return Response.json({ error: message }, { status: 502 });
+    return answerFailure("inbox unsubscribe", e, { kind: "upstream" });
   }
 }

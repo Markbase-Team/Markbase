@@ -12,6 +12,7 @@
     "./app/*/layout": "./src/app/*/layout.tsx"
   },
   "scripts": {
+    "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

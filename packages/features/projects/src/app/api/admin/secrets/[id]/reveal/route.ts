@@ -1,3 +1,4 @@
+import { answerFailure } from "@markbase/shared/failure";
 import { revealSecret } from "../../../../../../server";
 import { callerFromHeaders } from "@markbase/shared/auth";
 
@@ -22,7 +23,6 @@ export async function POST(
       { headers: { "Cache-Control": "no-store" } }
     );
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Failed to reveal secret";
-    return Response.json({ error: message }, { status: 500 });
+    return answerFailure("admin secrets reveal", err);
   }
 }

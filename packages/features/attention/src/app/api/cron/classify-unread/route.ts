@@ -1,3 +1,4 @@
+import { answerFailure } from "@markbase/shared/failure";
 import { classifyUnreadEmails } from "../../../../server";
 
 // GET — invoked daily by the Vercel cron (see apps/web/vercel.json) to classify
@@ -16,7 +17,6 @@ export async function GET(request: Request) {
     const result = await classifyUnreadEmails();
     return Response.json(result);
   } catch (e) {
-    const message = e instanceof Error ? e.message : "Classify failed";
-    return Response.json({ error: message }, { status: 502 });
+    return answerFailure("cron classify-unread", e, { kind: "upstream" });
   }
 }

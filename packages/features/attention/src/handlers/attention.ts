@@ -1,3 +1,4 @@
+import { answerFailure } from "@markbase/shared/failure";
 import type { Authorize } from "@markbase/shared/caller";
 import {
   listBoards,
@@ -35,9 +36,10 @@ function isPriority(v: string): v is AttentionPriority {
 
 export type { Authorize };
 
-function fail(e: Error | string): Response {
-  const message = e instanceof Error ? e.message : e;
-  return Response.json({ error: message }, { status: 500 });
+// The catch at the end of every handler here: the caller gets the shared
+// sentence, the log gets what was thrown (see @markbase/shared/failure).
+function fail(e: {} | null | undefined): Response {
+  return answerFailure("attention", e);
 }
 
 // GET — boards + items in one payload (the page renders both).

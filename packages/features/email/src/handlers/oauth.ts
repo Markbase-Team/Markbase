@@ -1,3 +1,4 @@
+import { answerFailure } from "@markbase/shared/failure";
 import type { Authorize } from "@markbase/shared/caller";
 import {
   buildConsentUrl,
@@ -41,8 +42,7 @@ export function oauthStartHandler(authorize: Authorize) {
     try {
       url = buildConsentUrl(state);
     } catch (e) {
-      const message = e instanceof Error ? e.message : "OAuth not configured";
-      return Response.json({ error: message }, { status: 500 });
+      return answerFailure("gmail oauth start", e);
     }
     const secure = process.env.NODE_ENV === "production";
     const cookie = `${STATE_COOKIE}=${state}; HttpOnly; Path=/; Max-Age=600; SameSite=Lax${

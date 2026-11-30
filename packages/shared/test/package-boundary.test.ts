@@ -656,3 +656,52 @@ describe("one answer to a database behind the build", () => {
     expect(SCHEMA_CODES.test(readFileSync(join(REPO, SCHEMA_GAP_HOME), "utf8"))).toBe(true);
   });
 });
+
+/**
+ * Handlers and routes that answer a 5xx with an error's own text, as
+ * "packages/…/file.ts".
+ *
+ * There is one answer to an error a handler did not plan for, in
+ * @markbase/shared/failure: `answerFailure` gives the caller the shared
+ * sentence and a code, and the log the detail. A `{ error: message }` with a
+ * 5xx status hands the caller a Postgres column, a Gmail account's id or a
+ * stack frame instead, as the connector did on 2026-11-30. Looked for in every
+ * package and app source: an `error:` whose value is not a string literal,
+ * answered with a 5xx, the `cond ? 404 : 500` form included. A 4xx in the
+ * handler's own words is the handler's to choose and is not looked for.
+ */
+const ERROR_TEXT_5XX = /\{\s*error:\s*(?![\s"'`])[^}]*\}\s*,\s*(?:\{\s*status:\s*)?(?:5\d\d\b|[^;{}]*?\?\s*\d{3}\s*:\s*5\d\d)/;
+const FAILURE_HOME = "packages/shared/src/failure.ts";
+
+function filesAnsweringWithErrorText(): string[] {
+  const roots = [...Object.values(PKG_DIR).map((d) => join(d, "src")), join(REPO, "apps")];
+  const found: string[] = [];
+  for (const root of roots) {
+    for (const f of sourceFiles(root)) {
+      const rel = f.slice(REPO.length + 1);
+      if (rel === FAILURE_HOME || rel.includes("/test/") || rel.includes("/.next/")) continue;
+      const code = readFileSync(f, "utf8")
+        .split("\n")
+        .filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l))
+        .join("\n");
+      if (ERROR_TEXT_5XX.test(code)) found.push(rel);
+    }
+  }
+  return [...new Set(found)].sort();
+}
+
+describe("one answer to a failure", () => {
+  it("no handler or route answers a 5xx with an error's own words", () => {
+    expect(filesAnsweringWithErrorText()).toEqual([]);
+  });
+
+  it("and the pattern still catches what it is for", () => {
+    expect(ERROR_TEXT_5XX.test('json({ error: message }, 500)')).toBe(true);
+    expect(ERROR_TEXT_5XX.test('Response.json({ error: msg }, { status: 502 })')).toBe(true);
+    expect(ERROR_TEXT_5XX.test('json({ error: message }, /not found/i.test(message) ? 404 : 500)')).toBe(true);
+    expect(ERROR_TEXT_5XX.test('Response.json({ error: conflict ? "taken" : message }, { status: conflict ? 409 : 500 })')).toBe(true);
+    expect(ERROR_TEXT_5XX.test('json({ error: "Could not save." }, 500)')).toBe(false);
+    expect(ERROR_TEXT_5XX.test('json({ error: auth.error }, auth.status)')).toBe(false);
+    expect(ERROR_TEXT_5XX.test('json({ error: message }, 422)')).toBe(false);
+  });
+});
