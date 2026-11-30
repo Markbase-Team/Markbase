@@ -36,9 +36,11 @@ describe("userCanSeeVault", () => {
 
     results.documents = { data: [], error: null };
     expect(await userCanSeeVault("v1", "member")).toBe(false);
+    results.documents = { data: null, error: null };
+    expect(await userCanSeeVault("v1", "member")).toBe(false);
     results.members = { data: null, error: null };
     expect(await userCanSeeVault("v1", "stranger")).toBe(false);
-    expect(fake.calls.filter((c) => c.table === "documents")).toHaveLength(2);
+    expect(fake.calls.filter((c) => c.table === "documents")).toHaveLength(3);
   });
 
   it("passes the database's refusal on", async () => {

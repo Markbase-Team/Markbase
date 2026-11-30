@@ -1,12 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { type Editor, useEditorState } from "@tiptap/react";
 import { AlertTriangle, Calendar, ChevronDown, ChevronRight, CheckSquare, Hash, Link2, List, Plus, Type, UserRound, X } from "lucide-react";
 import { AUDIENCES, CORE_FIELDS, DOC_STATUSES, timestampMs, type FieldWarning, type JSONValue } from "@markbase/shared/docs";
 import { submitKeys } from "@markbase/ui/keys";
 import { cn } from "@markbase/ui/utils";
 import { useDocStatus } from "./use-doc-status";
+import { useVaultKnown, type VaultKnown } from "./use-vault-known";
 
 // The Properties panel: the document's front matter, read from and written to
 // the single `frontmatter` node at the top of the document.
@@ -48,11 +49,12 @@ function writeFrontmatter(editor: Editor, data: FM) {
   });
 }
 
-type Kind = "select" | "paths" | "tags" | "date" | "checkbox" | "number" | "person" | "link" | "text";
+type Kind = "select" | "service" | "paths" | "tags" | "date" | "checkbox" | "number" | "person" | "link" | "text";
 
 /** The input a field gets: its core meaning first, else what its value is. */
 export function fieldKind(key: string, value: JSONValue): Kind {
   if (key === "status" || key === "audience") return "select";
+  if (key === "service") return "service";
   if (key === "covers") return "paths";
   if (key === "owner") return "person";
   if (key === "superseded_by") return "link";
@@ -65,6 +67,7 @@ export function fieldKind(key: string, value: JSONValue): Kind {
 
 const ICONS: Record<Kind, typeof Type> = {
   select: List,
+  service: List,
   paths: Hash,
   tags: List,
   date: Calendar,
@@ -96,15 +99,18 @@ export function summaryChips(data: FM): string[] {
   return chips;
 }
 
-export function PropertiesPanel({ editor, editable, docId }: { editor: Editor; editable: boolean; docId?: string }) {
+export function PropertiesPanel({ editor, editable, docId, vaultId }: { editor: Editor; editable: boolean; docId?: string; vaultId?: string | null }) {
   const dataJson = useEditorState({ editor, selector: ({ editor: ed }) => JSON.stringify(readFrontmatter(ed)) });
   const data: FM = JSON.parse(dataJson ?? "{}");
   const keys = Object.keys(data);
   const core = CORE.filter((k) => k in data);
   const own = keys.filter((k) => !CORE.includes(k));
-  const unset = CORE.filter((k) => !(k in data));
   const { status } = useDocStatus(docId ?? "", docId !== undefined);
   const warnings = status?.warnings ?? [];
+  const known = useVaultKnown(vaultId);
+  // The fields offered with one click: Markbase's that aren't set, and
+  // `service` once the vault's incidents have named one.
+  const unset = [...CORE.filter((k) => !(k in data)), ...(known.services.length > 0 && !("service" in data) ? ["service"] : [])];
 
   const [open, setOpen] = useState(true);
   const [adding, setAdding] = useState(false);
@@ -144,7 +150,7 @@ export function PropertiesPanel({ editor, editable, docId }: { editor: Editor; e
       {open && (
         <div className="mt-2 space-y-1.5 text-sm">
           {core.map((key) => (
-            <Field key={key} field={key} value={data[key]} editable={editable} warnings={warnings} onChange={(v) => set(key, v)} onRemove={() => remove(key)} />
+            <Field key={key} field={key} value={data[key]} editable={editable} warnings={warnings} known={known} onChange={(v) => set(key, v)} onRemove={() => remove(key)} />
           ))}
           {editable && unset.length > 0 && (
             <div className="ml-6 flex flex-wrap items-center gap-1.5 pt-0.5">
@@ -165,7 +171,7 @@ export function PropertiesPanel({ editor, editable, docId }: { editor: Editor; e
             <div className={cn("space-y-1.5", core.length + unset.length > 0 && "mt-3 border-t border-dashed pt-2.5")}>
               {own.length > 0 && <div className="ml-6 text-[11px] font-medium text-muted-foreground">Yours</div>}
               {own.map((key) => (
-                <Field key={key} field={key} value={data[key]} editable={editable} warnings={warnings} onChange={(v) => set(key, v)} onRemove={() => remove(key)} />
+                <Field key={key} field={key} value={data[key]} editable={editable} warnings={warnings} known={known} onChange={(v) => set(key, v)} onRemove={() => remove(key)} />
               ))}
               {editable &&
                 (adding ? (
@@ -197,6 +203,7 @@ function Field({
   value,
   editable,
   warnings,
+  known,
   onChange,
   onRemove,
 }: {
@@ -204,6 +211,7 @@ function Field({
   value: JSONValue;
   editable: boolean;
   warnings: FieldWarning[];
+  known: VaultKnown;
   onChange: (value: JSONValue) => void;
   onRemove: () => void;
 }) {
@@ -216,7 +224,7 @@ function Field({
         <Icon className="mt-1 size-3.5 shrink-0 text-muted-foreground" />
         <span className="mt-0.5 w-32 shrink-0 truncate text-muted-foreground">{field}</span>
         <div className="min-w-0 flex-1">
-          <Input field={field} kind={kind} value={value} editable={editable} onChange={onChange} />
+          <Input field={field} kind={kind} value={value} editable={editable} known={known} onChange={onChange} />
         </div>
         {editable && (
           <button
@@ -239,7 +247,7 @@ function Field({
   );
 }
 
-function Input({ field, kind, value, editable, onChange }: { field: string; kind: Kind; value: JSONValue; editable: boolean; onChange: (value: JSONValue) => void }) {
+function Input({ field, kind, value, editable, known, onChange }: { field: string; kind: Kind; value: JSONValue; editable: boolean; known: VaultKnown; onChange: (value: JSONValue) => void }) {
   const text = value === null ? "" : typeof value === "object" ? JSON.stringify(value) : String(value);
   switch (kind) {
     case "select": {
@@ -248,24 +256,23 @@ function Input({ field, kind, value, editable, onChange }: { field: string; kind
       // one of them (typed by hand, or by an agent) leaves the dropdown unset
       // until someone picks one; the file keeps it until then.
       const chosen = typeof value === "string" && options.includes(value) ? value : "";
-      return (
-        <select disabled={!editable} value={chosen} onChange={(e) => onChange(e.target.value)} className="w-32 bg-transparent outline-none">
-          {chosen === "" && (
-            <option value="" disabled>
-              Pick one
-            </option>
-          )}
-          {options.map((o) => (
-            <option key={o} value={o}>
-              {o}
-            </option>
-          ))}
-        </select>
-      );
+      return <ChoiceSelect value={chosen} options={options} editable={editable} onChange={onChange} />;
     }
+    case "service":
+      return <ServiceSelect value={typeof value === "string" ? value : ""} known={known.services} editable={editable} onChange={onChange} />;
     case "paths":
     case "tags":
-      return <TagsField values={Array.isArray(value) ? value.map((v) => String(v)) : text ? [text] : []} editable={editable} mono={kind === "paths"} placeholder={kind === "paths" ? "Add a path" : "Add"} onChange={onChange} />;
+      return (
+        <TagsField
+          values={Array.isArray(value) ? value.map((v) => String(v)) : text ? [text] : []}
+          editable={editable}
+          mono={kind === "paths"}
+          placeholder={kind === "paths" ? "Add a path" : "Add"}
+          // Paths are offered only once the vault's GitHub connection names a repository: that is what they are paths in.
+          suggestions={kind === "paths" && known.repository ? known.paths : []}
+          onChange={onChange}
+        />
+      );
     case "date":
       return <input type="date" disabled={!editable} value={text.slice(0, 10)} onChange={(e) => onChange(e.target.value)} className="bg-transparent outline-none" />;
     case "checkbox":
@@ -277,6 +284,59 @@ function Input({ field, kind, value, editable, onChange }: { field: string; kind
   }
 }
 
+/** A dropdown of fixed choices; unset, it reads "Pick one" until one is picked. */
+function ChoiceSelect({ value, options, editable, onChange, children }: { value: string; options: readonly string[]; editable: boolean; onChange: (value: string) => void; children?: React.ReactNode }) {
+  return (
+    <select disabled={!editable} value={value} onChange={(e) => onChange(e.target.value)} className="w-32 bg-transparent outline-none">
+      {value === "" && (
+        <option value="" disabled>
+          Pick one
+        </option>
+      )}
+      {options.map((o) => (
+        <option key={o} value={o}>
+          {o}
+        </option>
+      ))}
+      {children}
+    </select>
+  );
+}
+
+/** The choice that turns the service dropdown into a text input. */
+const ADD_SERVICE = "__add__";
+
+/**
+ * The service a document is about: the services the vault's incidents have
+ * named, the value the file holds (even one the tools never sent), and Add…
+ * to type a new one. Typing nothing leaves the field as it was.
+ */
+function ServiceSelect({ value, known, editable, onChange }: { value: string; known: readonly string[]; editable: boolean; onChange: (value: string) => void }) {
+  const [adding, setAdding] = useState(false);
+  const options = [...new Set([...known, ...(value ? [value] : [])])];
+  if (adding) {
+    return (
+      <Draft
+        value=""
+        editable
+        type="text"
+        autoFocus
+        placeholder="Service name"
+        onCommit={(v) => {
+          if (v.trim()) onChange(v.trim());
+          setAdding(false);
+        }}
+        onEscape={() => setAdding(false)}
+      />
+    );
+  }
+  return (
+    <ChoiceSelect value={value} options={options} editable={editable} onChange={(v) => (v === ADD_SERVICE ? setAdding(true) : onChange(v))}>
+      {editable && <option value={ADD_SERVICE}>Add…</option>}
+    </ChoiceSelect>
+  );
+}
+
 /**
  * A text input that keeps what is typed until it is left, and takes a value
  * that changed elsewhere (an agent set the field) the moment it changes:
@@ -286,27 +346,62 @@ function TextInput({ value, editable, type = "text", onCommit }: { value: string
   return <Draft key={value} value={value} editable={editable} type={type} onCommit={onCommit} />;
 }
 
-function Draft({ value, editable, type, onCommit }: { value: string; editable: boolean; type: "text" | "number"; onCommit: (value: string) => void }) {
+function Draft({
+  value,
+  editable,
+  type,
+  autoFocus = false,
+  placeholder = "Empty",
+  onCommit,
+  onEscape,
+}: {
+  value: string;
+  editable: boolean;
+  type: "text" | "number";
+  autoFocus?: boolean;
+  placeholder?: string;
+  onCommit: (value: string) => void;
+  onEscape?: () => void;
+}) {
   const [draft, setDraft] = useState(value);
   const commit = () => {
     if (draft !== value) onCommit(draft);
+    else onEscape?.();
   };
   return (
     <input
       type={type}
       disabled={!editable}
+      autoFocus={autoFocus}
       value={draft}
       onChange={(e) => setDraft(e.target.value)}
       onBlur={commit}
-      onKeyDown={submitKeys({ onSubmit: commit })}
-      placeholder="Empty"
+      onKeyDown={submitKeys({ onSubmit: commit, onEscape })}
+      placeholder={placeholder}
       className="w-full bg-transparent outline-none placeholder:text-muted-foreground"
     />
   );
 }
 
-function TagsField({ values, editable, mono, placeholder, onChange }: { values: string[]; editable: boolean; mono: boolean; placeholder: string; onChange: (values: string[]) => void }) {
+function TagsField({
+  values,
+  editable,
+  mono,
+  placeholder,
+  suggestions = [],
+  onChange,
+}: {
+  values: string[];
+  editable: boolean;
+  mono: boolean;
+  placeholder: string;
+  /** Offered as the input is typed in; the ones already chosen are left out. */
+  suggestions?: readonly string[];
+  onChange: (values: string[]) => void;
+}) {
   const [input, setInput] = useState("");
+  const listId = useId();
+  const offered = suggestions.filter((s) => !values.includes(s));
   return (
     <div className="flex flex-wrap items-center gap-1.5">
       {values.map((tag, i) => (
@@ -331,8 +426,16 @@ function TagsField({ values, editable, mono, placeholder, onChange }: { values: 
             },
           })}
           placeholder={placeholder}
+          list={offered.length > 0 ? listId : undefined}
           className="w-24 bg-transparent text-xs outline-none placeholder:text-muted-foreground"
         />
+      )}
+      {editable && offered.length > 0 && (
+        <datalist id={listId}>
+          {offered.map((s) => (
+            <option key={s} value={s} />
+          ))}
+        </datalist>
       )}
     </div>
   );
