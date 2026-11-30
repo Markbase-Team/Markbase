@@ -12,7 +12,7 @@ import type { Timeline } from "@markbase/shared/docs";
 // stubs; what is under test is the wiring between them.
 
 let timeline: { available: boolean; timeline: Timeline | null; loading: boolean; confirm: () => Promise<void>; confirming: boolean; error: string | null };
-const useDocTimeline = vi.fn(() => timeline);
+const useDocTimeline = vi.fn((_id: string, _enabled?: boolean) => timeline);
 const usePanelOverlay = vi.fn();
 const editorProps: Record<string, unknown>[] = [];
 const timelineProps: Record<string, unknown>[] = [];

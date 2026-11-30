@@ -1,6 +1,5 @@
 import { supabase } from "@markbase/server/supabase";
 import { getMarkdown, setMarkdown } from "@markbase/shared/docs";
-import { emptyDoc } from "@markbase/shared/docs/markdown";
 import { viewFromYaml, viewPath, viewToYaml, type ViewSpec } from "@markbase/shared/docs/views";
 import type { Actor } from "./auth";
 import { readDocCrdt, editDocCrdt } from "./doc-crdt";
@@ -118,7 +117,6 @@ export async function saveView(input: { actor: Actor & { userId: string }; vault
   // markdown serializer.
   const row = await createDocument({
     title: input.spec.title ?? input.spec.name,
-    doc_json: emptyDoc().toJSON(),
     content: yaml,
     owner_id: input.actor.userId,
     by: input.actor,

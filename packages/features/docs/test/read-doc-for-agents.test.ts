@@ -95,8 +95,8 @@ describe("docs_createDoc for an agent", () => {
     expect(body.doc).not.toHaveProperty("content_head");
   });
 
-  it("still gives the browser the editor copy", async () => {
+  it("gives the browser the whole row", async () => {
     const body = await (await create(PERSON)).json();
-    expect(body.doc.doc_json).toEqual(ROW.doc_json);
+    expect(body.doc.content_head).toEqual(ROW.content_head);
   });
 });
