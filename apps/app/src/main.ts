@@ -20,6 +20,7 @@ import type { MenuItemConstructorOptions } from "electron";
 import { startTicketWorkerHost, type TicketWorkerHost, type TicketWorkerStatus } from "./ticket-worker";
 import { reportClaudeRun } from "@markbase/local/runner";
 import { installTray } from "./tray";
+import { isAgentInstallLink } from "./agent-install-link";
 import {
   AT_LOGIN_FLAG,
   diskFs,
@@ -3437,7 +3438,13 @@ function registerClaudeAuthIpc(): void {
     // The browser can't do this (an http: page may not follow file:), which is
     // why it has to be the shell.
     if (arg.url.startsWith("file://")) void openLocalFile(arg.url);
-    // Anything else — mailto:, custom schemes — is deliberately not handled.
+    // Cursor's and VS Code's MCP install links, from the Connect an agent
+    // buttons, and nothing else of their schemes (./agent-install-link).
+    if (isAgentInstallLink(arg.url)) {
+      logVault(`opening an agent's MCP install link (${arg.url.split(":")[0]})`);
+      void shell.openExternal(arg.url);
+    }
+    // Anything else — mailto:, other custom schemes — is deliberately not handled.
   });
 }
 

@@ -167,6 +167,7 @@ function ConnectStep({
   onClose: (via: "not_now") => void;
 }) {
   const origin = useSiteOrigin();
+  const { links } = useDocsPorts();
   return (
     <>
       {/* The address is the instance's own: the hosted MCP server is served by
@@ -174,8 +175,10 @@ function ConnectStep({
       {origin && (
         <ConnectAgents
           mcpUrl={`${origin}/mcp`}
-          appLinks={!isDesktop}
           footer={false}
+          // On desktop the page cannot follow cursor:// or vscode: itself; the
+          // app hands those install links to macOS.
+          openLink={isDesktop ? links.openExternal : undefined}
           onAction={(agent) => docsFunnel.track("connect_modal.click", surface, { agent })}
         />
       )}
