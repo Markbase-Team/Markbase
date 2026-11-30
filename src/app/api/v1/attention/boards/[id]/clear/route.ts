@@ -1,3 +1,4 @@
+import { answerFailure } from "@markbase/shared/failure";
 import { callerFromHeaders } from "@markbase/shared/auth";
 import { getEmailAccount, markMessageRead } from "@markbase/email/server";
 import { clearBoard, isManualItem } from "../../../../../../../server";
@@ -20,8 +21,7 @@ export async function POST(req: Request, { params }: Ctx) {
   try {
     cleared = await clearBoard(id);
   } catch (e) {
-    const msg = e instanceof Error ? e.message : "Failed to clear board";
-    return Response.json({ error: msg }, { status: 500 });
+    return answerFailure("attention clear board", e);
   }
 
   // Mark each real email read, best-effort. Cache accounts so we fetch each
