@@ -148,7 +148,7 @@ so a fork without them keeps working as above.
 | Secret | Where it comes from |
 | --- | --- |
 | `SUPABASE_DB_URL` | The connection string from section 1, as the **session pooler** URI (port 5432), not the direct one: the direct host is IPv6 only and GitHub's runners have no IPv6 |
-| `VERCEL_TOKEN` | Vercel, **Account Settings → Tokens** |
+| `VERCEL_GIT_TOKEN` | Vercel, **Account Settings → Tokens** |
 | `VERCEL_ORG_ID` | `orgId` in the `.vercel/project.json` that `vercel link` writes; also the Team ID under the team's **Settings → General** |
 | `VERCEL_PROJECT_ID` | `projectId` in the same file; also under the project's **Settings → General** |
 
