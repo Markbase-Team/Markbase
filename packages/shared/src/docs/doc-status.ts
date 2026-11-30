@@ -8,9 +8,13 @@ import { splitFrontmatter } from "./markdown";
 //
 // Front matter is never refused. Anyone can write it — a person by hand, the
 // desktop app from a local folder, a GitHub sync, an agent — so a core field
-// with a value this module does not understand is kept in the file, treated as
-// absent here, and reported as a warning. Fields that are not core are not
-// this module's business at all.
+// with a value this module does not understand is kept in the file and treated
+// as absent here. A `status` or `audience` outside Markbase's values is read as
+// the default without a warning: those fields are choices, and the Properties
+// panel offers only the choices, so a stray value is a file's business until
+// someone picks one. A warning is for a value of the wrong shape (a list where
+// text goes, a date that isn't one) or a field that can't mean what it says.
+// Fields that are not core are not this module's business at all.
 //
 // Front matter holds declarations. What Markbase works out (trust, whether a
 // review is due) is computed here and never written back into the document.
@@ -137,7 +141,8 @@ const empty = (v: unknown) => v === undefined || v === null || v === "";
 
 /**
  * The core fields of a front matter block, with defaults for what is absent
- * and a warning for every value that can't be used. Never throws.
+ * or not one of the choices, and a warning for every value of the wrong
+ * shape. Never throws.
  */
 export function readCoreFields(frontmatter: Record<string, JSONValue> | null): {
   fields: CoreFields;
@@ -158,10 +163,7 @@ export function readCoreFields(frontmatter: Record<string, JSONValue> | null): {
 
   const oneOf = <T extends string>(field: CoreField, allowed: readonly T[], fallback: T): T => {
     const v = text(field);
-    if (v === null) return fallback;
-    if ((allowed as readonly string[]).includes(v)) return v as T;
-    warn(field, `\`${field}: ${v}\` isn't one of ${allowed.join(", ")}; read as ${fallback}.`);
-    return fallback;
+    return v !== null && (allowed as readonly string[]).includes(v) ? (v as T) : fallback;
   };
 
   const status = oneOf("status", DOC_STATUSES, "stable");

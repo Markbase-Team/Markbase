@@ -12,11 +12,13 @@ import { useDocStatus } from "./use-doc-status";
 // the single `frontmatter` node at the top of the document.
 //
 // Two groups. First Markbase's own fields (doc types, layer 1), in a fixed
-// order, each with the input its meaning calls for: a dropdown for `status`
-// and `audience`, path chips for `covers`, a date for `review_by`. Then the
-// team's own fields, typed by their values. A warning Markbase has about a
-// field sits beside that field. Collapsed, the header sums the document up in
-// a few chips. Trust and the Confirm button are the Timeline panel's.
+// order, each with the input its type calls for: `status` and `audience` are
+// choices, so a dropdown of Markbase's values and nothing else; `covers` is
+// path chips; `review_by` is a date. Then the team's own fields, typed by
+// their values. A warning Markbase has about a field (a value of the wrong
+// shape, a field that can't mean what it says) sits beside that field.
+// Collapsed, the header sums the document up in a few chips. Trust and the
+// Confirm button are the Timeline panel's.
 
 type FM = Record<string, JSONValue>;
 
@@ -244,19 +246,24 @@ function Input({ field, kind, value, editable, onChange }: { field: string; kind
   switch (kind) {
     case "select": {
       const options = OPTIONS[field];
-      // A value Markbase doesn't understand stays as typed, and shows as typed.
-      if (typeof value === "string" && options.includes(value)) {
-        return (
-          <select disabled={!editable} value={value} onChange={(e) => onChange(e.target.value)} className="bg-transparent outline-none">
-            {options.map((o) => (
-              <option key={o} value={o}>
-                {o}
-              </option>
-            ))}
-          </select>
-        );
-      }
-      return <TextInput value={text} editable={editable} onCommit={onChange} />;
+      // Only Markbase's values can be chosen. A value the file holds that isn't
+      // one of them (typed by hand, or by an agent) leaves the dropdown unset
+      // until someone picks one; the file keeps it until then.
+      const chosen = typeof value === "string" && options.includes(value) ? value : "";
+      return (
+        <select disabled={!editable} value={chosen} onChange={(e) => onChange(e.target.value)} className="bg-transparent outline-none">
+          {chosen === "" && (
+            <option value="" disabled>
+              Pick one
+            </option>
+          )}
+          {options.map((o) => (
+            <option key={o} value={o}>
+              {o}
+            </option>
+          ))}
+        </select>
+      );
     }
     case "paths":
     case "tags":

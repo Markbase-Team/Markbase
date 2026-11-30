@@ -7,7 +7,8 @@ import { docExtensions, docJsonToMarkdown, markdownToDoc, type DocJSON, type Fie
 import type { DocStatusAnswer } from "../src/ui/use-doc-status";
 
 // The Properties panel over a real editor: Markbase's fields first, each with
-// its own input, then the team's, typed by their values; a warning beside the
+// its own input (a choice field offers only Markbase's choices), then the
+// team's, typed by their values; a warning beside the
 // field it is about; the chips the collapsed header sums the document up in.
 
 let warnings: FieldWarning[];
@@ -133,14 +134,25 @@ describe("PropertiesPanel", () => {
     expect(markdown()).not.toContain("severity");
   });
 
-  it("keeps a value Markbase doesn't understand as typed, with the warning beside it", () => {
-    warnings = [{ field: "status", message: "`status: current` isn't one of draft, stable, deprecated; read as stable." }];
+  it("offers only Markbase's choices for a choice field: a value outside them leaves it unset until one is picked", () => {
     mount("---\nstatus: current\nverified: yes\n---\n\n# A\n");
     const status = screen.getByTestId("field-status");
-    expect(within(status).queryByRole("combobox")).toBeNull();
-    expect(within(status).getByDisplayValue("current")).not.toBeNull();
-    expect(text(status)).toContain("isn't one of draft, stable, deprecated");
+    const select = within(status).getByRole("combobox") as HTMLSelectElement;
+    expect(select.value).toBe("");
+    expect([...select.options].map((o) => o.text)).toEqual(["Pick one", "draft", "stable", "deprecated"]);
+    expect(text(status)).not.toContain("isn't one of");
+    expect(markdown()).toContain("status: current");
+    fireEvent.change(select, { target: { value: "draft" } });
+    expect(markdown()).toContain("status: draft");
+    expect([...(within(status).getByRole("combobox") as HTMLSelectElement).options].map((o) => o.text)).toEqual(["draft", "stable", "deprecated"]);
     expect(rows()).toEqual(["status", "verified"]);
+  });
+
+  it("shows a warning beside the field it is about", () => {
+    warnings = [{ field: "superseded_by", message: "`superseded_by` only means something with `status: deprecated`." }];
+    mount("---\nstatus: stable\nsuperseded_by: '[[Newer]]'\n---\n\n# A\n");
+    expect(text(screen.getByTestId("field-superseded_by"))).toContain("only means something with");
+    expect(text(screen.getByTestId("field-status"))).not.toContain("only means something with");
   });
 
   it("sums the document up in chips when collapsed, and shows nothing to a reader of an empty document", () => {

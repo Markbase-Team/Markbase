@@ -51,17 +51,23 @@ describe("readCoreFields", () => {
     expect(T(fields.review_by!)).toBe(T("2026-12-31T00:00:00Z"));
   });
 
-  it("keeps going on values it can't use, with a warning for each", () => {
+  it("reads a status or audience outside the choices as the default, quietly", () => {
+    const { fields, warnings } = readCoreFields({ status: "current", audience: "robots" });
+    expect(fields.status).toBe("stable");
+    expect(fields.audience).toBe("both");
+    expect(warnings).toEqual([]);
+  });
+
+  it("keeps going on values of the wrong shape, with a warning for each", () => {
     const { fields, warnings } = readCoreFields({
-      status: "current",
-      audience: "robots",
+      status: ["draft"],
       review_by: "next week",
       superseded_by: "[[Other]]",
     });
     expect(fields.status).toBe("stable");
-    expect(fields.audience).toBe("both");
     expect(fields.review_by).toBeNull();
-    expect(warnings.map((w) => w.field).sort()).toEqual(["audience", "review_by", "status", "superseded_by"]);
+    expect(warnings.map((w) => w.field).sort()).toEqual(["review_by", "status", "superseded_by"]);
+    expect(warnings.find((w) => w.field === "status")?.message).toBe("`status` should be text.");
   });
 
   it("never reads a confirmation from front matter, and says so", () => {
