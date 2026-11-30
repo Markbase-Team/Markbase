@@ -249,7 +249,7 @@ function Input({ field, kind, value, editable, onChange }: { field: string; kind
       // until someone picks one; the file keeps it until then.
       const chosen = typeof value === "string" && options.includes(value) ? value : "";
       return (
-        <select disabled={!editable} value={chosen} onChange={(e) => onChange(e.target.value)} className="bg-transparent outline-none">
+        <select disabled={!editable} value={chosen} onChange={(e) => onChange(e.target.value)} className="w-32 bg-transparent outline-none">
           {chosen === "" && (
             <option value="" disabled>
               Pick one
