@@ -136,6 +136,14 @@ redeploy, not just a restart. And updating is a push: pull this repository's
 pushes that touch nothing the web app uses). Run the migrations (section 1)
 before the push when `supabase/migrations` changed.
 
+Or let GitHub run them. The workflow `.github/workflows/migrate.yml` applies
+`supabase/migrations` to your database on every push to `main` that changes
+them, once the repository secret `SUPABASE_DB_URL` holds the connection
+string from section 1 (**Settings → Secrets and variables → Actions** on your
+fork). Without the secret the job skips and says so. Vercel builds at the same
+time, so the new code and the new schema arrive about a minute apart; a
+migration the code cannot run without is still one to push by hand first.
+
 ### Scheduled jobs
 
 On the hosted app, Vercel calls two cron routes. Nothing calls them on a
