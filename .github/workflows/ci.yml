@@ -22,13 +22,44 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
+
+      # The installed tree itself, not just npm's download cache: `npm ci`
+      # took ~85s of a ~3 min run, most of it unpacking 1,650 packages and
+      # running their install scripts (Electron's binary, node-pty). Keyed on
+      # the lockfile, so a PR that changes dependencies installs from scratch
+      # and saves a new tree; every other run restores it in seconds.
+      - name: Restore node_modules
+        id: modules
+        uses: actions/cache@v4
+        with:
+          path: |
+            node_modules
+            apps/*/node_modules
+            packages/*/node_modules
+            packages/*/*/node_modules
+          key: modules-${{ runner.os }}-node22-${{ hashFiles('package-lock.json') }}
 
       - name: Install
+        if: steps.modules.outputs.cache-hit != 'true'
         run: npm ci
 
-      - name: Typecheck
-        run: npm run typecheck
+      # The web app's pretypecheck and pretest both generate files (feature
+      # slots, docs). Generated once here, so the two below, run with
+      # --ignore-scripts (no pre/post hooks), never write the same files at once.
+      - name: Generate
+        run: npm run pretypecheck --workspace @markbase/web
 
-      - name: Test
-        run: npm test
+      # Typecheck and tests do not depend on each other, so they run side by
+      # side (~60s each, one after the other before). Each writes its own log,
+      # printed in a group of its own, and the step fails if either failed.
+      - name: Typecheck and test
+        run: |
+          npm run typecheck --ignore-scripts > "$RUNNER_TEMP/typecheck.log" 2>&1 & typecheck=$!
+          npm test --ignore-scripts > "$RUNNER_TEMP/test.log" 2>&1 & tests=$!
+          typecheck_status=0; wait "$typecheck" || typecheck_status=$?
+          test_status=0; wait "$tests" || test_status=$?
+          echo "::group::Typecheck (exit $typecheck_status)"; cat "$RUNNER_TEMP/typecheck.log"; echo "::endgroup::"
+          echo "::group::Test (exit $test_status)"; cat "$RUNNER_TEMP/test.log"; echo "::endgroup::"
+          if [ "$typecheck_status" -ne 0 ]; then echo "::error::typecheck failed (exit $typecheck_status)"; fi
+          if [ "$test_status" -ne 0 ]; then echo "::error::tests failed (exit $test_status)"; fi
+          [ "$typecheck_status" -eq 0 ] && [ "$test_status" -eq 0 ]
