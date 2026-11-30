@@ -46,15 +46,16 @@ needs is added nullable or with a default, in a PR before the one that writes
 it, and `set not null` waits until every row has a value and the old code is
 gone.
 
-Why: the code and the schema do not move together. `deploy.yml` applies the
-migrations before it deploys the code, but the build serving production in
-the minute between is the old one, a rollback brings old code back against
+Why: the code and the schema do not move together. `migrate.yml` applies the
+migrations before Vercel promotes the code, but the build serving production
+in the minute between is the old one, a rollback brings old code back against
 the new schema, and a self-hosted instance runs `db push` whenever it pulls.
 With one release between the two, either order is safe. On 2026-11-30
 https://github.com/Markbase-Team/Markbase/pull/113 dropped `doc_json`, a NOT
 NULL column, from the insert and from the schema in one PR; the code
 deployed, the migration did not run, and every document create failed for
 nine hours (https://github.com/Markbase-Team/Markbase/pull/114 has the
-account). A migration that drops, retypes, truncates or adds `not null` also
-waits for approval in `deploy.yml` (`scripts/destructive-migrations.mjs` is
-the definition), so its PR says which release removed the last reader.
+account). A migration that drops, retypes, truncates or adds `not null` gets
+its tables dumped by `migrate.yml` before it runs
+(`scripts/destructive-migrations.mjs` is the definition), and its PR says
+which release removed the last reader.

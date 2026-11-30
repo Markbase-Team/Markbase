@@ -1,52 +1,44 @@
-name: Deploy
+name: Migrate
 
-# Ships a push to main to the hosted instance in the order that keeps it up:
-# first supabase/migrations to the database, then apps/web to Vercel. The
-# schema is always ahead of the code, so a build can rely on the migration it
-# merged with. Until this workflow, Vercel deployed from git on the same push
-# and the schema moved only when somebody ran `supabase db push` by hand: on
-# 2026-11-30 a merge dropped a NOT NULL column from the code and not from the
-# database, and every document create failed for nine hours
+# Moves the hosted instance's database before its code. On every push to
+# main this applies supabase/migrations to the production database and then
+# reports one check, "Database ready". Vercel builds the same push from git
+# at the same time, and its Deployment Checks hold that build until "Database
+# ready" passes before it serves markbase.so; a failed migration leaves the
+# build unpromoted and the previous one serving. So the schema is always
+# ahead of the code. Until this workflow the two raced: on 2026-11-30 a merge
+# dropped a NOT NULL column from the code and not from the database, and
+# every document create failed for nine hours
 # (https://github.com/Markbase-Team/Markbase/pull/114).
 #
 # A migration that destroys data (drop table, drop column, a column's type,
 # set not null, truncate; scripts/destructive-migrations.mjs is the
-# definition) is applied in the `Production` environment, so with a required
-# reviewer on that environment the run pauses in Actions until a person
-# approves it, and the tables it touches are dumped to a run artifact first.
-# Migrations that only add run straight through.
+# definition) is applied in the `Production` environment, after the tables it
+# touches are dumped to a run artifact. With a required reviewer on that
+# environment the run pauses in Actions until a person approves it.
 #
-# Four repository secrets, each optional, each skipping its part with a message
-# when unset, so a fork or a self-hosted copy is not broken by this file:
-#   SUPABASE_DB_URL     the production database's connection string. Use the
-#                       session pooler (port 5432): the direct host is IPv6
-#                       only and GitHub's runners have no IPv6.
-#   VERCEL_GIT_TOKEN, VERCEL_ORG_ID, VERCEL_PROJECT_ID
-#                       the Vercel project apps/web deploys to.
-# With these set, Vercel's own deploy of main must be off, or the two race
-# again: SELF-HOSTING.md, "Deploying from GitHub Actions", has the one-time
-# step. PR previews stay with Vercel's git integration.
+# One repository secret, SUPABASE_DB_URL: the production database's
+# connection string, as the session pooler URI (port 5432), since the direct
+# host is IPv6 only and GitHub's runners have no IPv6. Without it the
+# migration jobs skip and "Database ready" still passes, so a fork or a
+# self-hosted copy deploys as it always did. The Vercel side is a project
+# setting: SELF-HOSTING.md, "Migrations before the code".
 on:
   push:
     branches: [main]
   # To run it by hand: after adding a secret, or to apply a migration that
   # merged before this workflow existed.
   workflow_dispatch:
-    inputs:
-      deploy_unchanged:
-        description: Deploy apps/web even if this commit changed nothing it ships
-        type: boolean
-        default: false
 
 permissions:
   contents: read
 
 # One push at a time, in order, and never cancelled part-way: a db push that
-# is interrupted leaves the next one to work out where it stopped, and a
-# deploy must not overtake the migration it needs. A run waiting for approval
-# holds the group; the pushes behind it wait.
+# is interrupted leaves the next one to work out where it stopped. A run
+# waiting for approval holds the group; the pushes behind it wait, and so do
+# their Vercel builds.
 concurrency:
-  group: deploy-production
+  group: migrate-production
   cancel-in-progress: false
 
 jobs:
@@ -55,20 +47,15 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       database: ${{ steps.secrets.outputs.database }}
-      vercel: ${{ steps.secrets.outputs.vercel }}
       destructive: ${{ steps.migrations.outputs.destructive }}
       tables: ${{ steps.migrations.outputs.tables }}
     env:
       SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
     steps:
       # A secret cannot be tested in a job's `if`, so the first step reads
-      # them and every later step and job keys off the answers.
-      - name: Which secrets are set?
+      # it and every later step and job keys off the answer.
+      - name: Is a database configured?
         id: secrets
-        env:
-          VERCEL_GIT_TOKEN: ${{ secrets.VERCEL_GIT_TOKEN }}
-          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
         run: |
           if [ -z "$SUPABASE_DB_URL" ]; then
             echo "SUPABASE_DB_URL is not set, so there is no database to migrate from here."
@@ -76,13 +63,6 @@ jobs:
             echo "database=false" >> "$GITHUB_OUTPUT"
           else
             echo "database=true" >> "$GITHUB_OUTPUT"
-          fi
-          if [ -z "$VERCEL_GIT_TOKEN" ] || [ -z "$VERCEL_ORG_ID" ] || [ -z "$VERCEL_PROJECT_ID" ]; then
-            echo "VERCEL_GIT_TOKEN, VERCEL_ORG_ID and VERCEL_PROJECT_ID are not all set, so the web app is not deployed from here."
-            echo "Set the three repository secrets and this workflow deploys apps/web to Vercel once the migrations are in."
-            echo "vercel=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "vercel=true" >> "$GITHUB_OUTPUT"
           fi
 
       - uses: actions/checkout@v4
@@ -187,48 +167,28 @@ jobs:
         with:
           db-url: ${{ secrets.SUPABASE_DB_URL }}
 
-  # After the database, never alongside it. `!cancelled()` lets this run when
-  # a migrate job was skipped (nothing pending, or no database secret); a
-  # failed or rejected one leaves it skipped.
-  deploy:
-    name: Deploy apps/web
+  # The one check Vercel's Deployment Checks wait for, so its name is fixed
+  # whichever migrate job ran. It passes when the migrations went in or there
+  # was nothing to do here (no database secret), and fails when the plan or a
+  # push failed, was cancelled or was rejected: then Vercel keeps the new
+  # build off the domain.
+  ready:
+    name: Database ready
     needs: [plan, migrate, migrate_destructive]
-    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.vercel == 'true' && needs.migrate.result != 'failure' && needs.migrate_destructive.result != 'failure' }}
+    if: always()
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 2 # vercel-ignore.sh compares HEAD with HEAD^
-
-      # The same answer Vercel's Ignored Build Step gives for a git deploy:
-      # a push that changes nothing the web app ships is not deployed.
-      - name: Does this push change what the web app ships?
-        id: changes
+      - name: Did the migrations go in?
         env:
-          DEPLOY_UNCHANGED: ${{ inputs.deploy_unchanged }}
+          PLAN: ${{ needs.plan.result }}
+          MIGRATE: ${{ needs.migrate.result }}
+          MIGRATE_DESTRUCTIVE: ${{ needs.migrate_destructive.result }}
         run: |
-          if [ "$DEPLOY_UNCHANGED" = "true" ]; then
-            echo "Deploying as asked, whatever changed."
-            echo "deploy=true" >> "$GITHUB_OUTPUT"
-          elif bash apps/web/vercel-ignore.sh; then
-            echo "deploy=false" >> "$GITHUB_OUTPUT"
+          echo "plan: $PLAN, migrate: $MIGRATE, migrate_destructive: $MIGRATE_DESTRUCTIVE"
+          ok() { [ "$1" = "success" ] || [ "$1" = "skipped" ]; }
+          if [ "$PLAN" = "success" ] && ok "$MIGRATE" && ok "$MIGRATE_DESTRUCTIVE"; then
+            echo "The database is ready for this commit's code."
           else
-            echo "deploy=true" >> "$GITHUB_OUTPUT"
+            echo "::error::The migrations for this commit did not go in, so Vercel keeps its build off production."
+            exit 1
           fi
-
-      - uses: actions/setup-node@v4
-        if: steps.changes.outputs.deploy == 'true'
-        with:
-          node-version: 22
-
-      # From the repository root: the project's Root Directory is apps/web,
-      # and the workspace packages it compiles in come along. VERCEL_ORG_ID
-      # and VERCEL_PROJECT_ID stand in for `vercel link`. Vercel builds it, as
-      # it did for git pushes, with the project's production settings.
-      - name: Deploy to production
-        if: steps.changes.outputs.deploy == 'true'
-        env:
-          VERCEL_GIT_TOKEN: ${{ secrets.VERCEL_GIT_TOKEN }}
-          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
-        run: npx --yes vercel@latest deploy --prod --yes --token "$VERCEL_GIT_TOKEN"

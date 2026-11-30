@@ -1,7 +1,7 @@
 name: Apply pending migrations
 description: >
   supabase db push against the database at db-url, with the migration list
-  before and after so the log shows what the run applied. Used by deploy.yml
+  before and after so the log shows what the run applied. Used by migrate.yml
   for both the plain push and the one that waited for approval.
 
 inputs:
