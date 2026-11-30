@@ -31,7 +31,6 @@ describe.skipIf(!URL || !KEY)("server CRDT store + Realtime pub/sub (live)", () 
   // built lazily inside tests — the describe body runs even when skipped, and
   // createClient throws on an undefined URL.
   const makeClient = () => createClient(URL!, KEY!, { auth: { persistSession: false } });
-  const empty = { type: "doc", content: [] };
 
   // A document needs an owner that exists (docs.documents.owner_id references
   // auth.users), so the tests make one account, and delete it at the end.
@@ -58,8 +57,6 @@ describe.skipIf(!URL || !KEY)("server CRDT store + Realtime pub/sub (live)", () 
     const { error } = await client.schema("docs").from("documents").insert({
       id: docId,
       title,
-      doc_json: empty,
-      base_doc: empty,
       content: "",
       owner_id: await owner(client),
     });

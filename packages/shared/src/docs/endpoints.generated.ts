@@ -252,29 +252,6 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "why": "Leaving a share is the person's decision, not an edit."
   },
   {
-    "id": "docs_replaceContent",
-    "method": "PUT",
-    "path": "/docs/:id/content",
-    "capability": "editor",
-    "scope": "write",
-    "params": [
-      {
-        "name": "content",
-        "type": "string",
-        "required": true
-      },
-      {
-        "name": "version",
-        "type": "number",
-        "required": true,
-        "description": "The version the caller last saw; a newer one answers 409."
-      }
-    ],
-    "summary": "Replace a whole document's text",
-    "humanOnly": true,
-    "why": "The folder mirror's write. An agent replacing a whole document overwrites what people are typing; it edits a quoted passage through /edits instead."
-  },
-  {
     "id": "docs_editDoc",
     "method": "POST",
     "path": "/docs/:id/edits",

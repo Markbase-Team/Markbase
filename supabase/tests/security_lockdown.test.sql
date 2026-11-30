@@ -23,8 +23,7 @@ from unnest(array[
   'public.subscribers', 'public.term_messages', 'public.terms',
   'public.today_todos', 'public.vault_secrets', 'public.work_logs',
   'docs.app_config', 'docs.assets', 'docs.comments', 'docs.documents',
-  'docs.folders', 'docs.links', 'docs.members', 'docs.onboarding_seeded',
-  'docs.projects', 'docs.steps', 'docs.suggestions', 'docs.vaults'
+  'docs.links', 'docs.members', 'docs.vaults'
 ]) as t
 cross join unnest(array['anon', 'authenticated']) as r
 cross join unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE']) as p;
@@ -33,7 +32,7 @@ cross join unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE']) as 
 -- mistake still exposes nothing.
 select is(c.relrowsecurity, true, format('RLS is on for %s', t))
 from unnest(array[
-  'public.subscribers', 'docs.app_config', 'docs.onboarding_seeded',
+  'public.subscribers', 'docs.app_config',
   'public.skills', 'public.vault_secrets', 'docs.documents', 'docs.members'
 ]) as t
 join pg_class c on c.oid = t::regclass;
@@ -48,9 +47,8 @@ select is_empty(
          'public.reader_selections', 'public.skill_files', 'public.skills',
          'public.term_messages', 'public.terms', 'public.today_todos',
          'public.vault_secrets', 'public.work_logs', 'public.secrets',
-         'docs.assets', 'docs.comments', 'docs.documents', 'docs.folders',
-         'docs.links', 'docs.members', 'docs.projects', 'docs.steps',
-         'docs.suggestions', 'docs.vaults') $$,
+         'docs.assets', 'docs.comments', 'docs.documents',
+         'docs.links', 'docs.members', 'docs.vaults') $$,
   'no allow-everything policy remains on a locked table'
 );
 
@@ -210,8 +208,8 @@ insert into public.projects (slug, name) values ('p', 'Test project');
 insert into public.secrets (id, project, name, ciphertext, iv, auth_tag, owner_id) values
   ('00000000-0000-0000-0000-0000000000a1', 'p', 'A_KEY', 'c', 'i', 't', '00000000-0000-0000-0000-00000000000a');
 
-insert into docs.documents (id, doc_json, owner_id) values
-  ('00000000-0000-0000-0000-0000000000d1', '{}', '00000000-0000-0000-0000-00000000000a');
+insert into docs.documents (id, owner_id) values
+  ('00000000-0000-0000-0000-0000000000d1', '00000000-0000-0000-0000-00000000000a');
 
 -- ---------------------------------------------------------------------------
 -- 7. Stage 2: the ticket worker's tables and RPCs (20261029120000).
@@ -649,8 +647,8 @@ insert into docs.vaults (id, name, owner_id) values
   ('00000000-0000-0000-0000-0000000000a1', 'A''s vault', '00000000-0000-0000-0000-00000000000a');
 update docs.documents set vault_id = '00000000-0000-0000-0000-0000000000a1'
   where id = '00000000-0000-0000-0000-0000000000d1';
-insert into docs.documents (id, doc_json, owner_id, vault_id) values
-  ('00000000-0000-0000-0000-0000000000d2', '{}', '00000000-0000-0000-0000-00000000000a',
+insert into docs.documents (id, owner_id, vault_id) values
+  ('00000000-0000-0000-0000-0000000000d2', '00000000-0000-0000-0000-00000000000a',
    '00000000-0000-0000-0000-0000000000a1');
 insert into docs.doc_crdt (doc_id, state, version) values
   ('00000000-0000-0000-0000-0000000000d2', 'AAA=', 1);

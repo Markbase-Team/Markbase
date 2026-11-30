@@ -42,7 +42,6 @@ What is **not** shared is everything built on top of them.
 | Sign in | `signIn`, `offerSignIn`, `readApiKey`, `storeApiKey`, `readOwnKey`, `signedIn` | `runLogin`, `browserLogin`, `ensureAuthenticated` |
 | Mount / add a vault | `addVault`, `mountVaultToFolder`, `chooseVaultFolder`, `offerFirstMount`, `offerRepoint` | `runVault`, `fetchVaults`, `findVault` |
 | Start / stop sync | `startVault`, `stopVault`, `stopAll`, `reconcileVaults`, `reclaimVaultsAtDefaultHome` | `startVaultSyncDaemons`, `runVaultSync` |
-| Mirror to a folder | — | `runMirror`, `syncMirror` |
 | Claim and run jobs | — | `runTicketWorker` |
 | Speak the API | — | `AGENT_ENDPOINTS`, `callEndpoint` |
 

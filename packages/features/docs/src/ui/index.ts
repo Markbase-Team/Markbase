@@ -3,9 +3,8 @@
 // keep-alive stack that stops switching tabs remounting the editor.
 //
 // Everything else in this directory is the surface's own internals. A shell
-// reaches one of them by subpath (`@markbase/docs/ui/crdt-editor`) only where
-// it genuinely renders that piece on its own, as the published-document page
-// and the CRDT route do.
+// reaches one of them by subpath (`@markbase/docs/ui/<piece>`) only where it
+// genuinely renders that piece on its own, as the published-document page does.
 export { DocsShell } from "./docs-shell";
 export { EmbedModeProvider, useEmbedMode } from "./embed-mode";
 export type { DocsRouting } from "./routing";

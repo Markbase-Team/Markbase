@@ -54,7 +54,7 @@ export async function runStart(args: readonly string[] = []): Promise<void> {
   // The worker needs the API and its key, nothing else: since security lockdown
   // stage 2 it never opens a database connection (the publishable key in this
   // config is for the vault daemons, until they move too).
-  const { appUrl, apiKey, mirrorDir } = loadConfig();
+  const { appUrl, apiKey } = loadConfig();
   if (!apiKey) {
     console.error("No API key configured. Run `markbase login` first.");
     process.exitCode = 1;
@@ -75,7 +75,6 @@ export async function runStart(args: readonly string[] = []): Promise<void> {
     appUrl,
     apiKey,
     version: pkg.version,
-    mirrorDir,
     // One ticket worker per machine. On a Mac that also has the desktop app,
     // whichever started first has it and the other waits — so this service
     // keeps running tickets after the app quits, and stands aside while it is

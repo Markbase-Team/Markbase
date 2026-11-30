@@ -49,8 +49,8 @@ export {
 } from "./markdown";
 export { docFileSlug, combineTabMarkdown } from "./download";
 export { docExcerpt, EXCERPT_LENGTH } from "./excerpt";
-export { applySteps, mapPositionThroughSteps } from "./steps";
-export { resolveQuoteToRange, remapAnchor, docText, posToTextOffset, textOffsetToPos } from "./anchors";
+export { applySteps } from "./steps";
+export { resolveQuoteToRange, docText, posToTextOffset, textOffsetToPos } from "./anchors";
 export { mapPositionThroughEdit, mapSelectionThroughEdit } from "./selection";
 export {
   anchoredEditToSteps,
@@ -59,7 +59,6 @@ export {
   type AnchoredEditPath,
 } from "./agent";
 export { diffCounts, diffSegments, type DiffSegment } from "./diff";
-export { docReplaceSteps } from "./restore";
 export {
   DOC_ENDPOINTS,
   ACCOUNT_ENDPOINTS,

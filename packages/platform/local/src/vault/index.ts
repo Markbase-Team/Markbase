@@ -130,8 +130,6 @@ export type { SyncedFile, OpenSyncedFile, AgentCredit, AgentReads } from "./sync
 export type { VaultFs, VaultSyncFs, VaultBaseStore } from "@markbase/shared/storage";
 export { docsSyncedFiles } from "./docs-synced-file";
 
-export * from "./mirror-format";
-export * from "./mirror";
 // What agents read and write in mounted vaults, as their own hooks report it.
 export {
   auditDir,

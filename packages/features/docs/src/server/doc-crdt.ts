@@ -2,12 +2,10 @@ import type { Doc as YDoc } from "yjs";
 import {
   checkpoint,
   createDoc,
-  derivedDoc,
   getMarkdown,
   restore,
   snapshot,
   versionCount,
-  type DocJSON,
   type VersionCredit,
 } from "@markbase/shared/docs";
 import type { Actor } from "./auth";
@@ -42,7 +40,7 @@ export async function readDocCrdt<T>(
   }
 }
 
-export type EditResult<T> = { result: T; markdown: string; docJson: DocJSON };
+export type EditResult<T> = { result: T; markdown: string };
 
 /** Who is writing through the seam, and what to call the version they leave. */
 export interface Writer {
@@ -109,11 +107,9 @@ export async function editDocCrdt<T>(
     // broadcast catches up from this one.
     if (saved.changed) await broadcastCrdt(docId, saved.state);
     const markdown = getMarkdown(doc);
-    const docJson = derivedDoc(doc);
-    // Keep the Postgres row in step so full-text search + the doc list reflect
-    // the edit (the CRDT is the truth; this is a searchable mirror).
-    await mirrorDocContent(docId, markdown, docJson);
-    return { result, markdown, docJson };
+    // Keep the row's searchable copy in step (the CRDT is the truth).
+    await mirrorDocContent(docId, markdown);
+    return { result, markdown };
   } finally {
     doc.destroy();
   }

@@ -5,7 +5,6 @@ import { runDoctor } from "./doctor";
 import { runStart } from "./start";
 import { runInstallService, uninstallService } from "./service";
 import { runUpdate } from "./update";
-import { runMirror } from "./mirror";
 import { runVaultSync } from "./vault-sync-run";
 import { runVault } from "./vault";
 import { runSkillInstall } from "./integration/skill";
@@ -35,7 +34,6 @@ Usage:
   markbase uninstall-service   Stop + remove the background service
   markbase update              Upgrade to the latest CLI and restart the service
                              (--force to reinstall the current latest)
-  markbase mirror [dir]        Mirror your documents to a local folder as .md files
                              (off / status / sync)
   markbase skill install       Install the docs agent skill into .claude/skills
                              (add --global for ~/.claude/skills)
@@ -95,9 +93,6 @@ async function main(): Promise<void> {
       break;
     case "update":
       await runUpdate(pkg.version, process.argv.slice(3));
-      break;
-    case "mirror":
-      await runMirror(process.argv.slice(3));
       break;
     case "vault-sync":
       await runVaultSync();

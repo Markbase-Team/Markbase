@@ -2,7 +2,6 @@ import { markdownToDoc, docToMarkdown, deriveTitle } from "@markbase/shared/docs
 import { createDocument } from "./documents";
 import { createComment } from "./comments";
 import type { Actor } from "./auth";
-import type { DocJSON } from "@markbase/shared/docs/types";
 
 /**
  * Who the welcome document and its sample comments are from: Markbase, as an
@@ -143,7 +142,6 @@ export async function seedWelcomeDoc(userId: string, vaultId: string): Promise<v
   const doc = markdownToDoc(WELCOME_MARKDOWN);
   const row = await createDocument({
     title: deriveTitle(WELCOME_MARKDOWN) ?? "Welcome",
-    doc_json: doc.toJSON() as DocJSON,
     content: docToMarkdown(doc),
     owner_id: userId,
     // Its first version is Markbase's, like its comments — not the new

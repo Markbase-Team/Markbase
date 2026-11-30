@@ -3,8 +3,8 @@ import { Node, Slice, Fragment } from "prosemirror-model";
 import { ReplaceStep } from "prosemirror-transform";
 import { docSchema } from "../../src/docs/schema";
 import { markdownToDoc, docToMarkdown } from "../../src/docs/markdown";
-import { applySteps, mapPositionThroughSteps } from "../../src/docs/steps";
-import { resolveQuoteToRange, remapAnchor } from "../../src/docs/anchors";
+import { applySteps } from "../../src/docs/steps";
+import { resolveQuoteToRange } from "../../src/docs/anchors";
 
 const SAMPLE = `# Install
 
@@ -68,26 +68,5 @@ describe("apply steps (client/server parity)", () => {
     const doc = markdownToDoc("short");
     const badStep = replaceWithText(999, 1000, "x");
     expect(() => applySteps(doc.toJSON(), [badStep.toJSON()])).toThrow();
-  });
-});
-
-describe("anchor mapping through edits", () => {
-  it("shifts a later anchor when text is inserted before it", () => {
-    const doc = markdownToDoc("hello world");
-    const anchor = resolveQuoteToRange(doc.toJSON(), "world")!;
-    // Insert two characters at the very start of the paragraph text (pos 1).
-    const step = replaceWithText(1, 1, "XX");
-
-    const mappedFrom = mapPositionThroughSteps(anchor.from, [step.toJSON()], 1);
-    expect(mappedFrom).toBe(anchor.from + 2);
-  });
-
-  it("flags an anchor as outdated when its text is deleted", () => {
-    const doc = markdownToDoc("delete me please");
-    const anchor = resolveQuoteToRange(doc.toJSON(), "delete me ")!;
-    const step = replaceWithText(anchor.from, anchor.to, ""); // delete the range
-
-    const { outdated } = remapAnchor(anchor, [step.toJSON()]);
-    expect(outdated).toBe(true);
   });
 });

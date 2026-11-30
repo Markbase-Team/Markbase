@@ -1,13 +1,11 @@
 import { Node } from "prosemirror-model";
 import { docSchema } from "./schema";
-import { mapPositionThroughSteps } from "./steps";
-import type { Anchor, DocJSON, StepJSON } from "./types";
+import type { Anchor, DocJSON } from "./types";
 
-// Comment anchoring. An anchor is a ProseMirror position range plus the text it
-// was pinned to. When the document changes, we map the range forward through the
-// applied steps (deterministic, not fuzzy) — see remapAnchor. resolveQuoteToRange
-// turns an agent's / reviewer's quoted text into a position range against the
-// current document.
+// Quote anchoring. resolveQuoteToRange turns an agent's / reviewer's quoted
+// text into a ProseMirror position range against the current document; the
+// offset helpers convert between that range and positions in its plain text.
+// (Comments themselves are anchored in the CRDT — see anchor.ts.)
 
 // Build a flat string of the document's text with a single space at each block
 // boundary — mirroring how the editor captures a selection with
@@ -95,17 +93,3 @@ export function textOffsetToPos(doc: Node, offset: number): number {
   return chars[offset]!.pos;
 }
 
-/**
- * Move an anchor forward across applied steps. If its start and end collapse to
- * the same point, the anchored text was deleted — the caller marks the comment
- * outdated and falls back to the stored quote.
- */
-export function remapAnchor(
-  anchor: Anchor,
-  steps: StepJSON[]
-): { anchor: Anchor; outdated: boolean } {
-  const from = mapPositionThroughSteps(anchor.from, steps, 1);
-  const to = mapPositionThroughSteps(anchor.to, steps, -1);
-  const outdated = to <= from;
-  return { anchor: { ...anchor, from, to: Math.max(from, to) }, outdated };
-}

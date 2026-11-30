@@ -93,17 +93,6 @@ export {
   setCommentResolved,
   type CommentRow,
 } from "./comments";
-export {
-  receiveSteps,
-  setDocContent,
-  listRevisions,
-  contentAtVersion,
-  docJsonAtVersion,
-  revisionDiff,
-  restoreVersion,
-  type ReceiveResult,
-  type RevisionRow,
-} from "./steps";
 export type { DiffSegment } from "@markbase/shared/docs/diff";
 export {
   listAssets,

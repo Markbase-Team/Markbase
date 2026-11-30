@@ -1,63 +1,10 @@
 import { applyAnchoredEdit, restoreVersion } from "@markbase/shared/docs";
-import { editDocCrdt, setDocContent } from "../server";
+import { editDocCrdt } from "../server";
 import { endpoint } from "./define";
 import { json } from "./respond";
 
-// The three write paths into a document's CRDT: replace the whole thing,
-// replace a quoted passage, or make a past version the head.
-
-// PUT — replace the whole document with `content` markdown, based on
-// `version` (editor+).
-//
-// The local folder mirror's write half. `version` is the version the caller
-// last saw; a 409 means someone edited in the browser meanwhile, so the
-// caller's text is stale. We report the conflict instead of clobbering — the
-// mirror turns that into a conflict file. Omitting `version` is not allowed
-// for exactly that reason.
-export const replaceContentEndpoint = endpoint({
-  id: "docs_replaceContent",
-  method: "PUT",
-  path: "/docs/:id/content",
-  capability: "editor",
-  scope: "write",
-  params: [
-    { name: "content", type: "string", required: true },
-    { name: "version", type: "number", required: true, description: "The version the caller last saw; a newer one answers 409." },
-  ],
-  summary: "Replace a whole document's text",
-  humanOnly: true,
-  why: "The folder mirror's write. An agent replacing a whole document overwrites what people are typing; it edits a quoted passage through /edits instead.",
-}, async (req, { id }, auth) => {
-  let body: { content?: string; version?: number } = {};
-  try {
-    body = await req.json();
-  } catch {
-    return json({ error: "Invalid JSON" }, 400);
-  }
-  if (typeof body.content !== "string") {
-    return json({ error: "content is required" }, 400);
-  }
-  if (typeof body.version !== "number" || !Number.isFinite(body.version)) {
-    return json({ error: "version is required" }, 400);
-  }
-
-  const res = await setDocContent({
-    docId: id,
-    markdown: body.content,
-    baseVersion: body.version,
-    author: auth.actor,
-  });
-  if (!res.ok) {
-    return json(
-      {
-        error: "Conflict — the document changed",
-        serverVersion: res.serverVersion,
-      },
-      409
-    );
-  }
-  return json({ version: res.version });
-});
+// The write paths into a document's CRDT besides a snapshot (crdt.ts): replace
+// a quoted passage, or make a past version the head.
 
 // POST — the agent-friendly edit path. Body: { quote, insert } — "replace the
 // text matching `quote` with `insert`". We resolve the anchor and apply the

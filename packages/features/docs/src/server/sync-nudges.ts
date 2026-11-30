@@ -20,7 +20,6 @@ import { listMembers } from "./members";
 const CONTENT_WRITES: ReadonlySet<string> = new Set([
   "docs_writeCrdt",
   "docs_editDoc",
-  "docs_replaceContent",
   "docs_restoreDoc",
 ]);
 

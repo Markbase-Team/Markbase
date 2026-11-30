@@ -4,8 +4,7 @@
 //
 // The editor's content becomes a projection of a Y.Text that syncs over Supabase
 // (doc_crdt snapshot + Realtime deltas) — the same CRDT the worker's vault syncs,
-// so a browser edit and a local file edit converge. Shared by the standalone
-// CrdtEditor and the production DocEditor, so there's one wiring, not two.
+// so a browser edit and a local file edit converge.
 
 import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import type { Editor } from "@tiptap/react";
