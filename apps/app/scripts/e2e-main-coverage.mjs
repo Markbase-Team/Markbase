@@ -234,6 +234,15 @@ try {
   await until("Cursor's link handed to macOS", () => run.main.evaluate(`globalThis.__e2e.opened.some((u) => u.startsWith("cursor://"))`));
   await app.evaluate(click("Not now"));
 
+  // The opener step: a development build has nothing to offer (it is not the
+  // app macOS knows), and the record of the step coming up is this Mac's.
+  check((await app.evaluate(`window.markbase.defaultOpener.status()`)) === "skip", "a development build has no opener step");
+  await app.evaluate(`window.markbase.defaultOpener.markOffered()`);
+  check(
+    Boolean(JSON.parse(readFileSync(join(mac1.userData, "settings.json"), "utf8")).openerStepOfferedAt),
+    "the opener step's offer is recorded for this Mac"
+  );
+
   // Every route a link can take out of the window.
   await app.evaluate(`(() => {
     window.markbase.openExternal("https://example.com/e2e");
