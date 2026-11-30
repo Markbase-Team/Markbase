@@ -212,6 +212,31 @@ export {
 } from "./doc-status";
 export { withFrontmatterField } from "./frontmatter-edit";
 export {
+  timelineOf,
+  eventsOfVersions,
+  eventLine,
+  isCard,
+  changedBlocks,
+  mentionOf,
+  stepOf,
+  durationText,
+  versionActor,
+  confirmationActor,
+  type DocEvent,
+  type DocEventKind,
+  type DocEventSource,
+  type DocEventFields,
+  type EventActor,
+  type EventLine,
+  type LinkReason,
+  type StoredDocEvent,
+  type Timeline,
+  type TimelineConfirmation,
+  type TimelineInput,
+  type TimelineVersion,
+  type LastCheck,
+} from "./doc-events";
+export {
   VIEW_NAME_RE,
   dayIn,
   dayOf,
