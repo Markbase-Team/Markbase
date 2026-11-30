@@ -220,6 +220,9 @@ covers:
     const read = (docId: string, at: string) => ({ owner_id: jessie, actor_kind: "agent", key_id: null, provider: "claude_code", client: "claude", channel: "mcp", action: "docs_readDoc", vault_id: vault, doc_id: docId, outcome: "success", status: 200, created_at: at });
     const { error } = await admin.from("user_analytics_events").insert([read(runbook, iso(T0 + 320)), read(note, iso(T0 + 340)), read(billing, iso(T0 - 3_600_000))]);
     if (error) throw error;
+    // The reads are at T0 + 340 ms; the window of an open incident closes at
+    // the delivery's own now, so a fast run must let those milliseconds pass.
+    await new Promise<void>((r) => setTimeout(r, Math.max(0, T0 + 400 - Date.now())));
     const created = await deliverGrafana(grafana("alert group created"));
     expect(created.status, JSON.stringify(created.body)).toBe(200);
     expect(created.body.documents).toEqual([
