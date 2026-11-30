@@ -3,7 +3,7 @@ import {
   broadcastCrdt,
   listCrdtChanges,
   loadCrdtSnapshot,
-  mirrorDocMarkdown,
+  mirrorDocContent,
   saveCrdtSnapshot,
 } from "../server";
 import { endpoint } from "./define";
@@ -131,7 +131,7 @@ function markdownOf(id: string, state: Uint8Array): string | null {
 async function mirrorMarkdownQuietly(id: string, markdown: string, stored: string | null): Promise<void> {
   if (markdown === stored) return;
   try {
-    await mirrorDocMarkdown(id, markdown);
+    await mirrorDocContent(id, markdown);
   } catch (err) {
     console.warn(`[crdt] mirroring content for ${id}: ${err instanceof Error ? err.message : String(err)}`);
   }

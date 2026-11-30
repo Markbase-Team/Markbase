@@ -134,11 +134,10 @@ describe("POST /docs by the vault's owner", () => {
     // The card that draws a created document is the one that draws a read
     // one, and Claude cuts a long answer short before the card parses it: a
     // created document of any length came back as "The answer could not be
-    // read". The row's doc_json and base_doc are each several times the text.
+    // read". The preview column repeats what the text already says.
     createDocument.mockImplementation(async (input) => ({
       id: "doc_new",
       ...input,
-      base_doc: input.doc_json,
       content_head: input.content,
       version: 0,
     }));
@@ -149,13 +148,11 @@ describe("POST /docs by the vault's owner", () => {
       const { doc } = (await res.json()) as { doc: Record<string, string | number | null | undefined> };
       expect(doc.id).toBe("doc_new");
       expect(doc.content).toBe("# Notes\n\nthe text");
-      expect(doc).not.toHaveProperty("doc_json");
-      expect(doc).not.toHaveProperty("base_doc");
       expect(doc).not.toHaveProperty("content_head");
     }
     // The browser and the daemon still get the whole row.
     const res = await docsHandler.POST(post(OWNER, { title: "Notes", content: "# Notes\n" }));
-    expect((await res.json()).doc).toHaveProperty("doc_json");
+    expect((await res.json()).doc).toHaveProperty("content_head");
   });
 
   it("still tries to revive a returning file on the adopt path", async () => {

@@ -14,8 +14,6 @@ const ROW = {
   version: 3,
   content: "# stale row copy",
   content_head: "# stale row copy",
-  base_doc: { type: "doc", content: [{ type: "paragraph" }] },
-  doc_json: { type: "doc", content: [{ type: "paragraph" }] },
 };
 
 vi.mock("../src/server/documents", async (importOriginal) => ({
@@ -54,7 +52,6 @@ describe("docs_readDoc for an agent", () => {
       const body = await (await read(AGENT, header)).json();
       expect(body.doc.content).toBe("# Hand-off\n\nThe text.");
       expect(body.doc).not.toHaveProperty("doc_json");
-      expect(body.doc).not.toHaveProperty("base_doc");
       expect(body.doc).not.toHaveProperty("content_head");
       expect(body.doc.title).toBe("Hand-off");
       expect(body.capability).toBe("owner");

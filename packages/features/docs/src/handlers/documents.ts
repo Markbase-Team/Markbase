@@ -107,7 +107,6 @@ export const listDocsEndpoint = endpoint({
     return json({ docs: await Promise.all(shared.map((d) => sharedListEntry(d, withContent))) });
   }
   const docs = await listDocumentsForUser(a.actor.userId, vaultId, withContent);
-  // Omit the (potentially large) doc_json from the list view.
   return json({
     docs: docs.map((d) => ({
       id: d.id,
@@ -210,7 +209,6 @@ export const createDocEndpoint = endpoint({
     : a.actor;
   const created = await createDocument({
     title: body.title,
-    doc_json: doc.toJSON(),
     content: docToMarkdown(doc),
     owner_id: a.actor.userId,
     by,
@@ -225,8 +223,8 @@ export const createDocEndpoint = endpoint({
   return json({ doc: viaMcp(req) ? forAgent(created) : created }, 201);
 });
 
-// GET — the document (canonical doc_json + markdown export + the caller's
-// capability).
+// GET — the document: its markdown and the editor's first frame (doc_json),
+// both derived from the CRDT, and the caller's capability.
 export const readDocEndpoint = endpoint({
   id: "docs_readDoc",
   method: "GET",
@@ -255,9 +253,7 @@ export const readDocEndpoint = endpoint({
   // came with the row) and is the one thing the editor genuinely needs from
   // us: the seed for a document whose cloud CRDT is still empty. In exactly
   // that case the row IS the truth. `doc_json` comes back as an empty
-  // document rather than the row's copy — the row's is a mirror that only
-  // server-side edits refresh, so it can be days behind, and painting it
-  // would show stale text that then jumps.
+  // document: the editor paints the CRDT once it binds.
   const derive = new URL(req.url).searchParams.get("derive") !== "0";
 
   // An agent's read is counted for the document's "Read by agents" tally with
@@ -298,18 +294,17 @@ function viaMcp(req: Request): boolean {
 }
 
 /**
- * A document as an agent gets it: its text and its facts. The editor's copies
- * — doc_json, what the browser paints first, and base_doc, the merge base —
- * are each several times the size of the markdown: an agent reading a 7 KB
- * document received 130 KB, its app cut the answer short, and the card drawn
- * from it could not be read. The same card draws a document just created, so
- * create answers the same way. content_head (the list's preview) goes too:
- * the whole text is right there.
+ * A document as an agent gets it: its text and its facts, without the
+ * editor's copy. doc_json (what the browser paints first) is several times the
+ * size of the markdown: an agent reading a 7 KB document received 130 KB, its
+ * app cut the answer short, and the card drawn from it could not be read. The
+ * same card draws a document just created, so create answers the same way.
+ * content_head (the list's preview) goes too: the whole text is right there.
  */
-function forAgent(doc: DocumentRow): Omit<DocumentRow, "doc_json" | "base_doc"> {
+function forAgent(doc: DocumentRow): DocumentRow {
   // content_head is a column the row type does not name; the row read with it.
   const stored: DocumentRow & { content_head?: string } = doc;
-  const { doc_json: _json, base_doc: _base, content_head: _head, ...row } = stored;
+  const { content_head: _head, ...row } = stored;
   return row;
 }
 

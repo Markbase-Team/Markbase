@@ -58,7 +58,7 @@ describe.skipIf(!URL || !KEY)("deleting an account (live)", () => {
     const { token } = await admin.schema("docs").from("vaults").insert({ name: `v-${run}`, owner_id: owner.id }).select("id").single()
       .then(async ({ data: vault }) => {
         const { data: doc } = await admin.schema("docs").from("documents")
-          .insert({ title: "Shared", doc_json: {}, owner_id: owner.id, vault_id: vault!.id }).select("id").single();
+          .insert({ title: "Shared", owner_id: owner.id, vault_id: vault!.id }).select("id").single();
         await admin.schema("docs").from("members").insert({ doc_id: doc!.id, user_id: gone.id, capability: "editor" });
         return createApiKey({ name: "Markbase Desktop", ownerId: gone.id, ownerEmail: gone.email!, provider: "unknown" });
       });
@@ -80,7 +80,7 @@ describe.skipIf(!URL || !KEY)("deleting an account (live)", () => {
   it("refuses to delete an account that still owns documents, and allows it once they're gone", async () => {
     const author = await newAccount("author");
     const { data: vault } = await admin.schema("docs").from("vaults").insert({ name: `v-${run}`, owner_id: author.id }).select("id").single();
-    await admin.schema("docs").from("documents").insert({ title: "Runbook", doc_json: {}, owner_id: author.id, vault_id: vault!.id });
+    await admin.schema("docs").from("documents").insert({ title: "Runbook", owner_id: author.id, vault_id: vault!.id });
 
     const refused = await admin.auth.admin.deleteUser(author.id);
     expect(refused.error).not.toBeNull();

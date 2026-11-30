@@ -1,7 +1,5 @@
 import { supabase } from "@markbase/server/supabase";
-import { emptyDoc } from "@markbase/shared/docs/markdown";
 import { collapseToPrimary } from "@markbase/shared/docs/tab-group";
-import type { DocJSON } from "@markbase/shared/docs/types";
 import type { Actor, Capability } from "./auth";
 import { editDocCrdt } from "./doc-crdt";
 import { listMembershipsForUser } from "./members";
@@ -15,8 +13,6 @@ const db = () => supabase.schema("docs");
 export interface DocumentRow {
   id: string;
   title: string;
-  doc_json: DocJSON;
-  base_doc: DocJSON;
   content: string;
   version: number;
   owner_id: string;
@@ -43,9 +39,8 @@ export type TabRow = { id: string; title: string; position: number };
 
 /**
  * A row as the LIST endpoints return it — everything a listing needs and none of
- * the document bodies. `doc_json`/`base_doc`/`content` are the bulk of a row
- * (the CRDT snapshot of every doc); selecting them for a list of 50 docs pulls
- * megabytes over the wire to then throw away, which is what made the docs
+ * the document bodies. `content` is the bulk of a row; selecting it for a list
+ * of 50 docs pulls megabytes over the wire to then throw away, which is what made the docs
  * sidebar sit on "Loading…" for seconds. `content` comes back only when a caller
  * asks for it (the vault daemon does, to seed a doc the cloud has no CRDT for).
  */
@@ -89,7 +84,6 @@ const listColumns = (withContent: boolean) =>
  */
 export async function createDocument(input: {
   title?: string;
-  doc_json: DocJSON;
   content: string;
   owner_id: string;
   /** Who is creating it — what its first version is credited to. */
@@ -103,8 +97,6 @@ export async function createDocument(input: {
     .from("documents")
     .insert({
       title: input.title ?? "Untitled",
-      doc_json: input.doc_json,
-      base_doc: input.doc_json, // immutable v0 snapshot for reconstruction
       content: input.content,
       owner_id: input.owner_id,
       path: input.path ?? null,
@@ -162,13 +154,10 @@ export async function createTab(sourceDocId: string): Promise<DocumentRow> {
   if (!source) throw new Error("Document not found");
   const tabs = await listTabs(source.tab_group_id);
   const position = tabs.reduce((m, t) => Math.max(m, t.position), -1) + 1;
-  const seed = emptyDoc().toJSON() as DocJSON;
   const { data, error } = await db()
     .from("documents")
     .insert({
       title: "New tab",
-      doc_json: seed,
-      base_doc: seed,
       content: "",
       owner_id: source.owner_id,
       // Tabs of one logical document must live in the same vault as their
@@ -444,37 +433,19 @@ export async function setDocumentPath(id: string, path: string | null): Promise<
 }
 
 /**
- * Keep the Postgres row in step with a CRDT content edit. The CRDT Y.Doc is the
- * truth now; `documents.content`/`doc_json` are a searchable mirror that full-text
- * search (`searchDocuments`) and the document list read. Bumps `updated_at` so an
- * agent edit rises to the top of the list, like a human edit would.
- */
-export async function mirrorDocContent(
-  docId: string,
-  content: string,
-  docJson: DocJSON
-): Promise<void> {
-  const { error } = await db()
-    .from("documents")
-    .update({ content, doc_json: docJson, updated_at: new Date().toISOString() })
-    .eq("id", docId);
-  if (error) throw error;
-}
-
-/**
- * Refresh only the row's searchable copy of the markdown, after a snapshot
- * saved through docs_writeCrdt (the editor and the vault daemon). Unlike
- * mirrorDocContent it leaves `doc_json` alone: deriving it costs a full
- * document walk and a large write on every save while someone types, and the
- * editor paints from the CRDT, never from the row. `content_head` follows
- * `content` on its own (a generated column).
+ * Keep the row's searchable copy of the text in step with the CRDT, which is
+ * the truth. Full-text search (`searchDocuments`) reads `content`, and the
+ * sidebar's preview reads `content_head`, which Postgres derives from it.
+ * Called by both write paths: editDocCrdt (API edits) and writeCrdtEndpoint
+ * (editor and vault-daemon saves).
  *
  * Bumps `updated_at`: it is the "edited" time the sidebar sorts by and shows,
  * and the change feed (`listCrdtChanges`) reads doc_crdt's own `updated_at`,
- * not this one. Callers skip the write when the markdown is unchanged, so a
- * save that changed nothing in the text does not move the document up the list.
+ * not this one. writeCrdtEndpoint skips the call when the markdown is
+ * unchanged, so a save that changed nothing in the text does not move the
+ * document up the list.
  */
-export async function mirrorDocMarkdown(docId: string, content: string): Promise<void> {
+export async function mirrorDocContent(docId: string, content: string): Promise<void> {
   const { error } = await db()
     .from("documents")
     .update({ content, updated_at: new Date().toISOString() })

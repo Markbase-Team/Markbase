@@ -17,11 +17,11 @@ const loadCrdtSnapshot = vi.fn();
 const saveCrdtSnapshot = vi.fn();
 const broadcastCrdt = vi.fn();
 const listCrdtChanges = vi.fn();
-const mirrorDocMarkdown = vi.fn();
+const mirrorDocContent = vi.fn();
 
 vi.mock("../src/server/documents", () => ({
   getDocument: (id: string) => getDocument(id),
-  mirrorDocMarkdown: (id: string, content: string) => mirrorDocMarkdown(id, content),
+  mirrorDocContent: (id: string, content: string) => mirrorDocContent(id, content),
 }));
 vi.mock("../src/server/links", () => ({ getLinkByToken: (t: string) => getLinkByToken(t) }));
 vi.mock("../src/server/members", () => ({
@@ -93,7 +93,7 @@ beforeEach(() => {
   }));
   broadcastCrdt.mockReset().mockResolvedValue(undefined);
   listCrdtChanges.mockReset().mockResolvedValue({ cursor: "c1", changes: [] });
-  mirrorDocMarkdown.mockReset().mockResolvedValue(undefined);
+  mirrorDocContent.mockReset().mockResolvedValue(undefined);
 });
 
 describe("GET /docs/:id/crdt", () => {
@@ -206,8 +206,8 @@ describe("POST /docs/:id/crdt", () => {
     it("refreshes `content` from the merged state, so search and content_head follow an editor save", async () => {
       const res = await docCrdtHandler.POST(req(OWNER, { method: "POST", body }), "doc_1");
       expect(res.status).toBe(200);
-      expect(mirrorDocMarkdown).toHaveBeenCalledTimes(1);
-      expect(mirrorDocMarkdown).toHaveBeenCalledWith("doc_1", markdownOf(incoming));
+      expect(mirrorDocContent).toHaveBeenCalledTimes(1);
+      expect(mirrorDocContent).toHaveBeenCalledWith("doc_1", markdownOf(incoming));
       expect(markdownOf(incoming)).toContain("incoming");
     });
 
@@ -215,18 +215,18 @@ describe("POST /docs/:id/crdt", () => {
       getDocument.mockResolvedValue({ ...DOC, content: markdownOf(incoming) });
       const res = await docCrdtHandler.POST(req(OWNER, { method: "POST", body }), "doc_1");
       expect(res.status).toBe(200);
-      expect(mirrorDocMarkdown).not.toHaveBeenCalled();
+      expect(mirrorDocContent).not.toHaveBeenCalled();
     });
 
     it("writes nothing for a save that changed nothing", async () => {
       saveCrdtSnapshot.mockResolvedValue({ version: 4, changed: false, delta: null, state: STATE });
       await docCrdtHandler.POST(req(OWNER, { method: "POST", body }), "doc_1");
-      expect(mirrorDocMarkdown).not.toHaveBeenCalled();
+      expect(mirrorDocContent).not.toHaveBeenCalled();
     });
 
     it("does not fail the save when the row cannot be updated — the snapshot is the truth", async () => {
       const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-      mirrorDocMarkdown.mockRejectedValue(new Error("connection reset"));
+      mirrorDocContent.mockRejectedValue(new Error("connection reset"));
       const res = await docCrdtHandler.POST(req(OWNER, { method: "POST", body }), "doc_1");
       expect(res.status).toBe(200);
       expect(await res.json()).toEqual({ version: 5 });
