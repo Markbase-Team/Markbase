@@ -705,3 +705,61 @@ describe("one answer to a failure", () => {
     expect(ERROR_TEXT_5XX.test('json({ error: message }, 422)')).toBe(false);
   });
 });
+
+/**
+ * Helpers with one home (AGENTS.md's table): a copy in another package drifts,
+ * and the bug it causes shows up somewhere else.
+ *
+ * Checked in every package that can import the home (it depends on
+ * @markbase/shared, or is shared), and in the apps. A package that cannot
+ * import shared keeps its own, which is the price of its independence, not a
+ * copy.
+ */
+const ONE_DEFINITION: { what: string; home: string; copy: RegExp }[] = [
+  {
+    what: "the JSON record guard",
+    home: "packages/shared/src/json.ts",
+    copy: /\bfunction\s+(isRecord|isObject|isJsonObject|isPlainObject|asRecord)\s*\(|\bconst\s+(isRecord|isObject)\s*=\s*\(/,
+  },
+  {
+    what: "the constant-time secret compare",
+    home: "packages/platform/server/src/secrets.ts",
+    copy: /\btimingSafeEqual\b/,
+  },
+  {
+    what: "splitting a text into lines",
+    home: "packages/shared/src/docs/markdown.ts",
+    copy: /\bfunction\s+linesOf\s*\(/,
+  },
+];
+
+function dependsOnShared(dir: string): boolean {
+  if (dir === SHARED) return true;
+  const pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8")) as { dependencies?: Record<string, string> };
+  return "@markbase/shared" in (pkg.dependencies ?? {});
+}
+
+function copiesOf(rule: { home: string; copy: RegExp }): string[] {
+  const roots = [...Object.values(PKG_DIR).filter(dependsOnShared).map((d) => join(d, "src")), join(REPO, "apps")];
+  const found: string[] = [];
+  for (const root of roots) {
+    for (const f of sourceFiles(root)) {
+      const rel = f.slice(REPO.length + 1);
+      if (rel === rule.home || rel.includes("/test/") || rel.includes("/.next/") || rel.includes("/node_modules/")) continue;
+      const code = readFileSync(f, "utf8")
+        .split("\n")
+        .filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l))
+        .join("\n");
+      if (rule.copy.test(code)) found.push(rel);
+    }
+  }
+  return [...new Set(found)].sort();
+}
+
+describe("one definition for every shared helper", () => {
+  for (const rule of ONE_DEFINITION) {
+    it(`only ${rule.home} defines ${rule.what}`, () => {
+      expect(copiesOf(rule)).toEqual([]);
+    });
+  }
+});

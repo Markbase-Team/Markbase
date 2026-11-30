@@ -23,6 +23,12 @@ copy drifts, and the bug it causes shows up somewhere else.
 | Link to the Mac download | `MAC_DOWNLOAD_URL` — `@markbase/shared/downloads` | a hard-coded GitHub URL |
 | Answer an error the handler did not plan for (the catch at the end) | `answerFailure(where, err, { kind })` — `@markbase/shared/failure`: the shared sentence and a code to the caller, the detail to the log | `Response.json({ error: err.message }, { status: 500 })`, or letting it throw |
 | Is this database error the database being behind the build (a migration not applied)? | `schemaGap(error)` — `@markbase/shared/schema-behind` (`answerFailure` already tells both readers) | matching `42P01`, `23502` or "does not exist" yourself |
+| Is this JSON value an object? | `isJsonObject(v)` — `@markbase/shared/json` | a local `isRecord` / `isObject` |
+| Check a secret a caller presents (invite code, webhook secret, signature) | `secretsMatch(given, expected)` — `@markbase/server/secrets` | `timingSafeEqual` by hand |
+| The lines of a text | `linesOf(text)` — `@markbase/shared/docs` | `split("\n")` with a trailing-newline fixup |
+| Name an agent as its owner's ("Jessie's Claude") | `agentLabel(owner, provider)` — `@markbase/shared/attribution` | building the string; `agentName` (`@markbase/shared/docs`) is the tool's name alone |
+| A document's front-matter fields (`covers`, `status`, …) | `readCoreFields(properties)` — `@markbase/shared/docs` | parsing `covers` yourself |
+| Ask the server about a document from UI (status, timeline, analytics) | `useDocAnswer(docId, what)` — `@markbase/docs/ui` | a hook with its own fetch-on-change |
 
 Before writing a helper, search for one (`git grep`) and add a row here when
 you create a new shared one. A rule only holds if a test checks it:

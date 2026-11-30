@@ -1,4 +1,5 @@
 import { pathParams, type EndpointDef, type EndpointParam, type HttpMethod } from "./endpoint";
+import { isJsonObject } from "./json";
 
 // The tools an agent may call, as data.
 //
@@ -180,12 +181,9 @@ export function toolRequest(
   return { method: tool.method, path: query ? `${path}?${query}` : path };
 }
 
-function isRecord(value: Json | undefined): value is { [key: string]: Json } {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function paramOf(value: Json): EndpointParam | null {
-  if (!isRecord(value) || typeof value.name !== "string" || typeof value.type !== "string") return null;
+  if (!isJsonObject(value) || typeof value.name !== "string" || typeof value.type !== "string") return null;
   if (!PARAM_TYPES.includes(value.type)) return null;
   return {
     name: value.name,
@@ -196,7 +194,7 @@ function paramOf(value: Json): EndpointParam | null {
 }
 
 function toolFrom(value: Json): AgentTool | null {
-  if (!isRecord(value)) return null;
+  if (!isJsonObject(value)) return null;
   const { name, description, method, path, params } = value;
   if (typeof name !== "string" || !/^[a-zA-Z0-9_-]{1,64}$/.test(name)) return null;
   if (typeof description !== "string" || typeof path !== "string" || !path.startsWith("/")) return null;
@@ -226,7 +224,7 @@ export function parseAgentTools(body: string): AgentTool[] | null {
   } catch {
     return null;
   }
-  if (!isRecord(parsed) || !Array.isArray(parsed.tools)) return null;
+  if (!isJsonObject(parsed) || !Array.isArray(parsed.tools)) return null;
   const tools = parsed.tools.map(toolFrom);
   if (tools.length === 0 || tools.some((t) => t === null)) return null;
   return tools.filter((t): t is AgentTool => t !== null);

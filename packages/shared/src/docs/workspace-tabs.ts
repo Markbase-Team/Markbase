@@ -15,6 +15,8 @@
 // testable, and it is why a new tab's id arrives in the action rather than being
 // made here.
 
+import { isJsonObject } from "../json";
+
 /** Where a document opens: in the tab you're in, or a new one beside it. */
 export type OpenIntent = "current" | "new";
 
@@ -238,9 +240,6 @@ export function reduceTabs(s: DocTabsState, a: DocTabAction): DocTabsState {
 export type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
 type JsonObject = { [key: string]: JsonValue };
 
-function isObject(v: JsonValue | undefined): v is JsonObject {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
-}
 
 /** Bumped when the stored shape changes; anything else is ignored, not misread. */
 const STORE_VERSION = 2;
@@ -264,11 +263,11 @@ export function serializeTabs(s: DocTabsState): JsonValue {
 }
 
 function parseTab(v: JsonValue): DocTab | null {
-  if (!isObject(v) || typeof v.tabId !== "string" || v.tabId === "") return null;
+  if (!isJsonObject(v) || typeof v.tabId !== "string" || v.tabId === "") return null;
   if (!Array.isArray(v.history)) return null;
   const history: HistEntry[] = [];
   for (const e of v.history) {
-    if (isObject(e) && typeof e.docId === "string" && e.docId !== "") {
+    if (isJsonObject(e) && typeof e.docId === "string" && e.docId !== "") {
       history.push({ docId: e.docId, title: typeof e.title === "string" ? e.title : "Untitled" });
     }
   }
@@ -279,7 +278,7 @@ function parseTab(v: JsonValue): DocTab | null {
 
 /** Stored tabs, or null when there's nothing usable (absent, another version, junk). */
 export function parseTabs(v: JsonValue | null): DocTabsState | null {
-  if (!isObject(v) || v.v !== STORE_VERSION || !Array.isArray(v.tabs)) return null;
+  if (!isJsonObject(v) || v.v !== STORE_VERSION || !Array.isArray(v.tabs)) return null;
   const seen = new Set<string>();
   const tabs: DocTab[] = [];
   for (const raw of v.tabs) {
@@ -316,7 +315,7 @@ export function migrateOpenTabs(
   if (!Array.isArray(v)) return EMPTY_TABS;
   const tabs: DocTab[] = [];
   for (const o of v) {
-    if (!isObject(o) || typeof o.id !== "string" || o.id === "") continue;
+    if (!isJsonObject(o) || typeof o.id !== "string" || o.id === "") continue;
     const title = typeof o.title === "string" && o.title !== "" ? o.title : "Untitled";
     tabs.push(visit(blankTab(newTabId()), { docId: o.id, title }));
   }

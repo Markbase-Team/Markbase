@@ -3,12 +3,10 @@
 import { useState } from "react";
 import type { Capability } from "@markbase/docs/server";
 import { DocView, type TabDoc } from "./doc-view";
+import type { PanelTab } from "./panel-tabs";
 import { DocActionSet } from "./doc-action-set";
 import { DocClientProvider } from "./doc-client";
 
-// Includes "claude" to match DocView's panel; the guest page has no vault, so the
-// Claude Code tab is never shown — this just keeps the prop types aligned.
-type PanelTab = "analytics" | "comments" | "history" | "claude";
 
 /**
  * A shared document opened through a link (guest or member), as a standalone

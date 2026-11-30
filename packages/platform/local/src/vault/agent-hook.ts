@@ -1,4 +1,5 @@
 import { isAbsolute, resolve } from "node:path";
+import { isJsonObject, type Json, type JsonObject } from "@markbase/shared/json";
 
 // Reading what an agent's hook hands over.
 //
@@ -14,8 +15,7 @@ import { isAbsolute, resolve } from "node:path";
 // files, which records nothing.
 
 /** Any JSON value — a hook payload is one, of a shape that depends on the agent. */
-export type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
-type JsonObject = { [key: string]: Json };
+export type { Json };
 
 /** One search-and-replace an edit tool reported. */
 export interface HookEdit {
@@ -60,9 +60,6 @@ export interface HookCall {
   cwd: string;
 }
 
-function isObject(value: Json | undefined): value is JsonObject {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function text(value: Json | undefined): string | null {
   return typeof value === "string" && value.length > 0 ? value : null;
@@ -72,7 +69,7 @@ function text(value: Json | undefined): string | null {
 export function parseHookPayload(raw: string): JsonObject | null {
   try {
     const value: Json = JSON.parse(raw);
-    return isObject(value) ? value : null;
+    return isJsonObject(value) ? value : null;
   } catch {
     return null;
   }
@@ -105,7 +102,7 @@ export function patchFiles(patch: string): string[] {
 }
 
 function editOf(value: Json | undefined): HookEdit | null {
-  if (!isObject(value)) return null;
+  if (!isJsonObject(value)) return null;
   const oldText = typeof value.old_string === "string" ? value.old_string : null;
   const newText = typeof value.new_string === "string" ? value.new_string : null;
   if (oldText === null || newText === null) return null;
@@ -141,8 +138,8 @@ export function readHookCall(payload: JsonObject, agent: string | null, fallback
     cwd,
   };
 
-  const input = isObject(payload.tool_input) ? payload.tool_input : {};
-  const response = isObject(payload.tool_response) ? payload.tool_response : {};
+  const input = isJsonObject(payload.tool_input) ? payload.tool_input : {};
+  const response = isJsonObject(payload.tool_response) ? payload.tool_response : {};
   const file = text(payload.file_path) ?? text(input.file_path) ?? text(input.path) ?? text(input.notebook_path);
   const kind = (event ?? "").toLowerCase();
   const tool = (call.tool ?? "").toLowerCase();

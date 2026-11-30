@@ -16,6 +16,7 @@ import {
   deleteDocumentGroup,
   fileWriterOf,
   ensureDefaultVault,
+  indexPropertiesQuietly,
   getDocument,
   listDocumentsForUser,
   listSharedDocumentsForUser,
@@ -196,7 +197,7 @@ export const createDocEndpoint = endpoint({
       path: body.path,
       content: body.content ?? "",
     });
-    if (revived) return json({ doc: revived.doc, revived: revived.by }, 200);
+    if (revived) return json({ doc: viaMcp(req) ? forAgent(revived.doc) : revived.doc, revived: revived.by }, 200);
   }
 
   const doc = body.content?.trim() ? markdownToDoc(body.content) : emptyDoc();
@@ -218,6 +219,9 @@ export const createDocEndpoint = endpoint({
     // Every document must live in a vault or it syncs to no folder at all.
     vault_id: body.vault_id ?? (await ensureDefaultVault(a.actor.userId)).id,
   });
+  // A document can be born with front matter; its properties are indexed from
+  // the first version, not the first edit.
+  await indexPropertiesQuietly(created.id, created.content);
   // An agent's app cuts a long answer short (see forAgent): the text is what
   // it created, and the editor's copies are not worth losing the card over.
   return json({ doc: viaMcp(req) ? forAgent(created) : created }, 201);
@@ -282,6 +286,13 @@ export const readDocEndpoint = endpoint({
   });
 });
 
+/**
+ * A document row as an agent gets it: without the editor's copies — doc_json,
+ * what the browser paints first, and base_doc, the merge base — or
+ * content_head, the list's preview. Each is several times the markdown's size
+ * and the text itself is in `content`. (content_head is a column the row type
+ * does not name; rows read with it carry it.)
+ */
 /**
  * Is this request an MCP tool call? Both MCP servers say so: they mark every
  * call (X-MCP-Request), and forward the client's name (X-MCP-Client) when it

@@ -10,6 +10,7 @@ import {
 } from "@markbase/shared/docs";
 import type { Actor } from "./auth";
 import { mirrorDocContent } from "./documents";
+import { indexDocProperties } from "./properties";
 import { broadcastCrdt, loadCrdtSnapshot, saveCrdtSnapshot } from "./crdt-store";
 
 // The external agent HTTP API edits the SAME CRDT Y.Doc the browser editor and
@@ -107,10 +108,25 @@ export async function editDocCrdt<T>(
     // broadcast catches up from this one.
     if (saved.changed) await broadcastCrdt(docId, saved.state);
     const markdown = getMarkdown(doc);
-    // Keep the row's searchable copy in step (the CRDT is the truth).
+    // Keep the row's searchable copy and the property index in step (the CRDT
+    // is the truth; these are derived from it).
     await mirrorDocContent(docId, markdown);
+    await indexPropertiesQuietly(docId, markdown);
     return { result, markdown };
   } finally {
     doc.destroy();
+  }
+}
+
+/**
+ * Index a document's properties after its text was saved. A failure here is
+ * logged, not thrown: the edit itself is already saved, and the index is a
+ * copy the next save (or the backfill) puts right.
+ */
+export async function indexPropertiesQuietly(docId: string, markdown: string): Promise<void> {
+  try {
+    await indexDocProperties(docId, markdown);
+  } catch (e) {
+    console.error(`[properties] ${docId}:`, e instanceof Error ? e.message : e);
   }
 }

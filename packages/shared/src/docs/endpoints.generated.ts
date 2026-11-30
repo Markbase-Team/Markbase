@@ -660,5 +660,270 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "summary": "Which of your documents' snapshots changed since a cursor",
     "humanOnly": true,
     "why": "The editor's and the sync daemon's transport. An agent edits through /edits, which lands in the same state."
+  },
+  {
+    "id": "docs_docStatus",
+    "method": "GET",
+    "path": "/docs/:id/status",
+    "capability": "viewer",
+    "scope": "read",
+    "summary": "Status (core fields, warnings, trust, whether a review is due)",
+    "skill": {
+      "whenToUse": "To know how far to trust a document before relying on it: whether anyone confirmed its current text (a person or an agent), whether it is deprecated, and whether a review is due.",
+      "input": "",
+      "output": "{ fields: { type, status, superseded_by, owner, audience, covers, review_by }, warnings: [{ field, message }], last_meaningful_change, trust: unverified | agent_confirmed | human_confirmed, current_confirmations: [{ by, at, name }], needs_review }",
+      "example": "curl -s -H \"$AUTH\" -H \"$CLIENT\" \"$BASE/docs/$ID/status\" | jq '{trust, needs_review}'"
+    }
+  },
+  {
+    "id": "docs_verifyDoc",
+    "method": "POST",
+    "path": "/docs/:id/verify",
+    "capability": "editor",
+    "scope": "write",
+    "summary": "Confirm the current text is right, as you",
+    "skill": {
+      "whenToUse": "Only after checking the document against its source (the code, the system, the person who knows) and finding it right. Recorded in your name, whoever made the changes; the next meaningful edit ends it.",
+      "input": "",
+      "output": "{ verified: { by, at }, trust }",
+      "example": "curl -s -X POST -H \"$AUTH\" -H \"$CLIENT\" \"$BASE/docs/$ID/verify\""
+    }
+  },
+  {
+    "id": "docs_docTimeline",
+    "method": "GET",
+    "path": "/docs/:id/timeline",
+    "capability": "viewer",
+    "scope": "read",
+    "summary": "Timeline: what happened to the document, who last checked it, what changed since",
+    "skill": {
+      "whenToUse": "To see what happened to a document before relying on it or changing it: every edit with its new text, every property change, who checked it and when, and the pull requests and incidents linked to it, with the tools' own times. changes_since counts what outdates the text since the last check; changed_blocks are the blocks of the text that changed since.",
+      "input": "",
+      "output": "{ events: [{ id, kind, source, at, actor: { name, agent }, title?, ref?, url?, fields, link }], last_check: { id, by, name, at, version } | null, changes_since, changed_blocks: [number] }",
+      "example": "curl -s -H \"$AUTH\" -H \"$CLIENT\" \"$BASE/docs/$ID/timeline\" | jq '{last_check, changes_since}'"
+    }
+  },
+  {
+    "id": "docs_saveView",
+    "method": "POST",
+    "path": "/docs/views",
+    "capability": null,
+    "scope": "write",
+    "params": [
+      {
+        "name": "name",
+        "type": "string",
+        "required": true,
+        "description": "What it is asked for by: lowercase, digits, - and _ (e.g. today, needs-review)."
+      },
+      {
+        "name": "spec",
+        "type": "json",
+        "required": true,
+        "description": "A view: { filter, sort, group_by, columns, limit, title, description }. A filter is { field, op, value } (op: eq ne in exists missing lt lte gt gte path_matches), or { all | any: [...] } or { not }. Fields are front matter as written, plus $title $path $updated_at. Values may be $me, $today, $today+7d, $now, $params.<name>."
+      },
+      {
+        "name": "vault_id",
+        "type": "string",
+        "description": "One of your vaults; omitted, your default vault."
+      }
+    ],
+    "summary": "Save a view: a named way to find documents by their properties",
+    "skill": {
+      "whenToUse": "To keep a retrieval for later, for you, other agents and people: today's todos, the documents a commit affects, what needs review. Saving under an existing name changes it, and the next query shows the change.",
+      "input": "{ name, spec: { filter, sort?, group_by?, columns? }, vault_id? }",
+      "output": "{ name, id, vault_id, created }",
+      "example": "curl -s -X POST -H \"$AUTH\" -H \"$CLIENT\" -H 'content-type: application/json' -d '{\"name\":\"needs-review\",\"spec\":{\"filter\":{\"field\":\"needs_review\",\"op\":\"eq\",\"value\":true}}}' \"$BASE/docs/views\""
+    }
+  },
+  {
+    "id": "docs_listViews",
+    "method": "GET",
+    "path": "/docs/views",
+    "capability": null,
+    "scope": "read",
+    "params": [
+      {
+        "name": "vault",
+        "type": "string",
+        "description": "Only the views saved in this vault."
+      }
+    ],
+    "summary": "List saved views",
+    "skill": {
+      "whenToUse": "To see which retrievals already exist before writing a new one.",
+      "input": "?vault=<id>",
+      "output": "{ views: [{ name, title, description, vault_id, id, updated_at, error? }] }",
+      "example": "curl -s -H \"$AUTH\" -H \"$CLIENT\" \"$BASE/docs/views\" | jq '.views[].name'"
+    }
+  },
+  {
+    "id": "docs_queryView",
+    "method": "GET",
+    "path": "/docs/views/query",
+    "capability": null,
+    "scope": "read",
+    "params": [
+      {
+        "name": "view",
+        "type": "string",
+        "description": "A saved view by name (docs_listViews)."
+      },
+      {
+        "name": "spec",
+        "type": "json",
+        "description": "Or a view given here. A view: { filter, sort, group_by, columns, limit, title, description }. A filter is { field, op, value } (op: eq ne in exists missing lt lte gt gte path_matches), or { all | any: [...] } or { not }. Fields are front matter as written, plus $title $path $updated_at. Values may be $me, $today, $today+7d, $now, $params.<name>."
+      },
+      {
+        "name": "params",
+        "type": "json",
+        "description": "Values for $params.<name>, e.g. {\"files\": [\"src/billing/pay.ts\"]}."
+      },
+      {
+        "name": "vault",
+        "type": "string",
+        "description": "Look in this vault only (a saved view looks in its own)."
+      },
+      {
+        "name": "tz",
+        "type": "string",
+        "description": "The time zone $today is in, e.g. America/Los_Angeles (default UTC)."
+      }
+    ],
+    "summary": "Query a view: documents found, sorted and grouped by their properties",
+    "skill": {
+      "whenToUse": "To find documents by their front matter rather than their words: a saved view by name, or a retrieval of your own. The answer is always current.",
+      "input": "?view=today&tz=America/Los_Angeles · ?view=affected-by-commit&params={\"files\":[…]} · ?spec={…}",
+      "output": "{ name, title, today, time_zone, rows: [{ id, title, path, vault_id, updated_at, fields }], groups?, truncated }",
+      "example": "curl -s -G -H \"$AUTH\" -H \"$CLIENT\" \"$BASE/docs/views/query\" --data-urlencode 'view=needs-review' | jq '.rows[].title'"
+    }
+  },
+  {
+    "id": "docs_setProperty",
+    "method": "POST",
+    "path": "/docs/:id/properties",
+    "capability": "editor",
+    "scope": "write",
+    "params": [
+      {
+        "name": "key",
+        "type": "string",
+        "required": true,
+        "description": "The front matter field, e.g. done, due, needs_review."
+      },
+      {
+        "name": "value",
+        "type": "json",
+        "required": true,
+        "description": "Its new value: text, a number, true/false, null, or a list."
+      }
+    ],
+    "summary": "Set one property (front matter field) of a document",
+    "skill": {
+      "whenToUse": "To change one field of a document's front matter without touching the rest: mark a todo done, move a due date, clear needs_review after a review.",
+      "input": "{ key: string, value: JSON }",
+      "output": "{ key, value, changed }",
+      "example": "curl -s -X POST -H \"$AUTH\" -H \"$CLIENT\" -H 'content-type: application/json' -d '{\"key\":\"done\",\"value\":true}' \"$BASE/docs/$ID/properties\""
+    }
+  },
+  {
+    "id": "docs_updateWhere",
+    "method": "POST",
+    "path": "/docs/views/update",
+    "capability": null,
+    "scope": "write",
+    "params": [
+      {
+        "name": "view",
+        "type": "string",
+        "description": "A saved view by name."
+      },
+      {
+        "name": "spec",
+        "type": "json",
+        "description": "Or a view given here. A view: { filter, sort, group_by, columns, limit, title, description }. A filter is { field, op, value } (op: eq ne in exists missing lt lte gt gte path_matches), or { all | any: [...] } or { not }. Fields are front matter as written, plus $title $path $updated_at. Values may be $me, $today, $today+7d, $now, $params.<name>."
+      },
+      {
+        "name": "params",
+        "type": "json",
+        "description": "Values for $params.<name> in the view and in `set`."
+      },
+      {
+        "name": "set",
+        "type": "json",
+        "required": true,
+        "description": "Properties to set on each document found, e.g. {\"needs_review\": true, \"review_commit\": \"$params.sha\"}."
+      },
+      {
+        "name": "vault",
+        "type": "string",
+        "description": "Look in this vault only (a saved view looks in its own)."
+      },
+      {
+        "name": "tz",
+        "type": "string",
+        "description": "The time zone $today is in (default UTC)."
+      }
+    ],
+    "summary": "Set properties on every document a view finds",
+    "skill": {
+      "whenToUse": "To act on a retrieval: after a commit, flag the documents it affects for review (view affected-by-commit, set needs_review). Each change is a front matter edit in your name; documents you can't edit are skipped and listed.",
+      "input": "{ view | spec, params?, set: { field: value } }",
+      "output": "{ matched, updated: [{ id, title }], unchanged: [id], skipped: [{ id, reason }], truncated }",
+      "example": "curl -s -X POST -H \"$AUTH\" -H \"$CLIENT\" -H 'content-type: application/json' -d '{\"view\":\"affected-by-commit\",\"params\":{\"files\":[\"src/billing/pay.ts\"],\"sha\":\"abc123\"},\"set\":{\"needs_review\":true,\"review_commit\":\"$params.sha\"}}' \"$BASE/docs/views/update\""
+    }
+  },
+  {
+    "id": "docs_createWebhook",
+    "method": "POST",
+    "path": "/docs/webhooks",
+    "capability": null,
+    "scope": "write",
+    "params": [
+      {
+        "name": "vault_id",
+        "type": "string",
+        "required": true,
+        "description": "One of your vaults."
+      },
+      {
+        "name": "source",
+        "type": "string",
+        "required": true,
+        "description": "The tool: github or grafana."
+      }
+    ],
+    "summary": "Make a webhook a tool (GitHub, Grafana OnCall) sends events to, for a vault's timelines",
+    "skill": {
+      "whenToUse": "To put merged pull requests or incidents on the timelines of the documents they are about. Gives the URL and secret to paste into the tool; the secret is shown once, and asking again makes a new one.",
+      "input": "{ vault_id, source: github | grafana }",
+      "output": "{ id, source, vault_id, url, secret, created, how }",
+      "example": "curl -s -X POST -H \"$AUTH\" -H \"$CLIENT\" -H 'content-type: application/json' -d '{\"vault_id\":\"'$VAULT'\",\"source\":\"github\"}' \"$BASE/docs/webhooks\""
+    }
+  },
+  {
+    "id": "docs_listWebhooks",
+    "method": "GET",
+    "path": "/docs/webhooks",
+    "capability": null,
+    "scope": "read",
+    "params": [
+      {
+        "name": "vault",
+        "type": "string",
+        "description": "Only this vault's."
+      }
+    ],
+    "summary": "List the webhooks your vaults take events from"
+  },
+  {
+    "id": "docs_receiveWebhook",
+    "method": "POST",
+    "path": "/webhooks/:source/:id",
+    "capability": null,
+    "scope": "write",
+    "summary": "Take a delivery from a tool (the URL a webhook was made with)",
+    "humanOnly": true,
+    "why": "A tool's delivery, proven by the webhook's secret, never a person's or an agent's call; an agent makes webhooks with docs_createWebhook."
   }
 ];

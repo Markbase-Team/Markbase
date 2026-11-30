@@ -124,7 +124,7 @@ export {
   requireDocCapability,
 } from "./docs-auth";
 export type { EditResult, Writer } from "./doc-crdt";
-export { readDocCrdt, editDocCrdt, versionCredit } from "./doc-crdt";
+export { readDocCrdt, editDocCrdt, versionCredit, indexPropertiesQuietly } from "./doc-crdt";
 export { hookProvider, recordHookEvent, recordedDocReads } from "./doc-reads";
 export { nudgeAfterWrite, nudgeKindFor } from "./sync-nudges";
 export {
@@ -139,3 +139,11 @@ export {
 export type { Revived } from "./revive-doc";
 export { reviveForFile } from "./revive-doc";
 export { dispatchMentions } from "./dispatch-mentions";
+export { addConfirmation, listConfirmations, type ConfirmationRecord } from "./confirmations";
+export { createWebhook, getWebhook, listWebhooks, touchWebhook, type WebhookRow } from "./webhooks";
+export { WEBHOOK_ADAPTERS, WEBHOOK_SOURCES, isWebhookSource, prNumberOf, type IncomingEvent, type Parsed, type WebhookSource, type WebhookSourceAdapter } from "./webhook-sources";
+export { addDocEvents, listDocEvents, type NewDocEvent } from "./doc-events";
+export { linkEvent, type DocLink } from "./resolve-events";
+export { indexDocProperties } from "./properties";
+export { queryDocuments } from "./query-documents";
+export { findSavedView, listSavedViews, saveView, type SavedView, type SavedViewEntry } from "./saved-views";

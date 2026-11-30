@@ -4,7 +4,7 @@ import { api } from "@markbase/shared/api-client";
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { useDocsPorts } from "./ports";
 import { CachedCopyBadge, useCachedCopy } from "./use-cached-copy";
-import { ChartColumn, ChevronDown, ChevronUp, Clock, Code2, Eye, MessageSquare, Search, X } from "lucide-react";
+import { Activity, ChartColumn, ChevronDown, ChevronUp, Clock, Code2, Eye, MessageSquare, Search, X } from "lucide-react";
 import { ClaudeMark } from "./claude-mark";
 import {
   getMarkdown,
@@ -29,6 +29,10 @@ import { VersionPreview } from "./version-preview";
 import { useDocVersions } from "./use-doc-versions";
 import { CommentsPanel } from "./comments-panel";
 import { DocAnalytics } from "./doc-analytics";
+import { DocTimeline } from "./doc-timeline";
+import { changedSinceOf, useDocTimeline } from "./use-doc-timeline";
+import { usePanelOverlay } from "./use-panel-overlay";
+import type { PanelTab } from "./panel-tabs";
 import { AgentChatDock } from "./agent-chat-dock";
 import { DocActionSet } from "./doc-action-set";
 import { LocalForkBanner } from "./local-fork-banner";
@@ -46,8 +50,6 @@ export type TabDoc = {
   seedMarkdown: string;
 };
 
-
-type PanelTab = "analytics" | "comments" | "history" | "claude";
 
 /** The rendered editor, or the raw markdown it is derived from. */
 export type DocViewMode = "preview" | "markdown";
@@ -80,6 +82,7 @@ export function DocView({
   onOpenWikiLink,
   agentHosted = false,
   onAgentSelection,
+  onPanelOverlayChange,
   onOpenShare,
   isDesktop = false,
   chromeInHeader = false,
@@ -121,6 +124,13 @@ export function DocView({
   agentHosted?: boolean;
   /** Report this document's selection to the hosted agent panel. */
   onAgentSelection?: (docId: string, sel: EditorSelection | null) => void;
+  /**
+   * The panel lays over the document instead of beside it (the column is too
+   * narrow for both: the `@max-[36rem]/doc` rules below). Told to the
+   * workspace, whose top strip draws the panel's left edge: with the panel
+   * over the document there is no edge, so the strip draws none either.
+   */
+  onPanelOverlayChange?: (overlay: boolean) => void;
   /** Preview or raw markdown — controlled when a caller draws the switcher in
    *  its own chrome (the desktop's file window); otherwise DocView owns it. */
   viewMode?: DocViewMode;
@@ -234,6 +244,10 @@ export function DocView({
   // Controlled by the workspace when it hosts the panel tabs (so its top-strip tab
   // bar matches this width); otherwise (guest page) DocView owns it locally.
   const gridRef = useRef<HTMLDivElement>(null);
+  // The container the `@container/doc` rules measure: the workspace is told
+  // when the panel lays over the document rather than beside it.
+  const containerRef = useRef<HTMLDivElement>(null);
+  usePanelOverlay(containerRef, onPanelOverlayChange);
   // Uncontrolled (the guest page) reads the stored width through useClientValue,
   // so the server renders the default and the browser corrects it at hydration
   // rather than an effect doing it a commit later. Controlled, the workspace owns
@@ -371,6 +385,12 @@ export function DocView({
   // its column rather than showing an empty one.
   const showAside = panelOpen && !(agentHosted && panelTab === "claude");
 
+  // The active document's timeline, owned here rather than by the panel: the
+  // editor marks the blocks that changed since the last check whether or not
+  // the panel is open. A guest has no account to confirm with and sees none.
+  const timeline = useDocTimeline(activeTabId, !isGuest);
+  const changedSince = changedSinceOf(timeline.timeline);
+
   return (
     <main ref={rootRef} className="relative flex h-full w-full min-w-0">
       {findOpen && (
@@ -435,7 +455,7 @@ export function DocView({
       {/* No top padding: the grid starts flush against the tab strip so the panel
           column's border-l runs right up to it (no floating gap). Each column adds
           its own top spacing inside instead. */}
-      <div className="flex min-w-0 flex-1 flex-col px-4 pb-3 @container/doc">
+      <div ref={containerRef} className="flex min-w-0 flex-1 flex-col px-4 pb-3 @container/doc">
         {/* Center + right as a grid: the doc column flexes, the panel is a
             drag-resizable column the grid template adds/removes — cleaner than a
             flex aside for a collapsible sidebar.
@@ -564,6 +584,7 @@ export function DocView({
                         initialDoc={t.doc_json}
                         seedMarkdown={t.seedMarkdown}
                         editable={editable}
+                        changedSince={t.id === activeTabId ? changedSince : null}
                         author={userName}
                         onSelectionChange={(sel) => onTabSelection(t.id, sel)}
                         onTitleChange={(title, source) => {
@@ -597,6 +618,15 @@ export function DocView({
                   keeps it (it has no top strip). */}
               {!chromeInHeader && (
                 <div className="mb-2 flex shrink-0 items-center gap-1">
+                  {!isGuest && (
+                    <TabButton
+                      active={panelTab === "timeline"}
+                      onClick={() => onPanelTabChange("timeline")}
+                      label="Timeline"
+                    >
+                      <Activity className="size-4" />
+                    </TabButton>
+                  )}
                   {!isGuest && (
                     <TabButton
                       active={panelTab === "analytics"}
@@ -648,8 +678,18 @@ export function DocView({
                   />
                 </div>
               ) : (
-                <div className="min-h-0 flex-1 overflow-y-auto pr-1">
-                  {panelTab === "analytics" ? (
+                <div className={cn("min-h-0 flex-1", panelTab === "timeline" ? "flex flex-col" : "overflow-y-auto pr-1")}>
+                  {panelTab === "timeline" ? (
+                    <DocTimeline
+                      key={activeTabId}
+                      timeline={timeline.timeline}
+                      loading={timeline.loading}
+                      editable={editable && !isGuest}
+                      onConfirm={() => void timeline.confirm()}
+                      confirming={timeline.confirming}
+                      error={timeline.error}
+                    />
+                  ) : panelTab === "analytics" ? (
                     // The ACTIVE subtab's document: reads and line credit are per file.
                     <DocAnalytics key={activeTabId} docId={activeTabId} />
                   ) : panelTab === "comments" ? (

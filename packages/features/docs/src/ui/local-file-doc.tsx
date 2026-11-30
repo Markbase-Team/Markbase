@@ -8,6 +8,7 @@ import { AppHeader, headerNoDrag } from "@markbase/ui/app-header";
 import { cn } from "@markbase/ui/utils";
 import { DocView, ViewModeSwitcher, type DocViewMode, type TabDoc } from "./doc-view";
 import { DocActionSet } from "./doc-action-set";
+import type { PanelTab } from "./panel-tabs";
 import { DocClientProvider } from "./doc-client";
 import { docCrdtPool } from "./doc-crdt-pool";
 import { LocalFileSession, localDocId, type LocalFileState } from "./local-file-crdt";
@@ -25,7 +26,6 @@ import { useDocsPorts, type LocalFile } from "./ports";
 
 // Includes "claude" to match DocView's panel; there is no vault here, so the
 // Claude Code tab is never shown — this only keeps the prop types aligned.
-type PanelTab = "analytics" | "comments" | "history" | "claude";
 
 const MARKDOWN_EXT = /\.(md|markdown|mdown|mkd)$/i;
 

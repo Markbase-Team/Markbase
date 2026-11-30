@@ -21,7 +21,8 @@
 // This module is the parts with no HTTP in them. The routes are in
 // apps/web/src/app/oauth.
 
-import { createCipheriv, createDecipheriv, createHash, createHmac, hkdfSync, randomBytes, timingSafeEqual } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, createHmac, hkdfSync, randomBytes } from "node:crypto";
+import { secretsMatch } from "./secrets";
 
 /** Where the hosted MCP server is served, on the instance's own address. */
 export const MCP_PATH = "/mcp";
@@ -142,9 +143,7 @@ export function readClientId(clientId: string | null | undefined, secret: string
   if (!clientId?.startsWith(CLIENT_PREFIX)) return null;
   const [body, signature, ...extra] = clientId.slice(CLIENT_PREFIX.length).split(".");
   if (!body || !signature || extra.length) return null;
-  const expected = Buffer.from(sign(body, secret));
-  const given = Buffer.from(signature);
-  if (expected.length !== given.length || !timingSafeEqual(expected, given)) return null;
+  if (!secretsMatch(signature, sign(body, secret))) return null;
   try {
     const parsed: { n?: string; r?: string[] } = JSON.parse(Buffer.from(body, "base64url").toString("utf8"));
     if (typeof parsed.n !== "string" || !Array.isArray(parsed.r) || !parsed.r.every((u) => typeof u === "string")) return null;
@@ -243,9 +242,7 @@ export function validChallenge(challenge: string | null | undefined): challenge 
 /** Does this verifier hash to the challenge the code was issued against (S256)? */
 export function pkceMatches(verifier: string | null | undefined, challenge: string): boolean {
   if (typeof verifier !== "string" || !/^[A-Za-z0-9._~-]{43,128}$/.test(verifier)) return false;
-  const hashed = Buffer.from(createHash("sha256").update(verifier).digest("base64url"));
-  const expected = Buffer.from(challenge);
-  return hashed.length === expected.length && timingSafeEqual(hashed, expected);
+  return secretsMatch(createHash("sha256").update(verifier).digest("base64url"), challenge);
 }
 
 /** The authorize request, as the query carries it. */

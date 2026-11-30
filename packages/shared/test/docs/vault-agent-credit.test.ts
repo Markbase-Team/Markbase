@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { agentLabel, listVersions, versionContent, versionCreditText } from "../../src/docs/versions";
+import { agentName, listVersions, versionContent, versionCreditText } from "../../src/docs/versions";
 import type { DocStore, DocPubSub } from "../../src/docs/transport";
 import { VaultSync, type AgentCredit, type VaultSyncFs } from "../../src/docs/vault-sync";
 
@@ -150,7 +150,7 @@ describe("VaultSync agent credit", () => {
   });
 
   it("names an agent it has no label for as it was given", () => {
-    expect(agentLabel("aider")).toBe("aider");
-    expect(agentLabel("Claude")).toBe("Claude");
+    expect(agentName("aider")).toBe("aider");
+    expect(agentName("Claude")).toBe("Claude");
   });
 });

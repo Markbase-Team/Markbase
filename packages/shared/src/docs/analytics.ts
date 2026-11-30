@@ -1,7 +1,8 @@
 import * as Y from "yjs";
 import { diffArrays } from "diff";
 import { getMarkdown } from "./crdt";
-import { agentLabel, listVersions, versionContents, type VersionMeta } from "./versions";
+import { linesOf } from "./markdown";
+import { agentName, listVersions, versionContents, type VersionMeta } from "./versions";
 
 // A document's analytics: which agents read it, how often and on whose
 // behalf; and, line by line, who wrote what is in it now — a person, or an
@@ -142,19 +143,11 @@ function writerOf(version: VersionMeta): LineWriter {
 
 /** A writer in words: "Jessie's Claude", "Jessie", "Jessie + Cursor". */
 export function writerText(writer: LineWriter): string {
-  const agents = writer.agents.map(agentLabel).join(" + ") || "Agent";
+  const agents = writer.agents.map(agentName).join(" + ") || "Agent";
   if (writer.kind === "agent") return writer.person ? `${writer.person}'s ${agents}` : agents;
   if (writer.kind === "mixed") return writer.person ? `${writer.person} + ${agents}` : agents;
   if (writer.kind === "person") return writer.person ?? "Agent";
   return "Not recorded yet";
-}
-
-/** The lines of a text, without the empty one a trailing newline leaves. */
-function linesOf(text: string): string[] {
-  if (text === "") return [];
-  const lines = text.split("\n");
-  if (lines[lines.length - 1] === "") lines.pop();
-  return lines;
 }
 
 /**
@@ -305,7 +298,7 @@ export interface DocAnalyticsReport {
 
 /** Whose agent read it, in words: "Jessie's Claude", or "Claude". */
 export function readerText(read: AgentReadTally): string {
-  const agent = agentLabel(read.agent);
+  const agent = agentName(read.agent);
   return read.owner ? `${read.owner}'s ${agent}` : agent;
 }
 

@@ -103,6 +103,16 @@ Each endpoint lists the **minimum role** it needs. Roles are ranked `owner > edi
 | `POST   $BASE/vaults/convert` | signed-in | Make a folder inside a vault a vault of its own |
 | `GET    $BASE/docs/start` | signed-in | Where to begin: your vaults, newest documents and things to try |
 | `GET    $BASE/assets` | signed-in | List the images and files in a vault, or the ones a document links to |
+| `GET    $BASE/docs/:id/status` | viewer | Status (core fields, warnings, trust, whether a review is due) |
+| `POST   $BASE/docs/:id/verify` | editor | Confirm the current text is right, as you |
+| `GET    $BASE/docs/:id/timeline` | viewer | Timeline: what happened to the document, who last checked it, what changed since |
+| `POST   $BASE/docs/views` | signed-in | Save a view: a named way to find documents by their properties |
+| `GET    $BASE/docs/views` | signed-in | List saved views |
+| `GET    $BASE/docs/views/query` | signed-in | Query a view: documents found, sorted and grouped by their properties |
+| `POST   $BASE/docs/:id/properties` | editor | Set one property (front matter field) of a document |
+| `POST   $BASE/docs/views/update` | signed-in | Set properties on every document a view finds |
+| `POST   $BASE/docs/webhooks` | signed-in | Make a webhook a tool (GitHub, Grafana OnCall) sends events to, for a vault's timelines |
+| `GET    $BASE/docs/webhooks` | signed-in | List the webhooks your vaults take events from |
 | `GET    $BASE/me` | signed-in | Whose key this is: the owner's id and name, and the connection |
 | `GET    $BASE/me/profile` | signed-in | The account's display name and sign-in name |
 
@@ -228,6 +238,102 @@ curl -s -H "$AUTH" -H "$CLIENT" "$BASE/vaults" | jq '.vaults'
 
 ```bash
 curl -s -H "$AUTH" -H "$CLIENT" "$BASE/docs/start" | jq '.suggestions'
+```
+
+### Status (core fields, warnings, trust, whether a review is due)
+`GET /docs/:id/status` · role: **viewer** · scope: read
+
+- **When:** To know how far to trust a document before relying on it: whether anyone confirmed its current text (a person or an agent), whether it is deprecated, and whether a review is due.
+- **Output:** { fields: { type, status, superseded_by, owner, audience, covers, review_by }, warnings: [{ field, message }], last_meaningful_change, trust: unverified | agent_confirmed | human_confirmed, current_confirmations: [{ by, at, name }], needs_review }
+
+```bash
+curl -s -H "$AUTH" -H "$CLIENT" "$BASE/docs/$ID/status" | jq '{trust, needs_review}'
+```
+
+### Confirm the current text is right, as you
+`POST /docs/:id/verify` · role: **editor** · scope: write
+
+- **When:** Only after checking the document against its source (the code, the system, the person who knows) and finding it right. Recorded in your name, whoever made the changes; the next meaningful edit ends it.
+- **Output:** { verified: { by, at }, trust }
+
+```bash
+curl -s -X POST -H "$AUTH" -H "$CLIENT" "$BASE/docs/$ID/verify"
+```
+
+### Timeline: what happened to the document, who last checked it, what changed since
+`GET /docs/:id/timeline` · role: **viewer** · scope: read
+
+- **When:** To see what happened to a document before relying on it or changing it: every edit with its new text, every property change, who checked it and when, and the pull requests and incidents linked to it, with the tools' own times. changes_since counts what outdates the text since the last check; changed_blocks are the blocks of the text that changed since.
+- **Output:** { events: [{ id, kind, source, at, actor: { name, agent }, title?, ref?, url?, fields, link }], last_check: { id, by, name, at, version } | null, changes_since, changed_blocks: [number] }
+
+```bash
+curl -s -H "$AUTH" -H "$CLIENT" "$BASE/docs/$ID/timeline" | jq '{last_check, changes_since}'
+```
+
+### Save a view: a named way to find documents by their properties
+`POST /docs/views` · role: **signed-in** · scope: write
+
+- **When:** To keep a retrieval for later, for you, other agents and people: today's todos, the documents a commit affects, what needs review. Saving under an existing name changes it, and the next query shows the change.
+- **Input:** `{ name, spec: { filter, sort?, group_by?, columns? }, vault_id? }`
+- **Output:** { name, id, vault_id, created }
+
+```bash
+curl -s -X POST -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' -d '{"name":"needs-review","spec":{"filter":{"field":"needs_review","op":"eq","value":true}}}' "$BASE/docs/views"
+```
+
+### List saved views
+`GET /docs/views` · role: **signed-in** · scope: read
+
+- **When:** To see which retrievals already exist before writing a new one.
+- **Input:** `?vault=<id>`
+- **Output:** { views: [{ name, title, description, vault_id, id, updated_at, error? }] }
+
+```bash
+curl -s -H "$AUTH" -H "$CLIENT" "$BASE/docs/views" | jq '.views[].name'
+```
+
+### Query a view: documents found, sorted and grouped by their properties
+`GET /docs/views/query` · role: **signed-in** · scope: read
+
+- **When:** To find documents by their front matter rather than their words: a saved view by name, or a retrieval of your own. The answer is always current.
+- **Input:** `?view=today&tz=America/Los_Angeles · ?view=affected-by-commit&params={"files":[…]} · ?spec={…}`
+- **Output:** { name, title, today, time_zone, rows: [{ id, title, path, vault_id, updated_at, fields }], groups?, truncated }
+
+```bash
+curl -s -G -H "$AUTH" -H "$CLIENT" "$BASE/docs/views/query" --data-urlencode 'view=needs-review' | jq '.rows[].title'
+```
+
+### Set one property (front matter field) of a document
+`POST /docs/:id/properties` · role: **editor** · scope: write
+
+- **When:** To change one field of a document's front matter without touching the rest: mark a todo done, move a due date, clear needs_review after a review.
+- **Input:** `{ key: string, value: JSON }`
+- **Output:** { key, value, changed }
+
+```bash
+curl -s -X POST -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' -d '{"key":"done","value":true}' "$BASE/docs/$ID/properties"
+```
+
+### Set properties on every document a view finds
+`POST /docs/views/update` · role: **signed-in** · scope: write
+
+- **When:** To act on a retrieval: after a commit, flag the documents it affects for review (view affected-by-commit, set needs_review). Each change is a front matter edit in your name; documents you can't edit are skipped and listed.
+- **Input:** `{ view | spec, params?, set: { field: value } }`
+- **Output:** { matched, updated: [{ id, title }], unchanged: [id], skipped: [{ id, reason }], truncated }
+
+```bash
+curl -s -X POST -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' -d '{"view":"affected-by-commit","params":{"files":["src/billing/pay.ts"],"sha":"abc123"},"set":{"needs_review":true,"review_commit":"$params.sha"}}' "$BASE/docs/views/update"
+```
+
+### Make a webhook a tool (GitHub, Grafana OnCall) sends events to, for a vault's timelines
+`POST /docs/webhooks` · role: **signed-in** · scope: write
+
+- **When:** To put merged pull requests or incidents on the timelines of the documents they are about. Gives the URL and secret to paste into the tool; the secret is shown once, and asking again makes a new one.
+- **Input:** `{ vault_id, source: github | grafana }`
+- **Output:** { id, source, vault_id, url, secret, created, how }
+
+```bash
+curl -s -X POST -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' -d '{"vault_id":"'$VAULT'","source":"github"}' "$BASE/docs/webhooks"
 ```
 
 ## Capabilities
