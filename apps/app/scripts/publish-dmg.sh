@@ -25,7 +25,10 @@
 #
 # The tag must be v<apps/app/package.json version>: the updater compares the
 # version inside latest-mac.yml, so a tag that disagrees with it would be a
-# release that updates nobody, or the wrong people.
+# release that updates nobody, or the wrong people. The daily release does not
+# commit its patch versions to main; it writes the version it chose into
+# package.json on the runner before calling this, so the check holds there
+# too and still stops any tag nobody meant to give this build.
 #
 # CI runs this same script (.github/workflows/release-desktop.yml).
 #
@@ -33,6 +36,11 @@
 #   ./scripts/publish-dmg.sh v0.0.2 --skip-build
 #   ./scripts/publish-dmg.sh v0.0.2 --unnotarised  # signed, not notarised
 #   ./scripts/publish-dmg.sh v0.0.2 --dry-run      # everything but the upload
+#   ./scripts/publish-dmg.sh v0.0.2 --notes-file notes.md
+#
+# --notes-file sets the GitHub release's text (the daily release passes the
+# PR titles from scripts/plan-release.sh). Without it the release says how it
+# was signed and points at https://markbase.so/releases.
 #
 # Every published build is signed with a Developer ID and notarised by Apple,
 # so it opens with a double-click. That needs, on the machine that builds:
@@ -69,19 +77,26 @@ ZIP_ASSET="Markbase-arm64.zip"
 
 TAG="${1:-}"
 if [[ -z "$TAG" ]]; then
-  echo "usage: $0 <tag> [--skip-build] [--unnotarised] [--dry-run]     e.g. $0 v2.3.0" >&2
+  echo "usage: $0 <tag> [--skip-build] [--unnotarised] [--dry-run] [--notes-file <path>]     e.g. $0 v2.3.0" >&2
   exit 1
 fi
 skip_build=false
 notarise=true
 dry_run=false
-for arg in "${@:2}"; do
-  case "$arg" in
+notes_file=""
+shift
+while [[ $# -gt 0 ]]; do
+  case "$1" in
     --skip-build) skip_build=true ;;
     --unnotarised) notarise=false ;;
     --dry-run) dry_run=true ;;
-    *) echo "error: unknown option $arg" >&2; exit 1 ;;
+    --notes-file)
+      notes_file="${2:-}"
+      [[ -f "$notes_file" ]] || { echo "error: --notes-file needs a file, got '${notes_file}'" >&2; exit 1; }
+      shift ;;
+    *) echo "error: unknown option $1" >&2; exit 1 ;;
   esac
+  shift
 done
 
 # gh must be the account that owns the releases repo. This machine has two, and
@@ -188,6 +203,20 @@ fi
 
 echo "==> publishing $(du -h "$DMG" | cut -f1) DMG and $(du -h "$ZIP" | cut -f1) zip as $TAG"
 
+if [[ -n "$notes_file" ]]; then
+  NOTES="$(cat "$notes_file")"
+elif [[ "$notarise" == true ]]; then
+  NOTES="macOS, Apple silicon. Signed and notarised by Apple.
+
+What changed: https://markbase.so/releases"
+else
+  NOTES="macOS, Apple silicon. Signed with a Developer ID; not notarised yet.
+
+The first time, open the app, then allow it under **System Settings → Privacy & Security → Open Anyway**.
+
+What changed: https://markbase.so/releases"
+fi
+
 # Retried: a ~190 MB upload over a lossy link drops often enough that a single
 # attempt is not a fair test, and gh reports the drop as a bare \`EOF\`.
 retry() {
@@ -203,14 +232,20 @@ retry() {
 # A new release starts as a draft, invisible to releases/latest — the download
 # button and every running app — until it is complete.
 # A draft left by a run that stopped part-way is finished, not duplicated.
-# --target: when the tag does not exist yet (a manual run), it is made at the
-# commit that was built, not at whatever the default branch is by then.
+# --target: when the tag does not exist yet (a manual or daily run), it is made
+# at the commit that was built, not at whatever the default branch is by then.
+# A draft being finished is pointed at this build's commit and given this
+# run's notes, since the commit may have moved on since the run that left it.
+built="$(git -C "$APP_DIR" rev-parse HEAD)"
 draft="$(gh release view "$TAG" --repo "$RELEASES_REPO" --json isDraft --jq .isDraft 2>/dev/null || echo missing)"
 if [[ "$draft" == missing ]]; then
   retry gh release create "$TAG" --repo "$RELEASES_REPO" --draft \
-    --target "$(git -C "$APP_DIR" rev-parse HEAD)" \
+    --target "$built" \
     --title "Markbase ${TAG#v} (macOS, Apple silicon)" --notes "$NOTES"
   draft=true
+elif [[ "$draft" == true ]]; then
+  echo "==> finishing the draft release $TAG left by an earlier run"
+  retry gh release edit "$TAG" --repo "$RELEASES_REPO" --target "$built" --notes "$NOTES"
 fi
 retry gh release upload "$TAG" "$DMG" "$ZIP" "$BLOCKMAP" --repo "$RELEASES_REPO" --clobber
 # Last: the yml is what tells running apps there is something to fetch.

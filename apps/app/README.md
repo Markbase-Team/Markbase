@@ -50,16 +50,67 @@ Updates…** looks right away. Development runs (`npm start`) have no updater.
 
 The updater follows the *latest* release (drafts and pre-releases are
 ignored) and compares the `version` inside its `latest-mac.yml` with its own.
-So each release must be tagged `v<version>` from `package.json`; the release
-script refuses otherwise. The new build must be signed with the same
+So each release must be tagged `v<version>` from `package.json` as it was
+built; the release script refuses otherwise. The new build must be signed with the same
 Developer ID as the installed one, or Squirrel refuses to install it.
 
 Its log lines go to `~/Library/Application Support/Markbase/vault.log`, prefixed `updater:`.
 
 ## Releasing
 
+### Every day, by itself
+
+`.github/workflows/release-desktop-daily.yml` runs once a day (10:23 UTC).
+`scripts/plan-release.sh` compares `main` with the last `v*` tag over the
+files the app is built from: `apps/app`, `packages/shared`,
+`packages/platform/{local,ui,agent,registry}`, `packages/features/{docs,terms}`,
+every feature's `markbase.json`, and the root `package.json` and
+`package-lock.json` (READMEs and tests left out). If none of them changed, the
+run does nothing and its summary says so. If something did, it releases the
+next patch (2.2.0 → 2.2.1) through `release-desktop.yml`, the same job as a
+manual release, with the titles and links of the PRs that touched those files
+as the GitHub release's notes.
+
+The patch version is **not committed**. The run writes it into this
+`package.json` on the runner before building, and the tag is the record of
+it. `"version"` on `main` is the version line and the floor: leave it at
+`2.2.0` and the daily runs ship 2.2.1, 2.2.2, …; merge a PR that sets it to
+`2.3.0` and the next run ships 2.3.0, then 2.3.1. (A bot commit per release
+would need a token that can push past `main`'s protection, and each bump
+would be a change on `main` of its own.)
+
+To see what tomorrow's run would do, without touching anything:
+
+```bash
+./scripts/plan-release.sh --head origin/main            # release=…, tag=…, notes
+./scripts/plan-release.sh --head origin/main --since v2.1.0
+```
+
+- **Skip it:** set the repository variable `DESKTOP_DAILY_RELEASE` to `off`
+  (Settings → Secrets and variables → Actions → Variables), or disable the
+  workflow in the Actions tab. Delete the variable to resume.
+- **Force it:** Actions → Release desktop (daily) → Run workflow with
+  **force**: the next patch even when nothing changed. Its **dry run**
+  builds, signs and notarises the planned version and uploads nothing.
+- **A failed run:** re-run it (or wait a day). The tag is made only when the
+  release goes public, so the plan comes out the same and the draft the
+  failed run left is finished, not a second version started.
+- A daily run and any other desktop release never build at once (one
+  `release-desktop` concurrency group), and a version that is already
+  published is never rebuilt over.
+
+The site's [/releases](https://markbase.so/releases) page is written by hand
+(`apps/web/src/app/releases/page.tsx`) and does not change with a patch: the
+daily patches carry their PR list on GitHub Releases, which the page links
+to, and the download buttons follow GitHub's latest release by themselves.
+Give a version its words on the page when it is worth a heading, usually in
+the PR that bumps the minor.
+
+### By hand
+
 1. Bump `"version"` in `apps/app/package.json` (and add the notes to the
-   site's releases page) in a PR, and merge it.
+   site's releases page) in a PR, and merge it. The next daily run releases
+   it; to release it now instead:
 2. Tag the merge and push the tag:
 
    ```bash
@@ -70,7 +121,10 @@ Its log lines go to `~/Library/Application Support/Markbase/vault.log`, prefixed
    runner, signs, notarises, and publishes. Or run the workflow by hand from
    the Actions tab on `main`; it tags `v<version>` itself. Its **Dry run**
    option does everything except upload, and keeps the build as a workflow
-   artifact — use it to check the secrets.
+   artifact — use it to check the secrets. A version that is already
+   published is refused (except as a dry run): once the daily release has
+   shipped 2.2.3, a manual run with `package.json` still at 2.2.0 fails
+   rather than rebuild 2.2.0.
 
 A new release is created as a draft, the DMG, zip and blockmap go up, then
 `latest-mac.yml`, and only then is the release made public. So neither the
@@ -83,6 +137,7 @@ profile:
 ```bash
 ./scripts/publish-dmg.sh v2.3.0              # build, notarise, publish
 ./scripts/publish-dmg.sh v2.3.0 --dry-run    # everything but the upload
+./scripts/publish-dmg.sh v2.3.0 --notes-file notes.md   # the release's text
 ```
 
 ### Secrets the workflow needs
@@ -97,7 +152,13 @@ Repository → Settings → Secrets and variables → Actions:
 | `APPLE_API_KEY_ID` | That key's Key ID |
 | `APPLE_API_ISSUER` | The Issuer ID shown above the keys list |
 
-No GitHub token is needed; the workflow uses its own (`contents: write`).
+The daily workflow uses the same five (`secrets: inherit`); nothing new is
+needed for it. No GitHub token is needed either; both workflows use their own
+(`contents: write`, and `pull-requests: read` for the PR titles). The only
+other setting is the optional `DESKTOP_DAILY_RELEASE` variable above.
+Scheduled workflows run from the default branch, so the daily run starts once
+its file is on `main`, and GitHub pauses a schedule after 60 days without
+activity in the repository.
 
 ### Testing the update path
 
