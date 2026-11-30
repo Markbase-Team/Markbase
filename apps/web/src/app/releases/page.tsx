@@ -13,7 +13,10 @@ export const metadata = pageMetadata({
 // the site follows GitHub's "latest" release (see @markbase/shared/downloads),
 // so it needs no edit when a version ships — this page is where the version
 // gets a name and a list of what changed. Add the new one at the top when
-// apps/app/scripts/publish-dmg.sh publishes it.
+// apps/app/scripts/publish-dmg.sh publishes it. The daily patch releases
+// (.github/workflows/release-desktop-daily.yml) are not listed one by one:
+// they commit nothing, and each carries its PR list on GitHub Releases,
+// linked at the bottom. Give a version a heading here when it is worth one.
 const CONTENT = `# Releases
 
 The Markbase desktop app for macOS (Apple silicon).
