@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Check, Code, Copy, Download, ExternalLink, MessageSquare, Terminal } from "lucide-react";
 import { connectOptions, type ConnectOption } from "@markbase/shared/connect-links";
 import { AgentLogo, hasAgentLogo } from "./agent-logo";
+import { copyText } from "./clipboard";
 
 const ICONS = { "Custom connector": MessageSquare, "Connectors directory": MessageSquare, CLI: Terminal, IDE: Code } as const;
 
@@ -44,15 +45,6 @@ export function ConnectAgents({
   // not let the page use the clipboard.
   const [shown, setShown] = useState<ConnectOption | null>(null);
 
-  async function copyText(text: string): Promise<boolean> {
-    try {
-      await navigator.clipboard.writeText(text);
-      return true;
-    } catch {
-      return false;
-    }
-  }
-
   async function act(option: ConnectOption) {
     onAction?.(option.id);
     setShown(option);
@@ -65,7 +57,7 @@ export function ConnectAgents({
       else window.location.href = option.href;
       return;
     }
-    const copied = option.copy ? await copyText(option.copy) : true;
+    const copied = option.copy ? await copyText(option.copy, { failed: null }) : true;
     if (copied) {
       setDone(option.id);
       setTimeout(() => setDone((current) => (current === option.id ? null : current)), 2000);
@@ -131,7 +123,7 @@ export function ConnectAgents({
               onClick={async () => {
                 const fallback = shown.fallback;
                 if (!fallback) return;
-                if (await copyText(fallback.text)) toast.success("Copied.");
+                if (await copyText(fallback.text, { failed: null })) toast.success("Copied.");
                 else toast.error("Couldn't copy it for you. Select it above and copy it by hand.");
               }}
               className="inline-flex items-center gap-1.5 rounded-md border bg-background px-2.5 py-1 text-xs font-medium transition hover:bg-muted"

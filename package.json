@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./app-cache": "./src/app-cache.ts",
+    "./clipboard": "./src/clipboard.ts",
     "./keys": "./src/keys.ts",
     "./latest-ref": "./src/latest-ref.ts",
     "./markdown-editor": "./src/markdown-editor.tsx",
