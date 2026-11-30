@@ -741,6 +741,11 @@ const ONE_DEFINITION: { what: string; home: string; copy: RegExp }[] = [
     home: "packages/platform/ui/src/copy-button.tsx",
     copy: /\bfunction\s+CopyButton\s*\(/,
   },
+  {
+    what: "the one call to the clipboard",
+    home: "packages/platform/ui/src/clipboard.ts",
+    copy: /\bclipboard\.writeText\s*\(/,
+  },
 ];
 
 function dependsOnShared(dir: string): boolean {

@@ -19,6 +19,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@markbase/ui/select";
+import { copyText } from "@markbase/ui/clipboard";
 import { CopyButton } from "@markbase/ui/copy-button";
 
 type LinkRow = {
@@ -85,8 +86,8 @@ export function ShareDialog({
         return;
       }
       const { link } = await res.json();
-      await navigator.clipboard.writeText(link.url).catch(() => {});
-      toast.success("Link created and copied");
+      const copied = await copyText(link.url, { failed: null });
+      toast.success(copied ? "Link created and copied" : "Link created");
       load();
     } finally {
       setCreating(false);

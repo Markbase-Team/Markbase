@@ -19,8 +19,8 @@ const buttonVariants = cva(
         destructive:
           "bg-destructive/10 text-destructive hover:bg-destructive/20 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30 dark:focus-visible:ring-destructive/40",
         link: "text-primary underline-offset-4 hover:underline",
-        // The brand's lime, for the one primary action in a panel or a card (Confirm, Connect).
-        accent: "bg-[#e5ff6e] font-semibold text-zinc-900 hover:shadow-[0_0_24px_rgba(229,255,110,0.6)]",
+        // The brand's lime (--primary, theme.css) with its glow, for the one primary action in a panel or a card (Confirm, Connect).
+        accent: "bg-primary font-semibold text-primary-foreground hover:shadow-[0_0_24px_color-mix(in_oklch,var(--primary)_60%,transparent)]",
       },
       size: {
         default:

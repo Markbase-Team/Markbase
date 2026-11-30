@@ -3,7 +3,7 @@
 import { api } from "@markbase/shared/api-client";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Check, ChevronDown, Copy, Globe, Loader2 } from "lucide-react";
+import { Check, ChevronDown, Globe, Loader2 } from "lucide-react";
 import { Button } from "@markbase/ui/button";
 import {
   Dialog,
@@ -19,6 +19,8 @@ import {
   DropdownMenuTrigger,
 } from "@markbase/ui/dropdown-menu";
 import { invalidateUrl } from "@markbase/ui/app-cache";
+import { copyText } from "@markbase/ui/clipboard";
+import { CopyButton } from "@markbase/ui/copy-button";
 
 // Publishing a document to the web, in three parts the header composes: the
 // state (`usePublish`), the "Publish" button that opens the dialog, and the
@@ -62,7 +64,6 @@ export interface PublishControl {
   unpublish: () => Promise<void>;
   /** Ask the server again — the document may have moved on. */
   refresh: () => Promise<void>;
-  copy: (url: string) => Promise<void>;
 }
 
 /** How often a published document's "is it behind?" is asked again while it is open. */
@@ -131,8 +132,8 @@ export function usePublish(docId: string, initial: PublishStatus): PublishContro
     const d = await change("POST", version);
     if (!d) return;
     if (!wasPublished && d.url) {
-      await navigator.clipboard.writeText(d.url).catch(() => {});
-      toast.success("Published — public link copied");
+      const copied = await copyText(d.url, { failed: null });
+      toast.success(copied ? "Published — public link copied" : "Published");
     } else {
       toast.success(version === undefined ? "Published the latest version" : "Published that version");
     }
@@ -143,16 +144,7 @@ export function usePublish(docId: string, initial: PublishStatus): PublishContro
     if (d) toast.success("Unpublished");
   }
 
-  async function copy(target: string) {
-    try {
-      await navigator.clipboard.writeText(target);
-      toast.success("Copied");
-    } catch {
-      toast.error("Couldn't copy");
-    }
-  }
-
-  return { status, busy, publish, unpublish, refresh, copy };
+  return { status, busy, publish, unpublish, refresh };
 }
 
 /** Is there something to publish — nothing public yet, or changes since the published version? */
@@ -241,7 +233,7 @@ export function PublishDialog({
   onOpenChange: (open: boolean) => void;
   publish: PublishControl;
 }) {
-  const { status, busy, copy, refresh } = publish;
+  const { status, busy, refresh } = publish;
 
   // The document may have moved on since the status was last asked.
   useEffect(() => {
@@ -267,14 +259,7 @@ export function PublishDialog({
               >
                 {status.url}
               </a>
-              <Button
-                size="icon-sm"
-                variant="ghost"
-                onClick={() => copy(status.url!)}
-                aria-label="Copy public link"
-              >
-                <Copy className="size-3.5" />
-              </Button>
+              <CopyButton text={status.url} label="Copy public link" iconOnly />
             </div>
 
             <div className="flex min-w-0 items-center gap-2">
