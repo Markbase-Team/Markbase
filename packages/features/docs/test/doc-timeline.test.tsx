@@ -34,7 +34,7 @@ const events: DocEvent[] = [
 
 const timeline = (over: Partial<Timeline> = {}): Timeline => ({
   events,
-  last_check: { name: "Sam", at: at(2026, 11, 22, 12, 10), version: 1 },
+  last_check: { id: "c1", by: "human:u2", name: "Sam", at: at(2026, 11, 22, 12, 10), version: 1 },
   changes_since: 2,
   changed_blocks: [1],
   ...over,
@@ -80,7 +80,7 @@ describe("DocTimeline", () => {
     const cards = screen.getAllByRole("listitem").filter((li) => li.querySelector(".rounded-\\[10px\\]"));
     expect(cards).toHaveLength(2);
     for (const card of cards) expect(card.querySelector(".rounded-\\[10px\\]")!.className).toContain("border-l-[#c7e600]");
-    draw(timeline({ last_check: { name: "Sam", at: at(2026, 12, 1), version: 3 } }));
+    draw(timeline({ last_check: { id: "c1", by: "human:u2", name: "Sam", at: at(2026, 12, 1), version: 3 } }));
     const later = screen.getAllByRole("listitem").filter((li) => li.querySelector(".rounded-\\[10px\\]"));
     expect(later[2].querySelector(".rounded-\\[10px\\]")!.className).not.toContain("border-l-[#c7e600]");
   });
@@ -107,7 +107,7 @@ describe("DocTimeline", () => {
     draw(timeline({ last_check: null, changes_since: 0 }));
     expect(text(screen.getByTestId("confirm-bar"))).toContain("Nobody has checked this yet.");
     expect(text(screen.getByTestId("confirm-bar"))).toContain("Confirm it once you have read it.");
-    draw(timeline({ last_check: { name: "Sam", at: at(2026, 11, 30, 9, 0), version: 1 }, changes_since: 1 }));
+    draw(timeline({ last_check: { id: "c1", by: "human:u2", name: "Sam", at: at(2026, 11, 30, 9, 0), version: 1 }, changes_since: 1 }));
     const bar = screen.getAllByTestId("confirm-bar")[1];
     expect(text(bar)).toMatch(/Sam checked this today at \d\d:\d\d\./);
     expect(text(bar)).toContain("1 change since");

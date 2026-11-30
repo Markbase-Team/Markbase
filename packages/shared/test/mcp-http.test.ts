@@ -63,6 +63,17 @@ describe("toolRequest", () => {
 });
 
 describe("answerMcp", () => {
+  it("calls a tool with no arguments when the arguments aren't an object, and answers nothing that isn't a request", async () => {
+    const { h, calls } = host();
+    await answerMcp({ jsonrpc: "2.0", id: 5, method: "tools/call", params: { name: "docs_readDoc", arguments: "x" } }, h);
+    expect(calls).toEqual([{ tool: "docs_readDoc", args: {} }]);
+    expect(await answerMcp(["not", "a", "request"], h)).toMatchObject({ error: { code: -32600 } });
+    expect(await answerMcp({ jsonrpc: "1.0", id: 1, method: "ping" }, h)).toMatchObject({ error: { code: -32600 } });
+    // A response a client sent us needs no answer.
+    expect(await answerMcp({ jsonrpc: "2.0", id: 1, result: {} }, h)).toBeNull();
+    expect(await answerMcp({ jsonrpc: "2.0", id: 1, error: { code: 1, message: "x" } }, h)).toBeNull();
+  });
+
   it("answers initialize with the version the client asked for, when it knows it", async () => {
     const { h } = host();
     const a = await answerMcp({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18" } }, h);
@@ -141,6 +152,12 @@ describe("the client's name in the session id", () => {
     const name = clientNameIn({ jsonrpc: "2.0", id: 1, method: "initialize", params: { clientInfo: { name: "claude-ai" } } });
     expect(name).toBe("claude-ai");
     expect(clientNameOf(sessionIdFor("Clüde Desktop"))).toBe("Clüde Desktop");
+  });
+
+  it("is null for a message that is not an initialize with a clientInfo object", () => {
+    expect(clientNameIn("initialize")).toBeNull();
+    expect(clientNameIn({ jsonrpc: "2.0", id: 1, method: "initialize", params: "x" })).toBeNull();
+    expect(clientNameIn({ jsonrpc: "2.0", id: 1, method: "initialize", params: { clientInfo: "x" } })).toBeNull();
   });
 
   it("is null for an id this server did not issue", () => {

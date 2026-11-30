@@ -147,7 +147,7 @@ export {
   restoreVersionContent,
   restoreVersion,
   KEYFRAME_EVERY,
-  agentLabel,
+  agentName,
   versionCreditText,
   versionContents,
   type VersionMeta,
@@ -235,7 +235,6 @@ export {
   type TimelineConfirmation,
   type TimelineInput,
   type TimelineVersion,
-  type LastCheck,
 } from "./doc-events";
 export {
   VIEW_NAME_RE,

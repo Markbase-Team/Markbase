@@ -543,3 +543,11 @@ export function docJsonIsValid(docJson: DocJSON): boolean {
     return false;
   }
 }
+
+/** The lines of a text, without the empty one a trailing newline leaves. */
+export function linesOf(text: string): string[] {
+  if (text === "") return [];
+  const lines = text.split("\n");
+  if (lines[lines.length - 1] === "") lines.pop();
+  return lines;
+}

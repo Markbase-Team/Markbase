@@ -1,4 +1,5 @@
-import { randomBytes, timingSafeEqual } from "node:crypto";
+import { randomBytes } from "node:crypto";
+import { secretsMatch } from "@markbase/server/secrets";
 import { joinLink } from "@markbase/shared/instance";
 import { supabase } from "@markbase/server/supabase";
 import { instanceUrl } from "@/lib/instance-url";
@@ -58,9 +59,7 @@ export async function rotateInviteCode(): Promise<string> {
 /** Whether `code` is the instance's current invite code. */
 export async function verifyInviteCode(code: string | null | undefined): Promise<boolean> {
   if (!code) return false;
-  const current = Buffer.from(await inviteCode());
-  const given = Buffer.from(code);
-  return current.length === given.length && timingSafeEqual(current, given);
+  return secretsMatch(code, await inviteCode());
 }
 
 /**

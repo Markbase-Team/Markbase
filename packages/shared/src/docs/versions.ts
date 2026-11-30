@@ -154,8 +154,8 @@ export interface VersionCredit {
   at?: number;
 }
 
-/** An agent's name as people know it. */
-export function agentLabel(agent: string): string {
+/** A tool's name as people know it ("claude" is Claude). The "Jessie's Claude" label is attribution.ts's agentLabel. */
+export function agentName(agent: string): string {
   const known: Record<string, string> = {
     claude: "Claude",
     claude_desktop: "Claude Desktop",
@@ -171,7 +171,7 @@ export function agentLabel(agent: string): string {
  * nobody is named).
  */
 export function versionCreditText(v: { author?: string; agents?: string[]; mixed?: boolean }): string | null {
-  const agents = (v.agents ?? []).map(agentLabel);
+  const agents = (v.agents ?? []).map(agentName);
   if (agents.length === 0) return v.author ?? null;
   if (v.mixed) return [v.author ?? "You", ...agents].join(" + ");
   // Whose agent, when the version says: "Jessie's Claude".

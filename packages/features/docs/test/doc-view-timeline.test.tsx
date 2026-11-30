@@ -52,7 +52,7 @@ vi.mock("../src/ui/ports", () => ({ useDocsPorts: () => PORTS }));
 
 const { DocView } = await import("../src/ui/doc-view");
 
-const TL = (n: number, blocks: number[] = []): Timeline => ({ events: [], last_check: n ? { name: "Sam", at: "2026-11-22T12:10:00Z", version: 1 } : null, changes_since: n, changed_blocks: blocks });
+const TL = (n: number, blocks: number[] = []): Timeline => ({ events: [], last_check: n ? { id: "c1", by: "human:u2", name: "Sam", at: "2026-11-22T12:10:00Z", version: 1 } : null, changes_since: n, changed_blocks: blocks });
 const TAB = { id: "d1", title: "Runbook", doc_json: { type: "doc", content: [] }, version: 0, seedMarkdown: "" };
 
 function draw(over: Partial<Parameters<typeof DocView>[0]> = {}) {

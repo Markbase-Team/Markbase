@@ -1,15 +1,14 @@
 "use client";
 
 // A document's timeline, asked of GET /docs/:id/timeline — the same call an
-// agent's `docs_docTimeline` tool makes — and asked again a moment after the
-// document changes (useLiveDoc). Confirming the current text is here too
-// (POST /docs/:id/verify), since the timeline's bottom bar is where it is
-// done, and the answer is the timeline again.
+// agent's `docs_docTimeline` tool makes (useDocAnswer). Confirming the current
+// text is here too (POST /docs/:id/verify), since the timeline's bottom bar is
+// where it is done, and the answer is the timeline again.
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import type { Timeline } from "@markbase/shared/docs";
 import { useDocFetch } from "./doc-client";
-import { useLiveDoc } from "./use-live-doc";
+import { useDocAnswer } from "./use-doc-answer";
 
 /** What the editor marks: the units that changed since the last check, and who checked. Null: nothing to mark. */
 export function changedSinceOf(timeline: Timeline | null): { blocks: number[]; name: string } | null {
@@ -29,32 +28,9 @@ export interface DocTimelineState {
 
 export function useDocTimeline(docId: string, enabled = true): DocTimelineState {
   const docFetch = useDocFetch();
-  const { tick, local } = useLiveDoc(docId, enabled);
-  const available = !local;
-  const [state, setState] = useState<{ docId: string; timeline: Timeline | null }>({ docId, timeline: null });
-  const [loading, setLoading] = useState(enabled && available);
+  const { available, answer, loading, ask } = useDocAnswer<Timeline>(docId, "timeline", enabled);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const asked = useRef(0);
-
-  const ask = useCallback(async (): Promise<void> => {
-    const mine = ++asked.current;
-    try {
-      const res = await docFetch(`/api/v1/docs/${docId}/timeline`, { cache: "no-store" });
-      if (!res.ok) return;
-      const body = (await res.json()) as Timeline;
-      if (mine === asked.current) setState({ docId, timeline: body });
-    } catch {
-      // Offline: keep showing the last answer.
-    } finally {
-      if (mine === asked.current) setLoading(false);
-    }
-  }, [docFetch, docId]);
-
-  useEffect(() => {
-    if (!available || !enabled) return;
-    void ask();
-  }, [ask, available, enabled, tick]);
 
   const confirm = useCallback(async (): Promise<void> => {
     setConfirming(true);
@@ -74,5 +50,5 @@ export function useDocTimeline(docId: string, enabled = true): DocTimelineState 
     }
   }, [ask, docFetch, docId]);
 
-  return { available, timeline: state.docId === docId ? state.timeline : null, loading, confirm, confirming, error };
+  return { available, timeline: answer, loading, confirm, confirming, error };
 }

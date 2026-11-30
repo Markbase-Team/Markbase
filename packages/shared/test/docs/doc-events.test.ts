@@ -202,7 +202,7 @@ describe("timelineOf", () => {
       "incident.resolved",
       "doc.edited",
     ]);
-    expect(t.last_check).toEqual({ name: "Sam", at: "2026-11-22T12:10:00Z", version: 2 });
+    expect(t.last_check).toEqual({ id: "c1", by: "human:u2", name: "Sam", at: "2026-11-22T12:10:00Z", version: 2 });
     // The PR and Claude's edit; the incident is context, not a change.
     expect(t.changes_since).toBe(2);
     // Version 2 is the baseline: step 2 changed since.

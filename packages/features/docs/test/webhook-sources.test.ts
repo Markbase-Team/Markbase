@@ -75,9 +75,7 @@ describe("GitHub", () => {
           title: "feat(api): retry budget per route",
           ref: "#512",
           url: "https://github.com/x/y/pull/512",
-          fields: {},
-          files: ["src/api/budget.ts", "src/api/errors.ts"],
-          service: null,
+          fields: { files: ["src/api/budget.ts", "src/api/errors.ts"] },
         },
       ],
     });
@@ -90,8 +88,8 @@ describe("GitHub", () => {
     const parsed = github.parse(signed(body), body);
     expect(parsed).toEqual({
       events: [
-        { kind: "commit.pushed", externalId: "1111111aaaaaaa", at: "2026-11-30T01:40:00.000Z", actorName: "Sam Lee", title: "fix: retries", ref: "1111111", url: "https://github.com/x/y/commit/a1b2c3d", fields: {}, files: ["src/api/errors.ts"], service: null },
-        { kind: "commit.pushed", externalId: "2222222bbbbbbb", at: "2026-11-30T01:40:00.000Z", actorName: "sam", title: "docs: note", ref: "2222222", url: "https://github.com/x/y/commit/a1b2c3d", fields: {}, files: ["README.md", "OLD.md"], service: null },
+        { kind: "commit.pushed", externalId: "1111111aaaaaaa", at: "2026-11-30T01:40:00.000Z", actorName: "Sam Lee", title: "fix: retries", ref: "1111111", url: "https://github.com/x/y/commit/a1b2c3d", fields: { files: ["src/api/errors.ts"] } },
+        { kind: "commit.pushed", externalId: "2222222bbbbbbb", at: "2026-11-30T01:40:00.000Z", actorName: "sam", title: "docs: note", ref: "2222222", url: "https://github.com/x/y/commit/a1b2c3d", fields: { files: ["README.md", "OLD.md"] } },
       ],
     });
   });
@@ -164,8 +162,6 @@ describe("Grafana OnCall", () => {
           ref: "I5HXK5V2",
           url: "https://g.example/alert-groups/I5HXK5V2",
           fields: { service: "api", severity: "sev1", duration_s: 38 * 60 },
-          files: [],
-          service: "api",
         },
       ],
     });
@@ -184,12 +180,12 @@ describe("Grafana OnCall", () => {
     const bare = delivery({ alert_group: { id: "X", created_at: "2026-11-30T02:14:00Z" }, alert_payload: { severity: "p1" }, user: {} });
     expect(grafana.parse(H(), bare)).toEqual({
       events: [
-        { kind: "incident.resolved", externalId: "X", at: "2026-11-30T02:52:00.000Z", actorName: "Grafana OnCall", title: null, ref: "X", url: null, fields: { service: "Alertmanager api", severity: "p1", duration_s: 38 * 60 }, files: [], service: "Alertmanager api" },
+        { kind: "incident.resolved", externalId: "X", at: "2026-11-30T02:52:00.000Z", actorName: "Grafana OnCall", title: null, ref: "X", url: null, fields: { service: "Alertmanager api", severity: "p1", duration_s: 38 * 60 } },
       ],
     });
     // No created_at: no duration. A numeric id, and the id at the top level.
     const noStart = delivery({ alert_group: { id: 7 }, integration: null, alert_payload: null });
-    expect(grafana.parse(H(), noStart)).toMatchObject({ events: [{ externalId: "7", fields: {}, service: null }] });
+    expect(grafana.parse(H(), noStart)).toMatchObject({ events: [{ externalId: "7", fields: {} }] });
     const topId = delivery({ alert_group: {}, alert_group_id: "G9" });
     expect(grafana.parse(H(), topId)).toMatchObject({ events: [{ externalId: "G9" }] });
     // A triggered event with no created_at uses the event's own time.

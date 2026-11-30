@@ -40,9 +40,7 @@ const pr: IncomingEvent = {
   title: "retry budget",
   ref: "#512",
   url: null,
-  fields: {},
-  files: ["src/api/errors.ts", "src/billing/pay.ts", "README.md"],
-  service: null,
+  fields: { files: ["src/api/errors.ts", "src/billing/pay.ts", "README.md"] },
 };
 const triggered: IncomingEvent = {
   kind: "incident.triggered",
@@ -53,8 +51,6 @@ const triggered: IncomingEvent = {
   ref: "I1",
   url: null,
   fields: { service: "api", severity: "sev1" },
-  files: [],
-  service: "api",
 };
 
 beforeEach(() => {
@@ -90,7 +86,7 @@ describe("a code change", () => {
 
   it("keeps the event's own fields, and a document with no text still links by covers", async () => {
     contents = [{ id: "runbook", content: null as unknown as string }];
-    const links = await linkEvent({ ...pr, kind: "commit.pushed", fields: { severity: "x" } }, VAULT);
+    const links = await linkEvent({ ...pr, kind: "commit.pushed", fields: { ...pr.fields, severity: "x" } }, VAULT);
     expect(links.map((l) => [l.docId, l.reason, l.fields.file])).toEqual([
       ["runbook", "covers", "src/api/errors.ts"],
       ["billing", "covers", "src/billing/pay.ts"],
@@ -98,8 +94,9 @@ describe("a code change", () => {
     expect(links[0].fields.severity).toBe("x");
   });
 
-  it("links nothing for a change with no files, without asking the database", async () => {
-    expect(await linkEvent({ ...pr, files: [] }, VAULT)).toEqual([]);
+  it("links nothing for a change with no files, or none named, without asking the database", async () => {
+    expect(await linkEvent({ ...pr, fields: { files: [] } }, VAULT)).toEqual([]);
+    expect(await linkEvent({ ...pr, fields: {} }, VAULT)).toEqual([]);
     expect(fake.calls).toEqual([]);
   });
 
@@ -146,8 +143,8 @@ describe("an incident", () => {
 
   it("links by reads alone when the alert names no service, in chunks of documents", async () => {
     candidates = Array.from({ length: 250 }, (_, i) => doc(`d${i}`, {}));
-    reads = [{ doc_id: "d249", owner_id: "u1", client: "claude", provider: null }];
-    const links = await linkEvent({ ...triggered, service: null, fields: {} }, VAULT);
+    reads = [{ doc_id: "d249", owner_id: "u1", client: "claude", provider: "claude_code" }];
+    const links = await linkEvent({ ...triggered, fields: {} }, VAULT);
     expect(links).toEqual([{ docId: "d249", fields: { reader: "Jessie's Claude" }, reason: "read_during", detail: "Jessie's Claude" }]);
     const chunks = fake.calls.filter((c) => c.table === "user_analytics_events");
     expect(chunks).toHaveLength(2);
@@ -157,9 +154,9 @@ describe("an incident", () => {
 
   it("names a reader whose tool nobody recorded as an agent, and reads an empty log as nobody", async () => {
     reads = [{ doc_id: "notes", owner_id: "u2", client: null, provider: null }];
-    expect((await linkEvent({ ...triggered, service: null }, VAULT)).map((l) => l.detail)).toEqual(["Sam's agent"]);
+    expect((await linkEvent({ ...triggered, fields: { severity: "sev1" } }, VAULT)).map((l) => l.detail)).toEqual(["Sam's agent"]);
     results.user_analytics_events = { data: null, error: null };
-    expect(await linkEvent({ ...triggered, service: null }, VAULT)).toEqual([]);
+    expect(await linkEvent({ ...triggered, fields: { severity: "sev1" } }, VAULT)).toEqual([]);
     results.user_analytics_events = (call) => ({ data: reads.filter((r) => askedIds(call).includes(r.doc_id)), error: readsError });
   });
 

@@ -264,7 +264,7 @@ curl -s -X POST -H "$AUTH" -H "$CLIENT" "$BASE/docs/$ID/verify"
 `GET /docs/:id/timeline` · role: **viewer** · scope: read
 
 - **When:** To see what happened to a document before relying on it or changing it: every edit with its new text, every property change, who checked it and when, and the pull requests and incidents linked to it, with the tools' own times. changes_since counts what outdates the text since the last check; changed_blocks are the blocks of the text that changed since.
-- **Output:** { events: [{ id, kind, source, at, actor: { name, agent }, title?, ref?, url?, fields, link }], last_check: { name, at, version } | null, changes_since, changed_blocks: [number] }
+- **Output:** { events: [{ id, kind, source, at, actor: { name, agent }, title?, ref?, url?, fields, link }], last_check: { id, by, name, at, version } | null, changes_since, changed_blocks: [number] }
 
 ```bash
 curl -s -H "$AUTH" -H "$CLIENT" "$BASE/docs/$ID/timeline" | jq '{last_check, changes_since}'

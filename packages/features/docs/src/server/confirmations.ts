@@ -1,5 +1,5 @@
 import { supabase } from "@markbase/server/supabase";
-import type { ActorRef, Confirmation } from "@markbase/shared/docs";
+import type { ActorRef, Confirmation, TimelineConfirmation } from "@markbase/shared/docs";
 
 // Confirmations (docs.doc_confirmations): the one record a document's trust is
 // worked out from. Written only here, by the API, as the signed-in caller;
@@ -21,8 +21,8 @@ export async function addConfirmation(input: {
   return { by: data.actor as string, at: data.created_at as string };
 }
 
-/** A confirmation with its row id and the version it was made against. */
-export type ConfirmationRecord = Confirmation & { id: string; version: number };
+/** A confirmation as the timeline takes it, before the actor is named. */
+export type ConfirmationRecord = Omit<TimelineConfirmation, "name">;
 
 /** Every confirmation of a document, oldest first. */
 export async function listConfirmations(docId: string): Promise<ConfirmationRecord[]> {

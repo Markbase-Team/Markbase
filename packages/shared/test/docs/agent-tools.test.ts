@@ -66,6 +66,11 @@ describe("parseAgentTools", () => {
     expect(parseAgentTools(JSON.stringify({ tools: sent }))).toEqual(sent);
   });
 
+  it("refuses a tool or a param that isn't an object", () => {
+    expect(parseAgentTools(JSON.stringify({ tools: ["docs_newThing"] }))).toBeNull();
+    expect(parseAgentTools(JSON.stringify({ tools: [{ name: "docs_newThing", description: "New", method: "POST", path: "/p", params: ["x"] }] }))).toBeNull();
+  });
+
   it("accepts a tool this build has never heard of", () => {
     const body = JSON.stringify({
       tools: [{ name: "docs_newThing", description: "New", method: "POST", path: "/docs/:id/new", params: [{ name: "x", type: "string" }] }],

@@ -57,7 +57,8 @@
     "./docs": "./src/docs/index.ts",
     "./docs/*": "./src/docs/*.ts",
     "./worker-refresh": "./src/worker-refresh.ts",
-    "./git-remote": "./src/git-remote.ts"
+    "./git-remote": "./src/git-remote.ts",
+    "./json": "./src/json.ts"
   },
   "scripts": {
     "test": "vitest run",

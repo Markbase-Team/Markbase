@@ -40,7 +40,7 @@ describe("changedSinceOf", () => {
   it("names the units to mark and who checked, or nothing when there is no check or no change", () => {
     expect(changedSinceOf(null)).toBeNull();
     expect(changedSinceOf(TL(0))).toBeNull();
-    const check = { name: "Sam", at: "2026-11-22T12:10:00Z", version: 1 };
+    const check = { id: "c1", by: "human:u2", name: "Sam", at: "2026-11-22T12:10:00Z", version: 1 };
     expect(changedSinceOf({ ...TL(0), last_check: check })).toBeNull();
     expect(changedSinceOf({ ...TL(2), last_check: check, changed_blocks: [2, 3] })).toEqual({ blocks: [2, 3], name: "Sam" });
   });
@@ -133,6 +133,12 @@ describe("useDocTimeline", () => {
     expect(result.current.timeline).toEqual(TL(1));
     rerender({ id: "d2" });
     expect(result.current.timeline).toBeNull();
+    // The next document's first ask fails: nothing of the one before shows.
+    fetchMock.mockReset();
+    fetchMock.mockRejectedValue(new Error("offline"));
+    rerender({ id: "d3" });
+    await settle();
+    expect(result.current).toMatchObject({ timeline: null, loading: false });
   });
 });
 

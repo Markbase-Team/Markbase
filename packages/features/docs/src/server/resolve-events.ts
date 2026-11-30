@@ -1,6 +1,8 @@
 import { supabase } from "@markbase/server/supabase";
 import { HOOK_EVENT_ACTIONS } from "@markbase/shared/analytics/hook-events";
-import { agentLabel, mentionOf, pathsMatch, type DocEventFields, type JSONValue, type LinkReason } from "@markbase/shared/docs";
+import { isProvider } from "@markbase/shared/agent-sessions";
+import { agentLabel } from "@markbase/shared/attribution";
+import { mentionOf, pathsMatch, readCoreFields, type DocEventFields, type LinkReason } from "@markbase/shared/docs";
 import { ownerDisplayName } from "./owner-name";
 import { queryDocuments } from "./query-documents";
 import type { IncomingEvent } from "./webhook-sources";
@@ -28,12 +30,6 @@ const DEFAULT_OPEN_MS = 24 * 60 * 60 * 1000;
 /** The actions that are an agent reading a document. */
 const READ_ACTIONS = [HOOK_EVENT_ACTIONS.read, "docs_readDoc"];
 
-function coversOf(value: JSONValue | undefined): string[] {
-  if (typeof value === "string") return [value];
-  if (Array.isArray(value)) return value.filter((v): v is string => typeof v === "string");
-  return [];
-}
-
 /** The text of every document in a vault, by id, for finding which name a file. */
 async function contentsOf(vaultId: string): Promise<Map<string, string>> {
   const { data, error } = await supabase
@@ -48,7 +44,7 @@ async function contentsOf(vaultId: string): Promise<Map<string, string>> {
 }
 
 /** For a change to code: documents by `covers`, then by a mention of a changed file. */
-async function linkCodeChange(event: IncomingEvent, vault: { id: string; owner_id: string }): Promise<DocLink[]> {
+async function linkCodeChange(event: IncomingEvent, files: readonly string[], vault: { id: string; owner_id: string }): Promise<DocLink[]> {
   const [candidates, contents] = await Promise.all([
     queryDocuments({ userId: vault.owner_id, contains: {}, limit: MAX_CANDIDATES, vaultId: vault.id }),
     contentsOf(vault.id),
@@ -56,12 +52,12 @@ async function linkCodeChange(event: IncomingEvent, vault: { id: string; owner_i
   const links: DocLink[] = [];
   for (const doc of candidates) {
     const content = contents.get(doc.id) ?? "";
-    const covers = coversOf(doc.properties.covers);
-    const glob = covers.find((g) => pathsMatch([g], event.files)) ?? null;
-    const covered = glob ? event.files.filter((f) => pathsMatch([glob], [f])) : [];
+    const { covers } = readCoreFields(doc.properties).fields;
+    const glob = covers.find((g) => pathsMatch([g], files)) ?? null;
+    const covered = glob ? files.filter((f) => pathsMatch([glob], [f])) : [];
     // The file the line names: one the text mentions, else the first covered one.
     let mention: { file: string; step: number | null } | null = null;
-    for (const file of event.files) {
+    for (const file of files) {
       const m = mentionOf(content, file);
       if (m) {
         mention = { file, step: m.step };
@@ -90,7 +86,7 @@ async function readersDuring(candidateIds: string[], from: string, to: string): 
   for (let i = 0; i < candidateIds.length; i += ID_CHUNK) {
     const { data, error } = await supabase
       .from("user_analytics_events")
-      .select("doc_id, owner_id, client, provider")
+      .select("doc_id, owner_id, provider")
       .in("doc_id", candidateIds.slice(i, i + ID_CHUNK))
       .eq("actor_kind", "agent")
       .eq("outcome", "success")
@@ -102,9 +98,8 @@ async function readersDuring(candidateIds: string[], from: string, to: string): 
     for (const row of data ?? []) {
       const docId = row.doc_id as string;
       if (readers.has(docId)) continue;
-      const owner = await ownerDisplayName(row.owner_id as string);
-      const tool = (row.client as string | null) ?? (row.provider as string | null) ?? "agent";
-      readers.set(docId, `${owner}'s ${agentLabel(tool)}`);
+      const provider = row.provider as string | null;
+      readers.set(docId, agentLabel(await ownerDisplayName(row.owner_id as string), isProvider(provider) ? provider : "unknown"));
     }
   }
   return readers;
@@ -112,9 +107,10 @@ async function readersDuring(candidateIds: string[], from: string, to: string): 
 
 /** For an incident: documents of the alert's service, and documents an agent read while it was open. */
 async function linkIncident(event: IncomingEvent, vault: { id: string; owner_id: string }): Promise<DocLink[]> {
+  const service = event.fields.service ?? null;
   const [byService, candidates] = await Promise.all([
-    event.service
-      ? queryDocuments({ userId: vault.owner_id, contains: { service: event.service }, limit: MAX_CANDIDATES, vaultId: vault.id })
+    service
+      ? queryDocuments({ userId: vault.owner_id, contains: { service }, limit: MAX_CANDIDATES, vaultId: vault.id })
       : Promise.resolve([]),
     queryDocuments({ userId: vault.owner_id, contains: {}, limit: MAX_CANDIDATES, vaultId: vault.id }),
   ]);
@@ -129,7 +125,7 @@ async function linkIncident(event: IncomingEvent, vault: { id: string; owner_id:
   const linked = new Set<string>();
   for (const doc of byService) {
     const reader = readers.get(doc.id);
-    links.push({ docId: doc.id, fields: { ...event.fields, ...(reader ? { reader } : {}) }, reason: "service", detail: event.service });
+    links.push({ docId: doc.id, fields: { ...event.fields, ...(reader ? { reader } : {}) }, reason: "service", detail: service });
     linked.add(doc.id);
   }
   for (const [docId, reader] of readers) {
@@ -142,7 +138,8 @@ async function linkIncident(event: IncomingEvent, vault: { id: string; owner_id:
 /** The documents an event is about, with the fields the timeline shows for each. */
 export async function linkEvent(event: IncomingEvent, vault: { id: string; owner_id: string }): Promise<DocLink[]> {
   if (event.kind === "pr.merged" || event.kind === "commit.pushed") {
-    return event.files.length ? linkCodeChange(event, vault) : [];
+    const files = event.fields.files ?? [];
+    return files.length ? linkCodeChange(event, files, vault) : [];
   }
   return linkIncident(event, vault);
 }

@@ -105,6 +105,11 @@ describe("Cursor", () => {
     expect(c.phase).toBe("after");
     expect(c.writes).toEqual([{ file: "/ws/a.md", edits: [{ oldText: "a", newText: "b", replaceAll: false }] }]);
   });
+
+  it("reads an edit that isn't an object as no edits", () => {
+    const c = call({ ...base, hook_event_name: "afterFileEdit", file_path: "/ws/a.md", edits: ["a"] });
+    expect(c.writes).toEqual([{ file: "/ws/a.md", edits: null }]);
+  });
 });
 
 describe("anything else", () => {

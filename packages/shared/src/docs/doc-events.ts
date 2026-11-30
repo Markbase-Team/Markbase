@@ -1,8 +1,8 @@
 import { diffArrays } from "diff";
 import type { JSONValue } from "./types";
-import { markdownToDoc, splitFrontmatter } from "./markdown";
+import { linesOf, markdownToDoc, splitFrontmatter } from "./markdown";
 import { meaningOf, type Confirmation, type VersionText } from "./doc-status";
-import { agentLabel } from "./versions";
+import { agentName } from "./versions";
 
 // The timeline of a document: what happened to it, in order, from typed
 // events. Design: "Doc Timeline Panel" (the canvas) and "Doc freshness:
@@ -40,7 +40,7 @@ export interface EventActor {
 
 /** The structured fields a line or card is filled from; which ones depends on the kind. */
 export interface DocEventFields {
-  /** pr.merged, commit.pushed: the changed files that touch this document. */
+  /** pr.merged, commit.pushed: the changed files; as a tool sent them, every one; once linked, the ones that touch this document. */
   files?: string[];
   /** The one named in the line, and the step of this document that names it. */
   file?: string;
@@ -117,17 +117,11 @@ export interface TimelineInput {
   markdown: string;
 }
 
-export interface LastCheck {
-  name: string;
-  at: string;
-  version: number;
-}
-
 export interface Timeline {
   /** Oldest first. */
   events: DocEvent[];
-  /** The latest confirmation, whoever made it; null when nobody ever did. */
-  last_check: LastCheck | null;
+  /** The latest confirmation, whoever made it, named as the timeline names them; null when nobody ever did. */
+  last_check: TimelineConfirmation | null;
   /** Events after the last check that outdate the text: edits, property changes, code changes. */
   changes_since: number;
   /** Indexes of the document's change units (blocks, or items of a top-level list) that are new or changed since the last check. */
@@ -136,14 +130,6 @@ export interface Timeline {
 
 /** The kinds that count as a change to what the document says or depends on. */
 const CHANGE_KINDS: ReadonlySet<DocEventKind> = new Set(["doc.edited", "property.set", "pr.merged", "commit.pushed"]);
-
-/** A line as the lines of a text, without the empty one a trailing newline leaves. */
-function linesOf(text: string): string[] {
-  if (text === "") return [];
-  const lines = text.split("\n");
-  if (lines[lines.length - 1] === "") lines.pop();
-  return lines;
-}
 
 /** The step number of an ordered-list line (`3. …`, `3) …`), or null. */
 export function stepOf(line: string): number | null {
@@ -177,7 +163,7 @@ export function durationText(seconds: number): string {
 
 /** Who a version credits, as the timeline names them. */
 export function versionActor(v: { author?: string; agents?: string[]; mixed?: boolean }): EventActor {
-  const agents = (v.agents ?? []).map(agentLabel).join(" + ");
+  const agents = (v.agents ?? []).map(agentName).join(" + ");
   if (agents && !v.mixed) return { name: v.author ? `${v.author}'s ${agents}` : agents, agent: true };
   if (agents && v.mixed) return { name: `${v.author ?? "Someone"} + ${agents}`, agent: true };
   return { name: v.author ?? "Someone", agent: false };
@@ -186,7 +172,7 @@ export function versionActor(v: { author?: string; agents?: string[]; mixed?: bo
 /** The actor of a confirmation: `human:<id>` with the resolved name, `agent:<tool>` by its label. */
 export function confirmationActor(c: { by: string; name: string }): EventActor {
   const agent = c.by.startsWith("agent:");
-  return { name: agent ? agentLabel(c.name) : c.name, agent };
+  return { name: agent ? agentName(c.name) : c.name, agent };
 }
 
 function valueText(value: JSONValue): string {
@@ -359,7 +345,7 @@ export function timelineOf(input: TimelineInput): Timeline {
   ].sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || a.id.localeCompare(b.id));
 
   const last = input.confirmations.at(-1) ?? null;
-  const last_check: LastCheck | null = last ? { name: confirmationActor(last).name, at: last.at, version: last.version } : null;
+  const last_check = last ? { ...last, name: confirmationActor(last).name } : null;
   const since = last ? Date.parse(last.at) : -Infinity;
   const changes_since = last ? events.filter((e) => CHANGE_KINDS.has(e.kind) && Date.parse(e.at) > since).length : 0;
   const baseline = last ? input.versions.find((v) => v.index === last.version)?.content : undefined;

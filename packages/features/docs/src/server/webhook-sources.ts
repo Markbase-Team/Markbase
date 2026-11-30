@@ -1,5 +1,7 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac } from "node:crypto";
+import { secretsMatch } from "@markbase/server/secrets";
 import type { DocEventFields, DocEventKind } from "@markbase/shared/docs";
+import { isJsonObject, type Json, type JsonObject } from "@markbase/shared/json";
 
 // The tools a vault can take events from, each as an adapter: how a delivery
 // proves it is the tool's (the vault's webhook secret, carried the way that
@@ -28,11 +30,8 @@ export interface IncomingEvent {
   title: string | null;
   ref: string | null;
   url: string | null;
+  /** pr.merged, commit.pushed: every file the change touched, in `files`; incident.*: the service and severity the alert names. */
   fields: DocEventFields;
-  /** pr.merged, commit.pushed: every file the change touched. */
-  files: string[];
-  /** incident.*: the service the alert names, when it names one. */
-  service: string | null;
 }
 
 /** What a delivery turned out to be. */
@@ -46,27 +45,21 @@ export interface WebhookSourceAdapter {
   parse(headers: Headers, rawBody: string): Parsed;
 }
 
-function same(a: string, b: string): boolean {
-  const x = Buffer.from(a);
-  const y = Buffer.from(b);
-  return x.length === y.length && timingSafeEqual(x, y);
-}
-
-function jsonOf(rawBody: string): Record<string, unknown> | null {
+function jsonOf(rawBody: string): JsonObject | null {
   try {
-    const v = JSON.parse(rawBody) as unknown;
-    return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+    const v = JSON.parse(rawBody) as Json;
+    return isJsonObject(v) ? v : null;
   } catch {
     return null;
   }
 }
 
-const str = (v: unknown): string | null => (typeof v === "string" && v ? v : null);
-const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
-const strs = (v: unknown): string[] => (Array.isArray(v) ? v.filter((s): s is string => typeof s === "string") : []);
+const str = (v: Json | undefined): string | null => (typeof v === "string" && v ? v : null);
+const obj = (v: Json | undefined): JsonObject | null => (v !== undefined && isJsonObject(v) ? v : null);
+const strs = (v: Json | undefined): string[] => (Array.isArray(v) ? v.filter((s): s is string => typeof s === "string") : []);
 
 /** A time the tool gave, as ISO 8601, or null when it is not a time. */
-function isoOf(v: unknown): string | null {
+function isoOf(v: Json | undefined): string | null {
   const s = str(v);
   if (!s) return null;
   const ms = Date.parse(s);
@@ -81,16 +74,8 @@ function isoOf(v: unknown): string | null {
 // every file the push changed; any other push is one commit.pushed per commit.
 // ---------------------------------------------------------------------------
 
-interface GithubCommit {
-  id?: unknown;
-  message?: unknown;
-  timestamp?: unknown;
-  url?: unknown;
-  author?: unknown;
-  added?: unknown;
-  modified?: unknown;
-  removed?: unknown;
-}
+/** A commit as GitHub's push payload lists it: id, message, timestamp, url, author, added, modified, removed. */
+type GithubCommit = JsonObject;
 
 /** The PR number a commit message names, if any. */
 export function prNumberOf(message: string): number | null {
@@ -120,7 +105,7 @@ export const github: WebhookSourceAdapter = {
   authenticate(headers, rawBody, secret) {
     const given = headers.get("x-hub-signature-256") ?? "";
     const expected = `sha256=${createHmac("sha256", secret).update(rawBody).digest("hex")}`;
-    return same(given, expected);
+    return secretsMatch(given, expected);
   },
   parse(headers, rawBody) {
     const event = headers.get("x-github-event") ?? "";
@@ -130,8 +115,8 @@ export const github: WebhookSourceAdapter = {
     const repo = obj(body.repository);
     const branch = str(repo?.default_branch) ?? "main";
     if (body.ref !== `refs/heads/${branch}`) return { ignored: `a push to ${String(body.ref)}, not ${branch}` };
-    const commits = (Array.isArray(body.commits) ? body.commits : []).filter((c): c is GithubCommit => !!obj(c));
-    const head = obj(body.head_commit) as GithubCommit | null;
+    const commits = (Array.isArray(body.commits) ? body.commits : []).filter((c): c is GithubCommit => isJsonObject(c));
+    const head = obj(body.head_commit);
     const pusher = str(obj(body.pusher)?.name) ?? "GitHub";
     const repoUrl = str(repo?.html_url);
     if (!head || commits.length === 0) return { ignored: "a push with no commits" };
@@ -151,9 +136,7 @@ export const github: WebhookSourceAdapter = {
             title: titleOf(headMessage),
             ref: `#${pr}`,
             url: repoUrl ? `${repoUrl}/pull/${pr}` : null,
-            fields: {},
-            files,
-            service: null,
+            fields: { files },
           },
         ],
       };
@@ -171,9 +154,7 @@ export const github: WebhookSourceAdapter = {
         title: titleOf(str(commit.message) ?? ""),
         ref: sha.slice(0, 7),
         url: str(commit.url),
-        fields: {},
-        files: filesOf(commit),
-        service: null,
+        fields: { files: filesOf(commit) },
       });
     }
     return events.length ? { events } : { ignored: "a push whose commits have no id or time" };
@@ -201,7 +182,7 @@ export const grafana: WebhookSourceAdapter = {
   howToAuthenticate: "In Grafana OnCall, add an outgoing webhook for alert group created and resolved events with this URL, and the header Authorization: Bearer <secret>.",
   authenticate(headers, _rawBody, secret) {
     const given = headers.get("authorization") ?? "";
-    return same(given, `Bearer ${secret}`);
+    return secretsMatch(given, `Bearer ${secret}`);
   },
   parse(_headers, rawBody) {
     const body = jsonOf(rawBody);
@@ -240,8 +221,6 @@ export const grafana: WebhookSourceAdapter = {
           ref: id,
           url: str(group?.permalink),
           fields,
-          files: [],
-          service,
         },
       ],
     };

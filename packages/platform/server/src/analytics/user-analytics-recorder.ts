@@ -1,4 +1,5 @@
 import { callerFromHeaders, type Caller } from "@markbase/shared/auth";
+import { isJsonObject } from "@markbase/shared/json";
 import type { EndpointCall, JsonValue } from "@markbase/shared/endpoint";
 import type { McpProtocolEvent } from "@markbase/shared/mcp-http";
 import {
@@ -92,7 +93,7 @@ export interface CreatedIds {
 }
 
 function objectOf(value: JsonValue | undefined): { [key: string]: JsonValue } | null {
-  return value !== null && typeof value === "object" && !Array.isArray(value) ? value : null;
+  return value !== undefined && isJsonObject(value) ? value : null;
 }
 
 function idIn(value: JsonValue | undefined): string | undefined {

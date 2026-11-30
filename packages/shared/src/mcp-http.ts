@@ -18,6 +18,7 @@
 // that travels in the session id the client sends back with each request.
 
 import { toolAnnotations, toolInputSchema, type AgentTool, type Json } from "./endpoint-tools";
+import { isJsonObject } from "./json";
 
 /** MCP protocol revisions this server answers, newest first. */
 export const MCP_PROTOCOL_VERSIONS: readonly string[] = [
@@ -133,9 +134,6 @@ export interface McpHost {
   onEvent?(event: McpProtocolEvent, asked?: string): void;
 }
 
-function isObject(value: Json | undefined): value is JsonObject {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function result(id: Json, value: JsonObject): JsonObject {
   return { jsonrpc: "2.0", id, result: value };
@@ -163,7 +161,7 @@ async function callTool(params: JsonObject, host: McpHost): Promise<JsonObject> 
     host.onEvent?.("unknown_tool", typeof params.name === "string" ? params.name : undefined);
     return toolResult(`Unknown tool: ${String(params.name)}`, true);
   }
-  const args = isObject(params.arguments) ? params.arguments : {};
+  const args = isJsonObject(params.arguments) ? params.arguments : {};
   try {
     const answer = await host.call(tool, args);
     const text = pretty(answer.body);
@@ -196,14 +194,14 @@ function appMeta(app: McpApp): JsonObject {
  * Answer one JSON-RPC message. Null for a notification, which has no answer.
  */
 export async function answerMcp(message: Json, host: McpHost): Promise<JsonObject | null> {
-  if (!isObject(message) || message.jsonrpc !== "2.0" || typeof message.method !== "string") {
+  if (!isJsonObject(message) || message.jsonrpc !== "2.0" || typeof message.method !== "string") {
     // A response a client sent us (it has no method) needs no answer either.
-    if (isObject(message) && message.jsonrpc === "2.0" && ("result" in message || "error" in message)) return null;
+    if (isJsonObject(message) && message.jsonrpc === "2.0" && ("result" in message || "error" in message)) return null;
     return failure(null, -32600, "Not a JSON-RPC 2.0 request.");
   }
   const { id, method } = message;
   if (id === undefined) return null;
-  const params = isObject(message.params) ? message.params : {};
+  const params = isJsonObject(message.params) ? message.params : {};
 
   switch (method) {
     case "initialize": {
@@ -326,9 +324,9 @@ export async function answerMcpLine(
 
 /** The client's name, when this message is the `initialize` that states it. */
 export function clientNameIn(message: Json): string | null {
-  if (!isObject(message) || message.method !== "initialize" || !isObject(message.params)) return null;
+  if (!isJsonObject(message) || message.method !== "initialize" || !isJsonObject(message.params)) return null;
   const info = message.params.clientInfo;
-  return isObject(info) && typeof info.name === "string" && info.name.trim() ? info.name.trim().slice(0, 64) : null;
+  return isJsonObject(info) && typeof info.name === "string" && info.name.trim() ? info.name.trim().slice(0, 64) : null;
 }
 
 const SESSION_PREFIX = "mb1.";
