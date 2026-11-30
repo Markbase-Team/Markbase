@@ -40,6 +40,9 @@ import { DEFAULT_PANEL_WIDTH, savedPanelWidth, startPanelDrag } from "./panel-wi
 import { useClientValue } from "./client-value";
 import { submitKeys } from "@markbase/ui/keys";
 
+/** Below this width (the `@max-[36rem]/doc` rules) the panel lays over the document. */
+const PANEL_OVERLAY_REM = 36;
+
 export type TabDoc = {
   id: string;
   title: string;
@@ -81,6 +84,7 @@ export function DocView({
   onOpenWikiLink,
   agentHosted = false,
   onAgentSelection,
+  onPanelOverlayChange,
   onOpenShare,
   isDesktop = false,
   chromeInHeader = false,
@@ -122,6 +126,13 @@ export function DocView({
   agentHosted?: boolean;
   /** Report this document's selection to the hosted agent panel. */
   onAgentSelection?: (docId: string, sel: EditorSelection | null) => void;
+  /**
+   * The panel lays over the document instead of beside it (the column is too
+   * narrow for both: the `@max-[36rem]/doc` rules below). Told to the
+   * workspace, whose top strip draws the panel's left edge: with the panel
+   * over the document there is no edge, so the strip draws none either.
+   */
+  onPanelOverlayChange?: (overlay: boolean) => void;
   /** Preview or raw markdown — controlled when a caller draws the switcher in
    *  its own chrome (the desktop's file window); otherwise DocView owns it. */
   viewMode?: DocViewMode;
@@ -235,6 +246,26 @@ export function DocView({
   // Controlled by the workspace when it hosts the panel tabs (so its top-strip tab
   // bar matches this width); otherwise (guest page) DocView owns it locally.
   const gridRef = useRef<HTMLDivElement>(null);
+  // The container the `@container/doc` rules measure; the overlay starts
+  // where they do, at 36rem of its width.
+  const containerRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || !onPanelOverlayChange || typeof ResizeObserver === "undefined") return;
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+    let last: boolean | null = null;
+    const report = (): void => {
+      const overlay = el.getBoundingClientRect().width < PANEL_OVERLAY_REM * rem;
+      if (overlay !== last) {
+        last = overlay;
+        onPanelOverlayChange(overlay);
+      }
+    };
+    const ro = new ResizeObserver(report);
+    ro.observe(el);
+    report();
+    return () => ro.disconnect();
+  }, [onPanelOverlayChange]);
   // Uncontrolled (the guest page) reads the stored width through useClientValue,
   // so the server renders the default and the browser corrects it at hydration
   // rather than an effect doing it a commit later. Controlled, the workspace owns
@@ -445,7 +476,7 @@ export function DocView({
       {/* No top padding: the grid starts flush against the tab strip so the panel
           column's border-l runs right up to it (no floating gap). Each column adds
           its own top spacing inside instead. */}
-      <div className="flex min-w-0 flex-1 flex-col px-4 pb-3 @container/doc">
+      <div ref={containerRef} className="flex min-w-0 flex-1 flex-col px-4 pb-3 @container/doc">
         {/* Center + right as a grid: the doc column flexes, the panel is a
             drag-resizable column the grid template adds/removes — cleaner than a
             flex aside for a collapsible sidebar.

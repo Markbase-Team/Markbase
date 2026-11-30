@@ -111,6 +111,9 @@ export function DocsWorkspace({
   // the surface both read them, so they live here.
   const [panelOpen, setPanelOpen] = useState(false);
   const [panelTab, setPanelTab] = useState<PanelTab>("timeline");
+  // The panel lays over the document in a narrow window (DocView says): then
+  // the top strip's bar has no edge to line up with, and draws none.
+  const [panelOverlay, setPanelOverlay] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   // The panel column width lives here too (not just in DocView) so the top strip's
   // panel-tab bar can be exactly this wide — the split lines up with the panel
@@ -284,6 +287,7 @@ export function DocsWorkspace({
           <PanelTabBar
             panelTab={panelTab}
             panelOpen={panelOpen}
+            overlay={panelOverlay}
             onPanelTabChange={setPanelTab}
             onPanelOpenChange={setPanelOpen}
             // The agent column's vault, not the loading document's: AgentMenu hides
@@ -340,6 +344,7 @@ export function DocsWorkspace({
                 onPanelTabChange={setPanelTab}
                 panelWidth={panelWidth}
                 onPanelWidthChange={setPanelWidth}
+                onPanelOverlayChange={setPanelOverlay}
                 onOpenShare={openShare}
                 isDesktop={isDesktop}
                 onOpenWikiLink={onOpenWikiLink}
@@ -386,6 +391,7 @@ const DocViewSlot = memo(function DocViewSlot({
   onPanelTabChange,
   panelWidth,
   onPanelWidthChange,
+  onPanelOverlayChange,
   onOpenShare,
   isDesktop,
   onOpenWikiLink,
@@ -400,6 +406,7 @@ const DocViewSlot = memo(function DocViewSlot({
   onPanelTabChange: (tab: PanelTab) => void;
   panelWidth: number;
   onPanelWidthChange: (width: number) => void;
+  onPanelOverlayChange: (overlay: boolean) => void;
   onOpenShare: () => void;
   isDesktop: boolean;
   onOpenWikiLink?: (target: string, intent: OpenIntent) => void;
@@ -443,6 +450,7 @@ const DocViewSlot = memo(function DocViewSlot({
       onPanelTabChange={onPanelTabChange}
       panelWidth={panelWidth}
       onPanelWidthChange={onPanelWidthChange}
+      onPanelOverlayChange={onPanelOverlayChange}
       onOpenShare={onOpenShare}
       isDesktop={isDesktop}
       chromeInHeader
@@ -460,6 +468,7 @@ const DocViewSlot = memo(function DocViewSlot({
 function PanelTabBar({
   panelTab,
   panelOpen,
+  overlay,
   onPanelTabChange,
   onPanelOpenChange,
   vaultId,
@@ -469,6 +478,8 @@ function PanelTabBar({
 }: {
   panelTab: PanelTab;
   panelOpen: boolean;
+  /** The panel lays over the document: it has no left edge for the bar to match. */
+  overlay: boolean;
   onPanelTabChange: (tab: PanelTab) => void;
   onPanelOpenChange: (open: boolean) => void;
   vaultId: string | null;
@@ -499,17 +510,21 @@ function PanelTabBar({
       <Icon className="size-4" />
     </button>
   );
-  // When the panel is open the bar becomes the panel column's header: exactly
-  // panelWidth wide with a left border, so the split lines up with the panel's
-  // border below and the tabs sit at its left (aligned with the panel content).
-  // Closed, it's just the compact icon row pinned to the strip's right edge.
+  // When the panel is open beside the document the bar becomes the panel
+  // column's header: exactly panelWidth wide with a left border, so the split
+  // lines up with the panel's border below and the tabs sit at its left
+  // (aligned with the panel content). Closed, or with the panel over the
+  // document (which has no border), it's the compact icon row pinned to the
+  // strip's right edge: a line in the strip that nothing below continues is
+  // worse than none.
+  const beside = panelOpen && !overlay;
   return (
     <div
       className={cn(
         "flex h-full items-center",
-        panelOpen ? "border-l border-border pl-4" : "justify-end"
+        beside ? "border-l border-border pl-4" : "justify-end"
       )}
-      style={panelOpen ? { width: "var(--doc-panel-w, 320px)" } : undefined}
+      style={beside ? { width: "var(--doc-panel-w, 320px)" } : undefined}
     >
       <div className="flex items-center gap-0.5">
         {tab("timeline", "Timeline", Activity)}

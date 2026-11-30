@@ -216,6 +216,8 @@ export {
   eventLine,
   isCard,
   changedBlocks,
+  forEachChangeUnit,
+  type ChangeUnit,
   mentionOf,
   stepOf,
   durationText,

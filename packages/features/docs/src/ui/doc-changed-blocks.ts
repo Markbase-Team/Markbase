@@ -2,10 +2,12 @@ import { Extension, type Editor } from "@tiptap/core";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import type { EditorState, Transaction } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
+import { forEachChangeUnit } from "@markbase/shared/docs";
 
-// The blocks of the document that changed since it was last checked, marked
-// in the text itself: a ProseMirror decoration on each top-level block the
-// timeline names (changed_blocks, counted without the front matter node),
+// The parts of the document that changed since it was last checked, marked
+// in the text itself: a ProseMirror decoration on each change unit the
+// timeline names (changed_blocks: a top-level block, or one item of a
+// top-level list, counted the same way on both sides by forEachChangeUnit),
 // never anything written into the document.
 
 const changedKey = new PluginKey<number[]>("docChangedBlocks");
@@ -29,11 +31,8 @@ export const DocChangedBlocks = Extension.create({
             if (!blocks || blocks.length === 0) return DecorationSet.empty;
             const wanted = new Set(blocks);
             const decos: Decoration[] = [];
-            let index = 0;
-            state.doc.forEach((node, pos) => {
-              if (node.type.name === "frontmatter") return;
-              if (wanted.has(index)) decos.push(Decoration.node(pos, pos + node.nodeSize, { class: "doc-changed" }));
-              index++;
+            forEachChangeUnit(state.doc, (unit, index) => {
+              if (wanted.has(index)) decos.push(Decoration.node(unit.pos, unit.pos + unit.node.nodeSize, { class: "doc-changed" }));
             });
             return DecorationSet.create(state.doc, decos);
           },
@@ -43,7 +42,7 @@ export const DocChangedBlocks = Extension.create({
   },
 });
 
-/** Mark these top-level blocks (indexes as the timeline counts them) as changed; an empty list clears. */
+/** Mark these change units (indexes as the timeline counts them) as changed; an empty list clears. */
 export function setChangedBlocks(editor: Editor, blocks: readonly number[]): void {
   editor.view.dispatch(editor.state.tr.setMeta(changedKey, [...blocks]));
 }

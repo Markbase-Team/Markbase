@@ -154,7 +154,7 @@ describe("docs_docTimeline", () => {
     expect(body.events[2].fields.text).toBe("Then check the queue.");
     expect(body.last_check).toMatchObject({ name: "Jessie", version: 0 });
     expect(body.changes_since).toBe(2);
-    // Blocks: heading, paragraph, the new paragraph.
+    // Units: heading, paragraph, the new paragraph.
     expect(body.changed_blocks).toEqual([2]);
   });
 

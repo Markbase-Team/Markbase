@@ -328,9 +328,11 @@ describe.skipIf(!URL || !KEY)("doc types pass criteria, against a real Supabase 
       expect(all.rows.every((r) => !r.title.endsWith(".yaml") && r.title !== "today" && r.title !== "needs-review")).toBe(true);
     });
 
-    it("refuses a confirmation of your own change, and one typed into front matter", async () => {
+    it("takes a confirmation of your own change, and refuses one typed into front matter", async () => {
       const id = await create(J(), "Written by Jessie", `# Mine\n`);
-      expect((await call(H.verifyDocEndpoint, J(), { id, body: {} })).status).toBe(409);
+      const own = await call(H.verifyDocEndpoint, J(), { id, body: {} });
+      expect(own.status, JSON.stringify(own.body)).toBe(200);
+      expect(own.body.trust).toBe("human_confirmed");
       expect((await call(H.setPropertyEndpoint, J(), { id, body: { key: "verified", value: [] } })).status).toBe(400);
     });
 

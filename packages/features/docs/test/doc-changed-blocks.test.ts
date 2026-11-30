@@ -18,12 +18,12 @@ function editor(): Editor {
 const marked = (ed: Editor) => [...ed.view.dom.querySelectorAll(".doc-changed")].map((n) => n.textContent?.trim().slice(0, 8));
 
 describe("DocChangedBlocks", () => {
-  it("marks the named blocks, skipping the front matter node", () => {
+  it("marks the named units, a block or one list item, skipping the front matter node", () => {
     const ed = editor();
     expect(marked(ed)).toEqual([]);
-    setChangedBlocks(ed, [1]);
-    expect(marked(ed)).toEqual(["Check.Ro"]);
-    setChangedBlocks(ed, [0, 2]);
+    setChangedBlocks(ed, [2]);
+    expect(marked(ed)).toEqual(["Roll bac"]);
+    setChangedBlocks(ed, [0, 3]);
     expect(marked(ed)).toEqual(["API", "Then wai"]);
     setChangedBlocks(ed, []);
     expect(marked(ed)).toEqual([]);
@@ -32,7 +32,7 @@ describe("DocChangedBlocks", () => {
 
   it("keeps the marks through an unrelated edit, and ignores a block that isn't there", () => {
     const ed = editor();
-    setChangedBlocks(ed, [2, 9]);
+    setChangedBlocks(ed, [3, 9]);
     ed.commands.insertContentAt(ed.state.doc.content.size, "<p>More.</p>");
     expect(marked(ed)).toEqual(["Then wai"]);
     ed.destroy();

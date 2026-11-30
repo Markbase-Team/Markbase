@@ -176,12 +176,14 @@ describe("eventsOfVersions", () => {
 });
 
 describe("changedBlocks", () => {
-  it("indexes the top-level blocks that are new or changed, skipping front matter", () => {
+  it("indexes the blocks and list items that are new or changed, skipping front matter", () => {
     expect(changedBlocks(RUNBOOK_V1, RUNBOOK_V1)).toEqual([]);
-    // Blocks: heading, ordered list. The list changed.
-    expect(changedBlocks(RUNBOOK_V1, RUNBOOK_V2)).toEqual([1]);
+    // Units: heading, step 1, step 2, (step 3). Only the new step.
+    expect(changedBlocks(RUNBOOK_V1, RUNBOOK_V2)).toEqual([3]);
+    expect(changedBlocks(RUNBOOK_V3, RUNBOOK_V4)).toEqual([2]);
     expect(changedBlocks("# A\n\nold\n", "# A\n\nnew\n\nmore\n")).toEqual([1, 2]);
     expect(changedBlocks("# A\n\nold\n\nkept\n", "# A\n\nkept\n")).toEqual([]);
+    expect(changedBlocks("- a\n- b\n", "- a\n- c\n\n- [ ] d\n")).toEqual([1, 2]);
   });
 });
 
@@ -203,8 +205,8 @@ describe("timelineOf", () => {
     expect(t.last_check).toEqual({ name: "Sam", at: "2026-11-22T12:10:00Z", version: 2 });
     // The PR and Claude's edit; the incident is context, not a change.
     expect(t.changes_since).toBe(2);
-    // Version 2 is the baseline: the list changed since.
-    expect(t.changed_blocks).toEqual([1]);
+    // Version 2 is the baseline: step 2 changed since.
+    expect(t.changed_blocks).toEqual([2]);
   });
 
   it("has no check and nothing changed since when nobody ever confirmed", () => {

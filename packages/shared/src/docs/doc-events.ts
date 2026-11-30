@@ -130,7 +130,7 @@ export interface Timeline {
   last_check: LastCheck | null;
   /** Events after the last check that outdate the text: edits, property changes, code changes. */
   changes_since: number;
-  /** Indexes of the document's top-level blocks that are new or changed since the last check. */
+  /** Indexes of the document's change units (blocks, or items of a top-level list) that are new or changed since the last check. */
   changed_blocks: number[];
 }
 
@@ -240,17 +240,47 @@ function propertyChanges(before: string, after: string): { key: string; value: J
   return out;
 }
 
-/** The top-level blocks of a markdown text, each as a comparable string. */
-function blocksOf(markdown: string): string[] {
-  const doc = markdownToDoc(markdown);
-  const out: string[] = [];
-  doc.forEach((node) => {
-    if (node.type.name !== "frontmatter") out.push(JSON.stringify(node.toJSON()));
+/** The node types whose items are units of their own, so one changed step is one mark. */
+const LIST_TYPES: ReadonlySet<string> = new Set(["bulletList", "orderedList", "taskList"]);
+
+/**
+ * A node that can change on its own: a top-level block, or an item of a
+ * top-level list. The front matter node is not one.
+ */
+export interface ChangeUnit {
+  node: { type: { name: string }; nodeSize: number; toJSON(): unknown };
+  /** The unit's position in the document, for a decoration. */
+  pos: number;
+}
+
+/**
+ * Walk a document's change units in order, calling `each` with the unit and
+ * its index. One walk for the timeline, which counts the units that changed,
+ * and the editor, which marks them: both must agree on what the n-th unit is.
+ */
+export function forEachChangeUnit(
+  doc: { forEach(cb: (node: ChangeUnit["node"] & { forEach(cb: (child: ChangeUnit["node"], offset: number) => void): void }, offset: number) => void): void },
+  each: (unit: ChangeUnit, index: number) => void,
+): void {
+  let index = 0;
+  doc.forEach((node, offset) => {
+    if (node.type.name === "frontmatter") return;
+    if (LIST_TYPES.has(node.type.name)) {
+      node.forEach((item, itemOffset) => each({ node: item, pos: offset + 1 + itemOffset }, index++));
+      return;
+    }
+    each({ node, pos: offset }, index++);
   });
+}
+
+/** The change units of a markdown text, each as a comparable string. */
+function blocksOf(markdown: string): string[] {
+  const out: string[] = [];
+  forEachChangeUnit(markdownToDoc(markdown), (unit) => out.push(JSON.stringify(unit.node.toJSON())));
   return out;
 }
 
-/** The indexes, in `after`, of blocks that are not in `before` as they are. */
+/** The indexes, in `after`, of change units that are not in `before` as they are. */
 export function changedBlocks(before: string, after: string): number[] {
   const out: number[] = [];
   let at = 0;
