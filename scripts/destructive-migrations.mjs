@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Which of the repository's migrations the database has not applied yet, and
 // whether any of them destroys data. The deploy workflow
-// (.github/workflows/deploy.yml) runs this before `supabase db push`: a
+// (.github/workflows/migrate.yml) runs this before `supabase db push`: a
 // pending migration that drops a table or a column, changes a column's type,
 // makes a column NOT NULL or truncates a table waits for a person's approval,
 // and the tables it touches are dumped first.

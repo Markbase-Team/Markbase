@@ -136,45 +136,30 @@ redeploy, not just a restart. And updating is a push: pull this repository's
 pushes that touch nothing the web app uses). Run the migrations (section 1)
 before the push when `supabase/migrations` changed.
 
-### Deploying from GitHub Actions
+### Migrations before the code
 
-Or let GitHub do both. `.github/workflows/deploy.yml` runs on every push to
-`main`: it applies `supabase/migrations` to your database, then deploys
-`apps/web` to your Vercel project, in that order, so the code never meets a
-schema behind it. Each half runs once its secrets exist (**Settings → Secrets
-and variables → Actions** on your fork) and skips with a message until then,
-so a fork without them keeps working as above.
+Or let GitHub run them. `.github/workflows/migrate.yml` applies
+`supabase/migrations` to your database on every push to `main`, once the
+repository secret `SUPABASE_DB_URL` holds the connection string from section
+1 (**Settings → Secrets and variables → Actions** on your fork). Use the
+**session pooler** URI (port 5432), not the direct one: the direct host is
+IPv6 only and GitHub's runners have no IPv6. Without the secret the job skips
+and says so.
 
-| Secret | Where it comes from |
-| --- | --- |
-| `SUPABASE_DB_URL` | The connection string from section 1, as the **session pooler** URI (port 5432), not the direct one: the direct host is IPv6 only and GitHub's runners have no IPv6 |
-| `VERCEL_GIT_TOKEN` | Vercel, **Account Settings → Tokens** |
-| `VERCEL_ORG_ID` | `orgId` in the `.vercel/project.json` that `vercel link` writes; also the Team ID under the team's **Settings → General** |
-| `VERCEL_PROJECT_ID` | `projectId` in the same file; also under the project's **Settings → General** |
+Vercel builds the same push at the same time. To keep that build off your
+domain until the schema is in, turn on Vercel's Deployment Checks: in the
+project, **Settings → Deployment Checks → Add Checks**, GitHub as the source,
+and require the check **Database ready**. Vercel then builds as soon as you
+push and promotes the build only once the migrations went in; if they fail,
+the previous build keeps serving. Without Deployment Checks the code and the
+schema arrive about a minute apart, in either order.
 
 A migration that destroys data (dropping a table or a column, changing a
-column's type, adding `not null`, truncating) waits: the run pauses in the
-Actions tab until someone approves it, and the tables it touches are dumped
-to the run's artifacts (kept 30 days) before it is applied. The pause needs a
-GitHub environment named `Production` with a required reviewer (**Settings →
-Environments**; Vercel's GitHub app creates `Production` already, otherwise
-**New environment**; then **Required reviewers**); without one the run goes
-straight through, like a migration that only adds.
-
-Once the Vercel secrets are set, stop Vercel deploying `main` itself, or the
-two deploys race again: in the Vercel project, **Settings → Git → Production
-Branch**, enter a branch nobody pushes to, such as `production-via-actions`,
-and save (if Vercel insists the branch exists, create it once from `main` and
-never push to it again). From then on `main` is a preview branch to Vercel,
-and `apps/web/vercel-ignore.sh` skips that preview build; pull request
-previews keep working as before, and production comes from the workflow. The
-other ways to switch it off either stop previews too or sit in this
-repository, where they would turn off every fork's production deploy
-(`git.deploymentEnabled` in `vercel.json`, or an ignore script that skips
-production builds), so the setting stays with the project.
-
-To check the setup, or to deploy without a push: **Actions → Deploy → Run
-workflow**.
+column's type, adding `not null`, truncating) dumps the tables it touches to
+the run's artifacts (kept 30 days) before it is applied. To have it wait for
+approval as well, add a required reviewer to a GitHub environment named
+`Production` (**Settings → Environments**; Vercel's GitHub app creates one).
+Its build waits on Vercel's side for as long as the run waits.
 
 ### Scheduled jobs
 

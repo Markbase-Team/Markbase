@@ -2,8 +2,9 @@ name: CI
 
 # Typecheck + tests for the monorepo (shared, core, features, web) on every
 # PR and on pushes to main: this job is the pre-merge safety net. Deployment
-# is deploy.yml, which on a push to main applies supabase/migrations to the
-# hosted database and then deploys the web app to Vercel, in that order.
+# is Vercel's, from git; migrate.yml applies supabase/migrations to the hosted
+# database on the same push, and Vercel's Deployment Checks hold the new build
+# off production until that is done.
 on:
   pull_request:
   push:
