@@ -1,6 +1,5 @@
 import { describe, it, expect } from "vitest";
 import {
-  confirmsOwnChange,
   docStatus,
   lastMeaningfulChange,
   meaningOf,
@@ -99,28 +98,6 @@ describe("meaningful changes", () => {
     expect(lastMeaningfulChange(versions)).toEqual({ index: 1, at: 2, author: "Jessie", agents: ["claude"], mixed: undefined });
     expect(lastMeaningfulChange([{ at: 5, content: "x" }])?.at).toBe(5);
     expect(lastMeaningfulChange([])).toBeNull();
-  });
-});
-
-describe("confirmsOwnChange", () => {
-  const byPerson = { author: "Jessie" };
-  const byAgent = { author: "Jessie", agents: ["claude"] };
-  const byBoth = { author: "Jessie", agents: ["claude"], mixed: true };
-
-  it("stops a person confirming their own words", () => {
-    expect(confirmsOwnChange(byPerson, { kind: "human", name: "Jessie" })).toBe(true);
-    expect(confirmsOwnChange(byBoth, { kind: "human", name: "Jessie" })).toBe(true);
-    expect(confirmsOwnChange(byPerson, { kind: "human", name: "Sam" })).toBe(false);
-  });
-
-  it("lets a person confirm what their agent wrote", () => {
-    expect(confirmsOwnChange(byAgent, { kind: "human", name: "Jessie" })).toBe(false);
-  });
-
-  it("stops an agent confirming its own words, not another agent's", () => {
-    expect(confirmsOwnChange(byAgent, { kind: "agent", tool: "claude" })).toBe(true);
-    expect(confirmsOwnChange(byAgent, { kind: "agent", tool: "codex" })).toBe(false);
-    expect(confirmsOwnChange(byPerson, { kind: "agent", tool: "claude" })).toBe(false);
   });
 });
 

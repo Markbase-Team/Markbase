@@ -683,10 +683,24 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "scope": "write",
     "summary": "Confirm the current text is right, as you",
     "skill": {
-      "whenToUse": "Only after checking the document against its source (the code, the system, the person who knows) and finding it right. Recorded in your name; the next meaningful edit ends it. You can't confirm a change you made.",
+      "whenToUse": "Only after checking the document against its source (the code, the system, the person who knows) and finding it right. Recorded in your name, whoever made the changes; the next meaningful edit ends it.",
       "input": "",
-      "output": "{ verified: { by, at }, trust }  ·  409 if you made the last change",
+      "output": "{ verified: { by, at }, trust }",
       "example": "curl -s -X POST -H \"$AUTH\" -H \"$CLIENT\" \"$BASE/docs/$ID/verify\""
+    }
+  },
+  {
+    "id": "docs_docTimeline",
+    "method": "GET",
+    "path": "/docs/:id/timeline",
+    "capability": "viewer",
+    "scope": "read",
+    "summary": "Timeline: what happened to the document, who last checked it, what changed since",
+    "skill": {
+      "whenToUse": "To see what happened to a document before relying on it or changing it: every edit with its new text, every property change, who checked it and when, and the pull requests and incidents linked to it, with the tools' own times. changes_since counts what outdates the text since the last check; changed_blocks are the blocks of the text that changed since.",
+      "input": "",
+      "output": "{ events: [{ id, kind, source, at, actor: { name, agent }, title?, ref?, url?, fields, link }], last_check: { name, at, version } | null, changes_since, changed_blocks: [number] }",
+      "example": "curl -s -H \"$AUTH\" -H \"$CLIENT\" \"$BASE/docs/$ID/timeline\" | jq '{last_check, changes_since}'"
     }
   },
   {
@@ -858,5 +872,58 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
       "output": "{ matched, updated: [{ id, title }], unchanged: [id], skipped: [{ id, reason }], truncated }",
       "example": "curl -s -X POST -H \"$AUTH\" -H \"$CLIENT\" -H 'content-type: application/json' -d '{\"view\":\"affected-by-commit\",\"params\":{\"files\":[\"src/billing/pay.ts\"],\"sha\":\"abc123\"},\"set\":{\"needs_review\":true,\"review_commit\":\"$params.sha\"}}' \"$BASE/docs/views/update\""
     }
+  },
+  {
+    "id": "docs_createWebhook",
+    "method": "POST",
+    "path": "/docs/webhooks",
+    "capability": null,
+    "scope": "write",
+    "params": [
+      {
+        "name": "vault_id",
+        "type": "string",
+        "required": true,
+        "description": "One of your vaults."
+      },
+      {
+        "name": "source",
+        "type": "string",
+        "required": true,
+        "description": "The tool: github or grafana."
+      }
+    ],
+    "summary": "Make a webhook a tool (GitHub, Grafana OnCall) sends events to, for a vault's timelines",
+    "skill": {
+      "whenToUse": "To put merged pull requests or incidents on the timelines of the documents they are about. Gives the URL and secret to paste into the tool; the secret is shown once, and asking again makes a new one.",
+      "input": "{ vault_id, source: github | grafana }",
+      "output": "{ id, source, vault_id, url, secret, created, how }",
+      "example": "curl -s -X POST -H \"$AUTH\" -H \"$CLIENT\" -H 'content-type: application/json' -d '{\"vault_id\":\"'$VAULT'\",\"source\":\"github\"}' \"$BASE/docs/webhooks\""
+    }
+  },
+  {
+    "id": "docs_listWebhooks",
+    "method": "GET",
+    "path": "/docs/webhooks",
+    "capability": null,
+    "scope": "read",
+    "params": [
+      {
+        "name": "vault",
+        "type": "string",
+        "description": "Only this vault's."
+      }
+    ],
+    "summary": "List the webhooks your vaults take events from"
+  },
+  {
+    "id": "docs_receiveWebhook",
+    "method": "POST",
+    "path": "/webhooks/:source/:id",
+    "capability": null,
+    "scope": "write",
+    "summary": "Take a delivery from a tool (the URL a webhook was made with)",
+    "humanOnly": true,
+    "why": "A tool's delivery, proven by the webhook's secret, never a person's or an agent's call; an agent makes webhooks with docs_createWebhook."
   }
 ];

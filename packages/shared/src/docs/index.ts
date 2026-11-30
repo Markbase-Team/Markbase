@@ -196,7 +196,6 @@ export {
   meaningOf,
   trustOf,
   timestampMs,
-  confirmsOwnChange,
   type CoreField,
   type CoreFields,
   type DocStatus,

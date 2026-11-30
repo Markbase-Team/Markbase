@@ -10,3 +10,4 @@ export * from "./crdt";
 export { definedEndpoints, endpointRoute, type Endpoint, type RouteParams } from "./define";
 export * from "./status";
 export * from "./views";
+export * from "./webhooks";

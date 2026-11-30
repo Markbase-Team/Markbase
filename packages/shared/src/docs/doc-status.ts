@@ -222,23 +222,6 @@ export function lastMeaningfulChange(versions: readonly VersionText[]): Meaningf
   return { index: i, at, author, agents, mixed };
 }
 
-/**
- * Whether a confirmer wrote the change they would be confirming. A person
- * can't vouch for their own words, nor an agent for its own: a confirmation is
- * a second look. The history names a person by display name and an agent by
- * tool, so that is what is compared.
- */
-export function confirmsOwnChange(
-  change: VersionWriter | null,
-  confirmer: { kind: "human"; name: string } | { kind: "agent"; tool: string },
-): boolean {
-  if (!change) return false;
-  const agents = change.agents ?? [];
-  if (confirmer.kind === "agent") return agents.includes(confirmer.tool);
-  const personWrote = agents.length === 0 || change.mixed === true;
-  return personWrote && change.author === confirmer.name;
-}
-
 /** The trust tier from the confirmations that still count. */
 export function trustOf(current: readonly Confirmation[]): Trust {
   if (current.some((c) => isHuman(c.by))) return "human_confirmed";

@@ -15,13 +15,15 @@
 -- security lockdown stage 2: no grants, no policies for the public roles.
 
 -- The webhooks a vault's owner made: one per source per vault. The secret is
--- shown once, when it is made, and only its hash is kept.
+-- shown once, when it is made; it is kept as it is because GitHub signs each
+-- delivery with it, and the signature can only be checked with the secret
+-- itself. The table is the API's alone, like a key's row.
 create table docs.webhooks (
   id            uuid primary key default gen_random_uuid(),
   vault_id      uuid not null references docs.vaults (id) on delete cascade,
   owner_id      uuid not null,
   source        text not null check (source in ('github', 'grafana')),
-  secret_hash   text not null,
+  secret        text not null,
   created_at    timestamptz not null default now(),
   last_received_at timestamptz,
   unique (vault_id, source)

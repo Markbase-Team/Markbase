@@ -68,7 +68,7 @@ const triggered: StoredDocEvent = {
   title: "API 5xx spike",
   ref: "INC-530",
   url: "https://grafana.example/a/530",
-  fields: { service: "api", severity: "sev1" },
+  fields: { service: "api", severity: "sev1", reader: "Jessie's Claude" },
   link_reason: "read_during",
   link_detail: "Jessie's Claude",
 };
@@ -98,6 +98,7 @@ describe("stepOf and mentionOf", () => {
     expect(mentionOf("---\nx: src/a.ts\n---\n\nSee src/a.ts here.\n", "src/a.ts")).toEqual({ line: "See src/a.ts here.", step: null });
     expect(mentionOf(RUNBOOK_V2, "src/other.ts")).toBeNull();
     expect(mentionOf(RUNBOOK_V2, "")).toBeNull();
+    expect(mentionOf("---\na: 1\n---\n", "a")).toBeNull();
   });
 });
 

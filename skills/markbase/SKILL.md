@@ -105,11 +105,14 @@ Each endpoint lists the **minimum role** it needs. Roles are ranked `owner > edi
 | `GET    $BASE/assets` | signed-in | List the images and files in a vault, or the ones a document links to |
 | `GET    $BASE/docs/:id/status` | viewer | Status (core fields, warnings, trust, whether a review is due) |
 | `POST   $BASE/docs/:id/verify` | editor | Confirm the current text is right, as you |
+| `GET    $BASE/docs/:id/timeline` | viewer | Timeline: what happened to the document, who last checked it, what changed since |
 | `POST   $BASE/docs/views` | signed-in | Save a view: a named way to find documents by their properties |
 | `GET    $BASE/docs/views` | signed-in | List saved views |
 | `GET    $BASE/docs/views/query` | signed-in | Query a view: documents found, sorted and grouped by their properties |
 | `POST   $BASE/docs/:id/properties` | editor | Set one property (front matter field) of a document |
 | `POST   $BASE/docs/views/update` | signed-in | Set properties on every document a view finds |
+| `POST   $BASE/docs/webhooks` | signed-in | Make a webhook a tool (GitHub, Grafana OnCall) sends events to, for a vault's timelines |
+| `GET    $BASE/docs/webhooks` | signed-in | List the webhooks your vaults take events from |
 | `GET    $BASE/me` | signed-in | Whose key this is: the owner's id and name, and the connection |
 | `GET    $BASE/me/profile` | signed-in | The account's display name and sign-in name |
 
@@ -250,11 +253,21 @@ curl -s -H "$AUTH" -H "$CLIENT" "$BASE/docs/$ID/status" | jq '{trust, needs_revi
 ### Confirm the current text is right, as you
 `POST /docs/:id/verify` · role: **editor** · scope: write
 
-- **When:** Only after checking the document against its source (the code, the system, the person who knows) and finding it right. Recorded in your name; the next meaningful edit ends it. You can't confirm a change you made.
-- **Output:** { verified: { by, at }, trust }  ·  409 if you made the last change
+- **When:** Only after checking the document against its source (the code, the system, the person who knows) and finding it right. Recorded in your name, whoever made the changes; the next meaningful edit ends it.
+- **Output:** { verified: { by, at }, trust }
 
 ```bash
 curl -s -X POST -H "$AUTH" -H "$CLIENT" "$BASE/docs/$ID/verify"
+```
+
+### Timeline: what happened to the document, who last checked it, what changed since
+`GET /docs/:id/timeline` · role: **viewer** · scope: read
+
+- **When:** To see what happened to a document before relying on it or changing it: every edit with its new text, every property change, who checked it and when, and the pull requests and incidents linked to it, with the tools' own times. changes_since counts what outdates the text since the last check; changed_blocks are the blocks of the text that changed since.
+- **Output:** { events: [{ id, kind, source, at, actor: { name, agent }, title?, ref?, url?, fields, link }], last_check: { name, at, version } | null, changes_since, changed_blocks: [number] }
+
+```bash
+curl -s -H "$AUTH" -H "$CLIENT" "$BASE/docs/$ID/timeline" | jq '{last_check, changes_since}'
 ```
 
 ### Save a view: a named way to find documents by their properties
@@ -310,6 +323,17 @@ curl -s -X POST -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' -d '
 
 ```bash
 curl -s -X POST -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' -d '{"view":"affected-by-commit","params":{"files":["src/billing/pay.ts"],"sha":"abc123"},"set":{"needs_review":true,"review_commit":"$params.sha"}}' "$BASE/docs/views/update"
+```
+
+### Make a webhook a tool (GitHub, Grafana OnCall) sends events to, for a vault's timelines
+`POST /docs/webhooks` · role: **signed-in** · scope: write
+
+- **When:** To put merged pull requests or incidents on the timelines of the documents they are about. Gives the URL and secret to paste into the tool; the secret is shown once, and asking again makes a new one.
+- **Input:** `{ vault_id, source: github | grafana }`
+- **Output:** { id, source, vault_id, url, secret, created, how }
+
+```bash
+curl -s -X POST -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' -d '{"vault_id":"'$VAULT'","source":"github"}' "$BASE/docs/webhooks"
 ```
 
 ## Capabilities

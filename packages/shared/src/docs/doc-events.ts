@@ -50,6 +50,8 @@ export interface DocEventFields {
   severity?: string;
   /** incident.resolved: resolved_at minus triggered_at. */
   duration_s?: number;
+  /** incident.triggered: who read this document during the incident ("Jessie's Claude"). */
+  reader?: string;
   /** property.set: the field and its new value (null: removed). */
   key?: string;
   value?: JSONValue;
@@ -359,7 +361,7 @@ export function eventLine(e: DocEvent): EventLine {
       return { who: e.actor.name, verb: "pushed", chip: { text: [e.ref, e.title].filter(Boolean).join(" "), url: e.url ?? null }, rest: where };
     case "incident.triggered": {
       const about = [f.severity, e.title].filter(Boolean).join(", ");
-      const reader = e.link.reason === "read_during" && e.link.detail ? `. ${e.link.detail} read this` : "";
+      const reader = f.reader ? `. ${f.reader} read this` : "";
       return { who: null, verb: "triggered", chip: { text: e.ref ?? "incident", url: e.url ?? null }, rest: `${about ? `, ${about}` : ""}${reader}` };
     }
     case "incident.resolved":

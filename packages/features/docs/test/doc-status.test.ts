@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { CALLER_HEADER, serializeCaller, type Caller } from "@markbase/shared/auth";
-import { checkpoint, createDoc, getMarkdown, setMarkdown, type Confirmation } from "@markbase/shared/docs";
+import { checkpoint, createDoc, getMarkdown, setMarkdown, type StoredDocEvent } from "@markbase/shared/docs";
 import type { Doc as YDoc } from "yjs";
+import type { ConfirmationRecord } from "../src/server/confirmations";
 
 // docs_docStatus and docs_verifyDoc against a real document history: the
 // CRDT seam is one in-memory Y.Doc and the confirmations table an array, so
@@ -11,7 +12,8 @@ import type { Doc as YDoc } from "yjs";
 const ROW = { id: "doc_1", title: "Runbook", owner_id: "owner_1", tab_group_id: "doc_1", version: 1, content: "" };
 
 let doc: YDoc;
-let rows: Confirmation[];
+let rows: ConfirmationRecord[];
+let external: StoredDocEvent[];
 
 vi.mock("../src/server/documents", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/server/documents")>()),
@@ -22,13 +24,14 @@ vi.mock("../src/server/doc-crdt", async (importOriginal) => ({
   readDocCrdt: async (_id: string, _seed: string, fn: (d: YDoc) => unknown) => fn(doc),
 }));
 vi.mock("../src/server/confirmations", () => ({
-  addConfirmation: async (input: { actor: string }) => {
-    const row = { by: input.actor, at: new Date().toISOString() };
+  addConfirmation: async (input: { actor: string; version: number }) => {
+    const row = { id: `c${rows.length + 1}`, by: input.actor, at: new Date().toISOString(), version: input.version };
     rows.push(row);
-    return row;
+    return { by: row.by, at: row.at };
   },
   listConfirmations: async () => [...rows],
 }));
+vi.mock("../src/server/doc-events", () => ({ listDocEvents: async () => [...external] }));
 vi.mock("../src/server/members", () => ({ getMemberCapability: async () => null, setMemberPath: async () => true, removeMember: async () => true }));
 vi.mock("../src/server/links", () => ({ getLinkByToken: async () => null }));
 vi.mock("../src/server/owner-name", () => ({ ownerDisplayName: async () => "Jessie" }));
@@ -37,7 +40,7 @@ vi.mock("@markbase/server/db/agent-sessions", async (importOriginal) => ({
   claimAgentSession: async () => null,
 }));
 
-const { docStatusEndpoint, verifyDocEndpoint } = await import("../src/handlers/status");
+const { docStatusEndpoint, docTimelineEndpoint, verifyDocEndpoint } = await import("../src/handlers/status");
 
 const PERSON: Caller = { via: "session", ownerId: "owner_1", email: "o@example.com" };
 const AGENT: Caller = { via: "api_key", ownerId: "owner_1", key: { id: "key_1", provider: "claude_desktop", capability: null } };
@@ -47,6 +50,7 @@ function call(endpoint: typeof docStatusEndpoint, caller: Caller, method = "GET"
   return endpoint.handle(req, { id: "doc_1" });
 }
 const status = async () => (await call(docStatusEndpoint, PERSON)).json();
+const timeline = async () => (await call(docTimelineEndpoint, PERSON)).json();
 const verify = (caller: Caller) => call(verifyDocEndpoint, caller, "POST");
 const sleep = () => new Promise((r) => setTimeout(r, 5));
 
@@ -54,6 +58,7 @@ const TEXT = "---\nowner: human:owner_1\nreview_by: 2000-01-01\n---\n\n# Runbook
 
 beforeEach(() => {
   rows = [];
+  external = [];
   doc = createDoc(TEXT);
   // Written by Jessie's Claude, so Jessie herself may confirm it.
   checkpoint(doc, { author: "Jessie", agents: ["claude"] });
@@ -84,12 +89,15 @@ describe("docs_verifyDoc", () => {
     expect(body.current_confirmations[0].name).toBe("Jessie");
   });
 
-  it("refuses a person confirming their own change", async () => {
+  it("lets a person confirm their own change: the reader vouches, whoever wrote it", async () => {
     setMarkdown(doc, TEXT.replace("worker", "server"));
     checkpoint(doc, { author: "Jessie" });
+    await sleep();
     const res = await verify(PERSON);
-    expect(res.status).toBe(409);
-    expect(rows).toEqual([]);
+    expect(res.status).toBe(200);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].version).toBe(1);
+    expect((await status()).trust).toBe("human_confirmed");
   });
 
   it("records an agent's confirmation as an agent's", async () => {
@@ -113,5 +121,53 @@ describe("docs_verifyDoc", () => {
     const body = await status();
     expect(body.trust).toBe("unverified");
     expect(body.warnings.map((w: { field: string }) => w.field)).toContain("verified");
+  });
+});
+
+describe("docs_docTimeline", () => {
+  it("tells the whole story: the history, the checks, the linked events, and what changed since", async () => {
+    await sleep();
+    await verify(PERSON);
+    await sleep();
+    setMarkdown(doc, TEXT.replace("Restart the worker.", "Restart the worker.\n\nThen check the queue."));
+    checkpoint(doc, { author: "Jessie", agents: ["claude"] });
+    external = [
+      {
+        id: "e1",
+        source: "github",
+        kind: "pr.merged",
+        external_id: "512",
+        at: new Date(Date.now() + 1000).toISOString(),
+        actor_name: "Sam",
+        title: "retry budget",
+        ref: "#512",
+        url: null,
+        fields: { file: "src/api/errors.ts" },
+        link_reason: "covers",
+        link_detail: "src/api/**",
+      },
+    ];
+    const body = await timeline();
+    expect(body.events.map((e: { kind: string }) => e.kind)).toEqual(["doc.created", "doc.confirmed", "doc.edited", "pr.merged"]);
+    expect(body.events[0].actor).toEqual({ name: "Jessie's Claude", agent: true });
+    expect(body.events[1].actor).toEqual({ name: "Jessie", agent: false });
+    expect(body.events[2].fields.text).toBe("Then check the queue.");
+    expect(body.last_check).toMatchObject({ name: "Jessie", version: 0 });
+    expect(body.changes_since).toBe(2);
+    // Blocks: heading, paragraph, the new paragraph.
+    expect(body.changed_blocks).toEqual([2]);
+  });
+
+  it("is empty for a document nobody checked, with its history still there", async () => {
+    const body = await timeline();
+    expect(body.events.map((e: { kind: string }) => e.kind)).toEqual(["doc.created"]);
+    expect(body.last_check).toBeNull();
+    expect(body.changes_since).toBe(0);
+    expect(body.changed_blocks).toEqual([]);
+  });
+
+  it("is a viewer's to read, like the status", async () => {
+    const stranger: Caller = { via: "session", ownerId: "user_9", email: "s@example.com" };
+    expect((await call(docTimelineEndpoint, stranger)).status).toBe(404);
   });
 });

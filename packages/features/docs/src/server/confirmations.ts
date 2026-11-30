@@ -21,12 +21,15 @@ export async function addConfirmation(input: {
   return { by: data.actor as string, at: data.created_at as string };
 }
 
+/** A confirmation with its row id and the version it was made against. */
+export type ConfirmationRecord = Confirmation & { id: string; version: number };
+
 /** Every confirmation of a document, oldest first. */
-export async function listConfirmations(docId: string): Promise<Confirmation[]> {
+export async function listConfirmations(docId: string): Promise<ConfirmationRecord[]> {
   const { data, error } = await db()
-    .select("actor, created_at")
+    .select("id, actor, created_at, version")
     .eq("doc_id", docId)
     .order("created_at", { ascending: true });
   if (error) throw new Error(`Couldn't read the document's confirmations: ${error.message}`);
-  return (data ?? []).map((row) => ({ by: row.actor as string, at: row.created_at as string }));
+  return (data ?? []).map((row) => ({ id: row.id as string, by: row.actor as string, at: row.created_at as string, version: row.version as number }));
 }

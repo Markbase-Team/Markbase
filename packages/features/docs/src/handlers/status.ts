@@ -1,15 +1,14 @@
 import {
-  confirmsOwnChange,
   docStatus,
   getMarkdown,
-  lastMeaningfulChange,
   listVersions,
+  timelineOf,
   versionContents,
   type ActorRef,
   type VersionText,
 } from "@markbase/shared/docs";
 import type * as Y from "yjs";
-import { addConfirmation, listConfirmations, ownerDisplayName, readDocCrdt, type Actor } from "../server";
+import { addConfirmation, listConfirmations, listDocEvents, ownerDisplayName, readDocCrdt, type Actor } from "../server";
 import { endpoint } from "./define";
 import { json } from "./respond";
 
@@ -91,9 +90,9 @@ export const verifyDocEndpoint = endpoint({
   summary: "Confirm the current text is right, as you",
   skill: {
     whenToUse:
-      "Only after checking the document against its source (the code, the system, the person who knows) and finding it right. Recorded in your name; the next meaningful edit ends it. You can't confirm a change you made.",
+      "Only after checking the document against its source (the code, the system, the person who knows) and finding it right. Recorded in your name, whoever made the changes; the next meaningful edit ends it.",
     input: "",
-    output: "{ verified: { by, at }, trust }  ·  409 if you made the last change",
+    output: "{ verified: { by, at }, trust }",
     example: `curl -s -X POST -H "$AUTH" -H "$CLIENT" "$BASE/docs/$ID/verify"`,
   },
 }, async (_req, { id }, auth) => {
@@ -102,17 +101,34 @@ export const verifyDocEndpoint = endpoint({
   if (!by || actor.kind === "guest") return json({ error: "Sign in to confirm a document." }, 403);
 
   const { markdown, versions } = await readDocCrdt(id, auth.doc.content, textAndHistory);
-  const changed = lastMeaningfulChange(versions);
-  const confirmer =
-    actor.kind === "agent"
-      ? { kind: "agent" as const, tool: actor.agent?.tool ?? actor.name }
-      : { kind: "human" as const, name: actor.name };
-  if (confirmsOwnChange(changed, confirmer)) {
-    return json({ error: "You made the last change to this document, so someone else has to confirm it." }, 409);
-  }
-
   await addConfirmation({ docId: id, userId: actor.userId, actor: by, version: Math.max(versions.length - 1, 0) });
   const report = docStatus(markdown, versions, await listConfirmations(id));
   const verified = report.current_confirmations.at(-1) ?? { by, at: new Date().toISOString() };
   return json({ verified, trust: report.trust });
+});
+
+// GET — the document's timeline: everything that happened to it, oldest
+// first, who last checked it, and what changed since.
+export const docTimelineEndpoint = endpoint({
+  id: "docs_docTimeline",
+  method: "GET",
+  path: "/docs/:id/timeline",
+  capability: "viewer",
+  scope: "read",
+  summary: "Timeline: what happened to the document, who last checked it, what changed since",
+  skill: {
+    whenToUse:
+      "To see what happened to a document before relying on it or changing it: every edit with its new text, every property change, who checked it and when, and the pull requests and incidents linked to it, with the tools' own times. changes_since counts what outdates the text since the last check; changed_blocks are the blocks of the text that changed since.",
+    input: "",
+    output: "{ events: [{ id, kind, source, at, actor: { name, agent }, title?, ref?, url?, fields, link }], last_check: { name, at, version } | null, changes_since, changed_blocks: [number] }",
+    example: `curl -s -H "$AUTH" -H "$CLIENT" "$BASE/docs/$ID/timeline" | jq '{last_check, changes_since}'`,
+  },
+}, async (_req, { id }, auth) => {
+  const [{ markdown, versions }, confirmations, external] = await Promise.all([
+    readDocCrdt(id, auth.doc.content, textAndHistory),
+    listConfirmations(id),
+    listDocEvents(id),
+  ]);
+  const named = await Promise.all(confirmations.map(async (c) => ({ ...c, name: await nameOf(c.by) })));
+  return json(timelineOf({ versions: versions.map((v, index) => ({ ...v, index })), confirmations: named, external, markdown }));
 });
