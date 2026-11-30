@@ -22,7 +22,11 @@ export interface MarkbaseConfig {
   appUrl: string;
   /** The owner's API key (jsk_…). */
   apiKey: string;
-  /** Folder to mirror documents into as .md files; empty = mirroring is off. */
+  /**
+   * The folder vault sync uses when no vault is mounted (everything in one
+   * folder); empty = DEFAULT_MIRROR_DIR. Set in the config file or
+   * MARKBASE_MIRROR_DIR.
+   */
   mirrorDir: string;
   /** Vaults mounted on this machine — each syncs to its own folder. */
   vaults: MountedVault[];
@@ -32,7 +36,7 @@ export interface MarkbaseConfig {
 // machine, in this same file. See packages/platform/local/src/vault/vault-registry.ts.
 export type { MountedVault };
 
-/** The default place the mirror lives, when the user doesn't name one. */
+/** The one folder vault sync uses when no vault is mounted and none is named. */
 export const DEFAULT_MIRROR_DIR = join(homedir(), "Markbase");
 
 // Which instance this machine talks to. The hosted app unless `markbase
@@ -114,11 +118,6 @@ function patchConfig(patch: ConfigFile): void {
 
 export function saveConfig(apiKey: string): void {
   patchConfig({ apiKey });
-}
-
-/** Point the mirror at `dir`, or pass "" to turn mirroring off. */
-export function saveMirrorDir(dir: string): void {
-  patchConfig({ mirrorDir: dir });
 }
 
 export type { SavedInstance };

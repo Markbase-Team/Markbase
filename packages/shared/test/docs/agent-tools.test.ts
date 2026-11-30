@@ -21,7 +21,7 @@ describe("agentTools", () => {
         "me_whoami",
       ])
     );
-    for (const hidden of ["docs_readCrdt", "docs_replaceContent", "docs_uploadAsset", "docs_addTab", "agent_listTools", "worker_claim"]) {
+    for (const hidden of ["docs_readCrdt", "docs_uploadAsset", "docs_addTab", "agent_listTools", "worker_claim"]) {
       expect(names).not.toContain(hidden);
     }
   });

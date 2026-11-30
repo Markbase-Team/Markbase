@@ -8,7 +8,6 @@
     "./server": "./src/server/index.ts",
     "./funnels": "./src/funnels.ts",
     "./ui": "./src/ui/index.ts",
-    "./ui/crdt-editor": "./src/ui/crdt-editor.tsx",
     "./ui/guest-doc": "./src/ui/guest-doc.tsx",
     "./ui/local-file-doc": "./src/ui/local-file-doc.tsx",
     "./ui/mermaid-diagrams": "./src/ui/mermaid-diagrams.tsx",

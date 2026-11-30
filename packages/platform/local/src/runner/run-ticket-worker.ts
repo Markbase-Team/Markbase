@@ -5,7 +5,6 @@ import { extname, join } from "node:path";
 import type { Job } from "@markbase/shared/jobs";
 import { nextPollDelay } from "@markbase/shared/poll-backoff";
 import { detectClaudeVersion } from "../detect-claude";
-import { syncMirror } from "../vault/mirror";
 import {
   acquireWorkerLock,
   VaultLockedError,
@@ -76,8 +75,6 @@ export interface RunTicketWorkerOptions {
   pollMs?: number;
   /** Worker version (from package.json) — recorded for presence/upgrade nudges. */
   version?: string;
-  /** Folder to mirror documents into as .md files. Empty/absent = mirroring off. */
-  mirrorDir?: string;
   /**
    * The Claude to run tickets with: a path, or a name for PATH to resolve.
    * Absent means `claude` on PATH — the CLI's case. The desktop app passes the
@@ -590,27 +587,6 @@ async function answerRefreshRequests(ctx: Ctx, refresh: RefreshRequests): Promis
   }
 }
 
-// How often the local folder mirror reconciles. Fast enough that saving a file in
-// your editor lands in Markbase while you're still looking at it, slow enough not
-// to hammer the API with a full document list.
-const MIRROR_SWEEP_MS = 10_000;
-
-// Reconcile the mirror, skipping the tick if the previous sweep is still going —
-// a big workspace on a slow link must not stack up overlapping sweeps, which
-// would race each other writing the same files.
-function mirrorSweeper(ctx: Ctx, dir: string): () => void {
-  let running = false;
-  return () => {
-    if (running) return;
-    running = true;
-    void syncMirror({ appUrl: ctx.appUrl, apiKey: ctx.apiKey, dir, log: ctx.log })
-      .catch((e) => ctx.log(`mirror error: ${errMsg(e as ErrLike)}`))
-      .finally(() => {
-        running = false;
-      });
-  };
-}
-
 // Keep this connection's Claude Code version current. `markbase login` records
 // it once; re-probing on the sweep means installing (or removing) Claude Code
 // afterwards unlocks (or locks) the local-agent features without re-authing.
@@ -901,14 +877,6 @@ async function claimLoop(
   if (opts.checkForUpdates !== false) {
     void checkForUpdate(ctx, opts.version);
     every(REPO_SWEEP_MS, () => void checkForUpdate(ctx, opts.version));
-  }
-
-  // The local folder mirror — documents as .md files on this machine, both ways.
-  if (opts.mirrorDir) {
-    ctx.log(`mirroring documents to ${opts.mirrorDir}`);
-    const sweep = mirrorSweeper(ctx, opts.mirrorDir);
-    sweep();
-    every(MIRROR_SWEEP_MS, sweep);
   }
 
   try {

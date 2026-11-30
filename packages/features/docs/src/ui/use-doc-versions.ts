@@ -8,8 +8,8 @@
 // any surface may open it and converge. The alternative is threading a Y.Doc
 // through four components that have no other reason to know about Yjs.
 //
-// It replaces a history that read docs.steps — the op-log of the /steps editor,
-// which CRDT edits never write, so history silently froze at the pivot.
+// It replaced a history that read docs.steps — the op-log of the old /steps
+// editor, which CRDT edits never wrote, so history silently froze at the pivot.
 
 import { useEffect, useState } from "react";
 import {
