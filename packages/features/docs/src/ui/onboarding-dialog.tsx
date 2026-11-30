@@ -58,6 +58,10 @@ export function OnboardingDialog({
 }) {
   const step = steps?.[index] ?? null;
   const open = step !== null;
+  // The create step's copy asks "where it lives on your Mac" only where the
+  // form below can offer a folder — the same test the form makes (a vaults
+  // port), so the title and the form never disagree.
+  const { vaults } = useDocsPorts();
   const surface = isDesktop ? "desktop" : "web";
   const numbered = (steps?.length ?? 0) > 1;
 
@@ -85,7 +89,7 @@ export function OnboardingDialog({
   const header = (() => {
     switch (step) {
       case "create": {
-        const copy = newVaultCopy(isDesktop, true);
+        const copy = newVaultCopy(vaults !== null, true);
         return { icon: <Library className="size-5" />, ...copy };
       }
       case "mount":
