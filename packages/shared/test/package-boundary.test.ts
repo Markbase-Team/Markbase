@@ -413,6 +413,36 @@ function packagesReadingDesktopBridge(): string[] {
   return found.sort();
 }
 
+/**
+ * Files that work out for themselves whether they run in the desktop app.
+ *
+ * There is one answer, in @markbase/shared/host: `isDesktopApp()` for a page
+ * the app renders itself, `isDesktopUserAgent(ua)` for a web page or request
+ * inside its window. A local check drifts from it — the one that matched
+ * "Electron/" took every Electron app, our own window showing a web page
+ * included, for the desktop app. Looked for in every package and app source.
+ */
+const DESKTOP_SNIFF = /Electron\\?\/|userAgent\s*\)?\s*\.\s*(includes|indexOf|match|test)\b|\.test\(\s*navigator\.userAgent/;
+const DESKTOP_CHECK_HOME = "packages/shared/src/host.ts";
+
+function filesSniffingDesktop(): string[] {
+  const roots = [...Object.values(PKG_DIR).map((d) => join(d, "src")), join(REPO, "apps")];
+  const found: string[] = [];
+  for (const root of roots) {
+    for (const f of sourceFiles(root)) {
+      const rel = f.slice(REPO.length + 1);
+      if (rel === DESKTOP_CHECK_HOME || rel.includes("/test/") || rel.includes("/.next/")) continue;
+      // Comments may name the thing; code may not do it.
+      const code = readFileSync(f, "utf8")
+        .split("\n")
+        .filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l))
+        .join("\n");
+      if (DESKTOP_SNIFF.test(code)) found.push(rel);
+    }
+  }
+  return [...new Set(found)].sort();
+}
+
 describe("shell independence", () => {
   it("no package imports next/*", () => {
     expect(packagesImportingNext()).toEqual([]);
@@ -420,6 +450,10 @@ describe("shell independence", () => {
 
   it("no package reads window.markbase", () => {
     expect(packagesReadingDesktopBridge()).toEqual([]);
+  });
+
+  it("only @markbase/shared/host decides whether this is the desktop app", () => {
+    expect(filesSniffingDesktop()).toEqual([]);
   });
 });
 
