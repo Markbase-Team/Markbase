@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "./utils";
-import { useIsDesktop } from "./use-is-desktop";
+import { isDesktopApp } from "@markbase/shared/host";
 
 // The class that opts an element OUT of the header's window-drag region — put it
 // on anything interactive (buttons, inputs, tabs) so clicks still land. Also forces
@@ -29,7 +29,7 @@ export function AppHeader({
   children?: React.ReactNode;
   className?: string;
 }) {
-  const isDesktop = useIsDesktop();
+  const isDesktop = isDesktopApp();
   return (
     <header
       className={cn(
