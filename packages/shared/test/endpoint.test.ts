@@ -12,6 +12,7 @@ import {
 } from "../src/endpoint";
 import { descriptionModule, routeFiles } from "../src/endpoint-gen";
 import { toolsFrom } from "../src/endpoint-tools";
+import { SCHEMA_BEHIND_ANSWER } from "../src/schema-behind";
 
 // The machinery every feature defines its endpoints with. What a feature
 // relies on: that the access check runs before its code and can refuse, that a
@@ -200,8 +201,9 @@ describe("observing endpoint calls", () => {
 
   // The 500 the connector answered every document create with on 2026-11-30:
   // the build had stopped filling `doc_json`, the database still required it.
-  // What the caller got then was a bare 500; what it gets now says what to run.
-  it("answers a database behind the build with a 500 that says so, and logs the error", async () => {
+  // What the caller got then was a bare 500; what it gets now is a sentence it
+  // can act on and a code, while the operator's detail goes to the log.
+  it("answers a database behind the build with a 500 that says so, and logs the detail", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const seen: EndpointCall[] = [];
     observeEndpointCalls((call) => seen.push(call));
@@ -217,15 +219,21 @@ describe("observing endpoint calls", () => {
     });
     const res = await route(notes, "behind_create");
     observeEndpointCalls(null);
-    const body = (await res.json()) as { error: string };
+    const body = (await res.json()) as { error: string; code: string };
     expect(res.status).toBe(500);
-    expect(body.error).toMatch(/^The database requires a column this build does not fill: null value in column "doc_json"/);
-    expect(body.error).toMatch(/Run npx supabase@2 db push and try again\.$/);
+    // The caller is a user of this instance: no column names, no command.
+    expect(body).toEqual({ error: SCHEMA_BEHIND_ANSWER, code: "schema_behind" });
+    expect(JSON.stringify(body)).not.toMatch(/doc_json|db push/);
     // The observer is told, and can read the answer like any other.
     expect(seen.map((c) => [c.def.id, c.status])).toEqual([["behind_create", 500]]);
     expect(await seen[0].readBody()).toEqual(body);
-    // The server's log keeps the database's own error.
-    expect(error).toHaveBeenCalledWith(expect.stringContaining("[endpoint] behind_create: The database requires"), fromPostgrest);
+    // The server's log gets the gap, the database's own words, the step to run, and the error.
+    expect(error).toHaveBeenCalledWith(
+      expect.stringMatching(
+        /^\[endpoint\] behind_create: The database requires a column this build does not fill: null value in column "doc_json".*Run npx supabase@2 db push and try again\.$/
+      ),
+      fromPostgrest
+    );
     error.mockRestore();
   });
 

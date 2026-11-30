@@ -9,10 +9,14 @@
 // insert, the database had not dropped the column, and each create came back
 // as a bare 500 that said nothing about why.
 //
-// This is the one place such an error is recognised, so an API can answer it
-// in words, with the step that mends it. A feature that wants to degrade
-// instead (an optional table that may not exist yet) asks the same question
-// here rather than matching codes of its own.
+// This is the one place such an error is recognised. Two readers get two
+// different sentences: the server's log gets the gap, the database's own
+// words and the step that mends it, for the operator; the caller gets a short
+// answer and a code, because the caller is the instance's user (a person in
+// Claude, an agent), not the person who runs `db push`, and the schema is not
+// theirs to see. A feature that wants to degrade instead (an optional table
+// that may not exist yet) asks the same question here rather than matching
+// codes of its own.
 
 /** A database error as PostgREST and Postgres report one: a code and a message. */
 export interface DbError {
@@ -70,13 +74,24 @@ const LACKS: { [gap in SchemaGap]: string } = {
 };
 
 /**
- * What an API answers when the database is behind the build: the gap, the
- * database's own words, and the step that mends it. Null for any other error.
+ * The line for the server's log when the database is behind the build: the
+ * gap, the database's own words, and the step that mends it. For the operator,
+ * never the caller. Null for any other error.
  */
-export function schemaBehindMessage(error: DbError | null | undefined): string | null {
+export function schemaBehindLogLine(error: DbError | null | undefined): string | null {
   if (!error) return null;
   const gap = schemaGap(error);
   if (!gap) return null;
   const said = error.message?.trim() || "no detail given";
   return `The database ${LACKS[gap]}: ${said}. A migration in supabase/migrations has not been applied to it. Run ${APPLY_MIGRATIONS} and try again.`;
 }
+
+/** The `code` an API's answer carries for this failure, so a client can tell it apart. */
+export const SCHEMA_BEHIND_CODE = "schema_behind";
+
+/**
+ * What the caller is told. No table, no column, no command: the caller uses
+ * this instance and did not deploy it. The operator reads the log.
+ */
+export const SCHEMA_BEHIND_ANSWER =
+  "This Markbase instance's database does not match the code it is running. Its operator has the details in the server log. Try again later.";
