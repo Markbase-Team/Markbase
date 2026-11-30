@@ -77,11 +77,16 @@ export function MountVaultForm({
     );
   }
 
-  const many = (check?.markdown ?? 0) > ADOPT_CONFIRM_AT ? (check?.markdown ?? 0) : 0;
+  const count = check?.markdown ?? 0;
+  const many = count > ADOPT_CONFIRM_AT ? count : 0;
 
-  async function pickFolder() {
-    if (!vaults || !selected) return;
-    const picked = await vaults.chooseFolder(selected.name, isFirstMount);
+  // Below the port check, so `vaults` is known here.
+  const port = vaults;
+
+  const pickFolder = async (): Promise<void> => {
+    // The vault picked may have left the choices (the list changed under it).
+    if (!selected) return;
+    const picked = await port.chooseFolder(selected.name, isFirstMount);
     if (picked.dir) {
       setFolder(picked.dir);
       setError(null);
@@ -89,15 +94,15 @@ export function MountVaultForm({
       setFolder(null);
       setError(`${picked.refused} Pick another, or leave it to the default.`);
     }
-  }
+  };
 
-  async function submit(e: React.FormEvent) {
+  const submit = async (e: React.FormEvent): Promise<void> => {
     e.preventDefault();
-    if (!vaults || !selected || !check?.dir || check.refused || busy) return;
+    if (!selected || !check?.dir || check.refused || busy) return;
     setBusy(true);
     setError(null);
     try {
-      const res = await vaults.mount(selected.id, selected.name, isFirstMount, check.dir, many > 0);
+      const res = await port.mount(selected.id, selected.name, isFirstMount, check.dir, many > 0);
       if (res.canceled) return;
       if (!res.ok) {
         setError(res.error ?? `Couldn't put "${selected.name}" on this Mac.`);
@@ -109,7 +114,7 @@ export function MountVaultForm({
     } finally {
       setBusy(false);
     }
-  }
+  };
 
   return (
     <form onSubmit={submit} className="space-y-4 pt-1">

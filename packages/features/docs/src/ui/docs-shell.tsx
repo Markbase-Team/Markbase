@@ -1,7 +1,7 @@
 "use client";
 
 import { api } from "@markbase/shared/api-client";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { readLocal, readLocalJson, writeLocal, writeLocalJson } from "./local-store";
 import { useClientValue } from "./client-value";
 import { useNavigation } from "@markbase/ui/navigation";
@@ -26,8 +26,7 @@ import {
 import { DocsSidebar } from "./docs-sidebar";
 import { setActiveDoc } from "./active-doc";
 import { NewVaultModal, type VaultMeta } from "./new-vault-modal";
-import { OnboardingDialog, type OnboardingStep } from "./onboarding-dialog";
-import { MountVaultDialog } from "./mount-vault-form";
+import { useOnboardingFlow } from "./onboarding-flow";
 import { useEmbedMode } from "./embed-mode";
 import { VaultEmptyState, VaultLoadError } from "./vault-empty-state";
 import { SHARED_SCOPE, isSharedScope } from "./scope";
@@ -50,34 +49,6 @@ const STALE_PROGRESS_MS = 20_000;
 const FOCUS_KEY = "mb:focusedVault";
 const VAULTS_URL = "/api/v1/vaults";
 
-// Onboarding, for the life of the page. The shell remounts (a route change,
-// the empty state turning into the full one, React's development double
-// mount), and state held in the component would close the modal mid-step or
-// open it a second time. So where the person is, and what has been decided,
-// lives here.
-type Onboarding = { steps: OnboardingStep[]; index: number; afterFirstVault: boolean } | null;
-let onboardingState: Onboarding = null;
-/** Steps have been worked out for this page; never again until a reload. */
-let onboardingDecided = false;
-/** Whether this account has seen the connect step, once known. */
-let connectSeenThisPage: boolean | null = null;
-/** This Mac has been told it was offered the "mount" step. */
-let mountOfferRecorded = false;
-const onboardingListeners = new Set<() => void>();
-function setOnboarding(next: Onboarding): void {
-  onboardingState = next;
-  onboardingListeners.forEach((l) => l());
-}
-function useOnboarding(): Onboarding {
-  return useSyncExternalStore(
-    (cb) => {
-      onboardingListeners.add(cb);
-      return () => onboardingListeners.delete(cb);
-    },
-    () => onboardingState,
-    () => null
-  );
-}
 /** Don't re-ask the server for the doc list more often than this on focus. */
 const FOCUS_REFRESH_MS = 60_000;
 /** Let the doc you opened render before warming the other open tabs. */
@@ -237,104 +208,8 @@ export function DocsShell({
   // (0 vaults) still needs to offer the "Shared with me" view.
   const [sharedExists, setSharedExists] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
-  // Onboarding (./onboarding-dialog): one modal, in steps. First a vault —
-  // "create" for an account with none, "mount" on a Mac that has no vault as
-  // files yet — then "connect" for an account that has never seen Connect an
-  // agent (remembered per account: GET /api/v1/me/profile's
-  // connect_modal_seen, so once per person, not once per device).
   // Inside an AI app's card (./embed-mode) the person is in their agent already.
   const embed = useEmbedMode();
-  const onboarding = useOnboarding();
-  const onboardingStep = onboarding?.steps[onboarding.index] ?? null;
-  // null until the profile answers; a profile that cannot be read is treated
-  // as seen, so a failed request never shows the step on every load.
-  const [connectSeen, setConnectSeen] = useState<boolean | null>(connectSeenThisPage);
-  useEffect(() => {
-    if (embed || connectSeenThisPage !== null) return;
-    let live = true;
-    api.json<{ connect_modal_seen?: boolean }>("/api/v1/me/profile").then(
-      (p) => {
-        connectSeenThisPage ??= p.connect_modal_seen === true;
-        if (live) setConnectSeen(connectSeenThisPage);
-      },
-      () => live && setConnectSeen(true)
-    );
-    return () => {
-      live = false;
-    };
-  }, [embed]);
-  // Desktop: which vaults are already here as files, and whether this Mac was
-  // offered one before. Unknown (a failed read) counts as offered: never ask
-  // on every launch because a read failed.
-  const [machine, setMachine] = useState<{ mounted: Set<string>; offered: boolean } | null>(null);
-  useEffect(() => {
-    const port = ports.vaults;
-    if (!port || embed) return;
-    let live = true;
-    Promise.all([port.mounted(), port.firstMountOffered()]).then(
-      ([mounted, offered]) => live && setMachine({ mounted: new Set(mounted.map((m) => m.vaultId)), offered }),
-      () => live && setMachine({ mounted: new Set(), offered: true })
-    );
-    return () => {
-      live = false;
-    };
-  }, [ports.vaults, embed]);
-  const noVaults = !loadingVaults && vaults.length === 0 && !sharedExists;
-  const mountChoices = vaults.filter((v) => v.id !== SHARED_SCOPE && !machine?.mounted.has(v.id));
-  // Worked out once per page, when everything it depends on is known.
-  useEffect(() => {
-    if (embed || onboardingDecided || loadingVaults || connectSeen === null) return;
-    if (ports.vaults && machine === null) return;
-    onboardingDecided = true;
-    const connect: OnboardingStep[] = connectSeen ? [] : ["connect"];
-    const offerMount =
-      ports.vaults !== null &&
-      machine !== null &&
-      !machine.offered &&
-      machine.mounted.size === 0 &&
-      mountChoices.length > 0;
-    const steps: OnboardingStep[] = noVaults
-      ? ["create", ...connect]
-      : [...(offerMount ? (["mount"] as const) : []), ...connect];
-    if (steps.length > 0) setOnboarding({ steps, index: 0, afterFirstVault: noVaults });
-  }, [embed, loadingVaults, connectSeen, machine, noVaults, mountChoices.length, ports.vaults]);
-  // Recorded as each step comes up, not as it closes: seen is seen, however it
-  // ends.
-  useEffect(() => {
-    if (onboardingStep === "connect" && connectSeenThisPage !== true) {
-      connectSeenThisPage = true;
-      setConnectSeen(true);
-      void api.json("/api/v1/me/connect-modal", { method: "POST" }).catch(() => {});
-    }
-    if (onboardingStep === "mount" && !mountOfferRecorded) {
-      mountOfferRecorded = true;
-      void ports.vaults?.markFirstMountOffered().catch(() => {});
-    }
-  }, [onboardingStep, ports.vaults]);
-  const nextOnboardingStep = useCallback(() => {
-    const o = onboardingState;
-    if (!o) return;
-    setOnboarding(o.index + 1 < o.steps.length ? { ...o, index: o.index + 1 } : null);
-  }, []);
-  const closeOnboarding = useCallback(() => setOnboarding(null), []);
-  // The app menu's "Mount a Vault…" (desktop): the vault picker, for the vaults
-  // not on this Mac yet.
-  const [mountRequest, setMountRequest] = useState<{ choices: VaultMeta[]; first: boolean } | null>(null);
-  const vaultsRef = useRef(vaults);
-  vaultsRef.current = vaults;
-  useEffect(() => {
-    const port = ports.vaults;
-    if (!port) return;
-    return port.onMountRequest(() => {
-      void port.mounted().then((mounted) => {
-        const here = new Set(mounted.map((m) => m.vaultId));
-        setMountRequest({
-          choices: vaultsRef.current.filter((v) => v.id !== SHARED_SCOPE && !here.has(v.id)),
-          first: mounted.length === 0,
-        });
-      });
-    });
-  }, [ports.vaults]);
   const [creating, setCreating] = useState(false);
   // The focused vault's docs (id + path + title) — the lookup table for resolving
   // `[[wiki-links]]` to a doc to open. Kept fresh by the title-sync effect below.
@@ -929,38 +804,16 @@ export function DocsShell({
     },
     [focus]
   );
-  // From the "New vault" dialog. A vault made there is the moment the connect
-  // step means something, so an account that has not seen it gets it now —
-  // whether or not an agent is connected already: everyone sees it once.
-  const onCreatedVault = useCallback(
-    (vault: VaultMeta) => {
-      addCreatedVault(vault);
-      if (connectSeenThisPage === false && !embed && !onboardingState) {
-        setOnboarding({ steps: ["connect"], index: 0, afterFirstVault: true });
-      }
-    },
-    [addCreatedVault, embed]
-  );
-  const onboardingDialog = (
-    <OnboardingDialog
-      steps={onboarding?.steps ?? null}
-      index={onboarding?.index ?? 0}
-      onNext={nextOnboardingStep}
-      onClose={closeOnboarding}
-      isDesktop={isDesktop}
-      afterFirstVault={onboarding?.afterFirstVault ?? false}
-      mountChoices={mountChoices}
-      onVaultCreated={addCreatedVault}
-    />
-  );
-  const mountDialog = (
-    <MountVaultDialog
-      open={mountRequest !== null}
-      onOpenChange={(o) => !o && setMountRequest(null)}
-      choices={mountRequest?.choices ?? []}
-      isFirstMount={mountRequest?.first ?? false}
-    />
-  );
+  // Onboarding (./onboarding-flow): the steps, the modal, the menu's vault picker.
+  const { dialogs: onboardingDialogs, onCreatedVault } = useOnboardingFlow({
+    vaultsPort: ports.vaults,
+    vaults,
+    loadingVaults,
+    sharedExists,
+    embed,
+    isDesktop,
+    addCreatedVault,
+  });
 
   const onDeletedVault = useCallback(
     (id: string) => {
@@ -1052,8 +905,7 @@ export function DocsShell({
             onCreated={onCreatedVault}
             isFirstVault
           />
-          {onboardingDialog}
-          {mountDialog}
+          {onboardingDialogs}
         </div>
       </DocsPortsProvider>
     );
@@ -1142,8 +994,7 @@ export function DocsShell({
           onCreated={onCreatedVault}
           isFirstVault={vaults.length === 0}
         />
-        {onboardingDialog}
-        {mountDialog}
+        {onboardingDialogs}
       </div>
     </DocsStoreProvider>
     </AgentLauncherProvider>

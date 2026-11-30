@@ -1,5 +1,10 @@
 import type { DocsPorts } from "@markbase/docs/ui";
-import type { DashboardBridge } from "../../preload";
+import type { AuthBridge, DashboardBridge } from "../../preload";
+
+/** The parts of the dashboard's bridge the documents surface uses. */
+export type DocsPortsBridge = Pick<DashboardBridge, "openExternal" | "vaults" | "agent" | "tabs" | "crdt" | "forks"> & {
+  auth: Pick<AuthBridge, "credentials">;
+};
 
 /**
  * What this machine offers the documents surface, read off the dashboard
@@ -12,7 +17,7 @@ import type { DashboardBridge } from "../../preload";
  * the main process, reached over IPC. There is no file: the dashboard's
  * documents are cloud documents, and a loose `.md` opens in its own window.
  */
-export function desktopDocsPorts(bridge: DashboardBridge): DocsPorts {
+export function desktopDocsPorts(bridge: DocsPortsBridge): DocsPorts {
   return {
     links: {
       openExternal: bridge.openExternal,

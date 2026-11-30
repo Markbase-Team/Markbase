@@ -104,8 +104,8 @@ export function OnboardingDialog({
   return (
     <Dialog
       open={open}
-      onOpenChange={(next) => {
-        if (next) return;
+      // Only ever called to close (the X, Escape): there is no trigger to open it.
+      onOpenChange={() => {
         if (step === "connect") closeConnect("closed");
         else onClose();
       }}
