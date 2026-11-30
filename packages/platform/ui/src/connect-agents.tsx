@@ -27,10 +27,13 @@ export function ConnectAgents({
   mcpUrl,
   appLinks = true,
   onAction,
+  footer = true,
 }: {
   mcpUrl: string;
   appLinks?: boolean;
   onAction?: (agentId: string) => void;
+  /** The line about the sign-in and the MCP address; off where space is short (onboarding). */
+  footer?: boolean;
 }) {
   const [done, setDone] = useState<string | null>(null);
   // The last command or address a button copied, kept on the page: it says
@@ -152,11 +155,13 @@ export function ConnectAgents({
           </ol>
         </div>
       )}
+      {footer && (
       <p className="mt-3 text-xs text-muted-foreground">
         Each one ends with a sign-in in your browser, where you choose what the agent may do. Any other agent: add{" "}
         <code className="rounded bg-muted px-1 py-0.5 font-mono text-[11px] break-all">{mcpUrl}</code> as a remote
         MCP server.
       </p>
+      )}
     </div>
   );
 }

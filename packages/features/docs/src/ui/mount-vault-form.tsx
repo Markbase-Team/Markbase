@@ -66,7 +66,7 @@ export function MountVaultForm({
     return (
       <div className="space-y-4 pt-1">
         <p className="text-sm text-muted-foreground">
-          Every vault is already on this Mac. Create another vault to add one more folder.
+          Every vault is already on this Mac.
         </p>
         <div className="flex justify-end">
           <Button type="button" onClick={onCancel}>
@@ -150,8 +150,9 @@ export function MountVaultForm({
         >
           <FolderInput className="size-4 shrink-0" />
           <span className="min-w-0 flex-1 truncate">
-            {check?.dir ? `${tildePath(check.dir)} — or choose another folder` : "Choose a folder"}
+            {check?.dir ? tildePath(check.dir) : "Choose a folder"}
           </span>
+          <span className="shrink-0 text-xs">Change</span>
         </button>
       </div>
 
@@ -159,9 +160,7 @@ export function MountVaultForm({
         <div className="flex gap-2 rounded-lg bg-amber-500/10 px-3 py-2 text-sm text-amber-700 dark:text-amber-400">
           <AlertTriangle className="mt-0.5 size-4 shrink-0" />
           <span>
-            That folder already holds {many} markdown files, and syncing uploads every one of them into
-            &ldquo;{selected?.name}&rdquo;. A source repository or a home folder looks like this — if you
-            meant a folder of notes, choose another.
+            This folder has {many} markdown files. All of them will upload to &ldquo;{selected?.name}&rdquo;.
           </span>
         </div>
       )}
@@ -186,8 +185,7 @@ export function MountVaultForm({
 /** What the vault step says, here and in the onboarding modal. */
 export const MOUNT_VAULT_COPY = {
   title: "Keep your documents as files on this Mac",
-  description:
-    "Pick a vault and a folder: every document in it becomes a .md file there — editable in Obsidian or any editor, and synced both ways. You can do this later from the Vaults menu.",
+  description: "Pick a vault and a folder. Its documents sync there as .md files.",
 };
 
 /** The vault picker on its own: the switcher's Mount and the menu's "Mount a Vault…". */

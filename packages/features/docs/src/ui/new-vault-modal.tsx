@@ -81,15 +81,10 @@ export function NewVaultModal({
 
 /** What the vault dialog says, for the standalone dialog and the onboarding step alike. */
 export function newVaultCopy(isDesktop: boolean, isFirstVault: boolean): { title: string; description: string } {
+  // One line that says what to do (see the copy rule: short, no dashes).
   return {
     title: isFirstVault ? "Create your first vault" : "New vault",
-    description: !isDesktop
-      ? // In a browser the folder is not part of what Create does, so
-        // the definition leads with what it does make.
-        "A vault holds a set of documents — Work, Personal, a team wiki. The desktop app can sync it to a folder on your Mac as markdown, both ways."
-      : isFirstVault
-        ? "A vault is one local folder for all your docs — new, or one you already have. Its markdown syncs both ways."
-        : "A vault is one local folder that syncs all its markdown to the cloud.",
+    description: isDesktop ? "Name it and choose where it lives on your Mac." : "Give it a name.",
   };
 }
 
@@ -196,7 +191,6 @@ export function NewVaultForm({
           embed
             ? undefined
             : {
-                description: "It syncs to a folder on your Mac through the desktop app.",
                 action: {
                   label: "Download for Mac",
                   onClick: () => window.open(MAC_DOWNLOAD_URL, "_blank", "noopener"),
@@ -250,46 +244,36 @@ export function NewVaultForm({
         />
       </div>
 
-      <div className="space-y-1.5">
-        <Label>Local folder</Label>
-        {canPickNow ? (
-          <button
-            type="button"
-            onClick={() => void pickFolder()}
-            className="flex w-full items-center gap-2 rounded-lg border border-dashed px-3 py-2.5 text-left text-sm text-muted-foreground transition hover:border-solid hover:text-foreground"
-          >
-            <FolderInput className="size-4 shrink-0" />
-            <span className="min-w-0 flex-1 truncate">
-              {folder ??
-                // The folder Create will use unless another is picked: one of
-                // its own inside ~/Markbase, named after the vault. Shown as
-                // the real path, live, because "defaults to ~/Markbase" used
-                // to mean "the picker opens there", and Create then asked
-                // anyway — which read as the mount not having happened.
-                `~/Markbase/${name.trim() ? sanitizePathSegment(name.trim()) : "<name>"} — or choose another folder`}
-            </span>
-          </button>
-        ) : isDesktop ? (
-          <p className="flex items-center gap-2 rounded-lg border border-dashed px-3 py-2.5 text-sm text-muted-foreground">
-            <FolderInput className="size-4 shrink-0" />
-            {`Defaults to ~/Markbase/${name.trim() ? sanitizePathSegment(name.trim()) : "<name>"} — you can choose a different folder after creating.`}
-          </p>
-        ) : (
-          // A browser has no folder to offer, and this row says so as a
-          // secondary line — the vault is created either way, and the
-          // folder is added later, on a Mac, from the desktop app. Not a
-          // chooser (nothing dashed to click), and not a gate: the download
-          // is a link inside the sentence, and Create stays Create.
-          <p className="flex items-start gap-2 rounded-lg bg-muted/50 px-3 py-2.5 text-sm text-muted-foreground">
-            <FolderInput className="mt-0.5 size-4 shrink-0" />
-            <span className="min-w-0 flex-1">
-              Added later, on your Mac: the desktop app syncs this vault to a
-              folder of your choice.
-              {!embed && <DownloadButton size="sm" className="mt-2 flex w-fit" />}
-            </span>
-          </p>
-        )}
-      </div>
+      {isDesktop ? (
+        <div className="space-y-1.5">
+          <Label>Local folder</Label>
+          {canPickNow ? (
+            <button
+              type="button"
+              onClick={() => void pickFolder()}
+              className="flex w-full items-center gap-2 rounded-lg border border-dashed px-3 py-2.5 text-left text-sm text-muted-foreground transition hover:border-solid hover:text-foreground"
+            >
+              <FolderInput className="size-4 shrink-0" />
+              <span className="min-w-0 flex-1 truncate">
+                {/* The folder Create will use unless another is picked: one of
+                    its own inside ~/Markbase, named after the vault, shown as
+                    the real path so Create plainly means "there". */}
+                {folder ?? `~/Markbase/${name.trim() ? sanitizePathSegment(name.trim()) : "<name>"}`}
+              </span>
+              <span className="shrink-0 text-xs">Change</span>
+            </button>
+          ) : (
+            <p className="flex items-center gap-2 rounded-lg border border-dashed px-3 py-2.5 text-sm text-muted-foreground">
+              <FolderInput className="size-4 shrink-0" />
+              {`~/Markbase/${name.trim() ? sanitizePathSegment(name.trim()) : "<name>"}`}
+            </p>
+          )}
+        </div>
+      ) : (
+        // A browser has no folder to offer: the vault is made either way, and
+        // the Mac app adds the folder. Just the download, never a gate.
+        !embed && <DownloadButton size="sm" className="flex w-fit" />
+      )}
 
       {error && (
         <div className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">

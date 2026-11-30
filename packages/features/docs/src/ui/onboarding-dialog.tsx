@@ -49,7 +49,7 @@ export function OnboardingDialog({
   /** Closed before the end: the X, Escape, or a step's "Not now" on connect. */
   onClose: () => void;
   isDesktop: boolean;
-  /** The connect step follows a vault made just now ("Your vault is ready"). */
+  /** The connect step follows a vault made just now (reported as trigger: first_vault). */
   afterFirstVault: boolean;
   /** For "mount": the cloud vaults not on this Mac yet. */
   mountChoices: VaultMeta[];
@@ -94,9 +94,7 @@ export function OnboardingDialog({
         return {
           icon: <Bot className="size-5" />,
           title: "Connect an agent",
-          description: afterFirstVault
-            ? "Your vault is ready. Let the agent you already use read, edit and comment on its documents."
-            : "Let the agent you already use read, edit and comment on your documents.",
+          description: "Let your agent read and edit your documents.",
         };
       default:
         return null;
@@ -177,6 +175,7 @@ function ConnectStep({
         <ConnectAgents
           mcpUrl={`${origin}/mcp`}
           appLinks={!isDesktop}
+          footer={false}
           onAction={(agent) => docsFunnel.track("connect_modal.click", surface, { agent })}
         />
       )}
