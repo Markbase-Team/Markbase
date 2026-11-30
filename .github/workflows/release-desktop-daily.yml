@@ -1,0 +1,113 @@
+name: Release desktop (daily)
+
+# Once a day, ships whatever changed in the Mac app since its last release as
+# the next patch version: 2.2.0 → 2.2.1 → 2.2.2. A day on which nothing the
+# app is built from changed does nothing, and says so in the run's summary.
+#
+# apps/app/scripts/plan-release.sh decides: it compares the last v* tag with
+# main over the paths the app is built from (listed in that script), picks
+# the version and drafts the release notes from the titles of the PRs that
+# touched them. If there is something to ship, the release job is
+# release-desktop.yml itself, called with that version and those notes, so
+# signing, notarising and publishing exist in one place only.
+#
+# The version is never committed. release-desktop.yml writes it into
+# apps/app/package.json on the runner before building, and the tag (created
+# when the release goes public) is the only record of it in git. Why not a
+# bot commit to main with the bump:
+#   - main is protected and changes land through PRs; a push from
+#     GITHUB_TOKEN would be refused, and getting past that means a personal
+#     token or an app with bypass rights stored as a secret, for a one-line
+#     diff a day;
+#   - a bump commit is itself a change on main, so every release would make
+#     the next day's run look at a commit of its own;
+#   - nothing reads the patch from package.json except the build, which gets
+#     it from the run.
+# So package.json on main says the version line ("2.2.0" means 2.2.x), and
+# is the floor: a PR that bumps it to 2.3.0 is released as 2.3.0 by the next
+# run, and patches count up from there. A local build says the floor version,
+# which only matters for a local publish-dmg.sh, and that refuses a published
+# tag anyway.
+#
+# Safe to run again. The tag only appears when a release goes public, so a run
+# that failed part-way leaves the last tag where it was: the next run (or
+# "Re-run failed jobs") plans the same version and publish-dmg.sh finishes the
+# draft it left. The build itself waits behind any other desktop release
+# (release-desktop.yml's concurrency group), and refuses a version that has
+# been published in the meantime.
+#
+# Skip: set the repository variable DESKTOP_DAILY_RELEASE to "off"
+# (Settings → Secrets and variables → Actions → Variables), or disable this
+# workflow in the Actions tab. Force: Actions → Release desktop (daily) → Run
+# workflow with "force", which releases the next patch even if nothing
+# changed. "Dry run" builds, signs and notarises the planned version and
+# uploads nothing. Secrets: the five release-desktop.yml lists, passed through
+# with `secrets: inherit`; nothing else.
+
+on:
+  schedule:
+    # 10:23 UTC: early morning in California, after the day's merges. Off the
+    # hour, when GitHub's scheduler is least busy.
+    - cron: "23 10 * * *"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Release the next patch even if nothing in the app changed"
+        type: boolean
+        default: false
+      dry_run:
+        description: "Build, sign and notarise, but upload nothing"
+        type: boolean
+        default: false
+
+# One daily run at a time. (The release job also waits for any other desktop
+# release; see release-desktop.yml.)
+concurrency:
+  group: release-desktop-daily
+  cancel-in-progress: false
+
+permissions:
+  contents: write # the called release job creates the release and its tag
+  pull-requests: read # PR titles for the notes
+
+jobs:
+  plan:
+    # The variable pauses the schedule; running it by hand always plans.
+    if: github.event_name == 'workflow_dispatch' || vars.DESKTOP_DAILY_RELEASE != 'off'
+    runs-on: ubuntu-latest
+    outputs:
+      release: ${{ steps.plan.outputs.release }}
+      version: ${{ steps.plan.outputs.version }}
+      notes: ${{ steps.plan.outputs.notes }}
+    steps:
+      - name: Only from main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::the daily release runs on main, not $GITHUB_REF"
+          exit 1
+
+      # Full history and every tag: the plan compares with the last v* tag.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Plan
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FORCE: ${{ inputs.force || false }}
+        run: |
+          args=()
+          if [ "$FORCE" = "true" ]; then args+=(--force); fi
+          apps/app/scripts/plan-release.sh "${args[@]}"
+
+  release:
+    needs: plan
+    if: needs.plan.outputs.release == 'true'
+    uses: ./.github/workflows/release-desktop.yml
+    with:
+      version: ${{ needs.plan.outputs.version }}
+      notes: ${{ needs.plan.outputs.notes }}
+      dry_run: ${{ inputs.dry_run || false }}
+    secrets: inherit

@@ -21,6 +21,7 @@ import { startTicketWorkerHost, type TicketWorkerHost, type TicketWorkerStatus }
 import { reportClaudeRun } from "@markbase/local/runner";
 import { installTray } from "./tray";
 import { isAgentInstallLink } from "./agent-install-link";
+import { startUpdater, type Updater } from "./updater";
 import {
   AT_LOGIN_FLAG,
   diskFs,
@@ -55,6 +56,7 @@ import { homedir } from "node:os";
 import { basename, dirname, extname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { SUPABASE_KEY_DEFAULT, SUPABASE_URL_DEFAULT } from "./supabase-defaults";
+import { fillSupabaseOrigin } from "./page-policy";
 import { DEFAULT_APP_URL, parseConnectLink, parseOpenLink } from "@markbase/shared/instance";
 import { connectToInstance, instanceStatus, type InstanceStatus } from "./instance";
 import {
@@ -2049,7 +2051,22 @@ function buildMenu(): void {
   sendMountsChanged();
   const mounted = myMounts();
   const template: Parameters<typeof Menu.buildFromTemplate>[0] = [
-    { role: "appMenu" },
+    {
+      // `role: "appMenu"` spelled out, to put the updater's item under About.
+      label: app.name,
+      submenu: [
+        { role: "about" },
+        ...updateMenuEntries(),
+        { type: "separator" },
+        { role: "services" },
+        { type: "separator" },
+        { role: "hide" },
+        { role: "hideOthers" },
+        { role: "unhide" },
+        { type: "separator" },
+        { role: "quit" },
+      ],
+    },
     {
       label: "Vaults",
       submenu: [
@@ -2129,6 +2146,29 @@ function buildMenu(): void {
     },
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+}
+
+/** Set on launch; null until then and in development builds it stays inactive. */
+let updater: Updater | null = null;
+
+/**
+ * The updater's line in the app menu and the tray: "Check for Updates…", its
+ * progress, or "Restart to Update" once a release has downloaded. Nothing in a
+ * development build, which has no feed.
+ */
+function updateMenuEntries(): MenuItemConstructorOptions[] {
+  const item = updater?.menuItem();
+  if (!item) return [];
+  return [
+    {
+      label: item.label,
+      enabled: item.enabled,
+      click: () => {
+        if (item.action === "restart") updater?.restart();
+        else if (item.action === "check") updater?.check(true);
+      },
+    },
+  ];
 }
 
 // What a window is painted with before its page has drawn a frame. Electron's
@@ -2962,6 +3002,14 @@ function registerLocalScheme(): void {
     if (file !== rendererRoot && !file.startsWith(rendererRoot + sep)) {
       return new Response("Not found", { status: 404 });
     }
+    // A page's policy has a slot only this process can fill: the Supabase
+    // origin of the instance this machine is pointed at. See page-policy.ts.
+    if (extname(file) === ".html") {
+      if (!existsSync(file)) return new Response("Not found", { status: 404 });
+      return new Response(fillSupabaseOrigin(readFileSync(file, "utf8"), SUPABASE_URL), {
+        headers: { "content-type": "text/html; charset=utf-8" },
+      });
+    }
     return net.fetch(pathToFileURL(file).toString());
   });
 }
@@ -3481,6 +3529,16 @@ app.whenReady().then(async () => {
   // SUPABASE_KEY above is handed to the windows alone (windowArgs), for the
   // renderer's live document channel.
   configureCrdtHost(APP_URL, readApiKey, logVault, changesFeed);
+  // Updates download in the background and wait for the person to restart.
+  updater = startUpdater({
+    log: logVault,
+    onChange: buildMenu,
+    // Squirrel closes the windows before before-quit runs; the main window's
+    // close-to-hide must already see a quit in progress, or it stops it.
+    beforeRestart: () => {
+      quitRequested = true;
+    },
+  });
   // Find out where to listen. With no key yet it asks again later; polling
   // carries on meanwhile.
   void syncNudges.start();
@@ -4011,6 +4069,7 @@ function trayItems(): MenuItemConstructorOptions[] {
             void signIn().then(buildMenu);
           },
         },
+    ...updateMenuEntries(),
     { label: "Quit Markbase", click: () => app.quit() },
   ];
 }
