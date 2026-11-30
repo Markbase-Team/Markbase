@@ -1,0 +1,150 @@
+name: Release desktop
+
+# Builds, signs, notarises and publishes the Mac app (apps/app) to this
+# repository's GitHub Releases — the DMG the site's download button points at,
+# and the zip + latest-mac.yml the app's auto-updater reads.
+#
+# A release is a version bump plus a tag:
+#   1. change "version" in apps/app/package.json in a PR and merge it;
+#   2. tag that commit v<version> and push the tag:
+#        git tag v2.3.0 origin/main && git push origin v2.3.0
+# or, instead of 2, run this workflow by hand on main (Actions → Release
+# desktop → Run workflow), which tags v<version> itself. "Dry run" builds,
+# signs and notarises without uploading anything — the way to check the
+# secrets below before a real release.
+#
+# The work is apps/app/scripts/publish-dmg.sh, the same script a release from
+# a Mac runs; this file only gives it a keychain and credentials. See
+# apps/app/README.md.
+#
+# Secrets (Settings → Secrets and variables → Actions):
+#   CSC_LINK          the "Developer ID Application" certificate + private key,
+#                     exported from Keychain Access as .p12, then base64:
+#                       base64 -i DeveloperID.p12 | pbcopy
+#   CSC_KEY_PASSWORD  the password set on that .p12 export
+#   APPLE_API_KEY     the App Store Connect API key's .p8 file, its full text
+#                     (-----BEGIN PRIVATE KEY----- …); Users and Access →
+#                     Integrations → App Store Connect API, role Developer
+#   APPLE_API_KEY_ID  that key's Key ID
+#   APPLE_API_ISSUER  the Issuer ID shown above the keys list
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Build, sign and notarise, but upload nothing"
+        type: boolean
+        default: false
+
+# One release at a time; a second tag waits rather than racing the first.
+concurrency:
+  group: release-desktop
+  cancel-in-progress: false
+
+permissions:
+  contents: write # create the release and upload its assets
+
+jobs:
+  release:
+    runs-on: macos-15 # Apple silicon; the app is arm64 only
+    timeout-minutes: 90 # notarisation alone can take a while
+    steps:
+      - uses: actions/checkout@v4
+
+      # Node 22 like CI. No dependency cache: a release builds from a clean install.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Which tag
+        id: tag
+        run: |
+          version=$(node -p "require('./apps/app/package.json').version")
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then tag="$GITHUB_REF_NAME"; else tag="v$version"; fi
+          if [ "$tag" != "v$version" ]; then
+            echo "::error::tag $tag does not match apps/app/package.json version $version"
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - name: Install
+        run: |
+          npm ci
+          # Electron's binary comes from its install script; make sure it ran.
+          [ -d node_modules/electron/dist/Electron.app ] || node node_modules/electron/install.js
+
+      - name: Typecheck and test the app
+        working-directory: apps/app
+        run: |
+          npm run typecheck
+          npm test
+
+      # A keychain of its own for the run, holding only the Developer ID
+      # identity. electron-builder signs from it (CSC_KEYCHAIN) and the script
+      # signs the DMG from it, the same as from a login keychain on a Mac.
+      - name: Import the signing certificate
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+        run: |
+          if [ -z "$CSC_LINK" ] || [ -z "$CSC_KEY_PASSWORD" ]; then
+            echo "::error::CSC_LINK and CSC_KEY_PASSWORD secrets are required"
+            exit 1
+          fi
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          pass="$(openssl rand -hex 24)"
+          security create-keychain -p "$pass" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$pass" "$keychain"
+          echo "$CSC_LINK" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -k "$keychain" -P "$CSC_KEY_PASSWORD" \
+            -T /usr/bin/codesign -T /usr/bin/security
+          rm -f "$RUNNER_TEMP/cert.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$pass" "$keychain" >/dev/null
+          # Searched alongside the existing keychains, so codesign finds it by name.
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          security find-identity -v -p codesigning "$keychain"
+          echo "CSC_KEYCHAIN=$keychain" >> "$GITHUB_ENV"
+
+      - name: Write the notary API key
+        env:
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY }}
+        run: |
+          if [ -z "$APPLE_API_KEY_P8" ]; then
+            echo "::error::APPLE_API_KEY secret is required"
+            exit 1
+          fi
+          printf '%s\n' "$APPLE_API_KEY_P8" > "$RUNNER_TEMP/notary.p8"
+          echo "APPLE_API_KEY=$RUNNER_TEMP/notary.p8" >> "$GITHUB_ENV"
+
+      - name: Build, notarise and publish
+        working-directory: apps/app
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          args=()
+          if [ "${{ inputs.dry_run }}" = "true" ]; then args+=(--dry-run); fi
+          ./scripts/publish-dmg.sh "${{ steps.tag.outputs.tag }}" "${args[@]}"
+          echo "Released Markbase ${{ steps.tag.outputs.tag }} (dry run: ${{ inputs.dry_run || false }})." >> "$GITHUB_STEP_SUMMARY"
+
+      # Kept for a week on a dry run, to install and try.
+      - name: Keep the build (dry run)
+        if: inputs.dry_run
+        uses: actions/upload-artifact@v4
+        with:
+          name: markbase-${{ steps.tag.outputs.tag }}
+          path: |
+            apps/app/release/Markbase-arm64.dmg
+            apps/app/release/Markbase-arm64.zip
+            apps/app/release/latest-mac.yml
+          retention-days: 7
+
+      - name: Remove the keychain and key
+        if: always()
+        run: |
+          [ -n "${CSC_KEYCHAIN:-}" ] && security delete-keychain "$CSC_KEYCHAIN" || true
+          rm -f "$RUNNER_TEMP/notary.p8"

@@ -19,8 +19,130 @@ Without `APP_URL` it loads production (`https://markbase.so`).
 ## Build a .dmg
 
 ```bash
-npm run dist         # outputs release/Markbase-*.dmg (mac)
+npm run dist
 ```
+
+This writes, in `release/`:
+
+- `Markbase-arm64.dmg` — what people download (the site links to
+  `releases/latest/download/Markbase-arm64.dmg`, so the name never changes);
+- `Markbase-arm64.zip` and `Markbase-arm64.zip.blockmap` — what the
+  auto-updater installs (Squirrel.Mac needs a zip, not a DMG);
+- `latest-mac.yml` — the version and sha512 of that zip, which running apps
+  read to see whether there is something newer;
+- `mac-arm64/Markbase.app`, with `Contents/Resources/app-update.yml` telling
+  the updater where to look (GitHub Releases of `Markbase-Team/Markbase`).
+
+`dist` never uploads anything (`--publish never`); publishing is the release
+script's job, below.
+
+## Auto-update
+
+`src/updater.ts` (electron-updater). A packaged app looks for a new release
+15 s after launch and every 4 hours after that, and downloads it in the
+background. When it has finished it says so once with a notification, and
+the app menu and the menu bar icon keep a **Restart to Update to X** item.
+Clicking either asks "Restart Now" or "Later". Nothing restarts by itself: an
+update put off is installed the next time the person quits, and is there on
+the next launch. (It is deliberately not a pop-up dialog: one with no window
+takes the keyboard, so pressing Return mid-sentence would restart the app.) **Markbase → Check for
+Updates…** looks right away. Development runs (`npm start`) have no updater.
+
+The updater follows the *latest* release (drafts and pre-releases are
+ignored) and compares the `version` inside its `latest-mac.yml` with its own.
+So each release must be tagged `v<version>` from `package.json`; the release
+script refuses otherwise. The new build must be signed with the same
+Developer ID as the installed one, or Squirrel refuses to install it.
+
+Its log lines go to `~/Library/Application Support/Markbase/vault.log`, prefixed `updater:`.
+
+## Releasing
+
+1. Bump `"version"` in `apps/app/package.json` (and add the notes to the
+   site's releases page) in a PR, and merge it.
+2. Tag the merge and push the tag:
+
+   ```bash
+   git fetch origin && git tag v2.3.0 origin/main && git push origin v2.3.0
+   ```
+
+   `.github/workflows/release-desktop.yml` then builds on a macOS arm64
+   runner, signs, notarises, and publishes. Or run the workflow by hand from
+   the Actions tab on `main`; it tags `v<version>` itself. Its **Dry run**
+   option does everything except upload, and keeps the build as a workflow
+   artifact — use it to check the secrets.
+
+A new release is created as a draft, the DMG, zip and blockmap go up, then
+`latest-mac.yml`, and only then is the release made public. So neither the
+download button nor a running app ever sees a half-published release.
+
+The workflow runs the same script you can run from a Mac with the Developer
+ID certificate in the login keychain and the `markbase-notary` notarytool
+profile:
+
+```bash
+./scripts/publish-dmg.sh v2.3.0              # build, notarise, publish
+./scripts/publish-dmg.sh v2.3.0 --dry-run    # everything but the upload
+```
+
+### Secrets the workflow needs
+
+Repository → Settings → Secrets and variables → Actions:
+
+| Secret | What it is |
+| --- | --- |
+| `CSC_LINK` | The "Developer ID Application" certificate **with its private key**, exported from Keychain Access as `.p12`, then base64: `base64 -i DeveloperID.p12 \| pbcopy` |
+| `CSC_KEY_PASSWORD` | The password chosen for that `.p12` export |
+| `APPLE_API_KEY` | The full text of an App Store Connect API key's `.p8` file (App Store Connect → Users and Access → Integrations → App Store Connect API; role Developer is enough) |
+| `APPLE_API_KEY_ID` | That key's Key ID |
+| `APPLE_API_ISSUER` | The Issuer ID shown above the keys list |
+
+No GitHub token is needed; the workflow uses its own (`contents: write`).
+
+### Testing the update path
+
+Without publishing anything: build two versions, install the older one,
+and point it at a folder holding the newer one's release files.
+`MARKBASE_UPDATE_URL` replaces the GitHub feed with any http(s) folder that
+has a `latest-mac.yml` and the zip it names.
+
+Both builds must be signed with the Developer ID (Squirrel checks that the
+update's signature matches the running app). Notarising is not needed for a
+local test.
+
+```bash
+# 1. The newer build: bump package.json to e.g. 2.3.0, build, keep its files
+npm run dist
+mkdir -p /tmp/markbase-feed && cp release/Markbase-arm64.zip* release/latest-mac.yml /tmp/markbase-feed/
+
+# 2. The older build: put the version back (e.g. 2.2.9), build, install it
+npm run dist
+rm -rf /Applications/Markbase.app && cp -R release/mac-arm64/Markbase.app /Applications/
+
+# 3. Serve the feed and launch the installed app against it
+npx http-server /tmp/markbase-feed -p 8090
+MARKBASE_UPDATE_URL=http://127.0.0.1:8090 /Applications/Markbase.app/Contents/MacOS/Markbase
+```
+
+About 15 s after launch the menu shows "Downloading Markbase 2.3.0…", then a
+"Markbase 2.3.0 is ready" notification. Click it (or **Restart to Update**
+in the menu), then **Restart Now**: the app should quit and come back as
+2.3.0 (Markbase → About). Try **Later** too, then quit: the next launch
+should be 2.3.0. The app's log lines starting `updater:` show each step,
+ending in `nativeUpdater.update-downloaded` once Squirrel has accepted the
+update (if it refuses, e.g. a signature mismatch, the reason is logged as
+`updater:` too). Squirrel's own log is
+`~/Library/Caches/com.markbase-jia.ticketing.ShipIt/ShipIt_stderr.log`.
+
+Use a copy outside `/Applications` with a throwaway `HOME` and
+`MARKBASE_USER_DATA` (as `scripts/sync-smoke.mjs` does) if the real app is
+running: the two share a bundle id. A relaunch after the update starts the
+app without those variables, so it then finds the real app running and hands
+over to it.
+
+To test against GitHub itself instead, publish to a test repository: change
+`build.publish` owner/repo and `RELEASES_REPO` in the script, both locally,
+never committed.
 
 ## Smoke test: sync with nothing but the app
 
@@ -44,6 +166,8 @@ one check that the app hosting it works end to end.
 
 - `src/main.ts` is the whole app: one `BrowserWindow` that `loadURL`s the web
   app; external links open in the default browser.
+- The dashboard UI is bundled into the app (`markbase://app/…`), so desktop
+  changes reach people through a release and the auto-updater, not on merge.
 - This is the **fastest** desktop path — a thin wrapper. It needs the network +
   the hosted backend (Supabase), exactly like the website.
 - To make it more native later: add app menus, a custom title bar, deep links,
