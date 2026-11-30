@@ -334,11 +334,12 @@ interface Settings {
    */
   startAtLogin?: boolean;
   /**
-   * When the main window offered to make this app the Mac's default for
-   * markdown files (default-opener.ts). Set whatever the answer was — the
-   * offer is made once, after the first sign-in, not on every launch.
+   * When the onboarding's opener step came up on this Mac (default-opener.ts).
+   * Set whatever the answer was: the step is shown once per machine. Its own
+   * key, not the old toast's `defaultOpenerOfferedAt`: that one recorded a
+   * check nobody saw, and a Mac that has it should still get the step once.
    */
-  defaultOpenerOfferedAt?: string;
+  openerStepOfferedAt?: string;
 }
 
 interface CloudVault {
@@ -3111,14 +3112,14 @@ function registerCredentialsIpc(): void {
       platform: process.platform,
       packaged: app.isPackaged,
       signedIn: signedIn(),
-      offeredBefore: Boolean(loadSettings().defaultOpenerOfferedAt),
+      offeredBefore: Boolean(loadSettings().openerStepOfferedAt),
     })
   );
   // Recorded as the step comes up, whatever the answer: it is made once per
   // machine. Separate from the question so that an onboarding closed at an
   // earlier step still gets this one next time.
   ipcMain.handle("markbase:default-opener-offered", (): void => {
-    saveSettings({ ...loadSettings(), defaultOpenerOfferedAt: new Date().toISOString() });
+    saveSettings({ ...loadSettings(), openerStepOfferedAt: new Date().toISOString() });
   });
   ipcMain.handle("markbase:default-opener-accept", (): Promise<boolean> =>
     becomeDefaultMarkdownOpener()
