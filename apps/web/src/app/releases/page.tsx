@@ -19,6 +19,35 @@ const CONTENT = `# Releases
 The Markbase desktop app for macOS (Apple silicon).
 [Download the latest](${MAC_DOWNLOAD_URL}).${MAC_FIRST_OPEN_NOTE ? ` ${MAC_FIRST_OPEN_NOTE}` : ""}
 
+## 2.2.0
+
+_November 30, 2026_
+
+**Sync**
+
+- The app hears about a change the moment it is made, in the browser, by an
+  agent or on another Mac, instead of asking the cloud every few seconds.
+  It still checks in now and then, so nothing is missed if a notice is.
+
+**Agents**
+
+- The Claude button opens Markbase's listing in Claude's connectors directory.
+- The Cursor and VS Code buttons say what to do when the editor did not open,
+  and VS Code's steps cover starting the server, signing in and a first try.
+- Codex users are told to approve the audit hooks under Review hooks.
+
+**Documents**
+
+- The sidebar highlights the open document, and the highlight and dividers
+  span the whole row.
+- Analytics no longer counts the app's own syncing as agent reads.
+- "Open in Markbase" links open in the desktop app when it is installed.
+
+**Usage**
+
+- The app tells Markbase once a day that it was opened, so we can see whether
+  people come back. Nothing about your documents is sent.
+
 ## 2.1.0
 
 _November 19, 2026_
