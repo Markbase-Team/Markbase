@@ -460,7 +460,7 @@ export function VaultTree({
           // The open document wears the brand lime, faintly: "you are here"
           // without competing with the title. In the sidebar the tint and the
           // hairline both span the whole row.
-          active ? "bg-[#e5ff6e]/35 dark:bg-[#e5ff6e]/15" : "hover:bg-muted",
+          active ? "bg-primary/35 dark:bg-primary/15" : "hover:bg-muted",
           dense && "border-b border-border/60",
           drag?.path === p && "opacity-50"
         )}
@@ -563,7 +563,7 @@ export function VaultTree({
               <div
                 className={cn(
                   "group flex items-center",
-                  dropTarget === f.path ? "bg-[#e5ff6e]/30" : "hover:bg-muted"
+                  dropTarget === f.path ? "bg-primary/30" : "hover:bg-muted"
                 )}
                 draggable={!readOnly}
                 onDragStart={(e) => {
@@ -732,7 +732,7 @@ export function VaultTree({
         <ul
           className={cn(
             dense ? "min-h-0 flex-1 overflow-y-auto" : "divide-y rounded-lg border",
-            dropTarget === "" && (dense ? "bg-[#e5ff6e]/10" : "ring-2 ring-[#e5ff6e]"),
+            dropTarget === "" && (dense ? "bg-primary/10" : "ring-2 ring-primary"),
             busy && "opacity-60"
           )}
           onDragOver={(e) => {

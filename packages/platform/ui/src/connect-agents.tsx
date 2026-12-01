@@ -89,7 +89,7 @@ export function ConnectAgents({
                   </span>
                 ) : (
                   // No mark for this one: an icon for the kind of app it is.
-                  <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-[#e5ff6e] text-zinc-900">
+                  <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground">
                     <Icon className="size-4" />
                   </span>
                 )}

@@ -62,7 +62,7 @@ export function BlogList({ posts }: { posts: BlogPost[] }) {
                       href={`/blog/${post.slug}`}
                       className={cn(
                         "flex flex-wrap gap-x-8 gap-y-2 rounded-3xl p-7 transition",
-                        lime ? "bg-[#e5ff6e] hover:brightness-95" : "bg-zinc-100 hover:bg-zinc-200"
+                        lime ? "bg-primary hover:brightness-95" : "bg-zinc-100 hover:bg-zinc-200"
                       )}
                     >
                       <div className={cn("flex w-24 shrink-0 flex-col gap-1.5 text-sm", lime ? "text-zinc-700" : "text-zinc-600")}>

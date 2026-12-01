@@ -9,6 +9,7 @@ import { inDesktopApp } from "@/lib/desktop";
 import { latestMacVersion } from "@/lib/latest-release";
 import { instanceUrl } from "@/lib/instance-url";
 import { instanceKnownEmpty, verifyInviteCodeForPage } from "@/lib/invite";
+import { buttonVariants } from "@markbase/ui/button";
 
 // The join page: the one link a member shares with a teammate.
 //
@@ -64,10 +65,7 @@ export default async function JoinPage({
             <p className="text-center text-sm text-muted-foreground">
               This instance has no accounts yet. The first one is the admin&apos;s.
             </p>
-            <Link
-              href="/signup"
-              className="flex h-12 w-full items-center justify-center rounded-lg bg-[#e5ff6e] px-4 text-sm font-semibold text-zinc-900 transition hover:brightness-95 active:scale-[0.98]"
-            >
+            <Link href="/signup" className={buttonVariants({ variant: "accent", size: "block" })}>
               Create the admin account
             </Link>
           </div>
@@ -87,7 +85,7 @@ export default async function JoinPage({
             className={
               first
                 ? "flex h-12 w-full items-center justify-center gap-2 rounded-lg border bg-background px-4 text-sm font-medium transition hover:bg-muted"
-                : "flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-[#e5ff6e] px-4 text-sm font-semibold text-zinc-900 transition hover:brightness-95 active:scale-[0.98]"
+                : buttonVariants({ variant: "accent", size: "block" })
             }
           >
             <AppWindow className="size-4" />

@@ -43,7 +43,7 @@ function NavList({ nav, onNavigate }: { nav: DocsSection[]; onNavigate?: () => v
                     aria-current={active ? "page" : undefined}
                     className={
                       active
-                        ? "block rounded-lg bg-[#e5ff6e] px-3 py-1.5 text-[13px] font-semibold text-zinc-900"
+                        ? "block rounded-lg bg-primary px-3 py-1.5 text-[13px] font-semibold text-primary-foreground"
                         : "block rounded-lg px-3 py-1.5 text-[13px] text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-900"
                     }
                   >

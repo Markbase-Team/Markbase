@@ -8,7 +8,7 @@ export function DocsQuestions({ className = "" }: { className?: string }) {
   return (
     <div className={`rounded-xl border border-zinc-200 bg-white p-4 ${className}`}>
       <div className="flex items-center gap-2">
-        <span className="flex size-7 items-center justify-center rounded-lg bg-[#e5ff6e]">
+        <span className="flex size-7 items-center justify-center rounded-lg bg-primary">
           <Mail className="size-4 text-zinc-900" />
         </span>
         <span className="font-semibold text-zinc-900">Got questions?</span>

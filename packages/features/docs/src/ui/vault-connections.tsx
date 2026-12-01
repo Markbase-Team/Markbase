@@ -106,7 +106,7 @@ export function ConnectionCard({
       <div className="flex items-center gap-2">
         <tool.Icon className="size-4 shrink-0 text-muted-foreground" />
         <h3 className="min-w-0 flex-1 truncate text-sm font-semibold">{tool.name}</h3>
-        <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", connected ? "bg-[#e5ff6e] text-zinc-900" : "border text-muted-foreground")}>
+        <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", connected ? "bg-primary text-primary-foreground" : "border text-muted-foreground")}>
           {loading ? "Checking…" : connected ? "Connected" : "Not connected"}
         </span>
       </div>
@@ -176,7 +176,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 /** The URL and the secret, shown once, with the tool's own setup steps. */
 function FreshSecretBlock({ tool, fresh }: { tool: (typeof TOOLS)[WebhookSource]; fresh: NewWebhookSecret }) {
   return (
-    <div className="mt-3 rounded-lg border border-l-[3px] border-l-[#c7e600] bg-[#fbffe9] p-3 text-sm dark:bg-[#e5ff6e]/10" data-testid="fresh-secret">
+    <div className="mt-3 rounded-lg border border-l-[3px] border-l-[#c7e600] bg-[#fbffe9] p-3 text-sm dark:bg-primary/10" data-testid="fresh-secret">
       <p className="font-semibold">{tool.setUp}</p>
       <p className="mt-1 text-muted-foreground">{fresh.how}</p>
       {!fresh.created && <p className="mt-1 text-muted-foreground">The old secret has stopped working. Paste the new one into the tool.</p>}

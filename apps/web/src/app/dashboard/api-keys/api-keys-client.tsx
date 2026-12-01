@@ -210,7 +210,7 @@ export function ApiKeysClient({ mcpUrl }: { mcpUrl: string }) {
 
       {/* The freshly-minted token — shown once. */}
       {newToken && (
-        <div className="mt-4 rounded-lg border border-[#e5ff6e] bg-[#e5ff6e]/15 p-4">
+        <div className="mt-4 rounded-lg border border-primary bg-primary/15 p-4">
           <p className="text-sm font-medium">
             Copy your key now — it won&apos;t be shown again.
           </p>

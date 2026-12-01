@@ -66,7 +66,7 @@ function Mark({ event }: { event: DocEvent }) {
       );
     default:
       return event.actor.agent ? (
-        <span className={cn(base, "bg-[#e5ff6e] text-zinc-900")}>
+        <span className={cn(base, "bg-primary text-primary-foreground")}>
           <Bot className="size-3" />
         </span>
       ) : (
@@ -118,7 +118,7 @@ function Line({ event, now }: { event: DocEvent; now: Date }) {
 function Card({ event, since, now }: { event: DocEvent; since: boolean; now: Date }) {
   const line = eventLine(event);
   return (
-    <div className={cn("rounded-[10px] border px-4 py-3.5", since && "border-l-[3px] border-l-[#c7e600] bg-[#fbffe9] dark:bg-[#e5ff6e]/10")}>
+    <div className={cn("rounded-[10px] border px-4 py-3.5", since && "border-l-[3px] border-l-[#c7e600] bg-[#fbffe9] dark:bg-primary/10")}>
       <div className="flex items-baseline gap-2 text-[13.5px]">
         <b className="font-semibold">{line.who}</b>
         <span className="text-xs text-muted-foreground">{line.verb}</span>

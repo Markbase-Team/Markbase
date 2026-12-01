@@ -32,6 +32,7 @@ copy drifts, and the bug it causes shows up somewhere else.
 | Which tools a vault takes webhooks from (GitHub, Grafana OnCall) | `WEBHOOK_SOURCES`, `isWebhookSource(v)` — `@markbase/shared/docs` | a list of source names of your own |
 | A button that copies a value (a URL, a secret, a command) | `CopyButton` — `@markbase/ui/copy-button` (`iconOnly` beside a value) | a copy icon wired up by hand |
 | Copy text as part of another action (publish, create a link) | `copyText(text, { copied, failed })` — `@markbase/ui/clipboard` | `navigator.clipboard.writeText` |
+| The brand's lime | `bg-primary` / `text-primary-foreground` (`--primary` in `@markbase/ui/theme.css`), `Button variant="accent"` for a panel's or page's one action | `bg-[#e5ff6e]`, `text-zinc-900` on the lime |
 
 Before writing a helper, search for one (`git grep`) and add a row here when
 you create a new shared one. A rule only holds if a test checks it:

@@ -624,7 +624,7 @@ export const DocEditor = forwardRef<
       />
       {changedSince && changedSince.blocks.length > 0 && (
         <div className="flex shrink-0 items-center gap-2 py-2 pl-6 text-xs text-muted-foreground" data-testid="changed-legend">
-          <span className="inline-block size-3 rounded-sm border-l-[3px] border-[#c7e600] bg-[#f7ffcf] dark:bg-[#e5ff6e]/20" aria-hidden="true" />
+          <span className="inline-block size-3 rounded-sm border-l-[3px] border-[#c7e600] bg-[#f7ffcf] dark:bg-primary/20" aria-hidden="true" />
           Changed since {changedSince.name} checked it
         </div>
       )}

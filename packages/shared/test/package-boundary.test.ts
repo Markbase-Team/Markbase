@@ -778,3 +778,35 @@ describe("one definition for every shared helper", () => {
     });
   }
 });
+
+/**
+ * The brand's lime is the theme's --primary (packages/platform/ui/src/theme.css):
+ * `bg-primary`, `text-primary-foreground` on it, or `Button variant="accent"`.
+ * A hex copy in component code drifts from the token, and in dark mode its
+ * text was the light foreground on a light lime.
+ *
+ * What is not a Tailwind class in a component may still write it: the
+ * Electron app's own pages and icon (apps/app), the published-page template
+ * (its HTML has no theme), and a board's stored default colour (data).
+ */
+const LIME_ALLOWED = [
+  "apps/app/",
+  "packages/shared/src/docs/apps/page.ts",
+  "packages/features/attention/src/server/attention.ts",
+  "packages/features/attention/src/ui/attention-view.tsx",
+];
+
+describe("the brand's lime has one definition", () => {
+  it("no component code writes #e5ff6e; it uses the theme's --primary", () => {
+    const found: string[] = [];
+    for (const root of [join(REPO, "packages"), join(REPO, "apps")]) {
+      for (const f of sourceFiles(root)) {
+        const rel = f.slice(REPO.length + 1);
+        if (rel.includes("/test/") || rel.includes("/.next/") || rel.includes("/node_modules/") || rel.includes("/generated/")) continue;
+        if (LIME_ALLOWED.some((a) => rel.startsWith(a))) continue;
+        if (/#e5ff6e/i.test(readFileSync(f, "utf8"))) found.push(rel);
+      }
+    }
+    expect(found.sort()).toEqual([]);
+  });
+});
