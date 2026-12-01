@@ -50,4 +50,23 @@ describe("DocAnalytics", () => {
     expect(shown).toContain("desktop app");
     expect(shown).not.toContain("audit install");
   });
+
+  it("marks an agent's share of the text with the theme's lime, and a person's in grey", () => {
+    report = {
+      reads: [],
+      credit: {
+        lines: 4,
+        shares: [
+          { writer: { kind: "agent", agents: ["claude"], person: "Jessie" }, lines: 3, text: "Jessie's Claude" },
+          { writer: { kind: "person", agents: [], person: "Sam" }, lines: 1, text: "Sam" },
+        ],
+        ranges: [],
+      },
+    };
+    const html = renderToStaticMarkup(<DocAnalytics docId="doc_1" />);
+    expect(html).toContain("bg-primary text-primary-foreground");
+    expect(html).toContain("bg-muted text-muted-foreground");
+    expect(html).not.toMatch(/#e5ff6e/i);
+  });
 });
+
