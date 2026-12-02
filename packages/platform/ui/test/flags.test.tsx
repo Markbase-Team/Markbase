@@ -27,7 +27,7 @@ const { SidebarProvider } = await import("../src/sidebar");
 beforeEach(() => {
   asked.length = 0;
   peeked = undefined;
-  answer = Promise.resolve({ flags: ["connections"] });
+  answer = Promise.resolve({ flags: ["runbooks"] });
   window.matchMedia ??= (query: string): MediaQueryList =>
     ({ matches: false, media: query, onchange: null, addListener: () => {}, removeListener: () => {}, addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false }) as MediaQueryList;
   globalThis.ResizeObserver ??= class {
@@ -39,7 +39,7 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 function Gate() {
-  return <p>{useFlag("connections") ? "on" : "off"}</p>;
+  return <p>{useFlag("runbooks") ? "on" : "off"}</p>;
 }
 
 describe("useFlag", () => {
@@ -51,7 +51,7 @@ describe("useFlag", () => {
   });
 
   it("starts from flags already asked for", () => {
-    peeked = { flags: ["connections"] };
+    peeked = { flags: ["runbooks"] };
     answer = new Promise(() => {});
     render(<Gate />);
     expect(screen.getByText("on")).toBeTruthy();
@@ -77,8 +77,8 @@ describe("useFlag", () => {
     }
     const { unmount } = render(<All />);
     unmount();
-    await act(async () => land({ flags: ["connections"] }));
-    expect(screen.queryByText("connections")).toBeNull();
+    await act(async () => land({ flags: ["runbooks"] }));
+    expect(screen.queryByText("runbooks")).toBeNull();
   });
 });
 
@@ -97,7 +97,7 @@ function rail() {
         <AppRail
           entries={[
             { id: "documents", title: "Documents", href: "/dashboard/documents", icon: "FileText" },
-            { id: "connections", title: "Connections", href: "/dashboard/documents/connections", icon: "Plug", flag: "connections" },
+            { id: "connections", title: "Connections", href: "/dashboard/documents/connections", icon: "Plug", flag: "runbooks" },
           ]}
         />
       </SidebarProvider>

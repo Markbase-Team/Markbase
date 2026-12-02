@@ -9,9 +9,8 @@ import { fakeNavigation, withNavigation } from "./fakes";
 // no tool to bring their events, is told so with the way to Connections. The
 // flag and the vault's connections are faked.
 
-let on = true;
 let runbooks = true;
-vi.mock("@markbase/ui/flags", () => ({ useFlags: () => [...(on ? ["connections"] : []), ...(runbooks ? ["runbooks"] : [])] }));
+vi.mock("@markbase/ui/flags", () => ({ useFlag: (name: string) => name === "runbooks" && runbooks }));
 let listed: WebhookConnection[] = [];
 const json = vi.fn(async (_path: string) => ({ webhooks: listed }));
 vi.mock("@markbase/shared/api-client", () => ({ api: { json: (path: string) => json(path) } }));
@@ -22,7 +21,6 @@ const GITHUB: WebhookConnection = { id: "w1", source: "github", vault_id: "v1", 
 const GRAFANA: WebhookConnection = { ...GITHUB, id: "w2", source: "grafana", repository: null };
 
 beforeEach(() => {
-  on = true;
   runbooks = true;
   listed = [];
   json.mockClear();
@@ -59,10 +57,7 @@ describe("ConnectHint", () => {
     expect(screen.queryByTestId("connect-hint")).toBeNull();
   });
 
-  it("asks nothing with either flag off, no vault, or nothing set", () => {
-    on = false;
-    hint("v1", { service: "api" });
-    on = true;
+  it("asks nothing with the runbooks flag off, no vault, or nothing set", () => {
     runbooks = false;
     hint("v1", { service: "api" });
     runbooks = true;

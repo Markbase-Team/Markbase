@@ -25,16 +25,11 @@ import { WEBHOOK_TOOLS, WebhookDialog, WebhookMenu } from "./vault-connections";
 // Markbase to that agent, or the webhook's repository and then its secret.
 
 export function ConnectionsTab({ vaultId }: { vaultId?: string | null }) {
-  const on = useFlag("connections");
   return (
     <div className="min-h-0 flex-1 overflow-y-auto px-8 py-8">
       <div className="max-w-3xl">
         <h2 className="text-2xl font-semibold tracking-tight">Connections</h2>
-        {on ? (
-          <Lists vaultId={vaultId ?? null} />
-        ) : (
-          <p className="mt-2 text-sm text-muted-foreground">Connections aren&apos;t available yet.</p>
-        )}
+        <Lists vaultId={vaultId ?? null} />
       </div>
     </div>
   );

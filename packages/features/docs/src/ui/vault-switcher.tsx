@@ -34,7 +34,6 @@ import { cn } from "@markbase/ui/utils";
 import { SHARED_SCOPE, isSharedScope } from "./scope";
 import type { VaultMeta } from "./new-vault-modal";
 import { MountVaultDialog } from "./mount-vault-form";
-import { useFlag } from "@markbase/ui/flags";
 import { useNavigation } from "@markbase/ui/navigation";
 import type {} from "./routes";
 
@@ -75,9 +74,6 @@ export function VaultSwitcher({
   const { vaults: vaultsPort } = useDocsPorts();
   const canUnmount = vaultsPort !== null;
   const [mounting, setMounting] = useState<string | null>(null);
-  // Each vault's GitHub and Grafana OnCall live on the Connections page, while
-  // its flag is on for this person.
-  const connectionsOn = useFlag("connections");
   const sharedFocused = isSharedScope(focusedVaultId);
   const focused = sharedFocused
     ? null
@@ -283,7 +279,7 @@ export function VaultSwitcher({
                         <DropdownMenuSeparator />
                       </>
                     ))}
-                  {connectionsOn && <ConnectionsItem vaultId={v.id} later={later} />}
+                  <ConnectionsItem vaultId={v.id} later={later} />
                   <DropdownMenuItem onSelect={() => later(() => rename(v))}>
                     <Pencil className="size-4" />
                     Rename

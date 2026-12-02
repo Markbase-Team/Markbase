@@ -13,7 +13,7 @@ import type { NewWebhookSecret as FreshSecret, WebhookConnection as Connection }
 
 const json = vi.fn<(path: string, init?: RequestInit) => Promise<FreshSecret | { webhooks: Connection[] }>>();
 vi.mock("@markbase/shared/api-client", () => ({ api: { json: (path: string, init?: RequestInit) => json(path, init) } }));
-let flags = ["connections", "runbooks"];
+let flags = ["runbooks"];
 vi.mock("@markbase/ui/flags", () => ({ useFlag: (name: string) => flags.includes(name) }));
 vi.mock("@markbase/ui/agents", () => ({ useConnectedAgents: () => [] }));
 vi.mock("../../src/ui/site-origin", () => ({ useSiteOrigin: () => "https://markbase.so" }));
@@ -30,7 +30,7 @@ let listed: Connection[];
 let writeText: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
-  flags = ["connections", "runbooks"];
+  flags = ["runbooks"];
   listed = [];
   json.mockReset().mockImplementation(async (_path, init) => {
     if (!init?.method) return { webhooks: listed };
@@ -171,12 +171,12 @@ describe("the Connections tab's webhooks", () => {
   });
 
   it("is not shown, nor asked for, while the runbooks flag is off, or in the shared view", async () => {
-    flags = ["connections"];
+    flags = [];
     const { unmount } = render(<ConnectionsTab vaultId="v1" />);
     expect(screen.queryByRole("heading", { name: /Webhooks/ })).toBeNull();
     expect(screen.getByTestId("agent-claude")).toBeTruthy();
     unmount();
-    flags = ["connections", "runbooks"];
+    flags = ["runbooks"];
     render(<ConnectionsTab vaultId={null} />);
     expect(screen.queryByRole("heading", { name: /Webhooks/ })).toBeNull();
     expect(json).not.toHaveBeenCalled();
