@@ -43,6 +43,14 @@ export interface BlogVideo {
 
 export const BLOG_POSTS: BlogPost[] = [
   {
+    slug: "agent-org-shared-state",
+    kind: "Note",
+    title: "What an xAI engineer's agent org teaches us about shared state",
+    date: "2026-12-01",
+    summary:
+      "Lingxi Li runs more than 200 Grok agents at once, and every trick in her write-up gives them a shared memory that outlives a context window. Her four lessons, mapped onto a synced folder of markdown documents.",
+  },
+  {
     slug: "institutional-memory-for-ai-agents",
     kind: "Note",
     title: "Institutional memory for AI agents is not memory",
