@@ -9,6 +9,7 @@ import {
   FileText,
   FolderKanban,
   NotebookPen,
+  Plug,
   Sparkles,
   Sun,
 } from "lucide-react";
@@ -23,11 +24,11 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
-  SidebarRail,
-  useSidebar,
 } from "./sidebar";
 import type { SidebarSlotMap, SidebarSlotProps } from "./sidebar-slot";
 import { isDesktopApp } from "@markbase/shared/host";
+import { useFlags } from "./flags";
+import { useConnectedAgents } from "./agents";
 import { cn } from "./utils";
 
 // The app's main sidebar — the icon rail every feature sits beside.
@@ -58,6 +59,7 @@ export const FEATURE_ICONS: Record<string, ComponentType<{ className?: string }>
   FileText,
   FolderKanban,
   NotebookPen,
+  Plug,
   Sparkles,
   Sun,
 };
@@ -69,7 +71,7 @@ export function AppRail({
   footer,
   children,
 }: {
-  /** Contributed by the features this build shipped, already filtered for the viewer. */
+  /** Contributed by the features this build shipped. Entries naming a flag show once it is on. */
   entries: RailEntry[];
   /**
    * The entry ids this shell can open. Omitted, every entry is a link. Given,
@@ -86,13 +88,17 @@ export function AppRail({
 }) {
   const { Link } = useNavigation();
   const isDesktop = isDesktopApp();
-  // Desktop and web alike: the sidebar sits collapsed to an icon rail and
-  // expands (as an overlay) only while hovered. Below the md breakpoint it is
-  // still that rail (`mobile="rail"`), not a drawer: a window made narrow used
-  // to lose its main navigation outright, when all it should lose is the
-  // labels. Mouse events don't fire on touch, so hover is a no-op there and
-  // the icons are what a phone gets.
-  const { setOpen, isMobile } = useSidebar();
+  // Desktop and web alike: the sidebar is an icon rail and stays one. It
+  // does not expand on hover; each icon names itself in a tooltip instead
+  // (SidebarMenuButton's `tooltip`, shown while the rail is collapsed). The
+  // shells hold it closed (`open={false}` on SidebarProvider), so neither the
+  // edge nor ⌘/Ctrl+B opens it. Below the md breakpoint it is still that
+  // rail (`mobile="rail"`), not a drawer: a window made narrow used to lose
+  // its main navigation outright.
+  // An entry that names a feature flag waits for it: hidden until the flags
+  // come back, and for good for someone the flag is off for.
+  const flags: readonly string[] = useFlags();
+  const shown = entries.filter((e) => !e.flag || flags.includes(e.flag));
 
   return (
     <>
@@ -111,10 +117,7 @@ export function AppRail({
       />
       <Sidebar
         collapsible="icon"
-        hoverExpand
         mobile="rail"
-        onMouseEnter={isMobile ? undefined : () => setOpen(true)}
-        onMouseLeave={isMobile ? undefined : () => setOpen(false)}
         // Lighten + un-bold every nav label (top items, project sub-items,
         // footer) — they darken to full colour on hover.
         className="[&_[data-sidebar=menu-button]]:font-normal [&_[data-sidebar=menu-button]]:text-muted-foreground [&_[data-sidebar=menu-sub-button]]:font-normal [&_[data-sidebar=menu-sub-button]]:text-muted-foreground"
@@ -126,7 +129,7 @@ export function AppRail({
           <SidebarGroup>
             <SidebarGroupContent>
               <SidebarMenu>
-                {entries.map((entry) => {
+                {shown.map((entry) => {
                   const Icon = FEATURE_ICONS[entry.icon];
                   const enabled = !available || available.has(entry.id);
                   // A feature may supply its own section — a list, an action,
@@ -154,9 +157,10 @@ export function AppRail({
                   return (
                     <SidebarMenuItem key={entry.id}>
                       <SidebarMenuButton asChild tooltip={entry.title}>
-                        <Link href={entry.href}>
+                        <Link href={entry.href} className="relative">
                           {Icon ? <Icon /> : null}
                           <span>{entry.title}</span>
+                          {entry.alert === "no-agents" && <NoAgentsDot />}
                         </Link>
                       </SidebarMenuButton>
                     </SidebarMenuItem>
@@ -175,10 +179,24 @@ export function AppRail({
         </div>
 
         {children}
-
-        {/* Edge rail: click (or ⌘/Ctrl+B) to collapse to icons and back. */}
-        <SidebarRail />
       </Sidebar>
     </>
+  );
+}
+
+/**
+ * The red dot on an entry that asks for an agent, while the account has none.
+ * Nothing until the answer comes: a dot that flashes up and goes is worse than
+ * one that arrives a moment late.
+ */
+function NoAgentsDot() {
+  const agents = useConnectedAgents();
+  if (!agents || agents.length > 0) return null;
+  return (
+    <span
+      role="img"
+      aria-label="No agent connected"
+      className="absolute top-1.5 left-6 size-2 rounded-full bg-red-500 ring-2 ring-sidebar"
+    />
   );
 }

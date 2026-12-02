@@ -8,6 +8,7 @@ import { submitKeys } from "@markbase/ui/keys";
 import { cn } from "@markbase/ui/utils";
 import { useDocStatus } from "./use-doc-status";
 import { useVaultKnown } from "./use-vault-known";
+import { ConnectHint } from "./connect-hint";
 
 // The Properties panel: the document's front matter, read from and written to
 // the single `frontmatter` node at the top of the document.
@@ -192,6 +193,7 @@ export function PropertiesPanel({ editor, editable, docId, vaultId }: { editor: 
                 ))}
             </div>
           )}
+          {editable && <ConnectHint vaultId={vaultId} data={data} />}
         </div>
       )}
     </div>

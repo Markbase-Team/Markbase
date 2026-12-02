@@ -1,4 +1,5 @@
-import type { ReactNode } from "react";
+import { useEffect, useState, type AnchorHTMLAttributes, type ReactNode } from "react";
+import { NavigationProvider, type Navigation } from "@markbase/ui/navigation";
 import { vi } from "vitest";
 import {
   DocsPortsProvider,
@@ -45,4 +46,55 @@ export function fakeDefaultOpenerPort(over: Partial<DefaultOpenerPort> = {}): De
 
 export function withPorts(ports: Partial<DocsPorts>, children: ReactNode) {
   return <DocsPortsProvider value={{ ...browserDocsPorts, ...ports }}>{children}</DocsPortsProvider>;
+}
+
+function FakeLink({ href, children, ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & { href: string; children: ReactNode }) {
+  return (
+    <a href={href} {...rest}>
+      {children}
+    </a>
+  );
+}
+
+/** A shell's navigation: `push` a mock, the query from `search`, the routes the docs feature names. */
+export function fakeNavigation(search = "", over: Partial<Navigation> = {}): Navigation {
+  return {
+    pathname: "/dashboard/documents",
+    searchParams: new URLSearchParams(search),
+    push: vi.fn(),
+    refresh: () => {},
+    routes: { connections: (vaultId?: string) => `/connections${vaultId ? `?vault=${vaultId}` : ""}` },
+    Link: FakeLink,
+    ...over,
+  };
+}
+
+export function withNavigation(nav: Navigation, children: ReactNode) {
+  return <NavigationProvider value={nav}>{children}</NavigationProvider>;
+}
+
+/** A navigation that, like the shells', re-reads the address bar when it is written. */
+export function LiveNavigation({ children }: { children: ReactNode }) {
+  const [search, setSearch] = useState(window.location.search);
+  const [pathname, setPathname] = useState(window.location.pathname);
+  useEffect(() => {
+    const { replaceState, pushState } = window.history;
+    const sync = () => {
+      setSearch(window.location.search);
+      setPathname(window.location.pathname);
+    };
+    window.history.replaceState = function (this: History, ...a: Parameters<History["replaceState"]>) {
+      replaceState.apply(this, a);
+      sync();
+    };
+    window.history.pushState = function (this: History, ...a: Parameters<History["pushState"]>) {
+      pushState.apply(this, a);
+      sync();
+    };
+    return () => {
+      window.history.replaceState = replaceState;
+      window.history.pushState = pushState;
+    };
+  }, []);
+  return withNavigation(fakeNavigation(search.replace(/^\?/, ""), { pathname }), children);
 }

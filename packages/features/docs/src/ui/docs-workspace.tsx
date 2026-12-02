@@ -33,6 +33,8 @@ import { useDocsPorts } from "./ports";
 import { DEFAULT_PANEL_WIDTH, savedPanelWidth, startPanelDrag } from "./panel-width";
 import { useClientValue } from "./client-value";
 import { AgentChatDock } from "./agent-chat-dock";
+import { CONNECTIONS_TAB, specialTitle } from "./special-tabs";
+import { ConnectionsTab } from "./connections-tab";
 import type { EditorSelection } from "./doc-editor";
 
 
@@ -56,6 +58,7 @@ export function DocsWorkspace({
   tabs,
   activeTabId,
   activeId,
+  special = null,
   canBack,
   canForward,
   onBack,
@@ -80,6 +83,8 @@ export function DocsWorkspace({
   activeTabId: string | null;
   /** The document the active tab is showing — null for a blank tab or none. */
   activeId: string | null;
+  /** The vault view the active tab is showing instead of a document (./special-tabs). */
+  special?: string | null;
   canBack: boolean;
   canForward: boolean;
   onBack: () => void;
@@ -263,7 +268,9 @@ export function DocsWorkspace({
     <OpenDocTabs
       tabs={tabs.map((t) => ({
         tabId: t.tabId,
-        title: currentEntry(t)?.title || "New tab",
+        // A special tab is always called what it is; one opened from the URL
+        // was given a document's placeholder title.
+        title: specialTitle(currentEntry(t)?.docId ?? "") || currentEntry(t)?.title || "New tab",
         pinned: t.pinned,
       }))}
       activeTabId={activeTabId}
@@ -362,6 +369,8 @@ export function DocsWorkspace({
             </div>
               ))}
             </div>
+          ) : special === CONNECTIONS_TAB ? (
+            <ConnectionsTab vaultId={vaultId} />
           ) : (
             // No document in this tab (a blank tab, or no tabs): an empty canvas.
             <div className="grid min-h-0 min-w-0 flex-1 place-items-center text-sm text-muted-foreground">

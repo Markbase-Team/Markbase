@@ -18,6 +18,8 @@ export interface VaultConnectionsState {
   /** The secret the last connect or rotation gave for a source, until the dialog closes. */
   fresh: Partial<Record<WebhookSource, NewWebhookSecret>>;
   loading: boolean;
+  /** The list is in: `connections` says what the vault has, not just what it had nothing of yet. */
+  ready: boolean;
   /** The source whose call is in flight. */
   busy: WebhookSource | null;
   error: string | null;
@@ -31,6 +33,7 @@ export function useVaultConnections(vaultId: string | null, enabled: boolean): V
   const [connections, setConnections] = useState<Record<WebhookSource, WebhookConnection | null>>(NONE);
   const [fresh, setFresh] = useState<Partial<Record<WebhookSource, NewWebhookSecret>>>({});
   const [loading, setLoading] = useState(false);
+  const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState<WebhookSource | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -38,6 +41,7 @@ export function useVaultConnections(vaultId: string | null, enabled: boolean): V
     setConnections(NONE);
     setFresh({});
     setError(null);
+    setReady(false);
     if (!vaultId || !enabled) return;
     let live = true;
     setLoading(true);
@@ -48,6 +52,7 @@ export function useVaultConnections(vaultId: string | null, enabled: boolean): V
         const next = { ...NONE };
         for (const hook of body.webhooks) next[hook.source] = hook;
         setConnections(next);
+        setReady(true);
       })
       .catch((e: Error) => live && setError(e.message || "Couldn't read the vault's connections."))
       .finally(() => live && setLoading(false));
@@ -77,5 +82,5 @@ export function useVaultConnections(vaultId: string | null, enabled: boolean): V
     [vaultId],
   );
 
-  return { connections, fresh, loading, busy, error, connect };
+  return { connections, fresh, loading, ready, busy, error, connect };
 }

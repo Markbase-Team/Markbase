@@ -28,6 +28,19 @@ export const SidebarEntry = z
      * that does not resolve fails a test rather than rendering an empty square.
      */
     icon: z.string().regex(/^[A-Z][A-Za-z0-9]*$/, "a lucide export name"),
+    /**
+     * A feature flag (public.feature_flags) the entry waits for: the rail
+     * lists it only for people the flag is on for. Shipped still decides
+     * whether it is in the build at all; the flag decides who sees it while
+     * it is tried out. The name must be one @markbase/shared/flags knows,
+     * which the package-boundary test checks.
+     */
+    flag: z.string().regex(/^[a-z][a-z0-9-]*$/, "a flag name").optional(),
+    /**
+     * What earns the entry a red dot in the rail. `no-agents`: the account
+     * has no agent connected yet, which the Connections entry asks for.
+     */
+    alert: z.enum(["no-agents"]).optional(),
   })
   .strict();
 
