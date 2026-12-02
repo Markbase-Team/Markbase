@@ -33,10 +33,11 @@ export function AppHeader({
   return (
     <header
       className={cn(
-        // Span the FULL app width: extend left over the icon rail (3rem) so the bar
-        // sits across the whole top and the rail starts BELOW it. z above the rail
-        // so it covers the rail's top-left.
-        "relative z-30 -ml-12 flex h-11 w-[calc(100%+3rem)] shrink-0 items-center gap-2 border-b bg-background px-3",
+        // Span the FULL app width: extend left over the icon rail (`--rail-w`,
+        // which AppFrame sets to 0 when there is no rail) so the bar sits across
+        // the whole top and the rail starts BELOW it. z above the rail so it
+        // covers the rail's top-left.
+        "relative z-30 ml-[calc(var(--rail-w,3rem)*-1)] flex h-11 w-[calc(100%+var(--rail-w,3rem))] shrink-0 items-center gap-2 border-b bg-background px-3",
         isDesktop && "[-webkit-app-region:drag]",
         className
       )}

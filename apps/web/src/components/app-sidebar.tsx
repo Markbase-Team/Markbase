@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { ChevronRight, LogOut, Settings } from "lucide-react";
 import type { SidebarEntry } from "@markbase/registry";
@@ -8,7 +9,7 @@ import { DEFAULT_APP_URL } from "@markbase/shared/instance";
 import { DisplayNameField } from "@markbase/ui/display-name-field";
 import { JoinLinkField } from "@markbase/ui/join-link";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
-import { AppRail } from "@markbase/ui/app-rail";
+import { AppFrame } from "@markbase/ui/app-rail";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@markbase/ui/sidebar";
 import { FEATURE_SIDEBAR_SLOTS } from "@/generated/feature-slots";
 import {
@@ -27,25 +28,28 @@ import {
 import { Button } from "@markbase/ui/button";
 
 /**
- * This shell's main sidebar: the shared AppRail, plus what only the website
- * has — the per-feature sidebar sections generated for this build, and a footer
- * for the signed-in user with Settings and Log out. (The API keys page is
- * still at /dashboard/api-keys; it is just not offered from the menu.)
+ * This shell's frame around the dashboard pages: the shared AppFrame, plus
+ * what only the website has — the per-feature sidebar sections generated for
+ * this build, the brand, and the signed-in user's row with Settings (where Log
+ * out is). The row sits in the rail's footer, or at the foot of the feature's
+ * own sidebar when the build has no rail. (The API keys page is still at
+ * /dashboard/api-keys; it is just not offered from the menu.)
  *
- * Who sees which entry is decided in the dashboard layout, which knows both
- * the viewer and the manifests; by the time entries reach here they are
- * already filtered. Every entry is openable here, so none are tagged.
+ * Every shipped entry is openable here, so none are tagged.
  */
 export function AppSidebar({
   email,
   instanceUrl,
   featureEntries,
+  children,
 }: {
   email: string;
   /** This instance's own address; its join link is in Settings unless this is the hosted app. */
   instanceUrl: string;
   /** Contributed by the features this build shipped. See packages/features. */
   featureEntries: SidebarEntry[];
+  /** The page. */
+  children: ReactNode;
 }) {
   const router = useRouter();
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -59,14 +63,23 @@ export function AppSidebar({
   }
 
   return (
-    <AppRail
+    <AppFrame
       entries={featureEntries}
       slots={FEATURE_SIDEBAR_SLOTS}
-      footer={
-        // Signed-in user → drop-up → Settings (with Log out).
+      brand={
+        <span className="flex items-center gap-2">
+          <Image src="/markbase-logo.png" alt="" width={24} height={24} className="size-6 rounded-md" />
+          <span className="text-sm font-bold tracking-tight">Markbase</span>
+        </span>
+      }
+      account={
+        // Signed-in user → drop-up → Settings (with Log out). Not modal, and
+        // Settings lets the menu close: it used to hold the menu open behind
+        // the dialog, so closing Settings left a modal menu that swallowed the
+        // page's next click. The desktop's menu is built the same way.
         <SidebarMenu>
           <SidebarMenuItem>
-            <DropdownMenu>
+            <DropdownMenu modal={false}>
               <DropdownMenuTrigger asChild>
                 <SidebarMenuButton size="lg" className="data-[state=open]:bg-sidebar-accent">
                   <div className="flex size-8 items-center justify-center rounded-full border bg-background text-xs font-semibold">
@@ -84,12 +97,7 @@ export function AppSidebar({
                 sideOffset={8}
                 className="w-(--radix-dropdown-menu-trigger-width) min-w-56"
               >
-                <DropdownMenuItem
-                  onSelect={(e) => {
-                    e.preventDefault();
-                    setSettingsOpen(true);
-                  }}
-                >
+                <DropdownMenuItem onSelect={() => setSettingsOpen(true)}>
                   <Settings className="size-4" />
                   Settings
                 </DropdownMenuItem>
@@ -98,8 +106,7 @@ export function AppSidebar({
           </SidebarMenuItem>
         </SidebarMenu>
       }
-    >
-      {/* Settings dialog */}
+      dialogs={
       <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
         <DialogContent>
           <DialogHeader className="border-b-0">
@@ -120,6 +127,9 @@ export function AppSidebar({
           </div>
         </DialogContent>
       </Dialog>
-    </AppRail>
+      }
+    >
+      {children}
+    </AppFrame>
   );
 }

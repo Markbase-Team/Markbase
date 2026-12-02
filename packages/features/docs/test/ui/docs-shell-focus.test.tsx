@@ -3,6 +3,8 @@ import "./setup";
 import { render, waitFor } from "@testing-library/react";
 import { useEffect, useState, type ReactNode } from "react";
 import { PromptProvider } from "@markbase/ui/prompt-dialog";
+import { ShellChromeProvider } from "@markbase/ui/shell-chrome";
+import { invalidateCache } from "@markbase/ui/app-cache";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { browserDocsPorts } from "../../src/ui/ports";
 import { fakeNavigation, withNavigation } from "./fakes";
@@ -30,13 +32,21 @@ const VAULTS = [
   { id: "v2", name: "Personal" },
 ];
 
+let vaultsAnswer: { status: number; vaults: { id: string; name: string }[] };
+
 beforeEach(() => {
   stored.clear();
+  // The vault list is cached for the app's life; each test starts without it.
+  invalidateCache();
+  vaultsAnswer = { status: 200, vaults: VAULTS };
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: string) => {
       const url = new URL(input, "http://localhost");
-      const body = url.pathname === "/api/v1/vaults" ? { vaults: VAULTS } : url.pathname === "/api/v1/me/profile" ? { connect_modal_seen: true } : { docs: [], tabs: [], items: [] };
+      if (url.pathname === "/api/v1/vaults") {
+        return new Response(JSON.stringify({ vaults: vaultsAnswer.vaults }), { status: vaultsAnswer.status, headers: { "content-type": "application/json" } });
+      }
+      const body = url.pathname === "/api/v1/me/profile" ? { connect_modal_seen: true } : { docs: [], tabs: [], items: [] };
       return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
     })
   );
@@ -98,5 +108,25 @@ describe("the documents surface's focused vault", () => {
     await new Promise((r) => setTimeout(r, 100));
     expect(window.location.search).toBe("?vault=v2");
     expect(stored.get("mb:focusedVault")).toBe("v2");
+  });
+});
+
+// With no rail, the account row lives in the documents sidebar. These two
+// screens have no sidebar, and must still offer Settings and Log out.
+describe("the screens with no vault to show", () => {
+  const chrome = { account: <button type="button">ada@example.com</button>, brand: null };
+
+  it("keep the account row when the vault list fails", async () => {
+    vaultsAnswer = { status: 500, vaults: [] };
+    const { findByText, getByRole } = render(<ShellChromeProvider value={chrome}>{shell("")}</ShellChromeProvider>);
+    await findByText(/couldn.t load/i);
+    expect(getByRole("button", { name: "ada@example.com" })).toBeTruthy();
+  });
+
+  it("keep the account row for an account with no vault yet", async () => {
+    vaultsAnswer = { status: 200, vaults: [] };
+    const { findByRole, getByRole } = render(<ShellChromeProvider value={chrome}>{shell("")}</ShellChromeProvider>);
+    await findByRole("button", { name: /vault/i });
+    expect(getByRole("button", { name: "ada@example.com" })).toBeTruthy();
   });
 });

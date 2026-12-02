@@ -6,15 +6,18 @@ import { submitKeys } from "@markbase/ui/keys";
 import { VaultTree } from "./vault-tree";
 import { VaultSwitcher } from "./vault-switcher";
 import { ConnectionsRow } from "./connections-row";
+import { AccountFooter } from "./account-footer";
 import { DocSearchResults } from "./doc-search";
 import { isSharedScope } from "./scope";
 import type { VaultMeta } from "./new-vault-modal";
 import type { OpenIntent } from "@markbase/shared/docs/workspace-tabs";
 
 /**
- * Column 2 — the documentation sidebar. The focused vault's folder/doc tree on
- * top, the vault switcher pinned to the bottom. Sits between the primary icon
- * rail and the document workspace.
+ * Column 2 — the documentation sidebar. The vault comes first, because
+ * everything under it belongs to it: the vault switcher and the vault's
+ * Connections at the top, then its folder/doc tree, and the signed-in person's
+ * row at the foot when the shell has no rail to hold it. Sits beside the
+ * primary icon rail, where there is one, and the document workspace.
  *
  * This is the body of the sidebar column, not the column itself: DocsShell
  * renders the column (its width, border and background) and puts DocsHeader
@@ -77,6 +80,18 @@ export const DocsSidebar = memo(function DocsSidebar({
 
   return (
     <aside className="flex min-h-0 flex-1 flex-col">
+      <div className="shrink-0 space-y-0.5 border-b p-2">
+        <VaultSwitcher
+          vaults={vaults}
+          focusedVaultId={focusedVaultId}
+          onFocus={onFocus}
+          onNewVault={onNewVault}
+          onRenamed={onRenamed}
+          onDeleted={onDeleted}
+          onUnmounted={onUnmounted}
+        />
+        <ConnectionsRow vaultId={focusedVaultId} />
+      </div>
 
       {/* Two states, never both: the files you have, or a search across them.
           The search box belongs to its own state rather than sitting above the
@@ -144,16 +159,7 @@ export const DocsSidebar = memo(function DocsSidebar({
         )}
       </div>
 
-      <ConnectionsRow vaultId={focusedVaultId} />
-      <VaultSwitcher
-        vaults={vaults}
-        focusedVaultId={focusedVaultId}
-        onFocus={onFocus}
-        onNewVault={onNewVault}
-        onRenamed={onRenamed}
-        onDeleted={onDeleted}
-        onUnmounted={onUnmounted}
-      />
+      <AccountFooter />
     </aside>
   );
 });

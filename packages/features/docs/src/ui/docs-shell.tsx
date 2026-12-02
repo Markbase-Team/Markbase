@@ -24,6 +24,7 @@ import {
   type OpenIntent,
 } from "@markbase/shared/docs/workspace-tabs";
 import { DocsSidebar } from "./docs-sidebar";
+import { AccountFooter } from "./account-footer";
 import { setActiveDoc } from "./active-doc";
 import { NewVaultModal, type VaultMeta } from "./new-vault-modal";
 import { FOCUS_KEY, VAULTS_URL } from "./vault-focus";
@@ -886,6 +887,8 @@ export function DocsShell({
         <div className="min-h-0 flex-1 overflow-y-auto">
           <VaultLoadError onRetry={retryVaults} />
         </div>
+        {/* No sidebar here, and without a rail this is the only way to Settings and Log out. */}
+        <AccountFooter className="w-64" />
       </div>
     );
   }
@@ -912,6 +915,7 @@ export function DocsShell({
           <div className="min-h-0 flex-1 overflow-y-auto">
             <VaultEmptyState onNewVault={() => setModalOpen(true)} />
           </div>
+          <AccountFooter className="w-64" />
           <NewVaultModal
             open={modalOpen}
             onOpenChange={setModalOpen}

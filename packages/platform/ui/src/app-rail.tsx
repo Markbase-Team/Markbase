@@ -1,6 +1,6 @@
 "use client";
 
-import type { ComponentType, ReactNode } from "react";
+import type { ComponentType, CSSProperties, ReactNode } from "react";
 import {
   Bell,
   Bot,
@@ -20,6 +20,8 @@ import {
   SidebarContent,
   SidebarFooter,
   SidebarGroup,
+  SidebarInset,
+  SidebarProvider,
   SidebarGroupContent,
   SidebarMenu,
   SidebarMenuButton,
@@ -30,6 +32,7 @@ import {
 import type { SidebarSlotMap, SidebarSlotProps } from "./sidebar-slot";
 import { isDesktopApp } from "@markbase/shared/host";
 import { useFlags } from "./flags";
+import { ShellChromeProvider, type ShellChrome } from "./shell-chrome";
 import { cn } from "./utils";
 
 // The app's main sidebar — the icon rail every feature sits beside.
@@ -65,6 +68,77 @@ export const FEATURE_ICONS: Record<string, ComponentType<{ className?: string }>
   Sun,
 };
 
+/** The entries this person sees: an entry naming a feature flag waits for it. */
+export function useShownEntries(entries: RailEntry[]): RailEntry[] {
+  const flags: readonly string[] = useFlags();
+  return entries.filter((e) => !e.flag || flags.includes(e.flag));
+}
+
+const NO_CHROME: ShellChrome = { account: null, brand: null };
+
+// The geometry each arrangement gives the pages beside it. With the rail, the
+// header row runs across the top (`--app-header-h` starts the rail below it,
+// `--rail-w` is how far AppHeader reaches left over it), and on desktop the
+// rail's 3rem cap covers 48px of the 76px the macOS traffic lights span, so a
+// feature's header owes the other 28px. Without it, the page starts at the
+// window's edge and owes all 76.
+const WITH_RAIL = { "--app-header-h": "2.75rem", "--rail-w": "3rem", "--traffic-light-inset": "28px" };
+const WITHOUT_RAIL = { "--app-header-h": "0px", "--rail-w": "0px", "--traffic-light-inset": "76px" };
+
+/**
+ * The app around a page: the rail beside it, or no rail at all.
+ *
+ * A rail is for moving between features. With one to show it is a column with
+ * a single icon in it, so a build that ships one feature (today's release:
+ * Documents) has none, and the shell's account menu and brand move into that
+ * feature's own sidebar instead, through ShellChromeProvider. A second feature
+ * brings the rail back, and the account menu with it.
+ *
+ * Both shells render this: the website's dashboard layout and the desktop
+ * app's window. Each supplies its entries, its account menu (the website's
+ * with Settings; the desktop's with Settings and Log out) and the dialogs that
+ * menu opens.
+ */
+export function AppFrame({
+  entries,
+  available,
+  slots,
+  account,
+  brand,
+  dialogs,
+  children,
+}: {
+  /** Contributed by the features this build shipped. */
+  entries: RailEntry[];
+  /** See AppRail. */
+  available?: ReadonlySet<string>;
+  slots?: SidebarSlotMap;
+  /** The signed-in person's row: the rail's footer, or the feature sidebar's. Null for none. */
+  account: ReactNode | null;
+  /** The product's mark, shown where there is no rail. */
+  brand: ReactNode | null;
+  /** Dialogs the account menu opens. */
+  dialogs?: ReactNode;
+  /** The page. */
+  children: ReactNode;
+}) {
+  const rail = useShownEntries(entries).length > 1;
+  return (
+    <SidebarProvider defaultOpen={false} style={(rail ? WITH_RAIL : WITHOUT_RAIL) as CSSProperties}>
+      {rail ? (
+        <AppRail entries={entries} available={available} slots={slots} footer={account}>
+          {dialogs}
+        </AppRail>
+      ) : (
+        dialogs
+      )}
+      <ShellChromeProvider value={rail ? NO_CHROME : { account, brand }}>
+        <SidebarInset className="min-w-0">{children}</SidebarInset>
+      </ShellChromeProvider>
+    </SidebarProvider>
+  );
+}
+
 export function AppRail({
   entries,
   available,
@@ -98,8 +172,7 @@ export function AppRail({
   const { setOpen, isMobile } = useSidebar();
   // An entry that names a feature flag waits for it: hidden until the flags
   // come back, and for good for someone the flag is off for.
-  const flags: readonly string[] = useFlags();
-  const shown = entries.filter((e) => !e.flag || flags.includes(e.flag));
+  const shown = useShownEntries(entries);
 
   return (
     <>

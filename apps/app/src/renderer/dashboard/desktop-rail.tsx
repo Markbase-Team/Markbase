@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronRight, LogOut, Settings } from "lucide-react";
 import { parseFeatures, visibleSidebar } from "@markbase/registry/runtime";
-import { AppRail } from "@markbase/ui/app-rail";
+import { AppFrame } from "@markbase/ui/app-rail";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -14,9 +14,12 @@ import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@markbase/ui/si
 import type { AgentsBridge, InstanceBridge } from "../../preload";
 import { SettingsDialog } from "./settings-dialog";
 
-// This shell's main sidebar: the shared AppRail with what only the desktop app
-// has — which entries it can open itself, and a footer for the signed-in user.
-// The footer says who that is first. Hovering it opens its menu: Settings
+// This shell's frame around the window's page: the shared AppFrame with what
+// only the desktop app has — which entries it can open itself, and a row for
+// the signed-in user, in the rail's footer or (a build with one feature, and
+// so no rail) at the foot of the feature's own sidebar. No brand: the window
+// and the Dock say whose app this is, and the traffic lights have the corner.
+// The row says who is signed in first. Hovering it opens its menu: Settings
 // (which instance the app is on, and the way back to the hosted one) and
 // Log out. It offered "Switch account" for a day, which re-ran the sign-in flow
 // — but the window still held the site session, so the same account came
@@ -34,6 +37,7 @@ import { SettingsDialog } from "./settings-dialog";
 const AVAILABLE: ReadonlySet<string> = new Set(["documents"]);
 
 export function DesktopRail({
+  children,
   userName,
   signOut,
   onSignedOut,
@@ -41,6 +45,8 @@ export function DesktopRail({
   agents,
   onOpenSettings,
 }: {
+  /** The page. */
+  children: ReactNode;
   userName: string;
   /** Forget this app's key and stop syncing. */
   signOut: () => Promise<void>;
@@ -76,10 +82,11 @@ export function DesktopRail({
   };
 
   return (
-    <AppRail
+    <AppFrame
       entries={entries}
       available={AVAILABLE}
-      footer={
+      brand={null}
+      account={
         <SidebarMenu>
           <SidebarMenuItem>
             <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen} modal={false}>
@@ -125,7 +132,7 @@ export function DesktopRail({
           </SidebarMenuItem>
         </SidebarMenu>
       }
-    >
+      dialogs={
       <SettingsDialog
         open={settingsOpen}
         onOpenChange={setSettingsOpen}
@@ -135,6 +142,9 @@ export function DesktopRail({
         signOut={signOut}
         onSignedOut={onSignedOut}
       />
-    </AppRail>
+      }
+    >
+      {children}
+    </AppFrame>
   );
 }

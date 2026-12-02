@@ -5,8 +5,8 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 // The desktop app's main window and the Connections page: the path it is at
 // draws the page while the `connections` flag is on, and the "not here yet"
-// backstop while it is off; the page is reached from inside a vault, so the
-// rail does not list it; and the shell names the routes the docs feature asks
+// backstop while it is off; the page is reached from inside a vault, and a
+// build with one feature has no rail at all; and the shell names the routes the docs feature asks
 // for. The
 // bridge, the docs surfaces and the flag are faked.
 
@@ -70,8 +70,9 @@ describe("the main window at /dashboard/connections", () => {
     flagOn = true;
     render(rendered!);
     expect(await screen.findByText("connections page")).toBeTruthy();
+    // One feature ships, so there is no rail to list either page.
     expect(screen.queryByRole("link", { name: "Connections" })).toBeNull();
-    expect(screen.getByRole("link", { name: "Documents" }).getAttribute("href")).toBe("/dashboard/documents");
+    expect(screen.queryByRole("link", { name: "Documents" })).toBeNull();
   });
 
   it("says the page is not here while the flag is off, and the documents still open", async () => {

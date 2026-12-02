@@ -15,6 +15,7 @@
     "./page-header": "./src/page-header.tsx",
     "./page-host": "./src/page-host.ts",
     "./prompt-dialog": "./src/prompt-dialog.tsx",
+    "./shell-chrome": "./src/shell-chrome.tsx",
     "./sidebar-slot": "./src/sidebar-slot.ts",
     "./tab-bar": "./src/tab-bar.tsx",
     "./theme.css": "./src/theme.css",

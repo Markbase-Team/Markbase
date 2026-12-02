@@ -39,8 +39,8 @@ import { useNavigation } from "@markbase/ui/navigation";
 import type {} from "./routes";
 
 /**
- * Pinned to the bottom of the documentation sidebar. Shows the focused vault by
- * name; clicking it drops UP a menu of every vault (New Vault at the top), and
+ * At the top of the documentation sidebar. Shows the focused vault by name;
+ * clicking it drops down a menu of every vault (New Vault at the top), and
  * each row carries a gear submenu for rename / delete.
  *
  * Delete is the cloud side only: the desktop/CLI daemon moves the local files to
@@ -183,7 +183,7 @@ export function VaultSwitcher({
   const later = (fn: () => void) => setTimeout(fn, 0);
 
   return (
-    <div className="border-t p-2">
+    <div>
       <DropdownMenu open={open} onOpenChange={setOpen}>
         <DropdownMenuTrigger asChild>
           <button
@@ -203,7 +203,7 @@ export function VaultSwitcher({
         </DropdownMenuTrigger>
 
         <DropdownMenuContent
-          side="top"
+          side="bottom"
           align="start"
           sideOffset={8}
           className="w-(--radix-dropdown-menu-trigger-width) min-w-60"

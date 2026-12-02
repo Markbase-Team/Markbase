@@ -2,6 +2,7 @@
 
 import { FilePlus, FolderPlus, PanelLeftClose, Search } from "lucide-react";
 import { cn } from "@markbase/ui/utils";
+import { useShellChrome } from "@markbase/ui/shell-chrome";
 
 // The header row of the documentation sidebar: the icon-only create actions,
 // the search toggle and the collapse toggle. On desktop it also reserves room
@@ -18,6 +19,9 @@ import { cn } from "@markbase/ui/utils";
 // the column's width wherever the surface is mounted, and the row to its right
 // (the tab strip, also h-11) lines up by construction. The rail's own top cap
 // is the web shell's to paint — see AppSidebar in apps/web.
+//
+// Where the shell has no rail (AppFrame), its brand opens the row: the mark
+// and name the rail would otherwise have stood beside.
 //
 // When the sidebar is collapsed there is no column to sit in and this is not
 // rendered. The tab strip hosts the expand affordance then, and on desktop
@@ -51,6 +55,7 @@ export function DocsHeader({
   onNewDoc: () => void;
   onCollapse?: () => void;
 }) {
+  const { brand } = useShellChrome();
   const iconBtn =
     "rounded-md p-1.5 text-muted-foreground/80 transition hover:bg-muted hover:text-foreground disabled:opacity-50";
   // Icon-only buttons: the button opts out of the window-drag region, but its SVG
@@ -75,6 +80,8 @@ export function DocsHeader({
           when the shell's own rail (and its cap) is there first — see the
           desktop app's dashboard page, which sets --traffic-light-inset. */}
       {isDesktop && <div className="w-[var(--traffic-light-inset,76px)] shrink-0" aria-hidden />}
+
+      {brand && <div className="min-w-0 shrink-0 pl-3">{brand}</div>}
 
       {!bare && (
         <>

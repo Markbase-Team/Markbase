@@ -5,7 +5,7 @@ import { AppSidebar } from "@/components/app-sidebar";
 import { FEATURE_PROVIDERS } from "@/generated/feature-slots";
 import { PromptDialogMount } from "@/components/prompt-dialog-mount";
 import { NextNavigation } from "@/components/next-navigation";
-import { SidebarInset, SidebarProvider } from "@markbase/ui/sidebar";
+import { AppFrame } from "@markbase/ui/app-rail";
 import { inEmbedFrame } from "@/lib/embed-mode";
 import { ReportAppOpen } from "@markbase/ui/report-app-open";
 
@@ -45,24 +45,23 @@ export default async function AdminDashboardLayout({
           next/navigation — see @markbase/ui/navigation. */}
       <NextNavigation>
       <PromptDialogMount>
-      {/* Start collapsed: the desktop sidebar is an icon rail that hover-expands
-          over the content (see AppSidebar's hoverExpand). `--app-header-h` offsets
-          the rail's fixed top so it begins below the full-width AppHeader. */}
-      <SidebarProvider
-        defaultOpen={false}
-        style={{ "--app-header-h": "2.75rem" } as React.CSSProperties}
-      >
-        {/* Inside a card's frame (lib/embed-mode) the app is the documents
-            surface alone: no rail, no account menu, no settings. */}
-        {!embed && <AppSidebar email={email} instanceUrl={url} featureEntries={features} />}
-        {/* One layout at every width: the rail beside it shrinks to icons on a
-            small screen (AppRail's `mobile="rail"`) and nothing else changes.
-            A mobile-only shell used to swap in a back-arrow header and a
-            launcher menu here, from when the rail was hidden on phones. */}
-        <SidebarInset className="min-w-0">{children}</SidebarInset>
-        {/* Once a day per place: browser, desktop app, or a card inside an AI app. */}
-        <ReportAppOpen embedded={embed} />
-      </SidebarProvider>
+      {/* Inside a card's frame (lib/embed-mode) the app is the documents
+          surface alone: no rail, no account menu, no settings. Otherwise the
+          frame has the rail when the build ships more than one feature, and
+          the account menu moves into the feature's sidebar when it does not
+          (AppFrame). One layout at every width: a rail shrinks to icons on a
+          small screen and nothing else changes. */}
+      {embed ? (
+        <AppFrame entries={[]} account={null} brand={null}>
+          {children}
+        </AppFrame>
+      ) : (
+        <AppSidebar email={email} instanceUrl={url} featureEntries={features}>
+          {children}
+        </AppSidebar>
+      )}
+      {/* Once a day per place: browser, desktop app, or a card inside an AI app. */}
+      <ReportAppOpen embedded={embed} />
     </PromptDialogMount>
       </NextNavigation>
     </FeatureProviders>

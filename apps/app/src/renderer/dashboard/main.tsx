@@ -9,7 +9,6 @@ import { ComingSoonBadge } from "@markbase/ui/coming-soon";
 import { useFlag } from "@markbase/ui/flags";
 import { useNavigation } from "@markbase/ui/navigation";
 import { PromptProvider } from "@markbase/ui/prompt-dialog";
-import { SidebarInset, SidebarProvider } from "@markbase/ui/sidebar";
 import { Toaster } from "@markbase/ui/sonner";
 import { ipcApiTransport } from "../ipc-api";
 import { shell } from "../shell";
@@ -182,28 +181,21 @@ function App() {
     );
   }
   return (
-    // The same arrangement as the website's dashboard layout: the rail sits
-    // collapsed to icons and hover-expands over the content; `--app-header-h`
-    // starts it below the header row. `--traffic-light-inset` is what a
-    // feature's header row reserves for the macOS traffic lights: they span the
-    // first 76px of the window, the rail's cap covers the first 3rem (48px) of
-    // that, so the header beside it owes the remaining 28px.
-    <SidebarProvider
-      defaultOpen={false}
-      style={{ "--app-header-h": "2.75rem", "--traffic-light-inset": "28px" } as React.CSSProperties}
+    // The same arrangement as the website's dashboard layout (AppFrame): a rail
+    // when the build ships more than one feature, collapsed to icons and
+    // hover-expanding over the content; with one, no rail, and the account
+    // row at the foot of the feature's sidebar. AppFrame also says how much
+    // room a feature's header row owes the macOS traffic lights either way.
+    <DesktopRail
+      userName={phase.me.owner_name}
+      signOut={bridge.auth.signOut}
+      onSignedOut={() => void load()}
+      instance={bridge.instance}
+      agents={bridge.agents}
+      onOpenSettings={bridge.onOpenSettings}
     >
-      <DesktopRail
-        userName={phase.me.owner_name}
-        signOut={bridge.auth.signOut}
-        onSignedOut={() => void load()}
-        instance={bridge.instance}
-        agents={bridge.agents}
-        onOpenSettings={bridge.onOpenSettings}
-      />
-      <SidebarInset className="min-w-0">
-        <Surface me={phase.me} />
-      </SidebarInset>
-    </SidebarProvider>
+      <Surface me={phase.me} />
+    </DesktopRail>
   );
 }
 
