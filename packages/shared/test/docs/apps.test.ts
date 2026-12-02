@@ -195,6 +195,29 @@ describe("what a newly connected person is offered", () => {
     for (const name of MCP_INSTRUCTIONS.match(/docs_[A-Za-z]+/g) ?? []) expect(agentTools().map((t) => t.name)).toContain(name);
   });
 
+  it("tells the agent when to reach for Markbase, not only how", () => {
+    // Earlier work: look in their documents before answering from memory.
+    expect(MCP_INSTRUCTIONS).toMatch(/earlier work/);
+    expect(MCP_INSTRUCTIONS).toContain("docs_searchDocs");
+    // Something worth keeping: offer to save it, and save unasked only when asked.
+    expect(MCP_INSTRUCTIONS).toMatch(/offer to save it as a Markbase document/);
+    expect(MCP_INSTRUCTIONS).toMatch(/save without asking only when they asked/);
+    // And not everywhere: a conversation about something else is left alone.
+    expect(MCP_INSTRUCTIONS).toMatch(/do not bring Markbase up/);
+  });
+
+  it("stays short, since every connection reads it", () => {
+    expect(MCP_INSTRUCTIONS.length).toBeLessThanOrEqual(2000);
+  });
+
+  it("says the same in the tools the agent picks between", () => {
+    const describe = (name: string) => agentTools().find((t) => t.name === name)?.description ?? "";
+    expect(describe("docs_searchDocs")).toMatch(/earlier work/);
+    expect(describe("docs_listDocs")).toMatch(/without naming one/);
+    expect(describe("docs_createDoc")).toMatch(/come back to/);
+    expect(describe("docs_createDoc")).toMatch(/offer first/);
+  });
+
   it("has starters with distinct names", () => {
     expect(new Set(MCP_PROMPTS.map((p) => p.name)).size).toBe(MCP_PROMPTS.length);
   });
