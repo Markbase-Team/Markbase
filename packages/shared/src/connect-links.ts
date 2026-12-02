@@ -10,7 +10,7 @@ export const MCP_SERVER_NAME = "markbase-docs";
 export type ConnectKind = "link" | "command" | "paste" | "page";
 
 export interface ConnectOption {
-  id: "claude" | "claude-code" | "codex" | "cursor" | "vscode";
+  id: "claude" | "chatgpt" | "claude-code" | "codex" | "cursor" | "vscode";
   name: string;
   /** What kind of app it is, under the name. */
   caption: string;
@@ -113,9 +113,33 @@ function claudeOption(mcpUrl: string): ConnectOption {
   };
 }
 
+/**
+ * Where ChatGPT's plugins are added. It has no link that adds one, so the
+ * address is pasted into its Add custom MCP server form.
+ */
+export const CHATGPT_APPS_URL = "https://chatgpt.com/plugins";
+
+export function chatgptSteps(mcpUrl: string): string[] {
+  return [
+    "In ChatGPT Plugins, choose Add, then Add custom MCP server.",
+    `Name it Markbase, paste ${mcpUrl} as the URL, keep OAuth, and create it.`,
+    "Choose Connect and approve in Markbase, then ask ChatGPT to use Markbase.",
+  ];
+}
+
 export function connectOptions(mcpUrl: string): ConnectOption[] {
   return [
     claudeOption(mcpUrl),
+    {
+      id: "chatgpt",
+      name: "ChatGPT",
+      caption: "Custom plugin",
+      kind: "paste",
+      href: CHATGPT_APPS_URL,
+      copy: mcpUrl,
+      after: "Address copied. In ChatGPT Plugins, choose Add custom MCP server and paste it.",
+      steps: chatgptSteps(mcpUrl),
+    },
     {
       id: "claude-code",
       name: "Claude Code",

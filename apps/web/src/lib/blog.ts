@@ -27,6 +27,28 @@ export interface BlogPost {
   summary: string;
   /** A video shown under the lead, and its poster, which also becomes the share image. */
   video?: BlogVideo;
+  /** A YouTube video shown under the lead, played from YouTube rather than our files. */
+  youtube?: BlogYouTube;
+}
+
+/** A post's YouTube video: someone else's video, so it always says whose it is. */
+export interface BlogYouTube {
+  /** The 11-character id from the watch URL (`youtube.com/watch?v=<id>`). */
+  id: string;
+  /** The video's title, for the player's accessible name. */
+  title: string;
+  /** One line under the player: who is speaking and why it is here. */
+  caption: string;
+}
+
+/** The privacy-enhanced player URL for a YouTube id, or null when the id is not one. */
+export function youtubeEmbedUrl(id: string): string | null {
+  return /^[\w-]{11}$/.test(id) ? `https://www.youtube-nocookie.com/embed/${id}` : null;
+}
+
+/** The ordinary watch URL for a YouTube id, for readers who want it on YouTube. */
+export function youtubeWatchUrl(id: string): string {
+  return `https://www.youtube.com/watch?v=${id}`;
 }
 
 /** A post's video: files under public/, served from these paths. */
@@ -42,6 +64,20 @@ export interface BlogVideo {
 }
 
 export const BLOG_POSTS: BlogPost[] = [
+  {
+    slug: "agent-org-shared-state",
+    kind: "Note",
+    title: "What an xAI engineer's agent org teaches us about shared state",
+    date: "2026-12-01",
+    summary:
+      "Lingxi Li runs more than 200 Grok agents at once, and every trick in her write-up gives them a shared memory that outlives a context window. Her four lessons, mapped onto a synced folder of markdown documents.",
+    youtube: {
+      id: "O_zcc6Xl12g",
+      title: "All Code Is Slop (Except Mine), a talk by Lauren Tan",
+      caption:
+        "Lauren Tan, who builds Grok Bot with Li, on how the team ships 11,000 pull requests a month and keeps agents honest with lint rules, tests and verification. AI Engineer, November 2026.",
+    },
+  },
   {
     slug: "institutional-memory-for-ai-agents",
     kind: "Note",

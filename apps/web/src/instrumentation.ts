@@ -23,6 +23,12 @@ export async function register() {
   startUserAnalytics();
   const { startSyncNudges } = await import("@/lib/sync-nudges");
   startSyncNudges();
+  // Every failure a handler did not plan for (@markbase/shared/failure) goes
+  // to the error tracker as well as the log, once SENTRY_DSN names one. Unset,
+  // the log is all there is, as before.
+  const { setFailureReporter } = await import("@markbase/shared/failure");
+  const { sentryReporter } = await import("@/lib/sentry");
+  setFailureReporter(sentryReporter(process.env.SENTRY_DSN));
   const url = process.env.APP_URL?.replace(/\/+$/, "") ?? `http://localhost:${process.env.PORT ?? 3000}`;
   if (url === DEFAULT_APP_URL) return;
   // Imported here, not at the top: the module brings in the Supabase client,
@@ -45,4 +51,19 @@ export async function register() {
     if (printed) return;
     if (attempt < ATTEMPTS) await new Promise((r) => setTimeout(r, RETRY_MS));
   }
+}
+
+// What Next catches itself: a page that threw while rendering, a route that
+// threw past its own catch. Logged and reported like a handler's failure,
+// named by where it happened, so the tracker sees it and the log reads the
+// same as for a handler (`[where] <what was thrown>`). The parameters are the
+// ones Next's `onRequestError` passes (its docs: the error is always an Error,
+// with a `digest`), as far as this reads them.
+export async function onRequestError(
+  error: Error & { digest?: string },
+  request: { path: string; method: string },
+  context: { routeType: "render" | "route" | "action" | "proxy" }
+): Promise<void> {
+  const { logFailure } = await import("@markbase/shared/failure");
+  logFailure(`${context.routeType} ${request.method} ${request.path}`, error);
 }

@@ -59,9 +59,36 @@ export function thrownMessage(thrown: {} | null | undefined): string {
 }
 
 /**
+ * Where a failure goes besides the log, when the instance has somewhere: the
+ * error tracker the web app wires up at startup (apps/web/src/instrumentation.ts,
+ * from SENTRY_DSN). Told after the log line, with the failure as recognised.
+ */
+export type FailureReporter = (where: string, thrown: {} | null | undefined, failure: Failure) => void | Promise<void>;
+
+let reporter: FailureReporter | null = null;
+
+/** The reporter every failure is told to from now on; null for the log alone. */
+export function setFailureReporter(report: FailureReporter | null): void {
+  reporter = report;
+}
+
+// Never awaited: the caller's answer does not wait for the tracker. A reporter
+// that fails is itself logged, and nothing more: reporting a failure must not
+// add one.
+function report(where: string, thrown: {} | null | undefined, failure: Failure): void {
+  if (reporter === null) return;
+  const failed = (e: {} | null | undefined) => console.error(`[failure reporter] ${thrownMessage(e)}`, e);
+  try {
+    Promise.resolve(reporter(where, thrown, failure)).catch(failed);
+  } catch (e) {
+    failed(e);
+  }
+}
+
+/**
  * Recognise a failure and log it: `[where] <detail>` and the thrown value to
- * `console.error`, where the operator reads them. `where` names the handler,
- * as the log is searched by.
+ * `console.error`, where the operator reads them, and to the reporter when
+ * there is one. `where` names the handler, as the log is searched by.
  */
 export function logFailure(where: string, thrown: {} | null | undefined, kind: FailureKind = "unexpected"): Failure {
   const behind = schemaBehindLogLine(thrown);
@@ -69,6 +96,7 @@ export function logFailure(where: string, thrown: {} | null | undefined, kind: F
     ? { code: "schema_behind", detail: behind }
     : { code: kind, detail: thrownMessage(thrown) || "no detail given" };
   console.error(`[${where}] ${failure.detail}`, thrown);
+  report(where, thrown, failure);
   return failure;
 }
 

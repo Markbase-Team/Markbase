@@ -51,6 +51,19 @@ The same build serves the hosted app and every self-hosted instance. An
 instance that is not markbase.so is invite-only: the first account created on
 it is the admin, and teammates join through a link from Settings.
 
+## Connect an agent
+
+Every agent connects to the hosted MCP server at `https://markbase.so/mcp` and
+signs in in the browser. No key goes in its config.
+
+| Agent | How |
+|---|---|
+| Claude | Settings, Connectors, Add custom connector, paste the address |
+| ChatGPT | Plugins, Add, Add custom MCP server, paste the address, keep OAuth, then Connect |
+| Claude Code | `claude mcp add --transport http markbase-docs https://markbase.so/mcp` |
+| Codex | `codex mcp add markbase-docs --url https://markbase.so/mcp` |
+| Cursor, VS Code | the one-click buttons in the dashboard, under API keys |
+
 ## What is in this repository
 
 ```
