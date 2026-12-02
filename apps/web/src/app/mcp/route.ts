@@ -12,6 +12,9 @@ import {
   answerMcp,
   clientNameIn,
   clientNameOf,
+  isModernMcpMessage,
+  mcpHeaderMismatch,
+  mcpHttpStatus,
   sessionIdFor,
   type JsonObject,
   type McpHost,
@@ -37,11 +40,16 @@ export const runtime = "nodejs";
 //
 // Streamable HTTP, stateless: every POST is answered with JSON, and there is
 // no stream to hold open, so an idle agent costs nothing.
+//
+// Both eras of the protocol (see answerMcp): a 2026-07-28 request names its
+// revision in `_meta`, mirrors its method and name into headers, and is told
+// "not here" with 404 and "not like that" with 400; an earlier one opens with
+// `initialize` and gets a session id that carries its name.
 
 const CORS: { [name: string]: string } = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Access-Control-Allow-Headers": `Authorization, Content-Type, X-Api-Key, ${MCP_SESSION_HEADER}, Mcp-Protocol-Version`,
+  "Access-Control-Allow-Headers": `Authorization, Content-Type, X-Api-Key, ${MCP_SESSION_HEADER}, Mcp-Protocol-Version, Mcp-Method, Mcp-Name`,
   "Access-Control-Expose-Headers": `${MCP_SESSION_HEADER}, WWW-Authenticate`,
   "Access-Control-Max-Age": "86400",
 };
@@ -98,6 +106,19 @@ export async function POST(req: Request) {
     if (value) credentials[name] = value;
   }
   const messages = Array.isArray(body) ? body : [body];
+  // 2026-07-28 sends one message per POST, and its headers have to say what
+  // the body says.
+  const modern = messages.some(isModernMcpMessage);
+  if (modern) {
+    if (Array.isArray(body)) {
+      return NextResponse.json(
+        { jsonrpc: "2.0", id: null, error: { code: -32600, message: "Send one message per request." } },
+        { status: 400, headers: CORS }
+      );
+    }
+    const mismatch = mcpHeaderMismatch(body, (name) => req.headers.get(name));
+    if (mismatch) return NextResponse.json(mismatch, { status: 400, headers: CORS });
+  }
   const named = messages.map(clientNameIn).find((n) => n !== null) ?? null;
   const clientName = named ?? clientNameOf(req.headers.get(MCP_SESSION_HEADER));
 
@@ -157,8 +178,10 @@ export async function POST(req: Request) {
   }
 
   const headers: { [name: string]: string } = { ...CORS };
-  if (named) headers[MCP_SESSION_HEADER] = sessionIdFor(named);
+  // 2026-07-28 has no sessions: its client says its name on every request.
+  if (named && !modern) headers[MCP_SESSION_HEADER] = sessionIdFor(named);
   // Notifications only: accepted, and nothing to say.
   if (answers.length === 0) return new NextResponse(null, { status: 202, headers });
-  return NextResponse.json(Array.isArray(body) ? answers : answers[0], { headers });
+  if (Array.isArray(body)) return NextResponse.json(answers, { headers });
+  return NextResponse.json(answers[0], { status: mcpHttpStatus(answers[0], modern), headers });
 }
