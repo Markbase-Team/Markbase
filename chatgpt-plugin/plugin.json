@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "markbase",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Markdown documents you and your agents write together.",
   "author": { "name": "Markbase", "email": "hello@markbase.so", "url": "https://markbase.so" },
   "homepage": "https://markbase.so",
@@ -17,15 +17,15 @@
         "category": "Productivity",
         "capabilities": ["Create documents", "Edit documents", "Comment", "Share links", "Search documents"],
         "websiteURL": "https://markbase.so",
-        "supportURL": "mailto:hello@markbase.so",
+        "supportURL": "https://markbase.so/contact",
         "privacyPolicyURL": "https://markbase.so/privacy-policy",
         "termsOfServiceURL": "https://markbase.so/terms",
         "defaultPrompt": [
-          "Summarize this conversation as a Markbase document.",
-          "Review my Launch plan document and leave comments.",
-          "Share my Launch plan with a read only link."
+          "Save this conversation as a Markbase document.",
+          "Find what I have written about this in Markbase.",
+          "Show me what is in my Markbase vault."
         ],
-        "brandColor": "#E5FF6E",
+        "brandColor": "#3F6212",
         "brandColorDark": "#E5FF6E",
         "composerIcon": "./assets/icon.png",
         "composerIconDark": "./assets/icon-dark.png",

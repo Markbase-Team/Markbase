@@ -16,6 +16,7 @@ const PRODUCT: [string, string][] = [
 ];
 
 const COMPANY: [string, string][] = [
+  ["Contact", "/contact"],
   ["Privacy", "/privacy-policy"],
   ["Terms", "/terms"],
 ];
