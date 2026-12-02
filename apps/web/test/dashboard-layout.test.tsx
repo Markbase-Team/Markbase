@@ -22,14 +22,14 @@ vi.mock("@/components/prompt-dialog-mount", () => ({ PromptDialogMount: ({ child
 vi.mock("@markbase/ui/report-app-open", () => ({ ReportAppOpen: () => null }));
 vi.mock("@markbase/ui/display-name-field", () => ({ DisplayNameField: () => null }));
 vi.mock("@markbase/ui/join-link", () => ({ JoinLinkField: () => null }));
-vi.mock("@markbase/ui/flags", () => ({ useFlags: () => ["connections"], useFlag: () => true }));
+vi.mock("@markbase/ui/flags", () => ({ useFlags: () => [], useFlag: () => true }));
 
 process.env.MARKBASE_FEATURES_JSON = JSON.stringify([
   {
     id: "docs",
     sidebar: [
       { id: "documents", title: "Documents", href: "/dashboard/documents", icon: "FileText" },
-      { id: "connections", title: "Connections", href: "/dashboard/documents/connections", icon: "Plug", flag: "connections" },
+      { id: "connections", title: "Connections", href: "/dashboard/documents/connections", icon: "Plug" },
     ],
   },
 ]);

@@ -16,17 +16,17 @@ describe("isFlagName", () => {
 
 describe("flagsOnFor", () => {
   it("is on for everyone once enabled", () => {
-    expect(flagsOnFor([{ name: "connections", enabled: true, user_ids: [] }], "u1")).toEqual(["connections"]);
+    expect(flagsOnFor([{ name: "runbooks", enabled: true, user_ids: [] }], "u1")).toEqual(["runbooks"]);
   });
 
   it("is on for the people it names while off for everyone", () => {
-    const rows = [{ name: "connections", enabled: false, user_ids: ["u1"] }];
-    expect(flagsOnFor(rows, "u1")).toEqual(["connections"]);
+    const rows = [{ name: "runbooks", enabled: false, user_ids: ["u1"] }];
+    expect(flagsOnFor(rows, "u1")).toEqual(["runbooks"]);
     expect(flagsOnFor(rows, "u2")).toEqual([]);
   });
 
   it("treats a missing list as naming nobody", () => {
-    expect(flagsOnFor([{ name: "connections", enabled: false, user_ids: null }], "u1")).toEqual([]);
+    expect(flagsOnFor([{ name: "runbooks", enabled: false, user_ids: null }], "u1")).toEqual([]);
   });
 
   it("drops a row the code does not know", () => {

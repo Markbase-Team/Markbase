@@ -11,8 +11,6 @@ import { fakeNavigation, fakeVaultsPort, withNavigation, withPorts } from "./fak
 
 vi.mock("@markbase/shared/api-client", () => ({ api: { request: vi.fn(), json: vi.fn(async () => ({ webhooks: [] })) } }));
 
-let connectionsOn = false;
-vi.mock("@markbase/ui/flags", () => ({ useFlag: (name: string) => name === "connections" && connectionsOn }));
 
 function switcher() {
   return (
@@ -42,8 +40,7 @@ async function openSettings() {
 }
 
 describe("VaultSwitcher's Connections", () => {
-  it("takes the vault to its Connections page while the flag is on", async () => {
-    connectionsOn = true;
+  it("takes the vault to its Connections page", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const nav = fakeNavigation();
     render(withNavigation(nav, switcher()));
@@ -54,13 +51,6 @@ describe("VaultSwitcher's Connections", () => {
     });
     expect(nav.push).toHaveBeenCalledWith("/connections?vault=v1");
     vi.useRealTimers();
-  });
-
-  it("offers no Connections while the flag is off", async () => {
-    connectionsOn = false;
-    render(switcher());
-    await openSettings();
-    expect(screen.queryByText("Connections")).toBeNull();
   });
 });
 
@@ -73,7 +63,7 @@ describe("VaultSwitcher's Mount", () => {
       .mockResolvedValue([{ vaultId: "v1", name: "Work", dir: "/Users/me/Markbase/Work" }]);
     const vaults = fakeVaultsPort({ mounted });
     render(
-      withPorts(
+      withNavigation(fakeNavigation(), withPorts(
         { vaults },
         <PromptProvider>
           <VaultSwitcher
@@ -86,7 +76,7 @@ describe("VaultSwitcher's Mount", () => {
             onUnmounted={() => {}}
           />
         </PromptProvider>
-      )
+      ))
     );
     await act(async () => {});
 
@@ -115,7 +105,7 @@ describe("VaultSwitcher's Mount", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const vaults = fakeVaultsPort();
     render(
-      withPorts(
+      withNavigation(fakeNavigation(), withPorts(
         { vaults },
         <PromptProvider>
           <VaultSwitcher
@@ -128,7 +118,7 @@ describe("VaultSwitcher's Mount", () => {
             onUnmounted={() => {}}
           />
         </PromptProvider>
-      )
+      ))
     );
     await act(async () => {});
     const trigger = screen.getAllByRole("button")[0];

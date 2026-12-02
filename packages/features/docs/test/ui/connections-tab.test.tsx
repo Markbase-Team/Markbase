@@ -11,7 +11,7 @@ import { CONNECTIONS_TAB, isSpecialTab, specialTitle } from "../../src/ui/specia
 // one of the vault's own views rather than a document. The flags, the agent
 // list, the site's address and the webhook API are faked.
 
-let flags: string[] = ["connections", "runbooks"];
+let flags: string[] = ["runbooks"];
 vi.mock("@markbase/ui/flags", () => ({ useFlag: (name: string) => flags.includes(name) }));
 let agents: { agent: string; last_used_at: string | null }[] | null = [];
 vi.mock("@markbase/ui/agents", () => ({ useConnectedAgents: () => agents }));
@@ -26,7 +26,7 @@ const { ConnectionsTab } = await import("../../src/ui/connections-tab");
 const { DocsPortsProvider, browserDocsPorts } = await import("../../src/ui/ports");
 
 beforeEach(() => {
-  flags = ["connections", "runbooks"];
+  flags = ["runbooks"];
   agents = [];
   origin = "http://localhost:3006";
   desktop = false;
@@ -97,10 +97,9 @@ describe("ConnectionsTab's agents", () => {
     expect(screen.getByLabelText("Loading")).toBeTruthy();
   });
 
-  it("shows nothing to connect while the connections flag is off", () => {
-    flags = ["runbooks"];
+  it("lists the agents with no flag on", () => {
+    flags = [];
     render(<ConnectionsTab vaultId="v1" />);
-    expect(screen.getByText(/aren.t available yet/)).toBeTruthy();
-    expect(screen.queryByTestId(/^agent-/)).toBeNull();
+    expect(screen.getByTestId("agent-claude")).toBeTruthy();
   });
 });
