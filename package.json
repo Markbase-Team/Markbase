@@ -5,8 +5,12 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./agents": "./src/agents.ts",
     "./app-cache": "./src/app-cache.ts",
     "./clipboard": "./src/clipboard.ts",
+    "./connect-agent-dialog": "./src/connect-agent-dialog.tsx",
+    "./connection-row": "./src/connection-row.tsx",
+    "./copy-field": "./src/copy-field.tsx",
     "./flags": "./src/flags.ts",
     "./keys": "./src/keys.ts",
     "./latest-ref": "./src/latest-ref.ts",
