@@ -72,13 +72,44 @@ export function startSuggestions(newestTitle: string | null): StartSuggestion[] 
   ];
 }
 
-/** The starters a person can pick in their agent's app. They name no document: the agent asks. */
+/**
+ * The starters a person can pick in their agent's app (Claude's prompt menu,
+ * `/mcp__markbase-docs__<name>` in Claude Code). They name no document: the
+ * agent asks. After "get started" come the ones reached for in the middle of
+ * work, which is when Markbase is otherwise forgotten: keep what was just
+ * worked out, look for earlier work, write a document from scratch. The
+ * onboarding ones follow.
+ */
 export const MCP_PROMPTS: readonly McpPrompt[] = [
   {
     name: "get_started",
     title: "Get started with Markbase",
     description: "See your vault and a few things to try.",
     text: "I just connected Markbase. Show me what I have there and what I can do with it.",
+  },
+  {
+    name: "save_to_markbase",
+    title: "Save this to Markbase",
+    description: "Keep what you just worked out as a Markbase document.",
+    text:
+      "Save what we just worked out in this conversation (the latest draft, plan or notes) as a new Markbase document, as it stands, with a clear title. " +
+      "If it is not clear which part to save, ask me first. Then tell me its title.",
+  },
+  {
+    name: "find_related",
+    title: "Find related work in Markbase",
+    description: "Look in your documents for what this conversation is about.",
+    text:
+      "Search my Markbase documents for anything related to what we are discussing, read the most relevant ones, and tell me what in them matters here. " +
+      "If nothing is related, say so.",
+  },
+  {
+    name: "write_document",
+    title: "Write a PRD or spec in Markbase",
+    description: "Draft a PRD, spec or plan as a Markbase document.",
+    text:
+      "Help me write a PRD, spec or plan as a Markbase document. First look in my Markbase documents for related earlier work. " +
+      "Then ask me what it is for and the few things you need, draft it, and save it as a new document. Tell me its title when it is done.",
   },
   {
     name: "summarize_conversation",
