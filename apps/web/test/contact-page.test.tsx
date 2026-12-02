@@ -17,10 +17,12 @@ vi.mock("next/font/google", () => {
 });
 
 describe("the contact page", () => {
-  it("gives the address, the issue tracker and the docs, under the site header", async () => {
+  it("gives the address, the issue tracker and the docs, between the site header and footer", async () => {
     const { default: ContactPage, metadata } = await import("@/app/contact/page");
     const html = renderToStaticMarkup(<ContactPage />);
     expect(html).toContain("site header");
+    expect(html).toContain("<footer");
+    expect(html.indexOf("hello@markbase.so")).toBeLessThan(html.indexOf("<footer"));
     expect(html).toContain("hello@markbase.so");
     expect(html).toContain("https://github.com/Markbase-Team/Markbase/issues");
     expect(html).toMatch(/\/docs/);

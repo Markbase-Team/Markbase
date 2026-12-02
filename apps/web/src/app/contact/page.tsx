@@ -1,4 +1,5 @@
 import { Markdown } from "@markbase/ui/markdown";
+import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { pageMetadata } from "@/lib/seo";
 import { REPO_URL } from "@markbase/shared/downloads";
@@ -34,13 +35,16 @@ Found a security problem? Email [hello@markbase.so](mailto:hello@markbase.so) wi
 
 export default function ContactPage() {
   return (
-    <div className="min-h-svh bg-white text-zinc-900">
+    // A column the height of the window, with the page growing to fill it, so
+    // the footer sits at the bottom even when there is little to read.
+    <div className="flex min-h-svh flex-col bg-white text-zinc-900">
       <SiteHeader />
-      <main className="mx-auto w-full max-w-6xl px-6 py-12">
+      <main className="mx-auto w-full max-w-6xl flex-1 px-6 py-12">
         <div className="max-w-3xl">
           <Markdown content={CONTENT} />
         </div>
       </main>
+      <SiteFooter />
     </div>
   );
 }
