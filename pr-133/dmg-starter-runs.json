@@ -1,0 +1,62 @@
+{
+ "save_to_markbase": [
+  {
+   "text": "Let's plan a team offsite: 2 days in Lisbon in March, 12 peo",
+   "tools": [],
+   "errors": [],
+   "ends": " the budget is tight, pick a hotel that has its own meeting rooms. That removes the separate venue cost and the transfers.\n\nI can save this as a document in Markbase so you can share it with the team and refine it there."
+  },
+  {
+   "text": "/mcp__markbase-docs__save_to_markbase",
+   "tools": [
+    "docs_createDoc(Lisbon Team Offsite – March (12 people, €20k))"
+   ],
+   "errors": [],
+   "ends": " It has the full itinerary, budget table and tips as we drafted them. The only difference is that the \"Total\" row in the budget table isn't bold anymore.\n\nIf you want to share it with the team, I can create a share link."
+  }
+ ],
+ "find_related": [
+  {
+   "text": "I'm deciding whether we should offer a monthly team plan. Qu",
+   "tools": [
+    "docs_searchDocs(pricing team plan)"
+   ],
+   "errors": [],
+   "ends": "nths, and monthly churn compared with annual non-renewal.\n\nIf you tell me your current plans, average team size and how people find you, I can be more specific. I can also save this as a pricing decision doc in Markbase."
+  },
+  {
+   "text": "/mcp__markbase-docs__find_related",
+   "tools": [
+    "docs_searchDocs(pricing)",
+    "docs_searchDocs(monthly)",
+    "docs_searchDocs(billing subscription)",
+    "docs_searchDocs(team plan seats)",
+    "docs_searchDocs(annual plan customers churn)",
+    "docs_readDoc()"
+   ],
+   "errors": [],
+   "ends": " how many free users upgrade. Those would decide this.\n\nI can replace the open question in the doc with a proposed answer: monthly at $15/seat, 3-seat minimum, with annual at $12 shown as \"save 20%\". Want me to add that?"
+  }
+ ],
+ "write_document": [
+  {
+   "text": "/mcp__markbase-docs__write_document",
+   "tools": [
+    "docs_listDocs()",
+    "docs_searchDocs(PRD spec plan)",
+    "docs_readDoc()"
+   ],
+   "errors": [],
+   "ends": ", budget or \"must work with X\".\n5. **How will you know it worked?** Give a metric or outcome, if you have one in mind.\n\nRough notes are fine. I'll fill in the structure and mark anything I've assumed so you can check it."
+  },
+  {
+   "text": "A PRD for a CSV export of a vault's documents, for admins wh",
+   "tools": [
+    "docs_createDoc(PRD: Vault CSV export)",
+    "docs_editDoc()"
+   ],
+   "errors": [],
+   "ends": ".\n- There's no way to import the CSV back into Markbase.\n\n**Open questions:**\n- Should v1 also offer a ZIP of markdown files? It may make a better backup than CSV.\n- Do admins need to be able to export only some folders?"
+  }
+ ]
+}
