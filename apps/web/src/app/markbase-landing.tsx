@@ -169,7 +169,7 @@ const FOOTER_PRODUCT: [string, string][] = [
 
 const FOOTER_COMPANY: [string, string][] = [
   ["GitHub", REPO_URL],
-  ["Contact", "mailto:hello@markbase.so"],
+  ["Contact", "/contact"],
   ["Privacy", "/privacy-policy"],
   ["Terms", "/terms"],
 ];
@@ -436,9 +436,9 @@ export async function MarkbaseLanding() {
                 <MessageCircleQuestion className="size-16 text-zinc-900" strokeWidth={1.5} />
               </div>
               <span className="mt-1 text-sm text-zinc-600">Still got questions?</span>
-              <a href="mailto:hello@markbase.so" className={inkBtn}>
+              <Link href="/contact" className={inkBtn}>
                 Contact us
-              </a>
+              </Link>
             </div>
             <div className="flex flex-col gap-2.5 lg:col-span-8">
               {FAQ.map(({ q, a }) => (
