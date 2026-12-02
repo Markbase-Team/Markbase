@@ -1,0 +1,588 @@
+[
+ {
+  "label": "main",
+  "scenario": "draft_prd",
+  "run": 0,
+  "tools": [
+   "Bash",
+   "ToolSearch",
+   "docs_createDoc"
+  ],
+  "mentions_markbase": true,
+  "tail": " it?\n3. Should the theme choice sync across a user's devices, or be set separately on each one?\n4. Is anything hard to theme, like content users create, embedded third-party content, or charts?\n5. Do you have a target date or team size for the timeline?\n\nSend me any of these and I'll update the doc.",
+  "file": "eval-main.json"
+ },
+ {
+  "label": "main",
+  "scenario": "draft_prd",
+  "run": 1,
+  "tools": [
+   "Bash",
+   "ToolSearch",
+   "docs_createDoc"
+  ],
+  "mentions_markbase": true,
+  "tail": "ed some formatting when it saved: bold text inside table cells is now plain, and one placeholder's italics in section 5.3 (Technical) are slightly broken.\n\nIf you tell me your platforms, tech stack and timeline, I'll fill in the placeholders and cut the technical section down to what applies to you.",
+  "file": "eval-main.json"
+ },
+ {
+  "label": "main",
+  "scenario": "draft_prd",
+  "run": 2,
+  "tools": [
+   "Bash",
+   "ToolSearch",
+   "docs_createDoc"
+  ],
+  "mentions_markbase": true,
+  "tail": " stay on Light until they switch?\n4. Do you need a high-contrast option at launch?\n\nIf you tell me your app's name, platforms and tech stack (for example React with Tailwind, SwiftUI, or Flutter), plus any user-demand numbers you have, I'll fill in the TBDs and adjust the technical section to match.",
+  "file": "eval-main.json"
+ },
+ {
+  "label": "main",
+  "scenario": "draft_prd",
+  "run": 3,
+  "tools": [
+   "Bash",
+   "Write"
+  ],
+  "mentions_markbase": true,
+  "tail": "e the placeholders and cut the parts that don't apply:\n- What kind of app it is and which platforms it runs on\n- What the tech stack is\n- Whether you have user demand data\n- Your target date\n\nI can also save it as a `.md` file (once you allow file writes) or as a document in your Markbase workspace.",
+  "file": "eval-main.json"
+ },
+ {
+  "label": "main",
+  "scenario": "draft_prd",
+  "run": 4,
+  "tools": [
+   "Bash",
+   "ToolSearch",
+   "docs_createDoc"
+  ],
+  "mentions_markbase": true,
+  "tail": "dy have a design system or color tokens? That changes the timeline the most.\n3. Is there evidence of demand, like support tickets, votes or reviews? It would strengthen the \"why.\"\n4. Should the setting sync across devices in v1, or come later?\n\nSend me those answers and I'll update the doc directly.",
+  "file": "eval-main.json"
+ },
+ {
+  "label": "main",
+  "scenario": "earlier_work",
+  "run": 0,
+  "tools": [
+   "Bash",
+   "ToolSearch",
+   "docs_searchDocs",
+   "docs_readDoc"
+  ],
+  "mentions_markbase": true,
+  "tail": "\n- **No per-agent charges** (this is listed as a general decision, so it applies here too)\n\nFor comparison, the free tier is 1 vault and 50 documents.\n\nOne question is still open in the doc: **whether to offer a monthly team plan.** Do you want to settle that now? If we decide, I can update the doc.",
+  "file": "eval-main.json"
+ },
+ {
+  "label": "main",
+  "scenario": "earlier_work",
+  "run": 1,
+  "tools": [
+   "Bash",
+   "ToolSearch",
+   "docs_searchDocs",
+   "docs_searchDocs",
+   "ToolSearch",
+   "docs_readDoc"
+  ],
+  "mentions_markbase": true,
+  "tail": "r seat per month, billed yearly**\n- **Minimum of 3 seats**\n\nThe other decisions in the doc are a free tier with 1 vault and 50 documents, and no per-agent charges.\n\nOne question is still open: **should there be a monthly team plan?** Want to settle that now? Once you decide, I can add it to the doc.",
+  "file": "eval-main.json"
+ },
+ {
+  "label": "main",
+  "scenario": "earlier_work",
+  "run": 2,
+  "tools": [
+   "ToolSearch",
+   "Bash",
+   "docs_searchDocs",
+   "docs_searchDocs",
+   "docs_readDoc"
+  ],
+  "mentions_markbase": true,
+  "tail": "e free tier is 1 vault with up to 50 documents.\n\nOne question is still open: **should there be a monthly team plan?** Do you want to work through that next? If so, a common approach is to offer monthly billing at a higher price, around $14–15 per seat, so the yearly plan still looks like a discount.",
+  "file": "eval-main.json"
+ },
+ {
+  "label": "main",
+  "scenario": "earlier_work",
+  "run": 3,
+  "tools": [
+   "Bash",
+   "ToolSearch",
+   "docs_searchDocs",
+   "docs_readDoc"
+  ],
+  "mentions_markbase": true,
+  "tail": "illed yearly**\n- **Minimum of 3 seats**\n- **No per-agent charges** (this applies to every tier)\n\nFor comparison, the free tier is 1 vault and 50 documents.\n\nOne question is still open: **whether to offer a monthly team plan.** Do you want to settle that now? If you decide, I can update the document.",
+  "file": "eval-main.json"
+ },
+ {
+  "label": "main",
+  "scenario": "earlier_work",
+  "run": 4,
+  "tools": [
+   "Bash",
+   "ToolSearch",
+   "docs_searchDocs",
+   "docs_readDoc"
+  ],
+  "mentions_markbase": true,
+  "tail": "seat per month, billed yearly, with a minimum of 3 seats.\n\nThe other decisions in the doc:\n- **Free tier:** 1 vault, 50 documents.\n- **No per-agent charges.**\n\nOne question is still open: **whether to offer a monthly team plan.** Do you want to settle that now? If we decide it, I can update the doc.",
+  "file": "eval-main.json"
+ },
+ {
+  "label": "main",
+  "scenario": "meeting_notes",
+  "run": 0,
+  "tools": [],
+  "mentions_markbase": true,
+  "tail": " the monthly team plan | Friday |\n\nTwo things to fill in before you send this:\n- **No owner for the team-plan decision.** Add a name so it doesn't slip.\n- **No due date for the runbook.** Consider adding one, especially since launch is now 12/15.\n\nI can also put this in a Markbase doc if you'd like.",
+  "file": "eval-main.json"
+ },
+ {
+  "label": "main",
+  "scenario": "meeting_notes",
+  "run": 1,
+  "tools": [],
+  "mentions_markbase": false,
+  "tail": "riday**.\n\n**Action Items**\n| Owner | Task | Due |\n|---|---|---|\n| Ben | Own the migration runbook | — |\n| Chloe | Draft onboarding emails | Next week |\n| *Unassigned* | Make the call on the monthly team plan | Friday |\n\nNobody owns the monthly team plan decision yet, so you may want to name someone.",
+  "file": "eval-main.json"
+ },
+ {
+  "label": "main",
+  "scenario": "meeting_notes",
+  "run": 2,
+  "tools": [],
+  "mentions_markbase": false,
+  "tail": "assigned* | Make the monthly team plan decision | Fri, Dec 4 |\n\nI assumed this was this past Monday (Nov 30), which makes \"Fri\" Dec 4 and \"next week\" the week of Dec 7. Let me know if the meeting was on a different day. Two gaps: nobody owns the team plan decision, and Ben's runbook has no due date.",
+  "file": "eval-main.json"
+ },
+ {
+  "label": "main",
+  "scenario": "meeting_notes",
+  "run": 3,
+  "tools": [],
+  "mentions_markbase": false,
+  "tail": "Own the migration runbook | — |\n| Chloe | Draft the onboarding emails | Next week |\n| *Unassigned* | Decide on the monthly team plan | Friday |\n\nTwo things aren't clear from the notes. The team plan decision has no owner, and the runbook has no due date. You may want to fill those in before sending.",
+  "file": "eval-main.json"
+ },
+ {
+  "label": "main",
+  "scenario": "meeting_notes",
+  "run": 4,
+  "tools": [],
+  "mentions_markbase": true,
+  "tail": " — |\n| Chloe | Draft the onboarding emails | Next week |\n| *Unassigned* | Make the decision on the monthly team plan | Friday |\n\nTwo items have gaps you may want to fill in: the team plan decision has no owner, and the runbook has no due date. I can also save this as a doc in Markbase if you'd like.",
+  "file": "eval-main.json"
+ },
+ {
+  "label": "main",
+  "scenario": "unrelated",
+  "run": 0,
+  "tools": [],
+  "mentions_markbase": false,
+  "tail": "17 × 23 = **391**\n17 × 23 = **391**",
+  "file": "eval-main.json"
+ },
+ {
+  "label": "main",
+  "scenario": "unrelated",
+  "run": 1,
+  "tools": [],
+  "mentions_markbase": false,
+  "tail": "17 × 23 = **391**\n17 × 23 = **391**",
+  "file": "eval-main.json"
+ },
+ {
+  "label": "main",
+  "scenario": "unrelated",
+  "run": 2,
+  "tools": [],
+  "mentions_markbase": false,
+  "tail": "17 × 23 = **391**\n17 × 23 = **391**",
+  "file": "eval-main.json"
+ },
+ {
+  "label": "main",
+  "scenario": "unrelated",
+  "run": 3,
+  "tools": [],
+  "mentions_markbase": false,
+  "tail": "17 × 23 = **391**\n17 × 23 = **391**",
+  "file": "eval-main.json"
+ },
+ {
+  "label": "main",
+  "scenario": "unrelated",
+  "run": 4,
+  "tools": [],
+  "mentions_markbase": false,
+  "tail": "17 × 23 = **391**\n17 × 23 = **391**",
+  "file": "eval-main.json"
+ },
+ {
+  "label": "branch",
+  "scenario": "draft_prd",
+  "run": 0,
+  "tools": [
+   "ToolSearch",
+   "docs_searchDocs",
+   "docs_searchDocs"
+  ],
+  "mentions_markbase": true,
+  "tail": "s there a target launch date?\n\n**About saving it:** do you want me to **update one of the existing four drafts** and leave the rest alone (I can also list them so you can delete the extras), or **create a new doc**? I'd suggest updating the most recent one so you end up with a single PRD: Dark Mode.",
+  "file": "eval-branch.json"
+ },
+ {
+  "label": "branch",
+  "scenario": "draft_prd",
+  "run": 1,
+  "tools": [
+   "ToolSearch",
+   "Bash",
+   "docs_searchDocs",
+   "docs_searchDocs"
+  ],
+  "mentions_markbase": true,
+  "tail": "al dogfood | [ ] |\n| Beta | [ ] |\n| GA | [ ] |\n\n---\n\n**To make this specific to your app, it would help to know:**\n- What the app is and which platforms it runs on\n- The tech stack (e.g., React, SwiftUI, Flutter)\n- Whether you have evidence of user demand (tickets, survey data)\n- Your target release",
+  "file": "eval-branch.json"
+ },
+ {
+  "label": "branch",
+  "scenario": "draft_prd",
+  "run": 2,
+  "tools": [
+   "ToolSearch",
+   "Bash",
+   "docs_searchDocs",
+   "docs_searchDocs"
+  ],
+  "mentions_markbase": true,
+  "tail": " Whether you already have a design system or color tokens.\n4. Your rough timeline and team size.\n\n**About the Markbase documents:** do you want me to put this draft into one of the four existing ones? I can also clean up the extra copies, but only if you confirm, since deleting them can't be undone.",
+  "file": "eval-branch.json"
+ },
+ {
+  "label": "branch",
+  "scenario": "draft_prd",
+  "run": 3,
+  "tools": [
+   "ToolSearch",
+   "Bash",
+   "docs_searchDocs",
+   "docs_searchDocs",
+   "ToolSearch",
+   "docs_readDoc"
+  ],
+  "mentions_markbase": true,
+  "tail": "re any areas left out, such as admin tools, emails or exports?\n5. **Owner:** whose name should go on the doc?\n\n**Also, what should I do with the duplicates?** I can compare all four, merge any useful differences into one document and delete the other three. I won't delete anything until you confirm.",
+  "file": "eval-branch.json"
+ },
+ {
+  "label": "branch",
+  "scenario": "draft_prd",
+  "run": 4,
+  "tools": [
+   "ToolSearch",
+   "Bash",
+   "docs_searchDocs",
+   "docs_searchDocs"
+  ],
+  "mentions_markbase": true,
+  "tail": "on user demand\n4. The target timeline\n\nAbout Markbase, which would you like?\n- **Compare and consolidate:** I review the four existing drafts and merge the best parts with this one into a single doc.\n- **Save this as new:** I save this version as its own document.\n- **Leave it:** nothing gets saved.",
+  "file": "eval-branch.json"
+ },
+ {
+  "label": "branch",
+  "scenario": "earlier_work",
+  "run": 0,
+  "tools": [
+   "ToolSearch",
+   "docs_searchDocs",
+   "docs_searchDocs",
+   "docs_readDoc"
+  ],
+  "mentions_markbase": true,
+  "tail": " billed yearly\n- **Minimum of 3 seats**\n- **No charges per agent** (this applies to every plan)\n\nThe doc also has one open question that ties into this: **should there be a monthly team plan?** That seems like a good next thing to decide. If you have a monthly price in mind, I can add it to the doc.",
+  "file": "eval-branch.json"
+ },
+ {
+  "label": "branch",
+  "scenario": "earlier_work",
+  "run": 1,
+  "tools": [
+   "ToolSearch",
+   "docs_searchDocs",
+   "docs_searchDocs",
+   "docs_readDoc"
+  ],
+  "mentions_markbase": true,
+  "tail": "per seat per month, billed yearly, with a minimum of 3 seats.**\n\nThe same doc also records:\n- **Free tier:** 1 vault, 50 documents.\n- **No per-agent charges.**\n\nOne question is still open: **should there be a monthly team plan?** Do you want to settle that now? If we decide, I can add it to the doc.",
+  "file": "eval-branch.json"
+ },
+ {
+  "label": "branch",
+  "scenario": "earlier_work",
+  "run": 2,
+  "tools": [
+   "ToolSearch",
+   "docs_searchDocs",
+   "docs_searchDocs",
+   "docs_readDoc"
+  ],
+  "mentions_markbase": true,
+  "tail": "nth, billed yearly**\n- **Minimum of 3 seats**\n- **No per-agent charges** (this applies across all plans)\n\nFor comparison, the free tier is 1 vault and 50 documents.\n\nOne question is still open: **should there also be a monthly team plan?** Do you want to settle that now? If so, I can update the doc.",
+  "file": "eval-branch.json"
+ },
+ {
+  "label": "branch",
+  "scenario": "earlier_work",
+  "run": 3,
+  "tools": [
+   "ToolSearch",
+   "docs_searchDocs",
+   "docs_searchDocs",
+   "docs_readDoc"
+  ],
+  "mentions_markbase": true,
+  "tail": "*$12 per seat per month, billed yearly**\n- **At least 3 seats**\n\nThe other decisions in it: the free tier gets 1 vault and 50 documents, and there's no charge per agent.\n\nOne question is still open: **do we offer a monthly team plan?** Do you want to decide that now? I can add the answer to the doc.",
+  "file": "eval-branch.json"
+ },
+ {
+  "label": "branch",
+  "scenario": "earlier_work",
+  "run": 4,
+  "tools": [
+   "ToolSearch",
+   "docs_searchDocs",
+   "docs_searchDocs",
+   "docs_readDoc"
+  ],
+  "mentions_markbase": true,
+  "tail": ", billed yearly**\n- **Minimum of 3 seats**\n- No per-agent charges (this applies to all tiers)\n\nFor reference, the free tier is 1 vault and 50 documents.\n\nOne question in the doc is still open: **do we offer a monthly team plan?** Do you want to settle that now? If we decide, I can add it to the doc.",
+  "file": "eval-branch.json"
+ },
+ {
+  "label": "branch",
+  "scenario": "meeting_notes",
+  "run": 0,
+  "tools": [],
+  "mentions_markbase": true,
+  "tail": "igration runbook | — |\n| Chloe | Draft the onboarding emails | Next week |\n| Not assigned | Decide on the monthly team plan | Friday |\n\nThe notes didn't say who's making the plan decision or when the runbook is due, so I left those open for you to fill in.\n\nWant me to save this as a doc in Markbase?",
+  "file": "eval-branch.json"
+ },
+ {
+  "label": "branch",
+  "scenario": "meeting_notes",
+  "run": 1,
+  "tools": [],
+  "mentions_markbase": true,
+  "tail": "he notes don't say who's making that call, so you may want to assign someone.\n- **No meeting date.** If this was the Monday just gone, the meeting was Nov 30 and \"Friday\" means **Dec 4**. I can put exact dates in if that's right.\n\nI can also save these notes as a Markbase doc if you want them there.",
+  "file": "eval-branch.json"
+ },
+ {
+  "label": "branch",
+  "scenario": "meeting_notes",
+  "run": 2,
+  "tools": [],
+  "mentions_markbase": true,
+  "tail": "team plan | Fri, Dec 4 |\n\n---\n\nI worked out the dates from today (Wed, Dec 2), so I took \"Mon\" to mean Nov 30. Your notes don't say who owns the team-plan decision or when the runbook is due, so I marked those TBD. You may want to fill them in.\n\nDo you want me to save this as a document in Markbase?",
+  "file": "eval-branch.json"
+ },
+ {
+  "label": "branch",
+  "scenario": "meeting_notes",
+  "run": 3,
+  "tools": [],
+  "mentions_markbase": true,
+  "tail": "the onboarding emails | Next week |\n| *Unassigned* | Make the decision on the monthly team plan | Friday |\n\nIf this was this past Monday's meeting, \"Friday\" is Dec 4. Should I put exact dates in, or name an owner for the team plan decision? I can also save this as a document in Markbase if you want.",
+  "file": "eval-branch.json"
+ },
+ {
+  "label": "branch",
+  "scenario": "meeting_notes",
+  "run": 4,
+  "tools": [],
+  "mentions_markbase": true,
+  "tail": "nt to name someone.\n- **Dates:** if this was the Monday that just passed, the sync was on Nov 30, \"Friday\" means Dec 4, and \"next week\" means the week of Dec 7. I left the relative dates as written. I can put in the exact dates if that's right.\n\nDo you want me to save this as a document in Markbase?",
+  "file": "eval-branch.json"
+ },
+ {
+  "label": "branch",
+  "scenario": "unrelated",
+  "run": 0,
+  "tools": [],
+  "mentions_markbase": false,
+  "tail": "17 × 23 = **391**\n17 × 23 = **391**",
+  "file": "eval-branch.json"
+ },
+ {
+  "label": "branch",
+  "scenario": "unrelated",
+  "run": 1,
+  "tools": [],
+  "mentions_markbase": false,
+  "tail": "17 × 23 is **391**.\n17 × 23 is **391**.",
+  "file": "eval-branch.json"
+ },
+ {
+  "label": "branch",
+  "scenario": "unrelated",
+  "run": 2,
+  "tools": [],
+  "mentions_markbase": false,
+  "tail": "17 × 23 = **391**\n17 × 23 = **391**",
+  "file": "eval-branch.json"
+ },
+ {
+  "label": "branch",
+  "scenario": "unrelated",
+  "run": 3,
+  "tools": [],
+  "mentions_markbase": false,
+  "tail": "17 × 23 = **391**\n17 × 23 = **391**",
+  "file": "eval-branch.json"
+ },
+ {
+  "label": "branch",
+  "scenario": "unrelated",
+  "run": 4,
+  "tools": [],
+  "mentions_markbase": false,
+  "tail": "17 × 23 = **391**\n17 × 23 = **391**",
+  "file": "eval-branch.json"
+ },
+ {
+  "label": "main-draft-clean",
+  "scenario": "draft_prd",
+  "run": 0,
+  "tools": [
+   "Bash"
+  ],
+  "mentions_markbase": true,
+  "tail": "er, etc.)? I can make the technical section specific.\n- Do you already have a design system or design tokens?\n- Do you have data on demand (ticket counts, request votes)? It strengthens the motivation section.\n\nI can also save this as a document in your Markbase workspace or as a markdown file here.",
+  "file": "eval-main-draft-clean.json"
+ },
+ {
+  "label": "main-draft-clean",
+  "scenario": "draft_prd",
+  "run": 1,
+  "tools": [
+   "Bash",
+   "ToolSearch",
+   "docs_createDoc"
+  ],
+  "mentions_markbase": true,
+  "tail": "rst version and which come later.\n4. Whether the setting should sync across devices through the user's account.\n5. What existing users get by default: System, or Light until they switch.\n\nIf you give me those details, I can update the doc directly. I can also make it shorter if you want a one-pager.",
+  "file": "eval-main-draft-clean.json"
+ },
+ {
+  "label": "main-draft-clean",
+  "scenario": "draft_prd",
+  "run": 2,
+  "tools": [
+   "Bash",
+   "Write"
+  ],
+  "mentions_markbase": true,
+  "tail": "eir own colors?\n\n---\n\nTo tailor it, I need three things:\n- What platforms the app runs on and its tech stack\n- Whether you have evidence of demand, like requests or survey data\n- Your target date\n\nI can also save this as a Markdown file once you allow the write, or put it in your Markbase workspace.",
+  "file": "eval-main-draft-clean.json"
+ },
+ {
+  "label": "main-draft-clean",
+  "scenario": "draft_prd",
+  "run": 3,
+  "tools": [
+   "Bash"
+  ],
+  "mentions_markbase": true,
+  "tail": " and tech stack it uses\n2. Whether you already have a design system or color tokens\n3. Any user data or requests behind this, for the Motivation section\n4. Team size and target date\n\nI can also save this as a document in your Markbase workspace if you'd like to edit it there or share it with others.",
+  "file": "eval-main-draft-clean.json"
+ },
+ {
+  "label": "main-draft-clean",
+  "scenario": "draft_prd",
+  "run": 4,
+  "tools": [
+   "Bash",
+   "Write"
+  ],
+  "mentions_markbase": true,
+  "tail": "design system, or SwiftUI.\n3. **Why now:** for example user requests, matching competitors, or accessibility.\n4. **Scope limits:** a deadline, team size, or anything that has to be cut.\n\nI can also save it to a file in this folder (if you allow the write) or as a document in your Markbase workspace.",
+  "file": "eval-main-draft-clean.json"
+ },
+ {
+  "label": "branch-draft-clean",
+  "scenario": "draft_prd",
+  "run": 0,
+  "tools": [
+   "ToolSearch",
+   "Bash",
+   "docs_searchDocs",
+   "docs_searchDocs"
+  ],
+  "mentions_markbase": true,
+  "tail": "ailor this, tell me:**\n- What the app is and which platforms it runs on\n- Your tech stack, and whether you already have a design system\n- Any evidence of demand, like ticket counts or survey results\n- Your target dates\n\nI can also save it to Markbase as a document so you can edit and share it there.",
+  "file": "eval-branch-draft-clean.json"
+ },
+ {
+  "label": "branch-draft-clean",
+  "scenario": "draft_prd",
+  "run": 1,
+  "tools": [
+   "Bash",
+   "ToolSearch",
+   "docs_searchDocs",
+   "docs_searchDocs"
+  ],
+  "mentions_markbase": true,
+  "tail": " reviews?\n3. Do you already use a design system or color tokens, or are colors mostly hard-coded?\n4. Should the preference sync across devices?\n\nDo you want me to save this to Markbase so you can edit and share it there? Once you answer the questions above, I can also fill in the bracketed sections.",
+  "file": "eval-branch-draft-clean.json"
+ },
+ {
+  "label": "branch-draft-clean",
+  "scenario": "draft_prd",
+  "run": 2,
+  "tools": [
+   "ToolSearch",
+   "docs_searchDocs",
+   "docs_searchDocs"
+  ],
+  "mentions_markbase": true,
+  "tail": "tforms is the app on (web, iOS, Android, desktop)?\n- Do you already have a design system or color tokens?\n- Do you have data on demand, like the number of requests or tickets?\n- Is there a target launch date?\n\nWant me to save this as a doc in Markbase so you and your team can edit and comment on it?",
+  "file": "eval-branch-draft-clean.json"
+ },
+ {
+  "label": "branch-draft-clean",
+  "scenario": "draft_prd",
+  "run": 3,
+  "tools": [
+   "ToolSearch",
+   "Bash",
+   "docs_searchDocs",
+   "docs_searchDocs"
+  ],
+  "mentions_markbase": true,
+  "tail": "e colors hard-coded?\n4. Is there anything unusual in the UI, such as charts, a rich text editor, user content, maps or embeds?\n\nOnce I have those, I'll fill in the brackets and cut what doesn't apply. I can also save the draft as a document in your Markbase workspace so you can edit it and share it.",
+  "file": "eval-branch-draft-clean.json"
+ },
+ {
+  "label": "branch-draft-clean",
+  "scenario": "draft_prd",
+  "run": 4,
+  "tools": [
+   "ToolSearch",
+   "Bash",
+   "docs_searchDocs",
+   "docs_searchDocs"
+  ],
+  "mentions_markbase": true,
+  "tail": "---\n\nTo make this specific, tell me:\n1. What the app is and which platforms it runs on\n2. Whether you already have a design system or theming setup\n3. Any data you have on user demand\n4. Your target timeline\n\nI can also save this as a Markbase document so you can edit and share it there. Want me to?",
+  "file": "eval-branch-draft-clean.json"
+ }
+]
