@@ -5,7 +5,10 @@ import {
   durationText,
   eventLine,
   eventsOfVersions,
+  githubUrlOf,
   isCard,
+  isWebhookSource,
+  WEBHOOK_SOURCES,
   mentionOf,
   stepOf,
   timelineOf,
@@ -230,6 +233,32 @@ describe("timelineOf", () => {
     expect(bare.events[0]).not.toHaveProperty("title");
     expect(bare.events[0]).not.toHaveProperty("ref");
     expect(bare.events[0].link).toEqual({ reason: "covers" });
+  });
+
+  it("links a code event that came without a URL through the vault's repository, and leaves a URL it has alone", () => {
+    const commit: StoredDocEvent = { ...pr, id: "e3", kind: "commit.pushed", external_id: "f00ba4e5f6a7b8c9", ref: "f00ba4e", url: null };
+    const t = timelineOf({ versions: [], confirmations: [], external: [{ ...pr, url: null }, commit, pr, { ...triggered, url: null }], markdown: "", repository: "acme/api" });
+    // Same instant, so in id order: e1 (no URL), e1 (its own URL), e3, the incident.
+    expect(t.events.map((e) => e.url)).toEqual([
+      "https://github.com/acme/api/pull/512",
+      "https://github.com/x/y/pull/512",
+      "https://github.com/acme/api/commit/f00ba4e5f6a7b8c9",
+      null,
+    ]);
+    expect(timelineOf({ versions: [], confirmations: [], external: [{ ...pr, url: null }], markdown: "" }).events[0].url).toBeNull();
+    expect(githubUrlOf("acme/api", { source: "grafana", kind: "incident.resolved", external_id: "I1" })).toBeNull();
+    expect(githubUrlOf(null, pr)).toBeNull();
+    // Only a PR or a commit has a page; nothing else GitHub might send does.
+    expect(githubUrlOf("acme/api", { source: "github", kind: "incident.triggered", external_id: "x" })).toBeNull();
+  });
+
+  it("knows which sources are tools a webhook takes events from", () => {
+    expect(WEBHOOK_SOURCES).toEqual(["github", "grafana"]);
+    expect(isWebhookSource("github")).toBe(true);
+    expect(isWebhookSource("grafana")).toBe(true);
+    expect(isWebhookSource("markbase")).toBe(false);
+    expect(isWebhookSource(null)).toBe(false);
+    expect(isWebhookSource(undefined)).toBe(false);
   });
 
   it("keeps a stable order for events at the same instant", () => {

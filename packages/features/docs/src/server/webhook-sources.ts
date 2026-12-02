@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 import { secretsMatch } from "@markbase/server/secrets";
-import type { DocEventFields, DocEventKind } from "@markbase/shared/docs";
+import { isWebhookSource, WEBHOOK_SOURCES, type DocEventFields, type DocEventKind, type WebhookSource } from "@markbase/shared/docs";
 import { isJsonObject, type Json, type JsonObject } from "@markbase/shared/json";
 
 // The tools a vault can take events from, each as an adapter: how a delivery
@@ -12,12 +12,9 @@ import { isJsonObject, type Json, type JsonObject } from "@markbase/shared/json"
 // Only the tool's own timestamps are used (a PR's commit time, an alert
 // group's created_at and resolved_at), never the time the delivery arrived.
 
-export const WEBHOOK_SOURCES = ["github", "grafana"] as const;
-export type WebhookSource = (typeof WEBHOOK_SOURCES)[number];
-
-export function isWebhookSource(value: string | null | undefined): value is WebhookSource {
-  return (WEBHOOK_SOURCES as readonly string[]).includes(value ?? "");
-}
+// The sources themselves are vocabulary the browser needs too (the Connections
+// section names them), so they live in @markbase/shared/docs and pass through here.
+export { isWebhookSource, WEBHOOK_SOURCES, type WebhookSource };
 
 /** An event as a delivery describes it, before it is linked to any document. */
 export interface IncomingEvent {

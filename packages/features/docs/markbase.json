@@ -8,6 +8,14 @@
       "title": "Documents",
       "href": "/dashboard/documents",
       "icon": "FileText"
+    },
+    {
+      "id": "connections",
+      "title": "Connections",
+      "href": "/dashboard/documents/connections",
+      "icon": "Plug",
+      "flag": "connections",
+      "alert": "no-agents"
     }
   ],
   "routes": [
@@ -18,5 +26,8 @@
   ],
   "centre": [
     "markdown"
-  ]
+  ],
+  "contributes": {
+    "routes": "./ui/routes"
+  }
 }

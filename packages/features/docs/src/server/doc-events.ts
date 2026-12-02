@@ -1,5 +1,5 @@
 import { supabase } from "@markbase/server/supabase";
-import type { DocEventFields, LinkReason, StoredDocEvent } from "@markbase/shared/docs";
+import type { DocEventFields, LinkReason, StoredDocEvent, VaultKnown } from "@markbase/shared/docs";
 import type { IncomingEvent, WebhookSource } from "./webhook-sources";
 
 // Outside events on a document's timeline (docs.doc_events): one row per
@@ -41,6 +41,30 @@ export async function addDocEvents(events: readonly NewDocEvent[]): Promise<numb
   const { data, error } = await db().upsert(rows, { onConflict: "doc_id,source,kind,external_id", ignoreDuplicates: true }).select("id");
   if (error) throw new Error(`Couldn't keep the events: ${error.message}`);
   return (data ?? []).length;
+}
+
+/** What a vault's events have named so far: the paths code changes touched, the services incidents were about. */
+export type KnownInVault = Omit<VaultKnown, "repository">;
+
+/** The most events one vault's known paths and services are read from: the newest. */
+const KNOWN_FROM = 5000;
+
+/**
+ * The paths and services a vault's events have seen, for the Properties
+ * panel to offer under `covers` and `service`. Read from what the tools sent,
+ * never asked of the tools: the panel has no GitHub or Grafana of its own.
+ */
+export async function knownInVault(vaultId: string): Promise<KnownInVault> {
+  const { data, error } = await db().select("fields").eq("vault_id", vaultId).order("at", { ascending: false }).limit(KNOWN_FROM);
+  if (error) throw new Error(`Couldn't read the vault's events: ${error.message}`);
+  const paths = new Set<string>();
+  const services = new Set<string>();
+  for (const row of (data ?? []) as { fields: DocEventFields }[]) {
+    for (const file of row.fields.files ?? []) paths.add(file);
+    if (row.fields.file) paths.add(row.fields.file);
+    if (row.fields.service) services.add(row.fields.service);
+  }
+  return { paths: [...paths].sort(), services: [...services].sort() };
 }
 
 /** A document's outside events, oldest first. */

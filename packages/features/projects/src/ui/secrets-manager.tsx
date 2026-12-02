@@ -25,6 +25,7 @@ import {
   DialogTitle,
 } from "@markbase/ui/dialog";
 import { useProject, type Secret } from "./project-context";
+import { copyText } from "@markbase/ui/clipboard";
 
 // Per-project secrets. The secrets list + create/delete live in the project
 // context (optimistic, shared); reveal/copy/the add form stay local here.
@@ -96,8 +97,7 @@ export function SecretsManager({ configured }: { configured: boolean }) {
         }
         plaintext = data.value;
       }
-      await navigator.clipboard.writeText(plaintext);
-      toast.success("Copied");
+      await copyText(plaintext, { copied: "Copied" });
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Couldn't copy");
     }

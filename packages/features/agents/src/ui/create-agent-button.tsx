@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useNavigation } from "@markbase/ui/navigation";
 import { toast } from "sonner";
-import { Check, Copy, Loader2, Plus, Rocket } from "lucide-react";
+import { Check, Loader2, Plus, Rocket } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -15,6 +15,7 @@ import {
 import { Button } from "@markbase/ui/button";
 import { Input } from "@markbase/ui/input";
 import { Label } from "@markbase/ui/label";
+import { CopyButton } from "@markbase/ui/copy-button";
 
 const PROVIDERS = [
   { value: "claude_code", label: "Claude Code" },
@@ -45,7 +46,6 @@ export function CreateAgentButton({
   const [spawnStatus, setSpawnStatus] = useState<"launching" | "live" | "timeout">(
     "launching"
   );
-  const [copied, setCopied] = useState(false);
 
   // The project picker only applies to a worker-spawnable provider.
   const canSpawn = provider === "claude_code" && projects.length > 0;
@@ -124,7 +124,6 @@ export function CreateAgentButton({
     setSpawnedSessionId(null);
     setSpawnStatus("launching");
     setName("");
-    setCopied(false);
   }
 
   return (
@@ -173,21 +172,7 @@ export function CreateAgentButton({
                 <code className="min-w-0 flex-1 truncate rounded-md border bg-muted/40 px-2 py-1.5 font-mono text-xs">
                   {envLine}
                 </code>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => {
-                    navigator.clipboard.writeText(envLine).then(
-                      () => {
-                        setCopied(true);
-                        toast.success("Copied");
-                      },
-                      () => toast.error("Couldn't copy")
-                    );
-                  }}
-                >
-                  {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
-                </Button>
+                <CopyButton text={envLine} label="Copy the MCP config line" iconOnly />
               </div>
               <DialogFooter>
                 <Button onClick={close}>Done</Button>

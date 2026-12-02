@@ -11,6 +11,7 @@ import {
   FolderMinus,
   HardDrive,
   Pencil,
+  Plug,
   Plus,
   Settings,
   Trash2,
@@ -33,6 +34,9 @@ import { cn } from "@markbase/ui/utils";
 import { SHARED_SCOPE, isSharedScope } from "./scope";
 import type { VaultMeta } from "./new-vault-modal";
 import { MountVaultDialog } from "./mount-vault-form";
+import { useFlag } from "@markbase/ui/flags";
+import { useNavigation } from "@markbase/ui/navigation";
+import type {} from "./routes";
 
 /**
  * Pinned to the bottom of the documentation sidebar. Shows the focused vault by
@@ -71,6 +75,9 @@ export function VaultSwitcher({
   const { vaults: vaultsPort } = useDocsPorts();
   const canUnmount = vaultsPort !== null;
   const [mounting, setMounting] = useState<string | null>(null);
+  // Each vault's GitHub and Grafana OnCall live on the Connections page, while
+  // its flag is on for this person.
+  const connectionsOn = useFlag("connections");
   const sharedFocused = isSharedScope(focusedVaultId);
   const focused = sharedFocused
     ? null
@@ -276,6 +283,7 @@ export function VaultSwitcher({
                         <DropdownMenuSeparator />
                       </>
                     ))}
+                  {connectionsOn && <ConnectionsItem vaultId={v.id} later={later} />}
                   <DropdownMenuItem onSelect={() => later(() => rename(v))}>
                     <Pencil className="size-4" />
                     Rename
@@ -329,5 +337,16 @@ export function VaultSwitcher({
         );
       })()}
     </div>
+  );
+}
+
+/** The vault's Connections, on the page of that name. Rendered only while its flag is on. */
+function ConnectionsItem({ vaultId, later }: { vaultId: string; later: (fn: () => void) => void }) {
+  const nav = useNavigation();
+  return (
+    <DropdownMenuItem onSelect={() => later(() => nav.push(nav.routes.connections(vaultId)))}>
+      <Plug className="size-4" />
+      Connections
+    </DropdownMenuItem>
   );
 }

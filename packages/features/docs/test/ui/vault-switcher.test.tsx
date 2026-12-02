@@ -4,10 +4,65 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { PromptProvider } from "@markbase/ui/prompt-dialog";
 import { describe, expect, it, vi } from "vitest";
 import { VaultSwitcher } from "../../src/ui/vault-switcher";
-import { fakeVaultsPort, withPorts } from "./fakes";
+import { fakeNavigation, fakeVaultsPort, withNavigation, withPorts } from "./fakes";
 
 // The switcher's "Mount to local folder" opens the in-window vault picker for
 // that vault — no native dialog — and the row turns local once it is mounted.
+
+vi.mock("@markbase/shared/api-client", () => ({ api: { request: vi.fn(), json: vi.fn(async () => ({ webhooks: [] })) } }));
+
+let connectionsOn = false;
+vi.mock("@markbase/ui/flags", () => ({ useFlag: (name: string) => name === "connections" && connectionsOn }));
+
+function switcher() {
+  return (
+    <PromptProvider>
+      <VaultSwitcher
+        vaults={[{ id: "v1", name: "Work" }]}
+        focusedVaultId="v1"
+        onFocus={() => {}}
+        onNewVault={() => {}}
+        onRenamed={() => {}}
+        onDeleted={() => {}}
+        onUnmounted={() => {}}
+      />
+    </PromptProvider>
+  );
+}
+
+async function openSettings() {
+  await act(async () => {});
+  const trigger = screen.getAllByRole("button")[0];
+  trigger.focus();
+  fireEvent.keyDown(trigger, { key: "Enter" });
+  const settings = await screen.findByLabelText("Work settings");
+  settings.focus();
+  fireEvent.keyDown(settings, { key: "ArrowRight" });
+  await screen.findByText("Rename");
+}
+
+describe("VaultSwitcher's Connections", () => {
+  it("takes the vault to its Connections page while the flag is on", async () => {
+    connectionsOn = true;
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const nav = fakeNavigation();
+    render(withNavigation(nav, switcher()));
+    await openSettings();
+    fireEvent.click(screen.getByText("Connections"));
+    await act(async () => {
+      vi.runAllTimers();
+    });
+    expect(nav.push).toHaveBeenCalledWith("/connections?vault=v1");
+    vi.useRealTimers();
+  });
+
+  it("offers no Connections while the flag is off", async () => {
+    connectionsOn = false;
+    render(switcher());
+    await openSettings();
+    expect(screen.queryByText("Connections")).toBeNull();
+  });
+});
 
 describe("VaultSwitcher's Mount", () => {
   it("opens the vault picker for the vault, and refreshes the rows after a mount", async () => {

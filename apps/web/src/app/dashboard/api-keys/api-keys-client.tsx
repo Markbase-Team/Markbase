@@ -2,13 +2,14 @@
 
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Check, Copy, KeySquare, Loader2, Plus, Trash2 } from "lucide-react";
+import { Check, KeySquare, Loader2, Plus, Trash2 } from "lucide-react";
 import { Button } from "@markbase/ui/button";
 import { Input } from "@markbase/ui/input";
 import { Label } from "@markbase/ui/label";
 import { cn } from "@/lib/utils";
 import { AppHeader } from "@markbase/ui/app-header";
 import { ConnectAgents } from "@markbase/ui/connect-agents";
+import { CopyButton } from "@markbase/ui/copy-button";
 
 type ApiScope = "read" | "write";
 type Capability = "owner" | "editor" | "commenter" | "viewer";
@@ -30,13 +31,6 @@ const CAP_HELP: Record<Capability, string> = {
   commenter: "read + comment only",
   viewer: "read only",
 };
-
-function copy(text: string, label = "Copied") {
-  navigator.clipboard.writeText(text).then(
-    () => toast.success(label),
-    () => toast.error("Couldn't copy")
-  );
-}
 
 function fmtDate(s: string | null): string {
   if (!s) return "never";
@@ -224,14 +218,7 @@ export function ApiKeysClient({ mcpUrl }: { mcpUrl: string }) {
             <code className="min-w-0 flex-1 truncate rounded-md border bg-background px-2 py-1.5 font-mono text-sm">
               {newToken}
             </code>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => copy(newToken, "Key copied")}
-            >
-              <Copy className="size-4" />
-              Copy
-            </Button>
+            <CopyButton text={newToken} />
           </div>
         </div>
       )}
@@ -279,14 +266,7 @@ export function ApiKeysClient({ mcpUrl }: { mcpUrl: string }) {
       <div className="mt-10">
         <div className="flex items-center justify-between gap-3">
           <h2 className="text-sm font-semibold">Give Claude access</h2>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => copy(install, "Command copied")}
-          >
-            <Copy className="size-4" />
-            Copy command
-          </Button>
+          <CopyButton text={install} label="Copy command" />
         </div>
         <p className="mt-1 text-xs text-muted-foreground">
           Create a key above, paste it below, and run this. It installs the{" "}

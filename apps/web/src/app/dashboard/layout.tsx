@@ -35,7 +35,8 @@ export default async function AdminDashboardLayout({
 
   // Which features this build shipped, and what they put in the sidebar.
   // next.config.ts inlined the set at build time; nothing here touches disk.
-  // Shipped is the only gate: nothing here is withheld per person.
+  // Shipped decides what is listed; an entry naming a feature flag is then
+  // shown by the rail only to the people the flag is on for.
   const features = visibleSidebar(parseFeatures(process.env.MARKBASE_FEATURES_JSON));
 
   return (
@@ -44,11 +45,12 @@ export default async function AdminDashboardLayout({
           next/navigation — see @markbase/ui/navigation. */}
       <NextNavigation>
       <PromptDialogMount>
-      {/* Start collapsed: the desktop sidebar is an icon rail that hover-expands
-          over the content (see AppSidebar's hoverExpand). `--app-header-h` offsets
-          the rail's fixed top so it begins below the full-width AppHeader. */}
+      {/* Always an icon rail: held closed, so nothing expands it, and each
+          icon names itself in a tooltip on hover (AppRail). `--app-header-h`
+          offsets the rail's fixed top so it begins below the full-width
+          AppHeader. */}
       <SidebarProvider
-        defaultOpen={false}
+        open={false}
         style={{ "--app-header-h": "2.75rem" } as React.CSSProperties}
       >
         {/* Inside a card's frame (lib/embed-mode) the app is the documents

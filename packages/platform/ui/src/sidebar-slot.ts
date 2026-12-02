@@ -24,6 +24,10 @@ export interface SidebarSlotProps {
     title: string;
     href: string;
     icon: string;
+    /** A feature flag the entry waits for; see the manifest schema. */
+    flag?: string;
+    /** What earns the entry a red dot; see the manifest schema. */
+    alert?: "no-agents";
   };
   /** The resolved lucide icon, already chosen by the shell. */
   Icon?: ComponentType<{ className?: string }>;

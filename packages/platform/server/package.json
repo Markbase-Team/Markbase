@@ -16,6 +16,7 @@
     "./caller": "./src/caller.ts",
     "./db/*": "./src/db/*.ts",
     "./features": "./src/features.ts",
+    "./flags": "./src/flags.ts",
     "./generated-files": "./src/generated-files.ts",
     "./llm": "./src/llm/index.ts",
     "./mcp-oauth": "./src/mcp-oauth.ts",

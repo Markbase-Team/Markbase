@@ -98,6 +98,7 @@ Each endpoint lists the **minimum role** it needs. Roles are ranked `owner > edi
 | `GET    $BASE/vaults` | signed-in | List your vaults |
 | `POST   $BASE/vaults` | signed-in | Create a vault |
 | `GET    $BASE/vaults/:id` | signed-in | One of your vaults (404: gone; 403: somebody else's) |
+| `GET    $BASE/vaults/:id/known` | signed-in | What a vault's connections have seen: its repository, the paths changes touched, the services incidents named |
 | `PATCH  $BASE/vaults/:id` | signed-in | Rename a vault |
 | `DELETE $BASE/vaults/:id` | signed-in | Delete a vault and every document in it |
 | `POST   $BASE/vaults/convert` | signed-in | Make a folder inside a vault a vault of its own |
@@ -229,6 +230,16 @@ curl -s -X POST -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' \
 curl -s -H "$AUTH" -H "$CLIENT" "$BASE/vaults" | jq '.vaults'
 ```
 
+### What a vault's connections have seen: its repository, the paths changes touched, the services incidents named
+`GET /vaults/:id/known` · role: **signed-in** · scope: read
+
+- **When:** Before setting `covers` or `service` on a document, to use the paths and service names the vault's GitHub and Grafana OnCall connections have already sent, rather than guessing them. Empty until a connection has delivered something.
+- **Output:** { repository: string | null, paths: [string], services: [string] }
+
+```bash
+curl -s -H "$AUTH" -H "$CLIENT" "$BASE/vaults/$VAULT/known" | jq '.services'
+```
+
 ### Where to begin: your vaults, newest documents and things to try
 `GET /docs/start` · role: **signed-in** · scope: read
 
@@ -328,12 +339,12 @@ curl -s -X POST -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' -d '
 ### Make a webhook a tool (GitHub, Grafana OnCall) sends events to, for a vault's timelines
 `POST /docs/webhooks` · role: **signed-in** · scope: write
 
-- **When:** To put merged pull requests or incidents on the timelines of the documents they are about. Gives the URL and secret to paste into the tool; the secret is shown once, and asking again makes a new one.
-- **Input:** `{ vault_id, source: github | grafana }`
-- **Output:** { id, source, vault_id, url, secret, created, how }
+- **When:** To put merged pull requests or incidents on the timelines of the documents they are about. Gives the URL and secret to paste into the tool; the secret is shown once, and asking again makes a new one. A person does the same under the vault's settings, Connections.
+- **Input:** `{ vault_id, source: github | grafana, repository? }`
+- **Output:** { id, source, vault_id, repository, url, secret, created, how }
 
 ```bash
-curl -s -X POST -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' -d '{"vault_id":"'$VAULT'","source":"github"}' "$BASE/docs/webhooks"
+curl -s -X POST -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' -d '{"vault_id":"'$VAULT'","source":"github","repository":"acme/api"}' "$BASE/docs/webhooks"
 ```
 
 ## Capabilities

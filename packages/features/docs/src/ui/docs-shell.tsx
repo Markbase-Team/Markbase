@@ -26,6 +26,8 @@ import {
 import { DocsSidebar } from "./docs-sidebar";
 import { setActiveDoc } from "./active-doc";
 import { NewVaultModal, type VaultMeta } from "./new-vault-modal";
+import { FOCUS_KEY, VAULTS_URL } from "./vault-focus";
+import { isSpecialTab, specialTitle } from "./special-tabs";
 import { useOnboardingFlow } from "./onboarding-flow";
 import { useEmbedMode } from "./embed-mode";
 import { VaultEmptyState, VaultLoadError } from "./vault-empty-state";
@@ -45,9 +47,6 @@ import { DocsPortsProvider, type DocsPorts, type VaultsPort } from "./ports";
 /** How long a first-sync banner may go without a progress tick before it is
  *  taken as abandoned. A real pass reports per file, many times a minute. */
 const STALE_PROGRESS_MS = 20_000;
-
-const FOCUS_KEY = "mb:focusedVault";
-const VAULTS_URL = "/api/v1/vaults";
 
 /** Don't re-ask the server for the doc list more often than this on focus. */
 const FOCUS_REFRESH_MS = 60_000;
@@ -258,7 +257,11 @@ export function DocsShell({
   // Our position among the browser-history entries we've written: how a
   // popstate tells Back from Forward.
   const seqRef = useRef(0);
-  const activeId = activeDocId(tabs);
+  // What the active tab shows: a document, or one of the vault's own views
+  // (./special-tabs), which ride in the same tab history.
+  const activeTabShows = activeDocId(tabs);
+  const special = isSpecialTab(activeTabShows) ? activeTabShows : null;
+  const activeId = special ? null : activeTabShows;
   // The sidebar highlights the open document from this, not from a prop; see
   // active-doc.ts for why.
   useEffect(() => setActiveDoc(activeId), [activeId]);
@@ -281,6 +284,12 @@ export function DocsShell({
       seqRef.current += 1;
       window.history.pushState({ mbSeq: seqRef.current }, "", url);
     } else {
+      // An entry with no number of ours was pushed by someone else: a link
+      // into the surface (the rail's Connections, a Properties hint). It is a
+      // step forward all the same, so it gets the next number; under the one
+      // before it, Back from it was taken for staying put, and the tab never
+      // stepped back to what it showed.
+      if (seqOf(window.history.state as { mbSeq?: number } | null) === null) seqRef.current += 1;
       window.history.replaceState({ mbSeq: seqRef.current }, "", url);
     }
   }, []);
@@ -321,7 +330,7 @@ export function DocsShell({
     [commit]
   );
 
-  const titleOf = useCallback((id: string) => titlesRef.current.get(id) ?? "", []);
+  const titleOf = useCallback((id: string) => titlesRef.current.get(id) ?? specialTitle(id), []);
 
   // Browser Back/Forward move through the active tab's history. The entry the
   // browser lands on may belong to another tab (you switched after navigating),
@@ -423,17 +432,36 @@ export function DocsShell({
       ((stored === SHARED_SCOPE && sharedExists) || vaults.some((v) => v.id === stored));
     if (valid && stored) preferred = stored;
     // In place: this only records which vault is focused.
-    writeUrl(docUrl(activeId, preferred), "replace");
-  }, [loadingVaults, urlVault, vaults, sharedExists, activeId, writeUrl]);
+    // What the path names wins over what the tab shows: a link without
+    // ?vault (the rail's Connections, say) asks for that, and the tab is
+    // only what was on screen before it.
+    // A vault view is never kept this way: a path with no document is the
+    // rail's Documents, which asks to leave it (see the effect below).
+    writeUrl(docUrl(idFromPath(window.location.pathname) ?? (special ? null : activeTabShows), preferred), "replace");
+  }, [loadingVaults, urlVault, vaults, sharedExists, activeTabShows, special, writeUrl]);
 
-  // Restore the focused vault's tabs, remembering the focus.
+  // Remember the vault the URL names, and only once it names one. Before
+  // then the focus is a stand-in (the first vault), and storing it would
+  // overwrite the vault the effect above is about to adopt: the documents
+  // surface opened without ?vault, from the rail, always fell back to the
+  // first vault, and leaving Connections on another vault did not carry over.
+  useEffect(() => {
+    if (urlVault) writeLocal(FOCUS_KEY, urlVault);
+  }, [urlVault]);
+
+  // Restore the focused vault's tabs.
   // The tabs are per device AND per vault, so they cannot be read during render
   // — the server has no localStorage, and these tabs ARE rendered, so the two
   // passes would disagree and hydration would warn. Reading after mount is the
   // constraint, not a preference.
+  //
+  // Not until the URL names the vault. Before then the focus is the first-vault
+  // stand-in, and restoring its tabs writes it into the address bar, in the
+  // same flush as the effect above writes the remembered vault and after it:
+  // the stand-in won, and Documents opened without ?vault always showed the
+  // first vault. Once the URL names one, this runs for that vault.
   useEffect(() => {
-    if (!focusedVaultId) return;
-    writeLocal(FOCUS_KEY, focusedVaultId);
+    if (!focusedVaultId || !urlVault) return;
     // Arriving on a document (a deep link, a reload) shows it — in the tab that
     // already has it, or a new one, never over what another tab was showing.
     const state = restoreTabs({
@@ -457,19 +485,27 @@ export function DocsShell({
     const active = activeDocId(state);
     const others = state.tabs
       .map((t) => currentEntry(t)?.docId)
-      .filter((id): id is string => !!id && id !== active);
+      .filter((id): id is string => !!id && id !== active && !isSpecialTab(id));
     const timer = setTimeout(() => preloadDocWorkspaces(others), PRELOAD_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [focusedVaultId, commit]);
+  }, [focusedVaultId, urlVault, commit]);
 
   // Navigations that didn't come through the tabs — a push() elsewhere on
   // the page (deleting a subtab hands you its sibling), a link into the surface.
   // A document opens in the tab you're in; an index URL just shows the active
-  // tab again. Reads the address bar rather than `pathname`: after a Back, the
-  // popstate handler has already rewritten it, and `pathname` may lag behind.
+  // tab again — unless that tab is showing a vault view (Connections): the
+  // index URL is the rail's Documents, so the tab steps back to the document
+  // it showed, or closes when it showed none. Reads the address bar rather
+  // than `pathname`: after a Back, the popstate handler has already rewritten
+  // it, and `pathname` may lag behind.
   useEffect(() => {
     if (!tabsVault) return;
     const urlDoc = idFromPath(window.location.pathname);
+    const cur = tabsRef.current;
+    if (!urlDoc && cur.activeTabId && isSpecialTab(activeDocId(cur))) {
+      act(canGoBack(cur) ? { type: "back" } : { type: "close", tabId: cur.activeTabId }, false);
+      return;
+    }
     if (urlDoc === activeDocId(tabsRef.current)) return;
     const action = actionForUrl(tabsRef.current, urlDoc, urlDoc ? titleOf(urlDoc) : "", newTabId());
     if (action) act(action, false);
@@ -969,6 +1005,7 @@ export function DocsShell({
           tabs={tabs.tabs}
           activeTabId={tabs.activeTabId}
           activeId={activeId}
+          special={special}
           canBack={canGoBack(tabs)}
           canForward={canGoForward(tabs)}
           onBack={goBack}

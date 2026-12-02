@@ -5,7 +5,6 @@ import {
   ArrowDownAZ,
   ArrowUpAZ,
   Bot,
-  Copy,
   Download,
   Eye,
   FileText,
@@ -85,6 +84,7 @@ import {
   ownerMatchesFilter,
 } from "@markbase/ui/use-agent-sessions";
 import { AssigneePicker } from "./assignee-picker";
+import { CopyButton } from "@markbase/ui/copy-button";
 
 const ALL = "all";
 const TICKETS_URL = "/api/v1/tickets";
@@ -871,15 +871,6 @@ export function AdminClient({
     }
   }
 
-  async function copySummary() {
-    try {
-      await navigator.clipboard.writeText(sumText);
-      toast.success("Copied to clipboard");
-    } catch {
-      toast.error("Couldn't copy");
-    }
-  }
-
   function downloadSummary() {
     const blob = new Blob([sumText], { type: "text/markdown" });
     const url = URL.createObjectURL(blob);
@@ -1597,10 +1588,7 @@ export function AdminClient({
                     {sumCount ?? 0} ticket(s)
                   </span>
                   <div className="flex gap-2">
-                    <Button variant="outline" size="sm" onClick={copySummary}>
-                      <Copy className="size-4" />
-                      Copy
-                    </Button>
+                    <CopyButton text={sumText} />
                     <Button variant="outline" size="sm" onClick={downloadSummary}>
                       <Download className="size-4" />
                       Download .md

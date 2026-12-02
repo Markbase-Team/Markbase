@@ -68,7 +68,7 @@ export function AppSidebar({
           <SidebarMenuItem>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <SidebarMenuButton size="lg" className="data-[state=open]:bg-sidebar-accent">
+                <SidebarMenuButton size="lg" tooltip={email} className="data-[state=open]:bg-sidebar-accent">
                   <div className="flex size-8 items-center justify-center rounded-full border bg-background text-xs font-semibold">
                     {initial}
                   </div>

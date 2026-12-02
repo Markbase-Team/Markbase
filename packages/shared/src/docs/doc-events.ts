@@ -28,6 +28,46 @@ export type DocEventKind =
 
 export type DocEventSource = "github" | "grafana" | "markbase";
 
+/** The tools a vault takes events from over a webhook; "markbase" is the document's own history. */
+export const WEBHOOK_SOURCES = ["github", "grafana"] as const satisfies readonly Exclude<DocEventSource, "markbase">[];
+export type WebhookSource = (typeof WEBHOOK_SOURCES)[number];
+
+export function isWebhookSource(value: string | null | undefined): value is WebhookSource {
+  return (WEBHOOK_SOURCES as readonly string[]).includes(value ?? "");
+}
+
+/** A vault's webhook for one tool, as docs_listWebhooks answers it: never its secret. */
+export interface WebhookConnection {
+  id: string;
+  source: WebhookSource;
+  vault_id: string;
+  /** GitHub: "owner/name" as the vault's owner typed it. */
+  repository: string | null;
+  /** Where the tool sends its deliveries. */
+  url: string;
+  created_at: string;
+  last_received_at: string | null;
+}
+
+/** What docs_createWebhook answers: the webhook and its secret, shown this once. */
+export interface NewWebhookSecret extends WebhookConnection {
+  secret: string;
+  /** False: an existing webhook was given a new secret, and the old one stopped working. */
+  created: boolean;
+  /** The tool's own setup steps. */
+  how: string;
+}
+
+/** What a vault's connections have seen (docs_vaultKnown), for the Properties panel to offer. */
+export interface VaultKnown {
+  /** The repository its GitHub connection names. */
+  repository: string | null;
+  /** Every path its code changes touched, sorted. */
+  paths: string[];
+  /** Every service its incidents named, sorted. */
+  services: string[];
+}
+
 /** Why an outside event is on this document's timeline. */
 export type LinkReason = "covers" | "mentions" | "service" | "read_during" | "self";
 
@@ -115,6 +155,8 @@ export interface TimelineInput {
   external: readonly StoredDocEvent[];
   /** The text now, for what changed since the last check. */
   markdown: string;
+  /** The repository ("owner/name") the vault's GitHub connection names, for a code event that carries no URL of its own. */
+  repository?: string | null;
 }
 
 export interface Timeline {
@@ -321,7 +363,19 @@ function eventOfConfirmation(c: TimelineConfirmation): DocEvent {
   return { id: `confirmation:${c.id}`, kind: "doc.confirmed", source: "markbase", at: c.at, actor: confirmationActor(c), fields: { version: c.version }, link: { reason: "self" } };
 }
 
-function eventOfStored(e: StoredDocEvent): DocEvent {
+/**
+ * Where a merged PR or a pushed commit is on GitHub, from the repository the
+ * vault's connection names, for an event that came without a URL. A PR's
+ * `external_id` is its number, a commit's is its sha; nothing else has a page.
+ */
+export function githubUrlOf(repository: string | null | undefined, e: Pick<StoredDocEvent, "source" | "kind" | "external_id">): string | null {
+  if (!repository || e.source !== "github") return null;
+  if (e.kind === "pr.merged") return `https://github.com/${repository}/pull/${e.external_id}`;
+  if (e.kind === "commit.pushed") return `https://github.com/${repository}/commit/${e.external_id}`;
+  return null;
+}
+
+function eventOfStored(e: StoredDocEvent, repository: string | null | undefined): DocEvent {
   return {
     id: `${e.source}:${e.id}`,
     kind: e.kind,
@@ -330,7 +384,7 @@ function eventOfStored(e: StoredDocEvent): DocEvent {
     actor: { name: e.actor_name, agent: false },
     ...(e.title === null ? {} : { title: e.title }),
     ...(e.ref === null ? {} : { ref: e.ref }),
-    url: e.url,
+    url: e.url ?? githubUrlOf(repository, e),
     fields: e.fields,
     link: { reason: e.link_reason, ...(e.link_detail === null ? {} : { detail: e.link_detail }) },
   };
@@ -341,7 +395,7 @@ export function timelineOf(input: TimelineInput): Timeline {
   const events = [
     ...eventsOfVersions(input.versions),
     ...input.confirmations.map(eventOfConfirmation),
-    ...input.external.map(eventOfStored),
+    ...input.external.map((e) => eventOfStored(e, input.repository)),
   ].sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || a.id.localeCompare(b.id));
 
   const last = input.confirmations.at(-1) ?? null;

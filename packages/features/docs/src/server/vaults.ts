@@ -59,6 +59,23 @@ export async function userOwnsVault(vaultId: string, userId: string): Promise<bo
   return v !== null && v.owner_id === userId;
 }
 
+/**
+ * May `userId` read what a vault's connections have brought in (the paths and
+ * services its events name)? Its owner may; so may anyone who holds a
+ * membership on a document in it, since that is whose `covers` and `service`
+ * the offers are for. Nothing a stranger probing ids can tell from the answer.
+ */
+export async function userCanSeeVault(vaultId: string, userId: string): Promise<boolean> {
+  if (await userOwnsVault(vaultId, userId)) return true;
+  const { data: memberships, error } = await db().from("members").select("doc_id").eq("user_id", userId);
+  if (error) throw error;
+  const docIds = (memberships ?? []).map((m) => m.doc_id as string);
+  if (docIds.length === 0) return false;
+  const { data, error: docsError } = await db().from("documents").select("id").eq("vault_id", vaultId).in("id", docIds).limit(1);
+  if (docsError) throw docsError;
+  return (data ?? []).length > 0;
+}
+
 export async function createVault(input: {
   name: string;
   owner_id: string;

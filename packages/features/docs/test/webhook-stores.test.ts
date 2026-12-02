@@ -9,10 +9,10 @@ const results: Record<string, FakeResult | ((call: FakeCall) => FakeResult)> = {
 const fake = fakeSupabase(results);
 vi.mock("@markbase/server/supabase", () => ({ supabase: fake.supabase }));
 
-const { createWebhook, getWebhook, listWebhooks, touchWebhook } = await import("../src/server/webhooks");
-const { addDocEvents, listDocEvents } = await import("../src/server/doc-events");
+const { createWebhook, getWebhook, githubRepositoryOf, listWebhooks, touchWebhook } = await import("../src/server/webhooks");
+const { addDocEvents, knownInVault, listDocEvents } = await import("../src/server/doc-events");
 
-const ROW = { id: "w1", vault_id: "v1", owner_id: "u1", source: "github", created_at: "2026-11-30T00:00:00Z", last_received_at: null };
+const ROW = { id: "w1", vault_id: "v1", owner_id: "u1", source: "github", repository: null, created_at: "2026-11-30T00:00:00Z", last_received_at: null };
 const ops = (table: string, n = 0) => fake.calls.filter((c) => c.table === table)[n].ops;
 const op = (table: string, name: string, n = 0) => ops(table, n).find((o) => o.op === name);
 
@@ -30,16 +30,44 @@ describe("webhooks", () => {
     expect(made.webhook).toEqual(ROW);
     expect(made.secret).toMatch(/^mbw_[A-Za-z0-9_-]{32}$/);
     const inserted = op("webhooks", "insert", 1)!.args[0] as Record<string, unknown>;
-    expect(inserted).toEqual({ vault_id: "v1", owner_id: "u1", source: "github", secret: made.secret });
+    expect(inserted).toEqual({ vault_id: "v1", owner_id: "u1", source: "github", repository: null, secret: made.secret });
     expect(ops("webhooks", 0).map((o) => o.op)).toEqual(["select", "eq", "eq", "maybeSingle"]);
   });
 
-  it("gives an existing webhook a new secret instead of a second row", async () => {
+  it("keeps the repository a GitHub webhook is made for", async () => {
+    let n = 0;
+    results.webhooks = () => (n++ === 0 ? { data: [], error: null } : { data: [{ ...ROW, repository: "acme/api" }], error: null });
+    const made = await createWebhook({ vaultId: "v1", ownerId: "u1", source: "github", repository: "acme/api" });
+    expect(made.webhook.repository).toBe("acme/api");
+    expect((op("webhooks", "insert", 1)!.args[0] as { repository: string }).repository).toBe("acme/api");
+  });
+
+  it("gives an existing webhook a new secret instead of a second row, keeping its repository unless one is given", async () => {
     results.webhooks = { data: [ROW], error: null };
     const made = await createWebhook({ vaultId: "v1", ownerId: "u1", source: "github" });
     expect(made.created).toBe(false);
     expect(op("webhooks", "update", 1)!.args[0]).toEqual({ secret: made.secret });
     expect(op("webhooks", "eq", 1)!.args).toEqual(["id", "w1"]);
+    const renamed = await createWebhook({ vaultId: "v1", ownerId: "u1", source: "github", repository: "acme/web" });
+    expect(op("webhooks", "update", 3)!.args[0]).toEqual({ secret: renamed.secret, repository: "acme/web" });
+    await createWebhook({ vaultId: "v1", ownerId: "u1", source: "github", repository: null });
+    expect(op("webhooks", "update", 5)!.args[0]).toEqual({ secret: expect.any(String), repository: null });
+  });
+
+  it("answers the repository the vault's GitHub connection names, or null", async () => {
+    results.webhooks = { data: [{ repository: "acme/api" }], error: null };
+    expect(await githubRepositoryOf("v1")).toBe("acme/api");
+    expect(ops("webhooks", 0).map((o) => o.op)).toEqual(["select", "eq", "eq", "maybeSingle"]);
+    expect(op("webhooks", "eq", 0)!.args).toEqual(["vault_id", "v1"]);
+    expect(ops("webhooks", 0)[2].args).toEqual(["source", "github"]);
+    results.webhooks = { data: [{ repository: null }], error: null };
+    expect(await githubRepositoryOf("v1")).toBeNull();
+    results.webhooks = { data: [], error: null };
+    expect(await githubRepositoryOf("v1")).toBeNull();
+    expect(await githubRepositoryOf(null)).toBeNull();
+    expect(fake.calls).toHaveLength(3);
+    results.webhooks = { data: null, error: { message: "down" } };
+    await expect(githubRepositoryOf("v1")).rejects.toThrow("Couldn't read the vault's GitHub connection: down");
   });
 
   it("reads one by id with its secret, lists an account's without, and notes a delivery", async () => {
@@ -102,6 +130,27 @@ describe("doc events", () => {
     });
     expect(await addDocEvents([])).toBe(0);
     expect(fake.calls).toHaveLength(1);
+  });
+
+  it("gathers what a vault's events named: every path a change touched, every service an incident was about, each once and sorted", async () => {
+    results.doc_events = {
+      data: [
+        { fields: { files: ["src/b.ts", "src/a.ts"], file: "src/b.ts" } },
+        { fields: { file: "docs/runbook.md" } },
+        { fields: { service: "web", severity: "sev2" } },
+        { fields: { service: "api" } },
+        { fields: { service: "api", files: ["src/a.ts"] } },
+        { fields: {} },
+      ],
+      error: null,
+    };
+    expect(await knownInVault("v1")).toEqual({ paths: ["docs/runbook.md", "src/a.ts", "src/b.ts"], services: ["api", "web"] });
+    expect(ops("doc_events").map((o) => o.op)).toEqual(["select", "eq", "order", "limit"]);
+    expect(op("doc_events", "eq")!.args).toEqual(["vault_id", "v1"]);
+    results.doc_events = { data: null, error: null };
+    expect(await knownInVault("v1")).toEqual({ paths: [], services: [] });
+    results.doc_events = { data: null, error: { message: "gone" } };
+    await expect(knownInVault("v1")).rejects.toThrow("Couldn't read the vault's events: gone");
   });
 
   it("lists a document's events oldest first, and says when it can't", async () => {

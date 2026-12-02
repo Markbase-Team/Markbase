@@ -3,7 +3,7 @@
 import { api } from "@markbase/shared/api-client";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Copy, Link2, Loader2, Trash2 } from "lucide-react";
+import { Link2, Loader2, Trash2 } from "lucide-react";
 import { Button } from "@markbase/ui/button";
 import {
   Dialog,
@@ -19,6 +19,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@markbase/ui/select";
+import { copyText } from "@markbase/ui/clipboard";
+import { CopyButton } from "@markbase/ui/copy-button";
 
 type LinkRow = {
   id: string;
@@ -84,20 +86,11 @@ export function ShareDialog({
         return;
       }
       const { link } = await res.json();
-      await navigator.clipboard.writeText(link.url).catch(() => {});
-      toast.success("Link created and copied");
+      const copied = await copyText(link.url, { failed: null });
+      toast.success(copied ? "Link created and copied" : "Link created");
       load();
     } finally {
       setCreating(false);
-    }
-  }
-
-  async function copy(url: string) {
-    try {
-      await navigator.clipboard.writeText(url);
-      toast.success("Copied");
-    } catch {
-      toast.error("Couldn't copy");
     }
   }
 
@@ -178,14 +171,7 @@ export function ShareDialog({
                       · {l.mode === "guest" ? "guest" : "member"}
                     </span>
                   </span>
-                  <Button
-                    size="icon-sm"
-                    variant="ghost"
-                    onClick={() => copy(l.url)}
-                    aria-label="Copy link"
-                  >
-                    <Copy className="size-3.5" />
-                  </Button>
+                  <CopyButton text={l.url} label="Copy link" iconOnly />
                   <Button
                     size="icon-sm"
                     variant="ghost"

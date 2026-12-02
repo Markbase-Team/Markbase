@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { supabase } from "./supabase";
 import { isProvider, type Provider } from "@markbase/shared/agent-sessions";
 import type { KeyCapability } from "@markbase/shared/auth";
+import { agentOfKey, type ConnectedAgent } from "@markbase/shared/connect-links";
 
 export type ApiScope = "read" | "write";
 
@@ -264,4 +265,29 @@ export async function hasClaudeCode(ownerId: string): Promise<boolean> {
     .limit(1);
   if (error) throw error;
   return (data?.length ?? 0) > 0;
+}
+
+/**
+ * The agents connected to this account: every working key that belongs to one
+ * (see agentOfKey), one entry per agent, with its latest use. The desktop
+ * app's own key is not an agent, and a key minted but never collected by its
+ * client does not count, as in hasAgentConnection.
+ */
+export async function connectedAgents(ownerId: string): Promise<ConnectedAgent[]> {
+  const { data, error } = await supabase
+    .from("api_keys")
+    .select("name, provider, last_used_at")
+    .eq("owner_id", ownerId)
+    .not("confirmed_at", "is", null)
+    .not("name", "like", `${DESKTOP_KEY_NAME}%`)
+    .returns<{ name: string; provider: string; last_used_at: string | null }[]>();
+  if (error) throw error;
+  const latest = new Map<ConnectedAgent["agent"], string | null>();
+  for (const key of data ?? []) {
+    const agent = agentOfKey(key);
+    if (!agent) continue;
+    const seen = latest.get(agent) ?? null;
+    latest.set(agent, seen && (!key.last_used_at || seen > key.last_used_at) ? seen : key.last_used_at);
+  }
+  return [...latest].map(([agent, last_used_at]) => ({ agent, last_used_at }));
 }
