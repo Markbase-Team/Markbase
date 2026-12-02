@@ -5,8 +5,8 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 // The desktop app's main window and the Connections page: the path it is at
 // draws the page while the `connections` flag is on, and the "not here yet"
-// backstop while it is off; the page is reached from inside a vault, so the
-// rail does not list it; and the shell names the routes the docs feature asks
+// backstop while it is off; the rail opens it rather than tagging it "coming
+// soon"; and the shell names the routes the docs feature asks
 // for. The
 // bridge, the docs surfaces and the flag are faked.
 
@@ -35,6 +35,7 @@ process.env.MARKBASE_FEATURES_JSON = JSON.stringify([
     id: "docs",
     sidebar: [
       { id: "documents", title: "Documents", href: "/dashboard/documents", icon: "FileText" },
+      { id: "connections", title: "Connections", href: "/dashboard/connections", icon: "Plug", flag: "connections" },
     ],
   },
 ]);
@@ -66,12 +67,12 @@ beforeAll(async () => {
 afterEach(() => cleanup());
 
 describe("the main window at /dashboard/connections", () => {
-  it("draws the Connections page while the flag is on, with no rail entry of its own", async () => {
+  it("draws the Connections page while the flag is on, and the rail opens it", async () => {
     flagOn = true;
     render(rendered!);
     expect(await screen.findByText("connections page")).toBeTruthy();
-    expect(screen.queryByRole("link", { name: "Connections" })).toBeNull();
-    expect(screen.getByRole("link", { name: "Documents" }).getAttribute("href")).toBe("/dashboard/documents");
+    expect(screen.getByRole("link", { name: "Connections" }).getAttribute("href")).toBe("/dashboard/connections");
+    expect(screen.queryByText(/coming soon/i)).toBeNull();
   });
 
   it("says the page is not here while the flag is off, and the documents still open", async () => {

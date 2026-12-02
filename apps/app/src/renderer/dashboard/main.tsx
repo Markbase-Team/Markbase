@@ -182,14 +182,14 @@ function App() {
     );
   }
   return (
-    // The same arrangement as the website's dashboard layout: the rail sits
-    // collapsed to icons and hover-expands over the content; `--app-header-h`
+    // The same arrangement as the website's dashboard layout: the rail is held
+    // closed as icons, each named in a tooltip on hover; `--app-header-h`
     // starts it below the header row. `--traffic-light-inset` is what a
     // feature's header row reserves for the macOS traffic lights: they span the
     // first 76px of the window, the rail's cap covers the first 3rem (48px) of
     // that, so the header beside it owes the remaining 28px.
     <SidebarProvider
-      defaultOpen={false}
+      open={false}
       style={{ "--app-header-h": "2.75rem", "--traffic-light-inset": "28px" } as React.CSSProperties}
     >
       <DesktopRail

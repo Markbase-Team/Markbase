@@ -13,10 +13,10 @@ import { VaultConnections } from "./vault-connections";
 import { FOCUS_KEY, VAULTS_URL } from "./vault-focus";
 
 // The Connections page: the tools that tell one vault what happened. It is
-// reached from inside a vault (the row under its file tree, or its gear menu),
-// so it shows that vault, the same one the documents surface has focused: a
-// work vault and a personal vault connect different tools. Changing vault is
-// done in Documents, and the back link returns there.
+// reached from the rail, a vault's gear menu, or a document's Properties, and
+// shows the vault the person is in, the same one the documents surface has
+// focused: a work vault and a personal vault connect different tools.
+// Changing vault is done in Documents, and the back link returns there.
 
 type VaultList = { vaults?: VaultMeta[] };
 
@@ -32,8 +32,11 @@ export function ConnectionsPage() {
   const nav = useNavigation();
   const fromUrl = nav.searchParams.get("vault");
   const [vaults, setVaults] = useState<VaultMeta[] | null>(() => peekGet<VaultList>(VAULTS_URL)?.vaults ?? null);
-  // Read after mount: the server has no localStorage, and this page is rendered there too.
-  const [stored, setStored] = useState<string | null>(null);
+  // Read after mount: the server has no localStorage, and this page is rendered
+  // there too. Undefined until then, and no vault is picked before it is read:
+  // the first vault stood in for the remembered one and was saved over it, so
+  // the rail's Connections always opened the first vault.
+  const [stored, setStored] = useState<string | null | undefined>(undefined);
 
   useEffect(() => {
     setStored(readLocal(FOCUS_KEY));
@@ -46,13 +49,15 @@ export function ConnectionsPage() {
     };
   }, []);
 
-  const vaultId = vaults ? pickVault(vaults, fromUrl, stored) : null;
+  const ready = vaults !== null && stored !== undefined;
+  const vaultId = vaults !== null && stored !== undefined ? pickVault(vaults, fromUrl, stored) : null;
   const vault = vaults?.find((v) => v.id === vaultId) ?? null;
 
-  // The vault shown here is the vault the person is in.
+  // A vault the URL names is the vault the person is in now. One picked
+  // without it is what was remembered (or a stand-in), so nothing is saved.
   useEffect(() => {
-    if (vaultId) writeLocal(FOCUS_KEY, vaultId);
-  }, [vaultId]);
+    if (fromUrl && vaultId === fromUrl) writeLocal(FOCUS_KEY, fromUrl);
+  }, [fromUrl, vaultId]);
 
   return (
     <main className="flex h-svh w-full min-w-0 flex-col">
@@ -72,7 +77,7 @@ export function ConnectionsPage() {
             Events from your tools reach this vault&apos;s documents through their properties.
           </p>
           <div className="mt-6">
-            {vaults === null ? (
+            {!ready ? (
               <Loader2 className="size-4 animate-spin text-muted-foreground" aria-label="Loading" />
             ) : vault ? (
               <VaultConnections key={vault.id} vaultId={vault.id} />

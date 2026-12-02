@@ -55,10 +55,19 @@ describe("ConnectionsPage", () => {
     expect(stored.get("mb:focusedVault")).toBe("v2");
   });
 
-  it("shows the vault last focused when the URL names none", async () => {
+  it("shows the vault last focused when the URL names none, even with the list in memory", async () => {
     stored.set("mb:focusedVault", "v2");
+    peeked = { vaults: [WORK, HOME] };
     render(withNavigation(fakeNavigation(), <ConnectionsPage />));
     await waitFor(() => expect(screen.getByTestId("cards").textContent).toBe("v2"));
+    // The first vault never stood in for it, on screen or in storage.
+    expect(stored.get("mb:focusedVault")).toBe("v2");
+  });
+
+  it("saves nothing for a vault the URL did not name", async () => {
+    render(withNavigation(fakeNavigation(), <ConnectionsPage />));
+    expect((await screen.findByTestId("cards")).textContent).toBe("v1");
+    expect(stored.has("mb:focusedVault")).toBe(false);
   });
 
   it("starts from a list already in memory, with no vault switcher of its own", () => {

@@ -790,6 +790,7 @@ describe("feature flags", () => {
       const m = JSON.parse(readFileSync(join(FEATURES, dir, "markbase.json"), "utf8")) as { sidebar?: { flag?: string }[] };
       return (m.sidebar ?? []).flatMap((e) => (e.flag === undefined ? [] : [e.flag]));
     });
+    expect(named).toContain("connections");
     expect(named.filter((n) => !isFlagName(n))).toEqual([]);
   });
 });
