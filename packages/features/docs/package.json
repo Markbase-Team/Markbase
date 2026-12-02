@@ -12,6 +12,7 @@
     "./ui/local-file-doc": "./src/ui/local-file-doc.tsx",
     "./ui/mermaid-diagrams": "./src/ui/mermaid-diagrams.tsx",
     "./ui/ports": "./src/ui/ports.tsx",
+    "./ui/routes": "./src/ui/routes.ts",
     "./ui/published-tabs": "./src/ui/published-tabs.tsx",
     "./ui/tiptap.css": "./src/ui/tiptap.css"
   },

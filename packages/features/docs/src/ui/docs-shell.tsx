@@ -26,6 +26,7 @@ import {
 import { DocsSidebar } from "./docs-sidebar";
 import { setActiveDoc } from "./active-doc";
 import { NewVaultModal, type VaultMeta } from "./new-vault-modal";
+import { FOCUS_KEY, VAULTS_URL } from "./vault-focus";
 import { useOnboardingFlow } from "./onboarding-flow";
 import { useEmbedMode } from "./embed-mode";
 import { VaultEmptyState, VaultLoadError } from "./vault-empty-state";
@@ -45,9 +46,6 @@ import { DocsPortsProvider, type DocsPorts, type VaultsPort } from "./ports";
 /** How long a first-sync banner may go without a progress tick before it is
  *  taken as abandoned. A real pass reports per file, many times a minute. */
 const STALE_PROGRESS_MS = 20_000;
-
-const FOCUS_KEY = "mb:focusedVault";
-const VAULTS_URL = "/api/v1/vaults";
 
 /** Don't re-ask the server for the doc list more often than this on focus. */
 const FOCUS_REFRESH_MS = 60_000;
@@ -426,14 +424,22 @@ export function DocsShell({
     writeUrl(docUrl(activeId, preferred), "replace");
   }, [loadingVaults, urlVault, vaults, sharedExists, activeId, writeUrl]);
 
-  // Restore the focused vault's tabs, remembering the focus.
+  // Remember the vault the URL names, and only once it names one. Before
+  // then the focus is a stand-in (the first vault), and storing it would
+  // overwrite the vault the effect above is about to adopt: the documents
+  // surface opened without ?vault, from the rail, always fell back to the
+  // first vault, and leaving Connections on another vault did not carry over.
+  useEffect(() => {
+    if (urlVault) writeLocal(FOCUS_KEY, urlVault);
+  }, [urlVault]);
+
+  // Restore the focused vault's tabs.
   // The tabs are per device AND per vault, so they cannot be read during render
   // — the server has no localStorage, and these tabs ARE rendered, so the two
   // passes would disagree and hydration would warn. Reading after mount is the
   // constraint, not a preference.
   useEffect(() => {
     if (!focusedVaultId) return;
-    writeLocal(FOCUS_KEY, focusedVaultId);
     // Arriving on a document (a deep link, a reload) shows it — in the tab that
     // already has it, or a new one, never over what another tab was showing.
     const state = restoreTabs({

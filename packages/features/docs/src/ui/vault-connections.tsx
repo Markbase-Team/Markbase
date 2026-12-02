@@ -5,13 +5,11 @@ import { GitMerge, Loader2, Plug, RefreshCw, Siren } from "lucide-react";
 import { WEBHOOK_SOURCES, type NewWebhookSecret, type WebhookConnection, type WebhookSource } from "@markbase/shared/docs";
 import { Button } from "@markbase/ui/button";
 import { CopyButton } from "@markbase/ui/copy-button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@markbase/ui/dialog";
 import { RelativeTime } from "@markbase/ui/relative-time";
 import { cn } from "@markbase/ui/utils";
-import type { VaultMeta } from "./new-vault-modal";
 import { useVaultConnections } from "./use-vault-connections";
 
-// The Connections section of a vault's settings: where its owner connects
+// A vault's connections, as the Connections page shows them: where its owner connects
 // GitHub and Grafana OnCall, so merged pull requests and incidents land on
 // the timelines of the documents they are about. One card per tool. Connect
 // makes the webhook and shows its URL and secret once, with the tool's own
@@ -34,24 +32,6 @@ const TOOLS: Record<WebhookSource, { name: string; Icon: typeof GitMerge; does: 
     setUp: "Set it up in Grafana OnCall",
   },
 };
-
-/** The Connections dialog for one vault, opened from the vault switcher's settings. */
-export function VaultConnectionsDialog({ vault, open, onOpenChange }: { vault: VaultMeta | null; open: boolean; onOpenChange: (open: boolean) => void }) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Plug className="size-5" />
-            Connections
-          </DialogTitle>
-          <DialogDescription>{vault ? `Tell “${vault.name}” what happens in your tools. Events reach documents through their properties.` : ""}</DialogDescription>
-        </DialogHeader>
-        {open && vault && <VaultConnections vaultId={vault.id} />}
-      </DialogContent>
-    </Dialog>
-  );
-}
 
 /** The two cards, fed by the vault's webhooks. */
 export function VaultConnections({ vaultId }: { vaultId: string }) {

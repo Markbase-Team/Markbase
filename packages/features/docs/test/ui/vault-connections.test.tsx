@@ -4,7 +4,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { NewWebhookSecret as FreshSecret, WebhookConnection as Connection } from "@markbase/shared/docs";
 
-// The Connections section of a vault's settings: a card per tool, Connect
+// A vault's connections, as the Connections page shows them: a card per tool, Connect
 // making the webhook and showing its URL and secret once with the tool's
 // steps, a connected card showing the URL, the last delivery and Rotate
 // secret, and every value with a copy button. The API is a mock; what is
@@ -15,7 +15,7 @@ vi.mock("@markbase/shared/api-client", () => ({ api: { json: (path: string, init
 const toastError = vi.fn();
 vi.mock("sonner", () => ({ toast: { error: (m: string) => toastError(m) } }));
 
-const { VaultConnections, VaultConnectionsDialog } = await import("../../src/ui/vault-connections");
+const { VaultConnections } = await import("../../src/ui/vault-connections");
 
 const GITHUB: Connection = { id: "w1", source: "github", vault_id: "v1", repository: "acme/api", url: "https://markbase.so/api/v1/webhooks/github/w1", created_at: "2026-11-30T00:00:00Z", last_received_at: null };
 const GRAFANA: Connection = { ...GITHUB, id: "w2", source: "grafana", repository: null, url: "https://markbase.so/api/v1/webhooks/grafana/w2", last_received_at: new Date(Date.now() - 5 * 60_000).toISOString() };
@@ -140,18 +140,5 @@ describe("VaultConnections", () => {
     await act(async () => answer({ webhooks: [GITHUB] }));
     await waitFor(() => expect(text(card("github"))).toContain("Not connected"));
     expect(json).toHaveBeenLastCalledWith("/api/v1/docs/webhooks?vault=v2", { cache: "no-store" });
-  });
-});
-
-describe("VaultConnectionsDialog", () => {
-  it("names the vault and holds the cards while open, and nothing when closed", async () => {
-    const onOpenChange = vi.fn();
-    const { rerender } = render(<VaultConnectionsDialog vault={{ id: "v1", name: "Work" }} open onOpenChange={onOpenChange} />);
-    expect(await screen.findByText(/Tell “Work” what happens/)).not.toBeNull();
-    expect(screen.getByTestId("vault-connections")).not.toBeNull();
-    rerender(<VaultConnectionsDialog vault={null} open={false} onOpenChange={onOpenChange} />);
-    expect(screen.queryByTestId("vault-connections")).toBeNull();
-    rerender(<VaultConnectionsDialog vault={null} open onOpenChange={onOpenChange} />);
-    expect(screen.queryByTestId("vault-connections")).toBeNull();
   });
 });

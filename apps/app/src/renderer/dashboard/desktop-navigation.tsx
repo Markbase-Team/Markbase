@@ -41,6 +41,12 @@ function Link({
   );
 }
 
+/** Where this shell puts the pages features link to; the web's table is lib/shell-routes.ts. */
+const DESKTOP_ROUTES = {
+  connections: (vaultId?: string): string =>
+    vaultId ? `/dashboard/connections?vault=${encodeURIComponent(vaultId)}` : "/dashboard/connections",
+};
+
 interface Location {
   pathname: string;
   search: string;
@@ -79,7 +85,7 @@ export function DesktopNavigation({ children }: { children: ReactNode }) {
   const refresh = useCallback(() => setLoc(here()), []);
 
   const value = useMemo<Navigation>(
-    () => ({ pathname: loc.pathname, searchParams, push, refresh, routes: {}, Link }),
+    () => ({ pathname: loc.pathname, searchParams, push, refresh, routes: DESKTOP_ROUTES, Link }),
     [loc.pathname, searchParams, push, refresh]
   );
   return <NavigationProvider value={value}>{children}</NavigationProvider>;

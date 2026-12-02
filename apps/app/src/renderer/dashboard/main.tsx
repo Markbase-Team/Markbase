@@ -3,9 +3,10 @@ import { createRoot } from "react-dom/client";
 import { ReportAppOpen } from "@markbase/ui/report-app-open";
 import { FileText, Loader2 } from "lucide-react";
 import { api } from "@markbase/shared/api-client";
-import { DocsShell, type DocsPorts, type DocsRouting } from "@markbase/docs/ui";
+import { ConnectionsPage, DocsShell, type DocsPorts, type DocsRouting } from "@markbase/docs/ui";
 import { Button } from "@markbase/ui/button";
 import { ComingSoonBadge } from "@markbase/ui/coming-soon";
+import { useFlag } from "@markbase/ui/flags";
 import { useNavigation } from "@markbase/ui/navigation";
 import { PromptProvider } from "@markbase/ui/prompt-dialog";
 import { SidebarInset, SidebarProvider } from "@markbase/ui/sidebar";
@@ -36,6 +37,7 @@ import "./dashboard.css";
 // its own — the feature package is forbidden from knowing this (see the route
 // ownership test in @markbase/shared).
 const DOCUMENTS = "/dashboard/documents";
+const CONNECTIONS = "/dashboard/connections";
 
 // This window's slice of the bridge: the API, sign-in, and what the documents
 // surface asks its host for — vaults, the agent, snapshots on disk, the Tabs
@@ -113,6 +115,8 @@ function NotHereYet() {
 /** The feature surface the current path names. */
 function Surface({ me }: { me: Me }) {
   const { pathname } = useNavigation();
+  const connectionsOn = useFlag("connections");
+  if (pathname === CONNECTIONS) return connectionsOn ? <ConnectionsPage /> : <NotHereYet />;
   const documents = pathname === DOCUMENTS || pathname.startsWith(`${DOCUMENTS}/`);
   if (!documents) return <NotHereYet />;
   return (
