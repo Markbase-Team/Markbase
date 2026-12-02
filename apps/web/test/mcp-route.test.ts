@@ -49,6 +49,16 @@ describe("POST /mcp, 2026-07-28", () => {
     expect(events).toEqual([["claude-code", "initialize", undefined]]);
   });
 
+  it("names its title, home page and light and dark icons, served by this instance", async () => {
+    const res = await route.POST(post({ jsonrpc: "2.0", id: 1, method: "server/discover", params: { _meta: META } }, modern("server/discover")));
+    const info = (await res.json()).result._meta["io.modelcontextprotocol/serverInfo"];
+    expect(info).toMatchObject({ name: "markbase-docs", title: "Markbase", websiteUrl: "https://markbase.test" });
+    expect(info.icons).toEqual([
+      { src: "https://markbase.test/mcp-icon.png", mimeType: "image/png", sizes: ["256x256"], theme: "light" },
+      { src: "https://markbase.test/mcp-icon-dark.png", mimeType: "image/png", sizes: ["256x256"], theme: "dark" },
+    ]);
+  });
+
   it("answers a method it does not have with 404", async () => {
     const res = await route.POST(post({ jsonrpc: "2.0", id: 2, method: "ping", params: { _meta: META } }, modern("ping")));
     expect(res.status).toBe(404);

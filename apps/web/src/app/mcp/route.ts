@@ -138,6 +138,15 @@ export async function POST(req: Request) {
   const host: McpHost = {
     name: "markbase-docs",
     version: "1.0.0",
+    title: "Markbase",
+    websiteUrl: instance,
+    // The mark an agent's app shows beside the server's name (ChatGPT's
+    // composer chip, its plugin list). Served by this instance, so a
+    // self-hosted one names its own files.
+    icons: [
+      { src: `${instance}/mcp-icon.png`, mimeType: "image/png", sizes: ["256x256"], theme: "light" },
+      { src: `${instance}/mcp-icon-dark.png`, mimeType: "image/png", sizes: ["256x256"], theme: "dark" },
+    ],
     // The embed experiment (docs/embed-proof.md) adds the real app, full page,
     // as a card and its two tools — only while it is switched on.
     tools: () => (embed ? [...agentTools(), ...EMBED_TOOLS] : agentTools()),
