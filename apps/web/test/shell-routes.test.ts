@@ -11,3 +11,10 @@ describe("shellRoutes.connections", () => {
     expect(shellRoutes.connections("v 1")).toBe("/dashboard/connections?vault=v%201");
   });
 });
+
+describe("shellRoutes.documents", () => {
+  it("is the documents surface, on one vault or the one the person was last in", () => {
+    expect(shellRoutes.documents()).toBe("/dashboard/documents");
+    expect(shellRoutes.documents("v 1")).toBe("/dashboard/documents?vault=v%201");
+  });
+});

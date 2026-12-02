@@ -1,21 +1,22 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Loader2 } from "lucide-react";
-import { AppHeader } from "@markbase/ui/app-header";
+import { ArrowLeft, Loader2 } from "lucide-react";
+import { AppHeader, headerNoDrag } from "@markbase/ui/app-header";
 import { cachedGet, peekGet } from "@markbase/ui/app-cache";
 import { useNavigation } from "@markbase/ui/navigation";
+import { cn } from "@markbase/ui/utils";
 import type {} from "./routes";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@markbase/ui/select";
 import { readLocal, writeLocal } from "./local-store";
 import type { VaultMeta } from "./new-vault-modal";
 import { VaultConnections } from "./vault-connections";
 import { FOCUS_KEY, VAULTS_URL } from "./vault-focus";
 
-// The Connections page: the tools that tell one vault what happened, beside
-// Documents in the rail. It shows the vault the person is in, the same one the
-// documents surface has focused, because a work vault and a personal vault
-// connect different tools. Switching the vault here switches it there too.
+// The Connections page: the tools that tell one vault what happened. It is
+// reached from inside a vault (the row under its file tree, or its gear menu),
+// so it shows that vault, the same one the documents surface has focused: a
+// work vault and a personal vault connect different tools. Changing vault is
+// done in Documents, and the back link returns there.
 
 type VaultList = { vaults?: VaultMeta[] };
 
@@ -55,26 +56,18 @@ export function ConnectionsPage() {
 
   return (
     <main className="flex h-svh w-full min-w-0 flex-col">
-      <AppHeader title="Connections" />
+      <AppHeader>
+        <nav.Link
+          href={nav.routes.documents(vaultId ?? undefined)}
+          className={cn("flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground", headerNoDrag)}
+        >
+          <ArrowLeft className="size-4" />
+          Documents
+        </nav.Link>
+      </AppHeader>
       <div className="min-h-0 flex-1 overflow-y-auto px-3 py-4">
         <section className="max-w-2xl">
-          <div className="flex min-h-9 items-center justify-between gap-3">
-            <h2 className="min-w-0 truncate text-base font-semibold">{vault ? vault.name : "Connections"}</h2>
-            {vaults && vaults.length > 1 && vaultId && (
-              <Select value={vaultId} onValueChange={(id) => nav.push(nav.routes.connections(id))}>
-                <SelectTrigger className="w-56" aria-label="Vault">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {vaults.map((v) => (
-                    <SelectItem key={v.id} value={v.id}>
-                      {v.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
-          </div>
+          <h2 className="truncate text-base font-semibold">{vault ? `${vault.name} connections` : "Connections"}</h2>
           <p className="mt-1 text-sm text-muted-foreground">
             Events from your tools reach this vault&apos;s documents through their properties.
           </p>

@@ -438,8 +438,14 @@ export function DocsShell({
   // — the server has no localStorage, and these tabs ARE rendered, so the two
   // passes would disagree and hydration would warn. Reading after mount is the
   // constraint, not a preference.
+  //
+  // Not until the URL names the vault. Before then the focus is the first-vault
+  // stand-in, and restoring its tabs writes it into the address bar, in the
+  // same flush as the effect above writes the remembered vault and after it:
+  // the stand-in won, and Documents opened without ?vault always showed the
+  // first vault. Once the URL names one, this runs for that vault.
   useEffect(() => {
-    if (!focusedVaultId) return;
+    if (!focusedVaultId || !urlVault) return;
     // Arriving on a document (a deep link, a reload) shows it — in the tab that
     // already has it, or a new one, never over what another tab was showing.
     const state = restoreTabs({
@@ -466,7 +472,7 @@ export function DocsShell({
       .filter((id): id is string => !!id && id !== active);
     const timer = setTimeout(() => preloadDocWorkspaces(others), PRELOAD_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [focusedVaultId, commit]);
+  }, [focusedVaultId, urlVault, commit]);
 
   // Navigations that didn't come through the tabs — a push() elsewhere on
   // the page (deleting a subtab hands you its sibling), a link into the surface.

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import "./setup";
 import { render, waitFor } from "@testing-library/react";
+import { useEffect, useState, type ReactNode } from "react";
 import { PromptProvider } from "@markbase/ui/prompt-dialog";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { browserDocsPorts } from "../../src/ui/ports";
@@ -9,8 +10,10 @@ import { fakeNavigation, withNavigation } from "./fakes";
 // Which vault the documents surface remembers as the one the person is in: the
 // vault the URL names, never the first-vault stand-in it shows before the URL
 // names one. That stand-in used to overwrite the stored vault, so opening the
-// surface without ?vault always fell back to the first vault. Storage and the
-// API are faked.
+// surface without ?vault always fell back to the first vault, and so did
+// restoring the stand-in's tabs, which wrote it into the address bar after
+// the remembered vault. The navigation here follows the address bar the way
+// a shell's does; storage and the API are faked.
 
 vi.mock("../../src/funnels", () => ({ docsFunnel: { track: () => {} } }));
 const stored = new Map<string, string>();
@@ -40,9 +43,32 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
+/** A navigation that, like the shells', re-reads the address bar when it is written. */
+function LiveNavigation({ children }: { children: ReactNode }) {
+  const [search, setSearch] = useState(window.location.search);
+  useEffect(() => {
+    const { replaceState, pushState } = window.history;
+    const sync = () => setSearch(window.location.search);
+    window.history.replaceState = function (this: History, ...a: Parameters<History["replaceState"]>) {
+      replaceState.apply(this, a);
+      sync();
+    };
+    window.history.pushState = function (this: History, ...a: Parameters<History["pushState"]>) {
+      pushState.apply(this, a);
+      sync();
+    };
+    return () => {
+      window.history.replaceState = replaceState;
+      window.history.pushState = pushState;
+    };
+  }, []);
+  return withNavigation(fakeNavigation(search.replace(/^\?/, ""), { pathname: "/dashboard/documents" }), children);
+}
+
 function shell(search: string) {
-  return withNavigation(
-    fakeNavigation(search, { pathname: "/dashboard/documents" }),
+  window.history.replaceState(null, "", `/dashboard/documents${search ? `?${search}` : ""}`);
+  return (
+    <LiveNavigation>
     <PromptProvider>
       <DocsShell
         userId="u1"
@@ -53,6 +79,7 @@ function shell(search: string) {
         <div />
       </DocsShell>
     </PromptProvider>
+    </LiveNavigation>
   );
 }
 
@@ -66,6 +93,10 @@ describe("the documents surface's focused vault", () => {
     stored.set("mb:focusedVault", "v2");
     render(shell(""));
     await waitFor(() => expect(window.location.search).toBe("?vault=v2"));
+    // Long enough for the tabs to be restored, which is what used to put the
+    // first vault back in the address.
+    await new Promise((r) => setTimeout(r, 100));
+    expect(window.location.search).toBe("?vault=v2");
     expect(stored.get("mb:focusedVault")).toBe("v2");
   });
 });

@@ -8,13 +8,6 @@
       "title": "Documents",
       "href": "/dashboard/documents",
       "icon": "FileText"
-    },
-    {
-      "id": "connections",
-      "title": "Connections",
-      "href": "/dashboard/connections",
-      "icon": "Plug",
-      "flag": "connections"
     }
   ],
   "routes": [

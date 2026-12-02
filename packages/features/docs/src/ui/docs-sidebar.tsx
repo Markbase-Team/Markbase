@@ -5,6 +5,7 @@ import { Search, X } from "lucide-react";
 import { submitKeys } from "@markbase/ui/keys";
 import { VaultTree } from "./vault-tree";
 import { VaultSwitcher } from "./vault-switcher";
+import { ConnectionsRow } from "./connections-row";
 import { DocSearchResults } from "./doc-search";
 import { isSharedScope } from "./scope";
 import type { VaultMeta } from "./new-vault-modal";
@@ -143,6 +144,7 @@ export const DocsSidebar = memo(function DocsSidebar({
         )}
       </div>
 
+      <ConnectionsRow vaultId={focusedVaultId} />
       <VaultSwitcher
         vaults={vaults}
         focusedVaultId={focusedVaultId}

@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 import "./setup";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeNavigation, withNavigation } from "./fakes";
 
 // The Connections page: the vault the person is in (the URL's, the last one
-// focused, or the first), its cards, and a picker to switch vault, which
-// switches the documents surface's vault too. The vault list and the cards
+// focused, or the first), its cards, and the way back to that vault's
+// documents. The vault list and the cards
 // are faked; what is checked is which vault is shown and remembered.
 
 type Vaults = { vaults?: { id: string; name: string }[] };
@@ -50,7 +50,8 @@ describe("ConnectionsPage", () => {
     render(withNavigation(fakeNavigation("vault=v2"), <ConnectionsPage />));
     expect(screen.getByLabelText("Loading")).toBeTruthy();
     expect((await screen.findByTestId("cards")).textContent).toBe("v2");
-    expect(screen.getByRole("heading", { name: "Personal" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Personal connections" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Documents" }).getAttribute("href")).toBe("/documents?vault=v2");
     expect(stored.get("mb:focusedVault")).toBe("v2");
   });
 
@@ -60,22 +61,10 @@ describe("ConnectionsPage", () => {
     await waitFor(() => expect(screen.getByTestId("cards").textContent).toBe("v2"));
   });
 
-  it("starts from a list already in memory, and switches vault through the shell", async () => {
+  it("starts from a list already in memory, with no vault switcher of its own", () => {
     peeked = { vaults: [WORK, HOME] };
-    const nav = fakeNavigation();
-    render(withNavigation(nav, <ConnectionsPage />));
-    expect(screen.getByTestId("cards").textContent).toBe("v1");
-    const picker = screen.getByRole("combobox", { name: "Vault" });
-    picker.focus();
-    fireEvent.keyDown(picker, { key: "Enter" });
-    fireEvent.click(await screen.findByRole("option", { name: "Personal" }));
-    expect(nav.push).toHaveBeenCalledWith("/connections?vault=v2");
-  });
-
-  it("offers no picker with one vault", async () => {
-    list = Promise.resolve({ vaults: [WORK] });
     render(withNavigation(fakeNavigation(), <ConnectionsPage />));
-    await screen.findByTestId("cards");
+    expect(screen.getByTestId("cards").textContent).toBe("v1");
     expect(screen.queryByRole("combobox")).toBeNull();
   });
 
@@ -84,6 +73,7 @@ describe("ConnectionsPage", () => {
     const { unmount } = render(withNavigation(fakeNavigation(), <ConnectionsPage />));
     expect(await screen.findByText(/Make a vault first/)).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Connections" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Documents" }).getAttribute("href")).toBe("/documents");
     unmount();
     list = Promise.reject(new Error("offline"));
     render(withNavigation(fakeNavigation(), <ConnectionsPage />));

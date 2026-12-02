@@ -5,8 +5,9 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 // The desktop app's main window and the Connections page: the path it is at
 // draws the page while the `connections` flag is on, and the "not here yet"
-// backstop while it is off; the rail opens it rather than tagging it "coming
-// soon"; and the shell names the page's route for the docs feature. The
+// backstop while it is off; the page is reached from inside a vault, so the
+// rail does not list it; and the shell names the routes the docs feature asks
+// for. The
 // bridge, the docs surfaces and the flag are faked.
 
 let flagOn = true;
@@ -34,7 +35,6 @@ process.env.MARKBASE_FEATURES_JSON = JSON.stringify([
     id: "docs",
     sidebar: [
       { id: "documents", title: "Documents", href: "/dashboard/documents", icon: "FileText" },
-      { id: "connections", title: "Connections", href: "/dashboard/connections", icon: "Plug", flag: "connections" },
     ],
   },
 ]);
@@ -66,13 +66,12 @@ beforeAll(async () => {
 afterEach(() => cleanup());
 
 describe("the main window at /dashboard/connections", () => {
-  it("draws the Connections page while the flag is on, and the rail opens it", async () => {
+  it("draws the Connections page while the flag is on, with no rail entry of its own", async () => {
     flagOn = true;
     render(rendered!);
     expect(await screen.findByText("connections page")).toBeTruthy();
-    const link = screen.getByRole("link", { name: "Connections" });
-    expect(link.getAttribute("href")).toBe("/dashboard/connections");
-    expect(screen.queryByText(/coming soon/i)).toBeNull();
+    expect(screen.queryByRole("link", { name: "Connections" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Documents" }).getAttribute("href")).toBe("/dashboard/documents");
   });
 
   it("says the page is not here while the flag is off, and the documents still open", async () => {
@@ -86,14 +85,14 @@ describe("the main window at /dashboard/connections", () => {
 });
 
 describe("DesktopNavigation", () => {
-  it("names the Connections route the docs feature asks for", async () => {
+  it("names the Documents and Connections routes the docs feature asks for", async () => {
     const { DesktopNavigation } = await import("../src/renderer/dashboard/desktop-navigation");
     const { useNavigation } = await import("@markbase/ui/navigation");
     function Routes() {
       const { routes } = useNavigation();
       return (
         <p>
-          {routes.connections()} {routes.connections("v 1")}
+          {routes.connections()} {routes.connections("v 1")} {routes.documents()} {routes.documents("v 1")}
         </p>
       );
     }
@@ -102,6 +101,6 @@ describe("DesktopNavigation", () => {
         <Routes />
       </DesktopNavigation>
     );
-    expect(screen.getByText("/dashboard/connections /dashboard/connections?vault=v%201")).toBeTruthy();
+    expect(screen.getByText("/dashboard/connections /dashboard/connections?vault=v%201 /dashboard/documents /dashboard/documents?vault=v%201")).toBeTruthy();
   });
 });
