@@ -29,7 +29,7 @@ process.env.MARKBASE_FEATURES_JSON = JSON.stringify([
     id: "docs",
     sidebar: [
       { id: "documents", title: "Documents", href: "/dashboard/documents", icon: "FileText" },
-      { id: "connections", title: "Connections", href: "/dashboard/connections", icon: "Plug", flag: "connections" },
+      { id: "connections", title: "Connections", href: "/dashboard/documents/connections", icon: "Plug", flag: "connections" },
     ],
   },
 ]);
@@ -51,7 +51,7 @@ describe("the dashboard's rail", () => {
   it("lists Documents and Connections, and stays closed when hovered or toggled", async () => {
     render(await DashboardLayout({ children: <p>page</p> }));
     expect(screen.getByRole("link", { name: "Documents" }).getAttribute("href")).toBe("/dashboard/documents");
-    expect(screen.getByRole("link", { name: "Connections" }).getAttribute("href")).toBe("/dashboard/connections");
+    expect(screen.getByRole("link", { name: "Connections" }).getAttribute("href")).toBe("/dashboard/documents/connections");
     const sidebar = document.querySelector('[data-side="left"][data-state]') as HTMLElement;
     fireEvent.mouseEnter(sidebar);
     fireEvent.keyDown(window, { key: "b", metaKey: true });

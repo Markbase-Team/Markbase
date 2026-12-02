@@ -15,8 +15,3 @@ export async function flagsFor(userId: string): Promise<FlagName[]> {
   }
   return flagsOnFor(data ?? [], userId);
 }
-
-/** Whether one flag is on for this person. */
-export async function flagOn(name: FlagName, userId: string): Promise<boolean> {
-  return (await flagsFor(userId)).includes(name);
-}

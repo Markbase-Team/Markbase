@@ -1,0 +1,22 @@
+// Tabs that show something other than a document.
+//
+// A workspace tab shows one thing at a time and keeps its own history; most of
+// those things are documents. A few are the vault's own views, and they ride
+// in the same history under a reserved id, so they open in the tab you are in,
+// sit in the tab strip, survive a reload and step Back like a document does.
+// The ids cannot collide with a document's, which is always a UUID.
+
+/** The vault's Connections: its GitHub and Grafana OnCall webhooks. */
+export const CONNECTIONS_TAB = "connections";
+
+const TITLES: Record<string, string> = { [CONNECTIONS_TAB]: "Connections" };
+
+/** Whether a tab id names one of these views rather than a document. */
+export function isSpecialTab(id: string | null | undefined): id is string {
+  return !!id && id in TITLES;
+}
+
+/** The tab strip's title for a special tab; empty for a document. */
+export function specialTitle(id: string): string {
+  return TITLES[id] ?? "";
+}

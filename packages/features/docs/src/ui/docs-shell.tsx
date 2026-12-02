@@ -27,6 +27,7 @@ import { DocsSidebar } from "./docs-sidebar";
 import { setActiveDoc } from "./active-doc";
 import { NewVaultModal, type VaultMeta } from "./new-vault-modal";
 import { FOCUS_KEY, VAULTS_URL } from "./vault-focus";
+import { isSpecialTab, specialTitle } from "./special-tabs";
 import { useOnboardingFlow } from "./onboarding-flow";
 import { useEmbedMode } from "./embed-mode";
 import { VaultEmptyState, VaultLoadError } from "./vault-empty-state";
@@ -256,7 +257,11 @@ export function DocsShell({
   // Our position among the browser-history entries we've written: how a
   // popstate tells Back from Forward.
   const seqRef = useRef(0);
-  const activeId = activeDocId(tabs);
+  // What the active tab shows: a document, or one of the vault's own views
+  // (./special-tabs), which ride in the same tab history.
+  const activeTabShows = activeDocId(tabs);
+  const special = isSpecialTab(activeTabShows) ? activeTabShows : null;
+  const activeId = special ? null : activeTabShows;
   // The sidebar highlights the open document from this, not from a prop; see
   // active-doc.ts for why.
   useEffect(() => setActiveDoc(activeId), [activeId]);
@@ -279,6 +284,12 @@ export function DocsShell({
       seqRef.current += 1;
       window.history.pushState({ mbSeq: seqRef.current }, "", url);
     } else {
+      // An entry with no number of ours was pushed by someone else: a link
+      // into the surface (the rail's Connections, a Properties hint). It is a
+      // step forward all the same, so it gets the next number; under the one
+      // before it, Back from it was taken for staying put, and the tab never
+      // stepped back to what it showed.
+      if (seqOf(window.history.state as { mbSeq?: number } | null) === null) seqRef.current += 1;
       window.history.replaceState({ mbSeq: seqRef.current }, "", url);
     }
   }, []);
@@ -319,7 +330,7 @@ export function DocsShell({
     [commit]
   );
 
-  const titleOf = useCallback((id: string) => titlesRef.current.get(id) ?? "", []);
+  const titleOf = useCallback((id: string) => titlesRef.current.get(id) ?? specialTitle(id), []);
 
   // Browser Back/Forward move through the active tab's history. The entry the
   // browser lands on may belong to another tab (you switched after navigating),
@@ -421,8 +432,11 @@ export function DocsShell({
       ((stored === SHARED_SCOPE && sharedExists) || vaults.some((v) => v.id === stored));
     if (valid && stored) preferred = stored;
     // In place: this only records which vault is focused.
-    writeUrl(docUrl(activeId, preferred), "replace");
-  }, [loadingVaults, urlVault, vaults, sharedExists, activeId, writeUrl]);
+    // What the path names wins over what the tab shows: a link without
+    // ?vault (the rail's Connections, say) asks for that, and the tab is
+    // only what was on screen before it.
+    writeUrl(docUrl(idFromPath(window.location.pathname) ?? activeTabShows, preferred), "replace");
+  }, [loadingVaults, urlVault, vaults, sharedExists, activeTabShows, writeUrl]);
 
   // Remember the vault the URL names, and only once it names one. Before
   // then the focus is a stand-in (the first vault), and storing it would
@@ -469,7 +483,7 @@ export function DocsShell({
     const active = activeDocId(state);
     const others = state.tabs
       .map((t) => currentEntry(t)?.docId)
-      .filter((id): id is string => !!id && id !== active);
+      .filter((id): id is string => !!id && id !== active && !isSpecialTab(id));
     const timer = setTimeout(() => preloadDocWorkspaces(others), PRELOAD_DELAY_MS);
     return () => clearTimeout(timer);
   }, [focusedVaultId, urlVault, commit]);
@@ -981,6 +995,7 @@ export function DocsShell({
           tabs={tabs.tabs}
           activeTabId={tabs.activeTabId}
           activeId={activeId}
+          special={special}
           canBack={canGoBack(tabs)}
           canForward={canGoForward(tabs)}
           onBack={goBack}

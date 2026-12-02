@@ -97,7 +97,7 @@ function rail() {
         <AppRail
           entries={[
             { id: "documents", title: "Documents", href: "/dashboard/documents", icon: "FileText" },
-            { id: "connections", title: "Connections", href: "/dashboard/connections", icon: "Plug", flag: "connections" },
+            { id: "connections", title: "Connections", href: "/dashboard/documents/connections", icon: "Plug", flag: "connections" },
           ]}
         />
       </SidebarProvider>
@@ -110,7 +110,7 @@ describe("AppRail", () => {
     render(rail());
     expect(screen.getByRole("link", { name: "Documents" })).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Connections" })).toBeNull();
-    expect((await screen.findByRole("link", { name: "Connections" })).getAttribute("href")).toBe("/dashboard/connections");
+    expect((await screen.findByRole("link", { name: "Connections" })).getAttribute("href")).toBe("/dashboard/documents/connections");
   });
 
   it("stays an icon rail when hovered, each icon named in a tooltip", async () => {

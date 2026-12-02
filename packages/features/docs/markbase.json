@@ -12,14 +12,13 @@
     {
       "id": "connections",
       "title": "Connections",
-      "href": "/dashboard/connections",
+      "href": "/dashboard/documents/connections",
       "icon": "Plug",
       "flag": "connections"
     }
   ],
   "routes": [
     "/dashboard/documents",
-    "/dashboard/connections",
     "/api/v1/docs",
     "/api/v1/vaults",
     "/api/v1/assets"

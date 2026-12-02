@@ -5,9 +5,7 @@
  */
 declare module "@markbase/ui/navigation" {
   interface ShellRoutes {
-    /** The documents surface, on one vault or the one the person was last in. */
-    documents(vaultId?: string): string;
-    /** The Connections page: one vault's GitHub and Grafana OnCall, or the vault the person is in. */
+    /** The Connections tab: one vault's GitHub and Grafana OnCall, or the vault the person is in. */
     connections(vaultId?: string): string;
   }
 }

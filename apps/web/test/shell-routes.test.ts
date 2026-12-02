@@ -6,15 +6,8 @@ vi.mock("@/generated/feature-slots", () => ({}));
 const { shellRoutes } = await import("../src/lib/shell-routes");
 
 describe("shellRoutes.connections", () => {
-  it("is the Connections page, for one vault or the one the person is in", () => {
-    expect(shellRoutes.connections()).toBe("/dashboard/connections");
-    expect(shellRoutes.connections("v 1")).toBe("/dashboard/connections?vault=v%201");
-  });
-});
-
-describe("shellRoutes.documents", () => {
-  it("is the documents surface, on one vault or the one the person was last in", () => {
-    expect(shellRoutes.documents()).toBe("/dashboard/documents");
-    expect(shellRoutes.documents("v 1")).toBe("/dashboard/documents?vault=v%201");
+  it("is the Connections tab of the documents surface, for one vault or the one the person is in", () => {
+    expect(shellRoutes.connections()).toBe("/dashboard/documents/connections");
+    expect(shellRoutes.connections("v 1")).toBe("/dashboard/documents/connections?vault=v%201");
   });
 });

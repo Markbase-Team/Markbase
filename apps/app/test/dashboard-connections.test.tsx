@@ -1,14 +1,13 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
-// The desktop app's main window and the Connections page: the path it is at
-// draws the page while the `connections` flag is on, and the "not here yet"
-// backstop while it is off; the rail opens it rather than tagging it "coming
-// soon"; and the shell names the routes the docs feature asks
-// for. The
-// bridge, the docs surfaces and the flag are faked.
+// The desktop app's main window and Connections: a tab of the documents
+// surface, so its path draws that surface; the rail lists it (and opens it,
+// rather than tagging it "coming soon") while the `connections` flag is on;
+// and the shell names the route the docs feature asks for. The bridge, the
+// docs surface and the flag are faked.
 
 let flagOn = true;
 vi.mock("@markbase/ui/flags", () => ({
@@ -17,7 +16,6 @@ vi.mock("@markbase/ui/flags", () => ({
 }));
 vi.mock("@markbase/docs/ui", () => ({
   DocsShell: () => <p>documents surface</p>,
-  ConnectionsPage: () => <p>connections page</p>,
 }));
 vi.mock("@markbase/ui/report-app-open", () => ({ ReportAppOpen: () => null }));
 vi.mock("../src/renderer/dashboard/desktop-ports", () => ({ desktopDocsPorts: () => ({}) }));
@@ -35,7 +33,7 @@ process.env.MARKBASE_FEATURES_JSON = JSON.stringify([
     id: "docs",
     sidebar: [
       { id: "documents", title: "Documents", href: "/dashboard/documents", icon: "FileText" },
-      { id: "connections", title: "Connections", href: "/dashboard/connections", icon: "Plug", flag: "connections" },
+      { id: "connections", title: "Connections", href: "/dashboard/documents/connections", icon: "Plug", flag: "connections" },
     ],
   },
 ]);
@@ -61,39 +59,37 @@ beforeAll(async () => {
     },
   });
   document.body.innerHTML = '<div id="root"></div>';
-  window.history.replaceState(null, "", "/dashboard/connections");
+  window.history.replaceState(null, "", "/dashboard/documents/connections");
   await import("../src/renderer/dashboard/main");
 });
 afterEach(() => cleanup());
 
-describe("the main window at /dashboard/connections", () => {
-  it("draws the Connections page while the flag is on, and the rail opens it", async () => {
+describe("the main window at /dashboard/documents/connections", () => {
+  it("draws the documents surface, and the rail lists Connections while the flag is on", async () => {
     flagOn = true;
     render(rendered!);
-    expect(await screen.findByText("connections page")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Connections" }).getAttribute("href")).toBe("/dashboard/connections");
+    expect(await screen.findByText("documents surface")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Connections" }).getAttribute("href")).toBe("/dashboard/documents/connections");
     expect(screen.queryByText(/coming soon/i)).toBeNull();
   });
 
-  it("says the page is not here while the flag is off, and the documents still open", async () => {
+  it("lists no Connections while the flag is off", async () => {
     flagOn = false;
     render(rendered!);
-    expect(await screen.findByText(/isn.t in the desktop app yet/)).toBeTruthy();
-    act(() => window.history.pushState(null, "", "/dashboard/documents"));
     expect(await screen.findByText("documents surface")).toBeTruthy();
-    act(() => window.history.pushState(null, "", "/dashboard/connections"));
+    expect(screen.queryByRole("link", { name: "Connections" })).toBeNull();
   });
 });
 
 describe("DesktopNavigation", () => {
-  it("names the Documents and Connections routes the docs feature asks for", async () => {
+  it("names the Connections route the docs feature asks for", async () => {
     const { DesktopNavigation } = await import("../src/renderer/dashboard/desktop-navigation");
     const { useNavigation } = await import("@markbase/ui/navigation");
     function Routes() {
       const { routes } = useNavigation();
       return (
         <p>
-          {routes.connections()} {routes.connections("v 1")} {routes.documents()} {routes.documents("v 1")}
+          {routes.connections()} {routes.connections("v 1")}
         </p>
       );
     }
@@ -102,6 +98,6 @@ describe("DesktopNavigation", () => {
         <Routes />
       </DesktopNavigation>
     );
-    expect(screen.getByText("/dashboard/connections /dashboard/connections?vault=v%201 /dashboard/documents /dashboard/documents?vault=v%201")).toBeTruthy();
+    expect(screen.getByText("/dashboard/documents/connections /dashboard/documents/connections?vault=v%201")).toBeTruthy();
   });
 });

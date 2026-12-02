@@ -16,7 +16,7 @@ vi.mock("../src/supabase", () => ({
   },
 }));
 
-const { flagOn, flagsFor } = await import("../src/flags");
+const { flagsFor } = await import("../src/flags");
 
 beforeEach(() => {
   answer = { data: [], error: null };
@@ -48,14 +48,5 @@ describe("flagsFor", () => {
     expect(await flagsFor("u1")).toEqual([]);
     expect(log).toHaveBeenCalledWith("[flags] feature_flags:", "down");
     log.mockRestore();
-  });
-});
-
-describe("flagOn", () => {
-  it("says whether one flag is on", async () => {
-    answer = { data: [{ name: "connections", enabled: true, user_ids: [] }], error: null };
-    expect(await flagOn("connections", "u9")).toBe(true);
-    answer = { data: [], error: null };
-    expect(await flagOn("connections", "u9")).toBe(false);
   });
 });

@@ -43,10 +43,8 @@ function Link({
 
 /** Where this shell puts the pages features link to; the web's table is lib/shell-routes.ts. */
 const DESKTOP_ROUTES = {
-  documents: (vaultId?: string): string =>
-    vaultId ? `/dashboard/documents?vault=${encodeURIComponent(vaultId)}` : "/dashboard/documents",
   connections: (vaultId?: string): string =>
-    vaultId ? `/dashboard/connections?vault=${encodeURIComponent(vaultId)}` : "/dashboard/connections",
+    vaultId ? `/dashboard/documents/connections?vault=${encodeURIComponent(vaultId)}` : "/dashboard/documents/connections",
 };
 
 interface Location {

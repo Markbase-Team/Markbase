@@ -59,14 +59,11 @@ function FakeLink({ href, children, ...rest }: AnchorHTMLAttributes<HTMLAnchorEl
 /** A shell's navigation: `push` a mock, the query from `search`, the routes the docs feature names. */
 export function fakeNavigation(search = "", over: Partial<Navigation> = {}): Navigation {
   return {
-    pathname: "/dashboard/connections",
+    pathname: "/dashboard/documents",
     searchParams: new URLSearchParams(search),
     push: vi.fn(),
     refresh: () => {},
-    routes: {
-      documents: (vaultId?: string) => `/documents${vaultId ? `?vault=${vaultId}` : ""}`,
-      connections: (vaultId?: string) => `/connections${vaultId ? `?vault=${vaultId}` : ""}`,
-    },
+    routes: { connections: (vaultId?: string) => `/connections${vaultId ? `?vault=${vaultId}` : ""}` },
     Link: FakeLink,
     ...over,
   };
