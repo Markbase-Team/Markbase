@@ -106,7 +106,7 @@ const ghostBtn =
 
 // Every agent here connects to the hosted MCP address (/mcp) and signs in in
 // the browser.
-const AGENTS = ["Claude Code", "Claude", "Codex", "Cursor", "VS Code", "opencode", "Pi", "OpenClaw"];
+const AGENTS = ["Claude Code", "Claude", "ChatGPT", "Codex", "Cursor", "VS Code", "opencode", "Pi", "OpenClaw"];
 
 // Four things that are true of every document, said once, with dividers between
 // them the way a product spec sheet does it.
@@ -140,7 +140,7 @@ const FAQ: { q: string; a: string }[] = [
   },
   {
     q: "Which agents can work on them?",
-    a: "Claude, Claude Code, Codex, Cursor, VS Code, opencode, Pi and OpenClaw, over MCP. Add the address https://markbase.so/mcp to the agent and sign in in your browser; the dashboard has one-click buttons for the common ones. Any other agent that speaks MCP connects the same way.",
+    a: "Claude, ChatGPT, Claude Code, Codex, Cursor, VS Code, opencode, Pi and OpenClaw, over MCP. Add the address https://markbase.so/mcp to the agent and sign in in your browser; the dashboard has one-click buttons for the common ones. In ChatGPT, open Plugins, choose Add, then Add custom MCP server, and paste the address. Any other agent that speaks MCP connects the same way.",
   },
   {
     q: "Can an agent rewrite my whole document?",
