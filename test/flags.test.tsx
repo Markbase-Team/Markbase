@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { AnchorHTMLAttributes, ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MeFlags } from "@markbase/shared/flags";
@@ -30,6 +30,11 @@ beforeEach(() => {
   answer = Promise.resolve({ flags: ["connections"] });
   window.matchMedia ??= (query: string): MediaQueryList =>
     ({ matches: false, media: query, onchange: null, addListener: () => {}, removeListener: () => {}, addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false }) as MediaQueryList;
+  globalThis.ResizeObserver ??= class {
+    observe(): void {}
+    unobserve(): void {}
+    disconnect(): void {}
+  };
 });
 afterEach(() => cleanup());
 
@@ -88,7 +93,7 @@ function Link({ href, children, ...rest }: AnchorHTMLAttributes<HTMLAnchorElemen
 function rail() {
   return (
     <NavigationProvider value={{ pathname: "/", searchParams: new URLSearchParams(), push: () => {}, refresh: () => {}, routes: {} as never, Link }}>
-      <SidebarProvider>
+      <SidebarProvider open={false}>
         <AppRail
           entries={[
             { id: "documents", title: "Documents", href: "/dashboard/documents", icon: "FileText" },
@@ -106,6 +111,19 @@ describe("AppRail", () => {
     expect(screen.getByRole("link", { name: "Documents" })).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Connections" })).toBeNull();
     expect((await screen.findByRole("link", { name: "Connections" })).getAttribute("href")).toBe("/dashboard/connections");
+  });
+
+  it("stays an icon rail when hovered, each icon named in a tooltip", async () => {
+    render(rail());
+    const docs = screen.getByRole("link", { name: "Documents" });
+    const sidebar = document.querySelector('[data-side="left"][data-state]') as HTMLElement;
+    fireEvent.mouseEnter(sidebar);
+    expect(sidebar.getAttribute("data-state")).toBe("collapsed");
+    await act(async () => {
+      fireEvent.pointerMove(docs);
+      fireEvent.focus(docs);
+    });
+    expect((await screen.findByRole("tooltip")).textContent).toContain("Documents");
   });
 
   it("never lists it for someone the flag is off for", async () => {

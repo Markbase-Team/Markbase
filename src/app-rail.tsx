@@ -24,8 +24,6 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
-  SidebarRail,
-  useSidebar,
 } from "./sidebar";
 import type { SidebarSlotMap, SidebarSlotProps } from "./sidebar-slot";
 import { isDesktopApp } from "@markbase/shared/host";
@@ -89,13 +87,13 @@ export function AppRail({
 }) {
   const { Link } = useNavigation();
   const isDesktop = isDesktopApp();
-  // Desktop and web alike: the sidebar sits collapsed to an icon rail and
-  // expands (as an overlay) only while hovered. Below the md breakpoint it is
-  // still that rail (`mobile="rail"`), not a drawer: a window made narrow used
-  // to lose its main navigation outright, when all it should lose is the
-  // labels. Mouse events don't fire on touch, so hover is a no-op there and
-  // the icons are what a phone gets.
-  const { setOpen, isMobile } = useSidebar();
+  // Desktop and web alike: the sidebar is an icon rail and stays one. It
+  // does not expand on hover; each icon names itself in a tooltip instead
+  // (SidebarMenuButton's `tooltip`, shown while the rail is collapsed). The
+  // shells hold it closed (`open={false}` on SidebarProvider), so neither the
+  // edge nor ⌘/Ctrl+B opens it. Below the md breakpoint it is still that
+  // rail (`mobile="rail"`), not a drawer: a window made narrow used to lose
+  // its main navigation outright.
   // An entry that names a feature flag waits for it: hidden until the flags
   // come back, and for good for someone the flag is off for.
   const flags: readonly string[] = useFlags();
@@ -118,10 +116,7 @@ export function AppRail({
       />
       <Sidebar
         collapsible="icon"
-        hoverExpand
         mobile="rail"
-        onMouseEnter={isMobile ? undefined : () => setOpen(true)}
-        onMouseLeave={isMobile ? undefined : () => setOpen(false)}
         // Lighten + un-bold every nav label (top items, project sub-items,
         // footer) — they darken to full colour on hover.
         className="[&_[data-sidebar=menu-button]]:font-normal [&_[data-sidebar=menu-button]]:text-muted-foreground [&_[data-sidebar=menu-sub-button]]:font-normal [&_[data-sidebar=menu-sub-button]]:text-muted-foreground"
@@ -182,9 +177,6 @@ export function AppRail({
         </div>
 
         {children}
-
-        {/* Edge rail: click (or ⌘/Ctrl+B) to collapse to icons and back. */}
-        <SidebarRail />
       </Sidebar>
     </>
   );
