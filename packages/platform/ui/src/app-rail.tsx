@@ -28,6 +28,7 @@ import {
 import type { SidebarSlotMap, SidebarSlotProps } from "./sidebar-slot";
 import { isDesktopApp } from "@markbase/shared/host";
 import { useFlags } from "./flags";
+import { useConnectedAgents } from "./agents";
 import { cn } from "./utils";
 
 // The app's main sidebar — the icon rail every feature sits beside.
@@ -156,9 +157,10 @@ export function AppRail({
                   return (
                     <SidebarMenuItem key={entry.id}>
                       <SidebarMenuButton asChild tooltip={entry.title}>
-                        <Link href={entry.href}>
+                        <Link href={entry.href} className="relative">
                           {Icon ? <Icon /> : null}
                           <span>{entry.title}</span>
+                          {entry.alert === "no-agents" && <NoAgentsDot />}
                         </Link>
                       </SidebarMenuButton>
                     </SidebarMenuItem>
@@ -179,5 +181,22 @@ export function AppRail({
         {children}
       </Sidebar>
     </>
+  );
+}
+
+/**
+ * The red dot on an entry that asks for an agent, while the account has none.
+ * Nothing until the answer comes: a dot that flashes up and goes is worse than
+ * one that arrives a moment late.
+ */
+function NoAgentsDot() {
+  const agents = useConnectedAgents();
+  if (!agents || agents.length > 0) return null;
+  return (
+    <span
+      role="img"
+      aria-label="No agent connected"
+      className="absolute top-1.5 left-6 size-2 rounded-full bg-red-500 ring-2 ring-sidebar"
+    />
   );
 }

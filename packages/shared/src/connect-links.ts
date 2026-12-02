@@ -9,8 +9,11 @@ export const MCP_SERVER_NAME = "markbase-docs";
 
 export type ConnectKind = "link" | "command" | "paste" | "page";
 
+/** An agent Markbase can be added to. */
+export type AgentId = "claude" | "chatgpt" | "claude-code" | "codex" | "cursor" | "vscode";
+
 export interface ConnectOption {
-  id: "claude" | "chatgpt" | "claude-code" | "codex" | "cursor" | "vscode";
+  id: AgentId;
   name: string;
   /** What kind of app it is, under the name. */
   caption: string;
@@ -21,6 +24,8 @@ export interface ConnectOption {
   copy?: string;
   /** Said once the click has done its part. */
   after: string;
+  /** What is left to do in the agent, in one short line, for where there is no room for `steps`. */
+  next: string;
   /** What to do in the app once the server is added, in order, when it takes more than a sign-in prompt. */
   steps?: string[];
   /**
@@ -100,6 +105,7 @@ function claudeOption(mcpUrl: string): ConnectOption {
       kind: "page",
       href: CLAUDE_DIRECTORY_URL,
       after: "Opened Markbase in Claude's directory. Choose Connect, then sign in.",
+      next: "Choose Connect, then sign in.",
     };
   }
   return {
@@ -110,6 +116,7 @@ function claudeOption(mcpUrl: string): ConnectOption {
     href: CLAUDE_CONNECTORS_URL,
     copy: mcpUrl,
     after: "Address copied. In Claude, choose Add custom connector and paste it.",
+    next: "In Claude, add a custom connector and paste it.",
   };
 }
 
@@ -138,6 +145,7 @@ export function connectOptions(mcpUrl: string): ConnectOption[] {
       href: CHATGPT_APPS_URL,
       copy: mcpUrl,
       after: "Address copied. In ChatGPT Plugins, choose Add custom MCP server and paste it.",
+      next: "In ChatGPT Plugins, add a custom MCP server and paste it.",
       steps: chatgptSteps(mcpUrl),
     },
     {
@@ -147,6 +155,7 @@ export function connectOptions(mcpUrl: string): ConnectOption[] {
       kind: "command",
       copy: claudeCodeCommand(mcpUrl),
       after: "Command copied. Run it in your terminal, then /mcp in Claude Code to sign in.",
+      next: "Then run /mcp in Claude Code to sign in.",
     },
     {
       id: "codex",
@@ -155,6 +164,7 @@ export function connectOptions(mcpUrl: string): ConnectOption[] {
       kind: "command",
       copy: codexCommand(mcpUrl),
       after: `Command copied. Run it in your terminal, then: codex mcp login ${MCP_SERVER_NAME}`,
+      next: `Then run codex mcp login ${MCP_SERVER_NAME}.`,
     },
     {
       id: "cursor",
@@ -163,6 +173,7 @@ export function connectOptions(mcpUrl: string): ConnectOption[] {
       kind: "link",
       href: cursorInstallLink(mcpUrl),
       after: "Asked Cursor to add Markbase. Cursor should open and ask you to install it.",
+      next: "Install it in Cursor, then sign in.",
       fallback: {
         text: cursorConfigEntry(mcpUrl),
         where: "Cursor did not open? Add this to ~/.cursor/mcp.json (or Cursor Settings, MCP), then sign in when Cursor asks.",
@@ -176,6 +187,7 @@ export function connectOptions(mcpUrl: string): ConnectOption[] {
       kind: "link",
       href: vscodeInstallLink(mcpUrl),
       after: "Asked VS Code to add Markbase. VS Code should open and ask you to install it.",
+      next: `Install it, then start ${MCP_SERVER_NAME} from MCP: List Servers.`,
       fallback: {
         text: vscodeAddCommand(mcpUrl),
         where: "VS Code did not open? Run this in a terminal instead.",
@@ -184,4 +196,45 @@ export function connectOptions(mcpUrl: string): ConnectOption[] {
       steps: vscodeSteps(mcpUrl),
     },
   ];
+}
+
+// --- which agents are connected ----------------------------------------------
+
+/** One agent connected to the account, as GET /api/v1/me/agents answers it. */
+export interface ConnectedAgent {
+  agent: AgentId;
+  /** The most recent use of any of its keys. */
+  last_used_at: string | null;
+}
+
+export interface MeAgents {
+  agents: ConnectedAgent[];
+}
+
+const BY_PROVIDER: Record<string, AgentId> = {
+  claude_code: "claude-code",
+  claude_desktop: "claude",
+  codex: "codex",
+  cursor: "cursor",
+};
+
+/**
+ * The agent a key belongs to, or null for one that is not an agent's (the
+ * desktop app's own, the CLI before an agent uses it, a key made by hand).
+ *
+ * The provider the key's first MCP call stamped settles it. Before that, or
+ * for an agent with no provider of its own (ChatGPT, VS Code), the key's name
+ * does: a connector's sign-in names the key after the client it registered.
+ */
+export function agentOfKey(key: { name: string; provider: string }): AgentId | null {
+  const stamped = BY_PROVIDER[key.provider];
+  if (stamped) return stamped;
+  const n = key.name.toLowerCase();
+  if (n.includes("chatgpt") || n.includes("openai")) return "chatgpt";
+  if (n.includes("visual studio code") || n.includes("vs code") || n.includes("vscode")) return "vscode";
+  if (n.includes("claude code") || n.includes("claude-code")) return "claude-code";
+  if (n.includes("claude")) return "claude";
+  if (n.includes("codex")) return "codex";
+  if (n.includes("cursor")) return "cursor";
+  return null;
 }

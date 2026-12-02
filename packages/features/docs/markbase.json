@@ -14,7 +14,8 @@
       "title": "Connections",
       "href": "/dashboard/documents/connections",
       "icon": "Plug",
-      "flag": "connections"
+      "flag": "connections",
+      "alert": "no-agents"
     }
   ],
   "routes": [

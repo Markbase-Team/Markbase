@@ -36,6 +36,11 @@ export const SidebarEntry = z
      * which the package-boundary test checks.
      */
     flag: z.string().regex(/^[a-z][a-z0-9-]*$/, "a flag name").optional(),
+    /**
+     * What earns the entry a red dot in the rail. `no-agents`: the account
+     * has no agent connected yet, which the Connections entry asks for.
+     */
+    alert: z.enum(["no-agents"]).optional(),
   })
   .strict();
 

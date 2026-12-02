@@ -10,7 +10,8 @@ import { fakeNavigation, withNavigation } from "./fakes";
 // flag and the vault's connections are faked.
 
 let on = true;
-vi.mock("@markbase/ui/flags", () => ({ useFlag: () => on }));
+let runbooks = true;
+vi.mock("@markbase/ui/flags", () => ({ useFlags: () => [...(on ? ["connections"] : []), ...(runbooks ? ["runbooks"] : [])] }));
 let listed: WebhookConnection[] = [];
 const json = vi.fn(async (_path: string) => ({ webhooks: listed }));
 vi.mock("@markbase/shared/api-client", () => ({ api: { json: (path: string) => json(path) } }));
@@ -22,6 +23,7 @@ const GRAFANA: WebhookConnection = { ...GITHUB, id: "w2", source: "grafana", rep
 
 beforeEach(() => {
   on = true;
+  runbooks = true;
   listed = [];
   json.mockClear();
 });
@@ -57,10 +59,13 @@ describe("ConnectHint", () => {
     expect(screen.queryByTestId("connect-hint")).toBeNull();
   });
 
-  it("asks nothing with the flag off, no vault, or nothing set", () => {
+  it("asks nothing with either flag off, no vault, or nothing set", () => {
     on = false;
     hint("v1", { service: "api" });
     on = true;
+    runbooks = false;
+    hint("v1", { service: "api" });
+    runbooks = true;
     hint(null, { service: "api" });
     hint("v1", { status: "stable" });
     expect(json).not.toHaveBeenCalled();

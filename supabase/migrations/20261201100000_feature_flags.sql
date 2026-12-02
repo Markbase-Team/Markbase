@@ -23,10 +23,16 @@ alter table public.feature_flags enable row level security;
 revoke all on public.feature_flags from public, anon, authenticated;
 grant select, insert, update, delete on public.feature_flags to service_role;
 
--- The Connections page (GitHub and Grafana OnCall per vault): off for everyone
--- until it has been tried. To try it yourself:
+-- Both off for everyone until they have been tried. To try one yourself:
 --   update public.feature_flags
 --      set user_ids = array_append(user_ids, (select id from auth.users where email = '<you>'))
 --    where name = 'connections';
+--
+-- connections: the Connections tab and its place in the rail, with the agents
+--   connected to the account.
+-- runbooks: what runbooks are built on: each vault's webhooks (GitHub, Grafana
+--   OnCall) in the Connections tab, and the Properties hints that ask for them.
 insert into public.feature_flags (name, description)
-values ('connections', 'The Connections page: GitHub and Grafana OnCall, per vault');
+values
+  ('connections', 'The Connections tab: the agents connected to the account'),
+  ('runbooks', 'Runbooks: per-vault webhooks (GitHub, Grafana OnCall) and the Properties hints for them');

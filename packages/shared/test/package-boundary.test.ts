@@ -757,6 +757,11 @@ const ONE_DEFINITION: { what: string; home: string; copy: RegExp }[] = [
     home: "packages/platform/ui/src/flags.ts",
     copy: /["'`]\/api\/v1\/me\/flags["'`]/,
   },
+  {
+    what: "the one request for the account's connected agents",
+    home: "packages/platform/ui/src/agents.ts",
+    copy: /["'`]\/api\/v1\/me\/agents["'`]/,
+  },
 ];
 
 function dependsOnShared(dir: string): boolean {

@@ -5,9 +5,9 @@
 //
 // The server answers GET /api/v1/me/flags with the names that are on for the
 // caller; the UI asks through `useFlag` (@markbase/ui/flags) and a server page
-// through `flagOn` (@markbase/server/flags). Nothing else reads the table.
+// through `flagsFor` (@markbase/server/flags). Nothing else reads the table.
 
-export const FLAG_NAMES = ["connections"] as const;
+export const FLAG_NAMES = ["connections", "runbooks"] as const;
 
 export type FlagName = (typeof FLAG_NAMES)[number];
 

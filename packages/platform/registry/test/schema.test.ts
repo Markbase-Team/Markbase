@@ -72,6 +72,13 @@ describe("feature manifest schema", () => {
         expect(() => withSidebar({ ...entry, flag })).toThrow();
       }
     });
+
+    // A red dot in the rail, for something the entry asks the person to do.
+    it("may name an alert the rail knows", () => {
+      expect(withSidebar({ ...entry, alert: "no-agents" }).sidebar[0].alert).toBe("no-agents");
+      expect(withSidebar(entry).sidebar[0].alert).toBeUndefined();
+      expect(() => withSidebar({ ...entry, alert: "unread" })).toThrow();
+    });
   });
 
   it("emits a JSON Schema for editors", () => {

@@ -2,7 +2,7 @@
 
 import { Plug } from "lucide-react";
 import type { JSONValue, WebhookConnection, WebhookSource } from "@markbase/shared/docs";
-import { useFlag } from "@markbase/ui/flags";
+import { useFlags } from "@markbase/ui/flags";
 import { useNavigation } from "@markbase/ui/navigation";
 import type {} from "./routes";
 import { useVaultConnections } from "./use-vault-connections";
@@ -33,7 +33,10 @@ export function missingTools(
 }
 
 export function ConnectHint({ vaultId, data }: { vaultId: string | null | undefined; data: Record<string, JSONValue> }) {
-  const on = useFlag("connections");
+  // The hint is about webhooks, which sit behind `runbooks`, and leads to the
+  // Connections tab, which sits behind `connections`: both have to be on.
+  const flags = useFlags();
+  const on = flags.includes("connections") && flags.includes("runbooks");
   const wanted = NEEDS.some((n) => isSet(data[n.field]));
   if (!on || !wanted || !vaultId) return null;
   return <Hints vaultId={vaultId} data={data} />;

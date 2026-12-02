@@ -72,6 +72,16 @@ export const ACCOUNT_ENDPOINTS: readonly DocEndpoint[] = [
     why: "Which parts of the app's own screens to show; nothing an agent acts on.",
   },
   {
+    id: "me_readAgents",
+    method: "GET",
+    path: "/me/agents",
+    capability: null,
+    scope: "read",
+    summary: "The agents connected to this account, with when each was last used",
+    humanOnly: true,
+    why: "Which agents the app's Connections tab shows as connected; nothing an agent acts on.",
+  },
+  {
     id: "me_setProfile",
     method: "PUT",
     path: "/me/profile",

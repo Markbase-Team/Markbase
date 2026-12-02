@@ -1,182 +1,153 @@
 "use client";
 
 import { useState } from "react";
-import { GitMerge, Loader2, Plug, RefreshCw, Siren } from "lucide-react";
-import { WEBHOOK_SOURCES, type NewWebhookSecret, type WebhookConnection, type WebhookSource } from "@markbase/shared/docs";
+import { Copy, GitMerge, Loader2, MoreHorizontal, RefreshCw, Siren } from "lucide-react";
+import { type NewWebhookSecret, type WebhookConnection, type WebhookSource } from "@markbase/shared/docs";
 import { Button } from "@markbase/ui/button";
-import { CopyButton } from "@markbase/ui/copy-button";
-import { RelativeTime } from "@markbase/ui/relative-time";
-import { cn } from "@markbase/ui/utils";
-import { useVaultConnections } from "./use-vault-connections";
+import { CopyField } from "@markbase/ui/copy-field";
+import { copyText } from "@markbase/ui/clipboard";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@markbase/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@markbase/ui/dropdown-menu";
 
-// A vault's connections, as the Connections page shows them: where its owner connects
-// GitHub and Grafana OnCall, so merged pull requests and incidents land on
-// the timelines of the documents they are about. One card per tool. Connect
-// makes the webhook and shows its URL and secret once, with the tool's own
-// setup steps; connected, the card shows the URL, when the last delivery
-// arrived, and Rotate secret. Nothing here calls GitHub or Grafana: the owner
-// pastes what the card shows into the tool.
+// A vault's webhooks: GitHub and Grafana OnCall, so merged pull requests and
+// incidents land on the timelines of the documents they are about. The
+// Connections tab lists them; this is what each is, the menu on a connected
+// one (Copy URL, Rotate secret), and the dialog Connect opens: the repository
+// to name for GitHub, then the URL and the secret, shown once, with the tool's
+// own setup steps. A rotation lands in the same dialog. Nothing here calls
+// GitHub or Grafana: the owner pastes what it shows into the tool.
 
-/** What each tool is called and does, for its card. */
-const TOOLS: Record<WebhookSource, { name: string; Icon: typeof GitMerge; does: string; setUp: string }> = {
+/** What each tool is called and does. */
+export const WEBHOOK_TOOLS: Record<WebhookSource, { name: string; Icon: typeof GitMerge; brief: string; does: string; setUp: string }> = {
   github: {
     name: "GitHub",
     Icon: GitMerge,
+    brief: "Pull requests and commits",
     does: "Merged pull requests and pushed commits land on the timelines of the documents whose covers name their files.",
     setUp: "Set it up in GitHub",
   },
   grafana: {
     name: "Grafana OnCall",
     Icon: Siren,
+    brief: "Incidents",
     does: "Alert groups created and resolved land on the timelines of the documents whose service they name.",
     setUp: "Set it up in Grafana OnCall",
   },
 };
-
-/** The two cards, fed by the vault's webhooks. */
-export function VaultConnections({ vaultId }: { vaultId: string }) {
-  const { connections, fresh, loading, busy, error, connect } = useVaultConnections(vaultId, true);
-  return (
-    <div className="space-y-3" data-testid="vault-connections">
-      {WEBHOOK_SOURCES.map((source) => (
-        <ConnectionCard
-          key={source}
-          source={source}
-          connection={connections[source]}
-          fresh={fresh[source] ?? null}
-          loading={loading}
-          busy={busy === source}
-          onConnect={(repository) => void connect(source, repository)}
-        />
-      ))}
-      {error && <p className="text-sm text-destructive">{error}</p>}
-    </div>
-  );
-}
+const TOOLS = WEBHOOK_TOOLS;
 
 const ROTATE_WARNING = "The old secret stops working the moment the new one is made, so the tool stops delivering until it has the new one. Rotate?";
 
-export function ConnectionCard({
+/** A connected webhook's ⋯: copy its URL, or rotate its secret (after the warning). */
+export function WebhookMenu({
   source,
   connection,
-  fresh,
-  loading,
-  busy,
-  onConnect,
+  onRotate,
 }: {
   source: WebhookSource;
-  connection: WebhookConnection | null;
+  connection: WebhookConnection;
+  onRotate: () => void;
+}) {
+  const tool = TOOLS[source];
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        aria-label={`${tool.name} options`}
+        className="grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground transition hover:bg-muted hover:text-foreground"
+      >
+        <MoreHorizontal className="size-4" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="min-w-44">
+        <DropdownMenuItem onSelect={() => void copyText(connection.url, { copied: "URL copied." })}>
+          <Copy className="size-4" />
+          Copy URL
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => setTimeout(() => confirm(ROTATE_WARNING) && onRotate(), 0)}>
+          <RefreshCw className="size-4" />
+          Rotate secret
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/**
+ * Connecting a webhook, or what a connect or rotation made: for GitHub the
+ * repository to name first, then the URL and the secret, shown once, with
+ * the tool's own setup steps.
+ */
+export function WebhookDialog({
+  source,
+  fresh,
+  busy,
+  onConnect,
+  onClose,
+}: {
+  source: WebhookSource;
   fresh: NewWebhookSecret | null;
-  loading: boolean;
   busy: boolean;
-  /** Connect (with the repository for GitHub), or rotate when connected. */
   onConnect: (repository?: string) => void;
+  onClose: () => void;
 }) {
   const tool = TOOLS[source];
   const [repository, setRepository] = useState("");
-  const connected = connection !== null;
-  const needsRepository = source === "github" && !connected;
-
-  function rotate(): void {
-    if (confirm(ROTATE_WARNING)) onConnect();
-  }
-
+  const needsRepository = source === "github";
   return (
-    <section className="rounded-lg border p-4" data-testid={`connection-${source}`}>
-      <div className="flex items-center gap-2">
-        <tool.Icon className="size-4 shrink-0 text-muted-foreground" />
-        <h3 className="min-w-0 flex-1 truncate text-sm font-semibold">{tool.name}</h3>
-        <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", connected ? "bg-[#e5ff6e] text-zinc-900" : "border text-muted-foreground")}>
-          {loading ? "Checking…" : connected ? "Connected" : "Not connected"}
-        </span>
-      </div>
-      <p className="mt-1.5 text-sm text-muted-foreground">{tool.does}</p>
-
-      {connected ? (
-        <dl className="mt-3 space-y-1.5 text-sm">
-          {source === "github" && <Row label="Repository">{connection.repository ?? <span className="text-muted-foreground">Not named</span>}</Row>}
-          <Row label="URL">
-            <span className="flex min-w-0 items-center gap-1">
-              <code className="min-w-0 truncate text-xs">{connection.url}</code>
-              <CopyButton text={connection.url} label={`Copy the ${tool.name} URL`} iconOnly />
-            </span>
-          </Row>
-          <Row label="Last delivery">{connection.last_received_at ? <RelativeTime value={connection.last_received_at} /> : "never"}</Row>
-        </dl>
-      ) : (
-        !loading &&
-        needsRepository && (
-          <label className="mt-3 block text-sm">
-            <span className="text-muted-foreground">Repository</span>
-            <input
-              value={repository}
-              onChange={(e) => setRepository(e.target.value)}
-              placeholder="owner/name"
-              className="mt-1 w-full rounded-lg border bg-background px-3 py-2 font-mono text-sm outline-none focus:border-foreground"
-            />
-          </label>
-        )
-      )}
-
-      {!loading && (
-        <div className="mt-3 flex justify-end">
-          {connected ? (
-            <Button type="button" variant="outline" size="sm" onClick={rotate} disabled={busy}>
-              {busy ? <Loader2 className="animate-spin" /> : <RefreshCw />}
-              Rotate secret
-            </Button>
-          ) : (
-            <Button
-              variant="accent"
-              size="cta"
-              onClick={() => onConnect(needsRepository ? repository.trim() : undefined)}
-              disabled={busy || (needsRepository && repository.trim() === "")}
-            >
-              {busy ? <Loader2 className="animate-spin" /> : <Plug />}
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="gap-5" data-testid={`dialog-${source}`}>
+        <DialogHeader className="border-b-0 pb-0">
+          <DialogTitle className="flex items-center gap-2.5 text-lg">
+            <tool.Icon className="size-5" />
+            {fresh ? tool.setUp : `Connect ${tool.name}`}
+          </DialogTitle>
+          {fresh && <DialogDescription>{fresh.how}</DialogDescription>}
+        </DialogHeader>
+        {fresh ? (
+          <FreshSecret tool={tool} fresh={fresh} />
+        ) : (
+          <form
+            className="space-y-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              onConnect(needsRepository ? repository.trim() : undefined);
+            }}
+          >
+            {needsRepository && (
+              <label className="block text-sm">
+                <span className="text-muted-foreground">Repository</span>
+                <input
+                  autoFocus
+                  value={repository}
+                  onChange={(e) => setRepository(e.target.value)}
+                  placeholder="owner/name"
+                  className="mt-1 w-full rounded-lg border bg-background px-3 py-2 font-mono text-sm outline-none focus:border-foreground"
+                />
+              </label>
+            )}
+            <Button type="submit" variant="accent" size="cta" className="w-full" disabled={busy || (needsRepository && repository.trim() === "")}>
+              {busy && <Loader2 className="animate-spin" />}
               Connect
             </Button>
-          )}
-        </div>
-      )}
-
-      {fresh && <FreshSecretBlock tool={tool} fresh={fresh} />}
-    </section>
+          </form>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }
 
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
+/** The URL and the secret, shown once. */
+function FreshSecret({ tool, fresh }: { tool: (typeof TOOLS)[WebhookSource]; fresh: NewWebhookSecret }) {
   return (
-    <div className="flex items-center gap-3">
-      <dt className="w-24 shrink-0 text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 flex-1 truncate">{children}</dd>
-    </div>
-  );
-}
-
-/** The URL and the secret, shown once, with the tool's own setup steps. */
-function FreshSecretBlock({ tool, fresh }: { tool: (typeof TOOLS)[WebhookSource]; fresh: NewWebhookSecret }) {
-  return (
-    <div className="mt-3 rounded-lg border border-l-[3px] border-l-[#c7e600] bg-[#fbffe9] p-3 text-sm dark:bg-[#e5ff6e]/10" data-testid="fresh-secret">
-      <p className="font-semibold">{tool.setUp}</p>
-      <p className="mt-1 text-muted-foreground">{fresh.how}</p>
-      {!fresh.created && <p className="mt-1 text-muted-foreground">The old secret has stopped working. Paste the new one into the tool.</p>}
-      <dl className="mt-2 space-y-1.5">
-        <Row label="URL">
-          <span className="flex min-w-0 items-center gap-1">
-            <code className="min-w-0 truncate text-xs">{fresh.url}</code>
-            <CopyButton text={fresh.url} label={`Copy the ${tool.name} URL`} iconOnly />
-          </span>
-        </Row>
-        <Row label="Secret">
-          <span className="flex min-w-0 items-center gap-1">
-            <code className="min-w-0 truncate text-xs" data-testid="secret">
-              {fresh.secret}
-            </code>
-            <CopyButton text={fresh.secret} label={`Copy the ${tool.name} secret`} iconOnly />
-          </span>
-        </Row>
-      </dl>
-      <p className="mt-2 text-xs text-muted-foreground">Shown once. Copy it now; Rotate secret makes a new one.</p>
+    <div className="space-y-3 text-sm" data-testid="fresh-secret">
+      {!fresh.created && <p className="text-muted-foreground">The old secret has stopped working. Paste the new one into the tool.</p>}
+      <CopyField label="URL" value={fresh.url} copyLabel={`Copy the ${tool.name} URL`} />
+      <CopyField label="Secret" value={fresh.secret} copyLabel={`Copy the ${tool.name} secret`} testId="secret" />
+      <p className="text-xs text-muted-foreground">Shown once. Copy it now; Rotate secret makes a new one.</p>
     </div>
   );
 }
