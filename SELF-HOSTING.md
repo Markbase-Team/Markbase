@@ -136,13 +136,84 @@ redeploy, not just a restart. And updating is a push: pull this repository's
 pushes that touch nothing the web app uses). Run the migrations (section 1)
 before the push when `supabase/migrations` changed.
 
-Or let GitHub run them. The workflow `.github/workflows/migrate.yml` applies
-`supabase/migrations` to your database on every push to `main` that changes
-them, once the repository secret `SUPABASE_DB_URL` holds the connection
-string from section 1 (**Settings → Secrets and variables → Actions** on your
-fork). Without the secret the job skips and says so. Vercel builds at the same
-time, so the new code and the new schema arrive about a minute apart; a
-migration the code cannot run without is still one to push by hand first.
+### Migrations before the code
+
+Or let GitHub run them. `.github/workflows/migrate.yml` applies
+`supabase/migrations` to your database on every push to `main`, once the
+repository secret `SUPABASE_DB_URL` holds the connection string from section
+1 (**Settings → Secrets and variables → Actions** on your fork). Use the
+**session pooler** URI (port 5432), not the direct one: the direct host is
+IPv6 only and GitHub's runners have no IPv6. Without the secret the job skips
+and says so.
+
+Vercel builds the same push at the same time. To keep that build off your
+domain until the schema is in, turn on Vercel's Deployment Checks: in the
+project, **Settings → Deployment Checks → Add Checks**, GitHub as the source,
+and require the check **Database ready**. Vercel then builds as soon as you
+push and promotes the build only once the migrations went in; if they fail,
+the previous build keeps serving. Without Deployment Checks the code and the
+schema arrive about a minute apart, in either order.
+
+A migration that destroys data (dropping a table or a column, changing a
+column's type, adding `not null`, truncating) dumps the tables it touches to
+the run's artifacts (kept 30 days) before it is applied. To have it wait for
+approval as well, add a required reviewer to a GitHub environment named
+`Production` (**Settings → Environments**; Vercel's GitHub app creates one).
+Its build waits on Vercel's side for as long as the run waits.
+
+### Knowing when it breaks
+
+An instance that fails tells the server log, and nobody reads a log. Three
+things tell a person instead. Each is off until you set its secret, so a fork
+is quiet by default.
+
+**The canary.** `.github/workflows/canary.yml` runs `scripts/canary.mjs`
+against the instance every fifteen minutes, and by hand (**Actions → Canary →
+Run workflow**). With an API key it creates a document, reads it back, edits
+one line, reads the edit, deletes the document and opens an MCP session: one
+line per check, and the run fails when a check fails or takes more than ten
+seconds. The failed run is the alert. To turn it on:
+
+1. **An account for it.** Sign up as, say, `canary@your-domain` (on a team
+   instance: add the address under **Settings → Invite your team** and join
+   with the link). Nothing else uses this account. The canary's documents go
+   to its default vault and are deleted at the end of every run, failed ones
+   included as long as the delete still answers; a document left behind is a
+   run that could not delete, and says which in its log.
+2. **An API key.** Signed in as that account, make a key on the **API keys**
+   page (`/dashboard/api-keys`) with read and write; the canary needs no
+   more than its own account.
+3. **The secret.** Put the key in the repository secret `CANARY_API_KEY`
+   (**Settings → Secrets and variables → Actions**). The hosted app is checked
+   at `https://markbase.so`; a fork sets the repository variable
+   `CANARY_BASE_URL` (same page, **Variables**) to its own instance.
+4. **Make sure a failed run reaches you.** GitHub mails a scheduled
+   workflow's failure to one person: whoever last changed the `schedule` line
+   in `canary.yml`, and only when their own GitHub settings allow it. Under
+   your GitHub **Settings → Notifications → Actions**, keep **Email** on and
+   **Send notifications for failed workflows only** on; a run you start by
+   hand mails you the same way. If the last change to that line was someone
+   else's, make a change of your own to it (another minute is enough).
+
+**The smoke run after a deploy.** Once **Database ready** passes,
+`migrate.yml` runs the same script against the instance with `--commit`, and
+the script waits first (up to five minutes) until `GET /api/v1` says `commit`
+is the one just pushed: Vercel promotes the build only after the check, so
+the domain serves the previous commit for a while. Then the six checks. The
+failed run is the signal; nothing rolls back, and the previous build is a
+redeploy away in Vercel. It uses the same `CANARY_API_KEY` and
+`CANARY_BASE_URL`, and skips without the key.
+
+**The error tracker.** `SENTRY_DSN`, set where the other environment
+variables are (`.env` for Docker, the project's Environment Variables on
+Vercel), is a Sentry DSN (`https://<key>@<host>/<project>`; sentry.io's free
+plan does, and so does your own Sentry). With it, every error a handler did
+not plan for, the ones answered with "Something went wrong on this Markbase
+instance", goes to Sentry as an event as well as to the log: the handler's
+name, the error, its stack and the commit, posted straight to the DSN's
+envelope endpoint, with no SDK in the app. Sentry mails the first occurrence
+of each new issue by default. Unset, nothing is sent and the log is all there
+is, as before.
 
 ### Scheduled jobs
 
