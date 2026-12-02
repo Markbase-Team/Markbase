@@ -208,7 +208,12 @@ jobs:
   smoke:
     name: Smoke test the deploy
     needs: ready
-    if: github.ref == 'refs/heads/main'
+    # always() first: without it the condition is an implicit success(),
+    # which is false whenever any job up the chain was skipped, and one
+    # always is (migrate or migrate_destructive). On 2026-12-02 that skipped
+    # this job on the very merge that added it. The check that matters is
+    # `ready` itself.
+    if: always() && needs.ready.result == 'success' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
