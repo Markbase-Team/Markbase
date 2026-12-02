@@ -231,14 +231,34 @@ jobs:
             echo "key=true" >> "$GITHUB_OUTPUT"
           fi
 
+      # Two commits deep: Vercel's ignored-build step diffs HEAD^ against HEAD.
       - uses: actions/checkout@v4
         if: steps.secrets.outputs.key == 'true'
+        with:
+          fetch-depth: 2
+
+      # A push that touches nothing the web app is built from (a workflow, the
+      # desktop app, docs) is never deployed: Vercel's ignored-build step skips
+      # it, the domain keeps serving the previous commit, and waiting for this
+      # one would fail after five minutes. The same script decides here, so
+      # "is this push deployed" has one answer. Exit 0 means Vercel skips.
+      # The canary every fifteen minutes still checks the domain.
+      - name: Does Vercel deploy this push?
+        if: steps.secrets.outputs.key == 'true'
+        id: deploy
+        run: |
+          if bash apps/web/vercel-ignore.sh; then
+            echo "Vercel does not build this push, so there is no new deploy to check; the scheduled canary keeps checking markbase.so."
+            echo "deployed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "deployed=true" >> "$GITHUB_OUTPUT"
+          fi
 
       - uses: actions/setup-node@v4
-        if: steps.secrets.outputs.key == 'true'
+        if: steps.deploy.outputs.deployed == 'true'
         with:
           node-version: 22
 
       - name: Wait for the domain to serve this commit, then check the write path
-        if: steps.secrets.outputs.key == 'true'
+        if: steps.deploy.outputs.deployed == 'true'
         run: node scripts/canary.mjs --base "$CANARY_BASE_URL" --commit "$GITHUB_SHA"
