@@ -75,10 +75,11 @@ export function reason(thrown, stepTimeoutMs = STEP_TIMEOUT_MS) {
 
 /**
  * Run one check, time it, print its line. The check throws to fail; a check
- * that takes longer than the step timeout fails too, whatever it answered.
- * Returns the check's value, or undefined after a failure.
+ * that takes longer than `limitMs` (the step timeout unless the check names
+ * its own) fails too, whatever it answered. Returns the check's value, or
+ * undefined after a failure.
  */
-export async function check(s, name, run, results) {
+export async function check(s, name, run, results, limitMs = s.stepTimeoutMs) {
   const started = s.now();
   let value;
   let error = null;
@@ -88,7 +89,7 @@ export async function check(s, name, run, results) {
     error = reason(thrown, s.stepTimeoutMs);
   }
   const ms = Math.round(s.now() - started);
-  if (error === null && ms > s.stepTimeoutMs) error = `took ${ms}ms, more than ${s.stepTimeoutMs}ms`;
+  if (error === null && ms > limitMs) error = `took ${ms}ms, more than ${limitMs}ms`;
   const ok = error === null;
   results.push({ name, ok, ms, error });
   s.log(`${ok ? "ok  " : "FAIL"} ${name} (${ms}ms)${ok ? "" : `: ${error}`}`);
@@ -140,7 +141,16 @@ export async function runCanary(options) {
   }
 
   if (s.commit !== null) {
-    const waited = await check(s, `deployed ${s.commit.slice(0, 7)}`, () => waitForCommit(s).then(() => true), results);
+    // The wait is bounded by its own deadline, not the step timeout: Vercel
+    // promotes the build some seconds after "Database ready", and that wait
+    // is not the instance being slow.
+    const waited = await check(
+      s,
+      `deployed ${s.commit.slice(0, 7)}`,
+      () => waitForCommit(s).then(() => true),
+      results,
+      s.deployWaitMs + s.stepTimeoutMs
+    );
     if (waited === undefined) return { ok: false, results };
   }
 
