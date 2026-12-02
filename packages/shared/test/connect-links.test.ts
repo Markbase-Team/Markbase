@@ -82,7 +82,7 @@ describe("connect links", () => {
     const chatgpt = connectOptions("https://docs.example.com/mcp").find((o) => o.id === "chatgpt");
     expect(chatgpt).toMatchObject({ kind: "paste", href: CHATGPT_APPS_URL, copy: "https://docs.example.com/mcp" });
     expect(chatgpt?.steps).toEqual(chatgptSteps("https://docs.example.com/mcp"));
-    expect(chatgpt?.steps?.join(" ")).toContain("Developer mode");
+    expect(chatgpt?.steps?.join(" ")).toContain("Add custom MCP server");
     expect(chatgpt?.steps?.join(" ")).toContain("https://docs.example.com/mcp");
   });
 });

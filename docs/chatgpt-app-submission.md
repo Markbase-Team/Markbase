@@ -10,13 +10,15 @@ has to be verified first.
 1. **Verify the publisher.** In the OpenAI Platform dashboard, verify the
    identity the app is published under (Markbase). A mismatched or unverified
    publisher is a stated reason for rejection.
-2. **Prove it works in ChatGPT.** OpenAI requires the server to work in
-   ChatGPT before review:
-   - ChatGPT, Settings, Apps, Advanced settings: turn on Developer mode.
-   - Create app: name `Markbase`, server URL `https://markbase.so/mcp`, OAuth.
-   - Sign in, then run every test prompt below and keep the answers and
-     screenshots.
-3. **Check what ChatGPT makes of our tools.** 50+ tools is a lot for a
+2. **Prove it works in ChatGPT.** Done on 2026-12-01 on a free ChatGPT
+   account: Plugins, Add, Add custom MCP server, `https://markbase.so/mcp`,
+   OAuth, Connect. Listing vaults drew the start card; "create a document"
+   called `docs_createDoc` and drew the document card. No Developer mode
+   was needed.
+3. **Domain verification.** The portal gives a token to serve as plain text
+   at `https://markbase.so/.well-known/openai-apps-challenge`; that needs a
+   small route once the token is known.
+4. **Check what ChatGPT makes of our tools.** 50+ tools is a lot for a
    directory app. Note any tool ChatGPT refuses or misuses; reviewers test
    the same prompts.
 
