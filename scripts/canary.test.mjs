@@ -147,6 +147,17 @@ describe("runCanary, waiting for a deploy", () => {
     expect(results).toHaveLength(7);
   });
 
+  it("passes a deploy that takes longer than a step to go live, then holds the checks to the step timeout", async () => {
+    let t = 0;
+    const { ok, results, lines } = await run(
+      { "GET /api/v1": sequence(answer(200, { commit: "old" }), answer(200, { commit: "old" }), answer(200, { commit: "new" })) },
+      { commit: "new", now: () => t, sleep: async (ms) => (t += ms) }
+    );
+    expect(ok).toBe(true);
+    expect(lines[0]).toBe("ok   deployed new (20000ms)");
+    expect(results.every((r) => r.ok)).toBe(true);
+  });
+
   it("gives up after the wait, saying what the domain serves instead, and checks nothing", async () => {
     let t = 0;
     const { ok, results, lines, calls } = await run(
