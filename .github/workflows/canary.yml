@@ -1,0 +1,74 @@
+name: Canary
+
+# Is markbase.so still taking writes? Every fifteen minutes this runs
+# scripts/canary.mjs against the hosted instance with a dedicated account's
+# API key: create a document, read it back, edit one line, read the edit,
+# delete it, and open an MCP session. One line per check; a check that fails
+# or takes more than ten seconds fails the run, and the failed run is the
+# alert. On 2026-11-30 every document create failed for nine hours before
+# anyone noticed (https://github.com/Markbase-Team/Markbase/pull/114); this
+# is the fifteen minutes.
+#
+# Who hears about a failed run is GitHub's notification settings, not this
+# file: a scheduled workflow's failure mails the person who last changed its
+# `schedule` line below, when their GitHub notifications send Actions mail
+# (SELF-HOSTING.md, "Knowing when it breaks"). With SLACK_WEBHOOK_URL set, one
+# line goes to Slack as well.
+#
+# Two repository settings, both optional: the secret CANARY_API_KEY (without
+# it every run skips and says so, so a fork is quiet) and the variable
+# CANARY_BASE_URL, for a fork that checks its own instance.
+on:
+  schedule:
+    # Every quarter hour, off the hour and the half, when GitHub's scheduler
+    # is least busy.
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: canary
+  cancel-in-progress: false
+
+jobs:
+  canary:
+    name: Write path
+    runs-on: ubuntu-latest
+    # Six checks of ten seconds at most, plus the runner's start.
+    timeout-minutes: 5
+    env:
+      CANARY_API_KEY: ${{ secrets.CANARY_API_KEY }}
+      CANARY_BASE_URL: ${{ vars.CANARY_BASE_URL || 'https://markbase.so' }}
+    steps:
+      # A secret cannot be tested in a job's `if`, so the first step reads
+      # it and every later step keys off the answer.
+      - name: Is a canary key configured?
+        id: secrets
+        run: |
+          if [ -z "$CANARY_API_KEY" ]; then
+            echo "CANARY_API_KEY is not set, so there is no account to check $CANARY_BASE_URL with."
+            echo "Set that repository secret to an API key of the canary account (SELF-HOSTING.md, 'Knowing when it breaks') and this workflow checks the write path every fifteen minutes."
+            echo "key=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "key=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.secrets.outputs.key == 'true'
+
+      - uses: actions/setup-node@v4
+        if: steps.secrets.outputs.key == 'true'
+        with:
+          node-version: 22
+
+      - name: Create, read, edit and delete a document, then shake hands over MCP
+        if: steps.secrets.outputs.key == 'true'
+        run: node scripts/canary.mjs --base "$CANARY_BASE_URL"
+
+      - uses: ./.github/actions/slack-line
+        if: failure()
+        with:
+          webhook-url: ${{ secrets.SLACK_WEBHOOK_URL }}
+          text: "Canary failed on ${{ env.CANARY_BASE_URL }}: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"

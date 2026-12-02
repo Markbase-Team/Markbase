@@ -1,0 +1,31 @@
+name: One line to Slack
+description: >
+  Posts one line to a Slack incoming webhook, when there is one. With no
+  webhook URL it says so and succeeds, so the workflows that use it (canary.yml,
+  migrate.yml) run the same on a fork that has no Slack.
+
+inputs:
+  webhook-url:
+    description: The incoming webhook's URL (the SLACK_WEBHOOK_URL secret), or empty
+    required: false
+    default: ""
+  text:
+    description: The line
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        WEBHOOK_URL: ${{ inputs.webhook-url }}
+        TEXT: ${{ inputs.text }}
+      run: |
+        if [ -z "$WEBHOOK_URL" ]; then
+          echo "SLACK_WEBHOOK_URL is not set; nothing posted to Slack."
+          exit 0
+        fi
+        jq -n --arg text "$TEXT" '{ text: $text }' \
+          | curl --fail --silent --show-error -X POST -H 'content-type: application/json' --data @- "$WEBHOOK_URL"
+        echo
+        echo "Posted to Slack."
