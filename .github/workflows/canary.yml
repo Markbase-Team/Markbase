@@ -12,8 +12,7 @@ name: Canary
 # Who hears about a failed run is GitHub's notification settings, not this
 # file: a scheduled workflow's failure mails the person who last changed its
 # `schedule` line below, when their GitHub notifications send Actions mail
-# (SELF-HOSTING.md, "Knowing when it breaks"). With SLACK_WEBHOOK_URL set, one
-# line goes to Slack as well.
+# (SELF-HOSTING.md, "Knowing when it breaks").
 #
 # Two repository settings, both optional: the secret CANARY_API_KEY (without
 # it every run skips and says so, so a fork is quiet) and the variable
@@ -66,9 +65,3 @@ jobs:
       - name: Create, read, edit and delete a document, then shake hands over MCP
         if: steps.secrets.outputs.key == 'true'
         run: node scripts/canary.mjs --base "$CANARY_BASE_URL"
-
-      - uses: ./.github/actions/slack-line
-        if: failure()
-        with:
-          webhook-url: ${{ secrets.SLACK_WEBHOOK_URL }}
-          text: "Canary failed on ${{ env.CANARY_BASE_URL }}: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"

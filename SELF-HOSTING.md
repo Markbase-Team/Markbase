@@ -194,9 +194,6 @@ seconds. The failed run is the alert. To turn it on:
    **Send notifications for failed workflows only** on; a run you start by
    hand mails you the same way. If the last change to that line was someone
    else's, make a change of your own to it (another minute is enough).
-5. **Slack, if you want it.** Put an incoming webhook's URL in the repository
-   secret `SLACK_WEBHOOK_URL`, and a failed run posts one line with its link
-   to that channel as well. Without it the step says so and does nothing.
 
 **The smoke run after a deploy.** Once **Database ready** passes,
 `migrate.yml` runs the same script against the instance with `--commit`, and

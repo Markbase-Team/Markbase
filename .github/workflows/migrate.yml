@@ -237,9 +237,3 @@ jobs:
       - name: Wait for the domain to serve this commit, then check the write path
         if: steps.secrets.outputs.key == 'true'
         run: node scripts/canary.mjs --base "$CANARY_BASE_URL" --commit "$GITHUB_SHA"
-
-      - uses: ./.github/actions/slack-line
-        if: failure()
-        with:
-          webhook-url: ${{ secrets.SLACK_WEBHOOK_URL }}
-          text: "Smoke test failed after deploying ${{ github.sha }} to ${{ env.CANARY_BASE_URL }}: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
