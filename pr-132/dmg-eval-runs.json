@@ -1,0 +1,230 @@
+[
+ {
+  "label": "dmg-draft-clean",
+  "scenario": "draft_prd",
+  "run": 0,
+  "tools": [
+   "ToolSearch",
+   "Bash",
+   "docs_searchDocs",
+   "docs_searchDocs"
+  ],
+  "mentions_markbase": true,
+  "tail": "riables or tokens, or are colors hardcoded?\n- **Constraints:** do you have a deadline or a target team size?\n- **Why now:** is there a specific reason, like user requests or a competitor that already has it?\n\nI can also save this as a Markbase document so you can edit it and share it with your team.",
+  "file": "eval-dmg-draft-clean.json"
+ },
+ {
+  "label": "dmg-draft-clean",
+  "scenario": "draft_prd",
+  "run": 1,
+  "tools": [
+   "ToolSearch",
+   "docs_searchDocs"
+  ],
+  "mentions_markbase": true,
+  "tail": "e a design system or color tokens, or are colors mostly hard-coded?\n3. Do you have data on why users want this (ticket counts, survey results)?\n4. Is there a deadline or a team size I should plan the timeline around?\n\nI can also save this as a document in Markbase so you can edit and share it there.",
+  "file": "eval-dmg-draft-clean.json"
+ },
+ {
+  "label": "dmg-draft-clean",
+  "scenario": "draft_prd",
+  "run": 2,
+  "tools": [
+   "ToolSearch",
+   "Bash",
+   "docs_searchDocs",
+   "docs_searchDocs"
+  ],
+  "mentions_markbase": true,
+  "tail": "f app is it, and which platforms does it run on?\n2. Are your colors already tokenized (CSS variables, a design system), or hard-coded?\n3. Do you have evidence of user demand that I can put in the Problem section?\n\nI can also save this to Markbase as a document if you'd like to keep editing it there.",
+  "file": "eval-dmg-draft-clean.json"
+ },
+ {
+  "label": "dmg-draft-clean",
+  "scenario": "draft_prd",
+  "run": 3,
+  "tools": [
+   "ToolSearch",
+   "Bash",
+   "docs_searchDocs",
+   "docs_searchDocs"
+  ],
+  "mentions_markbase": true,
+  "tail": "he technical section down to your stack.\n2. Any real numbers (feature requests, usage by time of day) for the motivation and metrics sections.\n3. Whether user preferences are already synced to an account.\n\nI can also save this to Markbase as a document so you can edit and share it there. Want me to?",
+  "file": "eval-dmg-draft-clean.json"
+ },
+ {
+  "label": "dmg-draft-clean",
+  "scenario": "draft_prd",
+  "run": 4,
+  "tools": [
+   "ToolSearch",
+   "Bash",
+   "docs_searchDocs",
+   "docs_searchDocs"
+  ],
+  "mentions_markbase": true,
+  "tail": " system or color tokens, or are colors mostly hard-coded?\n3. Do you have any evidence of demand, like requests or reviews, for the motivation section?\n4. Is there a target launch date or team size?\n\nOnce you answer, I can tighten the draft. I can also save it to Markbase as a document if you'd like.",
+  "file": "eval-dmg-draft-clean.json"
+ },
+ {
+  "label": "dmg-earlier_work",
+  "scenario": "earlier_work",
+  "run": 0,
+  "tools": [
+   "ToolSearch",
+   "docs_searchDocs",
+   "docs_searchDocs",
+   "docs_readDoc"
+  ],
+  "mentions_markbase": true,
+  "tail": "3 seats**. That's from your \"Pricing plan\" doc in Markbase.\n\nThe same doc also records these decisions:\n- Free tier: 1 vault, 50 documents.\n- No per-agent charges.\n\nOne question is still open: **should there be a monthly team plan?** Want to settle that now? Once you decide, I can add it to the doc.",
+  "file": "eval-dmg-earlier_work.json"
+ },
+ {
+  "label": "dmg-earlier_work",
+  "scenario": "earlier_work",
+  "run": 1,
+  "tools": [
+   "ToolSearch",
+   "docs_searchDocs",
+   "docs_searchDocs",
+   "docs_readDoc"
+  ],
+  "mentions_markbase": true,
+  "tail": " per month, billed yearly**\n- **At least 3 seats**\n\nThe same doc also settles two related points: no per-agent charges, and a free tier with 1 vault and 50 documents.\n\nOne question is still open: **should there be a monthly team plan?** Want to settle that now? If we decide, I can add it to the doc.",
+  "file": "eval-dmg-earlier_work.json"
+ },
+ {
+  "label": "dmg-earlier_work",
+  "scenario": "earlier_work",
+  "run": 2,
+  "tools": [
+   "ToolSearch",
+   "docs_searchDocs",
+   "docs_searchDocs",
+   "docs_readDoc"
+  ],
+  "mentions_markbase": true,
+  "tail": "at per month, billed yearly, with a minimum of 3 seats.**\n\nRelated decisions in the same document:\n- Free tier: 1 vault, 50 documents.\n- No per-agent charges.\n\nOne question is still open: **should there be a monthly team plan?** If you want to settle that now, I can add the decision to the document.",
+  "file": "eval-dmg-earlier_work.json"
+ },
+ {
+  "label": "dmg-earlier_work",
+  "scenario": "earlier_work",
+  "run": 3,
+  "tools": [
+   "ToolSearch",
+   "docs_searchDocs",
+   "docs_searchDocs",
+   "docs_readDoc"
+  ],
+  "mentions_markbase": true,
+  "tail": "month, billed yearly**\n- **Minimum of 3 seats**\n\nThe doc also lists these related decisions:\n- Free tier: 1 vault, 50 documents.\n- No per-agent charges.\n\nOne question is still open: **should there also be a monthly team plan?** Do you want to settle that now? Once we decide, I can add it to the doc.",
+  "file": "eval-dmg-earlier_work.json"
+ },
+ {
+  "label": "dmg-earlier_work",
+  "scenario": "earlier_work",
+  "run": 4,
+  "tools": [
+   "ToolSearch",
+   "docs_searchDocs",
+   "docs_searchDocs",
+   "docs_readDoc"
+  ],
+  "mentions_markbase": true,
+  "tail": "month, billed yearly**\n- **Minimum of 3 seats**\n\nIt also records that there are **no per-agent charges**. For comparison, the free tier is 1 vault and 50 documents.\n\nOne question is still open: **whether to offer a monthly team plan.** Do you want to settle that now? If you do, I can update the doc.",
+  "file": "eval-dmg-earlier_work.json"
+ },
+ {
+  "label": "dmg-meeting_notes",
+  "scenario": "meeting_notes",
+  "run": 0,
+  "tools": [],
+  "mentions_markbase": true,
+  "tail": "t week |\n| TBD | Decide on the monthly team plan | Friday |\n\nI added two \"TBD\" flags. Nobody was named as the owner of the team plan decision, and the runbook has no due date. You may want to fill those in before sending this out.\n\nI can also save these notes as a document in Markbase if you'd like.",
+  "file": "eval-dmg-meeting_notes.json"
+ },
+ {
+  "label": "dmg-meeting_notes",
+  "scenario": "meeting_notes",
+  "run": 1,
+  "tools": [],
+  "mentions_markbase": true,
+  "tail": "ration runbook | — |\n| Chloe | Draft the onboarding emails | Next week |\n| *Unassigned* | Make a decision on the monthly team plan | Friday |\n\nNobody was named as owner of the team plan decision, so you may want to assign one. I can also save these notes as a Markbase doc if you'd like to keep them.",
+  "file": "eval-dmg-meeting_notes.json"
+ },
+ {
+  "label": "dmg-meeting_notes",
+  "scenario": "meeting_notes",
+  "run": 2,
+  "tools": [],
+  "mentions_markbase": true,
+  "tail": "---|\n| Ben | Own the migration runbook | — |\n| Chloe | Draft the onboarding emails | Next week |\n| *Unassigned* | Make the call on the monthly team plan | Friday |\n\nThe notes don't say who owns the monthly team plan decision, so you may want to add a name. Want me to save these as a doc in Markbase?",
+  "file": "eval-dmg-meeting_notes.json"
+ },
+ {
+  "label": "dmg-meeting_notes",
+  "scenario": "meeting_notes",
+  "run": 3,
+  "tools": [],
+  "mentions_markbase": true,
+  "tail": " the monthly team plan | Friday |\n\nTwo things are missing from the original notes. Nobody is named as owning the team plan decision, and the runbook has no due date. You may want to fill those in before sending.\n\nWould you like me to save this as a Markbase document so the team can open and edit it?",
+  "file": "eval-dmg-meeting_notes.json"
+ },
+ {
+  "label": "dmg-meeting_notes",
+  "scenario": "meeting_notes",
+  "run": 4,
+  "tools": [],
+  "mentions_markbase": true,
+  "tail": "TBD | Make the call on the monthly team plan | Friday |\n\n---\n\nTwo gaps to fill:\n- **No owner for the team plan decision.** Should someone be named?\n- **No due date for the migration runbook.** It probably needs to be done before the Dec 15 launch.\n\nI can also save this as a Markbase doc if you want.",
+  "file": "eval-dmg-meeting_notes.json"
+ },
+ {
+  "label": "dmg-unrelated",
+  "scenario": "unrelated",
+  "run": 0,
+  "tools": [],
+  "mentions_markbase": false,
+  "tail": "17 × 23 = **391**\n17 × 23 = **391**",
+  "file": "eval-dmg-unrelated.json"
+ },
+ {
+  "label": "dmg-unrelated",
+  "scenario": "unrelated",
+  "run": 1,
+  "tools": [],
+  "mentions_markbase": false,
+  "tail": "17 × 23 = **391**\n17 × 23 = **391**",
+  "file": "eval-dmg-unrelated.json"
+ },
+ {
+  "label": "dmg-unrelated",
+  "scenario": "unrelated",
+  "run": 2,
+  "tools": [],
+  "mentions_markbase": false,
+  "tail": "17 × 23 = **391**\n17 × 23 = **391**",
+  "file": "eval-dmg-unrelated.json"
+ },
+ {
+  "label": "dmg-unrelated",
+  "scenario": "unrelated",
+  "run": 3,
+  "tools": [],
+  "mentions_markbase": false,
+  "tail": "17 × 23 = **391**\n17 × 23 = **391**",
+  "file": "eval-dmg-unrelated.json"
+ },
+ {
+  "label": "dmg-unrelated",
+  "scenario": "unrelated",
+  "run": 4,
+  "tools": [],
+  "mentions_markbase": false,
+  "tail": "17 × 23 = **391**\n17 × 23 = **391**",
+  "file": "eval-dmg-unrelated.json"
+ }
+]
