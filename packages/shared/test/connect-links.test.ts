@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  CHATGPT_APPS_URL,
+  chatgptSteps,
   claudeCodeCommand,
   codexCommand,
   connectOptions,
@@ -37,7 +39,7 @@ describe("connect links", () => {
 
   it("uses the instance's own address, and carries no key", () => {
     const options = connectOptions("https://docs.example.com/mcp");
-    expect(options.map((o) => o.id)).toEqual(["claude", "claude-code", "codex", "cursor", "vscode"]);
+    expect(options.map((o) => o.id)).toEqual(["claude", "chatgpt", "claude-code", "codex", "cursor", "vscode"]);
     for (const o of options) {
       const said = decodeURIComponent(`${o.href ?? ""} ${o.copy ?? ""}`);
       expect(said).not.toMatch(/jsk_|Bearer/);
@@ -74,5 +76,13 @@ describe("connect links", () => {
     const own = connectOptions("https://docs.example.com/mcp").find((o) => o.id === "claude");
     expect(own?.kind).toBe("paste");
     expect(own?.href).toBe("https://claude.ai/settings/connectors");
+  });
+
+  it("has ChatGPT paste the instance's address into a custom app, with the steps to get there", () => {
+    const chatgpt = connectOptions("https://docs.example.com/mcp").find((o) => o.id === "chatgpt");
+    expect(chatgpt).toMatchObject({ kind: "paste", href: CHATGPT_APPS_URL, copy: "https://docs.example.com/mcp" });
+    expect(chatgpt?.steps).toEqual(chatgptSteps("https://docs.example.com/mcp"));
+    expect(chatgpt?.steps?.join(" ")).toContain("Developer mode");
+    expect(chatgpt?.steps?.join(" ")).toContain("https://docs.example.com/mcp");
   });
 });

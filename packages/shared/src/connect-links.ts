@@ -10,7 +10,7 @@ export const MCP_SERVER_NAME = "markbase-docs";
 export type ConnectKind = "link" | "command" | "paste" | "page";
 
 export interface ConnectOption {
-  id: "claude" | "claude-code" | "codex" | "cursor" | "vscode";
+  id: "claude" | "chatgpt" | "claude-code" | "codex" | "cursor" | "vscode";
   name: string;
   /** What kind of app it is, under the name. */
   caption: string;
@@ -113,9 +113,33 @@ function claudeOption(mcpUrl: string): ConnectOption {
   };
 }
 
+/**
+ * Where ChatGPT's apps are added. Like Claude it has no link that adds one,
+ * and a custom app needs Developer mode switched on first, so the steps say so.
+ */
+export const CHATGPT_APPS_URL = "https://chatgpt.com/#settings/Connectors";
+
+export function chatgptSteps(mcpUrl: string): string[] {
+  return [
+    "In ChatGPT Settings, open Apps, then Advanced settings, and turn on Developer mode.",
+    `Choose Create app, name it Markbase, paste ${mcpUrl} as the server URL, and pick OAuth.`,
+    "Sign in when ChatGPT asks, then pick Markbase from the + menu in a chat.",
+  ];
+}
+
 export function connectOptions(mcpUrl: string): ConnectOption[] {
   return [
     claudeOption(mcpUrl),
+    {
+      id: "chatgpt",
+      name: "ChatGPT",
+      caption: "Custom app",
+      kind: "paste",
+      href: CHATGPT_APPS_URL,
+      copy: mcpUrl,
+      after: "Address copied. In ChatGPT, turn on Developer mode, then create an app and paste it.",
+      steps: chatgptSteps(mcpUrl),
+    },
     {
       id: "claude-code",
       name: "Claude Code",
