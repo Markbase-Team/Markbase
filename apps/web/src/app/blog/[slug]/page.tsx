@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronRight } from "lucide-react";
 import { Markdown } from "@markbase/ui/markdown";
+import { BlogYouTubeEmbed } from "@/components/blog-youtube";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import {
@@ -172,6 +173,8 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
               </video>
             </figure>
           )}
+
+          {post.youtube && <BlogYouTubeEmbed video={post.youtube} />}
 
           {sections.map((section) =>
             section.steps ? (

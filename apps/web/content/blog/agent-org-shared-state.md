@@ -45,7 +45,7 @@ Markbase syncs edits as they happen. An agent that writes a status update and a 
 
 ## Where this comes from
 
-Lingxi Li's original post is [Grok Bot for Engineering](https://grok.com/guides/bot/grok-bot-for-engineering), published on September 10, 2026. The numbers in it are hers. Markbase is not affiliated with xAI or SpaceX.
+Lingxi Li's original post is [Grok Bot for Engineering](https://grok.com/guides/bot/grok-bot-for-engineering), published on September 10, 2026. The numbers in it are hers. The talk at the top is by her teammate Lauren Tan: [All Code Is Slop (Except Mine)](https://www.youtube.com/watch?v=O_zcc6Xl12g), from AI Engineer. Markbase is not affiliated with xAI or SpaceX.
 
 ## Start in 15 minutes
 
