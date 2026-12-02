@@ -23,6 +23,12 @@ name: Migrate
 # migration jobs skip and "Database ready" still passes, so a fork or a
 # self-hosted copy deploys as it always did. The Vercel side is a project
 # setting: SELF-HOSTING.md, "Migrations before the code".
+#
+# Once "Database ready" has passed, the `smoke` job waits until the domain
+# serves this commit and runs scripts/canary.mjs against it (the same checks
+# canary.yml runs every fifteen minutes): a deploy that broke the write path
+# is a failed run within minutes, not a report hours later. It needs the
+# second secret, CANARY_API_KEY, and skips without it.
 on:
   push:
     branches: [main]
@@ -192,3 +198,42 @@ jobs:
             echo "::error::The migrations for this commit did not go in, so Vercel keeps its build off production."
             exit 1
           fi
+
+  # The deploy, seen from outside. Vercel promotes the build once "Database
+  # ready" passes, so the script waits (up to five minutes) until GET /api/v1
+  # says the domain serves this commit, then creates, reads, edits and
+  # deletes a document and opens an MCP session. A failed run is the signal
+  # that this deploy broke something; nothing here rolls back. Only for a
+  # commit on main: nothing else is ever deployed to the domain.
+  smoke:
+    name: Smoke test the deploy
+    needs: ready
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CANARY_API_KEY: ${{ secrets.CANARY_API_KEY }}
+      CANARY_BASE_URL: ${{ vars.CANARY_BASE_URL || 'https://markbase.so' }}
+    steps:
+      - name: Is a canary key configured?
+        id: secrets
+        run: |
+          if [ -z "$CANARY_API_KEY" ]; then
+            echo "CANARY_API_KEY is not set, so there is no account to check $CANARY_BASE_URL with after the deploy."
+            echo "Set that repository secret to an API key of the canary account (SELF-HOSTING.md, 'Knowing when it breaks')."
+            echo "key=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "key=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.secrets.outputs.key == 'true'
+
+      - uses: actions/setup-node@v4
+        if: steps.secrets.outputs.key == 'true'
+        with:
+          node-version: 22
+
+      - name: Wait for the domain to serve this commit, then check the write path
+        if: steps.secrets.outputs.key == 'true'
+        run: node scripts/canary.mjs --base "$CANARY_BASE_URL" --commit "$GITHUB_SHA"

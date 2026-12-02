@@ -23,6 +23,7 @@ copy drifts, and the bug it causes shows up somewhere else.
 | Link to the Mac download | `MAC_DOWNLOAD_URL` — `@markbase/shared/downloads` | a hard-coded GitHub URL |
 | Answer an error the handler did not plan for (the catch at the end) | `answerFailure(where, err, { kind })` — `@markbase/shared/failure`: the shared sentence and a code to the caller, the detail to the log | `Response.json({ error: err.message }, { status: 500 })`, or letting it throw |
 | Is this database error the database being behind the build (a migration not applied)? | `schemaGap(error)` — `@markbase/shared/schema-behind` (`answerFailure` already tells both readers) | matching `42P01`, `23502` or "does not exist" yourself |
+| Tell the error tracker about a failure | nothing: `answerFailure` and `logFailure` already do, through the reporter `apps/web/src/instrumentation.ts` sets from `SENTRY_DSN` (`setFailureReporter`) | posting to Sentry, or reading `SENTRY_DSN`, anywhere else |
 | Is this JSON value an object? | `isJsonObject(v)` — `@markbase/shared/json` | a local `isRecord` / `isObject` |
 | Check a secret a caller presents (invite code, webhook secret, signature) | `secretsMatch(given, expected)` — `@markbase/server/secrets` | `timingSafeEqual` by hand |
 | The lines of a text | `linesOf(text)` — `@markbase/shared/docs` | `split("\n")` with a trailing-newline fixup |
