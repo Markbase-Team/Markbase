@@ -1,3 +1,4 @@
+import { isJsonObject, type Json } from "../json";
 import type { McpPrompt } from "../mcp-http";
 
 // What a person who has just connected an agent is shown, as text.
@@ -24,6 +25,75 @@ export const MCP_INSTRUCTIONS = [
   "To share a document, create a share link with docs_createLink (`member` for a signed-in person and their agent, `guest` for anyone with the link) and give the person the link. If it is refused because this connection was given less than Owner access, say they can share from Markbase with the Share button or raise the connection under API keys.",
   "After creating or changing a document, tell the person its title and that they can open it in Markbase.",
 ].join(" ");
+
+/** What the overview is made from: the part of `docs_getStarted`'s answer it needs. */
+export interface VaultOverviewSource {
+  vaults: { id: string; name: string }[];
+  /** Newest first. */
+  documents: { title: string; vault_id: string | null }[];
+}
+
+/** The most document titles the overview names, so it stays one short line. */
+export const OVERVIEW_TITLES = 10;
+/** A title longer than this is cut, so one odd title cannot fill the line. */
+const TITLE_CHARS = 80;
+
+/**
+ * Read `docs_getStarted`'s answer (GET /docs/start) as an overview source, or
+ * null when it is not one. The server's instructions and the session-start
+ * hook both read it this way.
+ */
+export function parseVaultOverviewSource(value: Json | undefined): VaultOverviewSource | null {
+  if (!isJsonObject(value) || !Array.isArray(value.vaults) || !Array.isArray(value.documents)) return null;
+  const vaults: VaultOverviewSource["vaults"] = [];
+  for (const v of value.vaults) {
+    if (isJsonObject(v) && typeof v.id === "string" && typeof v.name === "string") vaults.push({ id: v.id, name: v.name });
+  }
+  const documents: VaultOverviewSource["documents"] = [];
+  for (const d of value.documents) {
+    if (isJsonObject(d) && typeof d.title === "string") {
+      documents.push({ title: d.title, vault_id: typeof d.vault_id === "string" ? d.vault_id : null });
+    }
+  }
+  return { vaults, documents };
+}
+
+function shortTitle(title: string): string {
+  const clean = title.replace(/\s+/g, " ").trim();
+  return clean.length > TITLE_CHARS ? `${clean.slice(0, TITLE_CHARS - 1)}…` : clean;
+}
+
+/**
+ * One line naming the account's vaults and their newest documents, for an
+ * agent that is about to start: "Your Markbase vaults: First Vault ("PRD:
+ * Dark mode", "Pricing plan"), Blog. Look there …". Null for an account with
+ * no vaults, which has nothing to point at. Names only: no ids, no keys.
+ *
+ * Told to the agent two ways, which must say the same thing: in the MCP
+ * server's instructions when it connects, and by the session-start hook
+ * (`markbase session-context`) when a session begins.
+ */
+export function vaultOverview(source: VaultOverviewSource): string | null {
+  if (source.vaults.length === 0) return null;
+  const titles = new Map<string, string[]>();
+  for (const d of source.documents.slice(0, OVERVIEW_TITLES)) {
+    if (!d.vault_id || !d.title.trim()) continue;
+    titles.set(d.vault_id, [...(titles.get(d.vault_id) ?? []), shortTitle(d.title)]);
+  }
+  const vaults = source.vaults.map((v) => {
+    const named = titles.get(v.id);
+    return named?.length ? `${v.name} (${named.map((t) => `"${t}"`).join(", ")})` : v.name;
+  });
+  return (
+    `Your Markbase vaults: ${vaults.join(", ")}. ` +
+    "When the person mentions earlier work, look there (docs_searchDocs) before answering from memory or asking them to paste it."
+  );
+}
+
+/** The server's instructions, with the account's overview when there is one. */
+export function instructionsWith(overview: string | null): string {
+  return overview ? `${MCP_INSTRUCTIONS} ${overview}` : MCP_INSTRUCTIONS;
+}
 
 /** One thing to try: a button on the Get started card, and what pressing it sends. */
 export interface StartSuggestion {

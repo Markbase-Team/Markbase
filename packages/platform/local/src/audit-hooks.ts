@@ -63,9 +63,24 @@ export interface AuditHookOptions {
   home?: string;
   /** The environment the `markbase` probe runs in (a desktop app passes withToolPath()). */
   env?: NodeJS.ProcessEnv;
+  /**
+   * Whether to add the session-start hook. Omitted, it is added only when the
+   * CLI the hooks run has `session-context` (hasSessionContext): an older one
+   * answers an unknown command with its help on stdout, and an agent would
+   * take that for context at the start of every session.
+   */
+  sessionContext?: boolean;
 }
 
-type AuditCommand = "read-audit" | "write-audit";
+/**
+ * What a hook runs: the read and write audits around file tools, and the
+ * session-start context (`markbase session-context`), which tells a new
+ * session which vaults and documents the person has.
+ */
+type AuditCommand = "read-audit" | "write-audit" | "session-context";
+
+/** When a session-start hook fires: every way a Claude Code or Codex session begins. */
+const SESSION_STARTS = "startup|resume|clear|compact";
 
 /** Does this hook entry already run one of the audit commands? */
 function runsAudit(entry: Json, command: AuditCommand): boolean {
@@ -83,6 +98,7 @@ export const CLAUDE_HOOKS: HookSpec[] = [
   { event: "PreToolUse", matcher: "Edit|Write|MultiEdit", audit: "write-audit" },
   { event: "PostToolUse", matcher: "Read", audit: "read-audit" },
   { event: "PostToolUse", matcher: "Edit|Write|MultiEdit", audit: "write-audit" },
+  { event: "SessionStart", matcher: SESSION_STARTS, audit: "session-context" },
 ];
 
 // Codex edits with apply_patch and reads with shell commands.
@@ -90,6 +106,7 @@ export const CODEX_HOOKS: HookSpec[] = [
   { event: "PreToolUse", matcher: "apply_patch", audit: "write-audit" },
   { event: "PostToolUse", matcher: "Bash", audit: "read-audit" },
   { event: "PostToolUse", matcher: "apply_patch", audit: "write-audit" },
+  { event: "SessionStart", matcher: SESSION_STARTS, audit: "session-context" },
 ];
 
 /**
@@ -122,12 +139,17 @@ export function withToolHooks(
 }
 
 /** A Cursor hooks.json object with the audit hooks merged in. */
-export function withCursorHooks(config: JsonObject, bin: string): { settings: JsonObject; added: number } {
+export function withCursorHooks(
+  config: JsonObject,
+  bin: string,
+  sessionContext = true
+): { settings: JsonObject; added: number } {
   const hooks: JsonObject = isJsonObject(config.hooks) ? { ...config.hooks } : {};
   let added = 0;
   const specs: { event: string; audit: AuditCommand }[] = [
     { event: "beforeReadFile", audit: "read-audit" },
     { event: "afterFileEdit", audit: "write-audit" },
+    ...(sessionContext ? [{ event: "sessionStart", audit: "session-context" as const }] : []),
   ];
   for (const spec of specs) {
     const existing = hooks[spec.event];
@@ -138,6 +160,27 @@ export function withCursorHooks(config: JsonObject, bin: string): { settings: Js
     added++;
   }
   return { settings: { version: 1, ...config, hooks }, added };
+}
+
+/**
+ * Whether the CLI a hook runs (`bin`) has `markbase session-context`. Asked
+ * with `--check`, which a CLI that has it answers with its name and nothing
+ * else; an older CLI exits non-zero. Anything else (slow, missing) is a no.
+ */
+export function hasSessionContext(bin: string, env: NodeJS.ProcessEnv = process.env): boolean {
+  const run = spawnSync(`${bin} session-context --check`, {
+    shell: true,
+    env,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "ignore"],
+    timeout: 30_000,
+  });
+  return run.status === 0 && run.stdout.trim() === "session-context";
+}
+
+/** A hook list without the session-start hook, for a CLI that does not have it. */
+function withoutSessionContext(specs: HookSpec[]): HookSpec[] {
+  return specs.filter((s) => s.audit !== "session-context");
 }
 
 /**
@@ -189,28 +232,30 @@ interface Target {
   merge: (settings: JsonObject, bin: string) => { settings: JsonObject; added: number };
 }
 
-function targetsIn(home: string): Target[] {
+function targetsIn(home: string, sessionContext: boolean): Target[] {
+  const claude = sessionContext ? CLAUDE_HOOKS : withoutSessionContext(CLAUDE_HOOKS);
+  const codex = sessionContext ? CODEX_HOOKS : withoutSessionContext(CODEX_HOOKS);
   return [
     {
       target: "claude-code",
       name: "Claude Code",
       folder: join(home, ".claude"),
       path: join(home, ".claude", "settings.json"),
-      merge: (settings, bin) => withToolHooks(settings, CLAUDE_HOOKS, "claude", bin),
+      merge: (settings, bin) => withToolHooks(settings, claude, "claude", bin),
     },
     {
       target: "codex",
       name: "Codex",
       folder: join(home, ".codex"),
       path: join(home, ".codex", "hooks.json"),
-      merge: (settings, bin) => withToolHooks(settings, CODEX_HOOKS, "codex", bin),
+      merge: (settings, bin) => withToolHooks(settings, codex, "codex", bin),
     },
     {
       target: "cursor",
       name: "Cursor",
       folder: join(home, ".cursor"),
       path: join(home, ".cursor", "hooks.json"),
-      merge: (settings, bin) => withCursorHooks(settings, bin),
+      merge: (settings, bin) => withCursorHooks(settings, bin, sessionContext),
     },
   ];
 }
@@ -221,12 +266,14 @@ function targetsIn(home: string): Target[] {
  */
 export function installAuditHooks(opts: AuditHookOptions = {}): AuditHookResult[] {
   const home = opts.home ?? homedir();
-  const all = targetsIn(home);
-  const chosen = opts.targets
-    ? all.filter((t) => opts.targets!.includes(t.target))
-    : all.filter((t) => existsSync(t.folder));
-  if (chosen.length === 0) return [];
+  const found = targetsIn(home, false);
+  const chosenTargets = opts.targets
+    ? found.filter((t) => opts.targets!.includes(t.target)).map((t) => t.target)
+    : found.filter((t) => existsSync(t.folder)).map((t) => t.target);
+  if (chosenTargets.length === 0) return [];
   const bin = opts.bin ?? auditBin(opts.env);
+  const sessionContext = opts.sessionContext ?? hasSessionContext(bin, opts.env);
+  const chosen = targetsIn(home, sessionContext).filter((t) => chosenTargets.includes(t.target));
 
   return chosen.map(({ target, name, path, merge }): AuditHookResult => {
     const base = { target, name, path, added: 0, detail: "" };

@@ -37,6 +37,20 @@ export function isSyncRequest(headers: Headers): boolean {
 }
 
 /**
+ * Set on a read that only gathers context for an agent before it starts: the
+ * MCP server reading the account's vaults for its instructions on every
+ * connection, and the session-start hook doing the same at every session.
+ * Neither is the agent doing anything, so their reads are not recorded; a row
+ * for each would make every connected agent look busy.
+ */
+export const CONTEXT_REQUEST_HEADER = "x-agent-context";
+
+/** Whether a request says it only gathers an agent's starting context. */
+export function isContextRequest(headers: Headers): boolean {
+  return headers.get(CONTEXT_REQUEST_HEADER) === "1";
+}
+
+/**
  * The door an action came through: an MCP tool call, a plain API request, an
  * agent's hook on the person's machine (a file read or written directly), or
  * the app itself.

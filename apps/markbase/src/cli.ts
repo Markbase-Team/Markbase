@@ -12,6 +12,7 @@ import { runApi } from "./integration/api";
 import { runMcp, runMcpInstall } from "./integration/mcp";
 import { runInstance } from "./instance";
 import { runReadAudit, runWriteAudit } from "./audit";
+import { runSessionContext } from "./session-context";
 import { runAudit } from "./audit-install";
 
 const HELP = `markbase — run a Markbase ticket worker on your machine.
@@ -52,6 +53,8 @@ Usage:
                              agent's hook (report to see the counts)
   markbase write-audit         Record which agent changed which characters of which
                              vault file — run by an agent's hook (report to see them)
+  markbase session-context     Tell a new agent session which vaults and documents
+                             you have — run by an agent's session-start hook
 
 First run:  markbase login
 `;
@@ -102,6 +105,9 @@ async function main(): Promise<void> {
       break;
     case "audit":
       await runAudit(process.argv.slice(3));
+      break;
+    case "session-context":
+      await runSessionContext(process.argv.slice(3));
       break;
     case "read-audit":
       await runReadAudit(process.argv.slice(3));

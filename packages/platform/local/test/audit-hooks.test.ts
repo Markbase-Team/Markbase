@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, it, expect } from "vitest";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CLAUDE_HOOKS, hookAgentsOf, hookApprovals, installAuditHooks, withCursorHooks, withToolHooks } from "../src/audit-hooks";
+import { CLAUDE_HOOKS, CODEX_HOOKS, hasSessionContext, hookAgentsOf, hookApprovals, installAuditHooks, withCursorHooks, withToolHooks } from "../src/audit-hooks";
 import type { AuditHookResult } from "../src/audit-hooks";
 import type { McpInstallResult } from "../src/mcp-install";
 
@@ -16,7 +16,7 @@ const BIN = "markbase";
 describe("withToolHooks", () => {
   it("adds the hooks to empty settings", () => {
     const { settings, added } = withToolHooks({}, CLAUDE_HOOKS, "claude", BIN);
-    expect(added).toBe(3);
+    expect(added).toBe(4);
     expect(settings).toEqual({
       hooks: {
         PreToolUse: [
@@ -32,8 +32,20 @@ describe("withToolHooks", () => {
             hooks: [{ type: "command", command: "markbase write-audit --agent claude" }],
           },
         ],
+        // Every way a session begins gets the vault overview.
+        SessionStart: [
+          {
+            matcher: "startup|resume|clear|compact",
+            hooks: [{ type: "command", command: "markbase session-context --agent claude" }],
+          },
+        ],
       },
     });
+  });
+
+  it("gives Codex the same session-start hook, under its own name", () => {
+    const { settings } = withToolHooks({}, CODEX_HOOKS, "codex", BIN);
+    expect(JSON.stringify(settings)).toContain("markbase session-context --agent codex");
   });
 
   it("keeps other settings and other hooks, and adds nothing twice", () => {
@@ -54,16 +66,45 @@ describe("withToolHooks", () => {
 describe("withCursorHooks", () => {
   it("adds both hooks with the version Cursor wants, once", () => {
     const first = withCursorHooks({ hooks: { stop: [{ command: "./done.sh" }] } }, BIN);
-    expect(first.added).toBe(2);
+    expect(first.added).toBe(3);
     expect(first.settings).toEqual({
       version: 1,
       hooks: {
         stop: [{ command: "./done.sh" }],
         beforeReadFile: [{ command: "markbase read-audit --agent cursor" }],
         afterFileEdit: [{ command: "markbase write-audit --agent cursor" }],
+        sessionStart: [{ command: "markbase session-context --agent cursor" }],
       },
     });
     expect(withCursorHooks(first.settings, BIN).added).toBe(0);
+  });
+});
+
+describe("hasSessionContext", () => {
+  let dir: string;
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), "markbase-bin-"));
+  });
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  function cli(name: string, script: string): string {
+    const path = join(dir, name);
+    writeFileSync(path, `#!/bin/sh\n${script}\n`);
+    chmodSync(path, 0o755);
+    return path;
+  }
+
+  it("is yes for a CLI that answers --check with the command's name", () => {
+    expect(hasSessionContext(cli("new", 'echo "session-context"'))).toBe(true);
+  });
+
+  it("is no for an older CLI, which prints its help and exits non-zero", () => {
+    expect(hasSessionContext(cli("old", 'echo "Usage: markbase <command>"; exit 1'))).toBe(false);
+  });
+
+  it("is no for anything else it says, or a CLI that is not there", () => {
+    expect(hasSessionContext(cli("chatty", 'echo "Usage: markbase <command>"'))).toBe(false);
+    expect(hasSessionContext(join(dir, "missing"))).toBe(false);
   });
 });
 
@@ -88,23 +129,39 @@ describe("installAuditHooks", () => {
     mkdirSync(join(home, ".claude"));
     mkdirSync(join(home, ".cursor"));
 
-    const first = installAuditHooks({ home, bin: BIN });
+    const first = installAuditHooks({ home, bin: BIN, sessionContext: true });
     expect(first.map((r) => [r.target, r.status, r.added])).toEqual([
-      ["claude-code", "installed", 3],
-      ["cursor", "installed", 2],
+      ["claude-code", "installed", 4],
+      ["cursor", "installed", 3],
     ]);
     const claude = JSON.parse(readFileSync(join(home, ".claude", "settings.json"), "utf8"));
-    expect(Object.keys(claude.hooks).sort()).toEqual(["PostToolUse", "PreToolUse"]);
+    expect(Object.keys(claude.hooks).sort()).toEqual(["PostToolUse", "PreToolUse", "SessionStart"]);
     const cursor = JSON.parse(readFileSync(join(home, ".cursor", "hooks.json"), "utf8"));
     expect(cursor.version).toBe(1);
 
-    const second = installAuditHooks({ home, bin: BIN });
+    const second = installAuditHooks({ home, bin: BIN, sessionContext: true });
     expect(second.map((r) => r.status)).toEqual(["unchanged", "unchanged"]);
   });
 
+  it("leaves the session-start hook out for a CLI that does not have the command", () => {
+    const results = installAuditHooks({ home, bin: BIN, sessionContext: false, targets: ["claude-code", "codex", "cursor"] });
+    expect(results.map((r) => r.added)).toEqual([3, 3, 2]);
+    const written = [".claude/settings.json", ".codex/hooks.json", ".cursor/hooks.json"].map((f) => readFileSync(join(home, f), "utf8"));
+    for (const text of written) expect(text).not.toContain("session-context");
+  });
+
+  it("asks the CLI it will run whether it has the command, when not told", () => {
+    const old = join(home, "old-markbase");
+    writeFileSync(old, "#!/bin/sh\nexit 1\n");
+    chmodSync(old, 0o755);
+    const [claude] = installAuditHooks({ home, bin: old, targets: ["claude-code"] });
+    expect(claude.added).toBe(3);
+    expect(readFileSync(join(home, ".claude", "settings.json"), "utf8")).not.toContain("session-context");
+  });
+
   it("a named agent gets the hooks even when its folder is not there yet", () => {
-    const [codex] = installAuditHooks({ home, bin: BIN, targets: ["codex"] });
-    expect(codex).toMatchObject({ target: "codex", status: "installed", added: 3 });
+    const [codex] = installAuditHooks({ home, bin: BIN, sessionContext: true, targets: ["codex"] });
+    expect(codex).toMatchObject({ target: "codex", status: "installed", added: 4 });
     const written = JSON.parse(readFileSync(join(home, ".codex", "hooks.json"), "utf8"));
     expect(JSON.stringify(written)).toContain("apply_patch");
   });
@@ -114,7 +171,7 @@ describe("installAuditHooks", () => {
     const path = join(home, ".claude", "settings.json");
     writeFileSync(path, JSON.stringify({ model: "opus", permissions: { allow: ["Bash(ls)"] } }));
 
-    const [claude] = installAuditHooks({ home, bin: BIN, targets: ["claude-code"] });
+    const [claude] = installAuditHooks({ home, bin: BIN, sessionContext: true, targets: ["claude-code"] });
     expect(claude.status).toBe("installed");
     const written = JSON.parse(readFileSync(path, "utf8"));
     expect(written.model).toBe("opus");
@@ -127,7 +184,7 @@ describe("installAuditHooks", () => {
     const path = join(home, ".codex", "hooks.json");
     writeFileSync(path, "{ not json");
 
-    const [codex] = installAuditHooks({ home, bin: BIN });
+    const [codex] = installAuditHooks({ home, bin: BIN, sessionContext: true });
     expect(codex.status).toBe("failed");
     expect(codex.detail).not.toBe("");
     expect(readFileSync(path, "utf8")).toBe("{ not json");
@@ -140,14 +197,14 @@ describe("installAuditHooks", () => {
     writeFileSync(path, JSON.stringify({ hooks: {} }));
     chmodSync(path, 0o444);
 
-    const [cursor] = installAuditHooks({ home, bin: BIN });
+    const [cursor] = installAuditHooks({ home, bin: BIN, sessionContext: true });
     expect(cursor).toMatchObject({ target: "cursor", status: "skipped" });
     expect(cursor.detail).toContain("read-only");
     expect(JSON.parse(readFileSync(path, "utf8"))).toEqual({ hooks: {} });
   });
 
   it("returns nothing when no agent is on the machine", () => {
-    expect(installAuditHooks({ home, bin: BIN })).toEqual([]);
+    expect(installAuditHooks({ home, bin: BIN, sessionContext: true })).toEqual([]);
   });
 });
 
