@@ -1,12 +1,11 @@
 // @vitest-environment jsdom
 import "./setup";
 import { act, render, waitFor } from "@testing-library/react";
-import { useEffect, useState, type ReactNode } from "react";
 import { PromptProvider } from "@markbase/ui/prompt-dialog";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { browserDocsPorts } from "../../src/ui/ports";
 import type { Json } from "../../src/ui/local-store";
-import { fakeNavigation, withNavigation } from "./fakes";
+import { LiveNavigation } from "./fakes";
 
 // Which vault the documents surface remembers as the one the person is in: the
 // vault the URL names, never the first-vault stand-in it shows before the URL
@@ -46,32 +45,6 @@ beforeEach(() => {
   );
 });
 afterEach(() => vi.unstubAllGlobals());
-
-/** A navigation that, like the shells', re-reads the address bar when it is written. */
-function LiveNavigation({ children }: { children: ReactNode }) {
-  const [search, setSearch] = useState(window.location.search);
-  const [pathname, setPathname] = useState(window.location.pathname);
-  useEffect(() => {
-    const { replaceState, pushState } = window.history;
-    const sync = () => {
-      setSearch(window.location.search);
-      setPathname(window.location.pathname);
-    };
-    window.history.replaceState = function (this: History, ...a: Parameters<History["replaceState"]>) {
-      replaceState.apply(this, a);
-      sync();
-    };
-    window.history.pushState = function (this: History, ...a: Parameters<History["pushState"]>) {
-      pushState.apply(this, a);
-      sync();
-    };
-    return () => {
-      window.history.replaceState = replaceState;
-      window.history.pushState = pushState;
-    };
-  }, []);
-  return withNavigation(fakeNavigation(search.replace(/^\?/, ""), { pathname }), children);
-}
 
 function shell(search: string, doc = "") {
   window.history.replaceState(null, "", `/dashboard/documents${doc ? `/${doc}` : ""}${search ? `?${search}` : ""}`);

@@ -1,0 +1,100 @@
+// @vitest-environment jsdom
+import "./setup";
+import { act, render, screen, waitFor } from "@testing-library/react";
+import { PromptProvider } from "@markbase/ui/prompt-dialog";
+import { invalidateCache } from "@markbase/ui/app-cache";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { browserDocsPorts } from "../../src/ui/ports";
+import type { Json } from "../../src/ui/local-store";
+import { LiveNavigation } from "./fakes";
+
+// Leaving the Connections tab through the rail's Documents, a link with no
+// document in it: the tab steps back to the document it showed, or closes
+// when it showed none. It used to show Connections again, so Documents did
+// nothing. The workspace is a stand-in that says what the shell asked it to
+// show; storage and the API are faked.
+
+vi.mock("../../src/funnels", () => ({ docsFunnel: { track: () => {} } }));
+vi.mock("../../src/ui/docs-workspace", () => ({
+  DocsWorkspace: ({ activeId, special }: { activeId: string | null; special?: string | null }) => (
+    <p data-testid="showing">{special ?? activeId ?? "nothing"}</p>
+  ),
+}));
+const stored = new Map<string, string>();
+const storedJson = new Map<string, Json>();
+vi.mock("../../src/ui/local-store", async (real) => ({
+  ...(await real<typeof import("../../src/ui/local-store")>()),
+  readLocal: (k: string) => stored.get(k) ?? null,
+  writeLocal: (k: string, v: string) => stored.set(k, v),
+  readLocalJson: (k: string) => storedJson.get(k) ?? null,
+  writeLocalJson: (k: string, v: Json) => storedJson.set(k, v),
+}));
+
+const { DocsShell } = await import("../../src/ui/docs-shell");
+
+beforeEach(() => {
+  stored.clear();
+  storedJson.clear();
+  invalidateCache();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string) => {
+      const url = new URL(input, "http://localhost");
+      const body =
+        url.pathname === "/api/v1/vaults"
+          ? { vaults: [{ id: "v2", name: "Personal" }] }
+          : url.pathname === "/api/v1/me/profile"
+            ? { connect_modal_seen: true }
+            : { docs: [], tabs: [], items: [] };
+      return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+    })
+  );
+});
+afterEach(() => vi.unstubAllGlobals());
+
+function shell(doc: string) {
+  window.history.replaceState(null, "", `/dashboard/documents/${doc}?vault=v2`);
+  return (
+    <LiveNavigation>
+      <PromptProvider>
+        <DocsShell
+          userId="u1"
+          userName="Ada"
+          routing={{
+            docUrl: (d, vault) => `/dashboard/documents${d ? `/${d}` : ""}${vault ? `?vault=${vault}` : ""}`,
+            idFromPath: (path) => path.split("/")[3] ?? null,
+          }}
+          ports={browserDocsPorts}
+        >
+          <div />
+        </DocsShell>
+      </PromptProvider>
+    </LiveNavigation>
+  );
+}
+
+const showing = () => screen.getByTestId("showing").textContent;
+
+describe("the rail's Documents, from the Connections tab", () => {
+  it("steps the tab back to the document it showed", async () => {
+    storedJson.set("mb:tabs:v2:v2", {
+      v: 2,
+      tabs: [{ tabId: "t0", history: [{ docId: "d0", title: "Plan" }, { docId: "connections", title: "" }], index: 1, pinned: false }],
+      activeTabId: "t0",
+      closed: [],
+    });
+    render(shell("connections"));
+    await waitFor(() => expect(showing()).toBe("connections"));
+    act(() => window.history.pushState(null, "", "/dashboard/documents"));
+    await waitFor(() => expect(showing()).toBe("d0"));
+    await waitFor(() => expect(window.location.pathname + window.location.search).toBe("/dashboard/documents/d0?vault=v2"));
+  });
+
+  it("closes the tab when it showed no document before", async () => {
+    render(shell("connections"));
+    await waitFor(() => expect(showing()).toBe("connections"));
+    act(() => window.history.pushState(null, "", "/dashboard/documents"));
+    await waitFor(() => expect(showing()).toBe("nothing"));
+    await waitFor(() => expect(window.location.pathname + window.location.search).toBe("/dashboard/documents?vault=v2"));
+  });
+});

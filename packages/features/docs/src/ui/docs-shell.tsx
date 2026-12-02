@@ -435,8 +435,10 @@ export function DocsShell({
     // What the path names wins over what the tab shows: a link without
     // ?vault (the rail's Connections, say) asks for that, and the tab is
     // only what was on screen before it.
-    writeUrl(docUrl(idFromPath(window.location.pathname) ?? activeTabShows, preferred), "replace");
-  }, [loadingVaults, urlVault, vaults, sharedExists, activeTabShows, writeUrl]);
+    // A vault view is never kept this way: a path with no document is the
+    // rail's Documents, which asks to leave it (see the effect below).
+    writeUrl(docUrl(idFromPath(window.location.pathname) ?? (special ? null : activeTabShows), preferred), "replace");
+  }, [loadingVaults, urlVault, vaults, sharedExists, activeTabShows, special, writeUrl]);
 
   // Remember the vault the URL names, and only once it names one. Before
   // then the focus is a stand-in (the first vault), and storing it would
@@ -491,11 +493,19 @@ export function DocsShell({
   // Navigations that didn't come through the tabs — a push() elsewhere on
   // the page (deleting a subtab hands you its sibling), a link into the surface.
   // A document opens in the tab you're in; an index URL just shows the active
-  // tab again. Reads the address bar rather than `pathname`: after a Back, the
-  // popstate handler has already rewritten it, and `pathname` may lag behind.
+  // tab again — unless that tab is showing a vault view (Connections): the
+  // index URL is the rail's Documents, so the tab steps back to the document
+  // it showed, or closes when it showed none. Reads the address bar rather
+  // than `pathname`: after a Back, the popstate handler has already rewritten
+  // it, and `pathname` may lag behind.
   useEffect(() => {
     if (!tabsVault) return;
     const urlDoc = idFromPath(window.location.pathname);
+    const cur = tabsRef.current;
+    if (!urlDoc && cur.activeTabId && isSpecialTab(activeDocId(cur))) {
+      act(canGoBack(cur) ? { type: "back" } : { type: "close", tabId: cur.activeTabId }, false);
+      return;
+    }
     if (urlDoc === activeDocId(tabsRef.current)) return;
     const action = actionForUrl(tabsRef.current, urlDoc, urlDoc ? titleOf(urlDoc) : "", newTabId());
     if (action) act(action, false);

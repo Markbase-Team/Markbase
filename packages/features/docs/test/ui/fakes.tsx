@@ -1,4 +1,4 @@
-import type { AnchorHTMLAttributes, ReactNode } from "react";
+import { useEffect, useState, type AnchorHTMLAttributes, type ReactNode } from "react";
 import { NavigationProvider, type Navigation } from "@markbase/ui/navigation";
 import { vi } from "vitest";
 import {
@@ -71,4 +71,30 @@ export function fakeNavigation(search = "", over: Partial<Navigation> = {}): Nav
 
 export function withNavigation(nav: Navigation, children: ReactNode) {
   return <NavigationProvider value={nav}>{children}</NavigationProvider>;
+}
+
+/** A navigation that, like the shells', re-reads the address bar when it is written. */
+export function LiveNavigation({ children }: { children: ReactNode }) {
+  const [search, setSearch] = useState(window.location.search);
+  const [pathname, setPathname] = useState(window.location.pathname);
+  useEffect(() => {
+    const { replaceState, pushState } = window.history;
+    const sync = () => {
+      setSearch(window.location.search);
+      setPathname(window.location.pathname);
+    };
+    window.history.replaceState = function (this: History, ...a: Parameters<History["replaceState"]>) {
+      replaceState.apply(this, a);
+      sync();
+    };
+    window.history.pushState = function (this: History, ...a: Parameters<History["pushState"]>) {
+      pushState.apply(this, a);
+      sync();
+    };
+    return () => {
+      window.history.replaceState = replaceState;
+      window.history.pushState = pushState;
+    };
+  }, []);
+  return withNavigation(fakeNavigation(search.replace(/^\?/, ""), { pathname }), children);
 }
