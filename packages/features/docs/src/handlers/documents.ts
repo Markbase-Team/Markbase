@@ -83,7 +83,7 @@ export const listDocsEndpoint = endpoint({
   summary: "List your documents",
   skill: {
     whenToUse:
-      "To find a document or see what you can access. `?scope=shared` lists what others shared with you, with your capability on each.",
+      "To find a document or see what you can access, and when the person mentions their notes, docs or workspace without naming one. `?scope=shared` lists what others shared with you, with your capability on each.",
     input: "?scope=shared · ?vault=<id> · (nothing: your own documents)",
     output: '{ docs: [{ id, title, excerpt, version, updated_at, capability? }] }',
     example: `curl -s -H "$AUTH" -H "$CLIENT" "$BASE/docs" | jq '.docs'`,
@@ -147,7 +147,7 @@ export const createDocEndpoint = endpoint({
   summary: "Create a document",
   skill: {
     whenToUse:
-      "To start a new document. Seed the first version with `content` markdown; edit it afterwards with /edits.",
+      "To start a new document, and to keep what the person will come back to: a plan, a spec, a PRD, meeting notes or a decision worked out in the conversation (offer first unless they asked you to save it). Seed the first version with `content` markdown; edit it afterwards with /edits.",
     input: '{ title?: string, content?: markdown }',
     output: '{ doc: { id, title, version, … } }',
     example: `curl -s -X POST -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' \\

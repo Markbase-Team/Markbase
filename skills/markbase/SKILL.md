@@ -122,7 +122,7 @@ Each endpoint lists the **minimum role** it needs. Roles are ranked `owner > edi
 ### Search your documents by title and text
 `GET /docs/search` · role: **signed-in** · scope: read
 
-- **When:** To find a document by what it says rather than listing them all and reading each.
+- **When:** When the person refers to earlier work, a project, a plan or a decision ("the dark mode PRD", "what we decided on pricing"), before answering from memory or asking them to paste it. Finds a document by what it says rather than listing them all and reading each.
 - **Input:** `?q=<words> · ?vault=<id> · ?scope=shared`
 - **Output:** { hits: [{ id, title, snippet }] }
 
@@ -153,7 +153,7 @@ curl -s -H "$AUTH" -H "$CLIENT" "$BASE/docs/$ID/analytics" | jq '.credit.shares'
 ### List your documents
 `GET /docs` · role: **signed-in** · scope: read
 
-- **When:** To find a document or see what you can access. `?scope=shared` lists what others shared with you, with your capability on each.
+- **When:** To find a document or see what you can access, and when the person mentions their notes, docs or workspace without naming one. `?scope=shared` lists what others shared with you, with your capability on each.
 - **Input:** `?scope=shared · ?vault=<id> · (nothing: your own documents)`
 - **Output:** { docs: [{ id, title, excerpt, version, updated_at, capability? }] }
 
@@ -164,7 +164,7 @@ curl -s -H "$AUTH" -H "$CLIENT" "$BASE/docs" | jq '.docs'
 ### Create a document
 `POST /docs` · role: **signed-in** · scope: write
 
-- **When:** To start a new document. Seed the first version with `content` markdown; edit it afterwards with /edits.
+- **When:** To start a new document, and to keep what the person will come back to: a plan, a spec, a PRD, meeting notes or a decision worked out in the conversation (offer first unless they asked you to save it). Seed the first version with `content` markdown; edit it afterwards with /edits.
 - **Input:** `{ title?: string, content?: markdown }`
 - **Output:** { doc: { id, title, version, … } }
 
