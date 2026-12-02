@@ -35,7 +35,8 @@ export default async function AdminDashboardLayout({
 
   // Which features this build shipped, and what they put in the sidebar.
   // next.config.ts inlined the set at build time; nothing here touches disk.
-  // Shipped is the only gate: nothing here is withheld per person.
+  // Shipped decides what is listed; an entry naming a feature flag is then
+  // shown by the rail only to the people the flag is on for.
   const features = visibleSidebar(parseFeatures(process.env.MARKBASE_FEATURES_JSON));
 
   return (

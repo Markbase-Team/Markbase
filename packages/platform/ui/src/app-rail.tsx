@@ -9,6 +9,7 @@ import {
   FileText,
   FolderKanban,
   NotebookPen,
+  Plug,
   Sparkles,
   Sun,
 } from "lucide-react";
@@ -28,6 +29,7 @@ import {
 } from "./sidebar";
 import type { SidebarSlotMap, SidebarSlotProps } from "./sidebar-slot";
 import { isDesktopApp } from "@markbase/shared/host";
+import { useFlags } from "./flags";
 import { cn } from "./utils";
 
 // The app's main sidebar — the icon rail every feature sits beside.
@@ -58,6 +60,7 @@ export const FEATURE_ICONS: Record<string, ComponentType<{ className?: string }>
   FileText,
   FolderKanban,
   NotebookPen,
+  Plug,
   Sparkles,
   Sun,
 };
@@ -69,7 +72,7 @@ export function AppRail({
   footer,
   children,
 }: {
-  /** Contributed by the features this build shipped, already filtered for the viewer. */
+  /** Contributed by the features this build shipped. Entries naming a flag show once it is on. */
   entries: RailEntry[];
   /**
    * The entry ids this shell can open. Omitted, every entry is a link. Given,
@@ -93,6 +96,10 @@ export function AppRail({
   // labels. Mouse events don't fire on touch, so hover is a no-op there and
   // the icons are what a phone gets.
   const { setOpen, isMobile } = useSidebar();
+  // An entry that names a feature flag waits for it: hidden until the flags
+  // come back, and for good for someone the flag is off for.
+  const flags: readonly string[] = useFlags();
+  const shown = entries.filter((e) => !e.flag || flags.includes(e.flag));
 
   return (
     <>
@@ -126,7 +133,7 @@ export function AppRail({
           <SidebarGroup>
             <SidebarGroupContent>
               <SidebarMenu>
-                {entries.map((entry) => {
+                {shown.map((entry) => {
                   const Icon = FEATURE_ICONS[entry.icon];
                   const enabled = !available || available.has(entry.id);
                   // A feature may supply its own section — a list, an action,

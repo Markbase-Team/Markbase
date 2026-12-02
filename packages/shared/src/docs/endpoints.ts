@@ -62,6 +62,16 @@ export const ACCOUNT_ENDPOINTS: readonly DocEndpoint[] = [
     summary: "The account's display name and sign-in name",
   },
   {
+    id: "me_readFlags",
+    method: "GET",
+    path: "/me/flags",
+    capability: null,
+    scope: "read",
+    summary: "The feature flags on for this account",
+    humanOnly: true,
+    why: "Which parts of the app's own screens to show; nothing an agent acts on.",
+  },
+  {
     id: "me_setProfile",
     method: "PUT",
     path: "/me/profile",

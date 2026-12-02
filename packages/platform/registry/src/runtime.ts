@@ -37,9 +37,9 @@ export function parseFeatures(raw: string | undefined): FeatureRuntime[] {
 
 /**
  * The sidebar entries this build shows — every entry of every feature it
- * shipped. What is in a build is the only gate: a feature that is not
- * released is not in the build at all (see `enabledFeatures`), and one that
- * is belongs to everyone who signs in.
+ * shipped. A feature that is not released is not in the build at all (see
+ * `enabledFeatures`). An entry that names a feature flag is still listed here;
+ * the rail shows it only to the people the flag is on for.
  *
  * Order follows the inlined list, which the build sorted by feature id, so the
  * sidebar does not reshuffle between deploys.

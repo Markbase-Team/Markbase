@@ -1,3 +1,4 @@
+import { isFlagName } from "../src/flags";
 import { describe, it, expect } from "vitest";
 import { readFileSync, existsSync, readdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -746,6 +747,16 @@ const ONE_DEFINITION: { what: string; home: string; copy: RegExp }[] = [
     home: "packages/platform/ui/src/clipboard.ts",
     copy: /\bclipboard\.writeText\s*\(/,
   },
+  {
+    what: "the one reader of the feature flags table",
+    home: "packages/platform/server/src/flags.ts",
+    copy: /["'`]feature_flags["'`]/,
+  },
+  {
+    what: "the one request for the caller's flags",
+    home: "packages/platform/ui/src/flags.ts",
+    copy: /["'`]\/api\/v1\/me\/flags["'`]/,
+  },
 ];
 
 function dependsOnShared(dir: string): boolean {
@@ -770,6 +781,19 @@ function copiesOf(rule: { home: string; copy: RegExp }): string[] {
   }
   return [...new Set(found)].sort();
 }
+
+describe("feature flags", () => {
+  // A sidebar entry names its flag as a string, because a manifest is JSON.
+  // A name the code does not know would hide the entry from everyone, forever.
+  it("every flag a manifest names is one @markbase/shared/flags knows", () => {
+    const named = FEATURE_PKG_DIRS.flatMap((dir) => {
+      const m = JSON.parse(readFileSync(join(FEATURES, dir, "markbase.json"), "utf8")) as { sidebar?: { flag?: string }[] };
+      return (m.sidebar ?? []).flatMap((e) => (e.flag === undefined ? [] : [e.flag]));
+    });
+    expect(named).toContain("connections");
+    expect(named.filter((n) => !isFlagName(n))).toEqual([]);
+  });
+});
 
 describe("one definition for every shared helper", () => {
   for (const rule of ONE_DEFINITION) {

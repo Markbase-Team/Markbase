@@ -63,6 +63,15 @@ describe("feature manifest schema", () => {
         expect(() => withSidebar({ ...entry, icon })).toThrow();
       }
     });
+
+    // A flag hides the entry until it is on for the person; see @markbase/shared/flags.
+    it("may name a feature flag, as a flag name", () => {
+      expect(withSidebar({ ...entry, flag: "connections" }).sidebar[0].flag).toBe("connections");
+      expect(withSidebar(entry).sidebar[0].flag).toBeUndefined();
+      for (const flag of ["Connections", "", "a b"]) {
+        expect(() => withSidebar({ ...entry, flag })).toThrow();
+      }
+    });
   });
 
   it("emits a JSON Schema for editors", () => {
