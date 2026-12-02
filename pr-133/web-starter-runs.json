@@ -1,0 +1,61 @@
+{
+ "save_to_markbase": [
+  {
+   "text": "Let's plan a team offsite: 2 days in Lisbon in March, 12 peo",
+   "tools": [],
+   "errors": [],
+   "ends": "3. Brief and book the facilitator.\n4. Reserve the dinner venue and the activity.\n5. Send the agenda and travel details by mid-February.\n\nI can turn this into a Markbase doc for the team, or flesh out the workshop agenda."
+  },
+  {
+   "text": "/mcp__markbase-docs__save_to_markbase",
+   "tools": [
+    "docs_createDoc(Lisbon Team Offsite: March 2027 Plan)"
+   ],
+   "errors": [],
+   "ends": "h 2026, but since it's now December 2026, the offsite will be in March 2027, so I changed the year.\n\nWhen Markbase saved the doc, it removed the bold from two table cells: \"Main dinner\" and \"Total.\" Nothing else changed."
+  }
+ ],
+ "find_related": [
+  {
+   "text": "I'm deciding whether we should offer a monthly team plan. Qu",
+   "tools": [
+    "docs_searchDocs(pricing team plan)"
+   ],
+   "errors": [],
+   "ends": "e, wait until you see several sign-ups from the same company.\n\nWhat does the product do, and how do people use it today? With that I can be more specific, and I can save a short decision doc to Markbase if that's useful."
+  },
+  {
+   "text": "/mcp__markbase-docs__find_related",
+   "tools": [
+    "docs_searchDocs(pricing)",
+    "docs_searchDocs(subscription)",
+    "docs_searchDocs(team)",
+    "docs_searchDocs(billing)",
+    "docs_searchDocs(plan)",
+    "docs_readDoc()"
+   ],
+   "errors": [],
+   "ends": "earches but has nothing to do with pricing.\n\nWant me to update the Pricing plan doc, moving the monthly question into Decisions with the $15 price and reasoning? Or I can leave it as a comment so you can review it first."
+  }
+ ],
+ "write_document": [
+  {
+   "text": "/mcp__markbase-docs__write_document",
+   "tools": [
+    "docs_listDocs()",
+    "docs_searchDocs(PRD spec plan)",
+    "docs_readDoc()"
+   ],
+   "errors": [],
+   "ends": "lan?** If so, should it settle the monthly-plan question or leave it open?\n\nShort answers are fine, and I'll fill in a sensible structure around them. I'll save it in your default vault unless you want it somewhere else."
+  },
+  {
+   "text": "A PRD for a CSV export of a vault's documents, for admins wh",
+   "tools": [
+    "docs_createDoc(PRD: CSV Export of Vault Documents)"
+   ],
+   "errors": [],
+   "ends": "r **Pricing plan**.\n\nThe draft leaves two questions open:\n- Should editors also be able to export?\n- For a backup, would a ZIP of markdown files work better than a CSV? Long markdown in CSV cells is awkward to work with."
+  }
+ ]
+}
