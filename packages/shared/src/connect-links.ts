@@ -114,16 +114,16 @@ function claudeOption(mcpUrl: string): ConnectOption {
 }
 
 /**
- * Where ChatGPT's apps are added. Like Claude it has no link that adds one,
- * and a custom app needs Developer mode switched on first, so the steps say so.
+ * Where ChatGPT's plugins are added. It has no link that adds one, so the
+ * address is pasted into its Add custom MCP server form.
  */
-export const CHATGPT_APPS_URL = "https://chatgpt.com/#settings/Connectors";
+export const CHATGPT_APPS_URL = "https://chatgpt.com/plugins";
 
 export function chatgptSteps(mcpUrl: string): string[] {
   return [
-    "In ChatGPT Settings, open Apps, then Advanced settings, and turn on Developer mode.",
-    `Choose Create app, name it Markbase, paste ${mcpUrl} as the server URL, and pick OAuth.`,
-    "Sign in when ChatGPT asks, then pick Markbase from the + menu in a chat.",
+    "In ChatGPT Plugins, choose Add, then Add custom MCP server.",
+    `Name it Markbase, paste ${mcpUrl} as the URL, keep OAuth, and create it.`,
+    "Choose Connect and approve in Markbase, then ask ChatGPT to use Markbase.",
   ];
 }
 
@@ -133,11 +133,11 @@ export function connectOptions(mcpUrl: string): ConnectOption[] {
     {
       id: "chatgpt",
       name: "ChatGPT",
-      caption: "Custom app",
+      caption: "Custom plugin",
       kind: "paste",
       href: CHATGPT_APPS_URL,
       copy: mcpUrl,
-      after: "Address copied. In ChatGPT, turn on Developer mode, then create an app and paste it.",
+      after: "Address copied. In ChatGPT Plugins, choose Add custom MCP server and paste it.",
       steps: chatgptSteps(mcpUrl),
     },
     {
