@@ -68,7 +68,8 @@ export interface AuditHookOptions {
    * hooks run a CLI on the PATH (not npx, which would download it at every
    * session start) and that CLI has `session-context` (hasSessionContext): an
    * older one answers an unknown command with its help on stdout, and an agent
-   * would take that for context at the start of every session.
+   * would take that for context at the start of every session. It then calls
+   * that CLI by its full path (resolveCli).
    */
   sessionContext?: boolean;
 }
@@ -118,7 +119,9 @@ export function withToolHooks(
   settings: JsonObject,
   specs: HookSpec[],
   agent: string,
-  bin: string
+  bin: string,
+  /** How the session-start hook calls the CLI: the full path of the one that was checked. */
+  sessionBin: string = bin
 ): { settings: JsonObject; added: number } {
   const hooks: JsonObject = isJsonObject(settings.hooks) ? { ...settings.hooks } : {};
   let added = 0;
@@ -131,7 +134,7 @@ export function withToolHooks(
     if (already) continue;
     entries.push({
       matcher: spec.matcher,
-      hooks: [{ type: "command", command: `${bin} ${spec.audit} --agent ${agent}` }],
+      hooks: [{ type: "command", command: `${spec.audit === "session-context" ? sessionBin : bin} ${spec.audit} --agent ${agent}` }],
     });
     hooks[spec.event] = entries;
     added++;
@@ -143,20 +146,21 @@ export function withToolHooks(
 export function withCursorHooks(
   config: JsonObject,
   bin: string,
-  sessionContext = true
+  /** How the session-start hook calls the CLI; null leaves it out. */
+  sessionBin: string | null = bin
 ): { settings: JsonObject; added: number } {
   const hooks: JsonObject = isJsonObject(config.hooks) ? { ...config.hooks } : {};
   let added = 0;
   const specs: { event: string; audit: AuditCommand }[] = [
     { event: "beforeReadFile", audit: "read-audit" },
     { event: "afterFileEdit", audit: "write-audit" },
-    ...(sessionContext ? [{ event: "sessionStart", audit: "session-context" as const }] : []),
+    ...(sessionBin ? [{ event: "sessionStart", audit: "session-context" as const }] : []),
   ];
   for (const spec of specs) {
     const existing = hooks[spec.event];
     const entries: Json[] = Array.isArray(existing) ? [...existing] : [];
     if (entries.some((entry) => runsAudit(entry, spec.audit))) continue;
-    entries.push({ command: `${bin} ${spec.audit} --agent cursor` });
+    entries.push({ command: `${spec.audit === "session-context" && sessionBin ? sessionBin : bin} ${spec.audit} --agent cursor` });
     hooks[spec.event] = entries;
     added++;
   }
@@ -177,6 +181,28 @@ export function hasSessionContext(bin: string, env: NodeJS.ProcessEnv = process.
     timeout: 30_000,
   });
   return run.status === 0 && run.stdout.trim() === "session-context";
+}
+
+/**
+ * The full path of the CLI a hook would run by name, found on `env`'s PATH; a
+ * path is kept as it is, and npx (which fetches the CLI each time) is null.
+ *
+ * The session-start hook is written with this path rather than the name: an
+ * agent runs hooks with the person's login-shell PATH, which can find a
+ * different `markbase` than the one that was checked here. An older one there
+ * would print its help into every session.
+ */
+export function resolveCli(bin: string, env: NodeJS.ProcessEnv = process.env): string | null {
+  if (bin.startsWith("npx ")) return null;
+  if (bin.includes("/")) return bin;
+  const found = spawnSync("/bin/sh", ["-c", 'command -v "$0"', bin], { env, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+  const path = found.status === 0 ? found.stdout.trim() : "";
+  return path.startsWith("/") ? path : null;
+}
+
+/** A path as one shell word: as it is when it needs no quoting, else in single quotes. */
+export function shellWord(path: string): string {
+  return /^[\w@%+=:,./-]+$/.test(path) ? path : `'${path.replace(/'/g, `'\\''`)}'`;
 }
 
 /** A hook list without the session-start hook, for a CLI that does not have it. */
@@ -233,32 +259,45 @@ interface Target {
   merge: (settings: JsonObject, bin: string) => { settings: JsonObject; added: number };
 }
 
-function targetsIn(home: string, sessionContext: boolean): Target[] {
-  const claude = sessionContext ? CLAUDE_HOOKS : withoutSessionContext(CLAUDE_HOOKS);
-  const codex = sessionContext ? CODEX_HOOKS : withoutSessionContext(CODEX_HOOKS);
+/** The agents' hook files; `sessionBin` is how the session-start hook calls the CLI, null for none. */
+function targetsIn(home: string, sessionBin: string | null): Target[] {
+  const claude = sessionBin ? CLAUDE_HOOKS : withoutSessionContext(CLAUDE_HOOKS);
+  const codex = sessionBin ? CODEX_HOOKS : withoutSessionContext(CODEX_HOOKS);
   return [
     {
       target: "claude-code",
       name: "Claude Code",
       folder: join(home, ".claude"),
       path: join(home, ".claude", "settings.json"),
-      merge: (settings, bin) => withToolHooks(settings, claude, "claude", bin),
+      merge: (settings, bin) => withToolHooks(settings, claude, "claude", bin, sessionBin ?? bin),
     },
     {
       target: "codex",
       name: "Codex",
       folder: join(home, ".codex"),
       path: join(home, ".codex", "hooks.json"),
-      merge: (settings, bin) => withToolHooks(settings, codex, "codex", bin),
+      merge: (settings, bin) => withToolHooks(settings, codex, "codex", bin, sessionBin ?? bin),
     },
     {
       target: "cursor",
       name: "Cursor",
       folder: join(home, ".cursor"),
       path: join(home, ".cursor", "hooks.json"),
-      merge: (settings, bin) => withCursorHooks(settings, bin, sessionContext),
+      merge: (settings, bin) => withCursorHooks(settings, bin, sessionBin),
     },
   ];
+}
+
+/**
+ * How the session-start hook should call the CLI, or null to leave it out. Told
+ * yes, the hooks' own `bin`; told no, null. Otherwise the full path of the CLI
+ * on the PATH (never npx, which would fetch it at every session start), when
+ * that very binary answers `session-context --check`.
+ */
+function sessionBinFor(bin: string, opts: AuditHookOptions): string | null {
+  if (opts.sessionContext !== undefined) return opts.sessionContext ? bin : null;
+  const path = resolveCli(bin, opts.env);
+  return path && hasSessionContext(shellWord(path), opts.env) ? shellWord(path) : null;
 }
 
 /**
@@ -267,16 +306,13 @@ function targetsIn(home: string, sessionContext: boolean): Target[] {
  */
 export function installAuditHooks(opts: AuditHookOptions = {}): AuditHookResult[] {
   const home = opts.home ?? homedir();
-  const found = targetsIn(home, false);
+  const found = targetsIn(home, null);
   const chosenTargets = opts.targets
     ? found.filter((t) => opts.targets!.includes(t.target)).map((t) => t.target)
     : found.filter((t) => existsSync(t.folder)).map((t) => t.target);
   if (chosenTargets.length === 0) return [];
   const bin = opts.bin ?? auditBin(opts.env);
-  // Through npx the hook would fetch the CLI at every session start, seconds
-  // each time: the session-start hook is only for a CLI on the PATH.
-  const sessionContext = opts.sessionContext ?? (!bin.startsWith("npx ") && hasSessionContext(bin, opts.env));
-  const chosen = targetsIn(home, sessionContext).filter((t) => chosenTargets.includes(t.target));
+  const chosen = targetsIn(home, sessionBinFor(bin, opts)).filter((t) => chosenTargets.includes(t.target));
 
   return chosen.map(({ target, name, path, merge }): AuditHookResult => {
     const base = { target, name, path, added: 0, detail: "" };

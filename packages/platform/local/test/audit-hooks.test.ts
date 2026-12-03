@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, it, expect } from "vitest";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CLAUDE_HOOKS, CODEX_HOOKS, hasSessionContext, hookAgentsOf, hookApprovals, installAuditHooks, withCursorHooks, withToolHooks } from "../src/audit-hooks";
+import { CLAUDE_HOOKS, CODEX_HOOKS, hasSessionContext, hookAgentsOf, resolveCli, shellWord, hookApprovals, installAuditHooks, withCursorHooks, withToolHooks } from "../src/audit-hooks";
 import type { AuditHookResult } from "../src/audit-hooks";
 import type { McpInstallResult } from "../src/mcp-install";
 
@@ -108,6 +108,34 @@ describe("hasSessionContext", () => {
   });
 });
 
+describe("resolveCli", () => {
+  let dir: string;
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), "markbase-path-"));
+    writeFileSync(join(dir, "markbase"), "#!/bin/sh\n");
+    chmodSync(join(dir, "markbase"), 0o755);
+  });
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  it("finds the full path of a CLI named on the PATH it is given", () => {
+    expect(resolveCli("markbase", { PATH: dir })).toBe(join(dir, "markbase"));
+  });
+
+  it("keeps a path as it is, and has nothing for npx or a name not on the PATH", () => {
+    expect(resolveCli("/opt/x/markbase", { PATH: dir })).toBe("/opt/x/markbase");
+    expect(resolveCli("npx -y @markbase/cli", { PATH: dir })).toBeNull();
+    expect(resolveCli("nothing-here", { PATH: dir })).toBeNull();
+  });
+});
+
+describe("shellWord", () => {
+  it("leaves a plain path alone and quotes one the shell would split", () => {
+    expect(shellWord("/opt/homebrew/bin/markbase")).toBe("/opt/homebrew/bin/markbase");
+    expect(shellWord("/Users/me/My Tools/markbase")).toBe("'/Users/me/My Tools/markbase'");
+    expect(shellWord("/tmp/it's/markbase")).toBe("'/tmp/it'\\''s/markbase'");
+  });
+});
+
 describe("installAuditHooks", () => {
   let home: string;
   beforeEach(() => {
@@ -163,6 +191,21 @@ describe("installAuditHooks", () => {
     const [claude] = installAuditHooks({ home, bin: "npx -y @markbase/cli", targets: ["claude-code"] });
     expect(claude.added).toBe(3);
     expect(readFileSync(join(home, ".claude", "settings.json"), "utf8")).not.toContain("session-context");
+  });
+
+  it("calls the CLI it checked by its full path in the session-start hook, and by name in the others", () => {
+    const bin = join(home, "bin");
+    mkdirSync(bin);
+    writeFileSync(join(bin, "markbase"), '#!/bin/sh\n[ "$2" = "--check" ] && echo session-context\n');
+    chmodSync(join(bin, "markbase"), 0o755);
+    const env = { PATH: `${bin}:/usr/bin:/bin` };
+    installAuditHooks({ home, bin: "markbase", env, targets: ["claude-code", "cursor"] });
+    const claude = readFileSync(join(home, ".claude", "settings.json"), "utf8");
+    expect(claude).toContain(`${join(bin, "markbase")} session-context --agent claude`);
+    expect(claude).toContain('"markbase read-audit --agent claude"');
+    const cursor = readFileSync(join(home, ".cursor", "hooks.json"), "utf8");
+    expect(cursor).toContain(`${join(bin, "markbase")} session-context --agent cursor`);
+    expect(cursor).toContain('"markbase write-audit --agent cursor"');
   });
 
   it("a named agent gets the hooks even when its folder is not there yet", () => {
