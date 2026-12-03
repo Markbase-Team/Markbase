@@ -115,7 +115,7 @@ gives (vaults and newest titles), and reaches agents two ways:
 1. **The MCP server's instructions.** On `initialize` and `server/discover`
    the server adds the line for the connected account. Every agent that reads
    server instructions gets it, with nothing to install: Claude Desktop,
-   claude.ai, Claude Code, and likely Codex and VS Code. A failed or slow read
+   claude.ai, Claude Code, and likely VS Code (not Codex, see below). A failed or slow read
    leaves the line out; the connection never fails because of it.
 2. **A session-start hook**, installed beside the audit hooks the app and
    `markbase mcp install` already add, running `markbase session-context`. It
@@ -131,7 +131,7 @@ Which agents each way reaches, from their documentation (checked 2026-12-02):
 | Agent | Server instructions | Session-start hook |
 |---|---|---|
 | Claude Code (terminal, and the Code tab in Claude Desktop) | yes | `SessionStart`, JSON `hookSpecificOutput.additionalContext` |
-| Codex | expected | `SessionStart`, same JSON shape; Codex runs a new hook only after the person approves it |
+| Codex | no: checked with Codex 0.173, it does not give the model the server's instructions | `SessionStart`, same JSON shape; Codex runs a new hook only after the person approves it |
 | Cursor | expected | `sessionStart`, JSON `additional_context`; reports say the context does not always reach the model, so best effort |
 | Claude Desktop (chat, Cowork) | yes | none: chat has no hooks, and Cowork does not fire them |
 | claude.ai | yes | none |
@@ -221,7 +221,7 @@ route.
 |---|---|---|---|---|---|
 | 1. Instructions | | | | | |
 | 2. Starters | | | | | |
-| 3. Vault overview | | | | | |
+| 3. Vault overview | (this PR) | done | done | done (Cursor skipped) | |
 | 4. Try this next | | | | | |
 | 5. Ask Claude | | | | | |
 | 6. Email | | | | | |
