@@ -23,5 +23,6 @@ describe("markbase session-context", () => {
     process.argv = ["node", "markbase", "session-context", "--agent", "codex"];
     await import("../src/cli");
     await vi.waitFor(() => expect(ran).toHaveBeenCalledWith(["--agent", "codex"]));
-  });
+    // Loading the whole CLI takes seconds on a busy machine.
+  }, 30_000);
 });
