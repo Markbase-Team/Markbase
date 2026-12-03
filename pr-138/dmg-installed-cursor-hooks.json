@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "hooks": {
+    "beforeReadFile": [
+      {
+        "command": "markbase read-audit --agent cursor"
+      }
+    ],
+    "afterFileEdit": [
+      {
+        "command": "markbase write-audit --agent cursor"
+      }
+    ],
+    "sessionStart": [
+      {
+        "command": "markbase session-context --agent cursor"
+      }
+    ]
+  }
+}

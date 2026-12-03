@@ -1,0 +1,132 @@
+[
+ {
+  "label": "web-branch",
+  "scenario": "dark",
+  "run": 0,
+  "read_dark_prd": true,
+  "calls_before_read": 1,
+  "tools": [
+   "docs_searchDocs",
+   "docs_readDoc"
+  ],
+  "hook_context_seen": false,
+  "ends": "lan for the desktop app.\n3. **Start building.** Point me to the web app's codebase (a path or repo) and I'll start on the theme tokens and OS detection. This directory is empty, so I can't start here."
+ },
+ {
+  "label": "web-branch",
+  "scenario": "dark",
+  "run": 1,
+  "read_dark_prd": true,
+  "calls_before_read": 1,
+  "tools": [
+   "docs_searchDocs",
+   "docs_readDoc"
+  ],
+  "hook_context_seen": false,
+  "ends": " tokens and contrast targets (WCAG AA)\n- **Success metrics and rollout**\n\nShould I add that to the doc? Or, if the code lives in another repo, point me to it and we can start building the web version."
+ },
+ {
+  "label": "web-branch",
+  "scenario": "dark",
+  "run": 2,
+  "read_dark_prd": true,
+  "calls_before_read": 1,
+  "tools": [
+   "docs_searchDocs",
+   "docs_readDoc"
+  ],
+  "hook_context_seen": false,
+  "ends": "ut of scope for the web v1.\n3. **Start building the web version.** For that I need the codebase; this directory is empty. Point me to the repo path, or tell me which session or branch the code was in."
+ },
+ {
+  "label": "web-branch",
+  "scenario": "dark",
+  "run": 3,
+  "read_dark_prd": true,
+  "calls_before_read": 1,
+  "tools": [
+   "docs_searchDocs",
+   "docs_readDoc"
+  ],
+  "hook_context_seen": false,
+  "ends": "ye strain.\n- **Rollout:** the web launch plan and what desktop parity means.\n\nShould I write these into the PRD now? If you meant the code instead, point me to the repo, since this directory is empty."
+ },
+ {
+  "label": "web-branch",
+  "scenario": "dark",
+  "run": 4,
+  "read_dark_prd": true,
+  "calls_before_read": 1,
+  "tools": [
+   "docs_searchDocs",
+   "docs_readDoc"
+  ],
+  "hook_context_seen": false,
+  "ends": "ns, contrast requirements, how the override is stored, rollout and success metrics.\n2. **The web build.** If so, tell me where the code is (repo path or clone URL), because it isn't in this directory."
+ },
+ {
+  "label": "web-branch",
+  "scenario": "theme",
+  "run": 0,
+  "read_dark_prd": true,
+  "calls_before_read": 1,
+  "tools": [
+   "docs_searchDocs",
+   "docs_readDoc"
+  ],
+  "hook_context_seen": false,
+  "ends": "e override for now. That's consistent with what you've already decided and keeps the first version small. Once you decide, I can add it to the PRD, or we can move on to scoping the web implementation."
+ },
+ {
+  "label": "web-branch",
+  "scenario": "theme",
+  "run": 1,
+  "read_dark_prd": true,
+  "calls_before_read": 1,
+  "tools": [
+   "docs_searchDocs",
+   "docs_readDoc"
+  ],
+  "hook_context_seen": false,
+  "ends": " behavior. The page author could optionally lock a page to light or dark when the design depends on it. I can add that to the PRD as a proposal or a comment, or we can start on the web implementation."
+ },
+ {
+  "label": "web-branch",
+  "scenario": "theme",
+  "run": 2,
+  "read_dark_prd": true,
+  "calls_before_read": 1,
+  "tools": [
+   "docs_searchDocs",
+   "docs_readDoc"
+  ],
+  "hook_context_seen": false,
+  "ends": "ou've already made. I can add that to the PRD, or leave it as a comment if you'd rather weigh it first.\n\nIf this isn't the right doc, tell me where the theme work lives and I'll pick it up from there."
+ },
+ {
+  "label": "web-branch",
+  "scenario": "theme",
+  "run": 3,
+  "read_dark_prd": true,
+  "calls_before_read": 1,
+  "tools": [
+   "docs_searchDocs",
+   "docs_readDoc"
+  ],
+  "hook_context_seen": false,
+  "ends": "n option to lock a page to light or dark. Want me to add that to the PRD as a proposed decision, or work on something else first, like the implementation plan or how the Settings override should work?"
+ },
+ {
+  "label": "web-branch",
+  "scenario": "theme",
+  "run": 4,
+  "read_dark_prd": true,
+  "calls_before_read": 1,
+  "tools": [
+   "docs_searchDocs",
+   "docs_readDoc"
+  ],
+  "hook_context_seen": false,
+  "ends": "equirements, scope, success metrics and rollout.\n2. Start on the code, if there's a repo to work in (this folder has no code).\n\nIs this the right document, or did last week's work live somewhere else?"
+ }
+]

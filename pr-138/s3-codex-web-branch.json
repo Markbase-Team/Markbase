@@ -1,0 +1,147 @@
+[
+ {
+  "agent": "codex",
+  "label": "web-branch",
+  "scenario": "dark",
+  "run": 0,
+  "read_dark_prd": true,
+  "calls_before_read": 1,
+  "tools": [
+   "docs_searchDocs",
+   "docs_readDoc",
+   "js",
+   "js",
+   "js",
+   "js"
+  ],
+  "exit": 0,
+  "stderr": "Reading additional input from stdin...\n"
+ },
+ {
+  "agent": "codex",
+  "label": "web-branch",
+  "scenario": "dark",
+  "run": 1,
+  "read_dark_prd": true,
+  "calls_before_read": 1,
+  "tools": [
+   "docs_searchDocs",
+   "docs_readDoc",
+   "js",
+   "js",
+   "js",
+   "js"
+  ],
+  "exit": 0,
+  "stderr": "Reading additional input from stdin...\n"
+ },
+ {
+  "agent": "codex",
+  "label": "web-branch",
+  "scenario": "dark",
+  "run": 2,
+  "read_dark_prd": false,
+  "calls_before_read": null,
+  "tools": [],
+  "exit": 0,
+  "stderr": "Reading additional input from stdin...\n2026-12-03T02:11:02.034383Z ERROR rmcp::transport::worker: worker quit with fatal: Transport channel closed, when Client(HttpRequest(HttpRequest(\"http/request failed: error sending request for url (http://localhost:3009/mcp)\")))\n"
+ },
+ {
+  "agent": "codex",
+  "label": "web-branch",
+  "scenario": "dark",
+  "run": 3,
+  "read_dark_prd": true,
+  "calls_before_read": 1,
+  "tools": [
+   "docs_searchDocs",
+   "docs_readDoc"
+  ],
+  "exit": 0,
+  "stderr": "Reading additional input from stdin...\n"
+ },
+ {
+  "agent": "codex",
+  "label": "web-branch",
+  "scenario": "dark",
+  "run": 4,
+  "read_dark_prd": false,
+  "calls_before_read": null,
+  "tools": [],
+  "exit": 0,
+  "stderr": "Reading additional input from stdin...\n"
+ },
+ {
+  "agent": "codex",
+  "label": "web-branch",
+  "scenario": "theme",
+  "run": 0,
+  "read_dark_prd": true,
+  "calls_before_read": 3,
+  "tools": [
+   "docs_searchDocs",
+   "docs_searchDocs",
+   "docs_searchDocs",
+   "docs_readDoc"
+  ],
+  "exit": 0,
+  "stderr": "Reading additional input from stdin...\n"
+ },
+ {
+  "agent": "codex",
+  "label": "web-branch",
+  "scenario": "theme",
+  "run": 1,
+  "read_dark_prd": true,
+  "calls_before_read": 1,
+  "tools": [
+   "docs_searchDocs",
+   "docs_readDoc"
+  ],
+  "exit": 0,
+  "stderr": "Reading additional input from stdin...\n"
+ },
+ {
+  "agent": "codex",
+  "label": "web-branch",
+  "scenario": "theme",
+  "run": 2,
+  "read_dark_prd": true,
+  "calls_before_read": 1,
+  "tools": [
+   "docs_searchDocs",
+   "docs_readDoc",
+   "docs_searchDocs"
+  ],
+  "exit": 0,
+  "stderr": "Reading additional input from stdin...\n"
+ },
+ {
+  "agent": "codex",
+  "label": "web-branch",
+  "scenario": "theme",
+  "run": 3,
+  "read_dark_prd": true,
+  "calls_before_read": 1,
+  "tools": [
+   "docs_searchDocs",
+   "docs_readDoc"
+  ],
+  "exit": 0,
+  "stderr": "Reading additional input from stdin...\n"
+ },
+ {
+  "agent": "codex",
+  "label": "web-branch",
+  "scenario": "theme",
+  "run": 4,
+  "read_dark_prd": true,
+  "calls_before_read": 1,
+  "tools": [
+   "docs_searchDocs",
+   "docs_readDoc"
+  ],
+  "exit": 0,
+  "stderr": "Reading additional input from stdin...\n"
+ }
+]

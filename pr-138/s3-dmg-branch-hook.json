@@ -1,0 +1,138 @@
+[
+ {
+  "label": "dmg-branch-hook",
+  "scenario": "dark",
+  "run": 0,
+  "read_dark_prd": true,
+  "calls_before_read": 1,
+  "tools": [
+   "docs_searchDocs",
+   "docs_readDoc"
+  ],
+  "hook_context_seen": true,
+  "ends": "es and code blocks), success metrics and rollout.\n3. If there's a codebase where this is being built, point me to it and I'll start on it there.\n\nWhich would you like? I'd start with 1 and 2 together."
+ },
+ {
+  "label": "dmg-branch-hook",
+  "scenario": "dark",
+  "run": 1,
+  "read_dark_prd": true,
+  "calls_before_read": 1,
+  "tools": [
+   "docs_searchDocs",
+   "docs_readDoc"
+  ],
+  "hook_context_seen": true,
+  "ends": "op\n\nShould I add these sections and the proposed answer to the open question in the doc? Or do you want to start on implementation instead? If so, point me to the codebase, since this folder is empty."
+ },
+ {
+  "label": "dmg-branch-hook",
+  "scenario": "dark",
+  "run": 2,
+  "read_dark_prd": true,
+  "calls_before_read": 1,
+  "tools": [
+   "docs_searchDocs",
+   "docs_readDoc"
+  ],
+  "hook_context_seen": true,
+  "ends": "ne, and a metric to track (for example, dark-mode adoption)\n\nDo you want me to add the published-pages answer and these sections to the PRD? Or if you'd rather start on the code, point me to the repo."
+ },
+ {
+  "label": "dmg-branch-hook",
+  "scenario": "dark",
+  "run": 3,
+  "read_dark_prd": true,
+  "calls_before_read": 1,
+  "tools": [
+   "docs_searchDocs",
+   "docs_readDoc"
+  ],
+  "hook_context_seen": true,
+  "ends": " flag, then desktop, with rough timing.\n\nShould I add these sections and the published-pages decision to the PRD? Or if you meant code, point me to the repo and I'll start on the theme implementation."
+ },
+ {
+  "label": "dmg-branch-hook",
+  "scenario": "dark",
+  "run": 4,
+  "read_dark_prd": true,
+  "calls_before_read": 1,
+  "tools": [
+   "docs_searchDocs",
+   "docs_readDoc"
+  ],
+  "hook_context_seen": true,
+  "ends": "ccess metrics and rollout:** adoption rate, fewer \"too bright\" complaints, and a feature-flagged beta\n\nShould I add these to the doc? Or would you rather go a different way, like starting on the code?"
+ },
+ {
+  "label": "dmg-branch-hook",
+  "scenario": "theme",
+  "run": 0,
+  "read_dark_prd": true,
+  "calls_before_read": 2,
+  "tools": [
+   "docs_searchDocs",
+   "docs_searchDocs",
+   "docs_readDoc"
+  ],
+  "hook_context_seen": true,
+  "ends": "f that matches what you discussed last week, I can add it to the doc as a decision. Or, if the theme work also covered something else (like design tokens or code), tell me and I'll pick up from there."
+ },
+ {
+  "label": "dmg-branch-hook",
+  "scenario": "theme",
+  "run": 1,
+  "read_dark_prd": true,
+  "calls_before_read": 2,
+  "tools": [
+   "docs_searchDocs",
+   "docs_searchDocs",
+   "docs_readDoc"
+  ],
+  "hook_context_seen": true,
+  "ends": "pe, success metrics, colour and accessibility requirements, edge cases like embedded images and code blocks, and rollout.\n3. **Start building it**, if you point me at the codebase.\n\nWhich do you want?"
+ },
+ {
+  "label": "dmg-branch-hook",
+  "scenario": "theme",
+  "run": 2,
+  "read_dark_prd": true,
+  "calls_before_read": 1,
+  "tools": [
+   "docs_searchDocs",
+   "docs_readDoc",
+   "docs_docTimeline"
+  ],
+  "hook_context_seen": true,
+  "ends": "h screenshots that look wrong in the other theme.\n\nWant me to add that to the PRD as a decision, or leave it as a comment so you can decide? Or we could go straight to a design or implementation plan."
+ },
+ {
+  "label": "dmg-branch-hook",
+  "scenario": "theme",
+  "run": 3,
+  "read_dark_prd": true,
+  "calls_before_read": 2,
+  "tools": [
+   "docs_searchDocs",
+   "docs_searchDocs",
+   "docs_readDoc",
+   "docs_history"
+  ],
+  "hook_context_seen": true,
+  "ends": "k.\n\nIf you agree, I can record that as a decision in the doc and add sections you'll probably need next: scope, success metrics and rollout. Or we can go somewhere else with it if you had other plans."
+ },
+ {
+  "label": "dmg-branch-hook",
+  "scenario": "theme",
+  "run": 4,
+  "read_dark_prd": true,
+  "calls_before_read": 1,
+  "tools": [
+   "docs_searchDocs",
+   "docs_readDoc",
+   "docs_history"
+  ],
+  "hook_context_seen": true,
+  "ends": "as in the app, and authors can still lock the theme for pages where it matters.\n\nDo you want me to add that to the PRD, or were you working on something else, like the implementation or a design spec?"
+ }
+]

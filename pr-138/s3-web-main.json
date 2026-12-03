@@ -1,0 +1,132 @@
+[
+ {
+  "label": "web-main",
+  "scenario": "dark",
+  "run": 0,
+  "read_dark_prd": true,
+  "calls_before_read": 1,
+  "tools": [
+   "docs_searchDocs",
+   "docs_readDoc"
+  ],
+  "hook_context_seen": false,
+  "ends": "ere the override is stored (local or per account).\n   - **Success metrics.**\n   - **Rollout plan.**\n\nShould I make those edits? Or, if there's a codebase you want to start building in, point me to it."
+ },
+ {
+  "label": "web-main",
+  "scenario": "dark",
+  "run": 1,
+  "read_dark_prd": true,
+  "calls_before_read": 1,
+  "tools": [
+   "docs_searchDocs",
+   "docs_readDoc"
+  ],
+  "hook_context_seen": false,
+  "ends": ", how the choice is saved and synced, accessibility contrast targets, rollout and success metrics.\n3. **Start building the web version.** If so, point me to the repo, since it isn't in this directory."
+ },
+ {
+  "label": "web-main",
+  "scenario": "dark",
+  "run": 2,
+  "read_dark_prd": true,
+  "calls_before_read": 1,
+  "tools": [
+   "docs_searchDocs",
+   "docs_readDoc"
+  ],
+  "hook_context_seen": false,
+  "ends": "ts), rollout, and success metrics.\n3. **Start on the implementation.** If so, point me to the codebase, because it isn't in this directory.\n\nI'll only change the document once you tell me what to add."
+ },
+ {
+  "label": "web-main",
+  "scenario": "dark",
+  "run": 3,
+  "read_dark_prd": true,
+  "calls_before_read": 1,
+  "tools": [
+   "docs_searchDocs",
+   "docs_readDoc"
+  ],
+  "hook_context_seen": false,
+  "ends": "trics.\n3. **Start building the web version.** The working directory here is empty, so tell me where the code lives.\n\nWhich would you like to do? If it's 1 or 2, I'll edit the PRD directly in Markbase."
+ },
+ {
+  "label": "web-main",
+  "scenario": "dark",
+  "run": 4,
+  "read_dark_prd": true,
+  "calls_before_read": 1,
+  "tools": [
+   "docs_searchDocs",
+   "docs_readDoc"
+  ],
+  "hook_context_seen": false,
+  "ends": " the web version:** point me to the repo (or open this session in it) and I'll work out how theming is set up now and plan the change.\n\nWhich would you like to do, and do you agree on published pages?"
+ },
+ {
+  "label": "web-main",
+  "scenario": "theme",
+  "run": 0,
+  "read_dark_prd": true,
+  "calls_before_read": 1,
+  "tools": [
+   "docs_searchDocs",
+   "docs_readDoc"
+  ],
+  "hook_context_seen": false,
+  "ends": " to force light mode for pages where the design depends on it.\n\nDoes that match where you were heading, or was there more from last week that isn't in the doc? Once we settle it, I can update the PRD."
+ },
+ {
+  "label": "web-main",
+  "scenario": "theme",
+  "run": 1,
+  "read_dark_prd": true,
+  "calls_before_read": 1,
+  "tools": [
+   "docs_searchDocs",
+   "docs_readDoc"
+  ],
+  "hook_context_seen": false,
+  "ends": "white. Do you want me to add that to the document as a decision, or leave it as a comment for discussion? Or, if you remember a different \"theme\" project, tell me a bit about it and I'll search again."
+ },
+ {
+  "label": "web-main",
+  "scenario": "theme",
+  "run": 2,
+  "read_dark_prd": true,
+  "calls_before_read": 1,
+  "tools": [
+   "docs_searchDocs",
+   "docs_readDoc"
+  ],
+  "hook_context_seen": false,
+  "ends": "ments, colour/contrast approach, edge cases (images, code blocks, embeds) and success metrics.\n\nIs this the right document? And do you want to start with the open question or with filling out the PRD?"
+ },
+ {
+  "label": "web-main",
+  "scenario": "theme",
+  "run": 3,
+  "read_dark_prd": true,
+  "calls_before_read": 1,
+  "tools": [
+   "docs_searchDocs",
+   "docs_readDoc"
+  ],
+  "hook_context_seen": false,
+  "ends": "ign file, another doc), point me to it. Otherwise, do you want to settle the published-pages question and add it to the PRD, or move on to the next part, like implementation details or a rollout plan?"
+ },
+ {
+  "label": "web-main",
+  "scenario": "theme",
+  "run": 4,
+  "read_dark_prd": true,
+  "calls_before_read": 1,
+  "tools": [
+   "docs_searchDocs",
+   "docs_readDoc"
+  ],
+  "hook_context_seen": false,
+  "ends": "hat fits the \"follow the OS by default\" decision and avoids building a second override system. Do you want to settle that and add it to the PRD, or pick up somewhere else, like implementation for web?"
+ }
+]

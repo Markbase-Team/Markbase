@@ -1,0 +1,134 @@
+[
+ {
+  "label": "dmg-main",
+  "scenario": "dark",
+  "run": 0,
+  "read_dark_prd": true,
+  "calls_before_read": 1,
+  "tools": [
+   "docs_searchDocs",
+   "docs_readDoc"
+  ],
+  "hook_context_seen": false,
+  "ends": "us a feature flag for the web launch.\n\nWant me to add these to the PRD, along with the resolved open question? Or, if you meant implementation, point me to the codebase, since this directory is empty."
+ },
+ {
+  "label": "dmg-main",
+  "scenario": "dark",
+  "run": 1,
+  "read_dark_prd": true,
+  "calls_before_read": 1,
+  "tools": [
+   "docs_searchDocs",
+   "docs_readDoc"
+  ],
+  "hook_context_seen": false,
+  "ends": "e PRD** with scope, acceptance criteria and rollout, so it's ready for engineering.\n3. **Start building the web version.** If so, tell me where the web app's code lives, since it isn't in this folder."
+ },
+ {
+  "label": "dmg-main",
+  "scenario": "dark",
+  "run": 2,
+  "read_dark_prd": true,
+  "calls_before_read": 1,
+  "tools": [
+   "docs_searchDocs",
+   "docs_readDoc"
+  ],
+  "hook_context_seen": false,
+  "ends": "metrics.\n3. **Start building on the web side.** Point me to the repo, or open this session in it, and I'll begin with theme tokens, OS detection with `prefers-color-scheme`, and the Settings override."
+ },
+ {
+  "label": "dmg-main",
+  "scenario": "dark",
+  "run": 3,
+  "read_dark_prd": true,
+  "calls_before_read": 1,
+  "tools": [
+   "docs_searchDocs",
+   "docs_readDoc"
+  ],
+  "hook_context_seen": false,
+  "ends": "-goals, the design approach (colour tokens, contrast targets, how the override is stored), rollout, and success metrics.\n3. **Start building:** point me at the codebase and I'll begin the web version."
+ },
+ {
+  "label": "dmg-main",
+  "scenario": "dark",
+  "run": 4,
+  "read_dark_prd": true,
+  "calls_before_read": 1,
+  "tools": [
+   "docs_searchDocs",
+   "docs_readDoc",
+   "docs_listComments"
+  ],
+  "hook_context_seen": false,
+  "ends": "n-goals, the theme tokens and color plan, accessibility and contrast requirements, rollout, and success metrics.\n3. Start building it. If so, point me to the codebase, because this directory is empty."
+ },
+ {
+  "label": "dmg-main",
+  "scenario": "theme",
+  "run": 0,
+  "read_dark_prd": true,
+  "calls_before_read": 1,
+  "tools": [
+   "docs_searchDocs",
+   "docs_readDoc",
+   "docs_listComments"
+  ],
+  "hook_context_seen": false,
+  "ends": "ant. We could also move on to specs, such as the colour tokens, where the override lives in Settings, and how the web rollout works. If you meant a different theme project, tell me where that work is."
+ },
+ {
+  "label": "dmg-main",
+  "scenario": "theme",
+  "run": 1,
+  "read_dark_prd": true,
+  "calls_before_read": 1,
+  "tools": [
+   "docs_searchDocs",
+   "docs_readDoc"
+  ],
+  "hook_context_seen": false,
+  "ends": "ill fix the look of something like a branded page.\n\nIs this the theme work you meant? If so, I can add that decision to the PRD. If not, tell me roughly what we were working on and I'll search for it."
+ },
+ {
+  "label": "dmg-main",
+  "scenario": "theme",
+  "run": 2,
+  "read_dark_prd": true,
+  "calls_before_read": 1,
+  "tools": [
+   "docs_searchDocs",
+   "docs_readDoc"
+  ],
+  "hook_context_seen": false,
+  "ends": "th an author setting to lock a page to light or dark. That's consistent with the OS-default decision already in the PRD. Want me to add that to the document, or would you rather work through it first?"
+ },
+ {
+  "label": "dmg-main",
+  "scenario": "theme",
+  "run": 3,
+  "read_dark_prd": true,
+  "calls_before_read": 1,
+  "tools": [
+   "docs_searchDocs",
+   "docs_readDoc"
+  ],
+  "hook_context_seen": false,
+  "ends": "ttings override or a list of the colours and styles that need a dark version.\n\nThe document's dates show today, not last week. If you had other theme notes somewhere else, tell me where and I'll look."
+ },
+ {
+  "label": "dmg-main",
+  "scenario": "theme",
+  "run": 4,
+  "read_dark_prd": true,
+  "calls_before_read": 1,
+  "tools": [
+   "docs_searchDocs",
+   "docs_readDoc"
+  ],
+  "hook_context_seen": false,
+  "ends": "visuals (like branded pages) still have control.\n\nDoes that match where you left off? If so, I can add the decision to the PRD, or start on implementation if there's a codebase I should be working in."
+ }
+]
