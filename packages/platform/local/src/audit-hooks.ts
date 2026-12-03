@@ -65,9 +65,10 @@ export interface AuditHookOptions {
   env?: NodeJS.ProcessEnv;
   /**
    * Whether to add the session-start hook. Omitted, it is added only when the
-   * CLI the hooks run has `session-context` (hasSessionContext): an older one
-   * answers an unknown command with its help on stdout, and an agent would
-   * take that for context at the start of every session.
+   * hooks run a CLI on the PATH (not npx, which would download it at every
+   * session start) and that CLI has `session-context` (hasSessionContext): an
+   * older one answers an unknown command with its help on stdout, and an agent
+   * would take that for context at the start of every session.
    */
   sessionContext?: boolean;
 }
@@ -272,7 +273,9 @@ export function installAuditHooks(opts: AuditHookOptions = {}): AuditHookResult[
     : found.filter((t) => existsSync(t.folder)).map((t) => t.target);
   if (chosenTargets.length === 0) return [];
   const bin = opts.bin ?? auditBin(opts.env);
-  const sessionContext = opts.sessionContext ?? hasSessionContext(bin, opts.env);
+  // Through npx the hook would fetch the CLI at every session start, seconds
+  // each time: the session-start hook is only for a CLI on the PATH.
+  const sessionContext = opts.sessionContext ?? (!bin.startsWith("npx ") && hasSessionContext(bin, opts.env));
   const chosen = targetsIn(home, sessionContext).filter((t) => chosenTargets.includes(t.target));
 
   return chosen.map(({ target, name, path, merge }): AuditHookResult => {

@@ -120,6 +120,11 @@ gives (vaults and newest titles), and reaches agents two ways:
 2. **A session-start hook**, installed beside the audit hooks the app and
    `markbase mcp install` already add, running `markbase session-context`. It
    gives an agent working in a folder a fresh line at each session start.
+   It is added only for a `markbase` CLI on the PATH that has the command (an
+   older CLI would print its help into every session; npx would download the
+   CLI at every session start). It reads the key `markbase login` saves, so
+   on a machine with only the desktop app (whose key stays in the app) it
+   prints nothing, and the server instructions carry the overview instead.
 
 Which agents each way reaches, from their documentation (checked 2026-12-02):
 

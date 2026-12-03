@@ -159,6 +159,12 @@ describe("installAuditHooks", () => {
     expect(readFileSync(join(home, ".claude", "settings.json"), "utf8")).not.toContain("session-context");
   });
 
+  it("leaves it out when the hooks run the CLI through npx, which would download it at every session start", () => {
+    const [claude] = installAuditHooks({ home, bin: "npx -y @markbase/cli", targets: ["claude-code"] });
+    expect(claude.added).toBe(3);
+    expect(readFileSync(join(home, ".claude", "settings.json"), "utf8")).not.toContain("session-context");
+  });
+
   it("a named agent gets the hooks even when its folder is not there yet", () => {
     const [codex] = installAuditHooks({ home, bin: BIN, sessionContext: true, targets: ["codex"] });
     expect(codex).toMatchObject({ target: "codex", status: "installed", added: 4 });
