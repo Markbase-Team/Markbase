@@ -215,13 +215,85 @@ route.
   call through the app's connection, and a fresh account in that state gets no
   mail.
 
+### 7. A pop-up that organizes what agents write
+
+Agents write markdown wherever the conversation was: `PLAN.md` in a repo
+root, `notes/decisions.md` in a scratch folder, `docs/spec.md` somewhere
+nobody will look again. None of it reaches the team or the next agent. Like
+Notion offering notes when a meeting starts, the desktop app offers to
+organize these files at the moment they are written, while the person still
+knows what they are.
+
+**When it shows**
+
+1. **An agent writes a markdown file outside every vault.** The audit hook
+   (`markbase write-audit`, already installed for Claude Code, Codex and
+   Cursor) sees every write and today drops the ones outside a vault. It
+   records those instead, locally: path, size, agent, session, time. No
+   content.
+2. **That agent's turn or session ends.** A new `Stop` hook (Claude Code,
+   Codex) and `stop` hook (Cursor) runs `markbase session-end --agent …`. If
+   the session left markdown files outside a vault, the app shows the pop-up,
+   once, for the whole session.
+
+**What it looks like**
+
+A small window by the menu bar icon, not a system notification, so it can
+hold a list and buttons:
+
+> Claude wrote 3 notes outside your vaults
+> docs/spec.md · PLAN.md · notes/decisions.md  (in markbase-team)
+> [Organize into Markbase]  [Not now]  ⋯ Don't ask for this folder
+
+**What "Organize" does**
+
+- The files stay where the agent wrote them, so its paths keep working.
+- When they share a folder (a repo's `docs/`), that folder becomes a vault
+  (the existing convert-folder-to-vault), synced both ways.
+- Otherwise each file is copied into an "Inbox" folder in the default vault,
+  with its source path in the document's properties. The original is left
+  where it is, untouched.
+- The window then shows where each file went, with "Open in Markbase".
+
+**Guardrails**
+
+- At most one pop-up a day, and none while one is open.
+- Only files of some size (at least 300 characters), named `.md`, not in
+  `node_modules`, `.git`, dot-folders or build output, and not `README`,
+  `CHANGELOG`, `LICENSE` or `CONTRIBUTING`.
+- "Don't ask for this folder" is kept per folder; a setting turns the whole
+  thing off.
+- Desktop only: the CLI on its own has no window. Its `Stop` hook stays
+  silent.
+
+- **Unit**
+  - Which writes count: inside or outside a vault, extension, size, ignored
+    folders and names, and the same file written twice counting once.
+  - The local record: written from a hook, never the content, read back per
+    session, and cleared once shown or organized.
+  - `markbase session-end`: decides "show" only for a session with files,
+    respects the daily cap and per-folder "don't ask", always exits 0 and
+    prints nothing an agent would take as output.
+  - Organize: a shared folder becomes a vault, scattered files are copied to
+    the Inbox with their source path, and nothing is moved or deleted.
+  - The installer adds the `Stop`/`stop` hooks once, beside the others.
+- **E2E, DMG** (scratch `HOME` as in step 3): for each of Claude Code, Codex
+  and Cursor, an agent run in a scratch repo writes `docs/spec.md` and a
+  stray `PLAN.md`; when the run ends, the pop-up window opens (CDP screenshot);
+  "Organize" makes `docs/` a vault and puts `PLAN.md` in the Inbox; both show
+  in the app's sidebar and on disk; a second run that day shows no pop-up;
+  "Don't ask for this folder" holds after restart.
+- **E2E, website**: the vault and the Inbox documents the pop-up made appear
+  in the web app for the same account, with the source path shown.
+
 ## Status
 
 | Step | PR | Unit | E2E web | E2E DMG | In production |
 |---|---|---|---|---|---|
-| 1. Instructions | | | | | |
-| 2. Starters | | | | | |
-| 3. Vault overview | (this PR) | done | done | done (Cursor skipped) | |
+| 1. Instructions | https://github.com/Markbase-Team/Markbase/pull/132 | done | done | done | 2026-12-02 |
+| 2. Starters | https://github.com/Markbase-Team/Markbase/pull/133 | done | done | done | 2026-12-02 |
+| 3. Vault overview | https://github.com/Markbase-Team/Markbase/pull/138 | done | done (Claude Code, Codex, Cursor) | done (Cursor eval not run: usage limit) | 2026-12-03 |
 | 4. Try this next | | | | | |
 | 5. Ask Claude | | | | | |
 | 6. Email | | | | | |
+| 7. Organize pop-up | | | | | |
