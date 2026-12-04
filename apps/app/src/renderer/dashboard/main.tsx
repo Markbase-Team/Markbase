@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { ReportAppOpen } from "@markbase/ui/report-app-open";
 import { FileText, Loader2 } from "lucide-react";
-import { api } from "@markbase/shared/api-client";
+import { api, isCredentialRefused } from "@markbase/shared/api-client";
 import { DocsShell, type DocsPorts, type DocsRouting } from "@markbase/docs/ui";
 import { Button } from "@markbase/ui/button";
 import { ComingSoonBadge } from "@markbase/ui/coming-soon";
@@ -147,11 +147,12 @@ function App() {
       const me = await api.json<Me>("/api/v1/me");
       setPhase({ kind: "ready", me });
     } catch (e) {
-      const message = e instanceof Error ? e.message : String(e);
-      // The API refusing the key is the one failure a sign-in fixes. Everything
-      // else — offline, a 500 — is said as it is, with a retry.
-      if (/\b401\b|\b403\b|unauthori[sz]ed|forbidden/i.test(message)) signIn();
-      else setPhase({ kind: "error", message });
+      // The API refusing the key (revoked, deleted, from another instance) is
+      // the one failure a sign-in fixes, so it goes by the status: the
+      // server's sentence ("Invalid API key.") names no code. Everything else,
+      // offline or a 500, is said as it is, with a retry.
+      if (e instanceof Error && isCredentialRefused(e)) signIn();
+      else setPhase({ kind: "error", message: e instanceof Error ? e.message : String(e) });
     }
   }, []);
 

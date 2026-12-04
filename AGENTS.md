@@ -19,6 +19,7 @@ copy drifts, and the bug it causes shows up somewhere else.
 | Can this host do X (pick a folder, run an agent)? | the port: `useDocsPorts().vaults !== null` | "is it the desktop?" |
 | Who is the caller (route handler)? | `callerFromHeaders(req.headers)` — `@markbase/shared/auth` | `req.headers.get("x-markbase-…")` |
 | Call the API from UI | `api` — `@markbase/shared/api-client` | bare `fetch("/api/…")` |
+| Did the API refuse the credential (sign in again)? | `isCredentialRefused(e)` — `@markbase/shared/api-client` (an `ApiError` carries the status) | matching `401` or "unauthorized" in the message |
 | Record a funnel event | the funnel's `track(name, source)` (`defineFunnelEvents`) | posting to `/api/v1/funnel-events` by hand |
 | Link to the Mac download | `MAC_DOWNLOAD_URL` — `@markbase/shared/downloads` | a hard-coded GitHub URL |
 | Which agents has this account connected? | `useConnectedAgents()` — `@markbase/ui/agents`; on the server `connectedAgents(ownerId)` — `@markbase/server/api-keys`; which agent a key is: `agentOfKey` — `@markbase/shared/connect-links` | fetching `/api/v1/me/agents` yourself, matching key names or providers yourself |
