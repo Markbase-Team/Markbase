@@ -1,4 +1,3 @@
-import { join } from "node:path";
 import type { MountedVault } from "@markbase/local/vault";
 import {
   dismissOffer,
@@ -89,16 +88,16 @@ export function registerOrganize(deps: OrganizeWindowDeps): { openWindow(): void
     return mounted.ok ? { ok: true } : { ok: false, error: mounted.error ?? "couldn't sync the folder" };
   }
 
-  function inboxDir(): string | null {
+  function vaultDir(): string | null {
     const mine = deps.mountedVaults().find((v) => deps.isMine(v));
-    return mine ? join(mine.dir, "Inbox") : null;
+    return mine ? mine.dir : null;
   }
 
   deps.handle("organize:offer", () => waitingOffer(deps.home));
   deps.handle("organize:run", async (): Promise<OrganizeResult> => {
     const offer = waitingOffer(deps.home);
     if (!offer) return (last = { files: [], errors: ["Nothing to organize any more."] });
-    last = await organizeOffer(offer, { folderToVault, inboxDir, log: deps.log, home: deps.home });
+    last = await organizeOffer(offer, { folderToVault, vaultDir, log: deps.log, home: deps.home });
     return last;
   });
   deps.handle("organize:dismiss", () => {

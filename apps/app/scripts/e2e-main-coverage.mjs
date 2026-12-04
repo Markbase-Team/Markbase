@@ -30,7 +30,7 @@
 //      system refuses, with every way out of that the file window offers;
 //   4. the organize toast (step 7 of docs/agent-activation-plan.md): an offer
 //      an agent's stop hook left, Organize (a repo folder becomes a vault, a
-//      loose note moves into the Inbox behind a link), Open, closing it twice
+//      loose note moves into the vault behind a link), Open, closing it twice
 //      for a folder (no more offers there), and the repair of a link a tool
 //      replaced.
 // Native windows that would show on screen (the folder picker, the tray
@@ -399,7 +399,7 @@ try {
   await until("organized", () => pop.evaluate(`document.getElementById("act").textContent === "Open"`));
   check((await pop.evaluate(`document.getElementById("text").textContent`)) === "2 notes moved to Markbase", "the toast says what it did");
   check((await pop.evaluate(`document.getElementById("sub").textContent`)) === "spec.md, PLAN.md", "the toast names the files");
-  check(lstatSync(plan).isSymbolicLink(), "the loose note is a link to the vault's Inbox");
+  check(lstatSync(plan).isSymbolicLink(), "the loose note is a link into the vault");
   check(
     JSON.parse(readFileSync(join(mac2.mbhome, "config.json"), "utf8")).vaults.some((v) => v.dir === join(repo, "docs")),
     "the repo's docs folder is a vault where it is"

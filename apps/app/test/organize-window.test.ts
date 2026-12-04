@@ -138,7 +138,7 @@ describe("the organize window", () => {
     await call("organize:dismiss");
   });
 
-  it("organizes: a loose note goes to the Inbox of this account's vault, a repo folder to a new vault", async () => {
+  it("organizes: a loose note goes to the top of this account's vault, a repo folder to a new vault", async () => {
     const made: string[] = [];
     const { call, vaultDir } = setup({
       mountAt: async (id, name, dir) => {
@@ -149,7 +149,7 @@ describe("the organize window", () => {
     const loose = note(join(root, "loose.md"));
     offer([loose]);
     const result = (await call("organize:run")) as { files: { kind: string; detail: string }[] };
-    expect(result.files).toEqual([{ file: loose, kind: "inbox", detail: join(vaultDir, "Inbox", "loose.md") }]);
+    expect(result.files).toEqual([{ file: loose, kind: "moved", detail: join(vaultDir, "loose.md") }]);
     expect(lstatSync(loose).isSymbolicLink()).toBe(true);
     expect(readOffer(home)).toBeNull();
     expect(made).toEqual([]);
@@ -161,7 +161,7 @@ describe("the organize window", () => {
     offer([loose]);
     await call("organize:run");
     await call("organize:open-app");
-    expect(opened).toEqual([join(vaultDir, "Inbox", "loose.md")]);
+    expect(opened).toEqual([join(vaultDir, "loose.md")]);
     expect(shownMain).toEqual([]);
     expect(await call("organize:run")).toEqual({ files: [], errors: ["Nothing to organize any more."] });
     await call("organize:open-app");
@@ -196,7 +196,7 @@ describe("the organize window", () => {
     expect(((await s.call("organize:run")) as { errors: string[] }).errors).toEqual([`${join(repo, "docs")}: couldn't sync the folder`]);
   });
 
-  it("has no Inbox when none of the vaults on this Mac is this account's", async () => {
+  it("has nowhere to move a note when none of the vaults on this Mac is this account's", async () => {
     const { call } = setup({ isMine: () => false });
     const loose = note(join(root, "loose.md"));
     offer([loose]);

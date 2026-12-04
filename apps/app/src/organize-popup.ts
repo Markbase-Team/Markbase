@@ -23,17 +23,17 @@ import {
 // (organize.html), and this module does what the window's buttons ask.
 //
 // Organizing never breaks the agent's paths: a folder of notes in a git repo
-// becomes a vault where it is, and a loose note moves into the default vault's
-// Inbox with a symlink left at its old path (moveAndLink). The links are
+// becomes a vault where it is, and a loose note moves to the top of the default
+// vault with a symlink left at its old path (moveAndLink). The links are
 // checked on the app's reconcile pass and put back when a tool replaced one
 // with a plain file (repairLinks).
 
 /** What the window shows for one file: where it went, or why it stayed. */
 export interface OrganizedFile {
   file: string;
-  /** "vault": its folder is a vault now; "inbox": moved, linked from its old path; "kept": left alone. */
-  kind: "vault" | "inbox" | "kept";
-  /** The vault's name, the Inbox file, or why it was left. */
+  /** "vault": its folder is a vault now; "moved": moved into the vault, linked from its old path; "kept": left alone. */
+  kind: "vault" | "moved" | "kept";
+  /** The vault's name, the file's new path, or why it was left. */
   detail: string;
 }
 
@@ -46,15 +46,15 @@ export interface OrganizeResult {
 export function firstMoved(result: OrganizeResult): string | null {
   const moved = result.files.find((f) => f.kind !== "kept");
   if (!moved) return null;
-  return moved.kind === "inbox" ? moved.detail : moved.file;
+  return moved.kind === "moved" ? moved.detail : moved.file;
 }
 
 /** What organizing needs from the app. */
 export interface OrganizeHost {
   /** Make a folder a vault of this account where it is: create it, then mount it there. */
   folderToVault(dir: string, name: string): Promise<{ ok: true } | { ok: false; error: string }>;
-  /** The Inbox folder of this account's default mounted vault; null when it has none on this Mac. */
-  inboxDir(): string | null;
+  /** The folder of this account's default mounted vault; null when it has none on this Mac. */
+  vaultDir(): string | null;
   log(message: string): void;
   home?: string;
   git?: GitInfo;
@@ -88,15 +88,15 @@ export async function organizeOffer(offer: OrganizeOffer, host: OrganizeHost): P
       for (const file of step.files) result.files.push({ file, kind: "vault", detail: name });
       continue;
     }
-    const inbox = host.inboxDir();
-    if (!inbox) {
+    const vault = host.vaultDir();
+    if (!vault) {
       result.errors.push(`${step.file}: no vault on this Mac to put it in`);
       continue;
     }
     try {
-      const link = moveAndLink(step.file, inbox);
+      const link = moveAndLink(step.file, vault);
       links.push(link);
-      result.files.push({ file: step.file, kind: "inbox", detail: link.target });
+      result.files.push({ file: step.file, kind: "moved", detail: link.target });
     } catch (e) {
       result.errors.push(`${step.file}: ${String(e)}`);
     }

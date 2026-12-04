@@ -192,7 +192,7 @@ export interface OnboardingBridge extends BridgeBase {
 /** One file in the organize window's result: where it went, or why it stayed. */
 export interface OrganizedFileView {
   file: string;
-  kind: "vault" | "inbox" | "kept";
+  kind: "vault" | "moved" | "kept";
   detail: string;
 }
 

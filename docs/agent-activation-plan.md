@@ -255,7 +255,7 @@ offers there.
   linked, and the vault's own `.markbase/` and `.markbaseignore` go in the
   repo's local `.git/info/exclude` (never committed), so git shows no change.
 - **Loose files** (a `PLAN.md` in a repo root, notes in a scratch folder):
-  the file moves into an "Inbox" folder in the default vault, and a symlink
+  the file moves to the top of the default vault (a clashing name gets " 2"), and a symlink
   is left at the path the agent wrote. The agent keeps reading and writing
   its own path; every write lands in the vault file, so sync, history and
   attribution see it (the audit hook resolves symlinks to the real file).
@@ -303,21 +303,21 @@ offers there.
     respects the daily cap and per-folder "don't ask", always exits 0 and
     prints nothing an agent would take as output.
   - Organize: a repo folder of notes becomes a vault with nothing moved; a
-    loose file moves into the Inbox with a symlink left at its path; a
+    loose file moves into the default vault with a symlink left at its path; a
     git-tracked loose file is never linked; a link replaced by a plain file is
     repaired with the newer text kept.
   - The installer adds the `Stop`/`stop` hooks once, beside the others.
 - **E2E, DMG** (scratch `HOME` as in step 3): for each of Claude Code, Codex
   and Cursor, an agent run in a scratch repo writes `docs/spec.md` and a
   stray `PLAN.md`; when the run ends, the pop-up window opens (CDP screenshot);
-  "Organize" makes `docs/` a vault and moves `PLAN.md` into the Inbox with a
+  "Organize" makes `docs/` a vault and moves `PLAN.md` into the default vault with a
   link left behind; both show in the app's sidebar. Then, per agent, a second
   run edits `PLAN.md` at its old path: the edit reaches the vault file and the
   cloud, the link survives (or, for an agent that saves by replacing, is
   repaired with its edit kept). An edit made in the web app shows at the old
   path. A second pop-up that day does not show; "Don't ask for this folder"
   holds after restart.
-- **E2E, website**: the vault and the Inbox documents the pop-up made appear
+- **E2E, website**: the vault and the moved documents the pop-up made appear
   in the web app for the same account, with the source path shown.
 
 ## Status

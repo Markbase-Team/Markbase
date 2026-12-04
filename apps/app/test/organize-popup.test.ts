@@ -25,19 +25,19 @@ import {
 } from "../src/organize-popup";
 
 // What the organize window's buttons do: Organize (a repo folder becomes a
-// vault where it is, a loose note moves into the Inbox with a link left
+// vault where it is, a loose note moves into the vault with a link left
 // behind, a tracked repo-root file is left alone), Not now, Don't ask for
 // this folder; and the link repair the app runs on its reconcile pass.
 
 let root: string;
 let home: string;
-let inbox: string;
+let vault: string;
 const NOTE = "# Note\n\n" + "x".repeat(NOTE_MIN_CHARS);
 
 beforeEach(() => {
   root = realpathSync(mkdtempSync(join(tmpdir(), "markbase-organize-app-")));
   home = join(root, "mbhome");
-  inbox = join(root, "vault", "Inbox");
+  vault = join(root, "vault");
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
@@ -69,7 +69,7 @@ function host(over: Partial<OrganizeHost> = {}, git?: GitInfo): OrganizeHost & {
       made.push(`${name} @ ${dir}`);
       return { ok: true };
     },
-    inboxDir: () => inbox,
+    vaultDir: () => vault,
     log: (m) => logs.push(m),
     home,
     git: git ?? { root: () => null, tracked: () => false, excludeFile: () => null },
@@ -94,10 +94,10 @@ describe("organizeOffer", () => {
     expect(result.files).toEqual([
       { file: spec, kind: "vault", detail: "repo docs" },
       { file: plan, kind: "kept", detail: "Tracked by git in the repo's top folder, so left where it is." },
-      { file: scratch, kind: "inbox", detail: join(inbox, "ideas.md") },
+      { file: scratch, kind: "moved", detail: join(vault, "ideas.md") },
     ]);
     expect(lstatSync(scratch).isSymbolicLink()).toBe(true);
-    expect(readOrganizeState(home).links).toEqual([{ link: scratch, target: join(inbox, "ideas.md") }]);
+    expect(readOrganizeState(home).links).toEqual([{ link: scratch, target: join(vault, "ideas.md") }]);
     // The offer and its notes are done with.
     expect(readOffer(home)).toBeNull();
     expect(readLooseNotes(home)).toEqual([]);
@@ -109,16 +109,16 @@ describe("organizeOffer", () => {
     const spec = file(join(repo, "docs", "spec.md"));
     const loose = file(join(root, "loose.md"));
     const git: GitInfo = { root: (f) => (f === spec ? repo : null), tracked: (f) => f === spec, excludeFile: () => null };
-    const refused = host({ folderToVault: async () => ({ ok: false, error: "no network" }), inboxDir: () => null }, git);
+    const refused = host({ folderToVault: async () => ({ ok: false, error: "no network" }), vaultDir: () => null }, git);
     const result = await organizeOffer(offerOf([spec, loose]), refused);
     expect(result.files).toEqual([]);
     expect(result.errors).toEqual([`${join(repo, "docs")}: no network`, `${loose}: no vault on this Mac to put it in`]);
     expect(refused.logs).toEqual(["organize: 0 file(s) organized, 2 not"]);
 
-    // An inbox that is a file cannot take a move.
+    // A vault folder that is a file cannot take a move.
     const other = file(join(root, "other.md"));
     writeFileSync(join(root, "not-a-folder"), "x");
-    const broken = await organizeOffer(offerOf([other]), host({ inboxDir: () => join(root, "not-a-folder", "Inbox") }));
+    const broken = await organizeOffer(offerOf([other]), host({ vaultDir: () => join(root, "not-a-folder", "vault") }));
     expect(broken.errors[0]).toMatch(new RegExp(`^${other}: `));
   });
 });
@@ -179,15 +179,15 @@ describe("repairOrganizedLinks", () => {
     const logs: string[] = [];
     expect(repairOrganizedLinks((m) => logs.push(m), home)).toBe(1);
     expect(lstatSync(a).isSymbolicLink()).toBe(true);
-    expect(readFileSync(join(inbox, "a.md"), "utf8")).toBe("# Saved by renaming over the link");
+    expect(readFileSync(join(vault, "a.md"), "utf8")).toBe("# Saved by renaming over the link");
     expect(readOrganizeState(home).links.map((l) => l.link)).toEqual([a]);
     expect(logs).toEqual([`organize: ${a} had become a plain file; its newer text is kept and the link is back`]);
   });
 });
 
 describe("firstMoved", () => {
-  it("is the Inbox copy of a moved note, the note itself in a new vault, and nothing when all were kept", () => {
-    expect(firstMoved({ files: [{ file: "/r/a.md", kind: "kept", detail: "tracked" }, { file: "/x/b.md", kind: "inbox", detail: "/v/Inbox/b.md" }], errors: [] })).toBe("/v/Inbox/b.md");
+  it("is the vault copy of a moved note, the note itself in a new vault, and nothing when all were kept", () => {
+    expect(firstMoved({ files: [{ file: "/r/a.md", kind: "kept", detail: "tracked" }, { file: "/x/b.md", kind: "moved", detail: "/v/b.md" }], errors: [] })).toBe("/v/b.md");
     expect(firstMoved({ files: [{ file: "/r/docs/c.md", kind: "vault", detail: "r docs" }], errors: [] })).toBe("/r/docs/c.md");
     expect(firstMoved({ files: [{ file: "/r/a.md", kind: "kept", detail: "tracked" }], errors: [] })).toBeNull();
   });

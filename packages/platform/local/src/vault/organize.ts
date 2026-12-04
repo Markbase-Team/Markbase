@@ -31,7 +31,7 @@ import { readMountedVaults } from "./vault-registry";
 //
 // Organizing never breaks the agent's paths:
 //   - a folder of notes inside a git repo becomes a vault where it is;
-//   - a loose file moves into the default vault's Inbox, and a symlink is left
+//   - a loose file moves to the top of the default vault, and a symlink is left
 //     at the path the agent wrote, so its writes land in the vault file;
 //   - a loose file git tracks is left alone (a link would show in the repo).
 // A link some tool replaced with a plain file (a save that writes a new file
@@ -336,7 +336,7 @@ export function hideVaultFilesFromGit(dir: string, gitInfo: GitInfo = SYSTEM_GIT
 export type OrganizeStep =
   /** A folder of notes inside a git repo becomes a vault where it is. */
   | { kind: "folder"; dir: string; files: string[] }
-  /** A loose file moves into the Inbox, with a link left at its path. */
+  /** A loose file moves into the default vault, with a link left at its path. */
   | { kind: "move"; file: string }
   /** Left alone, and why. */
   | { kind: "skip"; file: string; why: "tracked-in-repo-root" };
@@ -377,18 +377,18 @@ function freeName(dir: string, name: string): string {
 }
 
 /**
- * Move a loose file into `inbox` (made when missing) and leave a symlink at its
+ * Move a loose file into `dir` (made when missing) and leave a symlink at its
  * old path, so whatever wrote it there keeps working. Returns the link.
  */
 export function moveAndLink(
   file: string,
-  inbox: string,
+  dir: string,
   /** How the file is moved; a rename across volumes fails, and is then a copy. */
   rename: (from: string, to: string) => void = renameSync
 ): OrganizedLink {
   const link = resolve(file);
-  mkdirSync(inbox, { recursive: true });
-  const target = freeName(inbox, basename(link));
+  mkdirSync(dir, { recursive: true });
+  const target = freeName(dir, basename(link));
   try {
     rename(link, target);
   } catch {

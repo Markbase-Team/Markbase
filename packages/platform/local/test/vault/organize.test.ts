@@ -112,7 +112,7 @@ describe("isLooseNotePath", () => {
   });
 
   it("is not a link organizing left, which leads into a vault", () => {
-    const target = write(join(vaultDir, "Inbox", "PLAN.md"));
+    const target = write(join(vaultDir, "PLAN.md"));
     symlinkSync(target, join(root, "PLAN.md"));
     expect(isLooseNotePath(join(root, "PLAN.md"), vaults)).toBe(false);
   });
@@ -302,11 +302,11 @@ describe("hideVaultFilesFromGit", () => {
 });
 
 describe("moveAndLink", () => {
-  it("moves the file into the inbox and leaves a link at its path that leads there", () => {
+  it("moves the file into the vault and leaves a link at its path that leads there", () => {
     const plan = write(join(root, "repo", "PLAN.md"));
-    const { link, target } = moveAndLink(plan, join(vaultDir, "Inbox"));
+    const { link, target } = moveAndLink(plan, vaultDir);
     expect(link).toBe(plan);
-    expect(target).toBe(join(vaultDir, "Inbox", "PLAN.md"));
+    expect(target).toBe(join(vaultDir, "PLAN.md"));
     expect(lstatSync(plan).isSymbolicLink()).toBe(true);
     expect(readFileSync(plan, "utf8")).toBe(NOTE);
     // A write at the old path lands in the vault file.
@@ -314,16 +314,16 @@ describe("moveAndLink", () => {
     expect(readFileSync(target, "utf8")).toBe("# Plan v2");
   });
 
-  it("takes a free name when the inbox has one already", () => {
-    write(join(vaultDir, "Inbox", "PLAN.md"), "older");
-    write(join(vaultDir, "Inbox", "PLAN 2.md"), "older");
-    const { target } = moveAndLink(write(join(root, "PLAN.md")), join(vaultDir, "Inbox"));
-    expect(target).toBe(join(vaultDir, "Inbox", "PLAN 3.md"));
+  it("takes a free name when the vault has one already", () => {
+    write(join(vaultDir, "PLAN.md"), "older");
+    write(join(vaultDir, "PLAN 2.md"), "older");
+    const { target } = moveAndLink(write(join(root, "PLAN.md")), vaultDir);
+    expect(target).toBe(join(vaultDir, "PLAN 3.md"));
   });
 
   it("copies and removes when the move crosses volumes", () => {
     const plan = write(join(root, "PLAN.md"));
-    const { target } = moveAndLink(plan, join(vaultDir, "Inbox"), () => {
+    const { target } = moveAndLink(plan, vaultDir, () => {
       throw new Error("EXDEV");
     });
     expect(readFileSync(target, "utf8")).toBe(NOTE);
@@ -333,7 +333,7 @@ describe("moveAndLink", () => {
 
 describe("repairLinks", () => {
   function linked(name: string) {
-    return moveAndLink(write(join(root, name)), join(vaultDir, "Inbox"));
+    return moveAndLink(write(join(root, name)), vaultDir);
   }
 
   it("keeps a link that still leads to its file", () => {
