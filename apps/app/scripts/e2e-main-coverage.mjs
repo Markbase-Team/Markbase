@@ -405,7 +405,8 @@ try {
     "the repo's docs folder is a vault where it is"
   );
   await until("the vault's files written", () => readdirSync(join(repo, "docs")).includes(".markbaseignore"));
-  check(spawnSync("git", ["status", "--porcelain"], { cwd: repo, encoding: "utf8" }).stdout.trim() === "?? PLAN.md", "git sees only the loose note's link");
+  const gitStatus = spawnSync("git", ["status", "--porcelain"], { cwd: repo, encoding: "utf8" }).stdout.trim();
+  check(gitStatus === "?? PLAN.md", `git sees only the loose note's link (saw: ${JSON.stringify(gitStatus)})`);
   const before = await app.evaluate(`location.href`);
   await pressIn(pop, "act");
   // Open shows the first moved note as its document once the vault knows it.

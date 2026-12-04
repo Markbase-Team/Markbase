@@ -271,6 +271,22 @@ describe("planOrganize", () => {
     expect(SYSTEM_GIT.root(join(root, "a.md"))).toBeNull();
     expect(planOrganize([tracked, loose]).map((s) => s.kind)).toEqual(["folder", "move"]);
   });
+
+  it("sees a repo reached through a symlink (macOS's /tmp, /var) as git does", () => {
+    const repo = join(root, "real");
+    mkdirSync(join(repo, "docs"), { recursive: true });
+    spawnSync("git", ["init", "-q"], { cwd: repo });
+    write(join(repo, "docs", "spec.md"));
+    write(join(repo, "README.md"));
+    spawnSync("git", ["add", "."], { cwd: repo });
+    const via = join(root, "via");
+    symlinkSync(repo, via);
+    expect(planOrganize([join(via, "README.md"), join(via, "docs", "spec.md")])).toEqual([
+      { kind: "folder", dir: join(repo, "docs"), files: [join(repo, "docs", "spec.md")] },
+      { kind: "skip", file: join(repo, "README.md"), why: "tracked-in-repo-root" },
+    ]);
+    expect(hideVaultFilesFromGit(join(via, "docs"))).toEqual(["/docs/.markbase/", "/docs/.markbaseignore"]);
+  });
 });
 
 describe("hideVaultFilesFromGit", () => {

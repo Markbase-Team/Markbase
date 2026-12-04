@@ -7,6 +7,7 @@ import {
   mkdirSync,
   readFileSync,
   readlinkSync,
+  realpathSync,
   renameSync,
   statSync,
   symlinkSync,
@@ -303,6 +304,18 @@ export const SYSTEM_GIT: GitInfo = {
   },
 };
 
+/**
+ * The path with every symlink resolved, as git reports paths (macOS's /tmp and
+ * /var are links to /private/…); the path as given when it does not exist.
+ */
+function realPath(p: string): string {
+  try {
+    return realpathSync(p);
+  } catch {
+    return resolve(p);
+  }
+}
+
 /** What a vault keeps in its folder, beside the documents. */
 const VAULT_FILES = [".markbase/", ".markbaseignore"];
 
@@ -316,7 +329,7 @@ export function hideVaultFilesFromGit(dir: string, gitInfo: GitInfo = SYSTEM_GIT
   if (!root) return [];
   const exclude = gitInfo.excludeFile(root);
   if (!exclude) return [];
-  const folder = relative(root, dir).split(sep).join("/");
+  const folder = relative(realPath(root), realPath(dir)).split(sep).join("/");
   const patterns = VAULT_FILES.map((f) => `/${folder ? `${folder}/` : ""}${f}`);
   let text = "";
   try {
@@ -350,11 +363,11 @@ export type OrganizeStep =
 export function planOrganize(files: string[], gitInfo: GitInfo = SYSTEM_GIT): OrganizeStep[] {
   const folders = new Map<string, string[]>();
   const steps: OrganizeStep[] = [];
-  for (const file of files.map((f) => resolve(f))) {
+  for (const file of files.map(realPath)) {
     const root = gitInfo.root(file);
     if (root && gitInfo.tracked(file)) {
       const dir = dirname(file);
-      if (resolve(dir) === resolve(root)) {
+      if (dir === realPath(root)) {
         steps.push({ kind: "skip", file, why: "tracked-in-repo-root" });
         continue;
       }
