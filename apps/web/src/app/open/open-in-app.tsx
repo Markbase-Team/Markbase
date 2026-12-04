@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { AppWindow, Globe } from "lucide-react";
+import { buttonVariants } from "@markbase/ui/button";
 
 /** How long the desktop app gets to take the link before the website opens instead. */
 const APP_WAIT_MS = 1500;
@@ -46,10 +47,7 @@ export function OpenInApp({ appLink, webPath }: { appLink: string; webPath: stri
       <p className="text-center text-sm text-muted-foreground">
         {waiting ? "Opening the Markbase app…" : "Didn't open? Choose where to continue."}
       </p>
-      <a
-        href={appLink}
-        className="flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-[#e5ff6e] px-4 text-sm font-semibold text-zinc-900 transition hover:brightness-95 active:scale-[0.98]"
-      >
+      <a href={appLink} className={buttonVariants({ variant: "accent", size: "block" })}>
         <AppWindow className="size-4" />
         Open in the desktop app
       </a>

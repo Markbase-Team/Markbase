@@ -319,6 +319,37 @@ describe("a 2026-07-28 request", () => {
     expect(events).toEqual(["initialize"]);
   });
 
+  it("says who it is with its title, home page and icons, on every answer and in initialize", async () => {
+    const { h } = host();
+    h.title = "Markbase";
+    h.websiteUrl = "https://markbase.test";
+    h.icons = [
+      { src: "https://markbase.test/mcp-icon.png", mimeType: "image/png", sizes: ["256x256"], theme: "light" },
+      { src: "https://markbase.test/mcp-icon-dark.png", mimeType: "image/png", sizes: ["256x256"], theme: "dark" },
+    ];
+    const info = {
+      name: "markbase-docs",
+      version: "1.0.0",
+      title: "Markbase",
+      websiteUrl: "https://markbase.test",
+      icons: [
+        { src: "https://markbase.test/mcp-icon.png", mimeType: "image/png", sizes: ["256x256"], theme: "light" },
+        { src: "https://markbase.test/mcp-icon-dark.png", mimeType: "image/png", sizes: ["256x256"], theme: "dark" },
+      ],
+    };
+    const discovered = await answerMcp(req("server/discover"), h);
+    expect((discovered?.result as JsonObject)._meta).toEqual({ "io.modelcontextprotocol/serverInfo": info });
+    const legacy = await answerMcp({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-11-25" } }, h);
+    expect((legacy?.result as JsonObject).serverInfo).toEqual(info);
+  });
+
+  it("leaves out the title, home page and icons it was not given, and an empty icon list", async () => {
+    const { h } = host();
+    h.icons = [];
+    const legacy = await answerMcp({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-11-25" } }, h);
+    expect((legacy?.result as JsonObject).serverInfo).toEqual({ name: "markbase-docs", version: "1.0.0" });
+  });
+
   it("names cards and starters in discover's capabilities, and leaves instructions out when there are none", async () => {
     const { h } = host();
     h.apps = [CARD];

@@ -23,7 +23,7 @@ export function BlogYouTubeEmbed({ video }: { video: BlogYouTube }) {
         {video.caption}{" "}
         <a
           href={youtubeWatchUrl(video.id)}
-          className="font-medium text-zinc-900 underline decoration-[#e5ff6e] decoration-2 underline-offset-4"
+          className="font-medium text-zinc-900 underline decoration-primary decoration-2 underline-offset-4"
         >
           Watch on YouTube
         </a>

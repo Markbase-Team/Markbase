@@ -108,7 +108,7 @@ export function LocalForkBanner({ docId }: { docId: string }) {
   return (
     <div
       role="status"
-      className="mx-auto mt-2 w-full max-w-3xl shrink-0 rounded-lg border border-[#e5ff6e] bg-[#e5ff6e]/15 px-3 py-2 text-sm"
+      className="mx-auto mt-2 w-full max-w-3xl shrink-0 rounded-lg border border-primary bg-primary/15 px-3 py-2 text-sm"
     >
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <span className="font-medium">Local-only edits</span>
@@ -167,7 +167,7 @@ export function LocalForkBanner({ docId }: { docId: string }) {
                 type="button"
                 onClick={() => void keepCopy()}
                 disabled={busy !== null || !keepInto}
-                className="inline-flex items-center gap-1 rounded-md bg-[#e5ff6e] px-2 py-1 text-xs font-semibold text-neutral-900 hover:brightness-95 disabled:opacity-50"
+                className="inline-flex items-center gap-1 rounded-md bg-primary px-2 py-1 text-xs font-semibold text-primary-foreground hover:brightness-95 disabled:opacity-50"
               >
                 {busy === "keep" ? <Loader2 className="size-3.5 animate-spin" /> : <Copy className="size-3.5" />}
                 Keep a copy

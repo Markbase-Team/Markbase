@@ -19,6 +19,7 @@ copy drifts, and the bug it causes shows up somewhere else.
 | Can this host do X (pick a folder, run an agent)? | the port: `useDocsPorts().vaults !== null` | "is it the desktop?" |
 | Who is the caller (route handler)? | `callerFromHeaders(req.headers)` — `@markbase/shared/auth` | `req.headers.get("x-markbase-…")` |
 | Call the API from UI | `api` — `@markbase/shared/api-client` | bare `fetch("/api/…")` |
+| Did the API refuse the credential (sign in again)? | `isCredentialRefused(e)` — `@markbase/shared/api-client` (an `ApiError` carries the status) | matching `401` or "unauthorized" in the message |
 | Record a funnel event | the funnel's `track(name, source)` (`defineFunnelEvents`) | posting to `/api/v1/funnel-events` by hand |
 | Link to the Mac download | `MAC_DOWNLOAD_URL` — `@markbase/shared/downloads` | a hard-coded GitHub URL |
 | Which agents has this account connected? | `useConnectedAgents()` — `@markbase/ui/agents`; on the server `connectedAgents(ownerId)` — `@markbase/server/api-keys`; which agent a key is: `agentOfKey` — `@markbase/shared/connect-links` | fetching `/api/v1/me/agents` yourself, matching key names or providers yourself |
@@ -35,6 +36,7 @@ copy drifts, and the bug it causes shows up somewhere else.
 | Which tools a vault takes webhooks from (GitHub, Grafana OnCall) | `WEBHOOK_SOURCES`, `isWebhookSource(v)` — `@markbase/shared/docs` | a list of source names of your own |
 | A button that copies a value (a URL, a secret, a command) | `CopyButton` — `@markbase/ui/copy-button` (`iconOnly` beside a value) | a copy icon wired up by hand |
 | Copy text as part of another action (publish, create a link) | `copyText(text, { copied, failed })` — `@markbase/ui/clipboard` | `navigator.clipboard.writeText` |
+| The brand's lime | `bg-primary` / `text-primary-foreground` (`--primary` in `@markbase/ui/theme.css`), `Button variant="accent"` for a panel's or page's one action | `bg-[#e5ff6e]`, `text-zinc-900` on the lime |
 
 Before writing a helper, search for one (`git grep`) and add a row here when
 you create a new shared one. A rule only holds if a test checks it:

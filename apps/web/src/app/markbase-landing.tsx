@@ -1,6 +1,6 @@
 import Link from "next/link";
 import Image from "next/image";
-import { Fragment_Mono, Geist, Manrope } from "next/font/google";
+import localFont from "next/font/local";
 import {
   ArrowRight,
   Box,
@@ -28,11 +28,12 @@ const NPM_CLI_URL = "https://www.npmjs.com/package/@markbase/cli";
 
 // The landing's own type, scoped to this page so the app keeps DM Sans:
 // Manrope for display and card titles, Geist for everything else, Fragment
-// Mono for commands. All three are Google fonts, loaded the same way as the
-// app's brand font in layout.tsx.
-const display = Manrope({ subsets: ["latin"], weight: ["600", "700"], variable: "--font-landing-display" });
-const body = Geist({ subsets: ["latin"], weight: ["400", "500", "600"], variable: "--font-landing-sans" });
-const mono = Fragment_Mono({ subsets: ["latin"], weight: "400", variable: "--font-landing-mono" });
+// Mono for commands. Kept in ./fonts and loaded the same way as the app's
+// brand font in layout.tsx.
+// The files are in the repo (./fonts), so a build never fetches from Google.
+const display = localFont({ src: "./fonts/manrope-latin-wght.woff2", weight: "200 800", variable: "--font-landing-display" });
+const body = localFont({ src: "./fonts/geist-latin-wght.woff2", weight: "100 900", variable: "--font-landing-sans" });
+const mono = localFont({ src: "./fonts/fragment-mono-latin-400.woff2", weight: "400", variable: "--font-landing-mono" });
 
 const DISPLAY = "font-[family-name:var(--font-landing-display)]";
 const MONO = "font-[family-name:var(--font-landing-mono)]";
@@ -169,7 +170,7 @@ const FOOTER_PRODUCT: [string, string][] = [
 
 const FOOTER_COMPANY: [string, string][] = [
   ["GitHub", REPO_URL],
-  ["Contact", "mailto:hello@markbase.so"],
+  ["Contact", "/contact"],
   ["Privacy", "/privacy-policy"],
   ["Terms", "/terms"],
 ];
@@ -267,7 +268,7 @@ export async function MarkbaseLanding() {
           <div className="grid gap-12 lg:grid-cols-12">
             <div className="flex flex-col gap-5 lg:col-span-4">
               <h2 className={`${DISPLAY} text-3xl font-semibold leading-[1.1] tracking-[-0.05em] md:text-[40px]`}>
-                Why teams put their <mark className="rounded-md bg-[#e5ff6e] px-1.5">agents</mark> in Markbase
+                Why teams put their <mark className="rounded-md bg-primary px-1.5">agents</mark> in Markbase
               </h2>
               <p className="max-w-xs text-[15px] leading-relaxed text-zinc-600">
                 A plain folder on disk, a shared document in the cloud, and the agents you already use, all working
@@ -300,7 +301,7 @@ export async function MarkbaseLanding() {
                     </p>
                   </MiniCard>
                   <MiniCard label="In your agent" dark>
-                    <pre className={`${MONO} text-xs leading-relaxed whitespace-pre-line text-[#e5ff6e]`}>
+                    <pre className={`${MONO} text-xs leading-relaxed whitespace-pre-line text-primary`}>
                       {"› read launch-plan.md\n› tighten the intro\n› comment on §2"}
                     </pre>
                   </MiniCard>
@@ -376,7 +377,7 @@ export async function MarkbaseLanding() {
             >
               <div className="flex flex-col gap-2">
                 <Eyebrow>Terminal</Eyebrow>
-                <pre className={`${MONO} text-[13px] leading-[1.8] whitespace-pre-line text-[#e5ff6e]`}>
+                <pre className={`${MONO} text-[13px] leading-[1.8] whitespace-pre-line text-primary`}>
                   {"$ npx @markbase/cli mcp install\n✓ Claude Code connected\n✓ Claude Desktop connected\n✓ Codex connected\n✓ Cursor connected"}
                 </pre>
               </div>
@@ -436,9 +437,9 @@ export async function MarkbaseLanding() {
                 <MessageCircleQuestion className="size-16 text-zinc-900" strokeWidth={1.5} />
               </div>
               <span className="mt-1 text-sm text-zinc-600">Still got questions?</span>
-              <a href="mailto:hello@markbase.so" className={inkBtn}>
+              <Link href="/contact" className={inkBtn}>
                 Contact us
-              </a>
+              </Link>
             </div>
             <div className="flex flex-col gap-2.5 lg:col-span-8">
               {FAQ.map(({ q, a }) => (
@@ -603,7 +604,7 @@ function DocWithComment() {
       <div className="absolute -right-2 -bottom-8 flex w-60 flex-col gap-1.5 rounded-xl border border-zinc-200 bg-white px-3.5 py-3 shadow-[0_12px_32px_-16px_rgba(24,24,27,0.35)] sm:-right-4">
         <div className="flex items-center gap-2 text-xs">
           <span className="font-semibold">Claude</span>
-          <span className="rounded bg-[#e5ff6e] px-1.5 py-px text-[10px] font-semibold">agent</span>
+          <span className="rounded bg-primary px-1.5 py-px text-[10px] font-semibold">agent</span>
           <span className="ml-auto text-zinc-400">just now</span>
         </div>
         <p className="text-xs leading-relaxed text-zinc-700">
@@ -718,7 +719,7 @@ function Step({
         {children}
         <span
           className={`absolute right-4 bottom-4 grid size-9 place-items-center rounded-full text-xs font-bold ${
-            dark ? "bg-[#e5ff6e] text-zinc-900" : "bg-zinc-900 text-white"
+            dark ? "bg-primary text-primary-foreground" : "bg-zinc-900 text-white"
           }`}
         >
           {n}
@@ -737,7 +738,7 @@ function CommentCard({ who, agent, text }: { who: string; agent?: boolean; text:
     <div className="flex flex-col gap-1 rounded-xl border border-zinc-200 px-3 py-2.5">
       <span className="flex items-center gap-1.5 text-xs font-semibold">
         {who}
-        {agent && <span className="rounded bg-[#e5ff6e] px-1.5 py-px text-[10px] font-semibold">agent</span>}
+        {agent && <span className="rounded bg-primary px-1.5 py-px text-[10px] font-semibold">agent</span>}
       </span>
       <span className="text-xs leading-relaxed text-zinc-600">{text}</span>
     </div>

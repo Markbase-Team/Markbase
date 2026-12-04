@@ -135,10 +135,27 @@ export interface McpPrompt {
   text: string;
 }
 
+/**
+ * One picture of the server (MCP `Icon`): what an agent's app shows beside
+ * its name, in a menu or on a chip. `theme` says which background it is for.
+ */
+export interface McpIcon {
+  src: string;
+  mimeType: string;
+  sizes: string[];
+  theme: "light" | "dark";
+}
+
 /** What the route supplies: who this server is, its tools, and how one is run. */
 export interface McpHost {
   name: string;
   version: string;
+  /** The name people see, where an app shows one. */
+  title?: string;
+  /** The server's home page. */
+  websiteUrl?: string;
+  /** Its pictures. Without them an app draws a placeholder, or a broken image. */
+  icons?: readonly McpIcon[];
   /** The tools on offer. May be asked of a server, so it may take a moment. */
   tools(): AgentTool[] | Promise<AgentTool[]>;
   /**
@@ -317,6 +334,17 @@ async function serveShared(method: string, params: JsonObject, host: McpHost, mo
   return { kind: "none" };
 }
 
+/** Who this server is (MCP `Implementation`), in `initialize` and on every 2026-07-28 answer. */
+function serverInfo(host: McpHost): JsonObject {
+  return {
+    name: host.name,
+    version: host.version,
+    ...(host.title ? { title: host.title } : {}),
+    ...(host.websiteUrl ? { websiteUrl: host.websiteUrl } : {}),
+    ...(host.icons?.length ? { icons: host.icons.map((i) => ({ src: i.src, mimeType: i.mimeType, sizes: [...i.sizes], theme: i.theme })) } : {}),
+  };
+}
+
 /** A request in the revisions before 2026-07-28: `initialize` first, then the rest. */
 async function serveLegacy(method: string, params: JsonObject, host: McpHost): Promise<Outcome> {
   switch (method) {
@@ -328,7 +356,7 @@ async function serveLegacy(method: string, params: JsonObject, host: McpHost): P
       return done({
         protocolVersion,
         capabilities: capabilities(host),
-        serverInfo: { name: host.name, version: host.version },
+        serverInfo: serverInfo(host),
         ...(host.instructions ? { instructions: host.instructions } : {}),
       });
     }
@@ -424,7 +452,7 @@ export async function answerMcp(message: Json, host: McpHost): Promise<JsonObjec
     resultType: "complete",
     ...outcome.value,
     ...(outcome.cacheable ? MCP_CACHE_HINT : {}),
-    _meta: { [MCP_META.serverInfo]: { name: host.name, version: host.version } },
+    _meta: { [MCP_META.serverInfo]: serverInfo(host) },
   });
 }
 

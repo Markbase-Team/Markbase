@@ -147,6 +147,17 @@ describe("runCanary, waiting for a deploy", () => {
     expect(results).toHaveLength(7);
   });
 
+  it("passes a deploy that takes longer than a step to go live, then holds the checks to the step timeout", async () => {
+    let t = 0;
+    const { ok, results, lines } = await run(
+      { "GET /api/v1": sequence(answer(200, { commit: "old" }), answer(200, { commit: "old" }), answer(200, { commit: "new" })) },
+      { commit: "new", now: () => t, sleep: async (ms) => (t += ms) }
+    );
+    expect(ok).toBe(true);
+    expect(lines[0]).toBe("ok   deployed new (20000ms)");
+    expect(results.every((r) => r.ok)).toBe(true);
+  });
+
   it("gives up after the wait, saying what the domain serves instead, and checks nothing", async () => {
     let t = 0;
     const { ok, results, lines, calls } = await run(
@@ -166,6 +177,56 @@ describe("runCanary, waiting for a deploy", () => {
       { commit: "new", now: () => t, sleep: async (ms) => (t += ms), deployWaitMs: 10_000, deployPollMs: 10_000 }
     );
     expect(lines).toEqual(["FAIL deployed new (10000ms): https://markbase.test still serves no answer within 10s, not new, after 10s"]);
+  });
+});
+
+describe("runCanary, when a later merge replaces the deploy", () => {
+  const compare = "GET /repos/o/r/compare/new...later";
+
+  it("ends the wait on a later commit GitHub says includes this one, sending the token", async () => {
+    const { ok, results, lines, inst } = await run(
+      {
+        "GET /api/v1": () => answer(200, { commit: "later" }),
+        [compare]: () => answer(200, { status: "ahead" }),
+      },
+      { commit: "new", repo: "o/r", githubToken: "ghs_test" }
+    );
+    expect(ok).toBe(true);
+    expect(lines.slice(0, 2)).toEqual(["https://markbase.test serves later, a later commit that includes new", "ok   deployed new (0ms)"]);
+    expect(results).toHaveLength(7);
+    const asked = inst.calls.find((c) => c.key === compare);
+    expect(asked.url).toBe("https://api.github.com/repos/o/r/compare/new...later");
+    expect(asked.init.headers.authorization).toBe("Bearer ghs_test");
+  });
+
+  it("keeps waiting on an older commit, a refusal, a failed request or no commit at all", async () => {
+    let t = 0;
+    const { ok, lines, calls, inst } = await run(
+      {
+        "GET /api/v1": sequence(
+          answer(200, { commit: "later" }),
+          answer(200, { commit: "later" }),
+          answer(200, { commit: "later" }),
+          answer(200, { commit: null }),
+          answer(200, { commit: "later" })
+        ),
+        [compare]: sequence(answer(200, { status: "behind" }), answer(403, "rate limited"), new Error("network down"), answer(200, "not json")),
+      },
+      { commit: "new", repo: "o/r", now: () => t, sleep: async (ms) => (t += ms), deployWaitMs: 40_000, deployPollMs: 10_000 }
+    );
+    expect(ok).toBe(false);
+    expect(lines).toEqual(["FAIL deployed new (40000ms): https://markbase.test still serves later, not new, after 40s"]);
+    expect(calls.filter((c) => c === compare)).toHaveLength(4);
+    expect(inst.calls.find((c) => c.key === compare).init.headers.authorization).toBeUndefined();
+  });
+
+  it("does not ask GitHub without a repository", async () => {
+    const { ok, calls } = await run(
+      { "GET /api/v1": () => answer(200, { commit: "later" }) },
+      { commit: "new", deployWaitMs: 0 }
+    );
+    expect(ok).toBe(false);
+    expect(calls).toEqual(["GET /api/v1"]);
   });
 });
 
@@ -285,7 +346,7 @@ describe("reason", () => {
 describe("parseArgs", () => {
   it("reads --base and --commit, and nothing else", () => {
     expect(parseArgs([])).toEqual({});
-    expect(parseArgs(["--base", "https://x.test", "--commit", "abc"])).toEqual({ base: "https://x.test", commit: "abc" });
+    expect(parseArgs(["--base", "https://x.test", "--commit", "abc", "--repo", "o/r"])).toEqual({ base: "https://x.test", commit: "abc", repo: "o/r" });
     expect(() => parseArgs(["--commit"])).toThrow("--commit needs a value");
     expect(() => parseArgs(["--verbose"])).toThrow("unknown argument --verbose");
   });
@@ -307,7 +368,7 @@ describe("main", () => {
   it("exits 2 on an argument it does not know, with the usage", async () => {
     error = vi.spyOn(console, "error").mockImplementation((line) => errors.push(line));
     expect(await main(["--bogus"], {})).toBe(2);
-    expect(errors).toEqual(["unknown argument --bogus\nusage: canary.mjs [--base <url>] [--commit <sha>]"]);
+    expect(errors).toEqual(["unknown argument --bogus\nusage: canary.mjs [--base <url>] [--commit <sha> [--repo <owner/name>]]"]);
   });
 
   it("exits 1 when a check fails, counting them", async () => {

@@ -57,7 +57,7 @@ export function CrdtComments({
       {canComment && (
         <div className="rounded-lg border p-2">
           {selection ? (
-            <p className="mb-1.5 line-clamp-2 border-l-2 border-[#e5ff6e] pl-2 text-muted-foreground italic">
+            <p className="mb-1.5 line-clamp-2 border-l-2 border-primary pl-2 text-muted-foreground italic">
               {selection.quote}
             </p>
           ) : (
@@ -77,7 +77,7 @@ export function CrdtComments({
               onClick={submit}
               disabled={!selection || !body.trim()}
               data-testid="add-comment"
-              className="inline-flex items-center gap-1.5 rounded-full bg-[#e5ff6e] px-3 py-1 font-semibold text-neutral-900 disabled:opacity-40"
+              className="inline-flex items-center gap-1.5 rounded-full bg-primary px-3 py-1 font-semibold text-primary-foreground disabled:opacity-40"
             >
               <MessageSquarePlus className="size-3.5" />
               Comment
@@ -153,7 +153,7 @@ function Thread({
             "mb-1.5 block w-full border-l-2 pl-2 text-left italic",
             thread.orphaned
               ? "border-muted text-muted-foreground line-through"
-              : "border-[#e5ff6e] text-muted-foreground hover:text-foreground"
+              : "border-primary text-muted-foreground hover:text-foreground"
           )}
           title={thread.orphaned ? "The commented text was deleted" : "Jump to this text"}
         >
@@ -209,7 +209,7 @@ function Thread({
             type="button"
             onClick={onReply}
             disabled={!replyBody.trim()}
-            className="shrink-0 rounded-full bg-[#e5ff6e] p-1.5 text-neutral-900 disabled:opacity-40"
+            className="shrink-0 rounded-full bg-primary p-1.5 text-primary-foreground disabled:opacity-40"
           >
             <Send className="size-3.5" />
           </button>

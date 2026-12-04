@@ -35,7 +35,7 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     ],
     "summary": "Search your documents by title and text",
     "skill": {
-      "whenToUse": "To find a document by what it says rather than listing them all and reading each.",
+      "whenToUse": "When the person refers to earlier work, a project, a plan or a decision (\"the dark mode PRD\", \"what we decided on pricing\"), before answering from memory or asking them to paste it. Finds a document by what it says rather than listing them all and reading each.",
       "input": "?q=<words> · ?vault=<id> · ?scope=shared",
       "output": "{ hits: [{ id, title, snippet }] }",
       "example": "curl -s -H \"$AUTH\" -H \"$CLIENT\" \"$BASE/docs/search?q=roadmap\" | jq '.hits'"
@@ -147,7 +147,7 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     ],
     "summary": "List your documents",
     "skill": {
-      "whenToUse": "To find a document or see what you can access. `?scope=shared` lists what others shared with you, with your capability on each.",
+      "whenToUse": "To find a document or see what you can access, and when the person mentions their notes, docs or workspace without naming one. `?scope=shared` lists what others shared with you, with your capability on each.",
       "input": "?scope=shared · ?vault=<id> · (nothing: your own documents)",
       "output": "{ docs: [{ id, title, excerpt, version, updated_at, capability? }] }",
       "example": "curl -s -H \"$AUTH\" -H \"$CLIENT\" \"$BASE/docs\" | jq '.docs'"
@@ -179,7 +179,7 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     ],
     "summary": "Create a document",
     "skill": {
-      "whenToUse": "To start a new document. Seed the first version with `content` markdown; edit it afterwards with /edits.",
+      "whenToUse": "To start a new document, and to keep what the person will come back to: a plan, a spec, a PRD, meeting notes or a decision worked out in the conversation (offer first unless they asked you to save it). Seed the first version with `content` markdown; edit it afterwards with /edits.",
       "input": "{ title?: string, content?: markdown }",
       "output": "{ doc: { id, title, version, … } }",
       "example": "curl -s -X POST -H \"$AUTH\" -H \"$CLIENT\" -H 'content-type: application/json' \\\n  -d '{\"title\":\"My doc\",\"content\":\"# My doc\\n\"}' \"$BASE/docs\""

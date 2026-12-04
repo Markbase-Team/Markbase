@@ -4,15 +4,13 @@ import type { ReactElement } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 // The desktop app's main window and Connections: a tab of the documents
-// surface, so its path draws that surface; the rail lists it (and opens it,
-// rather than tagging it "coming soon") while the `connections` flag is on;
-// and the shell names the route the docs feature asks for. The bridge, the
-// docs surface and the flag are faked.
+// surface, so its path draws that surface; the rail lists it to everyone (and
+// opens it, rather than tagging it "coming soon"); and the shell names the
+// route the docs feature asks for. The bridge and the docs surface are faked.
 
-let flagOn = true;
 vi.mock("@markbase/ui/flags", () => ({
-  useFlag: () => flagOn,
-  useFlags: () => (flagOn ? ["connections"] : []),
+  useFlag: () => false,
+  useFlags: () => [],
 }));
 vi.mock("@markbase/docs/ui", () => ({
   DocsShell: () => <p>documents surface</p>,
@@ -33,7 +31,7 @@ process.env.MARKBASE_FEATURES_JSON = JSON.stringify([
     id: "docs",
     sidebar: [
       { id: "documents", title: "Documents", href: "/dashboard/documents", icon: "FileText" },
-      { id: "connections", title: "Connections", href: "/dashboard/documents/connections", icon: "Plug", flag: "connections" },
+      { id: "connections", title: "Connections", href: "/dashboard/documents/connections", icon: "Plug" },
     ],
   },
 ]);
@@ -65,19 +63,11 @@ beforeAll(async () => {
 afterEach(() => cleanup());
 
 describe("the main window at /dashboard/documents/connections", () => {
-  it("draws the documents surface, and the rail lists Connections while the flag is on", async () => {
-    flagOn = true;
+  it("draws the documents surface, and the rail lists Connections with no flag on", async () => {
     render(rendered!);
     expect(await screen.findByText("documents surface")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Connections" }).getAttribute("href")).toBe("/dashboard/documents/connections");
     expect(screen.queryByText(/coming soon/i)).toBeNull();
-  });
-
-  it("lists no Connections while the flag is off", async () => {
-    flagOn = false;
-    render(rendered!);
-    expect(await screen.findByText("documents surface")).toBeTruthy();
-    expect(screen.queryByRole("link", { name: "Connections" })).toBeNull();
   });
 });
 

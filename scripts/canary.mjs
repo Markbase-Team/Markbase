@@ -4,12 +4,16 @@
 // still shake hands? Node 22, no dependencies; one line per check; the exit
 // code is the answer.
 //
-//   CANARY_API_KEY=mk_… node scripts/canary.mjs [--base <url>] [--commit <sha>]
+//   CANARY_API_KEY=mk_… node scripts/canary.mjs [--base <url>] [--commit <sha> [--repo <owner/name>]]
 //
 // --base     The instance (default https://markbase.so).
 // --commit   Wait, up to five minutes, until GET /api/v1 says the instance
 //            runs this commit before checking anything; for the smoke run
 //            after a deploy (migrate.yml).
+// --repo     The GitHub repository the commit is in. With it, a later
+//            commit that includes this one also ends the wait: a merge that
+//            lands right after this one can replace its deploy before it ever
+//            goes live. GITHUB_TOKEN, when set, is sent to GitHub's API.
 //
 // The key belongs to a dedicated canary account: the document is created in
 // that account's default vault and deleted at the end, or at the first
@@ -34,6 +38,8 @@ function settings(options) {
     base: (options.base ?? "https://markbase.so").replace(/\/+$/, ""),
     key: options.key,
     commit: options.commit ?? null,
+    repo: options.repo ?? null,
+    githubToken: options.githubToken ?? null,
     fetch: options.fetch ?? globalThis.fetch,
     now: options.now ?? (() => performance.now()),
     sleep: options.sleep ?? sleep,
@@ -75,10 +81,11 @@ export function reason(thrown, stepTimeoutMs = STEP_TIMEOUT_MS) {
 
 /**
  * Run one check, time it, print its line. The check throws to fail; a check
- * that takes longer than the step timeout fails too, whatever it answered.
- * Returns the check's value, or undefined after a failure.
+ * that takes longer than `limitMs` (the step timeout unless the check names
+ * its own) fails too, whatever it answered. Returns the check's value, or
+ * undefined after a failure.
  */
-export async function check(s, name, run, results) {
+export async function check(s, name, run, results, limitMs = s.stepTimeoutMs) {
   const started = s.now();
   let value;
   let error = null;
@@ -88,7 +95,7 @@ export async function check(s, name, run, results) {
     error = reason(thrown, s.stepTimeoutMs);
   }
   const ms = Math.round(s.now() - started);
-  if (error === null && ms > s.stepTimeoutMs) error = `took ${ms}ms, more than ${s.stepTimeoutMs}ms`;
+  if (error === null && ms > limitMs) error = `took ${ms}ms, more than ${limitMs}ms`;
   const ok = error === null;
   results.push({ name, ok, ms, error });
   s.log(`${ok ? "ok  " : "FAIL"} ${name} (${ms}ms)${ok ? "" : `: ${error}`}`);
@@ -104,7 +111,30 @@ function expectStatus(answer, wanted, what) {
 }
 
 /**
- * Poll GET /api/v1 until its `commit` is the one being deployed. Vercel
+ * Does `served` come after `s.commit` in the repository's history? GitHub's
+ * compare API answers "ahead" when it does. Anything else, a failed request
+ * included, is no: the wait goes on and its deadline still holds.
+ */
+export async function includesCommit(s, served) {
+  if (s.repo === null || typeof served !== "string" || served === "") return false;
+  const headers = { accept: "application/vnd.github+json" };
+  if (s.githubToken) headers.authorization = `Bearer ${s.githubToken}`;
+  try {
+    const res = await s.fetch(`https://api.github.com/repos/${s.repo}/compare/${s.commit}...${served}`, {
+      method: "GET",
+      headers,
+      signal: AbortSignal.timeout(s.stepTimeoutMs),
+    });
+    if (res.status !== 200) return false;
+    return JSON.parse(await res.text())?.status === "ahead";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Poll GET /api/v1 until its `commit` is the one being deployed, or (with a
+ * repository) a later one that includes it. Vercel
  * promotes a build only after migrate.yml's "Database ready", so right after
  * that check the domain still serves the previous commit for a while.
  */
@@ -116,6 +146,10 @@ export async function waitForCommit(s) {
       const answer = await call(s, "GET", "/api/v1");
       seen = answer.status === 200 ? String(answer.json?.commit ?? null) : `HTTP ${answer.status}`;
       if (answer.status === 200 && answer.json?.commit === s.commit) return;
+      if (answer.status === 200 && (await includesCommit(s, answer.json?.commit))) {
+        s.log(`${s.base} serves ${answer.json.commit}, a later commit that includes ${s.commit}`);
+        return;
+      }
     } catch (thrown) {
       seen = reason(thrown, s.stepTimeoutMs);
     }
@@ -140,7 +174,16 @@ export async function runCanary(options) {
   }
 
   if (s.commit !== null) {
-    const waited = await check(s, `deployed ${s.commit.slice(0, 7)}`, () => waitForCommit(s).then(() => true), results);
+    // The wait is bounded by its own deadline, not the step timeout: Vercel
+    // promotes the build some seconds after "Database ready", and that wait
+    // is not the instance being slow.
+    const waited = await check(
+      s,
+      `deployed ${s.commit.slice(0, 7)}`,
+      () => waitForCommit(s).then(() => true),
+      results,
+      s.deployWaitMs + s.stepTimeoutMs
+    );
     if (waited === undefined) return { ok: false, results };
   }
 
@@ -222,12 +265,12 @@ export async function runCanary(options) {
   return { ok: !failed, results };
 }
 
-/** The command line: --base <url>, --commit <sha>; the key from the environment. */
+/** The command line: --base <url>, --commit <sha>, --repo <owner/name>; the keys from the environment. */
 export function parseArgs(argv) {
   const options = {};
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
-    if (arg === "--base" || arg === "--commit") {
+    if (arg === "--base" || arg === "--commit" || arg === "--repo") {
       const value = argv[++i];
       if (value === undefined) throw new Error(`${arg} needs a value`);
       options[arg.slice(2)] = value;
@@ -243,10 +286,10 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
   try {
     options = parseArgs(argv);
   } catch (thrown) {
-    console.error(`${reason(thrown)}\nusage: canary.mjs [--base <url>] [--commit <sha>]`);
+    console.error(`${reason(thrown)}\nusage: canary.mjs [--base <url>] [--commit <sha> [--repo <owner/name>]]`);
     return 2;
   }
-  const { ok, results } = await runCanary({ ...options, key: env.CANARY_API_KEY });
+  const { ok, results } = await runCanary({ ...options, key: env.CANARY_API_KEY, githubToken: env.GITHUB_TOKEN });
   const failed = results.filter((r) => !r.ok).length;
   console.log(ok ? `All ${results.length} checks passed.` : `${failed} of ${results.length} checks failed.`);
   return ok ? 0 : 1;

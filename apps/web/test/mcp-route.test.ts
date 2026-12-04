@@ -35,8 +35,28 @@ function post(body: object, headers: { [name: string]: string } = {}): Request {
 
 const modern = (method: string) => ({ "MCP-Protocol-Version": "2026-07-28", "Mcp-Method": method });
 
+// The overview the instructions carry is read from the API (/docs/start). By
+// default that read fails, so a test that does not care gets the plain
+// instructions; the tests below say what it answers.
+const startReads: Request[] = [];
+let startAnswer: () => Promise<Response> = async () => {
+  throw new Error("offline");
+};
+vi.stubGlobal("fetch", async (input: string | URL | Request, init?: RequestInit) => {
+  const req = new Request(input, init);
+  if (new URL(req.url).pathname === "/api/v1/docs/start") {
+    startReads.push(req);
+    return startAnswer();
+  }
+  throw new Error(`unexpected fetch ${req.url}`);
+});
+
 beforeEach(() => {
   events.length = 0;
+  startReads.length = 0;
+  startAnswer = async () => {
+    throw new Error("offline");
+  };
 });
 
 describe("POST /mcp, 2026-07-28", () => {
@@ -47,6 +67,16 @@ describe("POST /mcp, 2026-07-28", () => {
     const body = await res.json();
     expect(body.result).toMatchObject({ resultType: "complete", supportedVersions: ["2026-07-28"] });
     expect(events).toEqual([["claude-code", "initialize", undefined]]);
+  });
+
+  it("names its title, home page and light and dark icons, served by this instance", async () => {
+    const res = await route.POST(post({ jsonrpc: "2.0", id: 1, method: "server/discover", params: { _meta: META } }, modern("server/discover")));
+    const info = (await res.json()).result._meta["io.modelcontextprotocol/serverInfo"];
+    expect(info).toMatchObject({ name: "markbase-docs", title: "Markbase", websiteUrl: "https://markbase.test" });
+    expect(info.icons).toEqual([
+      { src: "https://markbase.test/mcp-icon.png", mimeType: "image/png", sizes: ["256x256"], theme: "light" },
+      { src: "https://markbase.test/mcp-icon-dark.png", mimeType: "image/png", sizes: ["256x256"], theme: "dark" },
+    ]);
   });
 
   it("answers a method it does not have with 404", async () => {
@@ -98,5 +128,53 @@ describe("POST /mcp, earlier revisions", () => {
     const res = await route.POST(post([{ jsonrpc: "2.0", id: 1, method: "ping" }, { jsonrpc: "2.0", id: 2, method: "ping" }]));
     expect(res.status).toBe(200);
     expect(await res.json()).toHaveLength(2);
+  });
+});
+
+describe("the account's vault overview in the instructions", () => {
+  const START = {
+    vaults: [{ id: "v1", name: "First Vault" }],
+    documents: [{ id: "d1", title: "PRD: Dark mode", excerpt: "", vault_id: "v1", updated_at: "2026-12-02" }],
+    suggestions: [],
+  };
+
+  it("names the vaults on server/discover, read with the caller's key and marked as context", async () => {
+    startAnswer = async () => Response.json(START);
+    const res = await route.POST(post({ jsonrpc: "2.0", id: 1, method: "server/discover", params: { _meta: META } }, modern("server/discover")));
+    const { instructions } = (await res.json()).result;
+    expect(instructions).toContain('Your Markbase vaults: First Vault ("PRD: Dark mode")');
+    expect(startReads).toHaveLength(1);
+    expect(startReads[0].headers.get("authorization")).toBe("Bearer mk_test");
+    expect(startReads[0].headers.get("x-agent-context")).toBe("1");
+  });
+
+  it("names them on an earlier revision's initialize too", async () => {
+    startAnswer = async () => Response.json(START);
+    const res = await route.POST(post({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-11-25" } }));
+    expect((await res.json()).result.instructions).toContain("First Vault");
+  });
+
+  it("connects with the plain instructions when the read fails, is refused or answers something else", async () => {
+    for (const answer of [
+      async () => {
+        throw new Error("offline");
+      },
+      async () => Response.json({ error: "no" }, { status: 500 }),
+      async () => Response.json({ hello: "world" }),
+    ]) {
+      startAnswer = answer;
+      const res = await route.POST(post({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-11-25" } }));
+      expect(res.status).toBe(200);
+      const { instructions } = (await res.json()).result;
+      expect(instructions).not.toContain("Your Markbase vaults");
+      expect(instructions).toContain("Markbase is the person's collaborative markdown workspace");
+    }
+  });
+
+  it("does not read it for anything but the hello", async () => {
+    startAnswer = async () => Response.json(START);
+    await route.POST(post({ jsonrpc: "2.0", id: 2, method: "tools/list", params: { _meta: META } }, modern("tools/list")));
+    await route.POST(post([{ jsonrpc: "2.0", id: 1, method: "ping" }]));
+    expect(startReads).toHaveLength(0);
   });
 });

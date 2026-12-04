@@ -27,12 +27,12 @@ describe("flagsFor", () => {
   it("answers the flags on for this person, from feature_flags", async () => {
     answer = {
       data: [
-        { name: "connections", enabled: false, user_ids: ["u1"] },
+        { name: "runbooks", enabled: false, user_ids: ["u1"] },
         { name: "unknown", enabled: true, user_ids: [] },
       ],
       error: null,
     };
-    expect(await flagsFor("u1")).toEqual(["connections"]);
+    expect(await flagsFor("u1")).toEqual(["runbooks"]);
     expect(await flagsFor("u2")).toEqual([]);
     expect(tables).toEqual(["feature_flags", "feature_flags"]);
   });

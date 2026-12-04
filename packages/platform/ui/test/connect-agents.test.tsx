@@ -48,7 +48,7 @@ describe("ConnectAgents", () => {
   });
 
   it("copies Claude Code's command, and says it is shown below when the clipboard refuses", async () => {
-    const writeText = vi.fn(async () => {});
+    const writeText = vi.fn(async (_text: string) => {});
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     render(<ConnectAgents mcpUrl="https://markbase.so/mcp" appLinks={false} />);
     await act(async () => {
@@ -66,7 +66,7 @@ describe("ConnectAgents", () => {
   });
 
   it("opens Claude's directory page without copying anything, on the hosted site", async () => {
-    const writeText = vi.fn(async () => {});
+    const writeText = vi.fn(async (_text: string) => {});
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     const open = vi.spyOn(window, "open").mockReturnValue(null);
     render(<ConnectAgents mcpUrl="https://markbase.so/mcp" />);
@@ -79,7 +79,7 @@ describe("ConnectAgents", () => {
   });
 
   it("copies an app link's way by hand, saying once when the clipboard refuses", async () => {
-    const writeText = vi.fn(async () => {});
+    const writeText = vi.fn(async (_text: string) => {});
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     success.mockReset();
     error.mockReset();

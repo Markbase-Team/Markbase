@@ -4,7 +4,9 @@ import {
   USER_ANALYTICS_MAX_LIMIT,
   actorOf,
   clampUserAnalyticsLimit,
+  CONTEXT_REQUEST_HEADER,
   SYNC_REQUEST_HEADER,
+  isContextRequest,
   isSyncRequest,
   isUserAnalyticsAction,
   isUserAnalyticsChannel,
@@ -110,6 +112,14 @@ describe("isUserAnalyticsAction", () => {
     for (const a of ["docs_readdoc", "readDoc", "mcp.launch", "", null, undefined]) {
       expect(isUserAnalyticsAction(a), String(a)).toBe(false);
     }
+  });
+});
+
+describe("isContextRequest", () => {
+  it("knows a read that only gathers an agent's starting context by its mark", () => {
+    expect(isContextRequest(new Headers({ [CONTEXT_REQUEST_HEADER]: "1" }))).toBe(true);
+    expect(isContextRequest(new Headers())).toBe(false);
+    expect(isContextRequest(new Headers({ [CONTEXT_REQUEST_HEADER]: "yes" }))).toBe(false);
   });
 });
 
