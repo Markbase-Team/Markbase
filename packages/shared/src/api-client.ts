@@ -54,6 +54,24 @@ export interface ApiTransportRequest {
  */
 export type ApiTransport = (req: ApiTransportRequest) => Promise<Response>;
 
+/**
+ * A refusal from the API: the server's own sentence as the message, and the
+ * HTTP status, so a caller decides by the status and never by the wording.
+ */
+export class ApiError extends Error {
+  readonly status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+  }
+}
+
+/** The API refused the credential itself: a sign-in fixes this, a retry does not. */
+export function isCredentialRefused(e: Error | string | null | undefined): boolean {
+  return e instanceof ApiError && (e.status === 401 || e.status === 403);
+}
+
 class ApiClient {
   private base = "";
   private getAuthHeader: AuthHeaderProvider = () => null;
@@ -132,7 +150,7 @@ class ApiClient {
     // A body that isn't JSON (a proxy's HTML error page, an empty 204) must not
     // surface as "Unexpected token <" — the status is the more useful answer.
     const body = (await res.json().catch(() => ({}))) as T & { error?: string };
-    if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
+    if (!res.ok) throw new ApiError(body.error ?? `HTTP ${res.status}`, res.status);
     return body;
   }
 }

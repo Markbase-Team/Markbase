@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { api, type ApiTransport } from "../src/api-client";
+import { api, ApiError, isCredentialRefused, type ApiTransport } from "../src/api-client";
 
 // What the client must get right is which credential goes on a request — the
 // rest is a fetch wrapper. `fetch` is stubbed because the assertions are about
@@ -76,6 +76,19 @@ describe("ApiClient — the shell injects the credential", () => {
     vi.mocked(fetch).mockResolvedValue(reply({ error: "This API key lacks the 'write' scope." }, 403));
 
     await expect(api.json("/api/v1/terms")).rejects.toThrow("lacks the 'write' scope");
+  });
+
+  it("carries the status on the refusal, so a refused key is told apart by it", async () => {
+    vi.mocked(fetch).mockResolvedValue(reply({ error: "Invalid API key." }, 401));
+    const refused = await api.json("/api/v1/me").catch((e: Error) => e);
+    expect(refused).toBeInstanceOf(ApiError);
+    expect((refused as ApiError).status).toBe(401);
+    expect((refused as ApiError).name).toBe("ApiError");
+    expect(isCredentialRefused(refused as Error)).toBe(true);
+    expect(isCredentialRefused(new ApiError("Forbidden", 403))).toBe(true);
+    expect(isCredentialRefused(new ApiError("Something went wrong", 500))).toBe(false);
+    expect(isCredentialRefused(new Error("HTTP 401"))).toBe(false);
+    expect(isCredentialRefused(null)).toBe(false);
   });
 
   it("raises the status when the refusal isn't JSON at all", async () => {
