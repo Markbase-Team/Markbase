@@ -248,8 +248,9 @@ hold a list and buttons:
 **What "Organize" does**
 
 - **A folder of notes inside a git repo** (a repo's `docs/`): that folder
-  becomes a vault, as it is (the existing convert-folder-to-vault). Nothing
-  is moved or linked, so the repo sees no change.
+  becomes a vault, as it is (mounted where it is). Nothing is moved or
+  linked, and the vault's own `.markbase/` and `.markbaseignore` go in the
+  repo's local `.git/info/exclude` (never committed), so git shows no change.
 - **Loose files** (a `PLAN.md` in a repo root, notes in a scratch folder):
   the file moves into an "Inbox" folder in the default vault, and a symlink
   is left at the path the agent wrote. The agent keeps reading and writing
@@ -269,6 +270,15 @@ hold a list and buttons:
 - Never the other way round (the real file left outside, a link inside the
   vault): the vault's watcher would not see the agent's edits, and the first
   edit from the cloud would overwrite the link with a copy.
+- **What the agents do with the link** (e2e, 2026-12-04): Codex's
+  `apply_patch` writes through it, so the link stays and the edit lands in the
+  vault. Claude Code's Edit tool will not write through a symlink: it follows
+  it and edits the vault file itself. Either way the edit reaches the vault,
+  is synced, and the link is intact.
+- **Every hook calls the CLI that was checked, by its full path.** Agents run
+  hooks with the login shell's PATH, which can find an older `markbase`; an
+  older `write-audit` does not note loose notes, so the offer would never
+  come (found in the Cursor e2e).
 
 **Guardrails**
 

@@ -27,13 +27,18 @@
 //   2. the same account on another new Mac: the "keep a vault as files" step;
 //   3. signed in at launch, with the vault-folder sweep failing (its handler);
 //      then a .md file handed over by Finder — one that reads, and one the
-//      system refuses, with every way out of that the file window offers.
+//      system refuses, with every way out of that the file window offers;
+//   4. the organize toast (step 7 of docs/agent-activation-plan.md): an offer
+//      an agent's stop hook left, Organize (a repo folder becomes a vault, a
+//      loose note moves into the Inbox behind a link), Open, closing it twice
+//      for a folder (no more offers there), and the repair of a link a tool
+//      replaced.
 // Native windows that would show on screen (the folder picker, the tray
 // menu, macOS opening a link) are replaced from the main process's debugger
 // before the app starts.
 
-import { spawn } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -363,6 +368,70 @@ try {
   check((await viewer.evaluate(`document.title`)) === "notes.md", "the window is now the chosen file's");
   check((await run.main.evaluate(`globalThis.__e2e.boxes`)).length === 0, "no native message box in run 3");
   viewer.close();
+  await quit(run);
+
+  // ---- 4. The organize window -----------------------------------------------
+  // What an agent's stop hook (`markbase session-end`) leaves: an offer for the
+  // notes a session wrote outside every vault.
+  const repo = join(mac2.home, "repo");
+  mkdirSync(join(repo, "docs"), { recursive: true });
+  const spec = join(repo, "docs", "spec.md");
+  const plan = join(repo, "PLAN.md");
+  const body = "# Note\n\n" + "Written by an agent. ".repeat(30) + "\n";
+  writeFileSync(spec, body);
+  spawnSync("git", ["init", "-q"], { cwd: repo });
+  spawnSync("git", ["add", "docs/spec.md"], { cwd: repo });
+  spawnSync("git", ["-c", "user.email=e2e@example.com", "-c", "user.name=e2e", "commit", "-qm", "spec"], { cwd: repo });
+  writeFileSync(plan, body);
+  const organizeDir = join(mac2.mbhome, "organize");
+  mkdirSync(organizeDir, { recursive: true });
+  const leaveOffer = (files) =>
+    writeFileSync(join(organizeDir, "offer.json"), JSON.stringify({ agent: "claude", session: "e2e", files, at: new Date().toISOString() }));
+  const pressIn = (win, id) => win.evaluate(`document.getElementById(${JSON.stringify(id)}).click(), true`);
+
+  run = await launch(mac2, covDir, { failSweep: false });
+  app = await run.page("markbase://app/dashboard");
+  leaveOffer([spec, plan]);
+  let pop = await run.page("organize.html");
+  await until("the offer shown", async () => (await pop.evaluate(`document.getElementById("text").textContent`)) === "Claude wrote 2 notes");
+  check(true, "the organize toast shows the offer");
+  await pressIn(pop, "act");
+  await until("organized", () => pop.evaluate(`document.getElementById("act").textContent === "Open"`));
+  check((await pop.evaluate(`document.getElementById("text").textContent`)) === "2 notes organized", "the toast says what it did");
+  check(lstatSync(plan).isSymbolicLink(), "the loose note is a link to the vault's Inbox");
+  check(
+    JSON.parse(readFileSync(join(mac2.mbhome, "config.json"), "utf8")).vaults.some((v) => v.dir === join(repo, "docs")),
+    "the repo's docs folder is a vault where it is"
+  );
+  await until("the vault's files written", () => readdirSync(join(repo, "docs")).includes(".markbaseignore"));
+  check(spawnSync("git", ["status", "--porcelain"], { cwd: repo, encoding: "utf8" }).stdout.trim() === "?? PLAN.md", "git sees only the loose note's link");
+  await pressIn(pop, "act");
+  pop.close();
+
+  // Closing the toast twice for a folder: no more offers for it.
+  const loose = join(mac2.home, "scratch", "ideas.md");
+  mkdirSync(join(mac2.home, "scratch"), { recursive: true });
+  writeFileSync(loose, body);
+  for (let i = 0; i < 2; i++) {
+    leaveOffer([loose]);
+    pop = await run.page("organize.html");
+    await until("the offer shown", () => pop.evaluate(`document.getElementById("text").textContent.startsWith("Claude wrote 1")`));
+    await pressIn(pop, "close");
+    await until("the offer gone", () => !readdirSync(organizeDir).includes("offer.json"));
+    pop.close();
+  }
+  check(
+    JSON.parse(readFileSync(join(organizeDir, "state.json"), "utf8")).mutedFolders.includes(join(mac2.home, "scratch")),
+    "a folder closed twice is not asked about again"
+  );
+
+  // A tool that saves by renaming over the link: the reconcile pass puts it back.
+  unlinkSync(plan);
+  writeFileSync(plan, body + "Saved by renaming over the link.\n");
+  await until("the link put back", () => lstatSync(plan).isSymbolicLink(), 45_000);
+  check(true, "a link replaced by a plain file is repaired");
+  check((await run.main.evaluate(`globalThis.__e2e.boxes`)).length === 0, "no native message box in run 4");
+  app.close();
   await quit(run);
 } catch (e) {
   console.error(e);

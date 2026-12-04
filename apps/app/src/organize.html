@@ -6,177 +6,125 @@
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; script-src 'unsafe-inline'" />
     <title>Organize notes</title>
     <!--
-      The small window by the menu bar icon that offers to organize the
-      markdown an agent wrote outside every vault (organize-popup.ts). It talks
-      to main through window.markbase.organize (preload.ts, kind "organize").
+      The toast by the menu bar icon that offers to organize the markdown an
+      agent wrote outside every vault (organize-window.ts, organize-popup.ts).
+      One line and one button; the files are named on hover. It talks to main
+      through window.markbase.organize (preload.ts, kind "organize").
     -->
     <style>
       :root {
         --bg: #ffffff;
-        --bg-surface: #f7f7f5;
         --text: #16150f;
-        --text-muted: #57564e;
         --text-dim: #8a887e;
         --border: #e2e1da;
+        --hover: #f2f1ec;
         --accent: #e5ff6e;
         --accent-fg: #16150f;
         --error: #b42318;
-        --error-bg: #fef3f2;
       }
       :root:not([data-theme="light"]) {
         @media (prefers-color-scheme: dark) {
-          --bg: #131310;
-          --bg-surface: #1c1c18;
+          --bg: #1c1c18;
           --text: #f4f3ec;
-          --text-muted: #a9a79c;
-          --text-dim: #78766c;
-          --border: #2e2e28;
+          --text-dim: #8f8d83;
+          --border: #34342d;
+          --hover: #2a2a24;
           --error: #f97066;
-          --error-bg: #2a1615;
         }
       }
       * { box-sizing: border-box; }
-      html, body { height: 100%; }
+      html, body { height: 100%; margin: 0; }
       body {
-        margin: 0;
         background: var(--bg);
         color: var(--text);
-        font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        font: 13px/1.3 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
         -webkit-font-smoothing: antialiased;
         -webkit-user-select: none;
         user-select: none;
+        overflow: hidden;
       }
-      .card { display: flex; flex-direction: column; gap: 12px; height: 100%; padding: 16px 16px 14px; -webkit-app-region: drag; }
-      .card button, .card a, .files { -webkit-app-region: no-drag; }
-      .head { display: flex; align-items: flex-start; gap: 10px; }
-      .mark { flex: none; width: 28px; height: 28px; border-radius: 8px; background: var(--accent); display: grid; place-items: center; }
-      h1 { flex: 1; margin: 2px 0 0; font-size: 14px; font-weight: 650; letter-spacing: -0.01em; }
+      .toast {
+        height: 100%;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 0 8px 0 12px;
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        -webkit-app-region: drag;
+      }
+      .toast button { -webkit-app-region: no-drag; }
+      .mark { flex: none; width: 24px; height: 24px; border-radius: 7px; background: var(--accent); display: grid; place-items: center; }
+      .text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+      .line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      #text { font-weight: 600; }
+      #sub { color: var(--text-dim); font-size: 12px; }
+      .error #text { color: var(--error); }
+      .act {
+        flex: none; border: 0; border-radius: 8px; padding: 6px 10px; font: inherit; font-weight: 600;
+        background: var(--accent); color: var(--accent-fg); cursor: pointer; white-space: nowrap;
+      }
+      .act:disabled { opacity: 0.6; cursor: default; }
       .close {
         flex: none; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px;
         background: transparent; color: var(--text-dim); cursor: pointer; display: grid; place-items: center;
       }
-      .close:hover { background: var(--bg-surface); color: var(--text); }
-      .sub { margin: 0; color: var(--text-muted); }
-      .files {
-        margin: 0; padding: 0; list-style: none; flex: 1; overflow-y: auto;
-        border: 1px solid var(--border); border-radius: 10px; background: var(--bg-surface);
-      }
-      .files li { padding: 7px 10px; border-top: 1px solid var(--border); }
-      .files li:first-child { border-top: 0; }
-      .name { font-weight: 600; }
-      .where { color: var(--text-dim); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-      .actions { display: flex; align-items: center; gap: 8px; }
-      .primary, .secondary {
-        border-radius: 8px; padding: 8px 12px; font: inherit; font-weight: 600; cursor: pointer; border: 1px solid transparent;
-        white-space: nowrap;
-      }
-      .primary { background: var(--accent); color: var(--accent-fg); }
-      .primary:hover { box-shadow: 0 0 16px rgba(229, 255, 110, 0.55); }
-      .primary:disabled { opacity: 0.6; cursor: default; box-shadow: none; }
-      .secondary { background: transparent; color: var(--text); border-color: var(--border); }
-      .mute { align-self: flex-start; color: var(--text-dim); font-size: 12px; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
-      .error { padding: 8px 10px; border-radius: 8px; background: var(--error-bg); color: var(--error); }
-      [hidden] { display: none !important; }
+      .close:hover { background: var(--hover); color: var(--text); }
     </style>
   </head>
   <body>
-    <div class="card">
-      <div class="head">
-        <div class="mark" aria-hidden="true">
-          <!-- lucide: file-text -->
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#16150f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg>
-        </div>
-        <h1 id="title">Notes outside your vaults</h1>
-        <button class="close" id="close" aria-label="Close">
-          <!-- lucide: x -->
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
-        </button>
+    <div class="toast">
+      <div class="mark" aria-hidden="true">
+        <!-- lucide: file-text -->
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#16150f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M16 13H8"/><path d="M16 17H8"/></svg>
       </div>
-      <p class="sub" id="sub">Keep them in Markbase, where your team and other agents can find them.</p>
-      <ul class="files" id="files"></ul>
-      <div class="error" id="error" hidden></div>
-      <div class="actions" id="ask">
-        <button class="primary" id="organize">Organize into Markbase</button>
-        <button class="secondary" id="later">Not now</button>
+      <div class="text" id="box">
+        <div class="line" id="text">Notes from an agent</div>
+        <div class="line" id="sub">Not in Markbase yet</div>
       </div>
-      <a class="mute" id="mute">Don't ask for this folder</a>
-      <div class="actions" id="done" hidden>
-        <button class="primary" id="open">Open Markbase</button>
-        <button class="secondary" id="finish">Done</button>
-      </div>
+      <button class="act" id="act">Organize</button>
+      <button class="close" id="close" aria-label="Not now">
+        <!-- lucide: x -->
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+      </button>
     </div>
     <script>
       const bridge = window.markbase && window.markbase.organize;
       const $ = (id) => document.getElementById(id);
       const AGENTS = { claude: "Claude", codex: "Codex", cursor: "Cursor" };
-      const home = (p) => p.replace(/^\/Users\/[^/]+/, "~");
-      const base = (p) => p.split("/").pop();
-      // The folder by its last two names ("…/my-repo/docs"); the full path is on hover.
-      const folder = (p) => {
-        const parts = p.split("/").slice(0, -1);
-        return parts.length > 3 ? `…/${parts.slice(-2).join("/")}` : home(parts.join("/"));
-      };
-
-      function item(name, where, full) {
-        const li = document.createElement("li");
-        if (full) li.title = full;
-        const n = document.createElement("div");
-        n.className = "name";
-        n.textContent = name;
-        const w = document.createElement("div");
-        w.className = "where";
-        w.textContent = where;
-        li.append(n, w);
-        return li;
-      }
-
-      function showOffer(offer) {
-        const who = AGENTS[offer.agent] || "An agent";
-        const n = offer.files.length;
-        $("title").textContent = `${who} wrote ${n} ${n === 1 ? "note" : "notes"} outside your vaults`;
-        $("files").replaceChildren(...offer.files.map((f) => item(base(f), folder(f), f)));
-      }
-
-      function showResult(result) {
-        $("title").textContent = "Organized";
-        $("sub").textContent = "Your agents can keep using the same paths.";
-        $("files").replaceChildren(
-          ...result.files.map((f) =>
-            item(
-              base(f.file),
-              f.kind === "vault"
-                ? `Now in the vault "${f.detail}"`
-                : f.kind === "inbox"
-                  ? `Moved to ${folder(f.detail)}, linked from where it was`
-                  : f.detail,
-              f.kind === "inbox" ? f.detail : f.file
-            )
-          )
-        );
-        if (result.errors.length) {
-          $("error").textContent = result.errors.join("\n");
-          $("error").hidden = false;
-        }
-        $("ask").hidden = true;
-        $("mute").hidden = true;
-        $("done").hidden = false;
-      }
+      const notes = (n) => `${n} ${n === 1 ? "note" : "notes"}`;
+      // How long the result stays before the toast closes itself.
+      const DONE_MS = 4000;
 
       async function start() {
         if (!bridge) return;
         const offer = await bridge.offer();
         if (!offer) return bridge.close();
-        showOffer(offer);
-        $("organize").onclick = async () => {
-          $("organize").disabled = true;
-          $("organize").textContent = "Organizing…";
-          showResult(await bridge.run());
-        };
-        $("later").onclick = () => bridge.dismiss();
+        const who = AGENTS[offer.agent] || "An agent";
+        $("text").textContent = `${who} wrote ${notes(offer.files.length)}`;
+        $("box").title = offer.files.join("\n");
         $("close").onclick = () => bridge.dismiss();
-        $("mute").onclick = () => bridge.mute();
-        $("open").onclick = () => bridge.openApp();
-        $("finish").onclick = () => bridge.close();
+        $("act").onclick = async () => {
+          $("act").disabled = true;
+          $("act").textContent = "Organizing…";
+          const result = await bridge.run();
+          const done = result.files.filter((f) => f.kind !== "kept").length;
+          if (result.errors.length && done === 0) {
+            $("text").textContent = "Couldn't organize them";
+            $("sub").textContent = "Hover for why";
+            $("box").title = result.errors.join("\n");
+            $("box").className = "text error";
+          } else {
+            $("text").textContent = `${notes(done)} organized`;
+            $("sub").textContent = "Same paths, now in Markbase";
+            $("box").title = result.files.map((f) => `${f.file}: ${f.detail}`).join("\n");
+          }
+          $("act").disabled = false;
+          $("act").textContent = "Open";
+          $("act").onclick = () => bridge.openApp();
+          $("close").onclick = () => bridge.close();
+          setTimeout(() => bridge.close(), DONE_MS);
+        };
       }
       start();
     </script>

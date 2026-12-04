@@ -107,20 +107,26 @@ export function foldersOf(offer: OrganizeOffer): string[] {
   return [...new Set(offer.files.map((f) => dirname(resolve(f))))];
 }
 
-/** "Don't ask for this folder": remember the folders and drop the offer. */
-export function muteOffer(offer: OrganizeOffer, home?: string): OrganizeState {
+/** Closing an offer this many times for a folder stops the offers for it. */
+export const MUTE_AFTER_DISMISSALS = 2;
+
+/**
+ * Closing the toast: "not now". The offer is dropped, and a folder whose
+ * offers were closed twice is not asked about again.
+ */
+export function dismissOffer(offer: OrganizeOffer, home?: string): OrganizeState {
   const state = readOrganizeState(home);
-  const next = { ...state, mutedFolders: [...new Set([...state.mutedFolders, ...foldersOf(offer)])] };
+  const dismissedFolders = { ...state.dismissedFolders };
+  const muted = new Set(state.mutedFolders);
+  for (const folder of foldersOf(offer)) {
+    dismissedFolders[folder] = (dismissedFolders[folder] ?? 0) + 1;
+    if (dismissedFolders[folder] >= MUTE_AFTER_DISMISSALS) muted.add(folder);
+  }
+  const next = { ...state, dismissedFolders, mutedFolders: [...muted] };
   writeOrganizeState(next, home);
   forgetLooseNotes(offer.files, home);
   clearOffer(home);
   return next;
-}
-
-/** "Not now": drop the offer; the notes stay on record for no other session. */
-export function dismissOffer(offer: OrganizeOffer, home?: string): void {
-  forgetLooseNotes(offer.files, home);
-  clearOffer(home);
 }
 
 /** The offer waiting to be shown, if any. */

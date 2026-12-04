@@ -118,9 +118,9 @@ describe("the organize window", () => {
     expect(windows).toHaveLength(0);
   });
 
-  it("shows the waiting offer, and closes on Not now, Don't ask, Open Markbase and Done", async () => {
+  it("shows the waiting offer, and closes on Not now, Open and Done", async () => {
     const { windows, tick, call, shownMain } = setup();
-    for (const channel of ["organize:dismiss", "organize:mute", "organize:open-app", "organize:close"]) {
+    for (const channel of ["organize:dismiss", "organize:dismiss", "organize:open-app", "organize:close"]) {
       offer([join(root, "notes", "a.md")]);
       tick();
       const w = windows.at(-1)!;
@@ -129,12 +129,11 @@ describe("the organize window", () => {
       expect(w.closed).toBe(true);
     }
     expect(shownMain).toEqual([1]);
-    // Not now and Don't ask drop the offer; Don't ask also remembers the folder.
+    // Not now drops the offer; the second time for a folder, it stops asking about it.
     expect(readOrganizeState(home).mutedFolders).toEqual([join(root, "notes")]);
     // Closing a window that is already closed, or with no offer, is fine.
     await call("organize:close");
     await call("organize:dismiss");
-    await call("organize:mute");
   });
 
   it("organizes: a loose note goes to the Inbox of this account's vault, a repo folder to a new vault", async () => {

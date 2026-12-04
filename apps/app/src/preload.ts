@@ -211,7 +211,6 @@ export interface OrganizeBridge extends BridgeBase {
     offer(): Promise<OrganizeOfferView | null>;
     run(): Promise<{ files: OrganizedFileView[]; errors: string[] }>;
     dismiss(): Promise<void>;
-    mute(): Promise<void>;
     openApp(): Promise<void>;
     close(): Promise<void>;
   };
@@ -527,7 +526,6 @@ function bridgeFor(kind: WindowKind): MarkbaseBridge {
           offer: () => ipcRenderer.invoke("organize:offer"),
           run: () => ipcRenderer.invoke("organize:run"),
           dismiss: () => ipcRenderer.invoke("organize:dismiss"),
-          mute: () => ipcRenderer.invoke("organize:mute"),
           openApp: () => ipcRenderer.invoke("organize:open-app"),
           close: () => ipcRenderer.invoke("organize:close"),
         },

@@ -166,11 +166,11 @@ describe("readLooseNotes and forgetLooseNotes", () => {
 
 describe("organize state", () => {
   it("is empty at first, and reads back what was written, ignoring what is malformed", () => {
-    expect(fresh()).toEqual({ offeredSessions: [], lastOfferAt: null, mutedFolders: [], links: [], off: false });
-    writeOrganizeState({ ...fresh(), off: true, mutedFolders: ["/x"], lastOfferAt: "2026-12-03T12:00:00.000Z" }, home);
-    expect(fresh()).toMatchObject({ off: true, mutedFolders: ["/x"], lastOfferAt: "2026-12-03T12:00:00.000Z" });
-    writeFileSync(join(organizeDir(home), "state.json"), JSON.stringify({ offeredSessions: "no", links: 3, lastOfferAt: 5 }));
-    expect(fresh()).toEqual({ offeredSessions: [], lastOfferAt: null, mutedFolders: [], links: [], off: false });
+    expect(fresh()).toEqual({ offeredSessions: [], lastOfferAt: null, mutedFolders: [], dismissedFolders: {}, links: [], off: false });
+    writeOrganizeState({ ...fresh(), off: true, mutedFolders: ["/x"], dismissedFolders: { "/x": 2 }, lastOfferAt: "2026-12-03T12:00:00.000Z" }, home);
+    expect(fresh()).toMatchObject({ off: true, mutedFolders: ["/x"], dismissedFolders: { "/x": 2 }, lastOfferAt: "2026-12-03T12:00:00.000Z" });
+    writeFileSync(join(organizeDir(home), "state.json"), JSON.stringify({ offeredSessions: "no", links: 3, lastOfferAt: 5, dismissedFolders: ["x"] }));
+    expect(fresh()).toEqual({ offeredSessions: [], lastOfferAt: null, mutedFolders: [], dismissedFolders: {}, links: [], off: false });
   });
 });
 

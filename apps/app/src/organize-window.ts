@@ -2,7 +2,6 @@ import { join } from "node:path";
 import type { MountedVault } from "@markbase/local/vault";
 import {
   dismissOffer,
-  muteOffer,
   organizeOffer,
   waitingOffer,
   type OrganizeResult,
@@ -48,7 +47,7 @@ export interface OrganizeWindowDeps {
 }
 
 /** How big the window is, and how far from the screen's top right corner. */
-export const ORGANIZE_WINDOW = { width: 380, height: 320, margin: 16, top: 12 };
+export const ORGANIZE_WINDOW = { width: 340, height: 60, margin: 16, top: 12 };
 /** How often the app looks for an offer. */
 export const OFFER_POLL_MS = 3_000;
 
@@ -98,11 +97,6 @@ export function registerOrganize(deps: OrganizeWindowDeps): { openWindow(): void
   deps.handle("organize:dismiss", () => {
     const offer = waitingOffer(deps.home);
     if (offer) dismissOffer(offer, deps.home);
-    closeWindow();
-  });
-  deps.handle("organize:mute", () => {
-    const offer = waitingOffer(deps.home);
-    if (offer) muteOffer(offer, deps.home);
     closeWindow();
   });
   deps.handle("organize:open-app", () => {

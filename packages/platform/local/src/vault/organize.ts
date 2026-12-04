@@ -67,8 +67,10 @@ export interface OrganizeState {
   offeredSessions: string[];
   /** When the last offer was made: one a day at most. */
   lastOfferAt: string | null;
-  /** Folders the person said not to ask about again. */
+  /** Folders not to ask about again: closed twice. */
   mutedFolders: string[];
+  /** How many times an offer was closed, per folder. */
+  dismissedFolders: { [folder: string]: number };
   /** Links organizing made, checked and repaired by the app. */
   links: OrganizedLink[];
   /** The person turned the offers off. */
@@ -184,7 +186,7 @@ export function forgetLooseNotes(paths: string[], home: string = markbaseHome())
   writeFileSync(notesFile(home), kept.map((n) => `${JSON.stringify(n)}\n`).join(""));
 }
 
-const EMPTY_STATE: OrganizeState = { offeredSessions: [], lastOfferAt: null, mutedFolders: [], links: [], off: false };
+const EMPTY_STATE: OrganizeState = { offeredSessions: [], lastOfferAt: null, mutedFolders: [], dismissedFolders: {}, links: [], off: false };
 
 /** What organizing remembers; a missing or unreadable file is a fresh start. */
 export function readOrganizeState(home: string = markbaseHome()): OrganizeState {
@@ -194,6 +196,8 @@ export function readOrganizeState(home: string = markbaseHome()): OrganizeState 
       offeredSessions: Array.isArray(s.offeredSessions) ? s.offeredSessions : [],
       lastOfferAt: typeof s.lastOfferAt === "string" ? s.lastOfferAt : null,
       mutedFolders: Array.isArray(s.mutedFolders) ? s.mutedFolders : [],
+      dismissedFolders:
+        s.dismissedFolders && typeof s.dismissedFolders === "object" && !Array.isArray(s.dismissedFolders) ? s.dismissedFolders : {},
       links: Array.isArray(s.links) ? s.links : [],
       off: s.off === true,
     };

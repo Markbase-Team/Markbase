@@ -13,9 +13,9 @@ import {
   type OrganizeOffer,
 } from "@markbase/local/vault";
 import {
+  MUTE_AFTER_DISMISSALS,
   dismissOffer,
   foldersOf,
-  muteOffer,
   organizeOffer,
   repairOrganizedLinks,
   vaultNameFor,
@@ -133,25 +133,26 @@ describe("vaultNameFor", () => {
   });
 });
 
-describe("Not now and Don't ask for this folder", () => {
-  it("drop the offer; muting also remembers the folders, once each", () => {
+describe("closing the toast", () => {
+  it("drops the offer, and a folder closed twice is not asked about again", () => {
     const a = file(join(root, "notes", "a.md"));
     const b = file(join(root, "notes", "b.md"));
     expect(foldersOf({ agent: "claude", session: null, files: [a, b], at: "t" })).toEqual([join(root, "notes")]);
+    expect(MUTE_AFTER_DISMISSALS).toBe(2);
+
+    dismissOffer(offerOf([a, b]), home);
+    expect(waitingOffer(home)).toBeNull();
+    expect(readOrganizeState(home)).toMatchObject({ mutedFolders: [], dismissedFolders: { [join(root, "notes")]: 1 } });
+    expect(readLooseNotes(home)).toEqual([]);
 
     dismissOffer(offerOf([a]), home);
-    expect(waitingOffer(home)).toBeNull();
-    expect(readOrganizeState(home).mutedFolders).toEqual([]);
-
-    muteOffer(offerOf([a, b]), home);
-    muteOffer(offerOf([a]), home);
-    expect(waitingOffer(home)).toBeNull();
     expect(readOrganizeState(home).mutedFolders).toEqual([join(root, "notes")]);
-    expect(readLooseNotes(home)).toEqual([]);
+    dismissOffer(offerOf([a]), home);
+    expect(readOrganizeState(home).mutedFolders).toEqual([join(root, "notes")]);
   });
 
-  it("work with the machine's own home when not told", () => {
-    // No offer there: nothing to drop, nothing written.
+  it("works with the machine's own home when not told", () => {
+    // Read only: nothing is written there.
     expect(waitingOffer()).toBeDefined();
   });
 });

@@ -25,7 +25,6 @@ describe("the organize window's bridge", () => {
       [bridge.organize.offer, "organize:offer"],
       [bridge.organize.run, "organize:run"],
       [bridge.organize.dismiss, "organize:dismiss"],
-      [bridge.organize.mute, "organize:mute"],
       [bridge.organize.openApp, "organize:open-app"],
       [bridge.organize.close, "organize:close"],
     ];
