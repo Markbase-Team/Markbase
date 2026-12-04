@@ -48,7 +48,7 @@ export interface OrganizeWindowDeps {
 }
 
 /** How big the window is, and how far from the screen's top right corner. */
-export const ORGANIZE_WINDOW = { width: 380, height: 300, margin: 16, top: 12 };
+export const ORGANIZE_WINDOW = { width: 380, height: 320, margin: 16, top: 12 };
 /** How often the app looks for an offer. */
 export const OFFER_POLL_MS = 3_000;
 

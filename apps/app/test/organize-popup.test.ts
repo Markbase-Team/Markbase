@@ -71,7 +71,7 @@ function host(over: Partial<OrganizeHost> = {}, git?: GitInfo): OrganizeHost & {
     inboxDir: () => inbox,
     log: (m) => logs.push(m),
     home,
-    git: git ?? { root: () => null, tracked: () => false },
+    git: git ?? { root: () => null, tracked: () => false, excludeFile: () => null },
     ...over,
   };
 }
@@ -82,11 +82,13 @@ describe("organizeOffer", () => {
     const spec = file(join(repo, "docs", "spec.md"));
     const plan = file(join(repo, "PLAN.md"));
     const scratch = file(join(root, "scratch", "ideas.md"));
-    const git: GitInfo = { root: (f) => (f.startsWith(repo) ? repo : null), tracked: (f) => f === spec || f === plan };
+    const git: GitInfo = { root: (f) => (f.startsWith(repo) ? repo : null), tracked: (f) => f === spec || f === plan, excludeFile: () => join(repo, "exclude") };
     const h = host({}, git);
     const result = await organizeOffer(offerOf([spec, plan, scratch]), h);
 
     expect(h.made).toEqual([`repo docs @ ${join(repo, "docs")}`]);
+    // The vault's own files are kept out of the repo's git status.
+    expect(readFileSync(join(repo, "exclude"), "utf8")).toContain("/docs/.markbase/");
     expect(result.errors).toEqual([]);
     expect(result.files).toEqual([
       { file: spec, kind: "vault", detail: "repo docs" },
@@ -105,7 +107,7 @@ describe("organizeOffer", () => {
     const repo = join(root, "repo");
     const spec = file(join(repo, "docs", "spec.md"));
     const loose = file(join(root, "loose.md"));
-    const git: GitInfo = { root: (f) => (f === spec ? repo : null), tracked: (f) => f === spec };
+    const git: GitInfo = { root: (f) => (f === spec ? repo : null), tracked: (f) => f === spec, excludeFile: () => null };
     const refused = host({ folderToVault: async () => ({ ok: false, error: "no network" }), inboxDir: () => null }, git);
     const result = await organizeOffer(offerOf([spec, loose]), refused);
     expect(result.files).toEqual([]);
@@ -122,8 +124,8 @@ describe("organizeOffer", () => {
 
 describe("vaultNameFor", () => {
   it("names a repo folder after the repo and the folder, else after the folder", () => {
-    expect(vaultNameFor("/r/markbase-team/docs/adr", { root: () => "/r/markbase-team", tracked: () => true })).toBe("markbase-team docs adr");
-    expect(vaultNameFor("/r/notes", { root: () => null, tracked: () => false })).toBe("notes");
+    expect(vaultNameFor("/r/markbase-team/docs/adr", { root: () => "/r/markbase-team", tracked: () => true, excludeFile: () => null })).toBe("markbase-team docs adr");
+    expect(vaultNameFor("/r/notes", { root: () => null, tracked: () => false, excludeFile: () => null })).toBe("notes");
   });
 
   it("asks real git by default", () => {

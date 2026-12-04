@@ -23,6 +23,7 @@ import {
   SYSTEM_GIT,
   clearOffer,
   forgetLooseNotes,
+  hideVaultFilesFromGit,
   isLooseNotePath,
   markOffered,
   moveAndLink,
@@ -236,6 +237,7 @@ describe("planOrganize", () => {
   const git = (tracked: string[], root: string | null): GitInfo => ({
     root: () => root,
     tracked: (f) => tracked.includes(f),
+    excludeFile: () => null,
   });
 
   it("makes vaults of tracked folders, leaves tracked repo-root files, and moves the rest", () => {
@@ -268,6 +270,34 @@ describe("planOrganize", () => {
     expect(SYSTEM_GIT.tracked(loose)).toBe(false);
     expect(SYSTEM_GIT.root(join(root, "a.md"))).toBeNull();
     expect(planOrganize([tracked, loose]).map((s) => s.kind)).toEqual(["folder", "move"]);
+  });
+});
+
+describe("hideVaultFilesFromGit", () => {
+  it("adds the vault's own files to the repo's local ignores, once, so git shows no change", () => {
+    const repo = join(root, "repo");
+    mkdirSync(join(repo, "docs"), { recursive: true });
+    spawnSync("git", ["init", "-q"], { cwd: repo });
+    writeFileSync(join(repo, ".git", "info", "exclude"), "# mine\n*.log");
+    expect(hideVaultFilesFromGit(join(repo, "docs"))).toEqual(["/docs/.markbase/", "/docs/.markbaseignore"]);
+    expect(hideVaultFilesFromGit(join(repo, "docs"))).toEqual([]);
+    expect(readFileSync(join(repo, ".git", "info", "exclude"), "utf8")).toBe(
+      "# mine\n*.log\n# Markbase vault files\n/docs/.markbase/\n/docs/.markbaseignore\n"
+    );
+    mkdirSync(join(repo, "docs", ".markbase"));
+    writeFileSync(join(repo, "docs", ".markbase", "index.json"), "{}");
+    writeFileSync(join(repo, "docs", ".markbaseignore"), "");
+    expect(spawnSync("git", ["status", "--porcelain"], { cwd: repo, encoding: "utf8" }).stdout).toBe("");
+  });
+
+  it("writes a fresh exclude file, names a vault at the repo's top by its files alone, and skips a folder outside git", () => {
+    const exclude = join(root, "ex", "exclude");
+    const fake: GitInfo = { root: () => root, tracked: () => true, excludeFile: () => exclude };
+    expect(hideVaultFilesFromGit(root, fake)).toEqual(["/.markbase/", "/.markbaseignore"]);
+    expect(readFileSync(exclude, "utf8")).toBe("# Markbase vault files\n/.markbase/\n/.markbaseignore\n");
+    expect(hideVaultFilesFromGit(join(root, "plain"), { ...fake, root: () => null })).toEqual([]);
+    expect(hideVaultFilesFromGit(root, { ...fake, excludeFile: () => null })).toEqual([]);
+    expect(SYSTEM_GIT.excludeFile(join(root, "not-a-repo"))).toBeNull();
   });
 });
 

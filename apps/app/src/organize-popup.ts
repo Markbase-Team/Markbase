@@ -3,6 +3,7 @@ import {
   SYSTEM_GIT,
   clearOffer,
   forgetLooseNotes,
+  hideVaultFilesFromGit,
   moveAndLink,
   planOrganize,
   readOffer,
@@ -75,6 +76,8 @@ export async function organizeOffer(offer: OrganizeOffer, host: OrganizeHost): P
         result.errors.push(`${step.dir}: ${made.error}`);
         continue;
       }
+      // The vault's own files stay out of the repo's git status.
+      hideVaultFilesFromGit(step.dir, git);
       for (const file of step.files) result.files.push({ file, kind: "vault", detail: name });
       continue;
     }

@@ -271,10 +271,12 @@ export function clearOffer(home: string = markbaseHome()): void {
   }
 }
 
-/** What git knows about a file: its repo, and whether it tracks the file. */
+/** What git knows about a file: its repo, whether it tracks the file, and where the repo's local ignores go. */
 export interface GitInfo {
   root(file: string): string | null;
   tracked(file: string): boolean;
+  /** The repo's `info/exclude`: ignores that stay on this machine, never committed. */
+  excludeFile(root: string): string | null;
 }
 
 function git(cwd: string, args: string[]): { ok: boolean; out: string } {
@@ -291,7 +293,40 @@ export const SYSTEM_GIT: GitInfo = {
     return r.ok && r.out ? r.out : null;
   },
   tracked: (file) => git(dirname(file), ["ls-files", "--error-unmatch", basename(file)]).ok,
+  excludeFile: (root) => {
+    const r = git(root, ["rev-parse", "--git-path", "info/exclude"]);
+    return r.ok && r.out ? resolve(root, r.out) : null;
+  },
 };
+
+/** What a vault keeps in its folder, beside the documents. */
+const VAULT_FILES = [".markbase/", ".markbaseignore"];
+
+/**
+ * Keep a vault's own files in a repo folder out of git, in the repo's local
+ * ignores (never committed), so making the folder a vault shows as no change.
+ * Returns the patterns it added.
+ */
+export function hideVaultFilesFromGit(dir: string, gitInfo: GitInfo = SYSTEM_GIT): string[] {
+  const root = gitInfo.root(join(dir, "x.md"));
+  if (!root) return [];
+  const exclude = gitInfo.excludeFile(root);
+  if (!exclude) return [];
+  const folder = relative(root, dir).split(sep).join("/");
+  const patterns = VAULT_FILES.map((f) => `/${folder ? `${folder}/` : ""}${f}`);
+  let text = "";
+  try {
+    text = readFileSync(exclude, "utf8");
+  } catch {
+    // no exclude file yet
+  }
+  const have = new Set(text.split("\n").map((l) => l.trim()));
+  const missing = patterns.filter((p) => !have.has(p));
+  if (missing.length === 0) return [];
+  mkdirSync(dirname(exclude), { recursive: true });
+  appendFileSync(exclude, `${text && !text.endsWith("\n") ? "\n" : ""}# Markbase vault files\n${missing.join("\n")}\n`);
+  return missing;
+}
 
 /** One thing organizing does. */
 export type OrganizeStep =

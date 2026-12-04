@@ -173,6 +173,7 @@ export {
   SYSTEM_GIT,
   clearOffer,
   forgetLooseNotes,
+  hideVaultFilesFromGit,
   isLooseNotePath,
   markOffered,
   moveAndLink,
