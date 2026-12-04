@@ -172,7 +172,11 @@ against the instance every fifteen minutes, and by hand (**Actions → Canary �
 Run workflow**). With an API key it creates a document, reads it back, edits
 one line, reads the edit, deletes the document and opens an MCP session: one
 line per check, and the run fails when a check fails or takes more than ten
-seconds. The failed run is the alert. To turn it on:
+seconds. GitHub's own scheduler drops most scheduled runs, so the workflow
+keeps its own time: each run starts the next, which waits out the rest of the
+quarter hour, and an hourly schedule restarts the chain if it ever breaks.
+(The waiting is free on a public repository; on a private one it uses Actions
+minutes.) To turn it on:
 
 1. **An account for it.** Sign up as, say, `canary@your-domain` (on a team
    instance: add the address under **Settings → Invite your team** and join
@@ -187,19 +191,22 @@ seconds. The failed run is the alert. To turn it on:
    (**Settings → Secrets and variables → Actions**). The hosted app is checked
    at `https://markbase.so`; a fork sets the repository variable
    `CANARY_BASE_URL` (same page, **Variables**) to its own instance.
-4. **Make sure a failed run reaches you.** GitHub mails a scheduled
-   workflow's failure to one person: whoever last changed the `schedule` line
-   in `canary.yml`, and only when their own GitHub settings allow it. Under
-   your GitHub **Settings → Notifications → Actions**, keep **Email** on and
-   **Send notifications for failed workflows only** on; a run you start by
-   hand mails you the same way. If the last change to that line was someone
-   else's, make a change of your own to it (another minute is enough).
+4. **Make sure a failure reaches you.** The runs the chain starts belong to
+   no person, so GitHub's "Run failed" mail goes to nobody. The alert is an
+   issue instead: the first failed run opens **Canary: markbase.so is
+   failing**, and the next run that passes closes it, so an outage is one
+   issue however long it lasts. Set the repository variable `CANARY_NOTIFY`
+   to your GitHub login with its `@` (`@your-login`): the issue mentions it,
+   and GitHub mails a mention whatever you watch.
 
 **The smoke run after a deploy.** Once **Database ready** passes,
 `migrate.yml` runs the same script against the instance with `--commit`, and
 the script waits first (up to five minutes) until `GET /api/v1` says `commit`
 is the one just pushed: Vercel promotes the build only after the check, so
-the domain serves the previous commit for a while. Then the six checks. The
+the domain serves the previous commit for a while. A later commit that
+includes this one ends the wait too (`--repo`, through GitHub's compare API):
+a merge right behind this one can replace its deploy before it goes live.
+Then the six checks. A push that Vercel does not build is not checked. The
 failed run is the signal; nothing rolls back, and the previous build is a
 redeploy away in Vercel. It uses the same `CANARY_API_KEY` and
 `CANARY_BASE_URL`, and skips without the key.
