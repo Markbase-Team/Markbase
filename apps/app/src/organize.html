@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; script-src 'unsafe-inline'" />
+    <title>Organize notes</title>
+    <!--
+      The toast at the top center of the screen that offers to organize the markdown an
+      agent wrote outside every vault (organize-window.ts, organize-popup.ts).
+      One line and one button; the files are named on hover. It talks to main
+      through window.markbase.organize (preload.ts, kind "organize").
+    -->
+    <style>
+      :root {
+        --bg: #ffffff;
+        --text: #16150f;
+        --text-dim: #8a887e;
+        --border: #e2e1da;
+        --hover: #f2f1ec;
+        --accent: #e5ff6e;
+        --accent-fg: #16150f;
+        --error: #b42318;
+      }
+      :root:not([data-theme="light"]) {
+        @media (prefers-color-scheme: dark) {
+          --bg: #1c1c18;
+          --text: #f4f3ec;
+          --text-dim: #8f8d83;
+          --border: #34342d;
+          --hover: #2a2a24;
+          --error: #f97066;
+        }
+      }
+      * { box-sizing: border-box; }
+      html, body { height: 100%; margin: 0; }
+      body {
+        background: var(--bg);
+        color: var(--text);
+        font: 13px/1.3 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        -webkit-font-smoothing: antialiased;
+        -webkit-user-select: none;
+        user-select: none;
+        overflow: hidden;
+      }
+      .toast {
+        height: 100%;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 0 8px 0 12px;
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        -webkit-app-region: drag;
+      }
+      .toast button { -webkit-app-region: no-drag; }
+      .mark { flex: none; width: 24px; height: 24px; border-radius: 7px; background: var(--accent); display: grid; place-items: center; }
+      .text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+      .line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      #text { font-weight: 600; }
+      #sub { color: var(--text-dim); font-size: 12px; }
+      .error #text { color: var(--error); }
+      .act {
+        flex: none; border: 0; border-radius: 8px; padding: 6px 10px; font: inherit; font-weight: 600;
+        background: var(--accent); color: var(--accent-fg); cursor: pointer; white-space: nowrap;
+      }
+      .act:disabled { opacity: 0.6; cursor: default; }
+      .close {
+        flex: none; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px;
+        background: transparent; color: var(--text-dim); cursor: pointer; display: grid; place-items: center;
+      }
+      .close:hover { background: var(--hover); color: var(--text); }
+    </style>
+  </head>
+  <body>
+    <div class="toast">
+      <div class="mark" aria-hidden="true">
+        <!-- lucide: file-text -->
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#16150f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M16 13H8"/><path d="M16 17H8"/></svg>
+      </div>
+      <div class="text" id="box">
+        <div class="line" id="text">Notes from an agent</div>
+        <div class="line" id="sub"></div>
+      </div>
+      <button class="act" id="act">Move</button>
+      <button class="close" id="close" aria-label="Not now">
+        <!-- lucide: x -->
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+      </button>
+    </div>
+    <script>
+      const bridge = window.markbase && window.markbase.organize;
+      const $ = (id) => document.getElementById(id);
+      const AGENTS = { claude: "Claude", codex: "Codex", cursor: "Cursor" };
+      const notes = (n) => `${n} ${n === 1 ? "note" : "notes"}`;
+      const names = (files) => files.map((f) => f.split("/").pop()).join(", ");
+      // How long the result stays before the toast closes itself.
+      const DONE_MS = 4000;
+
+      async function start() {
+        if (!bridge) return;
+        const offer = await bridge.offer();
+        if (!offer) return bridge.close();
+        const who = AGENTS[offer.agent] || "An agent";
+        $("text").textContent = `${who} wrote ${notes(offer.files.length)}`;
+        $("sub").textContent = names(offer.files);
+        $("box").title = offer.files.join("\n");
+        $("close").onclick = () => bridge.dismiss();
+        $("act").onclick = async () => {
+          $("act").disabled = true;
+          $("act").textContent = "Moving…";
+          const result = await bridge.run();
+          const done = result.files.filter((f) => f.kind !== "kept").length;
+          if (result.errors.length && done === 0) {
+            $("text").textContent = "Couldn't move them";
+            $("sub").textContent = "Hover for why";
+            $("box").title = result.errors.join("\n");
+            $("box").className = "text error";
+          } else {
+            $("text").textContent = `${notes(done)} moved to Markbase`;
+            $("sub").textContent = names(result.files.filter((f) => f.kind !== "kept").map((f) => f.file));
+            $("box").title = result.files.map((f) => `${f.file}: ${f.detail}`).join("\n");
+          }
+          $("act").disabled = false;
+          $("act").textContent = "Open";
+          $("act").onclick = () => bridge.openApp();
+          $("close").onclick = () => bridge.close();
+          setTimeout(() => bridge.close(), DONE_MS);
+        };
+      }
+      start();
+    </script>
+  </body>
+</html>

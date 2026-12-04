@@ -13,6 +13,7 @@ import { runMcp, runMcpInstall } from "./integration/mcp";
 import { runInstance } from "./instance";
 import { runReadAudit, runWriteAudit } from "./audit";
 import { runSessionContext } from "./session-context";
+import { runSessionEnd } from "./session-end";
 import { runAudit } from "./audit-install";
 
 const HELP = `markbase — run a Markbase ticket worker on your machine.
@@ -55,6 +56,8 @@ Usage:
                              vault file — run by an agent's hook (report to see them)
   markbase session-context     Tell a new agent session which vaults and documents
                              you have — run by an agent's session-start hook
+  markbase session-end         Offer to organize the notes a session wrote outside
+                             your vaults — run by an agent's stop hook
 
 First run:  markbase login
 `;
@@ -108,6 +111,9 @@ async function main(): Promise<void> {
       break;
     case "session-context":
       await runSessionContext(process.argv.slice(3));
+      break;
+    case "session-end":
+      await runSessionEnd(process.argv.slice(3));
       break;
     case "read-audit":
       await runReadAudit(process.argv.slice(3));

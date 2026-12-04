@@ -79,7 +79,10 @@ export interface AuditHookOptions {
  * session-start context (`markbase session-context`), which tells a new
  * session which vaults and documents the person has.
  */
-type AuditCommand = "read-audit" | "write-audit" | "session-context";
+type AuditCommand = "read-audit" | "write-audit" | "session-context" | "session-end";
+
+/** The commands a new CLI has and an older one does not: added only after `--check`. */
+const SESSION_COMMANDS: AuditCommand[] = ["session-context", "session-end"];
 
 /** When a session-start hook fires: every way a Claude Code or Codex session begins. */
 const SESSION_STARTS = "startup|resume|clear|compact";
@@ -101,6 +104,8 @@ export const CLAUDE_HOOKS: HookSpec[] = [
   { event: "PostToolUse", matcher: "Read", audit: "read-audit" },
   { event: "PostToolUse", matcher: "Edit|Write|MultiEdit", audit: "write-audit" },
   { event: "SessionStart", matcher: SESSION_STARTS, audit: "session-context" },
+  // When a turn ends: offer to organize the notes it wrote outside the vaults.
+  { event: "Stop", matcher: "", audit: "session-end" },
 ];
 
 // Codex edits with apply_patch and reads with shell commands.
@@ -109,6 +114,7 @@ export const CODEX_HOOKS: HookSpec[] = [
   { event: "PostToolUse", matcher: "Bash", audit: "read-audit" },
   { event: "PostToolUse", matcher: "apply_patch", audit: "write-audit" },
   { event: "SessionStart", matcher: SESSION_STARTS, audit: "session-context" },
+  { event: "Stop", matcher: "", audit: "session-end" },
 ];
 
 /**
@@ -134,7 +140,7 @@ export function withToolHooks(
     if (already) continue;
     entries.push({
       matcher: spec.matcher,
-      hooks: [{ type: "command", command: `${spec.audit === "session-context" ? sessionBin : bin} ${spec.audit} --agent ${agent}` }],
+      hooks: [{ type: "command", command: `${SESSION_COMMANDS.includes(spec.audit) ? sessionBin : bin} ${spec.audit} --agent ${agent}` }],
     });
     hooks[spec.event] = entries;
     added++;
@@ -154,13 +160,18 @@ export function withCursorHooks(
   const specs: { event: string; audit: AuditCommand }[] = [
     { event: "beforeReadFile", audit: "read-audit" },
     { event: "afterFileEdit", audit: "write-audit" },
-    ...(sessionBin ? [{ event: "sessionStart", audit: "session-context" as const }] : []),
+    ...(sessionBin
+      ? [
+          { event: "sessionStart", audit: "session-context" as const },
+          { event: "stop", audit: "session-end" as const },
+        ]
+      : []),
   ];
   for (const spec of specs) {
     const existing = hooks[spec.event];
     const entries: Json[] = Array.isArray(existing) ? [...existing] : [];
     if (entries.some((entry) => runsAudit(entry, spec.audit))) continue;
-    entries.push({ command: `${spec.audit === "session-context" && sessionBin ? sessionBin : bin} ${spec.audit} --agent cursor` });
+    entries.push({ command: `${SESSION_COMMANDS.includes(spec.audit) && sessionBin ? sessionBin : bin} ${spec.audit} --agent cursor` });
     hooks[spec.event] = entries;
     added++;
   }
@@ -205,9 +216,9 @@ export function shellWord(path: string): string {
   return /^[\w@%+=:,./-]+$/.test(path) ? path : `'${path.replace(/'/g, `'\\''`)}'`;
 }
 
-/** A hook list without the session-start hook, for a CLI that does not have it. */
+/** A hook list without the session hooks (start and stop), for a CLI that does not have them. */
 function withoutSessionContext(specs: HookSpec[]): HookSpec[] {
-  return specs.filter((s) => s.audit !== "session-context");
+  return specs.filter((s) => !SESSION_COMMANDS.includes(s.audit));
 }
 
 /**
@@ -312,12 +323,18 @@ export function installAuditHooks(opts: AuditHookOptions = {}): AuditHookResult[
     : found.filter((t) => existsSync(t.folder)).map((t) => t.target);
   if (chosenTargets.length === 0) return [];
   const bin = opts.bin ?? auditBin(opts.env);
-  const chosen = targetsIn(home, sessionBinFor(bin, opts)).filter((t) => chosenTargets.includes(t.target));
+  const sessionBin = sessionBinFor(bin, opts);
+  const chosen = targetsIn(home, sessionBin).filter((t) => chosenTargets.includes(t.target));
+  // A CLI found and checked here is called by its full path in every hook:
+  // the agent runs hooks with the login shell's PATH, which can find an older
+  // markbase, and an older write-audit does not note loose notes (step 7).
+  // Told what to do (opts.sessionContext), the hooks keep the bin they were given.
+  const hookBin = opts.sessionContext === undefined && sessionBin ? sessionBin : bin;
 
   return chosen.map(({ target, name, path, merge }): AuditHookResult => {
     const base = { target, name, path, added: 0, detail: "" };
     try {
-      const { settings, added } = merge(readConfig(path), bin);
+      const { settings, added } = merge(readConfig(path), hookBin);
       if (added === 0) return { ...base, status: "unchanged" };
       if (!writable(path)) return { ...base, status: "skipped", detail: `${path} is read-only` };
       writeConfig(path, settings);

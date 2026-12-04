@@ -8,6 +8,7 @@ import {
   ipcMain,
   net,
   protocol,
+  screen,
   session,
   type IpcMainEvent,
 } from "electron";
@@ -164,6 +165,9 @@ import type { DesktopCredentials, WindowKind } from "./preload";
 import type { DefaultOpenerStatus } from "@markbase/docs/ui/ports";
 // Inlined by tsup's .html text loader — see tsup.config.ts.
 import ONBOARDING_HTML from "./onboarding.html";
+import ORGANIZE_HTML from "./organize.html";
+import { repairOrganizedLinks } from "./organize-popup";
+import { registerOrganize } from "./organize-window";
 
 // The desktop app is a native window around the web app PLUS the local vault
 // daemons (roadmap C1–C3).
@@ -3408,6 +3412,74 @@ async function ensureClaudeReady(): Promise<{ ready: boolean; error?: string }> 
   return { ready: false, error: status.error };
 }
 
+// ---- Organizing what agents write (organize-window.ts, organize-popup.ts) ------
+//
+// An agent's stop hook (`markbase session-end`) leaves an offer when a session
+// wrote markdown outside every vault; this shows it in a small window by the
+// menu bar icon and answers its buttons.
+
+/** How long Open waits for a just moved note to reach its vault's index. */
+const MOVED_NOTE_WAIT_MS = 10_000;
+
+/**
+ * Open a note the organize toast just moved. The vault learns its document id
+ * once the sync uploads it, a moment after the move; until then the note would
+ * open in the read-only viewer, so this waits for the id first.
+ */
+function openMovedNote(filePath: string): void {
+  const until = Date.now() + MOVED_NOTE_WAIT_MS;
+  const attempt = () => {
+    if (documentForPath(filePath) || Date.now() >= until) openMarkdownPath(filePath);
+    else setTimeout(attempt, 300);
+  };
+  attempt();
+}
+
+function registerOrganizeIpc(): void {
+  registerOrganize({
+    createWindow: (bounds) =>
+      new BrowserWindow({
+        ...bounds,
+        frame: false,
+        resizable: false,
+        alwaysOnTop: true,
+        skipTaskbar: true,
+        show: false,
+        title: "Organize notes",
+        webPreferences: {
+          contextIsolation: true,
+          nodeIntegration: false,
+          preload: join(__dirname, "preload.js"),
+          additionalArguments: windowArgs("organize"),
+        },
+      }),
+    workArea: () => screen.getPrimaryDisplay().workArea,
+    pagePath: () => {
+      const path = join(app.getPath("userData"), "organize.html");
+      writeFileSync(path, ORGANIZE_HTML);
+      return path;
+    },
+    handle: (channel, listener) => ipcMain.handle(channel, listener),
+    every: (ms, fn) => void setInterval(fn, ms),
+    signedIn,
+    showMainWindow,
+    openFile: openMovedNote,
+    createVault: async (name) => {
+      const res = await fetch(apiUrl("/api/v1/vaults"), {
+        method: "POST",
+        headers: { authorization: `Bearer ${readApiKey() ?? ""}`, "content-type": "application/json" },
+        body: JSON.stringify({ name }),
+      });
+      const body: { vault?: { id: string; name: string }; error?: string } = await res.json().catch(() => ({}));
+      return body.vault ?? { error: body.error ?? `couldn't create the vault (${res.status})` };
+    },
+    mountAt: (vaultId, name, dir) => mountVaultToFolder(vaultId, name, false, dir, { adopt: true }),
+    mountedVaults: readMountedVaults,
+    isMine: (v) => mountedByAccount(v, currentOwnerId()),
+    log: logVault,
+  });
+}
+
 function registerClaudeAuthIpc(): void {
   ipcMain.handle("claude-auth:status", () => claudeAuthStatus());
   // What the bot button calls before it opens: returns ready, or puts the
@@ -3831,6 +3903,7 @@ app.whenReady().then(async () => {
   );
 
   registerClaudeAuthIpc();
+  registerOrganizeIpc();
   registerCredentialsIpc();
   registerInstanceIpc();
   registerApiIpc();
@@ -3895,7 +3968,11 @@ app.whenReady().then(async () => {
   // this first pass; then a slow poll catches deletions made while it's running
   // (the window-focus handler covers the common case immediately).
   void reconcileVaults();
-  setInterval(() => void reconcileVaults(), 30_000);
+  setInterval(() => {
+    void reconcileVaults();
+    // Links organizing left at agents' paths: put back any a tool replaced.
+    repairOrganizedLinks(logVault);
+  }, 30_000);
 
   // Last: an install from before the agent existed, already signed in, gets
   // its agent here; the switch, once turned off, is respected.

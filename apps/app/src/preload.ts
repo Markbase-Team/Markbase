@@ -67,7 +67,7 @@ export type ClaudeLoginEvent =
   | { type: "done"; ok: boolean; error?: string };
 
 /** The kinds of window main makes, each with its own slice of the bridge. */
-export type WindowKind = "dashboard" | "viewer" | "onboarding";
+export type WindowKind = "dashboard" | "viewer" | "onboarding" | "organize";
 
 // ---- Reaching the API from a local page -------------------------------------
 // The pages this app renders itself are markbase://app — a different origin
@@ -189,10 +189,38 @@ export interface OnboardingBridge extends BridgeBase {
   instance: InstanceBridge;
 }
 
+/** One file in the organize window's result: where it went, or why it stayed. */
+export interface OrganizedFileView {
+  file: string;
+  kind: "vault" | "moved" | "kept";
+  detail: string;
+}
+
+/** The offer the organize window shows: one agent session's notes outside every vault. */
+export interface OrganizeOfferView {
+  agent: string;
+  session: string | null;
+  files: string[];
+  at: string;
+}
+
+/** The small window that offers to organize what an agent wrote outside the vaults. */
+export interface OrganizeBridge extends BridgeBase {
+  kind: "organize";
+  organize: {
+    offer(): Promise<OrganizeOfferView | null>;
+    run(): Promise<{ files: OrganizedFileView[]; errors: string[] }>;
+    dismiss(): Promise<void>;
+    openApp(): Promise<void>;
+    close(): Promise<void>;
+  };
+}
+
 export interface BridgeByKind {
   dashboard: DashboardBridge;
   viewer: ViewerBridge;
   onboarding: OnboardingBridge;
+  organize: OrganizeBridge;
 }
 
 export type MarkbaseBridge = BridgeByKind[WindowKind];
@@ -458,6 +486,7 @@ function windowKind(): WindowKind {
     case "dashboard":
     case "viewer":
     case "onboarding":
+    case "organize":
       return kind;
   }
   // Every BrowserWindow in main.ts names its kind. One that does not is a
@@ -489,6 +518,18 @@ function bridgeFor(kind: WindowKind): MarkbaseBridge {
       return { kind, isDesktop: true, openExternal, file };
     case "onboarding":
       return { kind, isDesktop: true, openExternal, claude, instance };
+    case "organize":
+      return {
+        kind,
+        isDesktop: true,
+        organize: {
+          offer: () => ipcRenderer.invoke("organize:offer"),
+          run: () => ipcRenderer.invoke("organize:run"),
+          dismiss: () => ipcRenderer.invoke("organize:dismiss"),
+          openApp: () => ipcRenderer.invoke("organize:open-app"),
+          close: () => ipcRenderer.invoke("organize:close"),
+        },
+      };
   }
 }
 

@@ -16,7 +16,7 @@ const BIN = "markbase";
 describe("withToolHooks", () => {
   it("adds the hooks to empty settings", () => {
     const { settings, added } = withToolHooks({}, CLAUDE_HOOKS, "claude", BIN);
-    expect(added).toBe(4);
+    expect(added).toBe(5);
     expect(settings).toEqual({
       hooks: {
         PreToolUse: [
@@ -39,6 +39,8 @@ describe("withToolHooks", () => {
             hooks: [{ type: "command", command: "markbase session-context --agent claude" }],
           },
         ],
+        // When a turn ends: the offer to organize the notes it wrote outside the vaults.
+        Stop: [{ matcher: "", hooks: [{ type: "command", command: "markbase session-end --agent claude" }] }],
       },
     });
   });
@@ -66,14 +68,14 @@ describe("withToolHooks", () => {
 describe("withCursorHooks", () => {
   it("adds both hooks with the version Cursor wants, once", () => {
     const first = withCursorHooks({ hooks: { stop: [{ command: "./done.sh" }] } }, BIN);
-    expect(first.added).toBe(3);
+    expect(first.added).toBe(4);
     expect(first.settings).toEqual({
       version: 1,
       hooks: {
-        stop: [{ command: "./done.sh" }],
         beforeReadFile: [{ command: "markbase read-audit --agent cursor" }],
         afterFileEdit: [{ command: "markbase write-audit --agent cursor" }],
         sessionStart: [{ command: "markbase session-context --agent cursor" }],
+        stop: [{ command: "./done.sh" }, { command: "markbase session-end --agent cursor" }],
       },
     });
     expect(withCursorHooks(first.settings, BIN).added).toBe(0);
@@ -159,11 +161,11 @@ describe("installAuditHooks", () => {
 
     const first = installAuditHooks({ home, bin: BIN, sessionContext: true });
     expect(first.map((r) => [r.target, r.status, r.added])).toEqual([
-      ["claude-code", "installed", 4],
-      ["cursor", "installed", 3],
+      ["claude-code", "installed", 5],
+      ["cursor", "installed", 4],
     ]);
     const claude = JSON.parse(readFileSync(join(home, ".claude", "settings.json"), "utf8"));
-    expect(Object.keys(claude.hooks).sort()).toEqual(["PostToolUse", "PreToolUse", "SessionStart"]);
+    expect(Object.keys(claude.hooks).sort()).toEqual(["PostToolUse", "PreToolUse", "SessionStart", "Stop"]);
     const cursor = JSON.parse(readFileSync(join(home, ".cursor", "hooks.json"), "utf8"));
     expect(cursor.version).toBe(1);
 
@@ -193,7 +195,7 @@ describe("installAuditHooks", () => {
     expect(readFileSync(join(home, ".claude", "settings.json"), "utf8")).not.toContain("session-context");
   });
 
-  it("calls the CLI it checked by its full path in the session-start hook, and by name in the others", () => {
+  it("calls the CLI it checked by its full path in every hook", () => {
     const bin = join(home, "bin");
     mkdirSync(bin);
     writeFileSync(join(bin, "markbase"), '#!/bin/sh\n[ "$2" = "--check" ] && echo session-context\n');
@@ -202,15 +204,17 @@ describe("installAuditHooks", () => {
     installAuditHooks({ home, bin: "markbase", env, targets: ["claude-code", "cursor"] });
     const claude = readFileSync(join(home, ".claude", "settings.json"), "utf8");
     expect(claude).toContain(`${join(bin, "markbase")} session-context --agent claude`);
-    expect(claude).toContain('"markbase read-audit --agent claude"');
+    expect(claude).toContain(`${join(bin, "markbase")} read-audit --agent claude`);
+    expect(claude).toContain(`${join(bin, "markbase")} session-end --agent claude`);
     const cursor = readFileSync(join(home, ".cursor", "hooks.json"), "utf8");
     expect(cursor).toContain(`${join(bin, "markbase")} session-context --agent cursor`);
-    expect(cursor).toContain('"markbase write-audit --agent cursor"');
+    expect(cursor).toContain(`${join(bin, "markbase")} write-audit --agent cursor`);
+    expect(cursor).not.toContain('"markbase ');
   });
 
   it("a named agent gets the hooks even when its folder is not there yet", () => {
     const [codex] = installAuditHooks({ home, bin: BIN, sessionContext: true, targets: ["codex"] });
-    expect(codex).toMatchObject({ target: "codex", status: "installed", added: 4 });
+    expect(codex).toMatchObject({ target: "codex", status: "installed", added: 5 });
     const written = JSON.parse(readFileSync(join(home, ".codex", "hooks.json"), "utf8"));
     expect(JSON.stringify(written)).toContain("apply_patch");
   });
