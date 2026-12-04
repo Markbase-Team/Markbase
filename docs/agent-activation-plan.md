@@ -247,13 +247,28 @@ hold a list and buttons:
 
 **What "Organize" does**
 
-- The files stay where the agent wrote them, so its paths keep working.
-- When they share a folder (a repo's `docs/`), that folder becomes a vault
-  (the existing convert-folder-to-vault), synced both ways.
-- Otherwise each file is copied into an "Inbox" folder in the default vault,
-  with its source path in the document's properties. The original is left
-  where it is, untouched.
+- **A folder of notes inside a git repo** (a repo's `docs/`): that folder
+  becomes a vault, as it is (the existing convert-folder-to-vault). Nothing
+  is moved or linked, so the repo sees no change.
+- **Loose files** (a `PLAN.md` in a repo root, notes in a scratch folder):
+  the file moves into an "Inbox" folder in the default vault, and a symlink
+  is left at the path the agent wrote. The agent keeps reading and writing
+  its own path; every write lands in the vault file, so sync, history and
+  attribution see it (the audit hook resolves symlinks to the real file).
+  Edits made in Markbase reach the agent through the same link. The
+  document's properties keep the path it came from.
+- A loose file that git tracks is not linked, since replacing it with a link
+  would show as a change in the repo: it is offered as "make this folder a
+  vault" instead, or left alone.
+- **When a link breaks**: some tools save by writing a new file and renaming
+  it over the old one, which replaces the link with a plain file. The vault
+  sync checks the links it made; when one has become a plain file, the newer
+  text wins into the vault, and the link is put back, with the person told
+  once.
 - The window then shows where each file went, with "Open in Markbase".
+- Never the other way round (the real file left outside, a link inside the
+  vault): the vault's watcher would not see the agent's edits, and the first
+  edit from the cloud would overwrite the link with a copy.
 
 **Guardrails**
 
@@ -274,15 +289,21 @@ hold a list and buttons:
   - `markbase session-end`: decides "show" only for a session with files,
     respects the daily cap and per-folder "don't ask", always exits 0 and
     prints nothing an agent would take as output.
-  - Organize: a shared folder becomes a vault, scattered files are copied to
-    the Inbox with their source path, and nothing is moved or deleted.
+  - Organize: a repo folder of notes becomes a vault with nothing moved; a
+    loose file moves into the Inbox with a symlink left at its path; a
+    git-tracked loose file is never linked; a link replaced by a plain file is
+    repaired with the newer text kept.
   - The installer adds the `Stop`/`stop` hooks once, beside the others.
 - **E2E, DMG** (scratch `HOME` as in step 3): for each of Claude Code, Codex
   and Cursor, an agent run in a scratch repo writes `docs/spec.md` and a
   stray `PLAN.md`; when the run ends, the pop-up window opens (CDP screenshot);
-  "Organize" makes `docs/` a vault and puts `PLAN.md` in the Inbox; both show
-  in the app's sidebar and on disk; a second run that day shows no pop-up;
-  "Don't ask for this folder" holds after restart.
+  "Organize" makes `docs/` a vault and moves `PLAN.md` into the Inbox with a
+  link left behind; both show in the app's sidebar. Then, per agent, a second
+  run edits `PLAN.md` at its old path: the edit reaches the vault file and the
+  cloud, the link survives (or, for an agent that saves by replacing, is
+  repaired with its edit kept). An edit made in the web app shows at the old
+  path. A second pop-up that day does not show; "Don't ask for this folder"
+  holds after restart.
 - **E2E, website**: the vault and the Inbox documents the pop-up made appear
   in the web app for the same account, with the source path shown.
 
