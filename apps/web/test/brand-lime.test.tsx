@@ -9,10 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // keeps the hex out, and this proves each place still draws the lime.
 
 // next/* and the server helpers the pages read, so each renders on its own.
-vi.mock("next/font/google", () => {
-  const font = () => ({ className: "", variable: "" });
-  return { Manrope: font, Geist: font, Fragment_Mono: font };
-});
+vi.mock("next/font/local", () => ({ default: () => ({ className: "", variable: "" }) }));
 vi.mock("next/image", () => ({
   default: ({ src, alt, className }: { src: string; alt: string; className?: string }) => <img src={src} alt={alt} className={className} />,
 }));
