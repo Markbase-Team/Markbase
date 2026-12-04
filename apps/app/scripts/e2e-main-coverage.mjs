@@ -38,7 +38,7 @@
 // before the app starts.
 
 import { spawn, spawnSync } from "node:child_process";
-import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -401,7 +401,7 @@ try {
   check((await pop.evaluate(`document.getElementById("sub").textContent`)) === "spec.md, PLAN.md", "the toast names the files");
   check(lstatSync(plan).isSymbolicLink(), "the loose note is a link into the vault");
   check(
-    JSON.parse(readFileSync(join(mac2.mbhome, "config.json"), "utf8")).vaults.some((v) => v.dir === join(repo, "docs")),
+    JSON.parse(readFileSync(join(mac2.mbhome, "config.json"), "utf8")).vaults.some((v) => v.dir === realpathSync(join(repo, "docs"))),
     "the repo's docs folder is a vault where it is"
   );
   await until("the vault's files written", () => readdirSync(join(repo, "docs")).includes(".markbaseignore"));
