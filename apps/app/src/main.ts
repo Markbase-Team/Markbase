@@ -3418,6 +3418,23 @@ async function ensureClaudeReady(): Promise<{ ready: boolean; error?: string }> 
 // wrote markdown outside every vault; this shows it in a small window by the
 // menu bar icon and answers its buttons.
 
+/** How long Open waits for a just moved note to reach its vault's index. */
+const MOVED_NOTE_WAIT_MS = 10_000;
+
+/**
+ * Open a note the organize toast just moved. The vault learns its document id
+ * once the sync uploads it, a moment after the move; until then the note would
+ * open in the read-only viewer, so this waits for the id first.
+ */
+function openMovedNote(filePath: string): void {
+  const until = Date.now() + MOVED_NOTE_WAIT_MS;
+  const attempt = () => {
+    if (documentForPath(filePath) || Date.now() >= until) openMarkdownPath(filePath);
+    else setTimeout(attempt, 300);
+  };
+  attempt();
+}
+
 function registerOrganizeIpc(): void {
   registerOrganize({
     createWindow: (bounds) =>
@@ -3446,6 +3463,7 @@ function registerOrganizeIpc(): void {
     every: (ms, fn) => void setInterval(fn, ms),
     signedIn,
     showMainWindow,
+    openFile: openMovedNote,
     createVault: async (name) => {
       const res = await fetch(apiUrl("/api/v1/vaults"), {
         method: "POST",

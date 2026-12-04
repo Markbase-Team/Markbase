@@ -42,6 +42,13 @@ export interface OrganizeResult {
   errors: string[];
 }
 
+/** Where the first note organizing moved now lives: what Open shows. Null when nothing moved. */
+export function firstMoved(result: OrganizeResult): string | null {
+  const moved = result.files.find((f) => f.kind !== "kept");
+  if (!moved) return null;
+  return moved.kind === "inbox" ? moved.detail : moved.file;
+}
+
 /** What organizing needs from the app. */
 export interface OrganizeHost {
   /** Make a folder a vault of this account where it is: create it, then mount it there. */

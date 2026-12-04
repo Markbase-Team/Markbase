@@ -53,6 +53,7 @@ function setup(over: Partial<OrganizeWindowDeps> = {}) {
   const ticks: (() => void)[] = [];
   let signedIn = true;
   const shownMain: number[] = [];
+  const opened: string[] = [];
   const vaultDir = join(root, "vault");
   const deps: OrganizeWindowDeps = {
     createWindow: (b) => {
@@ -69,6 +70,7 @@ function setup(over: Partial<OrganizeWindowDeps> = {}) {
     },
     signedIn: () => signedIn,
     showMainWindow: () => shownMain.push(1),
+    openFile: (p) => opened.push(p),
     createVault: async (name) => ({ id: "v-new", name }),
     mountAt: async () => ({ ok: true }),
     mountedVaults: () => [{ vaultId: "v1", name: "First Vault", dir: vaultDir, ownerId: "me" } as MountedVault],
@@ -80,7 +82,7 @@ function setup(over: Partial<OrganizeWindowDeps> = {}) {
   const ui = registerOrganize(deps);
   const tick = () => ticks.forEach((t) => t());
   const call = (channel: string) => handlers.get(channel)!();
-  return { ui, windows, tick, call, shownMain, signOut: () => (signedIn = false), vaultDir };
+  return { ui, windows, tick, call, shownMain, opened, signOut: () => (signedIn = false), vaultDir };
 }
 
 function offer(files: string[] = []) {
@@ -150,8 +152,21 @@ describe("the organize window", () => {
     expect(result.files).toEqual([{ file: loose, kind: "inbox", detail: join(vaultDir, "Inbox", "loose.md") }]);
     expect(lstatSync(loose).isSymbolicLink()).toBe(true);
     expect(readOffer(home)).toBeNull();
-    expect(await call("organize:run")).toEqual({ files: [], errors: ["Nothing to organize any more."] });
     expect(made).toEqual([]);
+  });
+
+  it("opens the note it moved on Open, and the app when nothing moved", async () => {
+    const { call, opened, shownMain, vaultDir } = setup();
+    const loose = note(join(root, "loose.md"));
+    offer([loose]);
+    await call("organize:run");
+    await call("organize:open-app");
+    expect(opened).toEqual([join(vaultDir, "Inbox", "loose.md")]);
+    expect(shownMain).toEqual([]);
+    expect(await call("organize:run")).toEqual({ files: [], errors: ["Nothing to organize any more."] });
+    await call("organize:open-app");
+    expect(opened).toHaveLength(1);
+    expect(shownMain).toEqual([1]);
   });
 
   it("makes a repo folder a vault through the API and mounts it, and reports a refusal at either step", async () => {

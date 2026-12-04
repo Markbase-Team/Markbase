@@ -15,6 +15,7 @@ import {
 import {
   MUTE_AFTER_DISMISSALS,
   dismissOffer,
+  firstMoved,
   foldersOf,
   organizeOffer,
   repairOrganizedLinks,
@@ -181,5 +182,13 @@ describe("repairOrganizedLinks", () => {
     expect(readFileSync(join(inbox, "a.md"), "utf8")).toBe("# Saved by renaming over the link");
     expect(readOrganizeState(home).links.map((l) => l.link)).toEqual([a]);
     expect(logs).toEqual([`organize: ${a} had become a plain file; its newer text is kept and the link is back`]);
+  });
+});
+
+describe("firstMoved", () => {
+  it("is the Inbox copy of a moved note, the note itself in a new vault, and nothing when all were kept", () => {
+    expect(firstMoved({ files: [{ file: "/r/a.md", kind: "kept", detail: "tracked" }, { file: "/x/b.md", kind: "inbox", detail: "/v/Inbox/b.md" }], errors: [] })).toBe("/v/Inbox/b.md");
+    expect(firstMoved({ files: [{ file: "/r/docs/c.md", kind: "vault", detail: "r docs" }], errors: [] })).toBe("/r/docs/c.md");
+    expect(firstMoved({ files: [{ file: "/r/a.md", kind: "kept", detail: "tracked" }], errors: [] })).toBeNull();
   });
 });

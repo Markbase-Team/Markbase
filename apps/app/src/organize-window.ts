@@ -2,6 +2,7 @@ import { join } from "node:path";
 import type { MountedVault } from "@markbase/local/vault";
 import {
   dismissOffer,
+  firstMoved,
   organizeOffer,
   waitingOffer,
   type OrganizeResult,
@@ -37,6 +38,8 @@ export interface OrganizeWindowDeps {
   every(ms: number, fn: () => void): void;
   signedIn(): boolean;
   showMainWindow(): void;
+  /** Open a markdown file in the app, as a document when its vault knows it. */
+  openFile(path: string): void;
   /** Create a vault through the API with the app's key. */
   createVault(name: string): Promise<{ id: string; name: string } | { error: string }>;
   /** Mount a vault at a folder that is already there, adopting its markdown. */
@@ -54,6 +57,8 @@ export const OFFER_POLL_MS = 3_000;
 
 export function registerOrganize(deps: OrganizeWindowDeps): { openWindow(): void; isOpen(): boolean } {
   let win: OrganizeWindowLike | null = null;
+  // What the last Move did, so Open can show the note it moved.
+  let last: OrganizeResult | null = null;
   const open = () => win !== null && !win.isDestroyed();
 
   function openWindow(): void {
@@ -92,8 +97,9 @@ export function registerOrganize(deps: OrganizeWindowDeps): { openWindow(): void
   deps.handle("organize:offer", () => waitingOffer(deps.home));
   deps.handle("organize:run", async (): Promise<OrganizeResult> => {
     const offer = waitingOffer(deps.home);
-    if (!offer) return { files: [], errors: ["Nothing to organize any more."] };
-    return organizeOffer(offer, { folderToVault, inboxDir, log: deps.log, home: deps.home });
+    if (!offer) return (last = { files: [], errors: ["Nothing to organize any more."] });
+    last = await organizeOffer(offer, { folderToVault, inboxDir, log: deps.log, home: deps.home });
+    return last;
   });
   deps.handle("organize:dismiss", () => {
     const offer = waitingOffer(deps.home);
@@ -101,7 +107,9 @@ export function registerOrganize(deps: OrganizeWindowDeps): { openWindow(): void
     closeWindow();
   });
   deps.handle("organize:open-app", () => {
-    deps.showMainWindow();
+    const moved = last && firstMoved(last);
+    if (moved) deps.openFile(moved);
+    else deps.showMainWindow();
     closeWindow();
   });
   deps.handle("organize:close", () => closeWindow());

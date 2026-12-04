@@ -406,7 +406,14 @@ try {
   );
   await until("the vault's files written", () => readdirSync(join(repo, "docs")).includes(".markbaseignore"));
   check(spawnSync("git", ["status", "--porcelain"], { cwd: repo, encoding: "utf8" }).stdout.trim() === "?? PLAN.md", "git sees only the loose note's link");
+  const before = await app.evaluate(`location.href`);
   await pressIn(pop, "act");
+  // Open shows the first moved note as its document once the vault knows it.
+  await until("the moved note opened", async () => {
+    const href = await app.evaluate(`location.href`).catch(() => before);
+    return href !== before && !href.endsWith("/dashboard");
+  });
+  check(true, "Open shows the moved note");
   pop.close();
 
   // Closing the toast twice for a folder: no more offers for it.
