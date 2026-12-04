@@ -8,8 +8,9 @@ import {
 } from "./organize-popup";
 
 // The organize window's place in the app (organize-popup.ts does the work):
-// it looks for an offer an agent's stop hook left, shows it in a small window
-// in the top right, next to the menu bar icon, without taking focus, and
+// it looks for an offer an agent's stop hook left, shows it as a small toast
+// at the top center of the screen, just under the menu bar, without taking
+// focus, and
 // answers the window's buttons. Electron and the app's own helpers come in as
 // `OrganizeWindowDeps`, so this is tested without either; main.ts passes the
 // real ones.
@@ -28,7 +29,7 @@ export interface OrganizeWindowLike {
 export interface OrganizeWindowDeps {
   /** A frameless window of this size at this place, loading the organize page's preload. */
   createWindow(bounds: { x: number; y: number; width: number; height: number }): OrganizeWindowLike;
-  /** The primary display's work area: where the window goes, top right. */
+  /** The primary display's work area: the toast goes at its top center. */
   workArea(): { x: number; y: number; width: number; height: number };
   /** The organize page, written where the window can load it. */
   pagePath(): string;
@@ -46,8 +47,8 @@ export interface OrganizeWindowDeps {
   home?: string;
 }
 
-/** How big the window is, and how far from the screen's top right corner. */
-export const ORGANIZE_WINDOW = { width: 340, height: 60, margin: 16, top: 12 };
+/** How big the toast is, and how far below the menu bar. */
+export const ORGANIZE_WINDOW = { width: 340, height: 60, top: 12 };
 /** How often the app looks for an offer. */
 export const OFFER_POLL_MS = 3_000;
 
@@ -61,7 +62,7 @@ export function registerOrganize(deps: OrganizeWindowDeps): { openWindow(): void
     const w = deps.createWindow({
       width: ORGANIZE_WINDOW.width,
       height: ORGANIZE_WINDOW.height,
-      x: area.x + area.width - ORGANIZE_WINDOW.width - ORGANIZE_WINDOW.margin,
+      x: Math.round(area.x + (area.width - ORGANIZE_WINDOW.width) / 2),
       y: area.y + ORGANIZE_WINDOW.top,
     });
     w.once("ready-to-show", () => w.showInactive());

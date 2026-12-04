@@ -94,7 +94,7 @@ function note(path: string): string {
 }
 
 describe("the organize window", () => {
-  it("opens in the top right when an offer is waiting and the app is signed in, without taking focus, once", () => {
+  it("opens at the top center when an offer is waiting and the app is signed in, without taking focus, once", () => {
     const { ui, windows, tick } = setup();
     tick();
     expect(windows).toHaveLength(0);
@@ -102,7 +102,7 @@ describe("the organize window", () => {
     tick();
     tick();
     expect(windows).toHaveLength(1);
-    expect(windows[0].bounds).toEqual({ x: 1440 - ORGANIZE_WINDOW.width - ORGANIZE_WINDOW.margin, y: 25 + ORGANIZE_WINDOW.top, width: ORGANIZE_WINDOW.width, height: ORGANIZE_WINDOW.height });
+    expect(windows[0].bounds).toEqual({ x: (1440 - ORGANIZE_WINDOW.width) / 2, y: 25 + ORGANIZE_WINDOW.top, width: ORGANIZE_WINDOW.width, height: ORGANIZE_WINDOW.height });
     expect(windows[0].shown).toBe(true);
     expect(windows[0].loaded).toBe("/tmp/organize.html");
     expect(ui.isOpen()).toBe(true);

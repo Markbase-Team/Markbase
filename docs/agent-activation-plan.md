@@ -238,12 +238,15 @@ knows what they are.
 
 **What it looks like**
 
-A small window by the menu bar icon, not a system notification, so it can
-hold a list and buttons:
+A small toast at the top center of the screen, just under the menu bar
+(like Notion's meeting prompt), that does not take focus:
 
-> Claude wrote 3 notes outside your vaults
-> docs/spec.md · PLAN.md · notes/decisions.md  (in markbase-team)
-> [Organize into Markbase]  [Not now]  ⋯ Don't ask for this folder
+> **Claude wrote 2 notes**  · Not in Markbase yet   [Organize]  [close]
+
+The files are named on hover. After Organize it reads "2 notes organized ·
+Same paths, now in Markbase" with Open, and closes itself after four
+seconds. Closing it is "not now"; closing it twice for a folder stops the
+offers there.
 
 **What "Organize" does**
 
@@ -286,8 +289,8 @@ hold a list and buttons:
 - Only files of some size (at least 300 characters), named `.md`, not in
   `node_modules`, `.git`, dot-folders or build output, and not `README`,
   `CHANGELOG`, `LICENSE` or `CONTRIBUTING`.
-- "Don't ask for this folder" is kept per folder; a setting turns the whole
-  thing off.
+- A folder whose offers were closed twice is not asked about again; a setting
+  turns the whole thing off.
 - Desktop only: the CLI on its own has no window. Its `Stop` hook stays
   silent.
 

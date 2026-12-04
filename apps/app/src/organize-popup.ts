@@ -19,7 +19,7 @@ import {
 // The desktop app's half of organizing what agents write (step 7 of
 // docs/agent-activation-plan.md). `markbase session-end`, run by an agent's
 // stop hook, leaves an offer when a session wrote markdown outside every
-// vault; the app shows it in a small window by the menu bar icon
+// vault; the app shows it as a small toast at the top center of the screen
 // (organize.html), and this module does what the window's buttons ask.
 //
 // Organizing never breaks the agent's paths: a folder of notes in a git repo
