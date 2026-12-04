@@ -7,7 +7,7 @@
 # We only deploy when the push touches the web app or one of the workspace
 # packages it actually compiles in (see next.config.ts `transpilePackages`).
 # Pushes that only touch unrelated parts of the monorepo (apps/markbase,
-# supabase/, docs, .claude/, etc.) skip the build.
+# docs, .claude/, etc.) skip the build.
 
 set -uo pipefail
 
@@ -22,7 +22,12 @@ fi
 # flat packages/<name>/ list silently matched nothing after the move, so every
 # push that changed only a package — the docs feature included — was
 # "no web-relevant changes" and production stayed on the last apps/web edit.
-RELEVANT='^(apps/web/|packages/(shared|platform|features)/|package(-lock)?\.json$)'
+#
+# Migrations too: production only takes a build once its commit's migrations
+# are in (the Migrate workflow's "Database ready" check). When a build was
+# held back because they failed, the commit that fixes them is often a
+# migration alone, and skipping it would leave production on the old build.
+RELEVANT='^(apps/web/|packages/(shared|platform|features)/|supabase/migrations/|package(-lock)?\.json$)'
 
 if git diff --name-only "HEAD^" "HEAD" | grep -qE "$RELEVANT"; then
   echo "Web app or a transpiled dependency changed — building."

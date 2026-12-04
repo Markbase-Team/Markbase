@@ -3,7 +3,8 @@ import { agentTools } from "@markbase/shared/docs/agent-tools";
 import { EMBED_TOOLS, appApp } from "@markbase/shared/docs/apps/app-app";
 import { docApp } from "@markbase/shared/docs/apps/doc-app";
 import { startApp } from "@markbase/shared/docs/apps/start-app";
-import { MCP_INSTRUCTIONS, MCP_PROMPTS } from "@markbase/shared/docs/onboarding";
+import { CONTEXT_REQUEST_HEADER } from "@markbase/shared/analytics/user-analytics";
+import { MCP_PROMPTS, instructionsWith, parseVaultOverviewSource, vaultOverview } from "@markbase/shared/docs/onboarding";
 import { forwardedCaller, offersToken } from "@markbase/server/caller";
 import { signInChallenge } from "@markbase/server/mcp-oauth";
 import { toolRequest, type Json } from "@markbase/shared/endpoint-tools";
@@ -12,10 +13,14 @@ import {
   answerMcp,
   clientNameIn,
   clientNameOf,
+  isModernMcpMessage,
+  mcpHeaderMismatch,
+  mcpHttpStatus,
   sessionIdFor,
   type JsonObject,
   type McpHost,
 } from "@markbase/shared/mcp-http";
+import { isJsonObject } from "@markbase/shared/json";
 import { authenticateAgent } from "@/lib/agent-auth";
 import { openPageUrl } from "@markbase/shared/instance";
 import { claudeCardHost, embedEnabled } from "@/lib/embed";
@@ -37,14 +42,48 @@ export const runtime = "nodejs";
 //
 // Streamable HTTP, stateless: every POST is answered with JSON, and there is
 // no stream to hold open, so an idle agent costs nothing.
+//
+// Both eras of the protocol (see answerMcp): a 2026-07-28 request names its
+// revision in `_meta`, mirrors its method and name into headers, and is told
+// "not here" with 404 and "not like that" with 400; an earlier one opens with
+// `initialize` and gets a session id that carries its name.
 
 const CORS: { [name: string]: string } = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Access-Control-Allow-Headers": `Authorization, Content-Type, X-Api-Key, ${MCP_SESSION_HEADER}, Mcp-Protocol-Version`,
+  "Access-Control-Allow-Headers": `Authorization, Content-Type, X-Api-Key, ${MCP_SESSION_HEADER}, Mcp-Protocol-Version, Mcp-Method, Mcp-Name`,
   "Access-Control-Expose-Headers": `${MCP_SESSION_HEADER}, WWW-Authenticate`,
   "Access-Control-Max-Age": "86400",
 };
+
+/** How long a connection waits for the account's vault overview before going without it. */
+const OVERVIEW_WAIT_MS = 1500;
+
+/**
+ * The account's vault overview (see vaultOverview), read from this
+ * deployment's own API with the caller's key, the way a tool call is. Marked
+ * as gathering context, so the read is not recorded as the agent doing
+ * something. Null when it cannot be had in time: the agent then connects with
+ * the plain instructions, never not at all.
+ */
+async function overviewFor(origin: string, credentials: { [name: string]: string }): Promise<string | null> {
+  try {
+    const res = await fetch(`${origin}/api/v1/docs/start`, {
+      headers: { ...credentials, [CONTEXT_REQUEST_HEADER]: "1" },
+      signal: AbortSignal.timeout(OVERVIEW_WAIT_MS),
+    });
+    if (!res.ok) return null;
+    const source = parseVaultOverviewSource(await res.json());
+    return source ? vaultOverview(source) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Whether these messages include the client's hello, the one answer that carries instructions. */
+function saysHello(messages: Json[]): boolean {
+  return messages.some((m) => isJsonObject(m) && (m.method === "initialize" || m.method === "server/discover"));
+}
 
 function refusal(status: number, message: string, headers: { [name: string]: string } = {}): NextResponse {
   return NextResponse.json(
@@ -98,6 +137,19 @@ export async function POST(req: Request) {
     if (value) credentials[name] = value;
   }
   const messages = Array.isArray(body) ? body : [body];
+  // 2026-07-28 sends one message per POST, and its headers have to say what
+  // the body says.
+  const modern = messages.some(isModernMcpMessage);
+  if (modern) {
+    if (Array.isArray(body)) {
+      return NextResponse.json(
+        { jsonrpc: "2.0", id: null, error: { code: -32600, message: "Send one message per request." } },
+        { status: 400, headers: CORS }
+      );
+    }
+    const mismatch = mcpHeaderMismatch(body, (name) => req.headers.get(name));
+    if (mismatch) return NextResponse.json(mismatch, { status: 400, headers: CORS });
+  }
   const named = messages.map(clientNameIn).find((n) => n !== null) ?? null;
   const clientName = named ?? clientNameOf(req.headers.get(MCP_SESSION_HEADER));
 
@@ -108,6 +160,11 @@ export async function POST(req: Request) {
   const documentsUrl = openPageUrl(instance);
   const docUrlPrefix = `${openPageUrl(instance)}?doc=`;
 
+  // The instructions name the account's vaults, so an agent knows where
+  // earlier work is before it is asked. Read only for the hello: every other
+  // request goes without it.
+  const overview = saysHello(messages) ? await overviewFor(origin, credentials) : null;
+
   const embed = embedEnabled();
   // The cards that frame the app get a fixed sandbox host, the one the app
   // names in frame-ancestors (next.config.ts). It is derived from this
@@ -117,10 +174,19 @@ export async function POST(req: Request) {
   const host: McpHost = {
     name: "markbase-docs",
     version: "1.0.0",
+    title: "Markbase",
+    websiteUrl: instance,
+    // The mark an agent's app shows beside the server's name (ChatGPT's
+    // composer chip, its plugin list). Served by this instance, so a
+    // self-hosted one names its own files.
+    icons: [
+      { src: `${instance}/mcp-icon.png`, mimeType: "image/png", sizes: ["256x256"], theme: "light" },
+      { src: `${instance}/mcp-icon-dark.png`, mimeType: "image/png", sizes: ["256x256"], theme: "dark" },
+    ],
     // The embed experiment (docs/embed-proof.md) adds the real app, full page,
     // as a card and its two tools — only while it is switched on.
     tools: () => (embed ? [...agentTools(), ...EMBED_TOOLS] : agentTools()),
-    instructions: MCP_INSTRUCTIONS,
+    instructions: instructionsWith(overview),
     // In an app that shows cards (Claude), a document and the "where to
     // begin" answer are drawn in the conversation. Everywhere else the same
     // tools answer with the same text.
@@ -157,8 +223,10 @@ export async function POST(req: Request) {
   }
 
   const headers: { [name: string]: string } = { ...CORS };
-  if (named) headers[MCP_SESSION_HEADER] = sessionIdFor(named);
+  // 2026-07-28 has no sessions: its client says its name on every request.
+  if (named && !modern) headers[MCP_SESSION_HEADER] = sessionIdFor(named);
   // Notifications only: accepted, and nothing to say.
   if (answers.length === 0) return new NextResponse(null, { status: 202, headers });
-  return NextResponse.json(Array.isArray(body) ? answers : answers[0], { headers });
+  if (Array.isArray(body)) return NextResponse.json(answers, { headers });
+  return NextResponse.json(answers[0], { status: mcpHttpStatus(answers[0], modern), headers });
 }

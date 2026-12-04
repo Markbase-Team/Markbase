@@ -7,6 +7,7 @@ import { Button } from "@markbase/ui/button";
 import { ConnectAgents } from "@markbase/ui/connect-agents";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@markbase/ui/dialog";
 import { useDocsPorts } from "./ports";
+import { useSiteOrigin } from "./site-origin";
 import { NewVaultForm, newVaultCopy, type VaultMeta } from "./new-vault-modal";
 import { MOUNT_VAULT_COPY, MountVaultForm } from "./mount-vault-form";
 
@@ -273,26 +274,4 @@ function ConnectStep({
       </div>
     </>
   );
-}
-
-/** The Markbase these documents live on: the page's origin in a browser, the
- *  instance the app talks to on desktop (see LinksPort.siteOrigin). */
-function useSiteOrigin(): string | null {
-  const { links } = useDocsPorts();
-  const [origin, setOrigin] = useState<string | null>(null);
-  useEffect(() => {
-    if (!links.siteOrigin) {
-      setOrigin(window.location.origin);
-      return;
-    }
-    let live = true;
-    links.siteOrigin().then(
-      (o) => live && setOrigin(o.replace(/\/+$/, "")),
-      () => live && setOrigin(null)
-    );
-    return () => {
-      live = false;
-    };
-  }, [links]);
-  return origin;
 }

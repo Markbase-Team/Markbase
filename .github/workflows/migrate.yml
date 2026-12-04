@@ -1,77 +1,269 @@
 name: Migrate
 
-# Applies supabase/migrations to the hosted instance's database when main
-# changes. Vercel deploys the web app on the same push (see ci.yml); until this
-# job existed the schema moved only when somebody ran `supabase db push` by
-# hand. On 2026-11-30 a merge dropped a NOT NULL column from the code and not
-# from the database, and every document create failed until the push was run
+# Moves the hosted instance's database before its code. On every push to
+# main this applies supabase/migrations to the production database and then
+# reports one check, "Database ready". Vercel builds the same push from git
+# at the same time, and its Deployment Checks hold that build until "Database
+# ready" passes before it serves markbase.so; a failed migration leaves the
+# build unpromoted and the previous one serving. So the schema is always
+# ahead of the code. Until this workflow the two raced: on 2026-11-30 a merge
+# dropped a NOT NULL column from the code and not from the database, and
+# every document create failed for nine hours
 # (https://github.com/Markbase-Team/Markbase/pull/114).
 #
-# Needs one repository secret, SUPABASE_DB_URL: the production database's
-# connection string (Supabase dashboard, Project Settings, Database, URI).
-# Without it the job says so and skips, so a fork or a self-hosted copy of
-# this repository is not broken by it; a self-hosted instance keeps running
-# `db push` itself (SELF-HOSTING.md) or sets the same secret on its fork.
+# A migration that destroys data (drop table, drop column, a column's type,
+# set not null, truncate; scripts/destructive-migrations.mjs is the
+# definition) is applied in the `Production` environment, after the tables it
+# touches are dumped to a run artifact. With a required reviewer on that
+# environment the run pauses in Actions until a person approves it.
 #
-# Vercel and this job run side by side, so for about a minute the new code
-# may run against the old schema or the other way round. A migration a build
-# depends on should keep the previous build working for that minute (add
-# before you remove), or its PR should say to push by hand first.
+# One repository secret, SUPABASE_DB_URL: the production database's
+# connection string, as the session pooler URI (port 5432), since the direct
+# host is IPv6 only and GitHub's runners have no IPv6. Without it the
+# migration jobs skip and "Database ready" still passes, so a fork or a
+# self-hosted copy deploys as it always did. The Vercel side is a project
+# setting: SELF-HOSTING.md, "Migrations before the code".
+#
+# Once "Database ready" has passed, the `smoke` job waits until the domain
+# serves this commit and runs scripts/canary.mjs against it (the same checks
+# canary.yml runs every fifteen minutes): a deploy that broke the write path
+# is a failed run within minutes, not a report hours later. It needs the
+# second secret, CANARY_API_KEY, and skips without it.
 on:
   push:
     branches: [main]
-    paths:
-      - "supabase/migrations/**"
-      - ".github/workflows/migrate.yml"
-  # To run it by hand: after adding the secret, or to apply a migration that
-  # merged before this job existed.
+  # To run it by hand: after adding a secret, or to apply a migration that
+  # merged before this workflow existed.
   workflow_dispatch:
 
-# One push at a time, and never cancelled part-way: a db push that is
-# interrupted leaves the next one to work out where it stopped.
+permissions:
+  contents: read
+
+# One push at a time, in order, and never cancelled part-way: a db push that
+# is interrupted leaves the next one to work out where it stopped. A run
+# waiting for approval holds the group; the pushes behind it wait, and so do
+# their Vercel builds.
 concurrency:
   group: migrate-production
   cancel-in-progress: false
 
 jobs:
-  push:
+  plan:
+    name: What is pending
     runs-on: ubuntu-latest
+    outputs:
+      database: ${{ steps.secrets.outputs.database }}
+      destructive: ${{ steps.migrations.outputs.destructive }}
+      tables: ${{ steps.migrations.outputs.tables }}
     env:
       SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
     steps:
-      # A secret cannot be tested in a job's `if`, so the first step reads it
-      # and every later step keys off the answer.
+      # A secret cannot be tested in a job's `if`, so the first step reads
+      # it and every later step and job keys off the answer.
       - name: Is a database configured?
-        id: database
+        id: secrets
         run: |
           if [ -z "$SUPABASE_DB_URL" ]; then
             echo "SUPABASE_DB_URL is not set, so there is no database to migrate from here."
-            echo "Set that repository secret to the production connection string and this job applies supabase/migrations on every push to main."
-            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "Set that repository secret to the production connection string and this workflow applies supabase/migrations on every push to main."
+            echo "database=false" >> "$GITHUB_OUTPUT"
           else
-            echo "configured=true" >> "$GITHUB_OUTPUT"
+            echo "database=true" >> "$GITHUB_OUTPUT"
           fi
 
       - uses: actions/checkout@v4
-        if: steps.database.outputs.configured == 'true'
+        if: steps.secrets.outputs.database == 'true'
 
       - uses: actions/setup-node@v4
-        if: steps.database.outputs.configured == 'true'
+        if: steps.secrets.outputs.database == 'true'
         with:
           node-version: 22
 
-      # What the database has and what the repository has, side by side, so
-      # the run shows what it is about to apply.
-      - name: Migrations before
-        if: steps.database.outputs.configured == 'true'
-        run: npx supabase@2 migration list --db-url "$SUPABASE_DB_URL"
+      # The versions the database has, one per line, from the table the
+      # Supabase CLI keeps them in. Before the first push the table itself is
+      # missing: nothing is applied, everything is pending. Any other error
+      # (the runner cannot reach the database, say) fails the run here, before
+      # anything is touched.
+      - name: Which migrations are pending, and does one destroy data?
+        if: steps.secrets.outputs.database == 'true'
+        id: migrations
+        run: |
+          if ! psql "$SUPABASE_DB_URL" -At -c "select version from supabase_migrations.schema_migrations" > "$RUNNER_TEMP/applied" 2> "$RUNNER_TEMP/applied.err"; then
+            if grep -q 'relation "supabase_migrations.schema_migrations" does not exist' "$RUNNER_TEMP/applied.err"; then
+              echo "The database has no migration history yet: every migration is pending."
+              : > "$RUNNER_TEMP/applied"
+            else
+              cat "$RUNNER_TEMP/applied.err" >&2
+              exit 1
+            fi
+          fi
+          node scripts/destructive-migrations.mjs supabase/migrations "$RUNNER_TEMP/applied"
 
-      # `--yes` answers the "push these migrations?" prompt; without it the
-      # CLI waits on a terminal nobody is at. A failed push fails the job.
-      - name: Apply the pending migrations
-        if: steps.database.outputs.configured == 'true'
-        run: npx supabase@2 db push --db-url "$SUPABASE_DB_URL" --yes
+  migrate:
+    name: Apply migrations
+    needs: plan
+    if: needs.plan.outputs.database == 'true' && needs.plan.outputs.destructive != 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
 
-      - name: Migrations after
-        if: steps.database.outputs.configured == 'true'
-        run: npx supabase@2 migration list --db-url "$SUPABASE_DB_URL"
+      - uses: ./.github/actions/db-push
+        with:
+          db-url: ${{ secrets.SUPABASE_DB_URL }}
+
+  # The same push, after a person said yes. The `Production` environment is
+  # where the required reviewer is set (repository Settings, Environments);
+  # without one the job runs through like `migrate` does. The run's summary
+  # page lists the statements for the reviewer, from the plan job.
+  migrate_destructive:
+    name: Apply migrations that destroy data
+    needs: plan
+    if: needs.plan.outputs.database == 'true' && needs.plan.outputs.destructive == 'true'
+    runs-on: ubuntu-latest
+    environment: Production
+    env:
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # pg_dump has to be at least the server's version. The runner's own is
+      # behind the Postgres Supabase runs, so the current client comes from
+      # postgresql.org's repository.
+      - name: A pg_dump that can read the hosted Postgres
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl --fail --silent --show-error -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-18
+          pg_dump --version
+
+      # Schema and data of every table the destructive statements name, as
+      # they are right before the push. A table that is already gone (a
+      # migration written as `drop table if exists` for one dropped by hand)
+      # has nothing to dump and is said so.
+      - name: Back up the tables the migrations touch
+        env:
+          TABLES: ${{ needs.plan.outputs.tables }}
+        run: |
+          mkdir -p backup
+          args=()
+          for table in $TABLES; do
+            if [ "$(psql "$SUPABASE_DB_URL" -At -c "select to_regclass('$table') is not null")" = "t" ]; then
+              args+=(--table "$table")
+            else
+              echo "$table is not in the database, so there is nothing of it to back up."
+            fi
+          done
+          if [ "${#args[@]}" -eq 0 ]; then
+            echo "None of the tables these migrations touch exist in the database; nothing to dump." | tee backup/README.txt
+          else
+            pg_dump "$SUPABASE_DB_URL" --no-owner --no-privileges "${args[@]}" > "backup/tables-before-$GITHUB_SHA.sql"
+            ls -l backup
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: database-backup-${{ github.run_id }}
+          path: backup
+          retention-days: 30
+          if-no-files-found: error
+
+      - uses: ./.github/actions/db-push
+        with:
+          db-url: ${{ secrets.SUPABASE_DB_URL }}
+
+  # The one check Vercel's Deployment Checks wait for, so its name is fixed
+  # whichever migrate job ran. It passes when the migrations went in or there
+  # was nothing to do here (no database secret), and fails when the plan or a
+  # push failed, was cancelled or was rejected: then Vercel keeps the new
+  # build off the domain.
+  ready:
+    name: Database ready
+    needs: [plan, migrate, migrate_destructive]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Did the migrations go in?
+        env:
+          PLAN: ${{ needs.plan.result }}
+          MIGRATE: ${{ needs.migrate.result }}
+          MIGRATE_DESTRUCTIVE: ${{ needs.migrate_destructive.result }}
+        run: |
+          echo "plan: $PLAN, migrate: $MIGRATE, migrate_destructive: $MIGRATE_DESTRUCTIVE"
+          ok() { [ "$1" = "success" ] || [ "$1" = "skipped" ]; }
+          if [ "$PLAN" = "success" ] && ok "$MIGRATE" && ok "$MIGRATE_DESTRUCTIVE"; then
+            echo "The database is ready for this commit's code."
+          else
+            echo "::error::The migrations for this commit did not go in, so Vercel keeps its build off production."
+            exit 1
+          fi
+
+  # The deploy, seen from outside. Vercel promotes the build once "Database
+  # ready" passes, so the script waits (up to five minutes) until GET /api/v1
+  # says the domain serves this commit, then creates, reads, edits and
+  # deletes a document and opens an MCP session. A failed run is the signal
+  # that this deploy broke something; nothing here rolls back. Only for a
+  # commit on main: nothing else is ever deployed to the domain.
+  smoke:
+    name: Smoke test the deploy
+    needs: ready
+    # always() first: without it the condition is an implicit success(),
+    # which is false whenever any job up the chain was skipped, and one
+    # always is (migrate or migrate_destructive). On 2026-12-02 that skipped
+    # this job on the very merge that added it. The check that matters is
+    # `ready` itself.
+    if: always() && needs.ready.result == 'success' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CANARY_API_KEY: ${{ secrets.CANARY_API_KEY }}
+      CANARY_BASE_URL: ${{ vars.CANARY_BASE_URL || 'https://markbase.so' }}
+      # For --repo: GitHub's compare API, read-only.
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - name: Is a canary key configured?
+        id: secrets
+        run: |
+          if [ -z "$CANARY_API_KEY" ]; then
+            echo "CANARY_API_KEY is not set, so there is no account to check $CANARY_BASE_URL with after the deploy."
+            echo "Set that repository secret to an API key of the canary account (SELF-HOSTING.md, 'Knowing when it breaks')."
+            echo "key=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "key=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Two commits deep: Vercel's ignored-build step diffs HEAD^ against HEAD.
+      - uses: actions/checkout@v4
+        if: steps.secrets.outputs.key == 'true'
+        with:
+          fetch-depth: 2
+
+      # A push that touches nothing the web app is built from (a workflow, the
+      # desktop app, docs) is never deployed: Vercel's ignored-build step skips
+      # it, the domain keeps serving the previous commit, and waiting for this
+      # one would fail after five minutes. The same script decides here, so
+      # "is this push deployed" has one answer. Exit 0 means Vercel skips.
+      # The canary every fifteen minutes still checks the domain.
+      - name: Does Vercel deploy this push?
+        if: steps.secrets.outputs.key == 'true'
+        id: deploy
+        run: |
+          if bash apps/web/vercel-ignore.sh; then
+            echo "Vercel does not build this push, so there is no new deploy to check; the scheduled canary keeps checking markbase.so."
+            echo "deployed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "deployed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-node@v4
+        if: steps.deploy.outputs.deployed == 'true'
+        with:
+          node-version: 22
+
+      # A merge right behind this one can replace its deploy before it goes
+      # live (on 2026-12-02 b0bfed8 never served; ec028d8 did). --repo lets a
+      # later commit that includes this one end the wait.
+      - name: Wait for the domain to serve this commit, then check the write path
+        if: steps.deploy.outputs.deployed == 'true'
+        run: node scripts/canary.mjs --base "$CANARY_BASE_URL" --commit "$GITHUB_SHA" --repo "$GITHUB_REPOSITORY"

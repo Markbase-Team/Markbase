@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CALLER_HEADER, serializeCaller, type Caller } from "@markbase/shared/auth";
 import type { EndpointCall, EndpointDef, JsonValue } from "@markbase/shared/endpoint";
-import { SYNC_REQUEST_HEADER } from "@markbase/shared/analytics/user-analytics";
+import { CONTEXT_REQUEST_HEADER, SYNC_REQUEST_HEADER } from "@markbase/shared/analytics/user-analytics";
 import { createdIdsIn, createdIdsOf, eventForEndpointCall, eventForMcpEvent } from "../../src/analytics/user-analytics-recorder";
 
 // Which handled requests become a line in a customer's record, and what the
@@ -90,6 +90,16 @@ describe("eventForEndpointCall", () => {
     expect(eventForEndpointCall(call(LIST_VAULTS, agent, {}, undefined, true))).toBeNull();
     expect(eventForEndpointCall(call(READ, agent, {}, undefined, true))).toBeNull();
     expect(eventForEndpointCall(call(EDIT, agent, {}, undefined, true))).toMatchObject({ action: "docs_editDoc" });
+  });
+
+  it("leaves out a read that only gathers an agent's starting context, and keeps a write that says so", () => {
+    const withContext = (def: EndpointDef) => {
+      const c = call(def, agent, {}, "claude-code");
+      c.req.headers.set(CONTEXT_REQUEST_HEADER, "1");
+      return c;
+    };
+    expect(eventForEndpointCall(withContext(LIST_VAULTS))).toBeNull();
+    expect(eventForEndpointCall(withContext(EDIT))).toMatchObject({ action: "docs_editDoc" });
   });
 
   it("leaves out a request with no caller", () => {

@@ -13,11 +13,17 @@ export function OPTIONS() {
 // It used to list the skills, terms and learnings endpoints too, which belong
 // to feature packages the released build does not ship — the manifest
 // advertised routes that answered 404.
+//
+// `commit` is the git commit this build was made from, as Vercel tells the
+// build (VERCEL_GIT_COMMIT_SHA); null anywhere else (a Docker image, a dev
+// server). The smoke run after a deploy (migrate.yml, scripts/canary.mjs)
+// polls it to know when the domain serves the commit it is about to check.
 export function GET(req: Request) {
   const base = new URL(req.url).origin;
   return agentJson({
     name: "Markbase agent API",
     version: "1",
+    commit: process.env.VERCEL_GIT_COMMIT_SHA ?? null,
     auth: "Send 'Authorization: Bearer <api_key>'. Create keys in the app's API Keys page.",
     scopes: ["read", "write"],
     endpoints: {

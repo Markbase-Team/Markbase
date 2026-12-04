@@ -1,6 +1,6 @@
 import Link from "next/link";
 import Image from "next/image";
-import { Fragment_Mono, Geist, Manrope } from "next/font/google";
+import localFont from "next/font/local";
 import {
   ArrowRight,
   Box,
@@ -28,11 +28,12 @@ const NPM_CLI_URL = "https://www.npmjs.com/package/@markbase/cli";
 
 // The landing's own type, scoped to this page so the app keeps DM Sans:
 // Manrope for display and card titles, Geist for everything else, Fragment
-// Mono for commands. All three are Google fonts, loaded the same way as the
-// app's brand font in layout.tsx.
-const display = Manrope({ subsets: ["latin"], weight: ["600", "700"], variable: "--font-landing-display" });
-const body = Geist({ subsets: ["latin"], weight: ["400", "500", "600"], variable: "--font-landing-sans" });
-const mono = Fragment_Mono({ subsets: ["latin"], weight: "400", variable: "--font-landing-mono" });
+// Mono for commands. Kept in ./fonts and loaded the same way as the app's
+// brand font in layout.tsx.
+// The files are in the repo (./fonts), so a build never fetches from Google.
+const display = localFont({ src: "./fonts/manrope-latin-wght.woff2", weight: "200 800", variable: "--font-landing-display" });
+const body = localFont({ src: "./fonts/geist-latin-wght.woff2", weight: "100 900", variable: "--font-landing-sans" });
+const mono = localFont({ src: "./fonts/fragment-mono-latin-400.woff2", weight: "400", variable: "--font-landing-mono" });
 
 const DISPLAY = "font-[family-name:var(--font-landing-display)]";
 const MONO = "font-[family-name:var(--font-landing-mono)]";
@@ -106,7 +107,7 @@ const ghostBtn =
 
 // Every agent here connects to the hosted MCP address (/mcp) and signs in in
 // the browser.
-const AGENTS = ["Claude Code", "Claude", "Codex", "Cursor", "VS Code", "opencode", "Pi", "OpenClaw"];
+const AGENTS = ["Claude Code", "Claude", "ChatGPT", "Codex", "Cursor", "VS Code", "opencode", "Pi", "OpenClaw"];
 
 // Four things that are true of every document, said once, with dividers between
 // them the way a product spec sheet does it.
@@ -140,7 +141,7 @@ const FAQ: { q: string; a: string }[] = [
   },
   {
     q: "Which agents can work on them?",
-    a: "Claude, Claude Code, Codex, Cursor, VS Code, opencode, Pi and OpenClaw, over MCP. Add the address https://markbase.so/mcp to the agent and sign in in your browser; the dashboard has one-click buttons for the common ones. Any other agent that speaks MCP connects the same way.",
+    a: "Claude, ChatGPT, Claude Code, Codex, Cursor, VS Code, opencode, Pi and OpenClaw, over MCP. Add the address https://markbase.so/mcp to the agent and sign in in your browser; the dashboard has one-click buttons for the common ones. In ChatGPT, open Plugins, choose Add, then Add custom MCP server, and paste the address. Any other agent that speaks MCP connects the same way.",
   },
   {
     q: "Can an agent rewrite my whole document?",
@@ -169,7 +170,7 @@ const FOOTER_PRODUCT: [string, string][] = [
 
 const FOOTER_COMPANY: [string, string][] = [
   ["GitHub", REPO_URL],
-  ["Contact", "mailto:hello@markbase.so"],
+  ["Contact", "/contact"],
   ["Privacy", "/privacy-policy"],
   ["Terms", "/terms"],
 ];
@@ -436,9 +437,9 @@ export async function MarkbaseLanding() {
                 <MessageCircleQuestion className="size-16 text-zinc-900" strokeWidth={1.5} />
               </div>
               <span className="mt-1 text-sm text-zinc-600">Still got questions?</span>
-              <a href="mailto:hello@markbase.so" className={inkBtn}>
+              <Link href="/contact" className={inkBtn}>
                 Contact us
-              </a>
+              </Link>
             </div>
             <div className="flex flex-col gap-2.5 lg:col-span-8">
               {FAQ.map(({ q, a }) => (

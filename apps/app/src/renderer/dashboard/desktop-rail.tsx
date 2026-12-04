@@ -31,7 +31,7 @@ import { SettingsDialog } from "./settings-dialog";
 // decides what a key may touch.
 
 /** Sidebar entry ids this app opens itself. Everything else is "coming soon". */
-const AVAILABLE: ReadonlySet<string> = new Set(["documents"]);
+const AVAILABLE: ReadonlySet<string> = new Set(["documents", "connections"]);
 
 export function DesktopRail({
   userName,

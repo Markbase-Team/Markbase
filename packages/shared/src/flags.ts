@@ -1,0 +1,36 @@
+// Feature flags: who sees a part of the product that is shipped but still
+// being tried out. The rows live in public.feature_flags (see the migration);
+// this is the list of names the code knows, so a gate names one of these and a
+// typo fails to compile.
+//
+// The server answers GET /api/v1/me/flags with the names that are on for the
+// caller; the UI asks through `useFlag` (@markbase/ui/flags) and a server page
+// through `flagsFor` (@markbase/server/flags). Nothing else reads the table.
+
+export const FLAG_NAMES = ["runbooks"] as const;
+
+export type FlagName = (typeof FLAG_NAMES)[number];
+
+export function isFlagName(name: string | null | undefined): name is FlagName {
+  return (FLAG_NAMES as readonly string[]).includes(name ?? "");
+}
+
+/** One row of public.feature_flags, as the server reads it. */
+export interface FlagRow {
+  name: string;
+  enabled: boolean;
+  user_ids: string[] | null;
+}
+
+/** The flags on for this person: on for everyone, or naming them. Unknown names are dropped. */
+export function flagsOnFor(rows: readonly FlagRow[], userId: string): FlagName[] {
+  return rows
+    .filter((r) => r.enabled || (r.user_ids ?? []).includes(userId))
+    .map((r) => r.name)
+    .filter(isFlagName);
+}
+
+/** What GET /api/v1/me/flags answers. */
+export interface MeFlags {
+  flags: FlagName[];
+}

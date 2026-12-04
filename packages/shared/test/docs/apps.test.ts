@@ -6,6 +6,7 @@ import { DOC_APP_TOOLS, DOC_APP_URI, docApp, docAppHtml } from "../../src/docs/a
 import { VIEW_LIB_JS, scriptJson } from "../../src/docs/apps/page";
 import { START_APP_URI, startApp, startAppHtml } from "../../src/docs/apps/start-app";
 import { GET_STARTED_TOOL, MCP_INSTRUCTIONS, MCP_PROMPTS, startSuggestions } from "../../src/docs/onboarding";
+import { answerMcp, type JsonObject, type McpHost } from "../../src/mcp-http";
 
 // The cards an agent's app shows in the conversation. Two things are under
 // test: that what a card draws cannot be turned into markup or a link by the
@@ -195,8 +196,80 @@ describe("what a newly connected person is offered", () => {
     for (const name of MCP_INSTRUCTIONS.match(/docs_[A-Za-z]+/g) ?? []) expect(agentTools().map((t) => t.name)).toContain(name);
   });
 
+  it("tells the agent when to reach for Markbase, not only how", () => {
+    // Earlier work: look in their documents before answering from memory.
+    expect(MCP_INSTRUCTIONS).toMatch(/earlier work/);
+    expect(MCP_INSTRUCTIONS).toContain("docs_searchDocs");
+    // Something worth keeping: offer to save it, and save unasked only when asked.
+    expect(MCP_INSTRUCTIONS).toMatch(/offer to save it as a Markbase document/);
+    expect(MCP_INSTRUCTIONS).toMatch(/save without asking only when they asked/);
+    // And not everywhere: a conversation about something else is left alone.
+    expect(MCP_INSTRUCTIONS).toMatch(/do not bring Markbase up/);
+  });
+
+  it("stays short, since every connection reads it", () => {
+    expect(MCP_INSTRUCTIONS.length).toBeLessThanOrEqual(2000);
+  });
+
+  it("says the same in the tools the agent picks between", () => {
+    const describe = (name: string) => agentTools().find((t) => t.name === name)?.description ?? "";
+    expect(describe("docs_searchDocs")).toMatch(/earlier work/);
+    expect(describe("docs_listDocs")).toMatch(/without naming one/);
+    expect(describe("docs_createDoc")).toMatch(/come back to/);
+    expect(describe("docs_createDoc")).toMatch(/offer first/);
+  });
+
   it("has starters with distinct names", () => {
     expect(new Set(MCP_PROMPTS.map((p) => p.name)).size).toBe(MCP_PROMPTS.length);
+  });
+
+  it("names each starter so it works as a Claude Code slash command", () => {
+    // `/mcp__markbase-docs__<name>`: lowercase words joined by underscores.
+    for (const p of MCP_PROMPTS) expect(p.name).toMatch(/^[a-z]+(_[a-z]+)*$/);
+  });
+
+  it("says Markbase in every starter, so the agent knows where to look", () => {
+    for (const p of MCP_PROMPTS) expect(p.text).toMatch(/Markbase/);
+  });
+
+  it("offers the mid-work starters right after get started", () => {
+    expect(MCP_PROMPTS.slice(0, 4).map((p) => p.name)).toEqual([
+      "get_started",
+      "save_to_markbase",
+      "find_related",
+      "write_document",
+    ]);
+  });
+
+  it("saves as it stands, asks which part when unclear, and looks before writing", () => {
+    const by = (name: string) => MCP_PROMPTS.find((p) => p.name === name)?.text ?? "";
+    expect(by("save_to_markbase")).toMatch(/as it stands/);
+    expect(by("save_to_markbase")).toMatch(/ask me first/);
+    expect(by("find_related")).toMatch(/If nothing is related, say so/);
+    expect(by("write_document")).toMatch(/First look in my Markbase documents/);
+  });
+
+  it("serves every starter by name, on both protocol versions", async () => {
+    const host: McpHost = {
+      name: "markbase-docs",
+      version: "1.0.0",
+      tools: () => [],
+      call: async () => ({ ok: true, status: 200, body: "{}" }),
+      prompts: MCP_PROMPTS,
+    };
+    const modern: JsonObject = {
+      "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+      "io.modelcontextprotocol/clientCapabilities": {},
+    };
+    const listed = (await answerMcp({ jsonrpc: "2.0", id: 1, method: "prompts/list", params: {} }, host))?.result;
+    expect(listed).toMatchObject({ prompts: MCP_PROMPTS.map((p) => ({ name: p.name, title: p.title })) });
+    for (const p of MCP_PROMPTS) {
+      const asked: JsonObject[] = [{ name: p.name }, { name: p.name, _meta: modern }];
+      for (const params of asked) {
+        const got = (await answerMcp({ jsonrpc: "2.0", id: 2, method: "prompts/get", params }, host))?.result;
+        expect(got).toMatchObject({ messages: [{ role: "user", content: { type: "text", text: p.text } }] });
+      }
+    }
   });
 });
 

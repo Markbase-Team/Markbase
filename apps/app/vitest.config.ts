@@ -5,7 +5,7 @@ import { defineConfig } from "vitest/config";
 // in test/ and need nothing from Vite.
 export default defineConfig({
   test: {
-    include: ["test/**/*.test.ts"],
+    include: ["test/**/*.test.ts", "test/**/*.test.tsx"],
     // `npx vitest run --coverage` writes coverage/coverage-final.json for
     // scripts/changed-coverage.mjs. The exclude list replaces the defaults,
     // which also leave out *.config.* files: config is code a change can

@@ -22,6 +22,7 @@
     "./endpoint-tools": "./src/endpoint-tools.ts",
     "./mcp-http": "./src/mcp-http.ts",
     "./features": "./src/features.ts",
+    "./flags": "./src/flags.ts",
     "./folders": "./src/folders.ts",
     "./instance": "./src/instance.ts",
     "./jobs": "./src/jobs.ts",

@@ -1,0 +1,135 @@
+name: Canary
+
+# Is markbase.so still taking writes? Every fifteen minutes this runs
+# scripts/canary.mjs against the hosted instance with a dedicated account's
+# API key: create a document, read it back, edit one line, read the edit,
+# delete it, and open an MCP session. One line per check; a check that fails
+# or takes more than ten seconds fails the run. On 2026-11-30 every document
+# create failed for nine hours before anyone noticed
+# (https://github.com/Markbase-Team/Markbase/pull/114); this is the fifteen
+# minutes.
+#
+# The run keeps its own time. GitHub's scheduler drops most scheduled runs:
+# in the 46 hours after this workflow merged, more than 180 quarter hours,
+# it started one. So each run starts the next one itself (workflow_dispatch,
+# which GITHUB_TOKEN may trigger), and the next run waits out the rest of the quarter hour
+# before it checks. The hourly schedule only restarts the chain if a run ever
+# fails to start its successor. The repository is public, so the waiting
+# costs no Actions minutes.
+#
+# The alert is an issue. A run that GITHUB_TOKEN started belongs to no
+# person, so GitHub's "Run failed" mail reaches nobody. Instead the first
+# failed run opens the issue "Canary: markbase.so is failing", mentioning
+# the repository variable CANARY_NOTIFY (a GitHub login with its @); the next
+# run that passes says so on it and closes it. One issue per outage, however
+# long it lasts.
+#
+# Repository settings, all optional: the secret CANARY_API_KEY (without it
+# every run skips and says so, and starts no successor, so a fork is quiet),
+# the variable CANARY_BASE_URL, for a fork that checks its own instance, and
+# CANARY_NOTIFY.
+on:
+  schedule:
+    - cron: "7 * * * *"
+  workflow_dispatch:
+    inputs:
+      wait:
+        description: Seconds to wait before checking. The run before sets it; by hand, leave 0.
+        default: "0"
+
+permissions:
+  contents: read
+  actions: write # to start the next run
+  issues: write # to open and close the alert
+
+# One run at a time. A run that queues behind another replaces any run
+# already waiting, so the chain and the hourly restart never make two.
+concurrency:
+  group: canary
+  cancel-in-progress: false
+
+env:
+  ALERT_TITLE: "Canary: markbase.so is failing"
+  # Fourteen minutes of waiting plus a minute of starting up and checking.
+  NEXT_WAIT: "840"
+
+jobs:
+  canary:
+    name: Write path
+    runs-on: ubuntu-latest
+    # The wait, six checks of ten seconds at most, and the runner's start.
+    timeout-minutes: 20
+    env:
+      CANARY_API_KEY: ${{ secrets.CANARY_API_KEY }}
+      CANARY_BASE_URL: ${{ vars.CANARY_BASE_URL || 'https://markbase.so' }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      # A secret cannot be tested in a job's `if`, so the first step reads
+      # it and every later step keys off the answer.
+      - name: Is a canary key configured?
+        id: secrets
+        run: |
+          if [ -z "$CANARY_API_KEY" ]; then
+            echo "CANARY_API_KEY is not set, so there is no account to check $CANARY_BASE_URL with."
+            echo "Set that repository secret to an API key of the canary account (SELF-HOSTING.md, 'Knowing when it breaks') and this workflow checks the write path every fifteen minutes."
+            echo "key=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "key=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Wait for this run's quarter hour
+        if: steps.secrets.outputs.key == 'true'
+        env:
+          WAIT: ${{ inputs.wait }}
+        run: |
+          case "$WAIT" in
+            ''|*[!0-9]*) echo "No wait asked for; checking now." ;;
+            *) echo "Waiting ${WAIT}s, the rest of the quarter hour since the run before."; sleep "$WAIT" ;;
+          esac
+
+      - uses: actions/checkout@v4
+        if: steps.secrets.outputs.key == 'true'
+
+      - uses: actions/setup-node@v4
+        if: steps.secrets.outputs.key == 'true'
+        with:
+          node-version: 22
+
+      - name: Create, read, edit and delete a document, then shake hands over MCP
+        if: steps.secrets.outputs.key == 'true'
+        id: canary
+        run: node scripts/canary.mjs --base "$CANARY_BASE_URL"
+
+      # Passed or failed, the next quarter hour still gets checked. Only from
+      # main: a run by hand on a branch checks once and stops.
+      - name: Start the next run
+        if: always() && steps.secrets.outputs.key == 'true' && github.ref == 'refs/heads/main'
+        run: gh workflow run canary.yml --ref main -f wait="$NEXT_WAIT"
+
+      - name: Open the alert
+        if: failure() && steps.canary.outcome == 'failure'
+        env:
+          NOTIFY: ${{ vars.CANARY_NOTIFY }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          open=$(gh issue list --state open --search "in:title \"$ALERT_TITLE\"" --json number,title --jq "map(select(.title == env.ALERT_TITLE))[0].number // empty")
+          if [ -n "$open" ]; then
+            echo "Issue #$open is already open for this outage."
+          else
+            gh issue create --title "$ALERT_TITLE" --body "The canary failed against $CANARY_BASE_URL: $RUN_URL
+
+          The run's log has one line per check. This issue closes itself when a run passes again.${NOTIFY:+
+
+          cc $NOTIFY}"
+          fi
+
+      - name: Close the alert
+        if: success() && steps.canary.outcome == 'success'
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          open=$(gh issue list --state open --search "in:title \"$ALERT_TITLE\"" --json number,title --jq "map(select(.title == env.ALERT_TITLE))[0].number // empty")
+          if [ -n "$open" ]; then
+            gh issue close "$open" --comment "Passing again: $RUN_URL"
+          fi

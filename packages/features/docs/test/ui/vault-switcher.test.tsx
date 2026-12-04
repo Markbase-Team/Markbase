@@ -4,42 +4,52 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { PromptProvider } from "@markbase/ui/prompt-dialog";
 import { describe, expect, it, vi } from "vitest";
 import { VaultSwitcher } from "../../src/ui/vault-switcher";
-import { fakeVaultsPort, withPorts } from "./fakes";
+import { fakeNavigation, fakeVaultsPort, withNavigation, withPorts } from "./fakes";
 
 // The switcher's "Mount to local folder" opens the in-window vault picker for
 // that vault — no native dialog — and the row turns local once it is mounted.
 
 vi.mock("@markbase/shared/api-client", () => ({ api: { request: vi.fn(), json: vi.fn(async () => ({ webhooks: [] })) } }));
 
+
+function switcher() {
+  return (
+    <PromptProvider>
+      <VaultSwitcher
+        vaults={[{ id: "v1", name: "Work" }]}
+        focusedVaultId="v1"
+        onFocus={() => {}}
+        onNewVault={() => {}}
+        onRenamed={() => {}}
+        onDeleted={() => {}}
+        onUnmounted={() => {}}
+      />
+    </PromptProvider>
+  );
+}
+
+async function openSettings() {
+  await act(async () => {});
+  const trigger = screen.getAllByRole("button")[0];
+  trigger.focus();
+  fireEvent.keyDown(trigger, { key: "Enter" });
+  const settings = await screen.findByLabelText("Work settings");
+  settings.focus();
+  fireEvent.keyDown(settings, { key: "ArrowRight" });
+  await screen.findByText("Rename");
+}
+
 describe("VaultSwitcher's Connections", () => {
-  it("opens the vault's Connections dialog from its settings", async () => {
+  it("takes the vault to its Connections page", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    render(
-      <PromptProvider>
-        <VaultSwitcher
-          vaults={[{ id: "v1", name: "Work" }]}
-          focusedVaultId="v1"
-          onFocus={() => {}}
-          onNewVault={() => {}}
-          onRenamed={() => {}}
-          onDeleted={() => {}}
-          onUnmounted={() => {}}
-        />
-      </PromptProvider>
-    );
-    await act(async () => {});
-    const trigger = screen.getAllByRole("button")[0];
-    trigger.focus();
-    fireEvent.keyDown(trigger, { key: "Enter" });
-    const settings = await screen.findByLabelText("Work settings");
-    settings.focus();
-    fireEvent.keyDown(settings, { key: "ArrowRight" });
-    fireEvent.click(await screen.findByText("Connections"));
+    const nav = fakeNavigation();
+    render(withNavigation(nav, switcher()));
+    await openSettings();
+    fireEvent.click(screen.getByText("Connections"));
     await act(async () => {
       vi.runAllTimers();
     });
-    expect(await screen.findByText(/Tell “Work” what happens in your tools/)).toBeTruthy();
-    expect(await screen.findByTestId("connection-github")).toBeTruthy();
+    expect(nav.push).toHaveBeenCalledWith("/connections?vault=v1");
     vi.useRealTimers();
   });
 });
@@ -53,7 +63,7 @@ describe("VaultSwitcher's Mount", () => {
       .mockResolvedValue([{ vaultId: "v1", name: "Work", dir: "/Users/me/Markbase/Work" }]);
     const vaults = fakeVaultsPort({ mounted });
     render(
-      withPorts(
+      withNavigation(fakeNavigation(), withPorts(
         { vaults },
         <PromptProvider>
           <VaultSwitcher
@@ -66,7 +76,7 @@ describe("VaultSwitcher's Mount", () => {
             onUnmounted={() => {}}
           />
         </PromptProvider>
-      )
+      ))
     );
     await act(async () => {});
 
@@ -95,7 +105,7 @@ describe("VaultSwitcher's Mount", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const vaults = fakeVaultsPort();
     render(
-      withPorts(
+      withNavigation(fakeNavigation(), withPorts(
         { vaults },
         <PromptProvider>
           <VaultSwitcher
@@ -108,7 +118,7 @@ describe("VaultSwitcher's Mount", () => {
             onUnmounted={() => {}}
           />
         </PromptProvider>
-      )
+      ))
     );
     await act(async () => {});
     const trigger = screen.getAllByRole("button")[0];

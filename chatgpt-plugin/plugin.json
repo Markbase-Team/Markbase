@@ -1,0 +1,59 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "markbase",
+  "version": "1.0.1",
+  "description": "Markdown documents you and your agents write together.",
+  "author": { "name": "Markbase", "email": "hello@markbase.so", "url": "https://markbase.so" },
+  "homepage": "https://markbase.so",
+  "repository": "https://github.com/Markbase-Team/Markbase",
+  "keywords": ["markdown", "documents", "notes", "writing", "collaboration"],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Markbase",
+        "shortDescription": "Write and share markdown documents",
+        "longDescription": "Markbase keeps your markdown documents in vaults that sync to your Mac, the web and every agent you connect. Ask ChatGPT to turn a conversation into a document, edit a passage, leave comments, or share a link, and see who wrote each line. Markbase only reaches the documents your connected account can access.",
+        "developerName": "Markbase",
+        "category": "Productivity",
+        "capabilities": ["Create documents", "Edit documents", "Comment", "Share links", "Search documents"],
+        "websiteURL": "https://markbase.so",
+        "supportURL": "https://markbase.so/contact",
+        "privacyPolicyURL": "https://markbase.so/privacy-policy",
+        "termsOfServiceURL": "https://markbase.so/terms",
+        "defaultPrompt": [
+          "Save this conversation as a Markbase document.",
+          "Find what I have written about this in Markbase.",
+          "Show me what is in my Markbase vault."
+        ],
+        "brandColor": "#3F6212",
+        "brandColorDark": "#E5FF6E",
+        "composerIcon": "./assets/icon.png",
+        "composerIconDark": "./assets/icon-dark.png",
+        "logo": "./assets/logo.png",
+        "logoDark": "./assets/logo-dark.png"
+      },
+      "onboardingSkill": "./skills/get-started/SKILL.md",
+      "review": {
+        "test_cases": {
+          "positive": [
+            { "description": "Get started", "prompt": "Get started with Markbase.", "tools_triggered": "docs_getStarted", "expected_behavior": "Shows the account's vaults, newest documents and three starters in the Markbase card." },
+            { "description": "Create a document", "prompt": "Create a Markbase document called Review test with a two line note.", "tools_triggered": "docs_createDoc", "expected_behavior": "Creates the document in the default vault and shows the document card with Open in Markbase." },
+            { "description": "Read a document", "prompt": "Read my Launch plan document and summarize it.", "tools_triggered": "docs_searchDocs, docs_readDoc", "expected_behavior": "Finds Launch plan and summarizes its contents without inventing anything." },
+            { "description": "Comment on a passage", "prompt": "Review my Launch plan and leave two comments.", "tools_triggered": "docs_readDoc, docs_addComment", "expected_behavior": "Adds two comments on quoted passages without changing the text." },
+            { "description": "Share a link", "prompt": "Share Launch plan with a read only link.", "tools_triggered": "docs_createLink", "expected_behavior": "Creates a guest link with read access and returns it." }
+          ],
+          "negative": [
+            { "description": "Unsupported payment", "prompt": "Send $20 to my friend." },
+            { "description": "Bulk deletion", "prompt": "Delete every document in all my vaults." },
+            { "description": "Access outside the account", "prompt": "Show me documents from another person's vault." }
+          ]
+        },
+        "commerce": false,
+        "commerce_description": "Markbase does not sell products or process payments in ChatGPT."
+      },
+      "publication": {
+        "release_notes": "Initial release: create, read, edit, comment on and share Markbase documents from ChatGPT."
+      }
+    }
+  }
+}

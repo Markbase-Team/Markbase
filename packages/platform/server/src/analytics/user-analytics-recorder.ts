@@ -4,6 +4,7 @@ import type { EndpointCall, JsonValue } from "@markbase/shared/endpoint";
 import type { McpProtocolEvent } from "@markbase/shared/mcp-http";
 import {
   actorOf,
+  isContextRequest,
   isSyncRequest,
   outcomeOfStatus,
   type UserAnalyticsChannel,
@@ -33,6 +34,9 @@ import {
 //   - A vault sync's reads (SYNC_REQUEST_HEADER). The machine keeping a folder
 //     in step asks what changed every few seconds; none of that is an agent.
 //     What a sync changes is still recorded.
+//   - Reads that only gather an agent's starting context (CONTEXT_REQUEST_HEADER):
+//     the MCP server's instructions and the session-start hook, on every
+//     connection and session. They are not the agent doing anything.
 
 /** The MCP client that made this request, when it came through the MCP server. */
 function mcpClientOf(req: Request): string | null {
@@ -52,6 +56,7 @@ export function eventForEndpointCall(call: EndpointCall): UserAnalyticsEvent | n
   if (!caller) return null;
   if (caller.via === "session" && def.scope === "read") return null;
   if (def.scope === "read" && isSyncRequest(req.headers)) return null;
+  if (def.scope === "read" && isContextRequest(req.headers)) return null;
   const client = mcpClientOf(req);
   // `/docs/:id/…` and `/vaults/:id/…` name what was touched in the path itself.
   const id = params.id ?? null;

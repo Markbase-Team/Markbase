@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  agentOfKey,
+  CHATGPT_APPS_URL,
+  chatgptSteps,
   claudeCodeCommand,
   codexCommand,
   connectOptions,
@@ -37,7 +40,7 @@ describe("connect links", () => {
 
   it("uses the instance's own address, and carries no key", () => {
     const options = connectOptions("https://docs.example.com/mcp");
-    expect(options.map((o) => o.id)).toEqual(["claude", "claude-code", "codex", "cursor", "vscode"]);
+    expect(options.map((o) => o.id)).toEqual(["claude", "chatgpt", "claude-code", "codex", "cursor", "vscode"]);
     for (const o of options) {
       const said = decodeURIComponent(`${o.href ?? ""} ${o.copy ?? ""}`);
       expect(said).not.toMatch(/jsk_|Bearer/);
@@ -74,5 +77,41 @@ describe("connect links", () => {
     const own = connectOptions("https://docs.example.com/mcp").find((o) => o.id === "claude");
     expect(own?.kind).toBe("paste");
     expect(own?.href).toBe("https://claude.ai/settings/connectors");
+  });
+
+  it("has ChatGPT paste the instance's address into a custom app, with the steps to get there", () => {
+    const chatgpt = connectOptions("https://docs.example.com/mcp").find((o) => o.id === "chatgpt");
+    expect(chatgpt).toMatchObject({ kind: "paste", href: CHATGPT_APPS_URL, copy: "https://docs.example.com/mcp" });
+    expect(chatgpt?.steps).toEqual(chatgptSteps("https://docs.example.com/mcp"));
+    expect(chatgpt?.steps?.join(" ")).toContain("Add custom MCP server");
+    expect(chatgpt?.steps?.join(" ")).toContain("https://docs.example.com/mcp");
+  });
+});
+
+describe("agentOfKey", () => {
+  it("goes by the provider a key's first call stamped", () => {
+    expect(agentOfKey({ name: "markbase CLI · 2026-11-01", provider: "claude_code" })).toBe("claude-code");
+    expect(agentOfKey({ name: "x", provider: "claude_desktop" })).toBe("claude");
+    expect(agentOfKey({ name: "x", provider: "codex" })).toBe("codex");
+    expect(agentOfKey({ name: "x", provider: "cursor" })).toBe("cursor");
+  });
+
+  it("goes by the client's name before that, and for agents with no provider", () => {
+    const of = (name: string) => agentOfKey({ name: `${name} · 2026-12-01`, provider: "unknown" });
+    expect(of("ChatGPT")).toBe("chatgpt");
+    expect(of("OpenAI")).toBe("chatgpt");
+    expect(of("Visual Studio Code")).toBe("vscode");
+    expect(of("VS Code")).toBe("vscode");
+    expect(of("vscode")).toBe("vscode");
+    expect(of("Claude Code")).toBe("claude-code");
+    expect(of("claude-code")).toBe("claude-code");
+    expect(of("Claude")).toBe("claude");
+    expect(of("codex-mcp-client")).toBe("codex");
+    expect(of("Cursor")).toBe("cursor");
+  });
+
+  it("is no agent's for the CLI before an agent uses it, or a key made by hand", () => {
+    expect(agentOfKey({ name: "markbase CLI · 2026-11-01", provider: "unknown" })).toBeNull();
+    expect(agentOfKey({ name: "laptop", provider: "unknown" })).toBeNull();
   });
 });

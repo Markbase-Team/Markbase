@@ -36,7 +36,7 @@ function llmsTxt(): string {
     INTRO,
     ...sections,
     `## Blog\n\n${blog.join("\n")}`,
-    `## Optional\n\n- [Releases](${SITE}/releases): the desktop app's releases\n- [Privacy](${SITE}/privacy-policy)\n- [Terms](${SITE}/terms)`,
+    `## Optional\n\n- [Releases](${SITE}/releases): the desktop app's releases\n- [Contact](${SITE}/contact)\n- [Privacy](${SITE}/privacy-policy)\n- [Terms](${SITE}/terms)`,
   ].join("\n\n") + "\n";
 }
 
