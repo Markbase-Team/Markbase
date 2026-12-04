@@ -219,6 +219,8 @@ jobs:
     env:
       CANARY_API_KEY: ${{ secrets.CANARY_API_KEY }}
       CANARY_BASE_URL: ${{ vars.CANARY_BASE_URL || 'https://markbase.so' }}
+      # For --repo: GitHub's compare API, read-only.
+      GITHUB_TOKEN: ${{ github.token }}
     steps:
       - name: Is a canary key configured?
         id: secrets
@@ -259,6 +261,9 @@ jobs:
         with:
           node-version: 22
 
+      # A merge right behind this one can replace its deploy before it goes
+      # live (on 2026-12-02 b0bfed8 never served; ec028d8 did). --repo lets a
+      # later commit that includes this one end the wait.
       - name: Wait for the domain to serve this commit, then check the write path
         if: steps.deploy.outputs.deployed == 'true'
-        run: node scripts/canary.mjs --base "$CANARY_BASE_URL" --commit "$GITHUB_SHA"
+        run: node scripts/canary.mjs --base "$CANARY_BASE_URL" --commit "$GITHUB_SHA" --repo "$GITHUB_REPOSITORY"
