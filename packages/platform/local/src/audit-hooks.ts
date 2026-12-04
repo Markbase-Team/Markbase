@@ -323,12 +323,18 @@ export function installAuditHooks(opts: AuditHookOptions = {}): AuditHookResult[
     : found.filter((t) => existsSync(t.folder)).map((t) => t.target);
   if (chosenTargets.length === 0) return [];
   const bin = opts.bin ?? auditBin(opts.env);
-  const chosen = targetsIn(home, sessionBinFor(bin, opts)).filter((t) => chosenTargets.includes(t.target));
+  const sessionBin = sessionBinFor(bin, opts);
+  const chosen = targetsIn(home, sessionBin).filter((t) => chosenTargets.includes(t.target));
+  // A CLI found and checked here is called by its full path in every hook:
+  // the agent runs hooks with the login shell's PATH, which can find an older
+  // markbase, and an older write-audit does not note loose notes (step 7).
+  // Told what to do (opts.sessionContext), the hooks keep the bin they were given.
+  const hookBin = opts.sessionContext === undefined && sessionBin ? sessionBin : bin;
 
   return chosen.map(({ target, name, path, merge }): AuditHookResult => {
     const base = { target, name, path, added: 0, detail: "" };
     try {
-      const { settings, added } = merge(readConfig(path), bin);
+      const { settings, added } = merge(readConfig(path), hookBin);
       if (added === 0) return { ...base, status: "unchanged" };
       if (!writable(path)) return { ...base, status: "skipped", detail: `${path} is read-only` };
       writeConfig(path, settings);

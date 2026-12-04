@@ -195,7 +195,7 @@ describe("installAuditHooks", () => {
     expect(readFileSync(join(home, ".claude", "settings.json"), "utf8")).not.toContain("session-context");
   });
 
-  it("calls the CLI it checked by its full path in the session-start hook, and by name in the others", () => {
+  it("calls the CLI it checked by its full path in every hook", () => {
     const bin = join(home, "bin");
     mkdirSync(bin);
     writeFileSync(join(bin, "markbase"), '#!/bin/sh\n[ "$2" = "--check" ] && echo session-context\n');
@@ -204,10 +204,12 @@ describe("installAuditHooks", () => {
     installAuditHooks({ home, bin: "markbase", env, targets: ["claude-code", "cursor"] });
     const claude = readFileSync(join(home, ".claude", "settings.json"), "utf8");
     expect(claude).toContain(`${join(bin, "markbase")} session-context --agent claude`);
-    expect(claude).toContain('"markbase read-audit --agent claude"');
+    expect(claude).toContain(`${join(bin, "markbase")} read-audit --agent claude`);
+    expect(claude).toContain(`${join(bin, "markbase")} session-end --agent claude`);
     const cursor = readFileSync(join(home, ".cursor", "hooks.json"), "utf8");
     expect(cursor).toContain(`${join(bin, "markbase")} session-context --agent cursor`);
-    expect(cursor).toContain('"markbase write-audit --agent cursor"');
+    expect(cursor).toContain(`${join(bin, "markbase")} write-audit --agent cursor`);
+    expect(cursor).not.toContain('"markbase ');
   });
 
   it("a named agent gets the hooks even when its folder is not there yet", () => {
