@@ -8,6 +8,7 @@ import {
   readHookCall,
   readReadEvents,
   readWriteEvents,
+  recordLooseNotes,
   recordReads,
   recordWrites,
   snapshotWrites,
@@ -76,14 +77,14 @@ export function parseAuditArgs(argv: string[]): AuditArgs {
   return args;
 }
 
-async function readStdin(): Promise<string> {
+export async function readStdin(): Promise<string> {
   if (process.stdin.isTTY) return "";
   const chunks: Buffer[] = [];
   for await (const chunk of process.stdin) chunks.push(Buffer.from(chunk));
   return Buffer.concat(chunks).toString("utf8");
 }
 
-function logError(command: string, error: Error): void {
+export function logError(command: string, error: Error): void {
   try {
     mkdirSync(auditDir(), { recursive: true, mode: 0o700 });
     appendFileSync(
@@ -216,7 +217,12 @@ export async function runWriteAudit(argv: string[]): Promise<void> {
     const call = await callFrom(args, "write");
     if (!call) return;
     if (call.phase === "before") snapshotWrites(call);
-    else recordWrites(call);
+    else {
+      recordWrites(call);
+      // Markdown written outside every vault, for the organize offer when
+      // the session ends (markbase session-end).
+      recordLooseNotes(call);
+    }
     answerCursor(call);
   } catch (e) {
     logError("write-audit", e instanceof Error ? e : new Error(String(e)));

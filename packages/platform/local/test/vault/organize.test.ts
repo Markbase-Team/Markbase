@@ -1,0 +1,348 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { spawnSync } from "node:child_process";
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readlinkSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  unlinkSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { HookCall } from "../../src/vault/agent-hook";
+import {
+  NOTE_MIN_CHARS,
+  OFFER_GAP_MS,
+  SYSTEM_GIT,
+  clearOffer,
+  forgetLooseNotes,
+  isLooseNotePath,
+  markOffered,
+  moveAndLink,
+  offerForSession,
+  organizeDir,
+  planOrganize,
+  readLooseNotes,
+  readOffer,
+  readOrganizeState,
+  recordLooseNotes,
+  repairLinks,
+  writeOffer,
+  writeOrganizeState,
+  type GitInfo,
+  type OrganizeState,
+} from "../../src/vault/organize";
+import type { MountedVault } from "../../src/vault/vault-registry";
+
+// Organizing what agents write: which writes are loose notes, what is kept on
+// record (never the text), when a session is offered, what "Organize" does to
+// a file, and how a link a tool replaced is put back.
+
+let root: string;
+let home: string;
+let vaultDir: string;
+let vaults: MountedVault[];
+const NOTE = "# Plan\n\n" + "x".repeat(NOTE_MIN_CHARS);
+
+beforeEach(() => {
+  root = realpathSync(mkdtempSync(join(tmpdir(), "markbase-organize-")));
+  home = join(root, "mbhome");
+  vaultDir = join(root, "vault");
+  mkdirSync(vaultDir, { recursive: true });
+  vaults = [{ vaultId: "v1", name: "First Vault", dir: vaultDir } as MountedVault];
+});
+afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+function write(path: string, text = NOTE): string {
+  mkdirSync(join(path, ".."), { recursive: true });
+  writeFileSync(path, text);
+  return path;
+}
+
+function call(files: string[], over: Partial<HookCall> = {}): HookCall {
+  return {
+    agent: "claude",
+    session: "s1",
+    event: "PostToolUse",
+    phase: "after",
+    tool: "Write",
+    reads: [],
+    writes: files.map((file) => ({ file, edits: null })),
+    shell: null,
+    cwd: root,
+    ...over,
+  };
+}
+
+const fresh = (): OrganizeState => readOrganizeState(home);
+
+describe("the vault package", () => {
+  it("offers organizing from its index", async () => {
+    const vault = await import("../../src/vault/index");
+    expect(vault.planOrganize).toBe(planOrganize);
+  });
+});
+
+describe("isLooseNotePath", () => {
+  it("is a markdown file outside every vault", () => {
+    expect(isLooseNotePath(join(root, "repo", "PLAN.md"), vaults)).toBe(true);
+    expect(isLooseNotePath(join(root, "notes", "a.markdown"), vaults)).toBe(true);
+  });
+
+  it("is not a file in a vault, another kind of file, a README-style or agent instructions file", () => {
+    expect(isLooseNotePath(join(vaultDir, "a.md"), vaults)).toBe(false);
+    expect(isLooseNotePath(join(root, "a.ts"), vaults)).toBe(false);
+    for (const name of ["README.md", "CHANGELOG.md", "CLAUDE.md", "AGENTS.md"]) {
+      expect(isLooseNotePath(join(root, "repo", name), vaults)).toBe(false);
+    }
+  });
+
+  it("is not in a hidden, dependency or build folder", () => {
+    expect(isLooseNotePath(join(root, ".cache", "a.md"), vaults)).toBe(false);
+    expect(isLooseNotePath(join(root, "node_modules", "x", "a.md"), vaults)).toBe(false);
+    expect(isLooseNotePath(join(root, "dist", "a.md"), vaults)).toBe(false);
+  });
+
+  it("is not a link organizing left, which leads into a vault", () => {
+    const target = write(join(vaultDir, "Inbox", "PLAN.md"));
+    symlinkSync(target, join(root, "PLAN.md"));
+    expect(isLooseNotePath(join(root, "PLAN.md"), vaults)).toBe(false);
+  });
+});
+
+describe("recordLooseNotes", () => {
+  it("notes the path, size, agent and session of a loose note, never its text", () => {
+    const plan = write(join(root, "repo", "PLAN.md"));
+    const noted = recordLooseNotes(call([plan]), { vaults, home, now: new Date("2026-12-03T10:00:00Z") });
+    expect(noted).toEqual([{ path: plan, size: NOTE.length, agent: "claude", session: "s1", at: "2026-12-03T10:00:00.000Z" }]);
+    expect(readFileSync(join(organizeDir(home), "notes.jsonl"), "utf8")).not.toContain("xxxx");
+    expect(readLooseNotes(home)).toEqual(noted);
+  });
+
+  it("notes nothing before a write, for a short or missing file, or for a vault file", () => {
+    const plan = write(join(root, "PLAN.md"));
+    expect(recordLooseNotes(call([plan], { phase: "before" }), { vaults, home })).toEqual([]);
+    const short = write(join(root, "short.md"), "# Hi");
+    const inVault = write(join(vaultDir, "a.md"));
+    const folder = join(root, "folder.md");
+    mkdirSync(folder);
+    expect(recordLooseNotes(call([short, inVault, join(root, "gone.md"), folder]), { vaults, home })).toEqual([]);
+    expect(existsSync(join(organizeDir(home), "notes.jsonl"))).toBe(false);
+  });
+
+  it("uses the machine's vaults, home and clock when not told", () => {
+    // Nothing on record: the call writes no loose note, so nothing is touched.
+    expect(recordLooseNotes(call([]))).toEqual([]);
+  });
+});
+
+describe("readLooseNotes and forgetLooseNotes", () => {
+  it("skips a torn line, and reads nothing when there is no record", () => {
+    expect(readLooseNotes(home)).toEqual([]);
+    mkdirSync(organizeDir(home), { recursive: true });
+    writeFileSync(
+      join(organizeDir(home), "notes.jsonl"),
+      `${JSON.stringify({ path: "/a.md", size: 1, agent: "codex", session: null, at: "t" })}\n{"path":\n${JSON.stringify({ size: 2 })}\n\n`
+    );
+    expect(readLooseNotes(home).map((n) => n.path)).toEqual(["/a.md"]);
+  });
+
+  it("forgets the notes of the files it is given", () => {
+    const a = write(join(root, "a.md"));
+    const b = write(join(root, "b.md"));
+    recordLooseNotes(call([a, b]), { vaults, home });
+    forgetLooseNotes([a], home);
+    expect(readLooseNotes(home).map((n) => n.path)).toEqual([b]);
+  });
+});
+
+describe("organize state", () => {
+  it("is empty at first, and reads back what was written, ignoring what is malformed", () => {
+    expect(fresh()).toEqual({ offeredSessions: [], lastOfferAt: null, mutedFolders: [], links: [], off: false });
+    writeOrganizeState({ ...fresh(), off: true, mutedFolders: ["/x"], lastOfferAt: "2026-12-03T12:00:00.000Z" }, home);
+    expect(fresh()).toMatchObject({ off: true, mutedFolders: ["/x"], lastOfferAt: "2026-12-03T12:00:00.000Z" });
+    writeFileSync(join(organizeDir(home), "state.json"), JSON.stringify({ offeredSessions: "no", links: 3, lastOfferAt: 5 }));
+    expect(fresh()).toEqual({ offeredSessions: [], lastOfferAt: null, mutedFolders: [], links: [], off: false });
+  });
+});
+
+describe("offerForSession", () => {
+  const now = new Date("2026-12-03T12:00:00Z");
+
+  it("offers the session's loose notes that are still there and still loose, once each", () => {
+    const a = write(join(root, "repo", "a.md"));
+    const b = write(join(root, "repo", "b.md"));
+    recordLooseNotes(call([a, a, b]), { vaults, home });
+    recordLooseNotes(call([write(join(root, "other.md"))], { session: "s2" }), { vaults, home });
+    unlinkSync(b);
+    const offer = offerForSession(readLooseNotes(home), { agent: "claude", session: "s1" }, fresh(), { vaults, now });
+    expect(offer).toEqual({ agent: "claude", session: "s1", files: [a], at: now.toISOString() });
+  });
+
+  it("offers nothing for a session with no notes, one offered already, within a day of the last, when off, or in a muted folder", () => {
+    const a = write(join(root, "repo", "a.md"));
+    recordLooseNotes(call([a]), { vaults, home });
+    const notes = readLooseNotes(home);
+    const s1 = { agent: "claude", session: "s1" };
+    expect(offerForSession(notes, { agent: "codex", session: "s1" }, fresh(), { vaults, now })).toBeNull();
+    expect(offerForSession(notes, s1, { ...fresh(), offeredSessions: ["claude:s1"] }, { vaults, now })).toBeNull();
+    const recent = new Date(now.getTime() - OFFER_GAP_MS + 60_000).toISOString();
+    expect(offerForSession(notes, s1, { ...fresh(), lastOfferAt: recent }, { vaults, now })).toBeNull();
+    expect(offerForSession(notes, s1, { ...fresh(), off: true }, { vaults, now })).toBeNull();
+    expect(offerForSession(notes, s1, { ...fresh(), mutedFolders: [join(root, "repo")] }, { vaults, now })).toBeNull();
+    // A day later, and a folder that only shares a prefix, do not hold it back.
+    const dayAgo = new Date(now.getTime() - OFFER_GAP_MS).toISOString();
+    expect(offerForSession(notes, s1, { ...fresh(), lastOfferAt: dayAgo, mutedFolders: [join(root, "rep")] }, { vaults, now })).not.toBeNull();
+  });
+
+  it("treats a session with no id as one", () => {
+    const a = write(join(root, "a.md"));
+    recordLooseNotes(call([a], { session: null }), { vaults, home });
+    const offer = offerForSession(readLooseNotes(home), { agent: "claude", session: null }, fresh(), { vaults, now });
+    expect(offer?.files).toEqual([a]);
+    expect(markOffered(fresh(), offer!).offeredSessions).toEqual(["claude:"]);
+  });
+
+  it("remembers the session and the time, and only the last 200 sessions", () => {
+    const state = { ...fresh(), offeredSessions: Array.from({ length: 200 }, (_, i) => `x:${i}`) };
+    const next = markOffered(state, { agent: "claude", session: "s9", files: [], at: "2026-12-03T12:00:00.000Z" });
+    expect(next.offeredSessions).toHaveLength(200);
+    expect(next.offeredSessions.at(-1)).toBe("claude:s9");
+    expect(next.lastOfferAt).toBe("2026-12-03T12:00:00.000Z");
+  });
+});
+
+describe("the offer file", () => {
+  it("is written, read and cleared; a missing or malformed one is no offer", () => {
+    expect(readOffer(home)).toBeNull();
+    writeOffer({ agent: "codex", session: "s", files: ["/a.md"], at: "t" }, home);
+    expect(readOffer(home)).toEqual({ agent: "codex", session: "s", files: ["/a.md"], at: "t" });
+    clearOffer(home);
+    expect(readOffer(home)).toBeNull();
+    clearOffer(home);
+    writeFileSync(join(organizeDir(home), "offer.json"), JSON.stringify({ files: "no" }));
+    expect(readOffer(home)).toBeNull();
+  });
+});
+
+describe("planOrganize", () => {
+  const git = (tracked: string[], root: string | null): GitInfo => ({
+    root: () => root,
+    tracked: (f) => tracked.includes(f),
+  });
+
+  it("makes vaults of tracked folders, leaves tracked repo-root files, and moves the rest", () => {
+    const repo = join(root, "repo");
+    const spec = join(repo, "docs", "spec.md");
+    const adr = join(repo, "docs", "adr.md");
+    const plan = join(repo, "PLAN.md");
+    const scratch = join(repo, "scratch.md");
+    const steps = planOrganize([spec, plan, scratch, adr], git([spec, adr, plan], repo));
+    expect(steps).toEqual([
+      { kind: "folder", dir: join(repo, "docs"), files: [spec, adr] },
+      { kind: "skip", file: plan, why: "tracked-in-repo-root" },
+      { kind: "move", file: scratch },
+    ]);
+  });
+
+  it("moves files outside any repo", () => {
+    expect(planOrganize([join(root, "a.md")], git([], null))).toEqual([{ kind: "move", file: join(root, "a.md") }]);
+  });
+
+  it("asks real git by default", () => {
+    const repo = join(root, "real");
+    mkdirSync(join(repo, "docs"), { recursive: true });
+    spawnSync("git", ["init", "-q"], { cwd: repo });
+    const tracked = write(join(repo, "docs", "spec.md"));
+    const loose = write(join(repo, "PLAN.md"));
+    spawnSync("git", ["add", "docs/spec.md"], { cwd: repo });
+    expect(SYSTEM_GIT.root(tracked)).toBe(repo);
+    expect(SYSTEM_GIT.tracked(tracked)).toBe(true);
+    expect(SYSTEM_GIT.tracked(loose)).toBe(false);
+    expect(SYSTEM_GIT.root(join(root, "a.md"))).toBeNull();
+    expect(planOrganize([tracked, loose]).map((s) => s.kind)).toEqual(["folder", "move"]);
+  });
+});
+
+describe("moveAndLink", () => {
+  it("moves the file into the inbox and leaves a link at its path that leads there", () => {
+    const plan = write(join(root, "repo", "PLAN.md"));
+    const { link, target } = moveAndLink(plan, join(vaultDir, "Inbox"));
+    expect(link).toBe(plan);
+    expect(target).toBe(join(vaultDir, "Inbox", "PLAN.md"));
+    expect(lstatSync(plan).isSymbolicLink()).toBe(true);
+    expect(readFileSync(plan, "utf8")).toBe(NOTE);
+    // A write at the old path lands in the vault file.
+    writeFileSync(plan, "# Plan v2");
+    expect(readFileSync(target, "utf8")).toBe("# Plan v2");
+  });
+
+  it("takes a free name when the inbox has one already", () => {
+    write(join(vaultDir, "Inbox", "PLAN.md"), "older");
+    write(join(vaultDir, "Inbox", "PLAN 2.md"), "older");
+    const { target } = moveAndLink(write(join(root, "PLAN.md")), join(vaultDir, "Inbox"));
+    expect(target).toBe(join(vaultDir, "Inbox", "PLAN 3.md"));
+  });
+
+  it("copies and removes when the move crosses volumes", () => {
+    const plan = write(join(root, "PLAN.md"));
+    const { target } = moveAndLink(plan, join(vaultDir, "Inbox"), () => {
+      throw new Error("EXDEV");
+    });
+    expect(readFileSync(target, "utf8")).toBe(NOTE);
+    expect(readlinkSync(plan)).toBe(target);
+  });
+});
+
+describe("repairLinks", () => {
+  function linked(name: string) {
+    return moveAndLink(write(join(root, name)), join(vaultDir, "Inbox"));
+  }
+
+  it("keeps a link that still leads to its file", () => {
+    const l = linked("a.md");
+    expect(repairLinks([l])).toEqual({ kept: [l], repaired: [], dropped: [] });
+  });
+
+  it("puts back a link a tool replaced with a newer plain file, keeping the newer text", () => {
+    const l = linked("a.md");
+    unlinkSync(l.link);
+    writeFileSync(l.link, "# Saved by an editor that renames");
+    const later = new Date(Date.now() + 60_000);
+    utimesSync(l.link, later, later);
+    expect(repairLinks([l])).toEqual({ kept: [l], repaired: [l], dropped: [] });
+    expect(lstatSync(l.link).isSymbolicLink()).toBe(true);
+    expect(readFileSync(l.target, "utf8")).toBe("# Saved by an editor that renames");
+  });
+
+  it("keeps the vault's text when it changed after the plain file", () => {
+    const l = linked("a.md");
+    unlinkSync(l.link);
+    writeFileSync(l.link, "# Older");
+    const earlier = new Date(Date.now() - 60_000);
+    utimesSync(l.link, earlier, earlier);
+    writeFileSync(l.target, "# Newer, from the cloud");
+    repairLinks([l]);
+    expect(readFileSync(l.link, "utf8")).toBe("# Newer, from the cloud");
+  });
+
+  it("drops a link that was deleted, points somewhere else, or whose file is gone", () => {
+    const deleted = linked("a.md");
+    unlinkSync(deleted.link);
+    const elsewhere = linked("b.md");
+    unlinkSync(elsewhere.link);
+    symlinkSync(write(join(root, "other.md")), elsewhere.link);
+    const orphan = linked("c.md");
+    unlinkSync(orphan.link);
+    writeFileSync(orphan.link, "plain");
+    unlinkSync(orphan.target);
+    expect(repairLinks([deleted, elsewhere, orphan])).toEqual({ kept: [], repaired: [], dropped: [deleted, elsewhere, orphan] });
+  });
+});

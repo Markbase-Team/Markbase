@@ -1,0 +1,191 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { lstatSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { NOTE_MIN_CHARS, readOffer, readOrganizeState, writeOffer, type MountedVault } from "@markbase/local/vault";
+import { OFFER_POLL_MS, ORGANIZE_WINDOW, registerOrganize, type OrganizeWindowDeps, type OrganizeWindowLike } from "../src/organize-window";
+
+// The organize window in the app: it opens in the top right when an offer is
+// waiting and the app is signed in, never twice at once, without taking
+// focus; and its buttons reach organize-popup.ts. Electron is faked.
+
+let root: string;
+let home: string;
+
+beforeEach(() => {
+  root = realpathSync(mkdtempSync(join(tmpdir(), "markbase-organize-win-")));
+  home = join(root, "mbhome");
+});
+afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+class FakeWindow implements OrganizeWindowLike {
+  shown = false;
+  closed = false;
+  loaded: string | null = null;
+  private onReady: (() => void) | null = null;
+  private onClosed: (() => void) | null = null;
+  constructor(readonly bounds: { x: number; y: number; width: number; height: number }) {}
+  once(_e: "ready-to-show", l: () => void) {
+    this.onReady = l;
+  }
+  on(_e: "closed", l: () => void) {
+    this.onClosed = l;
+  }
+  showInactive() {
+    this.shown = true;
+  }
+  close() {
+    this.closed = true;
+    this.onClosed?.();
+  }
+  isDestroyed() {
+    return this.closed;
+  }
+  async loadFile(path: string) {
+    this.loaded = path;
+    this.onReady?.();
+  }
+}
+
+function setup(over: Partial<OrganizeWindowDeps> = {}) {
+  const windows: FakeWindow[] = [];
+  const handlers = new Map<string, () => unknown>();
+  const ticks: (() => void)[] = [];
+  let signedIn = true;
+  const shownMain: number[] = [];
+  const vaultDir = join(root, "vault");
+  const deps: OrganizeWindowDeps = {
+    createWindow: (b) => {
+      const w = new FakeWindow(b);
+      windows.push(w);
+      return w;
+    },
+    workArea: () => ({ x: 0, y: 25, width: 1440, height: 875 }),
+    pagePath: () => "/tmp/organize.html",
+    handle: (c, l) => handlers.set(c, l),
+    every: (ms, fn) => {
+      expect(ms).toBe(OFFER_POLL_MS);
+      ticks.push(fn);
+    },
+    signedIn: () => signedIn,
+    showMainWindow: () => shownMain.push(1),
+    createVault: async (name) => ({ id: "v-new", name }),
+    mountAt: async () => ({ ok: true }),
+    mountedVaults: () => [{ vaultId: "v1", name: "First Vault", dir: vaultDir, ownerId: "me" } as MountedVault],
+    isMine: (v) => v.ownerId === "me",
+    log: () => {},
+    home,
+    ...over,
+  };
+  const ui = registerOrganize(deps);
+  const tick = () => ticks.forEach((t) => t());
+  const call = (channel: string) => handlers.get(channel)!();
+  return { ui, windows, tick, call, shownMain, signOut: () => (signedIn = false), vaultDir };
+}
+
+function offer(files: string[] = []) {
+  writeOffer({ agent: "claude", session: "s1", files, at: "2026-12-03T12:00:00.000Z" }, home);
+}
+
+function note(path: string): string {
+  mkdirSync(join(path, ".."), { recursive: true });
+  writeFileSync(path, "# N\n\n" + "x".repeat(NOTE_MIN_CHARS));
+  return path;
+}
+
+describe("the organize window", () => {
+  it("opens in the top right when an offer is waiting and the app is signed in, without taking focus, once", () => {
+    const { ui, windows, tick } = setup();
+    tick();
+    expect(windows).toHaveLength(0);
+    offer();
+    tick();
+    tick();
+    expect(windows).toHaveLength(1);
+    expect(windows[0].bounds).toEqual({ x: 1440 - ORGANIZE_WINDOW.width - ORGANIZE_WINDOW.margin, y: 25 + ORGANIZE_WINDOW.top, width: ORGANIZE_WINDOW.width, height: ORGANIZE_WINDOW.height });
+    expect(windows[0].shown).toBe(true);
+    expect(windows[0].loaded).toBe("/tmp/organize.html");
+    expect(ui.isOpen()).toBe(true);
+    ui.openWindow();
+    expect(windows).toHaveLength(1);
+  });
+
+  it("waits while signed out", () => {
+    const { windows, tick, signOut } = setup();
+    offer();
+    signOut();
+    tick();
+    expect(windows).toHaveLength(0);
+  });
+
+  it("shows the waiting offer, and closes on Not now, Don't ask, Open Markbase and Done", async () => {
+    const { windows, tick, call, shownMain } = setup();
+    for (const channel of ["organize:dismiss", "organize:mute", "organize:open-app", "organize:close"]) {
+      offer([join(root, "notes", "a.md")]);
+      tick();
+      const w = windows.at(-1)!;
+      expect(call("organize:offer")).toMatchObject({ agent: "claude" });
+      await call(channel);
+      expect(w.closed).toBe(true);
+    }
+    expect(shownMain).toEqual([1]);
+    // Not now and Don't ask drop the offer; Don't ask also remembers the folder.
+    expect(readOrganizeState(home).mutedFolders).toEqual([join(root, "notes")]);
+    // Closing a window that is already closed, or with no offer, is fine.
+    await call("organize:close");
+    await call("organize:dismiss");
+    await call("organize:mute");
+  });
+
+  it("organizes: a loose note goes to the Inbox of this account's vault, a repo folder to a new vault", async () => {
+    const made: string[] = [];
+    const { call, vaultDir } = setup({
+      mountAt: async (id, name, dir) => {
+        made.push(`${id} ${name} ${dir}`);
+        return { ok: true };
+      },
+    });
+    const loose = note(join(root, "loose.md"));
+    offer([loose]);
+    const result = (await call("organize:run")) as { files: { kind: string; detail: string }[] };
+    expect(result.files).toEqual([{ file: loose, kind: "inbox", detail: join(vaultDir, "Inbox", "loose.md") }]);
+    expect(lstatSync(loose).isSymbolicLink()).toBe(true);
+    expect(readOffer(home)).toBeNull();
+    expect(await call("organize:run")).toEqual({ files: [], errors: ["Nothing to organize any more."] });
+    expect(made).toEqual([]);
+  });
+
+  it("makes a repo folder a vault through the API and mounts it, and reports a refusal at either step", async () => {
+    const repo = join(root, "repo");
+    mkdirSync(join(repo, "docs"), { recursive: true });
+    const { spawnSync } = await import("node:child_process");
+    spawnSync("git", ["init", "-q"], { cwd: repo });
+    const spec = note(join(repo, "docs", "spec.md"));
+    spawnSync("git", ["add", "docs/spec.md"], { cwd: repo });
+
+    const mounted: string[] = [];
+    let s = setup({ mountAt: async (id, name, dir) => (mounted.push(`${id}|${name}|${dir}`), { ok: true }) });
+    offer([spec]);
+    expect(((await s.call("organize:run")) as { files: { kind: string }[] }).files.map((f) => f.kind)).toEqual(["vault"]);
+    expect(mounted).toEqual([`v-new|repo docs|${join(repo, "docs")}`]);
+
+    s = setup({ createVault: async () => ({ error: "Unauthorized" }) });
+    offer([spec]);
+    expect(((await s.call("organize:run")) as { errors: string[] }).errors).toEqual([`${join(repo, "docs")}: Unauthorized`]);
+
+    s = setup({ mountAt: async () => ({ ok: false, error: "taken" }) });
+    offer([spec]);
+    expect(((await s.call("organize:run")) as { errors: string[] }).errors).toEqual([`${join(repo, "docs")}: taken`]);
+
+    s = setup({ mountAt: async () => ({ ok: false }) });
+    offer([spec]);
+    expect(((await s.call("organize:run")) as { errors: string[] }).errors).toEqual([`${join(repo, "docs")}: couldn't sync the folder`]);
+  });
+
+  it("has no Inbox when none of the vaults on this Mac is this account's", async () => {
+    const { call } = setup({ isMine: () => false });
+    const loose = note(join(root, "loose.md"));
+    offer([loose]);
+    expect(((await call("organize:run")) as { errors: string[] }).errors).toEqual([`${loose}: no vault on this Mac to put it in`]);
+  });
+});
