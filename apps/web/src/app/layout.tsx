@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { DM_Sans } from "next/font/google";
+import localFont from "next/font/local";
 import Script from "next/script";
 import { connection } from "next/server";
 import { instanceConfigScript } from "@markbase/shared/instance-config";
@@ -12,10 +12,13 @@ import "./globals.css";
 // Google Analytics (gtag.js) measurement ID.
 const GA_MEASUREMENT_ID = "G-0BYMHHF3LY";
 
-// Single brand font for the whole app (loaded from Google, not local).
-const dmSans = DM_Sans({
+// Single brand font for the whole app. The file is in the repo (./fonts), not
+// fetched from Google at build time: a build without Vercel's cache asked
+// Google every time, and when Google did not answer the build failed.
+const dmSans = localFont({
+  src: "./fonts/dm-sans-latin-wght.woff2",
+  weight: "100 1000",
   variable: "--font-sans",
-  subsets: ["latin"],
 });
 
 export const metadata: Metadata = {
