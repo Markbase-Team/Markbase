@@ -397,7 +397,8 @@ try {
   check(true, "the organize toast shows the offer");
   await pressIn(pop, "act");
   await until("organized", () => pop.evaluate(`document.getElementById("act").textContent === "Open"`));
-  check((await pop.evaluate(`document.getElementById("text").textContent`)) === "2 notes organized", "the toast says what it did");
+  check((await pop.evaluate(`document.getElementById("text").textContent`)) === "2 notes moved to Markbase", "the toast says what it did");
+  check((await pop.evaluate(`document.getElementById("sub").textContent`)) === "spec.md, PLAN.md", "the toast names the files");
   check(lstatSync(plan).isSymbolicLink(), "the loose note is a link to the vault's Inbox");
   check(
     JSON.parse(readFileSync(join(mac2.mbhome, "config.json"), "utf8")).vaults.some((v) => v.dir === join(repo, "docs")),

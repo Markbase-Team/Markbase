@@ -241,11 +241,11 @@ knows what they are.
 A small toast at the top center of the screen, just under the menu bar
 (like Notion's meeting prompt), that does not take focus:
 
-> **Claude wrote 2 notes**  · Not in Markbase yet   [Organize]  [close]
+> **Claude wrote 2 notes**  · PLAN.md, spec.md   [Move]  [close]
 
-The files are named on hover. After Organize it reads "2 notes organized ·
-Same paths, now in Markbase" with Open, and closes itself after four
-seconds. Closing it is "not now"; closing it twice for a folder stops the
+Their full paths are on hover. After Move it reads "2 notes moved to
+Markbase" with the file names and an Open button, and closes itself after
+four seconds. Closing it is "not now"; closing it twice for a folder stops the
 offers there.
 
 **What "Organize" does**

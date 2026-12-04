@@ -80,9 +80,9 @@
       </div>
       <div class="text" id="box">
         <div class="line" id="text">Notes from an agent</div>
-        <div class="line" id="sub">Not in Markbase yet</div>
+        <div class="line" id="sub"></div>
       </div>
-      <button class="act" id="act">Organize</button>
+      <button class="act" id="act">Move</button>
       <button class="close" id="close" aria-label="Not now">
         <!-- lucide: x -->
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
@@ -93,6 +93,7 @@
       const $ = (id) => document.getElementById(id);
       const AGENTS = { claude: "Claude", codex: "Codex", cursor: "Cursor" };
       const notes = (n) => `${n} ${n === 1 ? "note" : "notes"}`;
+      const names = (files) => files.map((f) => f.split("/").pop()).join(", ");
       // How long the result stays before the toast closes itself.
       const DONE_MS = 4000;
 
@@ -102,21 +103,22 @@
         if (!offer) return bridge.close();
         const who = AGENTS[offer.agent] || "An agent";
         $("text").textContent = `${who} wrote ${notes(offer.files.length)}`;
+        $("sub").textContent = names(offer.files);
         $("box").title = offer.files.join("\n");
         $("close").onclick = () => bridge.dismiss();
         $("act").onclick = async () => {
           $("act").disabled = true;
-          $("act").textContent = "Organizing…";
+          $("act").textContent = "Moving…";
           const result = await bridge.run();
           const done = result.files.filter((f) => f.kind !== "kept").length;
           if (result.errors.length && done === 0) {
-            $("text").textContent = "Couldn't organize them";
+            $("text").textContent = "Couldn't move them";
             $("sub").textContent = "Hover for why";
             $("box").title = result.errors.join("\n");
             $("box").className = "text error";
           } else {
-            $("text").textContent = `${notes(done)} organized`;
-            $("sub").textContent = "Same paths, now in Markbase";
+            $("text").textContent = `${notes(done)} moved to Markbase`;
+            $("sub").textContent = names(result.files.filter((f) => f.kind !== "kept").map((f) => f.file));
             $("box").title = result.files.map((f) => `${f.file}: ${f.detail}`).join("\n");
           }
           $("act").disabled = false;
