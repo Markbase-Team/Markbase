@@ -11,10 +11,7 @@ vi.mock("@/components/site-header", () => ({ SiteHeader: () => <header>site head
 vi.mock("@markbase/docs/server", () => ({ listPublishedDocs: async () => [] }));
 vi.mock("@/lib/latest-release", () => ({ latestMacVersion: async () => null }));
 vi.mock("@/components/stay-in-touch", () => ({ StayInTouchForm: () => null }));
-vi.mock("next/font/google", () => {
-  const font = () => ({ className: "font", variable: "font" });
-  return { Fragment_Mono: font, Geist: font, Manrope: font };
-});
+vi.mock("next/font/local", () => ({ default: () => ({ className: "font", variable: "font" }) }));
 
 describe("the contact page", () => {
   it("gives the address, the issue tracker and the docs, between the site header and footer", async () => {

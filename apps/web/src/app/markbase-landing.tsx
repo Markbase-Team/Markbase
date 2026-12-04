@@ -1,6 +1,6 @@
 import Link from "next/link";
 import Image from "next/image";
-import { Fragment_Mono, Geist, Manrope } from "next/font/google";
+import localFont from "next/font/local";
 import {
   ArrowRight,
   Box,
@@ -28,11 +28,12 @@ const NPM_CLI_URL = "https://www.npmjs.com/package/@markbase/cli";
 
 // The landing's own type, scoped to this page so the app keeps DM Sans:
 // Manrope for display and card titles, Geist for everything else, Fragment
-// Mono for commands. All three are Google fonts, loaded the same way as the
-// app's brand font in layout.tsx.
-const display = Manrope({ subsets: ["latin"], weight: ["600", "700"], variable: "--font-landing-display" });
-const body = Geist({ subsets: ["latin"], weight: ["400", "500", "600"], variable: "--font-landing-sans" });
-const mono = Fragment_Mono({ subsets: ["latin"], weight: "400", variable: "--font-landing-mono" });
+// Mono for commands. Kept in ./fonts and loaded the same way as the app's
+// brand font in layout.tsx.
+// The files are in the repo (./fonts), so a build never fetches from Google.
+const display = localFont({ src: "./fonts/manrope-latin-wght.woff2", weight: "200 800", variable: "--font-landing-display" });
+const body = localFont({ src: "./fonts/geist-latin-wght.woff2", weight: "100 900", variable: "--font-landing-sans" });
+const mono = localFont({ src: "./fonts/fragment-mono-latin-400.woff2", weight: "400", variable: "--font-landing-mono" });
 
 const DISPLAY = "font-[family-name:var(--font-landing-display)]";
 const MONO = "font-[family-name:var(--font-landing-mono)]";
