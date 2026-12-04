@@ -51,15 +51,16 @@ describe("withToolHooks", () => {
 });
 
 describe("withCursorHooks", () => {
-  it("adds both hooks with the version Cursor wants, once", () => {
+  it("adds its hooks with the version Cursor wants, once", () => {
     const first = withCursorHooks({ hooks: { stop: [{ command: "./done.sh" }] } }, "markbase");
-    expect(first.added).toBe(2);
+    expect(first.added).toBe(3);
     expect(first.settings).toEqual({
       version: 1,
       hooks: {
         stop: [{ command: "./done.sh" }],
         beforeReadFile: [{ command: "markbase read-audit --agent cursor" }],
         afterFileEdit: [{ command: "markbase write-audit --agent cursor" }],
+        sessionStart: [{ command: "markbase session-context --agent cursor" }],
       },
     });
     expect(withCursorHooks(first.settings, "markbase").added).toBe(0);

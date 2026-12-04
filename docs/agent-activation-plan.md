@@ -101,28 +101,72 @@ asks when it needs one.
 - **E2E, DMG**: the same with the app's connection; the new documents appear in
   the app's sidebar (CDP screenshot) and, for a mounted vault, as files.
 
-### 3. Claude Code knows what is in the vault
+### 3. Every agent knows what is in the vault
 
-The desktop app already installs Claude Code hooks (`audit-hooks.ts`). Add a
-`SessionStart` hook that prints one short line of context: the person's
-vaults and newest document titles, so "continue the dark mode work" lands on
-the right document. It must never slow or break a session: a short timeout,
-silent when signed out or offline.
+A connected agent does not know which documents exist until it thinks to
+search, so "continue the dark mode work" can miss "PRD: Dark mode". The
+answer is one short line, for example:
+
+> Your Markbase vaults: First Vault (PRD: Dark mode, Pricing plan), Blog (Launch post). Look there before asking the person to paste earlier work.
+
+It is built by one shared function from the answer `docs_getStarted` already
+gives (vaults and newest titles), and reaches agents two ways:
+
+1. **The MCP server's instructions.** On `initialize` and `server/discover`
+   the server adds the line for the connected account. Every agent that reads
+   server instructions gets it, with nothing to install: Claude Desktop,
+   claude.ai, Claude Code, and likely VS Code (not Codex, see below). A failed or slow read
+   leaves the line out; the connection never fails because of it.
+2. **A session-start hook**, installed beside the audit hooks the app and
+   `markbase mcp install` already add, running `markbase session-context`. It
+   gives an agent working in a folder a fresh line at each session start.
+   It is added only for a `markbase` CLI on the PATH that has the command (an
+   older CLI would print its help into every session; npx would download the
+   CLI at every session start). It reads the key `markbase login` saves, so
+   on a machine with only the desktop app (whose key stays in the app) it
+   prints nothing, and the server instructions carry the overview instead.
+
+Which agents each way reaches, from their documentation (checked 2026-12-02):
+
+| Agent | Server instructions | Session-start hook |
+|---|---|---|
+| Claude Code (terminal, and the Code tab in Claude Desktop) | yes | `SessionStart`, JSON `hookSpecificOutput.additionalContext` |
+| Codex | no: checked with Codex 0.173, it does not give the model the server's instructions | `SessionStart`, same JSON shape; Codex runs a new hook only after the person approves it |
+| Cursor | expected | `sessionStart`, JSON `additional_context`; reports say the context does not always reach the model, so best effort |
+| Claude Desktop (chat, Cowork) | yes | none: chat has no hooks, and Cowork does not fire them |
+| claude.ai | yes | none |
+| ChatGPT | unknown | none |
+| VS Code | expected | not ours |
 
 - **Unit**
-  - The installer adds the hook once, keeps other hooks, runs twice without
-    adding it again, and leaves an unreadable file alone (extends
-    `audit-hooks` tests).
-  - The context line: lists at most N titles, is empty when signed out, empty
-    on a network error or timeout, and never prints a key.
-- **E2E, DMG**: install the built app; check `~/.claude/settings.json` gained
-  exactly one `SessionStart` entry; with "PRD: Dark mode" in the vault, run
-  `claude -p "continue the dark mode work"` in an empty folder and check it
-  read that document. Uninstall path: signing out leaves the hook silent.
-- **E2E, website**: a person who connected Claude Code from the website (no
-  app, no hook) runs the same sessions without errors, and the step-1
-  instructions still find the document by search. Records that the hook is
-  desktop only.
+  - The line: vault names with their newest titles, at most 10 titles,
+    nothing for an account with no vaults, no keys or ids in it.
+  - The server adds it on `initialize` and `server/discover` only, both
+    protocol versions; a failed or slow read (timeout) leaves the plain
+    instructions; other methods do not read it at all.
+  - `markbase session-context --agent claude|codex|cursor`: the JSON each
+    agent expects, `{}` when signed out, offline or timed out, never a
+    non-zero exit.
+  - The installer adds the hook once per agent, keeps other hooks, adds
+    nothing the second time, and leaves an unreadable file alone.
+- **E2E**: each agent below, with a fresh account per surface that has "PRD:
+  Dark mode" in its vault. The check is the same everywhere: in an empty
+  folder, "Let's continue the dark mode work" reads that document. Run 5 times
+  on `main` and on the branch; tool calls are read from
+  `user_analytics_events`.
+
+  | Agent | Website account | DMG account |
+  |---|---|---|
+  | Claude Code | instructions only (no hook on a web-only machine) | instructions and the hook the built app installed (scratch `HOME`, `--settings` pointing at it) |
+  | Codex | instructions (MCP over HTTP) | instructions and its hook, approved |
+  | Cursor | instructions | instructions and its hook |
+  | Claude Desktop | after deploy, against production, with a test account | the same, through the app's Claude button |
+  | claude.ai | after deploy, against production | n/a |
+  | ChatGPT | after deploy, against production; records whether instructions reach it at all | n/a |
+
+  Plus, on the DMG: `settings.json`, `~/.codex/hooks.json` and
+  `~/.cursor/hooks.json` in the scratch home each gained exactly one
+  session-start entry, and signing out makes the hook print `{}`.
 
 ### 4. "Try this next" right after connecting
 
@@ -177,7 +221,7 @@ route.
 |---|---|---|---|---|---|
 | 1. Instructions | | | | | |
 | 2. Starters | | | | | |
-| 3. SessionStart hook | | | | | |
+| 3. Vault overview | (this PR) | done | done | done (Cursor skipped) | |
 | 4. Try this next | | | | | |
 | 5. Ask Claude | | | | | |
 | 6. Email | | | | | |
