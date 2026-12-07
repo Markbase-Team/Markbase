@@ -76,8 +76,13 @@ describe("NewVaultForm in a browser", () => {
     const [title, opts] = toastSuccess.mock.calls[0];
     expect(title).toBe('"Work" is ready');
     const open = vi.spyOn(window, "open").mockReturnValue(null);
+    const gtag = vi.fn();
+    Object.assign(window, { gtag });
     (opts as { action: { onClick: () => void } }).action.onClick();
     expect(open).toHaveBeenCalledWith(expect.stringContaining("Markbase-arm64.dmg"), "_blank", "noopener");
+    // Google Analytics hears about the download.
+    expect(gtag).toHaveBeenCalledWith("event", "file_download", expect.objectContaining({ file_name: "Markbase-arm64.dmg" }));
+    Reflect.deleteProperty(window, "gtag");
   });
 
   it("inside an AI app's card: no download, and a plain toast", async () => {

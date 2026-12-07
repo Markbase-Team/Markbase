@@ -7,6 +7,7 @@ import { recordSignupSource } from "@markbase/server/analytics/funnel/signup-sou
 import { recordFunnelEvent } from "@markbase/server/analytics/funnel/events-store";
 import { recordSignUp } from "@markbase/server/analytics/funnel/signup";
 import { signupSource } from "@/lib/funnels";
+import { leaveSignUpForAnalytics } from "@/lib/ga-sign-up";
 
 export const runtime = "nodejs";
 
@@ -70,7 +71,7 @@ export async function GET(req: NextRequest) {
         // Headed for a connector's authorize page, this account is being made
         // for an AI app, so its source is "mcp".
         const source = signupSource(next);
-        await Promise.all([
+        const [signedUp] = await Promise.all([
           recordSignUp(data.user, source),
           recordFunnelEvent(data.user.id, {
             name: "account.sign_in",
@@ -78,6 +79,8 @@ export async function GET(req: NextRequest) {
             props: { method: data.user.app_metadata?.provider ?? "unknown" },
           }),
         ]);
+        // The page reports a new account to Google Analytics, by its channel.
+        if (signedUp) leaveSignUpForAnalytics(response.cookies, data.user.app_metadata?.provider ?? "unknown", origin.startsWith("https:"));
       }
       response.cookies.delete(SIGNUP_SOURCE_COOKIE);
       return response;

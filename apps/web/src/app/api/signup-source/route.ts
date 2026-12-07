@@ -5,6 +5,7 @@ import { SIGNUP_SOURCE_COOKIE } from "@markbase/shared/analytics/funnel/signup-s
 import { recordSignupSource } from "@markbase/server/analytics/funnel/signup-source-store";
 import { recordSignUp } from "@markbase/server/analytics/funnel/signup";
 import { signupSource } from "@/lib/funnels";
+import { leaveSignUpForAnalytics } from "@/lib/ga-sign-up";
 
 export const runtime = "nodejs";
 
@@ -22,7 +23,11 @@ export async function POST(req: Request) {
   const jar = await cookies();
   const outcome = await recordSignupSource(user, jar.get(SIGNUP_SOURCE_COOKIE)?.value);
   // Where the person was headed says whether this account is for a connector.
-  await recordSignUp(user, signupSource(new URL(req.url).searchParams.get("next")));
+  const url = new URL(req.url);
+  if (await recordSignUp(user, signupSource(url.searchParams.get("next")))) {
+    // The page reports a new account to Google Analytics, by its channel.
+    leaveSignUpForAnalytics(jar, user.app_metadata?.provider ?? "email", url.protocol === "https:");
+  }
   jar.delete(SIGNUP_SOURCE_COOKIE);
   return NextResponse.json({ outcome });
 }

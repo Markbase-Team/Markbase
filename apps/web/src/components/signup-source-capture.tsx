@@ -10,6 +10,7 @@ import {
   shouldReplace,
   sourceCookieAttributes,
 } from "@markbase/shared/analytics/funnel/signup-source";
+import { reportPendingSignUp } from "./google-analytics";
 
 // Remembers how this browser first arrived, in a cookie the sign-up later
 // reads (see @markbase/shared/analytics/funnel/signup-source). Mounted once in the root layout so the
@@ -38,8 +39,11 @@ export function SignupSourceCapture() {
  * Tell the server the signed-in browser's source, after a sign-up that never
  * passes through /auth/callback (an email sign-up that is signed in at once,
  * or an invite-code join). Fire-and-forget: the account is made either way.
+ * A new account comes back with a cookie for Google Analytics, reported here.
  */
 export function reportSignupSource(next?: string): void {
   const query = next ? `?next=${encodeURIComponent(next)}` : "";
-  void fetch(`/api/signup-source${query}`, { method: "POST", keepalive: true }).catch(() => undefined);
+  void fetch(`/api/signup-source${query}`, { method: "POST", keepalive: true })
+    .then(() => reportPendingSignUp())
+    .catch(() => undefined);
 }
