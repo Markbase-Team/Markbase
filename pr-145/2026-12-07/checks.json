@@ -1,0 +1,102 @@
+{
+  "email": "organize-1207-1796675161814@example.com",
+  "appUrl": "http://localhost:3007",
+  "checks": [
+    {
+      "ok": true,
+      "what": "the installer adds no Stop hook"
+    },
+    {
+      "ok": true,
+      "what": "the write hook calls the built CLI by its full path"
+    },
+    {
+      "ok": true,
+      "what": "markbase session-end exits 0 and prints nothing (status 0, out \"\")"
+    },
+    {
+      "ok": true,
+      "what": "session-end wrote nothing"
+    },
+    {
+      "ok": true,
+      "what": "signed in to http://localhost:3007; the account's vault is at /private/tmp/claude-501/s/521851370412/scratchpad/e2e-out/sandbox/home/Markbase/First Vault"
+    },
+    {
+      "ok": true,
+      "what": "no toast before any write"
+    },
+    {
+      "ok": true,
+      "what": "the toast reads \"Claude wrote 1 note · markbase-move-test.md\""
+    },
+    {
+      "ok": false,
+      "what": "the toast came while the Claude Code run was still going (15.2 s into the run, exited: true)"
+    },
+    {
+      "ok": true,
+      "what": "the toast came 6.4 s after the write hook left the offer"
+    },
+    {
+      "ok": true,
+      "what": "the Claude Code run finished (exit 0)"
+    },
+    {
+      "ok": true,
+      "what": "the note is there, 1181 bytes"
+    },
+    {
+      "ok": true,
+      "what": "one close: the folder's count is 1, not quiet"
+    },
+    {
+      "ok": true,
+      "what": "the second toast reads \"Claude wrote 1 note · markbase-move-test-2.md\""
+    },
+    {
+      "ok": true,
+      "what": "two closes in a row: /private/tmp/claude-501/s/521851370412/scratchpad/e2e-out/sandbox/home/Documents is quiet for 24.00 h, count reset"
+    },
+    {
+      "ok": true,
+      "what": "a write in the quiet folder makes no offer and no toast"
+    },
+    {
+      "ok": true,
+      "what": "the quiet folder's note is still on record (path only, never the text)"
+    },
+    {
+      "ok": true,
+      "what": "the other folder is closed once"
+    },
+    {
+      "ok": true,
+      "what": "after Move the toast reads \"1 note moved to Markbase\""
+    },
+    {
+      "ok": true,
+      "what": "the note moved into the vault, with a link left at the agent's path"
+    },
+    {
+      "ok": true,
+      "what": "the vault has the note"
+    },
+    {
+      "ok": true,
+      "what": "Move starts the folder's count over"
+    },
+    {
+      "ok": true,
+      "what": "the link is on record for repair"
+    },
+    {
+      "ok": true,
+      "what": "after Move, the next write in the folder is offered again"
+    },
+    {
+      "ok": true,
+      "what": "no native message box during the run"
+    }
+  ]
+}
