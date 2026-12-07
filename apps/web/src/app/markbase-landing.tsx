@@ -105,6 +105,19 @@ const inkBtn =
 const ghostBtn =
   "inline-flex h-11 items-center justify-center gap-2 rounded-full border border-zinc-200 bg-white px-5 text-sm font-semibold text-zinc-900 transition hover:bg-zinc-50";
 
+// The comparison posts, for the visitor weighing Markbase against a tool they
+// already use. They are linked, never set out as a table here: the landing page
+// makes Markbase's own case, and the posts carry the dated facts.
+const COMPARISONS: { name: string; href: string }[] = [
+  { name: "Markbase vs Notion", href: "/blog/markbase-vs-notion" },
+  { name: "Markbase vs Obsidian", href: "/blog/markbase-vs-obsidian" },
+  { name: "Markbase vs OpenKnowledge", href: "/blog/markbase-vs-openknowledge" },
+];
+
+/** A link under a landing page link list: the brand's lime underline. */
+const textLink =
+  "inline-flex items-center gap-1 font-semibold text-zinc-900 underline decoration-[#c7e600] decoration-2 underline-offset-4 transition hover:decoration-zinc-900";
+
 // Every agent here connects to the hosted MCP address (/mcp) and signs in in
 // the browser.
 const AGENTS = ["Claude Code", "Claude", "ChatGPT", "Codex", "Cursor", "VS Code", "opencode", "Pi", "OpenClaw"];
@@ -134,10 +147,15 @@ const FEATURES = [
   },
 ];
 
-const FAQ: { q: string; a: string }[] = [
+const FAQ: { q: string; a: string; links?: { text: string; href: string }[] }[] = [
   {
     q: "Where do my documents live?",
     a: "As plain markdown files in a folder on your Mac, kept in sync with a shared copy in the cloud. You can grep them, commit them and export them at any time.",
+  },
+  {
+    q: "How is Markbase different from Notion or Obsidian?",
+    a: "Notion keeps pages as blocks in its own database. Markbase keeps each document as a markdown file in a folder that syncs to your team and that agents edit as files. Obsidian is that kind of folder for one person. Markbase is the folder for a team, with comments, roles and a credit for every line.",
+    links: COMPARISONS.slice(0, 2).map(({ name, href }) => ({ text: name, href })),
   },
   {
     q: "Which agents can work on them?",
@@ -419,6 +437,14 @@ export async function MarkbaseLanding() {
               </li>
             ))}
           </ul>
+          <p className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-sm text-zinc-600">
+            <span>Weighing it against what you use today?</span>
+            {COMPARISONS.map(({ name, href }) => (
+              <Link key={href} href={href} className={textLink}>
+                {name} <ArrowRight className="size-3.5" />
+              </Link>
+            ))}
+          </p>
         </div>
       </section>
 
@@ -442,7 +468,7 @@ export async function MarkbaseLanding() {
               </Link>
             </div>
             <div className="flex flex-col gap-2.5 lg:col-span-8">
-              {FAQ.map(({ q, a }) => (
+              {FAQ.map(({ q, a, links }) => (
                 <details key={q} className="group rounded-2xl border border-zinc-200 px-5 py-4">
                   <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-[15px] font-semibold [&::-webkit-details-marker]:hidden">
                     {q}
@@ -451,6 +477,15 @@ export async function MarkbaseLanding() {
                     </span>
                   </summary>
                   <p className="mt-3 text-sm leading-relaxed text-zinc-600">{a}</p>
+                  {links && (
+                    <p className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm">
+                      {links.map(({ text, href }) => (
+                        <Link key={href} href={href} className={textLink}>
+                          {text} <ArrowRight className="size-3.5" />
+                        </Link>
+                      ))}
+                    </p>
+                  )}
                 </details>
               ))}
             </div>
