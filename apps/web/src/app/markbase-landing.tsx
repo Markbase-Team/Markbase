@@ -12,13 +12,14 @@ import {
   PenLine,
   ShieldCheck,
 } from "lucide-react";
-import { StayInTouchForm } from "@/components/stay-in-touch";
+import { SiteFooter } from "@/components/site-footer";
 
 import { MAC_DOWNLOAD_URL, MAC_FIRST_OPEN_NOTE, REPO_URL } from "@markbase/shared/downloads";
+import { COMPARISONS } from "@/lib/comparisons";
 import { latestMacVersion } from "@/lib/latest-release";
 import { DownloadButton } from "@markbase/ui/download-button";
 
-// Canonical destinations, reused in the nav, footer, and the SiteNavigationElement
+// Canonical destinations, reused in the nav and the SiteNavigationElement
 // structured data that hints Google's sitelinks.
 const DOCS_HREF = "/docs";
 const STAY_IN_TOUCH_HREF = "/#stay-in-touch";
@@ -105,15 +106,6 @@ const inkBtn =
 const ghostBtn =
   "inline-flex h-11 items-center justify-center gap-2 rounded-full border border-zinc-200 bg-white px-5 text-sm font-semibold text-zinc-900 transition hover:bg-zinc-50";
 
-// The comparison posts, for the visitor weighing Markbase against a tool they
-// already use. They are linked, never set out as a table here: the landing page
-// makes Markbase's own case, and the posts carry the dated facts.
-const COMPARISONS: { name: string; href: string }[] = [
-  { name: "Markbase vs Notion", href: "/blog/markbase-vs-notion" },
-  { name: "Markbase vs Obsidian", href: "/blog/markbase-vs-obsidian" },
-  { name: "Markbase vs OpenKnowledge", href: "/blog/markbase-vs-openknowledge" },
-];
-
 /** A link under a landing page link list: the brand's lime underline. */
 const textLink =
   "inline-flex items-center gap-1 font-semibold text-zinc-900 underline decoration-[#c7e600] decoration-2 underline-offset-4 transition hover:decoration-zinc-900";
@@ -177,20 +169,6 @@ const FAQ: { q: string; a: string; links?: { text: string; href: string }[] }[] 
     q: "Is it open source?",
     a: "Yes. The code is on GitHub under Markbase-Team, and it can be self-hosted as a single Docker image on a Supabase project you own.",
   },
-];
-
-const FOOTER_PRODUCT: [string, string][] = [
-  ["Product", "/#why"],
-  ["Docs", DOCS_HREF],
-  ["Releases", "/releases"],
-  ["Blog", "/blog"],
-];
-
-const FOOTER_COMPANY: [string, string][] = [
-  ["GitHub", REPO_URL],
-  ["Contact", "/contact"],
-  ["Privacy", "/privacy-policy"],
-  ["Terms", "/terms"],
 ];
 
 export async function MarkbaseLanding() {
@@ -525,7 +503,7 @@ export async function MarkbaseLanding() {
         </div>
       </section>
 
-      <LandingFooter />
+      <SiteFooter />
     </div>
   );
 }
@@ -559,61 +537,6 @@ function LandingNav() {
         </div>
         <DownloadButton size="sm" />
       </nav>
-    </div>
-  );
-}
-
-function LandingFooter() {
-  return (
-    <footer className="border-t border-zinc-100 px-6 pt-14 pb-10">
-      <div className="mx-auto flex max-w-6xl flex-col gap-10">
-        <div className="grid gap-8 md:grid-cols-12">
-          <div id="stay-in-touch" className="flex scroll-mt-24 flex-col items-start gap-4 md:col-span-6">
-            <Image src="/markbase-logo.png" alt="" width={30} height={30} className="size-7 object-contain" />
-            <span className={`${DISPLAY} text-base font-semibold tracking-[-0.03em]`}>Stay connected</span>
-            <p className="max-w-sm text-sm text-zinc-600">
-              Product updates and early access. No spam, just a note when something ships.
-            </p>
-            <div className="w-full max-w-sm">
-              <StayInTouchForm />
-            </div>
-          </div>
-          <FooterCol title="Product" links={FOOTER_PRODUCT} />
-          <FooterCol title="Company" links={FOOTER_COMPANY} />
-          <FooterCol
-            title="More"
-            links={[
-              ["Sign in", "/login"],
-              ["Mac app", MAC_DOWNLOAD_URL],
-            ]}
-          />
-        </div>
-        <div className="flex flex-wrap justify-between gap-3 border-t border-zinc-100 pt-5 text-sm text-zinc-500">
-          <span>© {new Date().getFullYear()} Markbase. All rights reserved.</span>
-          <a href="mailto:hello@markbase.so" className="hover:text-zinc-900">
-            hello@markbase.so
-          </a>
-        </div>
-      </div>
-    </footer>
-  );
-}
-
-function FooterCol({ title, links }: { title: string; links: [string, string][] }) {
-  return (
-    <div className="flex flex-col gap-2.5 md:col-span-2">
-      <span className="text-xs font-semibold tracking-[0.08em] text-zinc-400 uppercase">{title}</span>
-      {links.map(([label, href]) =>
-        href.startsWith("/") ? (
-          <Link key={label} href={href} className="text-sm text-zinc-600 transition hover:text-zinc-900">
-            {label}
-          </Link>
-        ) : (
-          <a key={label} href={href} className="text-sm text-zinc-600 transition hover:text-zinc-900">
-            {label}
-          </a>
-        )
-      )}
     </div>
   );
 }
