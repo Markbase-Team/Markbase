@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { GA_SIGN_UP_COOKIE, gaEvent, isMacDownload, reportMacDownload, signUpMethodIn } from "../../src/analytics/ga";
+import { GA_SIGN_UP_COOKIE, gaEvent, isMacDownload, reportAgentConnect, reportMacDownload, signUpMethodIn } from "../../src/analytics/ga";
 import { MAC_DOWNLOAD_URL } from "../../src/downloads";
 
 // The Google Analytics events: sent through gtag where the web app loaded it,
@@ -64,5 +64,16 @@ describe("signUpMethodIn", () => {
     expect(signUpMethodIn(`${GA_SIGN_UP_COOKIE}=`)).toBeNull();
     expect(signUpMethodIn("a=1")).toBeNull();
     expect(signUpMethodIn("")).toBeNull();
+  });
+});
+
+describe("reportAgentConnect", () => {
+  it("sends connect_agent with how, and the connector's name when there is one", () => {
+    const gtag = vi.fn();
+    vi.stubGlobal("gtag", gtag);
+    reportAgentConnect("connector", "Claude".padEnd(50, "x"));
+    reportAgentConnect("api_key");
+    expect(gtag).toHaveBeenNthCalledWith(1, "event", "connect_agent", { via: "connector", agent: "Claude".padEnd(40, "x") });
+    expect(gtag).toHaveBeenNthCalledWith(2, "event", "connect_agent", { via: "api_key" });
   });
 });

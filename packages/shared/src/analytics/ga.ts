@@ -51,3 +51,16 @@ export function signUpMethodIn(cookie: string): string | null {
   }
   return null;
 }
+
+/** How an agent got its key: approving a connector (Claude, ChatGPT…) or making one in the dashboard. */
+export type AgentConnectVia = "connector" | "api_key";
+
+/**
+ * Report an agent connected to the account (connect_agent): the moment
+ * Markbase becomes useful. Reported from the page where the person did it,
+ * since a connector's approval goes straight on to the AI app's site. `agent`
+ * is the connector's registered name; a dashboard key has none.
+ */
+export function reportAgentConnect(via: AgentConnectVia, agent?: string): void {
+  gaEvent("connect_agent", agent ? { via, agent: agent.slice(0, 40) } : { via });
+}
