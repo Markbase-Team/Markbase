@@ -19,15 +19,18 @@ import { join } from "node:path";
 import type { HookCall } from "../../src/vault/agent-hook";
 import {
   NOTE_MIN_CHARS,
-  OFFER_GAP_MS,
+  QUIET_AFTER_DISMISSALS,
+  QUIET_MS,
   SYSTEM_GIT,
+  afterDismissal,
+  afterOrganize,
   clearOffer,
+  folderOf,
   forgetLooseNotes,
   hideVaultFilesFromGit,
   isLooseNotePath,
-  markOffered,
   moveAndLink,
-  offerForSession,
+  offerLooseNotes,
   organizeDir,
   planOrganize,
   readLooseNotes,
@@ -43,8 +46,9 @@ import {
 import type { MountedVault } from "../../src/vault/vault-registry";
 
 // Organizing what agents write: which writes are loose notes, what is kept on
-// record (never the text), when a session is offered, what "Organize" does to
-// a file, and how a link a tool replaced is put back.
+// record (never the text), when a write makes or extends the offer, how closing
+// the toast quiets a folder, what "Organize" does to a file, and how a link a
+// tool replaced is put back.
 
 let root: string;
 let home: string;
@@ -166,65 +170,108 @@ describe("readLooseNotes and forgetLooseNotes", () => {
 
 describe("organize state", () => {
   it("is empty at first, and reads back what was written, ignoring what is malformed", () => {
-    expect(fresh()).toEqual({ offeredSessions: [], lastOfferAt: null, mutedFolders: [], dismissedFolders: {}, links: [], off: false });
-    writeOrganizeState({ ...fresh(), off: true, mutedFolders: ["/x"], dismissedFolders: { "/x": 2 }, lastOfferAt: "2026-12-03T12:00:00.000Z" }, home);
-    expect(fresh()).toMatchObject({ off: true, mutedFolders: ["/x"], dismissedFolders: { "/x": 2 }, lastOfferAt: "2026-12-03T12:00:00.000Z" });
-    writeFileSync(join(organizeDir(home), "state.json"), JSON.stringify({ offeredSessions: "no", links: 3, lastOfferAt: 5, dismissedFolders: ["x"] }));
-    expect(fresh()).toEqual({ offeredSessions: [], lastOfferAt: null, mutedFolders: [], dismissedFolders: {}, links: [], off: false });
+    expect(fresh()).toEqual({ dismissedFolders: {}, quietFolders: {}, links: [], off: false });
+    writeOrganizeState({ ...fresh(), off: true, dismissedFolders: { "/x": 1 }, quietFolders: { "/y": "2026-12-04T12:00:00.000Z" } }, home);
+    expect(fresh()).toEqual({ dismissedFolders: { "/x": 1 }, quietFolders: { "/y": "2026-12-04T12:00:00.000Z" }, links: [], off: true });
+    writeFileSync(join(organizeDir(home), "state.json"), JSON.stringify({ links: 3, dismissedFolders: ["x"], quietFolders: "no" }));
+    expect(fresh()).toEqual({ dismissedFolders: {}, quietFolders: {}, links: [], off: false });
+    // A value of the wrong kind in a folder map is left out; the rest is kept.
+    writeFileSync(join(organizeDir(home), "state.json"), JSON.stringify({ dismissedFolders: { "/x": "two", "/y": 2 }, quietFolders: { "/z": 5 } }));
+    expect(fresh()).toMatchObject({ dismissedFolders: { "/y": 2 }, quietFolders: {} });
+  });
+
+  it("drops what an earlier build kept: sessions offered, the last offer's time, folders muted for good", () => {
+    mkdirSync(organizeDir(home), { recursive: true });
+    writeFileSync(
+      join(organizeDir(home), "state.json"),
+      JSON.stringify({ offeredSessions: ["claude:s1"], lastOfferAt: "2026-12-03T12:00:00.000Z", mutedFolders: ["/x"], dismissedFolders: { "/x": 2 }, links: [], off: false })
+    );
+    expect(fresh()).toEqual({ dismissedFolders: { "/x": 2 }, quietFolders: {}, links: [], off: false });
   });
 });
 
-describe("offerForSession", () => {
+describe("offerLooseNotes", () => {
   const now = new Date("2026-12-03T12:00:00Z");
+  const later = new Date(now.getTime() + 2_000);
 
-  it("offers the session's loose notes that are still there and still loose, once each", () => {
+  it("offers the loose notes on record that are still there and still loose, once each, right after the write", () => {
     const a = write(join(root, "repo", "a.md"));
     const b = write(join(root, "repo", "b.md"));
+    const inVault = join(vaultDir, "c.md");
     recordLooseNotes(call([a, a, b]), { vaults, home });
-    recordLooseNotes(call([write(join(root, "other.md"))], { session: "s2" }), { vaults, home });
+    recordLooseNotes(call([write(join(root, "other.md"))], { agent: "codex", session: null }), { vaults, home });
     unlinkSync(b);
-    const offer = offerForSession(readLooseNotes(home), { agent: "claude", session: "s1" }, fresh(), { vaults, now });
-    expect(offer).toEqual({ agent: "claude", session: "s1", files: [a], at: now.toISOString() });
+    // A note that has since been moved into a vault (a link left behind) is no longer loose.
+    recordLooseNotes(call([write(inVault)]), { vaults: [], home });
+    const offer = offerLooseNotes({ vaults, home, now });
+    expect(offer).toEqual({ agent: "codex", files: [a, join(root, "other.md")], at: now.toISOString() });
+    expect(readOffer(home)).toEqual(offer);
   });
 
-  it("offers nothing for a session with no notes, one offered already, within a day of the last, when off, or in a muted folder", () => {
+  it("folds a later write into the offer still waiting, and leaves it alone when nothing new was written", () => {
     const a = write(join(root, "repo", "a.md"));
     recordLooseNotes(call([a]), { vaults, home });
-    const notes = readLooseNotes(home);
-    const s1 = { agent: "claude", session: "s1" };
-    expect(offerForSession(notes, { agent: "codex", session: "s1" }, fresh(), { vaults, now })).toBeNull();
-    expect(offerForSession(notes, s1, { ...fresh(), offeredSessions: ["claude:s1"] }, { vaults, now })).toBeNull();
-    const recent = new Date(now.getTime() - OFFER_GAP_MS + 60_000).toISOString();
-    expect(offerForSession(notes, s1, { ...fresh(), lastOfferAt: recent }, { vaults, now })).toBeNull();
-    expect(offerForSession(notes, s1, { ...fresh(), off: true }, { vaults, now })).toBeNull();
-    expect(offerForSession(notes, s1, { ...fresh(), mutedFolders: [join(root, "repo")] }, { vaults, now })).toBeNull();
-    // A day later, and a folder that only shares a prefix, do not hold it back.
-    const dayAgo = new Date(now.getTime() - OFFER_GAP_MS).toISOString();
-    expect(offerForSession(notes, s1, { ...fresh(), lastOfferAt: dayAgo, mutedFolders: [join(root, "rep")] }, { vaults, now })).not.toBeNull();
+    const first = offerLooseNotes({ vaults, home, now });
+    // The same file written again: the offer, and its time, stay.
+    recordLooseNotes(call([a]), { vaults, home, now: later });
+    expect(offerLooseNotes({ vaults, home, now: later })).toEqual(first);
+    const b = write(join(root, "notes", "b.md"));
+    recordLooseNotes(call([b], { agent: "cursor" }), { vaults, home, now: later });
+    expect(offerLooseNotes({ vaults, home, now: later })).toEqual({ agent: "cursor", files: [a, b], at: later.toISOString() });
   });
 
-  it("treats a session with no id as one", () => {
-    const a = write(join(root, "a.md"));
-    recordLooseNotes(call([a], { session: null }), { vaults, home });
-    const offer = offerForSession(readLooseNotes(home), { agent: "claude", session: null }, fresh(), { vaults, now });
-    expect(offer?.files).toEqual([a]);
-    expect(markOffered(fresh(), offer!).offeredSessions).toEqual(["claude:"]);
+  it("offers nothing with no notes, when the person turned the offers off, or for a folder that is quiet", () => {
+    expect(offerLooseNotes({ vaults, home, now })).toBeNull();
+    const a = write(join(root, "repo", "a.md"));
+    recordLooseNotes(call([a]), { vaults, home });
+    writeOrganizeState({ ...fresh(), off: true }, home);
+    expect(offerLooseNotes({ vaults, home, now })).toBeNull();
+    const until = new Date(now.getTime() + 60_000).toISOString();
+    writeOrganizeState({ ...fresh(), off: false, quietFolders: { [join(root, "repo")]: until } }, home);
+    expect(offerLooseNotes({ vaults, home, now })).toBeNull();
+    expect(readOffer(home)).toBeNull();
+    // Once the quiet time has passed, or for a folder that only shares a prefix, the offer comes.
+    expect(offerLooseNotes({ vaults, home, now: new Date(now.getTime() + 60_000) })?.files).toEqual([a]);
+    clearOffer(home);
+    writeOrganizeState({ ...fresh(), quietFolders: { [join(root, "rep")]: until } }, home);
+    expect(offerLooseNotes({ vaults, home, now })?.files).toEqual([a]);
   });
 
-  it("remembers the session and the time, and only the last 200 sessions", () => {
-    const state = { ...fresh(), offeredSessions: Array.from({ length: 200 }, (_, i) => `x:${i}`) };
-    const next = markOffered(state, { agent: "claude", session: "s9", files: [], at: "2026-12-03T12:00:00.000Z" });
-    expect(next.offeredSessions).toHaveLength(200);
-    expect(next.offeredSessions.at(-1)).toBe("claude:s9");
-    expect(next.lastOfferAt).toBe("2026-12-03T12:00:00.000Z");
+  it("uses the machine's vaults, home and clock when not told", () => {
+    // Nothing on record there for this test: no offer, nothing written.
+    expect(offerLooseNotes()).toBeNull();
+  });
+});
+
+describe("afterDismissal and afterOrganize", () => {
+  const now = new Date("2026-12-03T12:00:00Z");
+  const repo = () => join(root, "repo");
+
+  it("counts a close per folder, and the second in a row quiets the folder for a day", () => {
+    expect(QUIET_AFTER_DISMISSALS).toBe(2);
+    expect(QUIET_MS).toBe(24 * 60 * 60 * 1000);
+    expect(folderOf(join(root, "repo", "a.md"))).toBe(repo());
+    const once = afterDismissal(fresh(), [repo(), join(root, "notes")], now);
+    expect(once).toEqual({ ...fresh(), dismissedFolders: { [repo()]: 1, [join(root, "notes")]: 1 } });
+    const twice = afterDismissal(once, [repo()], now);
+    expect(twice.dismissedFolders).toEqual({ [join(root, "notes")]: 1 });
+    expect(twice.quietFolders).toEqual({ [repo()]: new Date(now.getTime() + QUIET_MS).toISOString() });
+  });
+
+  it("drops a quiet time that has passed, and organizing starts the count over", () => {
+    const passed = new Date(now.getTime() - 1).toISOString();
+    const ahead = new Date(now.getTime() + 1).toISOString();
+    const state: OrganizeState = { ...fresh(), dismissedFolders: { [repo()]: 1, "/other": 1 }, quietFolders: { "/old": passed, "/new": ahead } };
+    expect(afterDismissal(state, [], now).quietFolders).toEqual({ "/new": ahead });
+    expect(afterOrganize(state, [repo()])).toEqual({ ...state, dismissedFolders: { "/other": 1 } });
   });
 });
 
 describe("the offer file", () => {
   it("is written, read and cleared; a missing or malformed one is no offer", () => {
     expect(readOffer(home)).toBeNull();
-    writeOffer({ agent: "codex", session: "s", files: ["/a.md"], at: "t" }, home);
-    expect(readOffer(home)).toEqual({ agent: "codex", session: "s", files: ["/a.md"], at: "t" });
+    writeOffer({ agent: "codex", files: ["/a.md"], at: "t" }, home);
+    expect(readOffer(home)).toEqual({ agent: "codex", files: ["/a.md"], at: "t" });
     clearOffer(home);
     expect(readOffer(home)).toBeNull();
     clearOffer(home);

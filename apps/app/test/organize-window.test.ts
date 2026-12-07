@@ -3,11 +3,12 @@ import { lstatSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { NOTE_MIN_CHARS, readOffer, readOrganizeState, writeOffer, type MountedVault } from "@markbase/local/vault";
-import { OFFER_POLL_MS, ORGANIZE_WINDOW, registerOrganize, type OrganizeWindowDeps, type OrganizeWindowLike } from "../src/organize-window";
+import { OFFER_POLL_MS, OFFER_SETTLE_MS, ORGANIZE_WINDOW, registerOrganize, type OrganizeWindowDeps, type OrganizeWindowLike } from "../src/organize-window";
 
-// The organize window in the app: it opens in the top right when an offer is
-// waiting and the app is signed in, never twice at once, without taking
-// focus; and its buttons reach organize-popup.ts. Electron is faked.
+// The organize window in the app: it opens at the top center when an offer is
+// waiting, its last write has settled and the app is signed in, never twice at
+// once, without taking focus; and its buttons reach organize-popup.ts.
+// Electron is faked.
 
 let root: string;
 let home: string;
@@ -85,8 +86,8 @@ function setup(over: Partial<OrganizeWindowDeps> = {}) {
   return { ui, windows, tick, call, shownMain, opened, signOut: () => (signedIn = false), vaultDir };
 }
 
-function offer(files: string[] = []) {
-  writeOffer({ agent: "claude", session: "s1", files, at: "2026-12-03T12:00:00.000Z" }, home);
+function offer(files: string[] = [], at = "2026-12-03T12:00:00.000Z") {
+  writeOffer({ agent: "claude", files, at }, home);
 }
 
 function note(path: string): string {
@@ -120,6 +121,25 @@ describe("the organize window", () => {
     expect(windows).toHaveLength(0);
   });
 
+  it("waits for a run of writes to settle, so several files land in one toast", () => {
+    let clock = Date.parse("2026-12-03T12:00:00.000Z");
+    const { windows, tick } = setup({ now: () => clock });
+    offer([join(root, "a.md")], new Date(clock).toISOString());
+    tick();
+    expect(windows).toHaveLength(0);
+    clock += OFFER_SETTLE_MS - 1;
+    tick();
+    expect(windows).toHaveLength(0);
+    clock += 1;
+    tick();
+    expect(windows).toHaveLength(1);
+    // An offer whose time does not parse is shown at once rather than never.
+    windows[0].close();
+    offer([join(root, "a.md")], "not a time");
+    tick();
+    expect(windows).toHaveLength(2);
+  });
+
   it("shows the waiting offer, and closes on Not now, Open and Done", async () => {
     const { windows, tick, call, shownMain } = setup();
     for (const channel of ["organize:dismiss", "organize:dismiss", "organize:open-app", "organize:close"]) {
@@ -131,8 +151,8 @@ describe("the organize window", () => {
       expect(w.closed).toBe(true);
     }
     expect(shownMain).toEqual([1]);
-    // Not now drops the offer; the second time for a folder, it stops asking about it.
-    expect(readOrganizeState(home).mutedFolders).toEqual([join(root, "notes")]);
+    // Not now drops the offer; the second time in a row for a folder quiets it for a day.
+    expect(Date.parse(readOrganizeState(home).quietFolders[join(root, "notes")])).toBeGreaterThan(Date.now());
     // Closing a window that is already closed, or with no offer, is fine.
     await call("organize:close");
     await call("organize:dismiss");

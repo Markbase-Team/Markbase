@@ -4,16 +4,17 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   NOTE_MIN_CHARS,
+  QUIET_MS,
   readLooseNotes,
   readOffer,
   readOrganizeState,
   recordLooseNotes,
   writeOffer,
+  writeOrganizeState,
   type GitInfo,
   type OrganizeOffer,
 } from "@markbase/local/vault";
 import {
-  MUTE_AFTER_DISMISSALS,
   dismissOffer,
   firstMoved,
   foldersOf,
@@ -26,8 +27,9 @@ import {
 
 // What the organize window's buttons do: Organize (a repo folder becomes a
 // vault where it is, a loose note moves into the vault with a link left
-// behind, a tracked repo-root file is left alone), Not now, Don't ask for
-// this folder; and the link repair the app runs on its reconcile pass.
+// behind, a tracked repo-root file is left alone), Not now (twice in a row
+// quiets the folder for a day); and the link repair the app runs on its
+// reconcile pass.
 
 let root: string;
 let home: string;
@@ -54,7 +56,7 @@ function offerOf(files: string[]): OrganizeOffer {
       { vaults: [], home }
     );
   }
-  const offer = { agent: "claude", session: "s1", files, at: "2026-12-03T12:00:00.000Z" };
+  const offer = { agent: "claude", files, at: "2026-12-03T12:00:00.000Z" };
   writeOffer(offer, home);
   return offer;
 }
@@ -135,21 +137,36 @@ describe("vaultNameFor", () => {
 });
 
 describe("closing the toast", () => {
-  it("drops the offer, and a folder closed twice is not asked about again", () => {
-    const a = file(join(root, "notes", "a.md"));
-    const b = file(join(root, "notes", "b.md"));
-    expect(foldersOf({ agent: "claude", session: null, files: [a, b], at: "t" })).toEqual([join(root, "notes")]);
-    expect(MUTE_AFTER_DISMISSALS).toBe(2);
+  const now = new Date("2026-12-03T12:00:00Z");
+  const notes = () => join(root, "notes");
 
-    dismissOffer(offerOf([a, b]), home);
+  it("drops the offer, and a folder closed twice in a row is quiet for a day", () => {
+    const a = file(join(notes(), "a.md"));
+    const b = file(join(notes(), "b.md"));
+    expect(foldersOf({ agent: "claude", files: [a, b], at: "t" })).toEqual([notes()]);
+
+    dismissOffer(offerOf([a, b]), home, now);
     expect(waitingOffer(home)).toBeNull();
-    expect(readOrganizeState(home)).toMatchObject({ mutedFolders: [], dismissedFolders: { [join(root, "notes")]: 1 } });
+    expect(readOrganizeState(home)).toMatchObject({ quietFolders: {}, dismissedFolders: { [notes()]: 1 } });
     expect(readLooseNotes(home)).toEqual([]);
 
-    dismissOffer(offerOf([a]), home);
-    expect(readOrganizeState(home).mutedFolders).toEqual([join(root, "notes")]);
-    dismissOffer(offerOf([a]), home);
-    expect(readOrganizeState(home).mutedFolders).toEqual([join(root, "notes")]);
+    dismissOffer(offerOf([a]), home, now);
+    expect(readOrganizeState(home)).toMatchObject({ quietFolders: { [notes()]: new Date(now.getTime() + QUIET_MS).toISOString() }, dismissedFolders: {} });
+  });
+
+  it("starts the count over when an offer for the folder is organized", async () => {
+    const a = file(join(notes(), "a.md"));
+    dismissOffer(offerOf([a]), home, now);
+    await organizeOffer(offerOf([file(join(notes(), "b.md"))]), host());
+    expect(readOrganizeState(home).dismissedFolders).toEqual({});
+    dismissOffer(offerOf([a]), home, now);
+    expect(readOrganizeState(home)).toMatchObject({ quietFolders: {}, dismissedFolders: { [notes()]: 1 } });
+  });
+
+  it("keeps the links and the off switch across a close", () => {
+    writeOrganizeState({ dismissedFolders: {}, quietFolders: {}, links: [{ link: "/l", target: "/t" }], off: false }, home);
+    dismissOffer(offerOf([file(join(notes(), "a.md"))]), home);
+    expect(readOrganizeState(home)).toMatchObject({ links: [{ link: "/l", target: "/t" }], off: false, dismissedFolders: { [notes()]: 1 } });
   });
 
   it("works with the machine's own home when not told", () => {

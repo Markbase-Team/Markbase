@@ -7,6 +7,7 @@ import {
   parseHookPayload,
   readHookCall,
   readReadEvents,
+  offerLooseNotes,
   readWriteEvents,
   recordLooseNotes,
   recordReads,
@@ -219,9 +220,9 @@ export async function runWriteAudit(argv: string[]): Promise<void> {
     if (call.phase === "before") snapshotWrites(call);
     else {
       recordWrites(call);
-      // Markdown written outside every vault, for the organize offer when
-      // the session ends (markbase session-end).
-      recordLooseNotes(call);
+      // Markdown written outside every vault goes on record, and the desktop
+      // app is offered it right away: a toast while the agent is still at work.
+      if (recordLooseNotes(call).length > 0) offerLooseNotes();
     }
     answerCursor(call);
   } catch (e) {

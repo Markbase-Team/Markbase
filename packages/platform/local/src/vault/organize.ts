@@ -26,9 +26,11 @@ import { readMountedVaults } from "./vault-registry";
 // Agents write markdown wherever the conversation was: a PLAN.md in a repo
 // root, notes in a scratch folder. The audit hook sees every write; the ones
 // outside every vault are noted here, locally (path, size, agent, session,
-// never the text). When that agent's session ends, `markbase session-end`
-// asks whether to offer them, and the desktop app shows the offer: organize
-// them into Markbase.
+// never the text), and the same hook run leaves an offer for the desktop app
+// (offerLooseNotes), which shows it as a toast while the agent is still at
+// work: organize them into Markbase. Agent sessions rarely end, so nothing
+// waits for one; `markbase session-end`, which once made the offer when a
+// session ended, stays as a no-op for the hooks installed before.
 //
 // Organizing never breaks the agent's paths:
 //   - a folder of notes inside a git repo becomes a vault where it is;
@@ -48,10 +50,13 @@ export interface LooseNote {
   at: string;
 }
 
-/** What the desktop app is asked to show: one session's loose notes. */
+/**
+ * What the desktop app is asked to show: the loose notes on record, as one
+ * offer. `agent` is the one that wrote last; `at` is when the last file was
+ * added, so the app can let a run of writes settle before it shows the toast.
+ */
 export interface OrganizeOffer {
   agent: string;
-  session: string | null;
   files: string[];
   at: string;
 }
@@ -62,16 +67,20 @@ export interface OrganizedLink {
   target: string;
 }
 
-/** What organizing remembers between runs. */
+/**
+ * What organizing remembers between runs.
+ *
+ * Closes are counted per folder, not for the whole machine: closing the offers
+ * for one repo's scratch notes says nothing about the notes another project's
+ * agent writes, and one count would quiet those too. The folder is what the
+ * toast shows (the files' names, their paths on hover), so it is the unit the
+ * person can mean by closing it.
+ */
 export interface OrganizeState {
-  /** Sessions already offered, so a session is offered once. */
-  offeredSessions: string[];
-  /** When the last offer was made: one a day at most. */
-  lastOfferAt: string | null;
-  /** Folders not to ask about again: closed twice. */
-  mutedFolders: string[];
-  /** How many times an offer was closed, per folder. */
+  /** Offers closed in a row, per folder, with no Organize since; QUIET_AFTER_DISMISSALS of them quiet the folder. */
   dismissedFolders: { [folder: string]: number };
+  /** Folders not asked about until this time (ISO), after being closed twice in a row. */
+  quietFolders: { [folder: string]: string };
   /** Links organizing made, checked and repaired by the app. */
   links: OrganizedLink[];
   /** The person turned the offers off. */
@@ -80,10 +89,10 @@ export interface OrganizeState {
 
 /** A note shorter than this is not worth asking about. */
 export const NOTE_MIN_CHARS = 300;
-/** How long between two offers. */
-export const OFFER_GAP_MS = 24 * 60 * 60 * 1000;
-/** How many sessions are remembered as offered. */
-const OFFERED_KEPT = 200;
+/** Closing the toast this many times in a row for a folder quiets it. */
+export const QUIET_AFTER_DISMISSALS = 2;
+/** How long a folder closed twice in a row stays quiet. */
+export const QUIET_MS = 24 * 60 * 60 * 1000;
 
 /** Folders whose files are never notes: dependencies, build output, history. */
 const IGNORED_DIRS = new Set(["node_modules", "dist", "build", "out", "target", "vendor", "coverage", "__pycache__"]);
@@ -187,18 +196,26 @@ export function forgetLooseNotes(paths: string[], home: string = markbaseHome())
   writeFileSync(notesFile(home), kept.map((n) => `${JSON.stringify(n)}\n`).join(""));
 }
 
-const EMPTY_STATE: OrganizeState = { offeredSessions: [], lastOfferAt: null, mutedFolders: [], dismissedFolders: {}, links: [], off: false };
+const EMPTY_STATE: OrganizeState = { dismissedFolders: {}, quietFolders: {}, links: [], off: false };
 
-/** What organizing remembers; a missing or unreadable file is a fresh start. */
+/** A parsed folder map with only the values of `kind`; anything that is not a map is empty. */
+function folderMap<T extends number | string>(value: { [folder: string]: T } | undefined, kind: "number" | "string"): { [folder: string]: T } {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  return Object.fromEntries(Object.entries(value).filter(([, v]) => typeof v === kind));
+}
+
+/**
+ * What organizing remembers; a missing or unreadable file is a fresh start.
+ * What an earlier build kept (the sessions offered, the time of the last
+ * offer, folders muted for good) is dropped on the way in: offers follow
+ * writes now, and a folder closed twice is quiet for a day, not forever.
+ */
 export function readOrganizeState(home: string = markbaseHome()): OrganizeState {
   try {
     const s: Partial<OrganizeState> = JSON.parse(readFileSync(stateFile(home), "utf8"));
     return {
-      offeredSessions: Array.isArray(s.offeredSessions) ? s.offeredSessions : [],
-      lastOfferAt: typeof s.lastOfferAt === "string" ? s.lastOfferAt : null,
-      mutedFolders: Array.isArray(s.mutedFolders) ? s.mutedFolders : [],
-      dismissedFolders:
-        s.dismissedFolders && typeof s.dismissedFolders === "object" && !Array.isArray(s.dismissedFolders) ? s.dismissedFolders : {},
+      dismissedFolders: folderMap(s.dismissedFolders, "number"),
+      quietFolders: folderMap(s.quietFolders, "string"),
       links: Array.isArray(s.links) ? s.links : [],
       off: s.off === true,
     };
@@ -212,45 +229,72 @@ export function writeOrganizeState(state: OrganizeState, home: string = markbase
   writeFileSync(stateFile(home), `${JSON.stringify(state, null, 2)}\n`);
 }
 
-/** Whether a file sits in a folder the person said not to ask about. */
-function muted(file: string, mutedFolders: string[]): boolean {
-  return mutedFolders.some((folder) => {
-    const inside = relative(resolve(folder), resolve(file));
-    return inside !== "" && !inside.startsWith("..") && !inside.startsWith(sep);
-  });
+/** The folder a file is in, as the state's folder maps key it. */
+export function folderOf(file: string): string {
+  return dirname(resolve(file));
+}
+
+/** Whether a file's folder was closed twice in a row less than a day ago. */
+function quiet(file: string, state: OrganizeState, now: Date): boolean {
+  const until = state.quietFolders[folderOf(file)];
+  return until !== undefined && Date.parse(until) > now.getTime();
 }
 
 /**
- * The offer for a session that has just ended, or null for none: its loose
- * notes that are still there and still loose, outside muted folders. One
- * offer per session, one a day, none when the person turned them off.
+ * The offer for the loose notes on record, made or extended right after a
+ * write: every noted file that is still there and still loose, outside quiet
+ * folders. An offer the app has not answered yet takes the new files in, so
+ * files written one after another show as one toast; its `at` moves to the
+ * last addition, which the app lets settle before showing it. Returns the
+ * offer now waiting, or null: none while the person has the offers off, or
+ * when no file qualifies (an offer already waiting is then left as it is).
  */
-export function offerForSession(
-  notes: LooseNote[],
-  call: { agent: string; session: string | null },
-  state: OrganizeState,
-  opts: { vaults: MountedVault[]; now: Date }
-): OrganizeOffer | null {
+export function offerLooseNotes(opts: { vaults?: MountedVault[]; home?: string; now?: Date } = {}): OrganizeOffer | null {
+  const home = opts.home ?? markbaseHome();
+  const state = readOrganizeState(home);
   if (state.off) return null;
-  const key = `${call.agent}:${call.session ?? ""}`;
-  if (state.offeredSessions.includes(key)) return null;
-  if (state.lastOfferAt && opts.now.getTime() - Date.parse(state.lastOfferAt) < OFFER_GAP_MS) return null;
-  const files = [
-    ...new Set(
-      notes
-        .filter((n) => n.agent === call.agent && n.session === call.session)
-        .map((n) => n.path)
-        .filter((p) => existsSync(p) && isLooseNotePath(p, opts.vaults) && !muted(p, state.mutedFolders))
-    ),
-  ];
+  const vaults = opts.vaults ?? readMountedVaults();
+  const now = opts.now ?? new Date();
+  const notes = readLooseNotes(home).filter((n) => existsSync(n.path) && isLooseNotePath(n.path, vaults) && !quiet(n.path, state, now));
+  const waiting = readOffer(home);
+  const files = [...new Set([...(waiting?.files ?? []), ...notes.map((n) => n.path)])];
   if (files.length === 0) return null;
-  return { agent: call.agent, session: call.session, files, at: opts.now.toISOString() };
+  if (waiting && files.length === waiting.files.length) return waiting;
+  // A file was added, so there is a note; the last one written names the agent.
+  const offer: OrganizeOffer = { agent: notes[notes.length - 1].agent, files, at: now.toISOString() };
+  writeOffer(offer, home);
+  return offer;
 }
 
-/** Remember that a session was offered. */
-export function markOffered(state: OrganizeState, offer: OrganizeOffer): OrganizeState {
-  const key = `${offer.agent}:${offer.session ?? ""}`;
-  return { ...state, offeredSessions: [...state.offeredSessions, key].slice(-OFFERED_KEPT), lastOfferAt: offer.at };
+/**
+ * The state after the toast was closed for these folders: one more close in a
+ * row each, and a folder closed QUIET_AFTER_DISMISSALS times is quiet for
+ * QUIET_MS from now, its count starting over. Quiet times that have passed
+ * are dropped.
+ */
+export function afterDismissal(state: OrganizeState, folders: string[], now: Date): OrganizeState {
+  const dismissedFolders = { ...state.dismissedFolders };
+  const quietFolders = { ...state.quietFolders };
+  for (const [folder, until] of Object.entries(quietFolders)) {
+    if (Date.parse(until) <= now.getTime()) delete quietFolders[folder];
+  }
+  for (const folder of folders) {
+    const closed = (dismissedFolders[folder] ?? 0) + 1;
+    if (closed < QUIET_AFTER_DISMISSALS) {
+      dismissedFolders[folder] = closed;
+      continue;
+    }
+    delete dismissedFolders[folder];
+    quietFolders[folder] = new Date(now.getTime() + QUIET_MS).toISOString();
+  }
+  return { ...state, dismissedFolders, quietFolders };
+}
+
+/** The state after an offer for these folders was organized: their closes in a row start over. */
+export function afterOrganize(state: OrganizeState, folders: string[]): OrganizeState {
+  const dismissedFolders = { ...state.dismissedFolders };
+  for (const folder of folders) delete dismissedFolders[folder];
+  return { ...state, dismissedFolders };
 }
 
 export function writeOffer(offer: OrganizeOffer, home: string = markbaseHome()): void {

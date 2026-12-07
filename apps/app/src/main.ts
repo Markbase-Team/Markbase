@@ -3414,9 +3414,9 @@ async function ensureClaudeReady(): Promise<{ ready: boolean; error?: string }> 
 
 // ---- Organizing what agents write (organize-window.ts, organize-popup.ts) ------
 //
-// An agent's stop hook (`markbase session-end`) leaves an offer when a session
-// wrote markdown outside every vault; this shows it in a small window by the
-// menu bar icon and answers its buttons.
+// An agent's write hook (`markbase write-audit`) leaves an offer when the agent
+// wrote markdown outside every vault; this shows it as a toast under the menu
+// bar while the agent is still at work, and answers its buttons.
 
 /** How long Open waits for a just moved note to reach its vault's index. */
 const MOVED_NOTE_WAIT_MS = 10_000;

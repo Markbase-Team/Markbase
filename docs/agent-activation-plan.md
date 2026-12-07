@@ -231,10 +231,18 @@ knows what they are.
    Cursor) sees every write and today drops the ones outside a vault. It
    records those instead, locally: path, size, agent, session, time. No
    content.
-2. **That agent's turn or session ends.** A new `Stop` hook (Claude Code,
-   Codex) and `stop` hook (Cursor) runs `markbase session-end --agent …`. If
-   the session left markdown files outside a vault, the app shows the pop-up,
-   once, for the whole session.
+2. **The same hook run leaves the offer.** Right after recording the note,
+   `write-audit` writes `offer.json` for the desktop app, which polls for it
+   every three seconds and shows the pop-up while the agent is still at work.
+   Files written one after another land in one pop-up: a later write is folded
+   into the offer still waiting, and the app shows an offer only once its last
+   addition is a few seconds old.
+
+   The first build (CLI 0.9.2, app 2.2.5) waited for the agent's turn or
+   session to end instead, with a `Stop` hook running `markbase session-end`.
+   In practice agent sessions almost never end, so the pop-up almost never
+   came. The `Stop` hook is no longer installed; `markbase session-end` stays
+   as a silent no-op so the hooks already installed keep working.
 
 **What it looks like**
 
@@ -245,8 +253,9 @@ A small toast at the top center of the screen, just under the menu bar
 
 Their full paths are on hover. After Move it reads "2 notes moved to
 Markbase" with the file names and an Open button, and closes itself after
-four seconds. Closing it is "not now"; closing it twice for a folder stops the
-offers there.
+four seconds. Closing it is "not now"; closing it twice in a row for a folder
+(no Move in between) quiets the offers for that folder for a day. A Move starts
+the count over.
 
 **What "Organize" does**
 
@@ -285,37 +294,46 @@ offers there.
 
 **Guardrails**
 
-- At most one pop-up a day, and none while one is open.
+- One pop-up at a time: a write while one is waiting joins it rather than
+  opening another. The pop-up follows the writes, so there is no daily cap and
+  no once-per-session rule.
 - Only files of some size (at least 300 characters), named `.md`, not in
   `node_modules`, `.git`, dot-folders or build output, and not `README`,
   `CHANGELOG`, `LICENSE` or `CONTRIBUTING`.
-- A folder whose offers were closed twice is not asked about again; a setting
-  turns the whole thing off.
-- Desktop only: the CLI on its own has no window. Its `Stop` hook stays
-  silent.
+- A folder whose offers were closed twice in a row is quiet for 24 hours, then
+  the offers resume; the count is per folder, since closing the offers for one
+  project's notes says nothing about another's. A setting turns the whole
+  thing off.
+- Desktop only: the CLI on its own has no window. Its hooks stay silent.
 
 - **Unit**
   - Which writes count: inside or outside a vault, extension, size, ignored
     folders and names, and the same file written twice counting once.
-  - The local record: written from a hook, never the content, read back per
-    session, and cleared once shown or organized.
-  - `markbase session-end`: decides "show" only for a session with files,
-    respects the daily cap and per-folder "don't ask", always exits 0 and
-    prints nothing an agent would take as output.
+  - The local record: written from a hook, never the content, and cleared
+    once shown or organized.
+  - The offer: made by `write-audit` right after the write, only for files
+    still there and still loose, skipping quiet folders and nothing while the
+    offers are off; a later write joins the offer still waiting; the app waits
+    for the last addition to settle before showing it.
+  - Closing: two in a row per folder quiet it for a day, a Move starts the
+    count over, a quiet time that has passed is dropped.
+  - `markbase session-end`: does nothing, exits 0 and prints nothing an agent
+    would take as output.
   - Organize: a repo folder of notes becomes a vault with nothing moved; a
     loose file moves into the default vault with a symlink left at its path; a
     git-tracked loose file is never linked; a link replaced by a plain file is
     repaired with the newer text kept.
-  - The installer adds the `Stop`/`stop` hooks once, beside the others.
+  - The installer adds no `Stop`/`stop` hook.
 - **E2E, DMG** (scratch `HOME` as in step 3): for each of Claude Code, Codex
   and Cursor, an agent run in a scratch repo writes `docs/spec.md` and a
-  stray `PLAN.md`; when the run ends, the pop-up window opens (CDP screenshot);
+  stray `PLAN.md`; while the run is still going, the pop-up window opens (CDP
+  screenshot);
   "Organize" makes `docs/` a vault and moves `PLAN.md` into the default vault with a
   link left behind; both show in the app's sidebar. Then, per agent, a second
   run edits `PLAN.md` at its old path: the edit reaches the vault file and the
   cloud, the link survives (or, for an agent that saves by replacing, is
   repaired with its edit kept). An edit made in the web app shows at the old
-  path. A second pop-up that day does not show; "Don't ask for this folder"
+  path. Closing the pop-up twice in a row for a folder quiets it, and that
   holds after restart.
 - **E2E, website**: the vault and the moved documents the pop-up made appear
   in the web app for the same account, with the source path shown.

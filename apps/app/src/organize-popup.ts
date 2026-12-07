@@ -1,7 +1,10 @@
-import { basename, dirname, join, relative, resolve } from "node:path";
+import { basename, join, relative } from "node:path";
 import {
   SYSTEM_GIT,
+  afterDismissal,
+  afterOrganize,
   clearOffer,
+  folderOf,
   forgetLooseNotes,
   hideVaultFilesFromGit,
   moveAndLink,
@@ -17,10 +20,11 @@ import {
 } from "@markbase/local/vault";
 
 // The desktop app's half of organizing what agents write (step 7 of
-// docs/agent-activation-plan.md). `markbase session-end`, run by an agent's
-// stop hook, leaves an offer when a session wrote markdown outside every
-// vault; the app shows it as a small toast at the top center of the screen
-// (organize.html), and this module does what the window's buttons ask.
+// docs/agent-activation-plan.md). `markbase write-audit`, run by an agent's
+// hook at every write, leaves an offer when the agent wrote markdown outside
+// every vault; the app shows it as a small toast at the top center of the
+// screen (organize.html) while the agent is still at work, and this module
+// does what the window's buttons ask.
 //
 // Organizing never breaks the agent's paths: a folder of notes in a git repo
 // becomes a vault where it is, and a loose note moves to the top of the default
@@ -102,34 +106,25 @@ export async function organizeOffer(offer: OrganizeOffer, host: OrganizeHost): P
     }
   }
   const state = readOrganizeState(host.home);
-  writeOrganizeState({ ...state, links: [...state.links, ...links] }, host.home);
+  // Organizing starts the closes-in-a-row count over for these folders.
+  writeOrganizeState(afterOrganize({ ...state, links: [...state.links, ...links] }, foldersOf(offer)), host.home);
   forgetLooseNotes(offer.files, host.home);
   clearOffer(host.home);
   host.log(`organize: ${result.files.length} file(s) organized${result.errors.length ? `, ${result.errors.length} not` : ""}`);
   return result;
 }
 
-/** The folders an offer's files are in, so "don't ask for this folder" covers them all. */
+/** The folders an offer's files are in: what closing the toast counts against. */
 export function foldersOf(offer: OrganizeOffer): string[] {
-  return [...new Set(offer.files.map((f) => dirname(resolve(f))))];
+  return [...new Set(offer.files.map(folderOf))];
 }
-
-/** Closing an offer this many times for a folder stops the offers for it. */
-export const MUTE_AFTER_DISMISSALS = 2;
 
 /**
  * Closing the toast: "not now". The offer is dropped, and a folder whose
- * offers were closed twice is not asked about again.
+ * offers were closed twice in a row is quiet for a day (afterDismissal).
  */
-export function dismissOffer(offer: OrganizeOffer, home?: string): OrganizeState {
-  const state = readOrganizeState(home);
-  const dismissedFolders = { ...state.dismissedFolders };
-  const muted = new Set(state.mutedFolders);
-  for (const folder of foldersOf(offer)) {
-    dismissedFolders[folder] = (dismissedFolders[folder] ?? 0) + 1;
-    if (dismissedFolders[folder] >= MUTE_AFTER_DISMISSALS) muted.add(folder);
-  }
-  const next = { ...state, dismissedFolders, mutedFolders: [...muted] };
+export function dismissOffer(offer: OrganizeOffer, home?: string, now: Date = new Date()): OrganizeState {
+  const next = afterDismissal(readOrganizeState(home), foldersOf(offer), now);
   writeOrganizeState(next, home);
   forgetLooseNotes(offer.files, home);
   clearOffer(home);

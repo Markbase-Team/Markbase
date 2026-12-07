@@ -79,10 +79,10 @@ export interface AuditHookOptions {
  * session-start context (`markbase session-context`), which tells a new
  * session which vaults and documents the person has.
  */
-type AuditCommand = "read-audit" | "write-audit" | "session-context" | "session-end";
+type AuditCommand = "read-audit" | "write-audit" | "session-context";
 
 /** The commands a new CLI has and an older one does not: added only after `--check`. */
-const SESSION_COMMANDS: AuditCommand[] = ["session-context", "session-end"];
+const SESSION_COMMANDS: AuditCommand[] = ["session-context"];
 
 /** When a session-start hook fires: every way a Claude Code or Codex session begins. */
 const SESSION_STARTS = "startup|resume|clear|compact";
@@ -104,9 +104,10 @@ export const CLAUDE_HOOKS: HookSpec[] = [
   { event: "PostToolUse", matcher: "Read", audit: "read-audit" },
   { event: "PostToolUse", matcher: "Edit|Write|MultiEdit", audit: "write-audit" },
   { event: "SessionStart", matcher: SESSION_STARTS, audit: "session-context" },
-  // When a turn ends: offer to organize the notes it wrote outside the vaults.
-  { event: "Stop", matcher: "", audit: "session-end" },
 ];
+// No Stop hook: the offer to organize the notes an agent wrote outside the
+// vaults comes from write-audit, at the write. A `markbase session-end` Stop
+// hook an earlier CLI installed is left in place; the command does nothing now.
 
 // Codex edits with apply_patch and reads with shell commands.
 export const CODEX_HOOKS: HookSpec[] = [
@@ -114,7 +115,6 @@ export const CODEX_HOOKS: HookSpec[] = [
   { event: "PostToolUse", matcher: "Bash", audit: "read-audit" },
   { event: "PostToolUse", matcher: "apply_patch", audit: "write-audit" },
   { event: "SessionStart", matcher: SESSION_STARTS, audit: "session-context" },
-  { event: "Stop", matcher: "", audit: "session-end" },
 ];
 
 /**
@@ -160,12 +160,7 @@ export function withCursorHooks(
   const specs: { event: string; audit: AuditCommand }[] = [
     { event: "beforeReadFile", audit: "read-audit" },
     { event: "afterFileEdit", audit: "write-audit" },
-    ...(sessionBin
-      ? [
-          { event: "sessionStart", audit: "session-context" as const },
-          { event: "stop", audit: "session-end" as const },
-        ]
-      : []),
+    ...(sessionBin ? [{ event: "sessionStart", audit: "session-context" as const }] : []),
   ];
   for (const spec of specs) {
     const existing = hooks[spec.event];
@@ -216,7 +211,7 @@ export function shellWord(path: string): string {
   return /^[\w@%+=:,./-]+$/.test(path) ? path : `'${path.replace(/'/g, `'\\''`)}'`;
 }
 
-/** A hook list without the session hooks (start and stop), for a CLI that does not have them. */
+/** A hook list without the session-start hook, for a CLI that does not have the command. */
 function withoutSessionContext(specs: HookSpec[]): HookSpec[] {
   return specs.filter((s) => !SESSION_COMMANDS.includes(s.audit));
 }

@@ -29,7 +29,7 @@
 //      then a .md file handed over by Finder — one that reads, and one the
 //      system refuses, with every way out of that the file window offers;
 //   4. the organize toast (step 7 of docs/agent-activation-plan.md): an offer
-//      an agent's stop hook left, Organize (a repo folder becomes a vault, a
+//      an agent's write hook left, Organize (a repo folder becomes a vault, a
 //      loose note moves into the vault behind a link), Open, closing it twice
 //      for a folder (no more offers there), and the repair of a link a tool
 //      replaced.
@@ -371,8 +371,9 @@ try {
   await quit(run);
 
   // ---- 4. The organize window -----------------------------------------------
-  // What an agent's stop hook (`markbase session-end`) leaves: an offer for the
-  // notes a session wrote outside every vault.
+  // What an agent's write hook (`markbase write-audit`) leaves: an offer for the
+  // notes it wrote outside every vault. The app shows an offer once its `at` is
+  // a few seconds old (OFFER_SETTLE_MS), so these are dated a little back.
   const repo = join(mac2.home, "repo");
   mkdirSync(join(repo, "docs"), { recursive: true });
   const spec = join(repo, "docs", "spec.md");
@@ -386,7 +387,7 @@ try {
   const organizeDir = join(mac2.mbhome, "organize");
   mkdirSync(organizeDir, { recursive: true });
   const leaveOffer = (files) =>
-    writeFileSync(join(organizeDir, "offer.json"), JSON.stringify({ agent: "claude", session: "e2e", files, at: new Date().toISOString() }));
+    writeFileSync(join(organizeDir, "offer.json"), JSON.stringify({ agent: "claude", files, at: new Date(Date.now() - 10_000).toISOString() }));
   const pressIn = (win, id) => win.evaluate(`document.getElementById(${JSON.stringify(id)}).click(), true`);
 
   run = await launch(mac2, covDir, { failSweep: false });
@@ -417,7 +418,7 @@ try {
   check(true, "Open shows the moved note");
   pop.close();
 
-  // Closing the toast twice for a folder: no more offers for it.
+  // Closing the toast twice in a row for a folder: no more offers for it for a day.
   const loose = join(mac2.home, "scratch", "ideas.md");
   mkdirSync(join(mac2.home, "scratch"), { recursive: true });
   writeFileSync(loose, body);
@@ -430,8 +431,8 @@ try {
     pop.close();
   }
   check(
-    JSON.parse(readFileSync(join(organizeDir, "state.json"), "utf8")).mutedFolders.includes(join(mac2.home, "scratch")),
-    "a folder closed twice is not asked about again"
+    Date.parse(JSON.parse(readFileSync(join(organizeDir, "state.json"), "utf8")).quietFolders[join(mac2.home, "scratch")]) > Date.now(),
+    "a folder closed twice in a row is quiet for a day"
   );
 
   // A tool that saves by renaming over the link: the reconcile pass puts it back.
