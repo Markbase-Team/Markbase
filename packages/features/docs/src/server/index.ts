@@ -148,3 +148,6 @@ export { linkEvent, type DocLink } from "./resolve-events";
 export { indexDocProperties } from "./properties";
 export { queryDocuments } from "./query-documents";
 export { findSavedView, listSavedViews, saveView, type SavedView, type SavedViewEntry } from "./saved-views";
+export { closeUnchecked, dismissFinding, listDocFindings, listVaultFindings, readDocForScan, runFindingsScan, textAndHistory, type FindingEvidenceView, type FindingView } from "./findings";
+export { DEFAULT_LIMITS, recordFinding, scanVault, scanVaults, type ScanDeps, type ScanLimits, type ScanReport, type ScannedDoc, type VaultScanReport } from "./findings-scan";
+export { anyWordQuery, findingsStore, type FindingsStore } from "./findings-store";

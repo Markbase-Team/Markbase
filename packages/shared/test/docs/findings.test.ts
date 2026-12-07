@@ -1,0 +1,208 @@
+import { describe, expect, it } from "vitest";
+import {
+  chunksOf,
+  evidenceSig,
+  extractionPrompt,
+  factKeyOf,
+  isFindingKind,
+  isSignalSource,
+  judgePrompt,
+  parseClaims,
+  parseVerdicts,
+  planFinding,
+  sameValue,
+  uncheckedPlan,
+  writerLine,
+  type ClaimPair,
+  type ClaimSide,
+} from "../../src/docs/findings";
+
+// Findings, the part that touches nothing: what the model is asked, how its
+// answers are read, and what a verdict becomes.
+
+const side = (over: Partial<ClaimSide>): ClaimSide => ({
+  id: "c1",
+  docId: "d1",
+  title: "Pricing",
+  factKey: "pro.monthly.price",
+  subject: "Pro monthly price",
+  value: "$29",
+  quote: "Pro is $29 a month.",
+  asOf: "2026-12-01T10:00:00.000Z",
+  deprecated: false,
+  ...over,
+});
+const pair = (fresh: Partial<ClaimSide>, known: Partial<ClaimSide>): ClaimPair => ({ fresh: side({ id: "new", docId: "d2", title: "Launch plan", ...fresh }), known: side(known) });
+
+describe("the vocabulary", () => {
+  it("knows a source and a kind from a word that is neither", () => {
+    expect(isSignalSource("vault")).toBe(true);
+    expect(isSignalSource("slack")).toBe(false);
+    expect(isSignalSource(null)).toBe(false);
+    expect(isFindingKind("conflict")).toBe(true);
+    expect(isFindingKind("stale")).toBe(false);
+    expect(isFindingKind(undefined)).toBe(false);
+  });
+});
+
+describe("factKeyOf", () => {
+  it("is the subject's words in lower case, joined by dots", () => {
+    expect(factKeyOf("  Pro plan: monthly price! ")).toBe("pro.plan.monthly.price");
+    expect(factKeyOf("Révision 2")).toBe("revision.2");
+  });
+
+  it("names a subject with no words", () => {
+    expect(factKeyOf(" ?! ")).toBe("unnamed");
+  });
+});
+
+describe("sameValue", () => {
+  it("ignores case, spacing and a closing full stop", () => {
+    expect(sameValue(" $29  a month.", "$29 A MONTH")).toBe(true);
+    expect(sameValue("$29", "$39")).toBe(false);
+  });
+});
+
+describe("chunksOf", () => {
+  it("leaves front matter out and gives nothing for an empty body", () => {
+    expect(chunksOf("---\nstatus: draft\n---\n\n")).toEqual([]);
+    expect(chunksOf("---\nstatus: draft\n---\n\nOne.\n\nTwo.")).toEqual(["One.\n\nTwo."]);
+  });
+
+  it("cuts at blank lines when the text is longer than the limit", () => {
+    expect(chunksOf("aaaa\n\nbbbb\n\ncc", 10)).toEqual(["aaaa\n\nbbbb", "cc"]);
+  });
+
+  it("cuts a single block that is longer than the limit where it stands", () => {
+    expect(chunksOf("abcdefgh", 3)).toEqual(["abc", "def", "gh"]);
+  });
+});
+
+describe("extractionPrompt", () => {
+  it("asks for claims as JSON and names the document", () => {
+    const [system, user] = extractionPrompt("Pricing", "Pro is $29.");
+    expect(system.content).toContain('{"claims":[');
+    expect(user.content).toBe("Document: Pricing\n\nPro is $29.");
+    expect(extractionPrompt("", "x")[1].content).toContain("Document: Untitled");
+  });
+});
+
+describe("parseClaims", () => {
+  it("keeps whole claims, once each, up to the cap", () => {
+    const raw = {
+      claims: [
+        { subject: " Pro price ", value: "$29", quote: "Pro is $29." },
+        { subject: "pro price", value: "$29", quote: "Again, $29." },
+        { subject: "Owner", value: "", quote: "Owner is." },
+        { subject: "Owner", value: "Priya", quote: 7 },
+        "not a claim",
+        { subject: "Invite expiry", value: "7 days", quote: "Invites expire after 7 days." },
+        { subject: "Seats", value: "5", quote: "Five seats." },
+      ],
+    };
+    expect(parseClaims(raw, 2)).toEqual([
+      { subject: "Pro price", value: "$29", quote: "Pro is $29." },
+      { subject: "Invite expiry", value: "7 days", quote: "Invites expire after 7 days." },
+    ]);
+    expect(parseClaims(raw)).toHaveLength(3);
+  });
+
+  it("reads an answer that is not the shape asked for as no claims", () => {
+    expect(parseClaims(null)).toEqual([]);
+    expect(parseClaims(undefined)).toEqual([]);
+    expect(parseClaims("claims")).toEqual([]);
+    expect(parseClaims({ claims: "none" })).toEqual([]);
+  });
+});
+
+describe("judgePrompt", () => {
+  it("numbers the pairs and says when a document is deprecated", () => {
+    const [system, user] = judgePrompt([pair({ value: "$39" }, { deprecated: true, title: "" }), pair({}, {})]);
+    expect(system.content).toContain('{"verdicts":[');
+    expect(user.content).toContain("Pair 1\nA: ");
+    expect(user.content).toContain("Pair 2\n");
+    expect(user.content).toContain('document "Untitled", stated 2026-12-01, document marked deprecated');
+    expect(user.content).toContain('document "Launch plan", stated 2026-12-01;');
+  });
+});
+
+describe("parseVerdicts", () => {
+  it("gives one verdict per pair, unrelated where none was given", () => {
+    const raw = { verdicts: [{ pair: 2, verdict: "conflicts" }, { pair: 9, verdict: "agrees" }, { pair: "1", verdict: "agrees" }, { pair: 3, verdict: "maybe" }, null] };
+    expect(parseVerdicts(raw, 3)).toEqual(["unrelated", "conflicts", "unrelated"]);
+  });
+
+  it("reads an answer that is not the shape asked for as all unrelated", () => {
+    expect(parseVerdicts(null, 2)).toEqual(["unrelated", "unrelated"]);
+    expect(parseVerdicts(undefined, 1)).toEqual(["unrelated"]);
+    expect(parseVerdicts({ verdicts: {} }, 1)).toEqual(["unrelated"]);
+  });
+});
+
+describe("planFinding", () => {
+  it("makes nothing of agreement, of unrelated claims, or of values that are the same after all", () => {
+    expect(planFinding(pair({ value: "$39" }, {}), "agrees")).toBeNull();
+    expect(planFinding(pair({ value: "$39" }, {}), "unrelated")).toBeNull();
+    expect(planFinding(pair({ value: "$29." }, {}), "conflicts")).toBeNull();
+  });
+
+  it("makes a conflict with both sides, filed under the known claim's key", () => {
+    const plan = planFinding(pair({ value: "$39", quote: "Pro launches at $39.", factKey: "pro.price", title: "" }, {}), "conflicts");
+    expect(plan).toEqual({
+      kind: "conflict",
+      factKey: "pro.monthly.price",
+      how: '"Untitled" says $39 (2026-12-01). "Pricing" says $29 (2026-12-01). Same fact, and neither document replaces the other.',
+      evidence: [
+        { docId: "d2", claimId: "new", role: "side", quote: "Pro launches at $39." },
+        { docId: "d1", claimId: "c1", role: "side", quote: "Pro is $29 a month." },
+      ],
+    });
+  });
+
+  it("makes the earlier document outdated, whichever of the two is the new one", () => {
+    const later = planFinding(pair({ value: "$39", asOf: "2026-12-03T00:00:00.000Z" }, {}), "supersedes");
+    expect(later?.kind).toBe("outdated");
+    expect(later?.evidence.map((e) => [e.docId, e.role])).toEqual([["d1", "outdated"], ["d2", "cause"]]);
+    expect(later?.how).toBe('"Launch plan" says $39 (2026-12-03), which replaces what "Pricing" said on 2026-12-01: $29.');
+
+    const earlier = planFinding(pair({ value: "$39", asOf: "2026-11-20T00:00:00.000Z" }, {}), "supersedes");
+    expect(earlier?.evidence.map((e) => [e.docId, e.role])).toEqual([["d2", "outdated"], ["d1", "cause"]]);
+  });
+});
+
+describe("writerLine", () => {
+  it("names who the last change credits", () => {
+    expect(writerLine(null)).toBe("nobody on record");
+    expect(writerLine({ author: "Jessie" })).toBe("Jessie");
+    expect(writerLine({})).toBe("a person");
+    expect(writerLine({ author: "Jessie", agents: ["claude", "codex"] })).toBe("claude and codex");
+    expect(writerLine({ author: "Jessie", agents: ["claude"], mixed: true })).toBe("Jessie with claude");
+    expect(writerLine({ agents: ["claude"], mixed: true })).toBe("a person with claude");
+  });
+});
+
+describe("uncheckedPlan", () => {
+  it("is about the document, and stamped with its last change", () => {
+    expect(uncheckedPlan("d1", "2026-12-02T18:09:00.000Z", { agents: ["claude"] })).toEqual({
+      kind: "unchecked",
+      factKey: "doc:d1",
+      how: "No person has confirmed this since its text last changed on 2026-12-02. That change was written by claude.",
+      evidence: [{ docId: "d1", claimId: null, role: "subject", quote: null }],
+      stamp: "2026-12-02T18:09:00.000Z",
+    });
+    const plan = uncheckedPlan("d1", null, null);
+    expect(plan.how).toBe("No person has confirmed this since its text last changed. That change was written by nobody on record.");
+    expect(plan.stamp).toBe("");
+  });
+});
+
+describe("evidenceSig", () => {
+  it("is the same for the same sides in any order, and changes with a side or the stamp", () => {
+    const a = { docId: "d1", role: "side", quote: "Pro is $29." };
+    const b = { docId: "d2", role: "side", quote: " pro is $39. " };
+    expect(evidenceSig([a, b])).toBe(evidenceSig([b, a]));
+    expect(evidenceSig([a, b])).not.toBe(evidenceSig([a, { ...b, quote: "Pro is $49." }]));
+    expect(evidenceSig([{ docId: null, role: "subject", quote: null }], "t1")).toBe("subject::@t1");
+    expect(evidenceSig([{ docId: "d1", role: "subject", quote: null }])).toBe("subject:d1:");
+  });
+});

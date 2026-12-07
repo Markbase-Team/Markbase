@@ -1,14 +1,5 @@
-import {
-  docStatus,
-  getMarkdown,
-  listVersions,
-  timelineOf,
-  versionContents,
-  type ActorRef,
-  type VersionText,
-} from "@markbase/shared/docs";
-import type * as Y from "yjs";
-import { addConfirmation, githubRepositoryOf, listConfirmations, listDocEvents, ownerDisplayName, readDocCrdt, type Actor } from "../server";
+import { docStatus, timelineOf, type ActorRef } from "@markbase/shared/docs";
+import { addConfirmation, closeUnchecked, githubRepositoryOf, listConfirmations, listDocEvents, ownerDisplayName, readDocCrdt, textAndHistory, type Actor } from "../server";
 import { endpoint } from "./define";
 import { json } from "./respond";
 
@@ -35,21 +26,6 @@ export function actorRef(actor: Actor): ActorRef | null {
 async function nameOf(by: ActorRef): Promise<string> {
   if (!by.startsWith("human:")) return by.slice(by.indexOf(":") + 1) || by;
   return ownerDisplayName(by.slice("human:".length));
-}
-
-/** The document's markdown and every version, oldest first, with who each credits. */
-function textAndHistory(doc: Y.Doc): { markdown: string; versions: VersionText[] } {
-  const contents = versionContents(doc);
-  return {
-    markdown: getMarkdown(doc),
-    versions: listVersions(doc).map((v, i) => ({
-      at: v.at,
-      content: contents[i],
-      author: v.author,
-      agents: v.agents,
-      mixed: v.mixed,
-    })),
-  };
 }
 
 // GET — the document's status, worked out from its front matter, history and confirmations.
@@ -102,6 +78,8 @@ export const verifyDocEndpoint = endpoint({
 
   const { markdown, versions } = await readDocCrdt(id, auth.doc.content, textAndHistory);
   await addConfirmation({ docId: id, userId: actor.userId, actor: by, version: Math.max(versions.length - 1, 0) });
+  // Confirmed text is not unchecked: say so now, the scan only looks at documents whose text changed.
+  await closeUnchecked(auth.doc.vault_id, id, by);
   const report = docStatus(markdown, versions, await listConfirmations(id));
   const verified = report.current_confirmations.at(-1) ?? { by, at: new Date().toISOString() };
   return json({ verified, trust: report.trust });

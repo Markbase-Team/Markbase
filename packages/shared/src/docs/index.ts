@@ -268,3 +268,4 @@ export {
   type ViewRow,
   type ViewSpec,
 } from "./views";
+export * from "./findings";

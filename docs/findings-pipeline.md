@@ -449,21 +449,40 @@ meeting notes.
 
 ## Where the code goes
 
-A new feature package, in the required shape:
+Inside the documents feature, not a package of its own. Findings are shown in
+the documents UI (the tree, the tab strip, the panel) and `docs_readDoc` has to
+return them, so a separate feature would need the documents feature to import
+it back. Only `docs` is in the released build, too.
 
 ```
-packages/features/findings/
-  markbase.json            requires: ["docs"]; app: api/cron/scan-vaults (maxDuration 300)
-  src/handlers/            findings_list, findings_resolve, findings_dismiss  (endpoint registry: route, MCP tool, CLI)
-  src/server/
-    scan.ts                the per-vault run: pull, process, budget, lock
-    sources/vault.ts       Milestone 1
-    sources/github.ts      Milestone 2
-    claims.ts              extract, retire, relatedClaims()
-    judge.ts               the four verdicts
-    findings.ts            upsert, evidence, resolve
-  src/ui/                  the Findings panel tab, sidebar section, tab marks (contributed to docs)
+packages/shared/src/docs/findings.ts        vocabulary, prompts, parsers, what a verdict becomes (pure)
+packages/features/docs/src/server/
+  findings-store.ts                         every read and write, behind `FindingsStore`
+  findings-scan.ts                          the rules: intake, claims, judge, findings, unchecked
+  findings.ts                               the scan with real parts; list, confirm, dismiss
+packages/features/docs/src/handlers/findings.ts   docs_docFindings, docs_listFindings, docs_dismissFinding
+apps/web/src/app/api/cron/scan-vaults/route.ts    the hourly run, behind CRON_SECRET
+supabase/migrations/20261207100000_findings.sql   the five tables
 ```
+
+A second source (GitHub in milestone 2) adds its adapter beside the vault's
+intake in `findings-scan.ts`, behind the `SignalSource` name it adds to
+`@markbase/shared/docs`.
+
+**As built in milestone 1, and where it is simpler than the text above:**
+
+- Claims are read from the whole document whenever its meaning changes, not
+  from its changed blocks only. Formatting-only edits are skipped by comparing
+  a hash of `meaningOf`. Per-block extraction is the next cost saving.
+- The vault lock is a `locked_until` time on `scan_cursors`, not an advisory
+  lock: the server talks to Postgres through PostgREST.
+- `claims.anchor` and `finding_evidence.anchor` are not stored yet. Evidence
+  carries the quote, which is what the panel highlights by.
+- The hourly schedule is not in `vercel.json` yet (the plan question below).
+  The route is live and can be called with the cron secret.
+- Resolving by editing (an agent rewriting the losing side) is not built.
+  A finding closes when the scan sees the disagreement gone, when a person
+  confirms the document (unchecked), or when it is dismissed.
 
 - Model calls go through `chatJson` (`@markbase/server/llm`). Extraction and
   the Slack filter use the small default model; the judge and the diff check
