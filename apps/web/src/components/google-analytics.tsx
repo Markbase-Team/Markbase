@@ -2,12 +2,12 @@
 
 import Script from "next/script";
 import { useEffect, useState } from "react";
-import { decideForThisPage } from "@/lib/analytics-opt-out";
+import { shouldTrackThisPage } from "@/lib/analytics-hosts";
 
-/** Google Analytics (gtag.js), only for real visitors to markbase.so (lib/analytics-opt-out.ts). */
+/** Google Analytics (gtag.js), only for real visitors to markbase.so (lib/analytics-hosts.ts). */
 export function GoogleAnalytics({ id }: { id: string }) {
   const [track, setTrack] = useState(false);
-  useEffect(() => setTrack(decideForThisPage()), []);
+  useEffect(() => setTrack(shouldTrackThisPage()), []);
   if (!track) return null;
   // lazyOnload (not afterInteractive) so the ~160KB script loads during
   // browser idle and does not compete with the LCP hero image for early
