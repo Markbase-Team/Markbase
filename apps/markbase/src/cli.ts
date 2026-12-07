@@ -56,8 +56,6 @@ Usage:
                              vault file — run by an agent's hook (report to see them)
   markbase session-context     Tell a new agent session which vaults and documents
                              you have — run by an agent's session-start hook
-  markbase session-end         Offer to organize the notes a session wrote outside
-                             your vaults — run by an agent's stop hook
 
 First run:  markbase login
 `;
@@ -113,6 +111,7 @@ async function main(): Promise<void> {
       await runSessionContext(process.argv.slice(3));
       break;
     case "session-end":
+      // Kept for the Stop hooks CLI 0.9.2 installed; does nothing.
       await runSessionEnd(process.argv.slice(3));
       break;
     case "read-audit":

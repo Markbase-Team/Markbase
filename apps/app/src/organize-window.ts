@@ -1,4 +1,5 @@
 import type { MountedVault } from "@markbase/local/vault";
+import type { OrganizeOffer } from "@markbase/local/vault";
 import {
   dismissOffer,
   firstMoved,
@@ -8,12 +9,11 @@ import {
 } from "./organize-popup";
 
 // The organize window's place in the app (organize-popup.ts does the work):
-// it looks for an offer an agent's stop hook left, shows it as a small toast
+// it looks for an offer an agent's write hook left, shows it as a small toast
 // at the top center of the screen, just under the menu bar, without taking
-// focus, and
-// answers the window's buttons. Electron and the app's own helpers come in as
-// `OrganizeWindowDeps`, so this is tested without either; main.ts passes the
-// real ones.
+// focus, once the agent's run of writes has settled, and answers the window's
+// buttons. Electron and the app's own helpers come in as `OrganizeWindowDeps`,
+// so this is tested without either; main.ts passes the real ones.
 
 /** The part of a BrowserWindow this uses. */
 export interface OrganizeWindowLike {
@@ -47,12 +47,25 @@ export interface OrganizeWindowDeps {
   isMine(v: MountedVault): boolean;
   log(message: string): void;
   home?: string;
+  /** The clock, for the settle wait; Date.now when omitted. */
+  now?(): number;
 }
 
 /** How big the toast is, and how far below the menu bar. */
 export const ORGANIZE_WINDOW = { width: 340, height: 60, top: 12 };
 /** How often the app looks for an offer. */
 export const OFFER_POLL_MS = 3_000;
+/**
+ * How long an offer's last addition must be in the past before it is shown:
+ * an agent writing several files one after another lands them in one toast
+ * (write-audit folds each into the waiting offer and moves its `at`).
+ */
+export const OFFER_SETTLE_MS = 3_000;
+
+/** Whether the offer's last addition is old enough to show; a time that does not parse is shown at once. */
+function settled(offer: OrganizeOffer, now: number): boolean {
+  return !(now - Date.parse(offer.at) < OFFER_SETTLE_MS);
+}
 
 export function registerOrganize(deps: OrganizeWindowDeps): { openWindow(): void; isOpen(): boolean } {
   let win: OrganizeWindowLike | null = null;
@@ -113,9 +126,13 @@ export function registerOrganize(deps: OrganizeWindowDeps): { openWindow(): void
   });
   deps.handle("organize:close", () => closeWindow());
 
-  // An offer left by an agent's stop hook, shown once the app is signed in.
+  // An offer left by an agent's write hook, shown once the app is signed in
+  // and the writes have settled.
+  const now = deps.now ?? Date.now;
   deps.every(OFFER_POLL_MS, () => {
-    if (!open() && deps.signedIn() && waitingOffer(deps.home)) openWindow();
+    if (open() || !deps.signedIn()) return;
+    const offer = waitingOffer(deps.home);
+    if (offer && settled(offer, now())) openWindow();
   });
 
   return { openWindow, isOpen: open };

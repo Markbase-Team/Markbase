@@ -196,10 +196,9 @@ export interface OrganizedFileView {
   detail: string;
 }
 
-/** The offer the organize window shows: one agent session's notes outside every vault. */
+/** The offer the organize window shows: the notes an agent wrote outside every vault. */
 export interface OrganizeOfferView {
   agent: string;
-  session: string | null;
   files: string[];
   at: string;
 }
