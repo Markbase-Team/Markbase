@@ -11,11 +11,10 @@ import {
   BLOG_POSTS,
   blogDate,
   blogPath,
+  blogPageData,
   blogPost,
-  blogPostingData,
   blogSections,
   siteUrl,
-  type BlogPost,
 } from "@/lib/blog";
 import { SITE_PROSE } from "@/lib/site-prose";
 
@@ -67,38 +66,18 @@ export async function generateMetadata({
   };
 }
 
-/** What search engines and AI answers read about a post: the article, and where it sits. */
-function structuredData(post: BlogPost) {
-  const base = siteUrl();
-  const url = `${base}${blogPath(post.slug)}`;
-  return {
-    "@context": "https://schema.org",
-    "@graph": [
-      {
-        ...blogPostingData(post),
-        isPartOf: { "@type": "Blog", name: "Markbase blog", url: `${base}${blogPath()}` },
-      },
-      {
-        "@type": "BreadcrumbList",
-        itemListElement: [
-          { "@type": "ListItem", position: 1, name: "Blog", item: `${base}${blogPath()}` },
-          { "@type": "ListItem", position: 2, name: post.title, item: url },
-        ],
-      },
-    ],
-  };
-}
-
 /** The lead: one large paragraph under the title. */
 const LEAD = "prose-p:my-0 prose-p:text-[22px] prose-p:leading-normal prose-p:text-zinc-700";
 
-/** A section's body: ordinary prose; each bullet a bold title over its text, no markers. */
+/** A section's body: ordinary prose; each bullet a bold title over its text, no markers; a table with its first column as row titles; an h3 as a question in the FAQ. */
 const SECTION = [
   SITE_PROSE,
   "max-w-3xl prose-base prose-p:text-zinc-600",
   "prose-ul:my-0 prose-ul:list-none prose-ul:p-0 [&_ul>li+li]:mt-7",
   "prose-li:my-0 prose-li:p-0 prose-li:text-[17px] prose-li:leading-relaxed prose-li:text-zinc-600",
   "[&_li>strong:first-child]:mb-1 [&_li>strong:first-child]:block [&_li>strong:first-child]:text-[19px] [&_li>strong:first-child]:font-semibold",
+  "prose-h3:mt-8 prose-h3:mb-2 prose-h3:text-[19px] prose-h3:font-semibold",
+  "prose-table:my-0 prose-table:text-[15px] prose-th:text-left prose-th:align-top prose-th:text-zinc-900 prose-td:align-top prose-td:text-zinc-600 [&_td:first-child]:font-medium [&_td:first-child]:text-zinc-900",
 ].join(" ");
 
 /** The text beside a steps block's heading, on the dark ground. */
@@ -127,7 +106,7 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
       <main className="mx-auto w-full max-w-6xl flex-1 px-6 py-12">
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData(post)).replace(/</g, "\\u003c") }}
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(blogPageData(post, markdown)).replace(/</g, "\\u003c") }}
         />
         <article className="space-y-16">
           <header className="max-w-3xl">
