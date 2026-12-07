@@ -4,6 +4,7 @@ import Script from "next/script";
 import { connection } from "next/server";
 import { instanceConfigScript } from "@markbase/shared/instance-config";
 import { Toaster } from "@markbase/ui/sonner";
+import { GoogleAnalytics } from "@/components/google-analytics";
 import { SignupSourceCapture } from "@/components/signup-source-capture";
 import { serverInstanceConfig } from "@/lib/instance-info";
 import { SITE_OG_IMAGE } from "@/lib/seo";
@@ -74,22 +75,8 @@ export default async function RootLayout({
         <SignupSourceCapture />
         {/* All toasts share one bottom-right stack; collapsed until hover. */}
         <Toaster richColors position="bottom-right" />
-        {/* Google Analytics (gtag.js). lazyOnload (not afterInteractive) so the
-            ~160KB script loads during browser idle and Next doesn't emit a
-            <link rel=preload> that competes with the LCP hero image for early
-            bandwidth. Config still buffers via dataLayer and fires on load. */}
-        <Script
-          src={`https://www.googletagmanager.com/gtag/js?id=${GA_MEASUREMENT_ID}`}
-          strategy="lazyOnload"
-        />
-        <Script id="gtag-init" strategy="lazyOnload">
-          {`
-            window.dataLayer = window.dataLayer || [];
-            function gtag(){dataLayer.push(arguments);}
-            gtag('js', new Date());
-            gtag('config', '${GA_MEASUREMENT_ID}');
-          `}
-        </Script>
+        {/* Google Analytics, for real visitors to markbase.so only. */}
+        <GoogleAnalytics id={GA_MEASUREMENT_ID} />
       </body>
     </html>
   );

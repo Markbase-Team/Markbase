@@ -11,7 +11,10 @@ const { ApiKeysClient } = await import("../src/app/dashboard/api-keys/api-keys-c
 
 const KEY = { id: "k1", name: "laptop", key_prefix: "mbk_ab", scopes: ["read", "write"], last_used_at: null, created_at: "2026-11-30T00:00:00Z", capability: null };
 let writeText: ReturnType<typeof vi.fn>;
+let gtag: ReturnType<typeof vi.fn>;
 beforeEach(() => {
+  gtag = vi.fn();
+  vi.stubGlobal("gtag", gtag);
   writeText = vi.fn(async () => {});
   Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
   vi.stubGlobal(
@@ -39,6 +42,8 @@ describe("ApiKeysClient", () => {
       fireEvent.submit(name.closest("form")!);
     });
     expect(await screen.findByText("mbk_secret_1")).not.toBeNull();
+    // A key made here is an agent connected, for Google Analytics.
+    expect(gtag).toHaveBeenCalledWith("event", "connect_agent", { via: "api_key" });
     fireEvent.click(screen.getByRole("button", { name: "Copy" }));
     await waitFor(() => expect(writeText).toHaveBeenLastCalledWith("mbk_secret_1"));
   });

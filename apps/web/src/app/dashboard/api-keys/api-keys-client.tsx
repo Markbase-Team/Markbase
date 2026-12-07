@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { AppHeader } from "@markbase/ui/app-header";
 import { ConnectAgents } from "@markbase/ui/connect-agents";
 import { CopyButton } from "@markbase/ui/copy-button";
+import { reportAgentConnect } from "@markbase/shared/analytics/ga";
 
 type ApiScope = "read" | "write";
 type Capability = "owner" | "editor" | "commenter" | "viewer";
@@ -87,6 +88,7 @@ export function ApiKeysClient({ mcpUrl }: { mcpUrl: string }) {
         await r.json();
       if (!r.ok || !d.apiKey || !d.token) throw new Error(d.error ?? "Failed");
       setNewToken(d.token);
+      reportAgentConnect("api_key");
       setKeys((prev) => [d.apiKey!, ...prev]);
       setName("");
       toast.success("API key created");

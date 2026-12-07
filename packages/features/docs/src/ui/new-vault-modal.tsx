@@ -3,6 +3,7 @@
 import { api } from "@markbase/shared/api-client";
 import { useState } from "react";
 import { MAC_DOWNLOAD_URL } from "@markbase/shared/downloads";
+import { reportMacDownload } from "@markbase/shared/analytics/ga";
 import { FolderInput, Library, Loader2 } from "lucide-react";
 import { DownloadButton } from "@markbase/ui/download-button";
 import { toast } from "sonner";
@@ -193,7 +194,10 @@ export function NewVaultForm({
             : {
                 action: {
                   label: "Download for Mac",
-                  onClick: () => window.open(MAC_DOWNLOAD_URL, "_blank", "noopener"),
+                  onClick: () => {
+                    reportMacDownload(MAC_DOWNLOAD_URL, "Download for Mac");
+                    window.open(MAC_DOWNLOAD_URL, "_blank", "noopener");
+                  },
                 },
               }
         );

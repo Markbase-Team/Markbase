@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { OAUTH_AUTHORIZE_PATH, checkAuthorize, type AuthorizeParams } from "@markbase/server/mcp-oauth";
 import { CapabilitySelect } from "@/components/capability-select";
+import { ConnectButton } from "@/components/connect-button";
 import { CONNECTOR_DEFAULT_CAPABILITY } from "@/lib/capabilities";
 import { oauthSecret } from "@/lib/mcp-oauth";
 import { getCurrentUser } from "@/lib/supabase/server";
@@ -55,14 +56,7 @@ export default async function OAuthAuthorizePage({ searchParams }: { searchParam
 
               <CapabilitySelect defaultValue={CONNECTOR_DEFAULT_CAPABILITY} subject={checked.client.name} />
 
-              <button
-                type="submit"
-                name="decision"
-                value="allow"
-                className="mt-6 w-full rounded-lg bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground transition hover:brightness-95 active:scale-[0.98]"
-              >
-                Connect
-              </button>
+              <ConnectButton agent={checked.client.name} />
               <button
                 type="submit"
                 name="decision"

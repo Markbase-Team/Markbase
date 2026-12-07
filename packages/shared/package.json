@@ -31,6 +31,7 @@
     "./analytics/funnel/funnels": "./src/analytics/funnel/funnels.ts",
     "./analytics/funnel/onboarding": "./src/analytics/funnel/onboarding.ts",
     "./analytics/funnel/signup-source": "./src/analytics/funnel/signup-source.ts",
+    "./analytics/ga": "./src/analytics/ga.ts",
     "./analytics/hook-events": "./src/analytics/hook-events.ts",
     "./analytics/user-analytics": "./src/analytics/user-analytics.ts",
     "./poll-backoff": "./src/poll-backoff.ts",
