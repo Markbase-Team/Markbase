@@ -250,10 +250,18 @@ A small toast at the top center of the screen, just under the menu bar
 (like Notion's meeting prompt), that does not take focus:
 
 > **Claude wrote 2 notes**  · PLAN.md, spec.md   [Move]  [close]
+>                                                 to Markbase Vault ▾
 
-Their full paths are on hover. After Move it reads "2 notes moved to
-Markbase" with the file names and an Open button, and closes itself after
-four seconds. Closing it is "not now"; closing it twice in a row for a folder
+Their full paths are on hover. Under Move, the vault loose notes move into:
+the first of the account's vaults on this Mac until the person picks another,
+and from then on the one picked last, for this offer and every one after it,
+until they pick again. Its name opens a native menu of those vaults (the toast
+is a frameless window shown without focus, where a page's own dropdown cannot
+open its list), and a pick is kept the moment it is made. The name is not
+shown when nothing in the offer moves (a repo folder becomes a vault where it
+is). After Move it reads "2
+notes moved to Markbase" with the file names and an Open button, and closes
+itself after four seconds. Closing it is "not now"; closing it twice in a row for a folder
 (no Move in between) quiets the offers for that folder for a day. A Move starts
 the count over.
 
@@ -264,7 +272,8 @@ the count over.
   linked, and the vault's own `.markbase/` and `.markbaseignore` go in the
   repo's local `.git/info/exclude` (never committed), so git shows no change.
 - **Loose files** (a `PLAN.md` in a repo root, notes in a scratch folder):
-  the file moves to the top of the default vault (a clashing name gets " 2"), and a symlink
+  the file moves to the top of the vault the toast's picker names (a clashing
+  name gets " 2"), and a symlink
   is left at the path the agent wrote. The agent keeps reading and writing
   its own path; every write lands in the vault file, so sync, history and
   attribution see it (the audit hook resolves symlinks to the real file).
@@ -317,10 +326,15 @@ the count over.
     for the last addition to settle before showing it.
   - Closing: two in a row per folder quiet it for a day, a Move starts the
     count over, a quiet time that has passed is dropped.
+  - The vault to move into: the first of the account's by default, the one
+    picked last once there is a pick, kept across runs of the app, the first
+    again when the picked one is unmounted; the menu lists the account's
+    vaults with the current one marked, and closing it without a pick changes
+    nothing; no picker when the offer moves nothing.
+  - Organize: a repo folder of notes becomes a vault with nothing moved; a
+    loose file moves into the picked vault with a symlink left at its path; a
   - `markbase session-end`: does nothing, exits 0 and prints nothing an agent
     would take as output.
-  - Organize: a repo folder of notes becomes a vault with nothing moved; a
-    loose file moves into the default vault with a symlink left at its path; a
     git-tracked loose file is never linked; a link replaced by a plain file is
     repaired with the newer text kept.
   - The installer adds no `Stop`/`stop` hook.
@@ -328,8 +342,8 @@ the count over.
   and Cursor, an agent run in a scratch repo writes `docs/spec.md` and a
   stray `PLAN.md`; while the run is still going, the pop-up window opens (CDP
   screenshot);
-  "Organize" makes `docs/` a vault and moves `PLAN.md` into the default vault with a
-  link left behind; both show in the app's sidebar. Then, per agent, a second
+  "Organize" makes `docs/` a vault and moves `PLAN.md` into the picked vault
+  with a link left behind; both show in the app's sidebar. Then, per agent, a second
   run edits `PLAN.md` at its old path: the edit reaches the vault file and the
   cloud, the link survives (or, for an agent that saves by replacing, is
   repaired with its edit kept). An edit made in the web app shows at the old

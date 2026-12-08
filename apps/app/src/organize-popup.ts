@@ -114,6 +114,11 @@ export async function organizeOffer(offer: OrganizeOffer, host: OrganizeHost): P
   return result;
 }
 
+/** Whether organizing this offer moves a note into a vault at all: a repo folder becomes a vault where it is. */
+export function needsVault(offer: OrganizeOffer, git: GitInfo = SYSTEM_GIT): boolean {
+  return planOrganize(offer.files, git).some((step) => step.kind === "move");
+}
+
 /** The folders an offer's files are in: what closing the toast counts against. */
 export function foldersOf(offer: OrganizeOffer): string[] {
   return [...new Set(offer.files.map(folderOf))];

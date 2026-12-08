@@ -3,7 +3,16 @@ import { lstatSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { NOTE_MIN_CHARS, readOffer, readOrganizeState, writeOffer, type MountedVault } from "@markbase/local/vault";
-import { OFFER_POLL_MS, OFFER_SETTLE_MS, ORGANIZE_WINDOW, registerOrganize, type OrganizeWindowDeps, type OrganizeWindowLike } from "../src/organize-window";
+import {
+  OFFER_POLL_MS,
+  OFFER_SETTLE_MS,
+  ORGANIZE_WINDOW,
+  registerOrganize,
+  type OrganizeTarget,
+  type OrganizeWindowDeps,
+  type OrganizeWindowLike,
+  type VaultChoice,
+} from "../src/organize-window";
 
 // The organize window in the app: it opens at the top center when an offer is
 // waiting, its last write has settled and the app is signed in, never twice at
@@ -76,6 +85,7 @@ function setup(over: Partial<OrganizeWindowDeps> = {}) {
     mountAt: async () => ({ ok: true }),
     mountedVaults: () => [{ vaultId: "v1", name: "First Vault", dir: vaultDir, ownerId: "me" } as MountedVault],
     isMine: (v) => v.ownerId === "me",
+    pickFromMenu: async () => null,
     log: () => {},
     home,
     ...over,
@@ -214,6 +224,58 @@ describe("the organize window", () => {
     s = setup({ mountAt: async () => ({ ok: false }) });
     offer([spec]);
     expect(((await s.call("organize:run")) as { errors: string[] }).errors).toEqual([`${join(repo, "docs")}: couldn't sync the folder`]);
+  });
+
+  it("moves a note into the vault the person picked, kept until they pick another, and the first of theirs until then", async () => {
+    const first = join(root, "vault");
+    const second = join(root, "second");
+    const vaults = [
+      { vaultId: "v1", name: "First Vault", dir: first, ownerId: "me" },
+      { vaultId: "v2", name: "Second Vault", dir: second, ownerId: "me" },
+      { vaultId: "v3", name: "Theirs", dir: join(root, "theirs"), ownerId: "them" },
+    ] as MountedVault[];
+    let pick: string | null = null;
+    const menus: VaultChoice[][] = [];
+    let s = setup({ mountedVaults: () => vaults, pickFromMenu: async (choices) => (menus.push(choices), pick) });
+    const loose = note(join(root, "loose.md"));
+    offer([loose]);
+    // The picker: this account's vaults, the first selected until a pick is made.
+    const mine = [{ id: "v1", name: "First Vault" }, { id: "v2", name: "Second Vault" }];
+    expect(s.call("organize:target")).toEqual({ vaults: mine, selected: "v1", needed: true });
+    // The menu offers the same, the selected one marked; closed without a pick, nothing changes.
+    expect(await s.call("organize:pick-vault")).toEqual({ vaults: mine, selected: "v1", needed: true });
+    expect(menus).toEqual([[{ id: "v1", label: "First Vault", checked: true }, { id: "v2", label: "Second Vault", checked: false }]]);
+    expect(readOrganizeState(home).targetVault).toBeNull();
+    pick = "v2";
+    expect(await s.call("organize:pick-vault")).toMatchObject({ selected: "v2" });
+    expect(readOrganizeState(home).targetVault).toBe("v2");
+    expect(menus[1].map((c) => c.checked)).toEqual([true, false]);
+    expect(((await s.call("organize:run")) as { files: { detail: string }[] }).files[0].detail).toBe(join(second, "loose.md"));
+
+    // The pick holds for the next offer, in a later run of the app; with no offer there is nothing to pick for.
+    s = setup({ mountedVaults: () => vaults });
+    expect(s.call("organize:target")).toEqual({ vaults: mine, selected: "v2", needed: false });
+    // The picked vault unmounted since: the first of theirs again.
+    s = setup({ mountedVaults: () => vaults.filter((v) => v.vaultId !== "v2") });
+    const other = note(join(root, "other.md"));
+    offer([other]);
+    expect(s.call("organize:target")).toEqual({ vaults: [mine[0]], selected: "v1", needed: true });
+    expect(((await s.call("organize:run")) as { files: { detail: string }[] }).files[0].detail).toBe(join(first, "other.md"));
+  });
+
+  it("offers no vault to pick when nothing in the offer moves into one, or when none here is this account's", async () => {
+    const repo = join(root, "repo");
+    mkdirSync(join(repo, "docs"), { recursive: true });
+    const { spawnSync } = await import("node:child_process");
+    spawnSync("git", ["init", "-q"], { cwd: repo });
+    const spec = note(join(repo, "docs", "spec.md"));
+    spawnSync("git", ["add", "docs/spec.md"], { cwd: repo });
+    let s = setup();
+    offer([spec]);
+    expect((s.call("organize:target") as OrganizeTarget).needed).toBe(false);
+    s = setup({ isMine: () => false });
+    offer([note(join(root, "loose.md"))]);
+    expect(s.call("organize:target")).toEqual({ vaults: [], selected: null, needed: true });
   });
 
   it("has nowhere to move a note when none of the vaults on this Mac is this account's", async () => {

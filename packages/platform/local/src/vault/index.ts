@@ -188,6 +188,7 @@ export {
   readOrganizeState,
   recordLooseNotes,
   repairLinks,
+  targetVaultOf,
   writeOffer,
   writeOrganizeState,
   type GitInfo,

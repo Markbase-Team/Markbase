@@ -8,8 +8,10 @@
     <!--
       The toast at the top center of the screen that offers to organize the markdown an
       agent just wrote outside every vault (organize-window.ts, organize-popup.ts).
-      One line and one button; the files are named on hover. It talks to main
-      through window.markbase.organize (preload.ts, kind "organize").
+      One line and one button, with the vault loose notes move into named under
+      it: that name opens a menu of the account's vaults, and a pick is kept
+      until the next one. The files are named on hover. It talks to main through
+      window.markbase.organize (preload.ts, kind "organize").
     -->
     <style>
       :root {
@@ -65,6 +67,18 @@
         background: var(--accent); color: var(--accent-fg); cursor: pointer; white-space: nowrap;
       }
       .act:disabled { opacity: 0.6; cursor: default; }
+      /* Move, with the vault it moves into named under it; the name opens the menu. */
+      .actions { flex: none; display: flex; flex-direction: column; align-items: stretch; gap: 1px; max-width: 128px; }
+      .vault {
+        border: 0; border-radius: 6px; padding: 1px 14px 1px 4px; margin: 0;
+        font: inherit; font-size: 11px; line-height: 1.3; color: var(--text-dim); background: transparent; cursor: pointer;
+        white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center;
+        /* lucide: chevron-down */
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%238a887e' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+        background-repeat: no-repeat; background-position: right 3px center;
+      }
+      .vault:hover { background-color: var(--hover); color: var(--text); }
+      .vault[hidden] { display: none; }
       .close {
         flex: none; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px;
         background: transparent; color: var(--text-dim); cursor: pointer; display: grid; place-items: center;
@@ -82,7 +96,10 @@
         <div class="line" id="text">Notes from an agent</div>
         <div class="line" id="sub"></div>
       </div>
-      <button class="act" id="act">Move</button>
+      <div class="actions">
+        <button class="act" id="act">Move</button>
+        <button class="vault" id="vault" title="Change the vault notes move into" hidden></button>
+      </div>
       <button class="close" id="close" aria-label="Not now">
         <!-- lucide: x -->
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
@@ -106,9 +123,20 @@
         $("sub").textContent = names(offer.files);
         $("box").title = offer.files.join("\n");
         $("close").onclick = () => bridge.dismiss();
+        // Where Move puts loose notes: the vault picked last time, or the first
+        // of the account's. Its name opens the menu; a pick is kept at once,
+        // for this offer and the next.
+        const showTarget = (target) => {
+          const picked = target.vaults.find((v) => v.id === target.selected);
+          $("vault").hidden = !(target.needed && picked);
+          if (picked) $("vault").textContent = `to ${picked.name}`;
+        };
+        showTarget(await bridge.target());
+        $("vault").onclick = async () => showTarget(await bridge.pickVault());
         $("act").onclick = async () => {
           $("act").disabled = true;
           $("act").textContent = "Moving…";
+          $("vault").hidden = true;
           const result = await bridge.run();
           const done = result.files.filter((f) => f.kind !== "kept").length;
           if (result.errors.length && done === 0) {
