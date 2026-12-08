@@ -75,13 +75,36 @@ describe("vaults and their cursors", () => {
 });
 
 describe("signals", () => {
-  it("lists the live documents changed after the cursor", async () => {
-    results = { documents: ok([{ id: "d1", title: "A", version: 2, updated_at: "t2" }]) };
-    expect(await store.changedDocs("v1", "t1", 10)).toHaveLength(1);
+  it("lists the live documents changed after the cursor: new rows, and edits to their snapshots", async () => {
+    results = {
+      documents: ok([{ id: "d1", title: "A", updated_at: "t2" }, { id: "d2", title: "B", updated_at: "t5" }]),
+      // d2 was edited before its row last moved, d3 only edited; the API gives the one document, the types a list.
+      doc_crdt: ok([
+        { version: 4, updated_at: "t3", documents: { id: "d2", title: "B" } },
+        { version: 7, updated_at: "t4", documents: [{ id: "d3", title: "C" }] },
+      ]),
+    };
+    expect(await store.changedDocs("v1", "t1", 10)).toEqual([
+      { id: "d1", title: "A", version: 0, updated_at: "t2" },
+      { id: "d3", title: "C", version: 7, updated_at: "t4" },
+      { id: "d2", title: "B", version: 4, updated_at: "t5" },
+    ]);
     expect(ops("documents").find((o) => o.op === "gt")?.args).toEqual(["updated_at", "t1"]);
-    results = { documents: ok(null) };
+    expect(ops("doc_crdt").find((o) => o.op === "gt")?.args).toEqual(["updated_at", "t1"]);
+    expect(ops("doc_crdt").filter((o) => o.op === "eq" || o.op === "is").map((o) => o.args)).toEqual([["documents.vault_id", "v1"], ["documents.deleted_at", null]]);
+
+    results = { documents: ok(null), doc_crdt: ok(null) };
     expect(await store.changedDocs("v1", null, 10)).toEqual([]);
     expect(ops("documents", 1).some((o) => o.op === "gt")).toBe(false);
+  });
+
+  it("takes nothing newer than a list cut short at the limit, so the cursor steps past no change", async () => {
+    results = {
+      documents: ok([{ id: "d1", title: "A", updated_at: "t2" }, { id: "d2", title: "B", updated_at: "t3" }]),
+      doc_crdt: ok([{ version: 2, updated_at: "t9", documents: { id: "d4", title: "D" } }]),
+    };
+    // Two rows is the limit: there may be more after t3, so the edit at t9 waits for the next scan.
+    expect((await store.changedDocs("v1", "t1", 2)).map((d) => d.id)).toEqual(["d1", "d2"]);
   });
 
   it("keeps signals once, and asks nothing for none", async () => {

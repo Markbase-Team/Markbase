@@ -109,6 +109,8 @@ const FLAG_COLUMNS = "id, vault_id, kind, fact_key, how, status, evidence_sig, f
 const EVIDENCE_COLUMNS = "id, flag_id, doc_id, claim_id, role, quote";
 
 /** A failed call says which one it was: the scan's errors are read in a log, far from here. */
+type DocRef = { id: string; title: string };
+
 function must<T>(what: string, result: { data: T; error: { message: string } | null }): T {
   if (result.error) throw new Error(`Couldn't ${what}: ${result.error.message}`);
   return result.data;
@@ -157,10 +159,35 @@ export const docFlagsStore: DocFlagsStore = {
     return row?.cursor ?? null;
   },
 
+  // A document changes in two places: its row (created, renamed, moved) and
+  // its snapshot, which is where every edit lands and where the version
+  // counts. Reading the row alone missed every edit after the first scan.
   async changedDocs(vaultId, after, limit) {
-    let query = db().from("documents").select("id, title, version, updated_at").eq("vault_id", vaultId).is("deleted_at", null);
-    if (after !== null) query = query.gt("updated_at", after);
-    return (must("list the changed documents", await query.order("updated_at", { ascending: true }).limit(limit)) ?? []) as ChangedDoc[];
+    let rows = db().from("documents").select("id, title, updated_at").eq("vault_id", vaultId).is("deleted_at", null);
+    let edits = db().from("doc_crdt").select("version, updated_at, documents!inner(id, title)").eq("documents.vault_id", vaultId).is("documents.deleted_at", null);
+    if (after !== null) {
+      rows = rows.gt("updated_at", after);
+      edits = edits.gt("updated_at", after);
+    }
+    const [rowList, editList] = await Promise.all([rows.order("updated_at", { ascending: true }).limit(limit), edits.order("updated_at", { ascending: true }).limit(limit)]);
+    const docRows = (must("list the changed documents", rowList) ?? []) as { id: string; title: string; updated_at: string }[];
+    const editRows = (must("list the edited documents", editList) ?? []) as { version: number; updated_at: string; documents: DocRef | DocRef[] }[];
+    const changed = new Map<string, ChangedDoc>();
+    for (const d of docRows) changed.set(d.id, { id: d.id, title: d.title, version: 0, updated_at: d.updated_at });
+    for (const e of editRows) {
+      // One document per snapshot; the client's types say a list, the API answers with the one.
+      const doc = Array.isArray(e.documents) ? e.documents[0] : e.documents;
+      const row = changed.get(doc.id);
+      const updated_at = row && row.updated_at > e.updated_at ? row.updated_at : e.updated_at;
+      changed.set(doc.id, { id: doc.id, title: doc.title, version: Number(e.version), updated_at });
+    }
+    // A list cut short at the limit has more after its last row: take nothing
+    // newer than that, so the cursor never steps past a change not yet read.
+    const reach = [docRows, editRows].flatMap((list) => (list.length === limit ? [list[list.length - 1].updated_at] : [])).sort()[0];
+    return [...changed.values()]
+      .filter((d) => reach === undefined || d.updated_at <= reach)
+      .sort((x, y) => x.updated_at.localeCompare(y.updated_at))
+      .slice(0, limit);
   },
 
   async addSignals(signals) {

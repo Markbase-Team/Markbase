@@ -130,16 +130,15 @@ describe.skipIf(!URL || !KEY)("flags, milestone 1, against a real Supabase (live
     expect(await flags(old)).toEqual(["outdated", "unchecked"]);
   });
 
-  it("4. editing the losing passage clears the flag on the next scan", async () => {
-    says.set("Launch plan", [["Pro launch price", "$29"]].map(([subject, value]) => ({ subject, value, quote: `${subject}: ${value}` })));
-    const edit = await call(H.editDocEndpoint, CLAUDE(), { id: launch, body: { quote: "Pro launches at $39.", insert: "Pro launches at $29." } });
+  it("4. a document that stops stating the fact leaves the conflict on the next scan", async () => {
+    says.set("Launch plan", []);
+    const edit = await call(H.editDocEndpoint, CLAUDE(), { id: launch, body: { quote: "Pro launches at $39.", insert: "Pro launches in March." } });
     expect(edit.status, JSON.stringify(edit.body)).toBe(200);
-    verdicts = [["agrees", "conflicts"]];
     await scan();
-    expect(await flags(launch)).toContain("unchecked");
+    expect(await flags(launch)).toEqual(["unchecked"]);
     // Pricing and FAQ still disagree; Launch plan is no longer a side.
     const conflict = ((await call(H.docFlagsEndpoint, J(), { id: pricing })).body.flags as FlagView[]).find((f) => f.kind === "conflict");
-    expect(conflict?.evidence.map((e) => e.title).sort()).not.toContain("Launch plan");
+    expect(conflict?.evidence.map((e) => e.title).sort()).toEqual(["FAQ", "Pricing"]);
   });
 
   it("5. a second scan with nothing changed asks the model nothing", async () => {
