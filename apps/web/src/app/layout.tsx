@@ -7,7 +7,7 @@ import { Toaster } from "@markbase/ui/sonner";
 import { GoogleAnalytics } from "@/components/google-analytics";
 import { SignupSourceCapture } from "@/components/signup-source-capture";
 import { serverInstanceConfig } from "@/lib/instance-info";
-import { SITE_OG_IMAGE } from "@/lib/seo";
+import { SITE_DESCRIPTION, SITE_OG_IMAGE } from "@/lib/seo";
 import "./globals.css";
 
 // Google Analytics (gtag.js) measurement ID.
@@ -25,7 +25,7 @@ const dmSans = localFont({
 export const metadata: Metadata = {
   metadataBase: new URL("https://markbase.so"),
   title: "Markbase",
-  description: "One markdown folder for your team and its agents.",
+  description: SITE_DESCRIPTION,
   // Explicit favicon/logo so Google shows the current mark next to results.
   icons: {
     icon: [{ url: "/icon.png", type: "image/png" }],

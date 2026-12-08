@@ -17,6 +17,7 @@ import { SiteFooter } from "@/components/site-footer";
 import { MAC_DOWNLOAD_URL, MAC_FIRST_OPEN_NOTE, REPO_URL } from "@markbase/shared/downloads";
 import { COMPARISONS } from "@/lib/comparisons";
 import { latestMacVersion } from "@/lib/latest-release";
+import { SITE_DESCRIPTION, SITE_HEADLINE, SITE_TAGLINE } from "@/lib/seo";
 import { DownloadButton } from "@markbase/ui/download-button";
 
 // Canonical destinations, reused in the nav and the SiteNavigationElement
@@ -56,7 +57,7 @@ const structuredData = (version: string | null) => ({
         width: 1024,
         height: 1024,
       },
-      description: "One markdown folder for your team and its agents.",
+      description: SITE_DESCRIPTION,
       // Profiles we own, so search and AI models can tell this "Markbase" apart
       // from the other projects that share the name.
       sameAs: [REPO_URL, ORG_URL, NPM_CLI_URL],
@@ -77,7 +78,7 @@ const structuredData = (version: string | null) => ({
       applicationSubCategory: "Collaborative document editor",
       operatingSystem: "Web, macOS",
       description:
-        "One markdown folder for your team and its agents: plain markdown files that sync between a folder on your machine and the cloud, edited by people in a WYSIWYG editor and by agents like Claude Code, Codex and Cursor on disk, with version history, comments and sharing.",
+        `${SITE_DESCRIPTION} The documents are plain markdown files that sync between a folder on your machine and the cloud, edited by people in a WYSIWYG editor and by agents like Claude Code, Codex and Cursor on disk, with version history, comments and sharing.`,
       offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
       downloadUrl: MAC_DOWNLOAD_URL,
       ...(version ? { softwareVersion: version } : {}),
@@ -199,8 +200,9 @@ export async function MarkbaseLanding() {
               <h1
                 className={`${DISPLAY} max-w-2xl text-4xl font-semibold leading-[1.06] tracking-[-0.05em] text-balance md:text-6xl`}
               >
-                Your agents work in the same document your team does
+                {SITE_HEADLINE}
               </h1>
+              <p className="max-w-xl text-lg leading-relaxed text-zinc-600 md:text-xl">{SITE_TAGLINE}</p>
               {/* The two ways in, side by side: the web app, and the desktop app
                   that turns a vault into a folder on your Mac. */}
               <div className="flex flex-wrap items-center gap-3">
