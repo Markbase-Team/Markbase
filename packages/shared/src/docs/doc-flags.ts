@@ -339,3 +339,35 @@ export function flaggedDocs(flags: readonly FlagView[]): FlaggedDoc[] {
     .sort((a, b) => worst(a) - worst(b) || a.title.localeCompare(b.title));
 }
 
+/**
+ * What the agent is asked when a person presses "Fix with agent" on a flag:
+ * the flag in words, every side quoted from its document, and what to do.
+ * `docId` is the document the person was reading.
+ */
+export function flagFixPrompt(flag: FlagView, docId: string): string {
+  const name = (e: FlagEvidenceView) => `"${e.title || "Untitled"}"${e.doc_id === docId ? " (the document I have open)" : ""}`;
+  const quoted = flag.evidence.filter((e) => e.quote);
+  const says = (role: EvidenceRole) => quoted.filter((e) => e.role === role).map((e) => `- ${name(e)} says: "${e.quote}"`);
+  if (flag.kind === "outdated") {
+    return [
+      "Markbase flagged a passage in this vault as outdated.",
+      flag.how,
+      "",
+      "Outdated:",
+      ...says("outdated"),
+      "Newer:",
+      ...says("cause"),
+      "",
+      "Read both documents, then update the outdated passage so it agrees with the newer one. Change nothing else, and tell me what you changed.",
+    ].join("\n");
+  }
+  return [
+    "Markbase flagged a conflict between documents in this vault.",
+    flag.how,
+    "",
+    ...says("side"),
+    "",
+    "Read these documents and work out which statement is right from the rest of the vault. Fix the document that is wrong and change nothing else, then tell me what you changed. If the vault does not settle it, ask me which is right before editing.",
+  ].join("\n");
+}
+

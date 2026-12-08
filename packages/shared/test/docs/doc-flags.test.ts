@@ -6,6 +6,7 @@ import {
   extractionPrompt,
   factKeyOf,
   flagRank,
+  flagFixPrompt,
   flaggedDocs,
   isFlagKind,
   isSignalSource,
@@ -241,3 +242,55 @@ describe("flaggedDocs", () => {
     expect(flaggedDocs([])).toEqual([]);
   });
 });
+
+describe("flagFixPrompt", () => {
+  const flag = (over: Partial<FlagView>): FlagView => ({ id: "f", vault_id: "v", kind: "conflict", status: "open", how: "Two documents give a different price.", found_at: "", evidence: [], ...over });
+
+  it("asks the agent to settle a conflict, quoting every side and naming the open document", () => {
+    const prompt = flagFixPrompt(
+      flag({
+        evidence: [
+          { doc_id: "d1", title: "Pricing", role: "side", quote: "Pro is $29." },
+          { doc_id: "d2", title: "", role: "side", quote: "Pro is $39." },
+          { doc_id: "d3", title: "Notes", role: "side", quote: null },
+        ],
+      }),
+      "d1",
+    );
+    expect(prompt.split("\n")).toEqual([
+      "Markbase flagged a conflict between documents in this vault.",
+      "Two documents give a different price.",
+      "",
+      '- "Pricing" (the document I have open) says: "Pro is $29."',
+      '- "Untitled" says: "Pro is $39."',
+      "",
+      expect.stringContaining("ask me which is right before editing"),
+    ]);
+  });
+
+  it("asks the agent to bring an outdated passage up to the newer document", () => {
+    const prompt = flagFixPrompt(
+      flag({
+        kind: "outdated",
+        how: "A newer document gives a later date.",
+        evidence: [
+          { doc_id: "old", title: "Launch plan", role: "outdated", quote: "Ships March 3." },
+          { doc_id: "new", title: "Notes", role: "cause", quote: "Moved to April 14." },
+        ],
+      }),
+      "new",
+    );
+    expect(prompt.split("\n")).toEqual([
+      "Markbase flagged a passage in this vault as outdated.",
+      "A newer document gives a later date.",
+      "",
+      "Outdated:",
+      '- "Launch plan" says: "Ships March 3."',
+      "Newer:",
+      '- "Notes" (the document I have open) says: "Moved to April 14."',
+      "",
+      expect.stringContaining("update the outdated passage"),
+    ]);
+  });
+});
+

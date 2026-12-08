@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import "./ui/setup";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { forwardRef } from "react";
+import { forwardRef, useImperativeHandle } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { FlagView, Timeline } from "@markbase/shared/docs";
 
@@ -40,12 +40,24 @@ vi.mock("../src/ui/doc-timeline", () => ({
     return <div data-testid="timeline-stub" />;
   },
 }));
+const scrollToQuote = vi.fn((_quote: string) => true);
 vi.mock("../src/ui/doc-editor", () => ({
-  DocEditor: forwardRef(function DocEditorStub(props: Record<string, unknown>) {
+  DocEditor: forwardRef(function DocEditorStub(props: Record<string, unknown>, ref) {
     editorProps.push(props);
+    useImperativeHandle(ref, () => ({ scrollToQuote, search: () => ({ count: 0, index: 0 }), findNext: () => ({ count: 0, index: 0 }), findPrev: () => ({ count: 0, index: 0 }), clearSearch: () => {} }));
     return <div data-testid="editor-stub" />;
   }),
 }));
+const requestQuoteJump = vi.fn();
+let quoteJump: { holds: (id: string) => boolean; jump: (id: string, quote: string) => boolean };
+vi.mock("../src/ui/quote-jump", () => ({
+  requestQuoteJump: (jump: { docId: string; quote: string }) => requestQuoteJump(jump),
+  useQuoteJump: (holds: (id: string) => boolean, jump: (id: string, quote: string) => boolean) => {
+    quoteJump = { holds, jump };
+  },
+}));
+const askAgent = vi.fn();
+vi.mock("../src/ui/agent-requests", () => ({ askAgent: (message: string) => askAgent(message), useAgentRequests: () => {} }));
 vi.mock("../src/ui/doc-markdown-editor", () => ({ DocMarkdownEditor: () => null }));
 vi.mock("../src/ui/doc-history", () => ({ DocHistory: () => <div data-testid="history-stub" /> }));
 vi.mock("../src/ui/comments-panel", () => ({ CommentsPanel: () => <div data-testid="comments-stub" /> }));
@@ -59,7 +71,7 @@ vi.mock("../src/ui/use-cached-copy", () => ({ useCachedCopy: () => ({ kind: "liv
 vi.mock("../src/ui/use-doc-versions", () => ({ useDocVersions: () => ({ versions: [], diffAt: () => null, docJsonAt: () => null, contentAt: () => null, restore: () => false, loading: false }) }));
 vi.mock("../src/ui/doc-list-fetch", () => ({ invalidateDocLists: () => {} }));
 vi.mock("../src/ui/doc-crdt-pool", () => ({ docCrdtPool: () => ({ join: () => null, release: () => {}, acquire: async () => ({}) }) }));
-const PORTS = { links: { open: () => {} }, agent: null, crdt: null, localFile: null, vaults: null };
+const PORTS: { links: { open: () => void }; agent: { ensureReady: () => Promise<{ ready: boolean }> } | null; crdt: null; localFile: null; vaults: null } = { links: { open: () => {} }, agent: null, crdt: null, localFile: null, vaults: null };
 vi.mock("../src/ui/ports", () => ({ useDocsPorts: () => PORTS }));
 
 const { DocView } = await import("../src/ui/doc-view");
@@ -83,6 +95,10 @@ beforeEach(() => {
   flagsProps.length = 0;
   flags = { available: true, flags: [], loading: false, refresh: vi.fn(async () => {}), dismiss: vi.fn(async () => {}), dismissing: null, error: null };
   useDocFlags.mockClear();
+  PORTS.agent = null;
+  scrollToQuote.mockClear();
+  requestQuoteJump.mockClear();
+  askAgent.mockClear();
 });
 
 describe("DocView and the timeline", () => {
@@ -149,5 +165,61 @@ describe("DocView and the timeline", () => {
     flags = { ...flags, error: "Couldn't remove the flag." };
     draw({ panelTab: "flags" });
     expect(flagsProps.at(-1)!.error).toBe("Couldn't remove the flag.");
+  });
+
+  it("shows a pressed quote in the document: here, or in the document it is from once that is open", () => {
+    const onOpenDoc = vi.fn();
+    draw({ panelTab: "flags", onOpenDoc });
+    const open = flagsProps.at(-1)!.onOpenQuote as (e: { doc_id: string | null; title: string; role: string; quote: string | null }) => void;
+
+    open({ doc_id: "d1", title: "Runbook", role: "side", quote: "Restart the worker." });
+    expect(onOpenDoc).not.toHaveBeenCalled();
+    expect(requestQuoteJump).toHaveBeenLastCalledWith({ docId: "d1", quote: "Restart the worker." });
+
+    open({ doc_id: "d2", title: "Pricing", role: "side", quote: "Pro is $29." });
+    expect(onOpenDoc).toHaveBeenCalledWith("d2", "Pricing");
+    expect(requestQuoteJump).toHaveBeenLastCalledWith({ docId: "d2", quote: "Pro is $29." });
+
+    // Nothing to show for a deleted document, or a side with no quote.
+    open({ doc_id: null, title: "", role: "side", quote: "q" });
+    open({ doc_id: "d1", title: "Runbook", role: "subject", quote: null });
+    expect(requestQuoteJump).toHaveBeenCalledTimes(2);
+
+    // The view serves jumps for its own documents, through the editor's scroll and flash.
+    expect(quoteJump.holds("d1")).toBe(true);
+    expect(quoteJump.holds("d2")).toBe(false);
+    expect(quoteJump.jump("d1", "Restart the worker.")).toBe(true);
+    expect(scrollToQuote).toHaveBeenCalledWith("Restart the worker.");
+    expect(quoteJump.jump("d9", "q")).toBe(false);
+  });
+
+  it("hands a flag to the agent: asked once it is signed in, and the chat opened", async () => {
+    const FLAG: FlagView = { id: "f1", vault_id: "v1", kind: "conflict", status: "open", how: "Two prices.", found_at: "2026-12-07T10:00:00Z", evidence: [{ doc_id: "d1", title: "Runbook", role: "side", quote: "Pro is $29." }] };
+    flags = { ...flags, flags: [FLAG] };
+
+    // No vault, no agent to hand it to.
+    draw({ panelTab: "flags" });
+    expect(flagsProps.at(-1)!.onFix).toBeUndefined();
+
+    // In a browser the chat opens and says it needs the desktop app; nothing is asked.
+    const web = draw({ panelTab: "flags", vaultId: "v1" });
+    (flagsProps.at(-1)!.onFix as (f: FlagView) => void)(FLAG);
+    await vi.waitFor(() => expect(web.onPanelTabChange).toHaveBeenCalledWith("claude"));
+    expect(askAgent).not.toHaveBeenCalled();
+
+    // Not signed in: the host asks the person to connect, and nothing else happens.
+    PORTS.agent = { ensureReady: vi.fn(async () => ({ ready: false })) };
+    const signedOut = draw({ panelTab: "flags", vaultId: "v1" });
+    (flagsProps.at(-1)!.onFix as (f: FlagView) => void)(FLAG);
+    await vi.waitFor(() => expect(PORTS.agent!.ensureReady).toHaveBeenCalled());
+    expect(signedOut.onPanelTabChange).not.toHaveBeenCalled();
+    expect(askAgent).not.toHaveBeenCalled();
+
+    PORTS.agent = { ensureReady: vi.fn(async () => ({ ready: true })) };
+    const desktop = draw({ panelTab: "flags", vaultId: "v1" });
+    (flagsProps.at(-1)!.onFix as (f: FlagView) => void)(FLAG);
+    await vi.waitFor(() => expect(desktop.onPanelTabChange).toHaveBeenCalledWith("claude"));
+    expect(askAgent).toHaveBeenCalledTimes(1);
+    expect(askAgent.mock.calls[0][0]).toContain('- "Runbook" (the document I have open) says: "Pro is $29."');
   });
 });

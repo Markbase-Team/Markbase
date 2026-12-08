@@ -1,6 +1,7 @@
 "use client";
 
 import { FLAG_LABELS, flagRank, type FlagEvidenceView, type FlagKind, type FlagView, type Timeline } from "@markbase/shared/docs";
+import { Bot } from "lucide-react";
 import { Button } from "@markbase/ui/button";
 import { cn } from "@markbase/ui/utils";
 import { whenText } from "./doc-timeline";
@@ -27,12 +28,21 @@ function sideLabel(evidence: FlagEvidenceView, docId: string): string {
   return where;
 }
 
-function Quote({ evidence, docId }: { evidence: FlagEvidenceView; docId: string }) {
+/** A quote from a document: press it to open the document at the passage. */
+function Quote({ evidence, docId, onOpen }: { evidence: FlagEvidenceView; docId: string; onOpen?: (evidence: FlagEvidenceView) => void }) {
+  const box = cn("block w-full rounded-[10px] border px-3 py-2.5 text-left", evidence.doc_id === docId && "border-foreground");
+  const words = (
+    <>
+      <span className="block text-xs font-semibold text-muted-foreground">{sideLabel(evidence, docId)}</span>
+      <span className="mt-1 block text-sm leading-relaxed">{evidence.quote}</span>
+    </>
+  );
+  // A document since deleted has nowhere to go.
+  if (!onOpen || !evidence.doc_id) return <div className={box}>{words}</div>;
   return (
-    <div className={cn("rounded-[10px] border px-3 py-2.5", evidence.doc_id === docId && "border-foreground")}>
-      <div className="text-xs font-semibold text-muted-foreground">{sideLabel(evidence, docId)}</div>
-      <div className="mt-1 text-sm leading-relaxed">{evidence.quote}</div>
-    </div>
+    <button type="button" className={cn(box, "transition-colors hover:bg-muted")} title="Show in the document" onClick={() => onOpen(evidence)}>
+      {words}
+    </button>
   );
 }
 
@@ -44,6 +54,8 @@ function FlagCard({
   onDismiss,
   onConfirm,
   confirming,
+  onOpenQuote,
+  onFix,
   now,
 }: {
   flag: FlagView;
@@ -53,6 +65,8 @@ function FlagCard({
   onDismiss: () => void;
   onConfirm: () => void;
   confirming: boolean;
+  onOpenQuote?: (evidence: FlagEvidenceView) => void;
+  onFix?: () => void;
   now: Date;
 }) {
   const quotes = flag.evidence.filter((e) => e.quote);
@@ -65,7 +79,7 @@ function FlagCard({
       {quotes.length > 0 && (
         <div className="mt-3 flex flex-col gap-2">
           {quotes.map((e, i) => (
-            <Quote key={`${e.doc_id}-${i}`} evidence={e} docId={docId} />
+            <Quote key={`${e.doc_id}-${i}`} evidence={e} docId={docId} onOpen={onOpenQuote} />
           ))}
         </div>
       )}
@@ -78,6 +92,11 @@ function FlagCard({
           {flag.kind === "unchecked" ? (
             <Button size="sm" onClick={onConfirm} disabled={confirming}>
               {confirming ? "Confirming" : "Mark checked"}
+            </Button>
+          ) : onFix ? (
+            <Button size="sm" onClick={onFix}>
+              <Bot className="size-3.5" />
+              Fix with agent
             </Button>
           ) : (
             <span className="text-xs text-muted-foreground">Edit the document to fix it.</span>
@@ -123,6 +142,8 @@ export function DocFlagsPanel({
   onConfirm,
   confirming,
   timeline,
+  onOpenQuote,
+  onFix,
   now = new Date(),
 }: {
   docId: string;
@@ -136,6 +157,10 @@ export function DocFlagsPanel({
   onConfirm: () => void;
   confirming: boolean;
   timeline: Timeline | null;
+  /** Open a quote's document at the passage. Absent: quotes are not links. */
+  onOpenQuote?: (evidence: FlagEvidenceView) => void;
+  /** Hand a conflict or an outdated passage to the agent. Absent where there is no agent to hand it to. */
+  onFix?: (flag: FlagView) => void;
   /** For a fixed "today" in tests. */
   now?: Date;
 }) {
@@ -159,6 +184,8 @@ export function DocFlagsPanel({
               onDismiss={() => onDismiss(flag.id)}
               onConfirm={onConfirm}
               confirming={confirming}
+              onOpenQuote={onOpenQuote}
+              onFix={onFix && (() => onFix(flag))}
               now={now}
             />
           ))}

@@ -52,6 +52,7 @@ import {
 import { isDesktopApp } from "@markbase/shared/host";
 import { useStickToBottom } from "./stick-to-bottom";
 import { useDocsPorts } from "./ports";
+import { useAgentRequests } from "./agent-requests";
 
 // The native agent chat, docked on the right of the workspace. On desktop it
 // drives the agent through the host's AgentPort (see ports.tsx) — the Agent SDK
@@ -445,6 +446,11 @@ export function AgentChatDock({
       await sendMessage(next);
     })();
   }, [running, queue, sendMessage]);
+
+  // A message asked from outside the composer ("Fix with agent" on a flag)
+  // joins the queue, so it waits its turn behind a run in flight.
+  const enqueue = useCallback((message: string) => setQueue((q) => [...q, message]), []);
+  useAgentRequests(agent ? enqueue : null);
 
   const stop = useCallback(() => {
     agent?.chat.cancel(sessionId);

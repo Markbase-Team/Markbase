@@ -115,4 +115,25 @@ describe("DocFlagsPanel", () => {
     draw({ timeline: TL({ last_check: CHECK, changes_since: 3 }) });
     expect(screen.getByText("3 changes")).not.toBeNull();
   });
+
+  it("opens a quote's document at the passage when the quote is pressed", () => {
+    const onOpenQuote = vi.fn();
+    const gone = flag({ id: "f9", evidence: [{ doc_id: null, title: "", role: "side", quote: "A deleted document said this." }, CONFLICT.evidence[1]] });
+    draw({ flags: [gone], onOpenQuote });
+    fireEvent.click(screen.getByRole("button", { name: /Pro launches at \$39\./ }));
+    expect(onOpenQuote).toHaveBeenCalledWith(CONFLICT.evidence[1]);
+    // A document since deleted has nowhere to go.
+    expect(screen.queryByRole("button", { name: /A deleted document/ })).toBeNull();
+    expect(screen.getByText("A deleted document said this.")).not.toBeNull();
+  });
+
+  it("hands a conflict or an outdated passage to the agent, where there is one", () => {
+    const onFix = vi.fn();
+    draw({ onFix });
+    expect(screen.queryByText("Edit the document to fix it.")).toBeNull();
+    fireEvent.click(within(screen.getByTestId("flag-outdated")).getByRole("button", { name: "Fix with agent" }));
+    expect(onFix).toHaveBeenCalledWith(OUTDATED);
+    // Nothing for the agent to fix in a document nobody has confirmed.
+    expect(within(screen.getByTestId("flag-unchecked")).queryByRole("button", { name: "Fix with agent" })).toBeNull();
+  });
 });

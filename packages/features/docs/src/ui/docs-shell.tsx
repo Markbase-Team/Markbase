@@ -1029,6 +1029,7 @@ export function DocsShell({
           userId={userId}
           userName={userName}
           onOpenWikiLink={openWikiLink}
+          onOpenDoc={openDoc}
         />
 
         <NewVaultModal
