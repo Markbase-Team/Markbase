@@ -85,6 +85,13 @@ export interface OrganizeState {
   links: OrganizedLink[];
   /** The person turned the offers off. */
   off: boolean;
+  /**
+   * The vault loose notes move into, by id: the one the person last picked in
+   * the toast, kept until they pick another. Null, or a vault no longer
+   * mounted for this account, means the first of the account's vaults on this
+   * Mac (targetVaultOf).
+   */
+  targetVault: string | null;
 }
 
 /** A note shorter than this is not worth asking about. */
@@ -196,7 +203,7 @@ export function forgetLooseNotes(paths: string[], home: string = markbaseHome())
   writeFileSync(notesFile(home), kept.map((n) => `${JSON.stringify(n)}\n`).join(""));
 }
 
-const EMPTY_STATE: OrganizeState = { dismissedFolders: {}, quietFolders: {}, links: [], off: false };
+const EMPTY_STATE: OrganizeState = { dismissedFolders: {}, quietFolders: {}, links: [], off: false, targetVault: null };
 
 /** A parsed folder map with only the values of `kind`; anything that is not a map is empty. */
 function folderMap<T extends number | string>(value: { [folder: string]: T } | undefined, kind: "number" | "string"): { [folder: string]: T } {
@@ -218,6 +225,7 @@ export function readOrganizeState(home: string = markbaseHome()): OrganizeState 
       quietFolders: folderMap(s.quietFolders, "string"),
       links: Array.isArray(s.links) ? s.links : [],
       off: s.off === true,
+      targetVault: typeof s.targetVault === "string" ? s.targetVault : null,
     };
   } catch {
     return { ...EMPTY_STATE };
@@ -227,6 +235,15 @@ export function readOrganizeState(home: string = markbaseHome()): OrganizeState 
 export function writeOrganizeState(state: OrganizeState, home: string = markbaseHome()): void {
   mkdirSync(organizeDir(home), { recursive: true });
   writeFileSync(stateFile(home), `${JSON.stringify(state, null, 2)}\n`);
+}
+
+/**
+ * The vault loose notes move into, among the account's vaults mounted on this
+ * Mac: the one the person picked, while it is still among them, else the
+ * first. Null when the account has none here.
+ */
+export function targetVaultOf(vaults: MountedVault[], state: OrganizeState): MountedVault | null {
+  return vaults.find((v) => v.vaultId === state.targetVault) ?? vaults[0] ?? null;
 }
 
 /** The folder a file is in, as the state's folder maps key it. */

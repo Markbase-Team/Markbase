@@ -38,6 +38,7 @@ import {
   readOrganizeState,
   recordLooseNotes,
   repairLinks,
+  targetVaultOf,
   writeOffer,
   writeOrganizeState,
   type GitInfo,
@@ -170,11 +171,11 @@ describe("readLooseNotes and forgetLooseNotes", () => {
 
 describe("organize state", () => {
   it("is empty at first, and reads back what was written, ignoring what is malformed", () => {
-    expect(fresh()).toEqual({ dismissedFolders: {}, quietFolders: {}, links: [], off: false });
-    writeOrganizeState({ ...fresh(), off: true, dismissedFolders: { "/x": 1 }, quietFolders: { "/y": "2026-12-04T12:00:00.000Z" } }, home);
-    expect(fresh()).toEqual({ dismissedFolders: { "/x": 1 }, quietFolders: { "/y": "2026-12-04T12:00:00.000Z" }, links: [], off: true });
-    writeFileSync(join(organizeDir(home), "state.json"), JSON.stringify({ links: 3, dismissedFolders: ["x"], quietFolders: "no" }));
-    expect(fresh()).toEqual({ dismissedFolders: {}, quietFolders: {}, links: [], off: false });
+    expect(fresh()).toEqual({ dismissedFolders: {}, quietFolders: {}, links: [], off: false, targetVault: null });
+    writeOrganizeState({ ...fresh(), off: true, dismissedFolders: { "/x": 1 }, quietFolders: { "/y": "2026-12-04T12:00:00.000Z" }, targetVault: "v2" }, home);
+    expect(fresh()).toEqual({ dismissedFolders: { "/x": 1 }, quietFolders: { "/y": "2026-12-04T12:00:00.000Z" }, links: [], off: true, targetVault: "v2" });
+    writeFileSync(join(organizeDir(home), "state.json"), JSON.stringify({ links: 3, dismissedFolders: ["x"], quietFolders: "no", targetVault: 7 }));
+    expect(fresh()).toEqual({ dismissedFolders: {}, quietFolders: {}, links: [], off: false, targetVault: null });
     // A value of the wrong kind in a folder map is left out; the rest is kept.
     writeFileSync(join(organizeDir(home), "state.json"), JSON.stringify({ dismissedFolders: { "/x": "two", "/y": 2 }, quietFolders: { "/z": 5 } }));
     expect(fresh()).toMatchObject({ dismissedFolders: { "/y": 2 }, quietFolders: {} });
@@ -186,7 +187,19 @@ describe("organize state", () => {
       join(organizeDir(home), "state.json"),
       JSON.stringify({ offeredSessions: ["claude:s1"], lastOfferAt: "2026-12-03T12:00:00.000Z", mutedFolders: ["/x"], dismissedFolders: { "/x": 2 }, links: [], off: false })
     );
-    expect(fresh()).toEqual({ dismissedFolders: { "/x": 2 }, quietFolders: {}, links: [], off: false });
+    expect(fresh()).toEqual({ dismissedFolders: { "/x": 2 }, quietFolders: {}, links: [], off: false, targetVault: null });
+  });
+});
+
+describe("targetVaultOf", () => {
+  const v = (id: string): MountedVault => ({ vaultId: id, name: id, dir: join(root, id) } as MountedVault);
+
+  it("is the vault the person picked while it is still mounted here, else the first, else none", () => {
+    expect(targetVaultOf([v("v1"), v("v2")], { ...fresh(), targetVault: "v2" })).toEqual(v("v2"));
+    expect(targetVaultOf([v("v1"), v("v2")], fresh())).toEqual(v("v1"));
+    // The pick is kept but not found: a vault unmounted since, or another account's.
+    expect(targetVaultOf([v("v1")], { ...fresh(), targetVault: "v2" })).toEqual(v("v1"));
+    expect(targetVaultOf([], { ...fresh(), targetVault: "v2" })).toBeNull();
   });
 });
 

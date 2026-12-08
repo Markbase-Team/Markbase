@@ -3476,6 +3476,15 @@ function registerOrganizeIpc(): void {
     mountAt: (vaultId, name, dir) => mountVaultToFolder(vaultId, name, false, dir, { adopt: true }),
     mountedVaults: readMountedVaults,
     isMine: (v) => mountedByAccount(v, currentOwnerId()),
+    pickFromMenu: (choices) =>
+      new Promise((resolve) => {
+        const menu = Menu.buildFromTemplate(
+          choices.map((c) => ({ label: c.label, type: "radio", checked: c.checked, click: () => resolve(c.id) }))
+        );
+        // An item's click comes before the menu's close; a close with no
+        // click is no pick, settled a tick later so the click wins when there was one.
+        menu.popup({ callback: () => setTimeout(() => resolve(null), 0) });
+      }),
     log: logVault,
   });
 }

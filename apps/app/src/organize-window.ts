@@ -1,8 +1,8 @@
-import type { MountedVault } from "@markbase/local/vault";
-import type { OrganizeOffer } from "@markbase/local/vault";
+import { readOrganizeState, targetVaultOf, writeOrganizeState, type MountedVault, type OrganizeOffer } from "@markbase/local/vault";
 import {
   dismissOffer,
   firstMoved,
+  needsVault,
   organizeOffer,
   waitingOffer,
   type OrganizeResult,
@@ -45,14 +45,38 @@ export interface OrganizeWindowDeps {
   mountAt(vaultId: string, name: string, dir: string): Promise<{ ok: boolean; error?: string }>;
   mountedVaults(): MountedVault[];
   isMine(v: MountedVault): boolean;
+  /**
+   * A native menu of these choices at the pointer, the checked one marked:
+   * the id picked, or null when the menu was closed without one. Native
+   * because the toast is a frameless window shown without focus, where a
+   * page's own <select> cannot open its list.
+   */
+  pickFromMenu(choices: VaultChoice[]): Promise<string | null>;
   log(message: string): void;
   home?: string;
   /** The clock, for the settle wait; Date.now when omitted. */
   now?(): number;
 }
 
+/** One vault in the picker's menu. */
+export interface VaultChoice {
+  id: string;
+  label: string;
+  checked: boolean;
+}
+
+/** Where Move puts loose notes, as the toast's picker shows it. */
+export interface OrganizeTarget {
+  /** This account's vaults on this Mac, to pick from. */
+  vaults: { id: string; name: string }[];
+  /** The one Move will use: the person's last pick, else the first; null with no vaults. */
+  selected: string | null;
+  /** False when the offer moves nothing into a vault (a repo folder becomes one where it is), so there is nothing to pick. */
+  needed: boolean;
+}
+
 /** How big the toast is, and how far below the menu bar. */
-export const ORGANIZE_WINDOW = { width: 340, height: 60, top: 12 };
+export const ORGANIZE_WINDOW = { width: 380, height: 68, top: 12 };
 /** How often the app looks for an offer. */
 export const OFFER_POLL_MS = 3_000;
 /**
@@ -101,12 +125,34 @@ export function registerOrganize(deps: OrganizeWindowDeps): { openWindow(): void
     return mounted.ok ? { ok: true } : { ok: false, error: mounted.error ?? "couldn't sync the folder" };
   }
 
+  const myVaults = (): MountedVault[] => deps.mountedVaults().filter((v) => deps.isMine(v));
+
+  /** The folder loose notes move into: the vault the person picked last, else the first of theirs. */
   function vaultDir(): string | null {
-    const mine = deps.mountedVaults().find((v) => deps.isMine(v));
-    return mine ? mine.dir : null;
+    return targetVaultOf(myVaults(), readOrganizeState(deps.home))?.dir ?? null;
+  }
+
+  function target(): OrganizeTarget {
+    const mine = myVaults();
+    const offer = waitingOffer(deps.home);
+    return {
+      vaults: mine.map((v) => ({ id: v.vaultId, name: v.name })),
+      selected: targetVaultOf(mine, readOrganizeState(deps.home))?.vaultId ?? null,
+      needed: offer !== null && needsVault(offer),
+    };
   }
 
   deps.handle("organize:offer", () => waitingOffer(deps.home));
+  deps.handle("organize:target", target);
+  // The picker: a menu of this account's vaults here. A pick is kept as soon
+  // as it is made, so it holds for the next offer whether or not this one is
+  // moved; closing the menu without one changes nothing.
+  deps.handle("organize:pick-vault", async (): Promise<OrganizeTarget> => {
+    const { vaults, selected } = target();
+    const picked = await deps.pickFromMenu(vaults.map((v) => ({ id: v.id, label: v.name, checked: v.id === selected })));
+    if (picked !== null) writeOrganizeState({ ...readOrganizeState(deps.home), targetVault: picked }, deps.home);
+    return target();
+  });
   deps.handle("organize:run", async (): Promise<OrganizeResult> => {
     const offer = waitingOffer(deps.home);
     if (!offer) return (last = { files: [], errors: ["Nothing to organize any more."] });

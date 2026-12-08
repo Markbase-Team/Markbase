@@ -38,7 +38,7 @@
 // before the app starts.
 
 import { spawn, spawnSync } from "node:child_process";
-import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -396,6 +396,21 @@ try {
   let pop = await run.page("organize.html");
   await until("the offer shown", async () => (await pop.evaluate(`document.getElementById("text").textContent`)) === "Claude wrote 2 notes");
   check(true, "the organize toast shows the offer");
+  // Under Move, the vault loose notes move into: the account's one vault here. Its
+  // name opens a menu; a pick there is kept at once, a close without one changes nothing.
+  await until("the picker shown", () => pop.evaluate(`!document.getElementById("vault").hidden`));
+  const vaultName = JSON.parse(readFileSync(join(mac2.mbhome, "config.json"), "utf8")).vaults[0].name;
+  check((await pop.evaluate(`document.getElementById("vault").textContent`)) === `to ${vaultName}`, "the toast names the vault to move into");
+  // No state file yet is no pick yet.
+  const targetVault = () => (existsSync(join(organizeDir, "state.json")) ? JSON.parse(readFileSync(join(organizeDir, "state.json"), "utf8")).targetVault ?? null : null);
+  await pressIn(pop, "vault");
+  await until("the menu closed with no pick", async () => (await run.main.evaluate(`globalThis.__e2e.menus.length`)) === 1);
+  check(targetVault() === null, "closing the vault menu without a pick keeps the default");
+  await run.main.evaluate(`globalThis.__e2e.menuPicks.push(0)`);
+  await pressIn(pop, "vault");
+  await until("the pick kept", () => targetVault() !== null);
+  const menus = await run.main.evaluate(`globalThis.__e2e.menus`);
+  check(menus.length === 2 && menus[1].length === 1 && menus[1][0] === vaultName, `the vault menu lists the account's vaults here (saw: ${JSON.stringify(menus)})`);
   await pressIn(pop, "act");
   await until("organized", () => pop.evaluate(`document.getElementById("act").textContent === "Open"`));
   check((await pop.evaluate(`document.getElementById("text").textContent`)) === "2 notes moved to Markbase", "the toast says what it did");

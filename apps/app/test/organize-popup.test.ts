@@ -18,6 +18,7 @@ import {
   dismissOffer,
   firstMoved,
   foldersOf,
+  needsVault,
   organizeOffer,
   repairOrganizedLinks,
   vaultNameFor,
@@ -125,6 +126,22 @@ describe("organizeOffer", () => {
   });
 });
 
+describe("needsVault", () => {
+  it("is whether any file of the offer moves into a vault, rather than its folder becoming one", () => {
+    const repo = join(root, "repo");
+    const spec = file(join(repo, "docs", "spec.md"));
+    const loose = file(join(root, "loose.md"));
+    const git: GitInfo = { root: (f) => (f.startsWith(repo) ? repo : null), tracked: (f) => f === spec, excludeFile: () => null };
+    expect(needsVault({ agent: "claude", files: [spec], at: "t" }, git)).toBe(false);
+    expect(needsVault({ agent: "claude", files: [spec, loose], at: "t" }, git)).toBe(true);
+    expect(needsVault({ agent: "claude", files: [], at: "t" }, git)).toBe(false);
+  });
+
+  it("asks real git by default", () => {
+    expect(needsVault({ agent: "claude", files: [file(join(root, "plain.md"))], at: "t" })).toBe(true);
+  });
+});
+
 describe("vaultNameFor", () => {
   it("names a repo folder after the repo and the folder, else after the folder", () => {
     expect(vaultNameFor("/r/markbase-team/docs/adr", { root: () => "/r/markbase-team", tracked: () => true, excludeFile: () => null })).toBe("markbase-team docs adr");
@@ -164,7 +181,7 @@ describe("closing the toast", () => {
   });
 
   it("keeps the links and the off switch across a close", () => {
-    writeOrganizeState({ dismissedFolders: {}, quietFolders: {}, links: [{ link: "/l", target: "/t" }], off: false }, home);
+    writeOrganizeState({ dismissedFolders: {}, quietFolders: {}, links: [{ link: "/l", target: "/t" }], off: false, targetVault: null }, home);
     dismissOffer(offerOf([file(join(notes(), "a.md"))]), home);
     expect(readOrganizeState(home)).toMatchObject({ links: [{ link: "/l", target: "/t" }], off: false, dismissedFolders: { [notes()]: 1 } });
   });

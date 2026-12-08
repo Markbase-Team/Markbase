@@ -203,11 +203,22 @@ export interface OrganizeOfferView {
   at: string;
 }
 
+/** Where Move puts loose notes: the account's vaults on this Mac, and the one picked. */
+export interface OrganizeTargetView {
+  vaults: { id: string; name: string }[];
+  selected: string | null;
+  /** False when nothing in the offer moves into a vault, so the picker is not shown. */
+  needed: boolean;
+}
+
 /** The small window that offers to organize what an agent wrote outside the vaults. */
 export interface OrganizeBridge extends BridgeBase {
   kind: "organize";
   organize: {
     offer(): Promise<OrganizeOfferView | null>;
+    target(): Promise<OrganizeTargetView>;
+    /** Open the menu of vaults; the pick, if any, is where loose notes go from now on. Answers the target as it is afterwards. */
+    pickVault(): Promise<OrganizeTargetView>;
     run(): Promise<{ files: OrganizedFileView[]; errors: string[] }>;
     dismiss(): Promise<void>;
     openApp(): Promise<void>;
@@ -523,6 +534,8 @@ function bridgeFor(kind: WindowKind): MarkbaseBridge {
         isDesktop: true,
         organize: {
           offer: () => ipcRenderer.invoke("organize:offer"),
+          target: () => ipcRenderer.invoke("organize:target"),
+          pickVault: () => ipcRenderer.invoke("organize:pick-vault"),
           run: () => ipcRenderer.invoke("organize:run"),
           dismiss: () => ipcRenderer.invoke("organize:dismiss"),
           openApp: () => ipcRenderer.invoke("organize:open-app"),

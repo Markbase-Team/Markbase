@@ -2,7 +2,9 @@
 // scripts/e2e-main-coverage.mjs, before the app's own code. Replaces what
 // would show on screen or leave the app, and records it for the run to check:
 // native message boxes (the run fails on any), the folder picker (answered
-// from a queue), links handed to macOS, the tray menu. MARKBASE_E2E_FAIL_SWEEP
+// from a queue), links handed to macOS, the tray menu, a menu popped at the
+// pointer (answered from a queue by item index: an index picks that item, an
+// empty queue closes it with no pick). MARKBASE_E2E_FAIL_SWEEP
 // makes the vault-folder sweep of ~/Markbase fail, for its error handler.
 //
 // Electron's own `electron` module does not exist yet when a --require module
@@ -10,7 +12,7 @@
 const Module = require("module");
 const fs = require("fs");
 
-const e2e = { boxes: [], opened: [], paths: [], picks: [], trayClick: null, trayMenu: null };
+const e2e = { boxes: [], opened: [], paths: [], picks: [], trayClick: null, trayMenu: null, menus: [], menuPicks: [] };
 globalThis.__e2e = e2e;
 
 let patched = false;
@@ -24,7 +26,7 @@ Module.prototype.require = function (id) {
   return exported;
 };
 
-function patch({ app, dialog, shell, Tray }) {
+function patch({ app, dialog, shell, Tray, Menu }) {
 
 dialog.showMessageBox = async (...args) => {
   e2e.boxes.push(args[args.length - 1].message);
@@ -53,6 +55,12 @@ Tray.prototype.on = function (event, cb) {
 };
 Tray.prototype.popUpContextMenu = function (menu) {
   e2e.trayMenu = menu.items.map((i) => i.label);
+};
+Menu.prototype.popup = function (options) {
+  e2e.menus.push(this.items.map((i) => i.label));
+  const pick = e2e.menuPicks.shift();
+  if (typeof pick === "number") this.items[pick].click();
+  if (options && options.callback) options.callback();
 };
 
 // For the run to drive what only the main process reaches.
