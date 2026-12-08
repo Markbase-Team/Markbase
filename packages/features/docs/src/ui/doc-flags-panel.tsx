@@ -146,7 +146,7 @@ export function DocFlagsPanel({
   return (
     <div data-testid="doc-flags">
       {sorted.length === 0 ? (
-        <p className="text-[13.5px] leading-relaxed text-muted-foreground">Nothing flagged. No other document disagrees with this one, and its current text has been checked.</p>
+        <p className="text-[13.5px] leading-relaxed text-muted-foreground">Nothing flagged. No other document disagrees with this one.</p>
       ) : (
         <ul className="flex flex-col gap-3">
           {sorted.map((flag) => (
