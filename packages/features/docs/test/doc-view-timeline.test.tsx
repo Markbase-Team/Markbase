@@ -24,6 +24,8 @@ vi.mock("../src/ui/use-doc-timeline", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/ui/use-doc-timeline")>()),
   useDocTimeline: (id: string, enabled?: boolean) => useDocTimeline(id, enabled),
 }));
+const flagsChanged = vi.fn();
+vi.mock("../src/ui/use-vault-flags", () => ({ flagsChanged: () => flagsChanged() }));
 vi.mock("../src/ui/use-doc-flags", () => ({ useDocFlags: (id: string, enabled?: boolean) => useDocFlags(id, enabled) }));
 vi.mock("../src/ui/doc-flags-panel", () => ({
   DocFlagsPanel: (props: Record<string, unknown>) => {
@@ -133,6 +135,7 @@ describe("DocView and the timeline", () => {
     expect(flags.dismiss).toHaveBeenCalledWith("f1");
     (flagsProps.at(-1)!.onConfirm as () => void)();
     await vi.waitFor(() => expect(flags.refresh).toHaveBeenCalled());
+    await vi.waitFor(() => expect(flagsChanged).toHaveBeenCalled());
     expect(timeline.confirm).toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("button", { name: "Flags" }));

@@ -79,9 +79,10 @@ export async function listVaultFlags(vaultId: string): Promise<FlagView[]> {
   return withEvidence((data ?? []) as FlagRow[]);
 }
 
-/** The open flags a document has evidence on, the newest first. */
+/** The open flags that are about a document, the newest first. */
 export async function listDocFlags(docId: string): Promise<FlagView[]> {
-  const mine = await db().from("doc_flag_evidence").select("flag_id").eq("doc_id", docId);
+  // What made another document outdated is on that flag as its cause; the flag is not about it.
+  const mine = await db().from("doc_flag_evidence").select("flag_id").eq("doc_id", docId).neq("role", "cause");
   if (mine.error) throw new Error(`Couldn't read the document's evidence: ${mine.error.message}`);
   const ids = [...new Set(((mine.data ?? []) as { flag_id: string }[]).map((e) => e.flag_id))];
   if (ids.length === 0) return [];

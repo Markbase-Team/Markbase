@@ -177,6 +177,8 @@ describe("a document's flags", () => {
     results = oneConflict();
     expect(await listDocFlags("doc_1")).toEqual([VIEW]);
     expect(calls.find((c) => c.table === "doc_flags")?.ops.find((o) => o.op === "in")?.args).toEqual(["id", ["f1"]]);
+    // The document that made another outdated is that flag's cause: the flag is not about it.
+    expect(calls.find((c) => c.table === "doc_flag_evidence")?.ops.find((o) => o.op === "neq")?.args).toEqual(["role", "cause"]);
   });
 
   it("are none for a document on no flag", async () => {

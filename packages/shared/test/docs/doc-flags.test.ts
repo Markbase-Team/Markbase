@@ -6,6 +6,7 @@ import {
   extractionPrompt,
   factKeyOf,
   flagRank,
+  flaggedDocs,
   isFlagKind,
   isSignalSource,
   judgePrompt,
@@ -17,6 +18,7 @@ import {
   writerLine,
   type ClaimPair,
   type ClaimSide,
+  type FlagView,
 } from "../../src/docs/doc-flags";
 
 // Flags, the part that touches nothing: what the model is asked, how its
@@ -213,5 +215,29 @@ describe("evidenceSig", () => {
     expect(evidenceSig([a, b])).not.toBe(evidenceSig([a, { ...b, quote: "Pro is $49." }]));
     expect(evidenceSig([{ docId: null, role: "subject", quote: null }], "t1")).toBe("subject::@t1");
     expect(evidenceSig([{ docId: "d1", role: "subject", quote: null }])).toBe("subject:d1:");
+  });
+});
+
+describe("flaggedDocs", () => {
+  const flag = (over: Partial<FlagView>): FlagView => ({ id: "f", vault_id: "v", kind: "conflict", status: "open", how: "", found_at: "", evidence: [], ...over });
+
+  it("lists each document once with all its kinds, the worst flagged first, then by title", () => {
+    const docs = flaggedDocs([
+      flag({ kind: "unchecked", evidence: [{ doc_id: "b", title: "Beta", role: "subject", quote: null }] }),
+      flag({ kind: "unchecked", evidence: [{ doc_id: "a", title: "Alpha", role: "subject", quote: null }] }),
+      flag({ kind: "outdated", evidence: [{ doc_id: "old", title: "Old", role: "outdated", quote: "q" }, { doc_id: "new", title: "New", role: "cause", quote: "q" }] }),
+      flag({ kind: "conflict", evidence: [{ doc_id: "b", title: "Beta", role: "side", quote: "q" }, { doc_id: "c", title: "Gamma", role: "side", quote: "q" }, { doc_id: null, title: "", role: "side", quote: "a thread" }] }),
+      flag({ kind: "conflict", evidence: [{ doc_id: "b", title: "Beta", role: "side", quote: "q2" }] }),
+    ]);
+    expect(docs).toEqual([
+      { docId: "b", title: "Beta", kinds: ["conflict", "unchecked"] },
+      { docId: "c", title: "Gamma", kinds: ["conflict"] },
+      { docId: "old", title: "Old", kinds: ["outdated"] },
+      { docId: "a", title: "Alpha", kinds: ["unchecked"] },
+    ]);
+  });
+
+  it("is empty for no flags", () => {
+    expect(flaggedDocs([])).toEqual([]);
   });
 });

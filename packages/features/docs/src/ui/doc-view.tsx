@@ -32,6 +32,7 @@ import { DocAnalytics } from "./doc-analytics";
 import { DocFlagsPanel } from "./doc-flags-panel";
 import { DocTimeline } from "./doc-timeline";
 import { useDocFlags } from "./use-doc-flags";
+import { flagsChanged } from "./use-vault-flags";
 import { changedSinceOf, useDocTimeline } from "./use-doc-timeline";
 import { usePanelOverlay } from "./use-panel-overlay";
 import type { PanelTab } from "./panel-tabs";
@@ -398,6 +399,7 @@ export function DocView({
   const confirmAndReflag = useCallback(async () => {
     await timeline.confirm();
     await flags.refresh();
+    flagsChanged();
   }, [timeline.confirm, flags.refresh]);
 
   return (

@@ -11,6 +11,9 @@ vi.mock("../src/ui/use-live-doc", () => ({ useLiveDoc: () => ({ tick: 0, local: 
 const fetchMock = vi.fn();
 vi.mock("../src/ui/doc-client", () => ({ useDocFetch: () => fetchMock }));
 
+const changed = vi.fn();
+vi.mock("../src/ui/use-vault-flags", () => ({ flagsChanged: () => changed() }));
+
 const { useDocFlags } = await import("../src/ui/use-doc-flags");
 
 const FLAG: FlagView = { id: "f1", vault_id: "v1", kind: "conflict", status: "open", how: "Two documents disagree.", found_at: "2026-12-07T10:00:00Z", evidence: [] };
@@ -19,6 +22,7 @@ const settle = () => act(async () => {});
 
 beforeEach(() => {
   fetchMock.mockReset();
+  changed.mockReset();
 });
 
 describe("useDocFlags", () => {
@@ -38,6 +42,8 @@ describe("useDocFlags", () => {
     await act(() => result.current.dismiss("f1"));
     expect(fetchMock.mock.calls[1]).toEqual(["/api/v1/docs/d1/flags/dismiss", { method: "POST", headers: { "content-type": "application/json" }, body: '{"flag":"f1"}' }]);
     expect(result.current).toMatchObject({ flags: [], dismissing: null, error: null });
+    // The sidebar's list is asked for again too.
+    expect(changed).toHaveBeenCalledTimes(1);
     await act(() => result.current.refresh());
     expect(fetchMock).toHaveBeenCalledTimes(4);
   });
@@ -48,6 +54,7 @@ describe("useDocFlags", () => {
     await settle();
     await act(() => result.current.dismiss("f1"));
     expect(result.current).toMatchObject({ error: "This document has no such open flag.", flags: [FLAG], dismissing: null });
+    expect(changed).not.toHaveBeenCalled();
 
     fetchMock.mockResolvedValueOnce({ ok: false, status: 500, json: async () => Promise.reject(new Error("not json")) });
     await act(() => result.current.dismiss("f1"));

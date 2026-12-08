@@ -9,6 +9,7 @@ import { useCallback, useState } from "react";
 import type { FlagView } from "@markbase/shared/docs";
 import { useDocFetch } from "./doc-client";
 import { useDocAnswer } from "./use-doc-answer";
+import { flagsChanged } from "./use-vault-flags";
 
 export interface DocFlagsState {
   /** A loose file on the desktop has no server copy, so no flags. */
@@ -46,6 +47,7 @@ export function useDocFlags(docId: string, enabled = true): DocFlagsState {
           return;
         }
         await ask();
+        flagsChanged();
       } catch {
         setError("Couldn't reach Markbase to remove the flag.");
       } finally {

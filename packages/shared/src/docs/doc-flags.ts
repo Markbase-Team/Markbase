@@ -309,3 +309,33 @@ export const FLAG_LABELS: Record<FlagKind, string> = { conflict: "Conflict", out
 export function flagRank(kind: FlagKind): number {
   return FLAG_KINDS.indexOf(kind);
 }
+
+/** A document Markbase flagged, with every kind of flag on it, the worst first. */
+export interface FlaggedDoc {
+  docId: string;
+  title: string;
+  kinds: FlagKind[];
+}
+
+/**
+ * The documents a vault's flags are about, the worst flagged first, then by
+ * title. A document is flagged by what is wrong with it: holding a side of a
+ * conflict, being outdated, being unchecked. The document that made another
+ * outdated is the cause, not the problem, so it is not flagged for it.
+ */
+export function flaggedDocs(flags: readonly FlagView[]): FlaggedDoc[] {
+  const docs = new Map<string, FlaggedDoc>();
+  for (const flag of flags) {
+    for (const e of flag.evidence) {
+      if (!e.doc_id || e.role === "cause") continue;
+      const doc = docs.get(e.doc_id) ?? { docId: e.doc_id, title: e.title, kinds: [] };
+      if (!doc.kinds.includes(flag.kind)) doc.kinds.push(flag.kind);
+      docs.set(e.doc_id, doc);
+    }
+  }
+  const worst = (d: FlaggedDoc) => Math.min(...d.kinds.map(flagRank));
+  return [...docs.values()]
+    .map((d) => ({ ...d, kinds: [...d.kinds].sort((a, b) => flagRank(a) - flagRank(b)) }))
+    .sort((a, b) => worst(a) - worst(b) || a.title.localeCompare(b.title));
+}
+
