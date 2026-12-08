@@ -21,9 +21,17 @@ import {
   DropdownMenuTrigger,
 } from "@markbase/ui/dropdown-menu";
 import { cn } from "@markbase/ui/utils";
+import type { FlagKind } from "@markbase/shared/docs";
+import { FlagMarks } from "./flag-marks";
 
 /** One tab as the strip draws it. */
-export type StripTab = { tabId: string; title: string; pinned: boolean };
+export type StripTab = {
+  tabId: string;
+  title: string;
+  pinned: boolean;
+  /** The kinds of flag on the document the tab shows, for a mark beside its title. */
+  flags?: readonly FlagKind[];
+};
 
 /** A tab at its narrowest (`min-w-[7.5rem]`) and the gap between tabs (`gap-1`),
  *  in px. Keep in step with those classes: the overflow maths runs on these. */
@@ -214,6 +222,7 @@ export function OpenDocTabs({
                 >
                   {t.title}
                 </button>
+                <FlagMarks kinds={t.flags ?? []} />
                 {t.pinned ? (
                   // A pinned tab keeps what it shows: opening a document from it
                   // opens a new tab. Its pin stands where the close button was.

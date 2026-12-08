@@ -7,7 +7,7 @@ import { submitKeys } from "@markbase/ui/keys";
 import { VaultTree } from "./vault-tree";
 import { FlaggedDocs, docsFor } from "./flagged-docs";
 import { useTreeFold } from "./use-tree-fold";
-import { useVaultFlags } from "./use-vault-flags";
+import type { VaultFlags } from "./use-vault-flags";
 import { VaultSwitcher } from "./vault-switcher";
 import { DocSearchResults } from "./doc-search";
 import { isSharedScope } from "./scope";
@@ -35,6 +35,7 @@ export const DocsSidebar = memo(function DocsSidebar({
   vaults,
   focusedVaultId,
   treeVersion,
+  flags,
   loadingVaults,
   syncing,
   searching,
@@ -51,6 +52,8 @@ export const DocsSidebar = memo(function DocsSidebar({
   /** Bumped when the vault's doc set changes (create, or a daemon-synced file) so
    *  the tree re-fetches in place and shows it. */
   treeVersion: number;
+  /** What Markbase flagged in this vault: listed above the tree, marked in it. */
+  flags: VaultFlags;
   /** Which vault to show isn't known yet — the tree holds its fetch. */
   loadingVaults: boolean;
   /** The focused vault's first sync, while it runs. Null when idle. */
@@ -71,8 +74,6 @@ export const DocsSidebar = memo(function DocsSidebar({
   const [query, setQuery] = useState("");
   const trimmed = query.trim();
   const box = useRef<HTMLInputElement>(null);
-  // What Markbase flagged in this vault: listed above the tree, marked in it.
-  const flags = useVaultFlags(focusedVaultId, treeVersion);
   const needsALook = docsFor(flags.docs, "attention").length > 0;
   // With something to look at, the rest of the vault starts folded under it.
   const [treeOpen, setTreeOpen] = useTreeFold(focusedVaultId, !needsALook);

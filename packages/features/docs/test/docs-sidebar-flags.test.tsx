@@ -11,8 +11,7 @@ import { fakeNavigation, withNavigation, withPorts } from "./ui/fakes";
 // test is what the sidebar and the tree do with them.
 
 let flagged: FlaggedDoc[] = [];
-const useVaultFlags = vi.fn((_vault: string | null, _key?: number) => ({ docs: flagged, byDoc: new Map<string, FlagKind[]>(flagged.map((d) => [d.docId, d.kinds])) }));
-vi.mock("../src/ui/use-vault-flags", () => ({ useVaultFlags: (vault: string | null, key?: number) => useVaultFlags(vault, key) }));
+const flags = () => ({ docs: flagged, byDoc: new Map<string, FlagKind[]>(flagged.map((d) => [d.docId, d.kinds])) });
 // Nothing is remembered between tests: every sidebar starts as it would for a first visit.
 vi.mock("../src/ui/use-tree-fold", async () => {
   const React = await import("react");
@@ -45,7 +44,7 @@ function draw(over: Partial<Parameters<typeof DocsSidebar>[0]> = {}) {
       fakeNavigation(),
       withPorts(
         {},
-        <DocsSidebar vaults={[]} focusedVaultId="v1" treeVersion={3} loadingVaults={false} searching={false} onExitSearch={() => {}} onFocus={() => {}} onOpenDoc={onOpenDoc} onNewVault={() => {}} onRenamed={() => {}} onDeleted={() => {}} onUnmounted={() => {}} {...over} />,
+        <DocsSidebar vaults={[]} focusedVaultId="v1" treeVersion={3} flags={flags()} loadingVaults={false} searching={false} onExitSearch={() => {}} onFocus={() => {}} onOpenDoc={onOpenDoc} onNewVault={() => {}} onRenamed={() => {}} onDeleted={() => {}} onUnmounted={() => {}} {...over} />,
       ),
     ),
   );
@@ -55,13 +54,11 @@ const treeToggle = () => screen.queryByRole("button", { name: "All documents" })
 
 beforeEach(() => {
   flagged = [];
-  useVaultFlags.mockClear();
 });
 
 describe("DocsSidebar with flags", () => {
   it("is the plain tree when nothing is flagged", () => {
     draw();
-    expect(useVaultFlags).toHaveBeenCalledWith("v1", 3);
     expect(screen.queryByTestId("flagged-docs")).toBeNull();
     expect(treeToggle()).toBeNull();
     expect(screen.getByText("Launch Post")).not.toBeNull();

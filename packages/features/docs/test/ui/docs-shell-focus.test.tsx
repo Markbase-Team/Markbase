@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import "./setup";
-import { act, render, waitFor } from "@testing-library/react";
+import { act, render, waitFor, within } from "@testing-library/react";
 import { PromptProvider } from "@markbase/ui/prompt-dialog";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { browserDocsPorts } from "../../src/ui/ports";
+import type { FlagView } from "@markbase/shared/docs";
 import type { Json } from "../../src/ui/local-store";
 import { LiveNavigation } from "./fakes";
 
@@ -33,13 +34,17 @@ const VAULTS = [
   { id: "v2", name: "Personal" },
 ];
 
+// What the vault's flags answer: nothing, unless a test says otherwise.
+let FLAGS: FlagView[] = [];
+
 beforeEach(() => {
+  FLAGS = [];
   stored.clear();
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: string) => {
       const url = new URL(input, "http://localhost");
-      const body = url.pathname === "/api/v1/vaults" ? { vaults: VAULTS } : url.pathname === "/api/v1/me/profile" ? { connect_modal_seen: true } : { docs: [], tabs: [], items: [] };
+      const body = url.pathname === "/api/v1/vaults" ? { vaults: VAULTS } : url.pathname === "/api/v1/me/profile" ? { connect_modal_seen: true } : url.pathname === "/api/v1/docs/flags" ? { flags: FLAGS } : { docs: [], tabs: [], items: [] };
       return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
     })
   );
@@ -140,5 +145,38 @@ describe("the Connections tab", () => {
     const fetched = vi.mocked(fetch).mock.calls.map(([u]) => String(u));
     expect(fetched.some((u) => u.includes("/docs/connections"))).toBe(false);
     expect(fetched.some((u) => u.includes("d0"))).toBe(true);
+  });
+});
+
+// The tab strip marks a flagged document where it is open, with the same
+// marks as the sidebar: the shell asks for the vault's flags once, for both.
+describe("a flagged document's tab", () => {
+  it("carries the document's marks, and an unflagged tab carries none", async () => {
+    FLAGS = [
+      {
+        id: "f1",
+        vault_id: "v2",
+        kind: "conflict",
+        status: "open",
+        how: "Two documents disagree.",
+        found_at: "2026-12-07T10:00:00Z",
+        evidence: [{ role: "side", doc_id: "d0", title: "Plan", quote: "Ships in March." }],
+      },
+    ];
+    storedJson.set("mb:tabs:v2:v2", {
+      v: 2,
+      tabs: [
+        { tabId: "t0", history: [{ docId: "d0", title: "Plan" }], index: 0, pinned: false },
+        { tabId: "t1", history: [{ docId: "d9", title: "Notes" }], index: 0, pinned: false },
+        { tabId: "t2", history: [], index: -1, pinned: false },
+      ],
+      activeTabId: "t2",
+      closed: [],
+    });
+    const { getByRole } = render(shell("vault=v2"));
+    await waitFor(() => expect(getByRole("button", { name: "Close Plan" })).toBeTruthy());
+    const tab = (title: string) => getByRole("button", { name: `Close ${title}` }).parentElement as HTMLElement;
+    await waitFor(() => expect(within(tab("Plan")).getByRole("img", { name: "Flagged: Conflict" })).toBeTruthy());
+    expect(within(tab("Notes")).queryByRole("img", { name: /Flagged/ })).toBeNull();
   });
 });
