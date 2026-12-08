@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Confirmation, ExtractedClaim, ModelMessage, Verdict, VersionText } from "@markbase/shared/docs";
 import type { Json } from "@markbase/shared/json";
-import { DEFAULT_LIMITS, recordFlag, scanVault, scanVaults, type ScanDeps, type ScanLimits, type ScannedDoc } from "../src/server/doc-flags-scan";
+import { DEFAULT_LIMITS, ModelDown, recordFlag, scanVault, scanVaults, type ScanDeps, type ScanLimits, type ScannedDoc } from "../src/server/doc-flags-scan";
 import { memoryDocFlagsStore } from "./helpers/memory-doc-flags-store";
 
 // The hourly scan's rules, with the tables held in memory and the model
@@ -29,6 +29,8 @@ let verdicts: Verdict[][];
 let asked: ModelMessage[][];
 /** Calls the model does not answer. */
 let silent: { extract: boolean; judge: boolean };
+/** Set: the model cannot be asked at all. */
+let down: "refused" | "unreachable" | null;
 let limits: ScanLimits;
 
 const claim = (subject: string, value: string): ExtractedClaim => ({ subject, value, quote: `${subject} is ${value}.` });
@@ -58,6 +60,7 @@ const deps = (): ScanDeps => ({
     return d ? { id, title: d.title, markdown: d.text, versions: d.versions, confirmations: d.confirmations } : null;
   },
   async ask(messages): Promise<Json | null> {
+    if (down) throw new ModelDown(down);
     asked.push(messages);
     if (messages[0].content.startsWith("You read")) {
       if (silent.extract) return null;
@@ -88,6 +91,7 @@ beforeEach(() => {
   verdicts = [];
   asked = [];
   silent = { extract: false, judge: false };
+  down = null;
   limits = { ...DEFAULT_LIMITS, deadline: 0 };
 });
 
@@ -336,6 +340,27 @@ describe("when the model does not answer", () => {
   });
 });
 
+describe("when the model cannot be asked", () => {
+  it("stops, and the documents keep their tries for when it is back", async () => {
+    write("a", "A", "Seats are 5.", [claim("Seat limit", "5")]);
+    write("b", "B", "Trials last 7 days.", [claim("Trial length", "7 days")]);
+    down = "refused";
+    for (let i = 0; i < 4; i++) expect(await scan()).toMatchObject({ failed: 0, processed: 0, asked: 0, modelDown: "refused" });
+    expect(mem.state.signals.map((s) => [s.state, s.attempts])).toEqual([["pending", 0], ["pending", 0]]);
+    expect(mem.state.cursors.get(`${VAULT}/vault`)).toMatchObject({ locked_until: null, last_error: null });
+
+    down = null;
+    const report = await scan();
+    expect(report).toMatchObject({ processed: 2, failed: 0 });
+    expect(report.modelDown).toBeUndefined();
+  });
+
+  it("says which way it is down", () => {
+    expect(new ModelDown("refused").message).toBe("The model refused the key it was asked with.");
+    expect(new ModelDown("unreachable").message).toBe("The model could not be reached.");
+  });
+});
+
 describe("recordFlag", () => {
   it("keeps one flag per fact and reopens it only for new sides", async () => {
     const plan = { kind: "conflict" as const, factKey: "k", how: "first", evidence: [{ docId: "a", claimId: null, role: "side" as const, quote: "A" }, { docId: "b", claimId: null, role: "side" as const, quote: "B" }] };
@@ -361,6 +386,17 @@ describe("every vault", () => {
     expect(report.errors).toEqual([{ vaultId: "v0", error: "the database is away" }, { vaultId: "v2", error: "a string was thrown" }]);
     expect(report.left).toBe(0);
     expect(mem.state.cursors.get("v0/vault")).toMatchObject({ locked_until: null, last_error: "the database is away" });
+  });
+
+  it("stops at the first vault the model is down for, and counts the rest as not reached", async () => {
+    mem.state.vaults = ["v0", VAULT, "v2", "v3"];
+    write("a", "A", "Seats are 5.", [claim("Seat limit", "5")]);
+    down = "unreachable";
+    clock += 60_000;
+    const report = await scanVaults(deps(), { ...limits, deadline: clock + 600_000 });
+    // v0 has nothing to read, so nothing is asked and it passes.
+    expect(report.vaults.map((v) => v.vaultId)).toEqual(["v0", VAULT]);
+    expect(report).toMatchObject({ modelDown: "unreachable", left: 2, errors: [] });
   });
 
   it("says how many it did not reach", async () => {

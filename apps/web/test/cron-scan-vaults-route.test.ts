@@ -38,6 +38,20 @@ describe("GET /api/cron/scan-vaults", () => {
     error.mockRestore();
   });
 
+  it("answers a run the model stopped, and reports why", async () => {
+    const report = { vaults: [], errors: [], left: 4, modelDown: "refused" };
+    scan.mockResolvedValueOnce(report);
+    const res = await get("Bearer s3cret");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual(report);
+    expect(error.mock.calls[0][0]).toBe("[cron scan-vaults] The scan stopped: the model refused its key (OPENROUTER_API_KEY). Vaults not reached: 4.");
+
+    scan.mockResolvedValueOnce({ ...report, modelDown: "unreachable", left: 0 });
+    await get("Bearer s3cret");
+    expect(error.mock.calls[1][0]).toBe("[cron scan-vaults] The scan stopped: the model could not be reached. Vaults not reached: 0.");
+    error.mockRestore();
+  });
+
   it("answers a scan that could not run with the shared sentence and logs why", async () => {
     const down = new Error("Couldn't list the vaults: connection refused");
     scan.mockRejectedValueOnce(down);

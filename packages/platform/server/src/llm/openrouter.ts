@@ -48,15 +48,28 @@ function parseLoose<T>(content: string): T | null {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/**
+ * What the model answered, or why there is no answer. "refused": the key is
+ * missing or the provider will not take it (or the account is out of credit),
+ * so asking again changes nothing until someone fixes it. "unreachable": the
+ * provider could not be reached or kept failing. "no_answer": it was reached
+ * and this question got nothing usable back.
+ */
+export type ModelAnswer<T> = { ok: true; value: T } | { ok: false; why: "refused" | "unreachable" | "no_answer" };
+
+/** The statuses that are about the key or the account, not about the question. */
+const REFUSED = new Set([401, 402, 403]);
+
 // Ask the model for JSON and parse it. Retries transient failures (network,
-// 429, 5xx, or unparseable output) with a short backoff. Returns null only when
-// the request genuinely fails or the output can't be parsed after retries —
-// so callers can distinguish "model unavailable" from "model said no".
-export async function chatJson<T>(messages: ChatMessage[]): Promise<T | null> {
+// 429, 5xx, or unparseable output) with a short backoff, and says why when
+// there is no answer, so a caller with a queue can tell "the model is down"
+// (stop, try later) from "this question failed" (count it against the item).
+export async function askJson<T>(messages: ChatMessage[]): Promise<ModelAnswer<T>> {
   const apiKey = process.env.OPENROUTER_API_KEY;
-  if (!apiKey) throw new Error("OPENROUTER_API_KEY not configured");
+  if (!apiKey) return { ok: false, why: "refused" };
   const model = process.env.OPENROUTER_MODEL || DEFAULT_MODEL;
 
+  let why: "unreachable" | "no_answer" = "unreachable";
   const ATTEMPTS = 3;
   for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
     if (attempt > 0) await sleep(300 * attempt);
@@ -77,22 +90,36 @@ export async function chatJson<T>(messages: ChatMessage[]): Promise<T | null> {
         }),
       });
     } catch {
+      why = "unreachable";
       continue; // network error — retry
     }
 
-    if (res.status === 429 || res.status >= 500) continue; // transient — retry
-    if (!res.ok) return null; // 4xx (bad request/auth) — won't improve on retry
+    if (res.status === 429 || res.status >= 500) {
+      why = "unreachable";
+      continue; // transient — retry
+    }
+    if (REFUSED.has(res.status)) return { ok: false, why: "refused" };
+    if (!res.ok) return { ok: false, why: "no_answer" }; // a bad request won't improve on retry
 
     // `res.json()` is typed as unknown; name the shape we expect rather than
     // letting it spread. This was a latent error in the old home — attention has
     // no tsconfig, so nothing ever checked this file.
     const data = (await res.json()) as OpenRouterResponse;
     const content = data.choices?.[0]?.message?.content;
+    why = "no_answer";
     if (!content) continue;
 
-    const parsed = parseLoose<T>(content);
-    if (parsed) return parsed;
+    const value = parseLoose<T>(content);
+    if (value) return { ok: true, value };
     // unparseable — retry once more before giving up
   }
-  return null;
+  return { ok: false, why };
+}
+
+// The answer, or null when there is none for any reason. Throws when no key is
+// configured. For callers that ask one question and show its answer.
+export async function chatJson<T>(messages: ChatMessage[]): Promise<T | null> {
+  if (!process.env.OPENROUTER_API_KEY) throw new Error("OPENROUTER_API_KEY not configured");
+  const answer = await askJson<T>(messages);
+  return answer.ok ? answer.value : null;
 }

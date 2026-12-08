@@ -51,7 +51,10 @@ export interface ScanDeps {
   store: DocFlagsStore;
   /** The document, or null when it was deleted since the signal was taken in. */
   readDoc(docId: string): Promise<ScannedDoc | null>;
-  /** Ask the model for JSON. Null: it could not be asked, or did not answer in JSON. */
+  /**
+   * Ask the model for JSON. Null: this question got no usable answer. Throws
+   * ModelDown when the model cannot be asked at all.
+   */
   ask(messages: ModelMessage[]): Promise<Json | null>;
   /** Milliseconds since the epoch. */
   now(): number;
@@ -74,6 +77,19 @@ export interface ScanLimits {
 
 export const DEFAULT_LIMITS: Omit<ScanLimits, "deadline"> = { intake: 500, signals: 20, related: 5, lockMs: 5 * 60_000, attempts: 3 };
 
+/**
+ * The model cannot be asked: its key is refused, or it cannot be reached. That
+ * is nothing a document did, so the scan stops and leaves every signal as it
+ * was, to be tried when the model is back. Without this a bad key would use up
+ * every signal's tries in three runs and nothing would be read again.
+ */
+export class ModelDown extends Error {
+  constructor(readonly why: "refused" | "unreachable") {
+    super(why === "refused" ? "The model refused the key it was asked with." : "The model could not be reached.");
+    this.name = "ModelDown";
+  }
+}
+
 export interface VaultScanReport {
   vaultId: string;
   /** Another scan held the vault; nothing was done. */
@@ -86,6 +102,8 @@ export interface VaultScanReport {
   failed: number;
   /** Calls made to the model. */
   asked: number;
+  /** Set when the scan stopped because the model could not be asked. */
+  modelDown?: "refused" | "unreachable";
 }
 
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -265,7 +283,8 @@ async function scanDoc(deps: ScanDeps, signal: StoredSignal, docId: string, limi
 /**
  * One vault's scan: take it, take in what changed, process what is pending,
  * let it go. A signal that fails is tried again next time, up to the limit;
- * it never stops the ones after it.
+ * it never stops the ones after it. The model being down is not a signal
+ * failing: the scan stops there and the signal keeps its tries.
  */
 export async function scanVault(deps: ScanDeps, vaultId: string, limits: ScanLimits): Promise<VaultScanReport> {
   const { store } = deps;
@@ -287,6 +306,10 @@ export async function scanVault(deps: ScanDeps, vaultId: string, limits: ScanLim
         report[outcome.state]++;
         await store.finishSignal(signal.id, outcome.state, iso(deps.now()), { meaning: outcome.meaning });
       } catch (e) {
+        if (e instanceof ModelDown) {
+          report.modelDown = e.why;
+          break;
+        }
         const attempts = signal.attempts + 1;
         const message = messageOf(e as Error | string);
         report.failed++;
@@ -305,11 +328,13 @@ export interface ScanReport {
   vaults: VaultScanReport[];
   /** Vaults whose scan threw, with why. The others still ran. */
   errors: { vaultId: string; error: string }[];
-  /** Vaults not reached before the deadline. They are first next time. */
+  /** Vaults not reached before the run stopped. They are first next time. */
   left: number;
+  /** Set when the run stopped because the model could not be asked. */
+  modelDown?: "refused" | "unreachable";
 }
 
-/** Every vault, the one scanned longest ago first, until the deadline. */
+/** Every vault, the one scanned longest ago first, until the deadline or until the model is down. */
 export async function scanVaults(deps: ScanDeps, limits: ScanLimits): Promise<ScanReport> {
   const report: ScanReport = { vaults: [], errors: [], left: 0 };
   const vaults = await deps.store.vaultsToScan(SOURCE);
@@ -319,7 +344,13 @@ export async function scanVaults(deps: ScanDeps, limits: ScanLimits): Promise<Sc
       break;
     }
     try {
-      report.vaults.push(await scanVault(deps, vaultId, limits));
+      const vault = await scanVault(deps, vaultId, limits);
+      report.vaults.push(vault);
+      if (vault.modelDown) {
+        report.modelDown = vault.modelDown;
+        report.left = vaults.length - i - 1;
+        break;
+      }
     } catch (e) {
       report.errors.push({ vaultId, error: messageOf(e as Error | string) });
     }

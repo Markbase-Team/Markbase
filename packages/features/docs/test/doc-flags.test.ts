@@ -33,7 +33,7 @@ let doc: YDoc;
 let canSee = true;
 const model = vi.fn();
 const scanned = vi.fn();
-vi.mock("@markbase/server/llm", () => ({ chatJson: (messages: ModelMessage[]) => model(messages) }));
+vi.mock("@markbase/server/llm", () => ({ askJson: (messages: ModelMessage[]) => model(messages) }));
 vi.mock("../src/server/documents", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/server/documents")>()),
   getDocument: async (id: string) => (id === "doc_1" ? ROW : null),
@@ -135,9 +135,17 @@ describe("the scan's real parts", () => {
     expect(limits.deadline - before).toBeLessThan(300_000);
     expect(deps.now()).toBeGreaterThanOrEqual(before);
     expect(await deps.readDoc("gone")).toBeNull();
-    model.mockResolvedValueOnce({ claims: [] });
+    model.mockResolvedValueOnce({ ok: true, value: { claims: [] } });
     expect(await deps.ask([{ role: "user", content: "x" }])).toEqual({ claims: [] });
     expect(model).toHaveBeenCalledWith([{ role: "user", content: "x" }]);
+    // No usable answer to this question is the question's failure; a model
+    // that cannot be asked is the run's.
+    model.mockResolvedValueOnce({ ok: false, why: "no_answer" });
+    expect(await deps.ask([{ role: "user", content: "x" }])).toBeNull();
+    model.mockResolvedValueOnce({ ok: false, why: "refused" });
+    await expect(deps.ask([{ role: "user", content: "x" }])).rejects.toMatchObject({ name: "ModelDown", why: "refused" });
+    model.mockResolvedValueOnce({ ok: false, why: "unreachable" });
+    await expect(deps.ask([{ role: "user", content: "x" }])).rejects.toMatchObject({ name: "ModelDown", why: "unreachable" });
   });
 });
 

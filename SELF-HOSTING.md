@@ -231,6 +231,9 @@ self-hosted instance unless you schedule it — on Vercel, add them to
 - `GET /api/cron/sweep-vault-assets` — removes uploaded images no document
   references any more.
 - `GET /api/cron/classify-unread` — the AI inbox triage (needs `OPENROUTER_API_KEY`).
+- `GET /api/cron/scan-vaults` — reads changed documents and flags the ones
+  that conflict, are outdated or are unchecked (needs `OPENROUTER_API_KEY`).
+  Hourly on the hosted app.
 
 Set `CRON_SECRET` in `.env` and call them with `Authorization: Bearer
 <CRON_SECRET>` from cron on the host, say daily.
