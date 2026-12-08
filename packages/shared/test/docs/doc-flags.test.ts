@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  FLAG_LABELS,
   chunksOf,
   evidenceSig,
   extractionPrompt,
   factKeyOf,
+  flagRank,
   isFlagKind,
   isSignalSource,
   judgePrompt,
@@ -42,6 +44,13 @@ describe("the vocabulary", () => {
     expect(isFlagKind("conflict")).toBe(true);
     expect(isFlagKind("stale")).toBe(false);
     expect(isFlagKind(undefined)).toBe(false);
+  });
+});
+
+describe("what a flag is called, and which is worse", () => {
+  it("names each kind and ranks a conflict before outdated before unchecked", () => {
+    expect(FLAG_LABELS).toEqual({ conflict: "Conflict", outdated: "Outdated", unchecked: "Unchecked" });
+    expect(["unchecked", "conflict", "outdated"].sort((a, b) => flagRank(a as "conflict") - flagRank(b as "conflict"))).toEqual(["conflict", "outdated", "unchecked"]);
   });
 });
 

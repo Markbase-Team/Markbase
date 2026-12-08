@@ -1,17 +1,18 @@
 "use client";
 
 import type { ComponentType } from "react";
-import { Activity, ChartColumn, Clock, MessageSquare, PanelRightClose } from "lucide-react";
+import { Activity, ChartColumn, Clock, Flag, MessageSquare, PanelRightClose } from "lucide-react";
 import { cn } from "@markbase/ui/utils";
 import type { PanelTab } from "./panel-tabs";
 
 // The panel's tab bar in the workspace's top strip, right of the document
 // tabs. Clicking a tab opens the right panel to it; clicking the active one
-// again closes the panel. Timeline, Analytics, Comments and History always
+// again closes the panel. Flags, Timeline, Analytics, Comments and History always
 // show; the agent's own control comes in through `agent` (the workspace's
 // menu, which needs a vault).
 
 export const PANEL_TAB_ICONS: { id: Exclude<PanelTab, "claude">; label: string; Icon: ComponentType<{ className?: string }> }[] = [
+  { id: "flags", label: "Flags", Icon: Flag },
   { id: "timeline", label: "Timeline", Icon: Activity },
   { id: "analytics", label: "Analytics", Icon: ChartColumn },
   { id: "comments", label: "Comments", Icon: MessageSquare },

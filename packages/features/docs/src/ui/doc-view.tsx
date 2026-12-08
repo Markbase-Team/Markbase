@@ -4,7 +4,7 @@ import { api } from "@markbase/shared/api-client";
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { useDocsPorts } from "./ports";
 import { CachedCopyBadge, useCachedCopy } from "./use-cached-copy";
-import { Activity, ChartColumn, ChevronDown, ChevronUp, Clock, Code2, Eye, MessageSquare, Search, X } from "lucide-react";
+import { Activity, ChartColumn, ChevronDown, ChevronUp, Clock, Code2, Eye, Flag, MessageSquare, Search, X } from "lucide-react";
 import { ClaudeMark } from "./claude-mark";
 import {
   getMarkdown,
@@ -29,7 +29,9 @@ import { VersionPreview } from "./version-preview";
 import { useDocVersions } from "./use-doc-versions";
 import { CommentsPanel } from "./comments-panel";
 import { DocAnalytics } from "./doc-analytics";
+import { DocFlagsPanel } from "./doc-flags-panel";
 import { DocTimeline } from "./doc-timeline";
+import { useDocFlags } from "./use-doc-flags";
 import { changedSinceOf, useDocTimeline } from "./use-doc-timeline";
 import { usePanelOverlay } from "./use-panel-overlay";
 import type { PanelTab } from "./panel-tabs";
@@ -390,6 +392,13 @@ export function DocView({
   // the panel is open. A guest has no account to confirm with and sees none.
   const timeline = useDocTimeline(activeTabId, !isGuest);
   const changedSince = changedSinceOf(timeline.timeline);
+  // What Markbase flagged on it. Confirming the text is one way a flag goes,
+  // so a confirmation asks for the flags again.
+  const flags = useDocFlags(activeTabId, !isGuest);
+  const confirmAndReflag = useCallback(async () => {
+    await timeline.confirm();
+    await flags.refresh();
+  }, [timeline.confirm, flags.refresh]);
 
   return (
     <main ref={rootRef} className="relative flex h-full w-full min-w-0">
@@ -619,6 +628,11 @@ export function DocView({
               {!chromeInHeader && (
                 <div className="mb-2 flex shrink-0 items-center gap-1">
                   {!isGuest && (
+                    <TabButton active={panelTab === "flags"} onClick={() => onPanelTabChange("flags")} label="Flags">
+                      <Flag className="size-4" />
+                    </TabButton>
+                  )}
+                  {!isGuest && (
                     <TabButton
                       active={panelTab === "timeline"}
                       onClick={() => onPanelTabChange("timeline")}
@@ -679,7 +693,21 @@ export function DocView({
                 </div>
               ) : (
                 <div className={cn("min-h-0 flex-1", panelTab === "timeline" ? "flex flex-col" : "overflow-y-auto pr-1")}>
-                  {panelTab === "timeline" ? (
+                  {panelTab === "flags" ? (
+                    <DocFlagsPanel
+                      key={activeTabId}
+                      docId={activeTabId}
+                      flags={flags.flags}
+                      loading={flags.loading}
+                      editable={editable && !isGuest}
+                      onDismiss={(id) => void flags.dismiss(id)}
+                      dismissing={flags.dismissing}
+                      error={flags.error ?? timeline.error}
+                      onConfirm={() => void confirmAndReflag()}
+                      confirming={timeline.confirming}
+                      timeline={timeline.timeline}
+                    />
+                  ) : panelTab === "timeline" ? (
                     <DocTimeline
                       key={activeTabId}
                       timeline={timeline.timeline}

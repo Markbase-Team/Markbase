@@ -282,3 +282,30 @@ export function evidenceSig(evidence: readonly { docId: string | null; role: str
     .join("|");
   return stamp ? `${sides}@${stamp}` : sides;
 }
+
+/** One piece of evidence, with the title of the document it is in. */
+export interface FlagEvidenceView {
+  doc_id: string | null;
+  title: string;
+  role: EvidenceRole;
+  quote: string | null;
+}
+
+/** A flag as the app and agents read it. */
+export interface FlagView {
+  id: string;
+  vault_id: string;
+  kind: FlagKind;
+  status: FlagStatus;
+  how: string;
+  found_at: string;
+  evidence: FlagEvidenceView[];
+}
+
+/** What a flag is called on the page. */
+export const FLAG_LABELS: Record<FlagKind, string> = { conflict: "Conflict", outdated: "Outdated", unchecked: "Unchecked" };
+
+/** The worst first: a conflict before an outdated passage before an unchecked document. */
+export function flagRank(kind: FlagKind): number {
+  return FLAG_KINDS.indexOf(kind);
+}

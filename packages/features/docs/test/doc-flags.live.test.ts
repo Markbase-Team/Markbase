@@ -2,9 +2,8 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { configureSupabase } from "@markbase/server/supabase";
 import { CALLER_HEADER, serializeCaller, type Caller } from "@markbase/shared/auth";
-import type { ModelMessage, Verdict } from "@markbase/shared/docs";
+import type { FlagView, ModelMessage, Verdict } from "@markbase/shared/docs";
 import type { Json } from "@markbase/shared/json";
-import type { FlagView } from "../src/server/doc-flags";
 
 // Milestone 1 of the flags pipeline (docs/doc-flags-pipeline.md), against a
 // real Supabase: the migration's tables, the store, the scan, the endpoints,

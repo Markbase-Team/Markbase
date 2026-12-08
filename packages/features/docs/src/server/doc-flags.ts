@@ -1,6 +1,6 @@
 import { chatJson } from "@markbase/server/llm";
 import { supabase } from "@markbase/server/supabase";
-import { getMarkdown, listVersions, versionContents, type EvidenceRole, type FlagKind, type FlagStatus, type VersionText } from "@markbase/shared/docs";
+import { getMarkdown, listVersions, versionContents, type EvidenceRole, type FlagView, type VersionText } from "@markbase/shared/docs";
 import type { Json } from "@markbase/shared/json";
 import type * as Y from "yjs";
 import { listConfirmations } from "./confirmations";
@@ -44,25 +44,6 @@ const scanDeps = (): ScanDeps => ({
 /** The hourly scan: every vault, the one scanned longest ago first, until time is up. */
 export async function runDocFlagsScan(): Promise<ScanReport> {
   return scanVaults(scanDeps(), { ...DEFAULT_LIMITS, deadline: Date.now() + RUN_MS });
-}
-
-/** One piece of evidence, with the title of the document it is in. */
-export interface FlagEvidenceView {
-  doc_id: string | null;
-  title: string;
-  role: EvidenceRole;
-  quote: string | null;
-}
-
-/** A flag as the app and agents read it. */
-export interface FlagView {
-  id: string;
-  vault_id: string;
-  kind: FlagKind;
-  status: FlagStatus;
-  how: string;
-  found_at: string;
-  evidence: FlagEvidenceView[];
 }
 
 const db = () => supabase.schema("docs");

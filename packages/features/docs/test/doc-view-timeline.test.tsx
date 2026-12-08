@@ -3,7 +3,7 @@ import "./ui/setup";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { forwardRef } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { Timeline } from "@markbase/shared/docs";
+import type { FlagView, Timeline } from "@markbase/shared/docs";
 
 // The document view with its Timeline tab: it owns the timeline for the
 // active document, hands the panel what it shows and the editor what it
@@ -16,10 +16,20 @@ const useDocTimeline = vi.fn((_id: string, _enabled?: boolean) => timeline);
 const usePanelOverlay = vi.fn();
 const editorProps: Record<string, unknown>[] = [];
 const timelineProps: Record<string, unknown>[] = [];
+const flagsProps: Record<string, unknown>[] = [];
+let flags: { available: boolean; flags: FlagView[] | null; loading: boolean; refresh: () => Promise<void>; dismiss: (id: string) => Promise<void>; dismissing: string | null; error: string | null };
+const useDocFlags = vi.fn((_id: string, _enabled?: boolean) => flags);
 
 vi.mock("../src/ui/use-doc-timeline", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/ui/use-doc-timeline")>()),
   useDocTimeline: (id: string, enabled?: boolean) => useDocTimeline(id, enabled),
+}));
+vi.mock("../src/ui/use-doc-flags", () => ({ useDocFlags: (id: string, enabled?: boolean) => useDocFlags(id, enabled) }));
+vi.mock("../src/ui/doc-flags-panel", () => ({
+  DocFlagsPanel: (props: Record<string, unknown>) => {
+    flagsProps.push(props);
+    return <div data-testid="flags-stub" />;
+  },
 }));
 vi.mock("../src/ui/use-panel-overlay", () => ({ usePanelOverlay: (ref: unknown, cb: unknown) => usePanelOverlay(ref, cb) }));
 vi.mock("../src/ui/doc-timeline", () => ({
@@ -68,6 +78,9 @@ beforeEach(() => {
   usePanelOverlay.mockClear();
   editorProps.length = 0;
   timelineProps.length = 0;
+  flagsProps.length = 0;
+  flags = { available: true, flags: [], loading: false, refresh: vi.fn(async () => {}), dismiss: vi.fn(async () => {}), dismissing: null, error: null };
+  useDocFlags.mockClear();
 });
 
 describe("DocView and the timeline", () => {
@@ -88,7 +101,7 @@ describe("DocView and the timeline", () => {
     expect(screen.queryByTestId("timeline-stub")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Timeline" }));
     expect(onPanelTabChange).toHaveBeenCalledWith("timeline");
-    expect(screen.getAllByRole("button").map((b) => b.getAttribute("aria-label")).filter((l) => ["Timeline", "Analytics", "Comments", "History"].includes(l ?? ""))).toEqual(["Timeline", "Analytics", "Comments", "History"]);
+    expect(screen.getAllByRole("button").map((b) => b.getAttribute("aria-label")).filter((l) => ["Flags", "Timeline", "Analytics", "Comments", "History"].includes(l ?? ""))).toEqual(["Flags", "Timeline", "Analytics", "Comments", "History"]);
   });
 
   it("gives a guest no timeline and no Timeline tab, and marks nothing in the editor", () => {
@@ -96,6 +109,8 @@ describe("DocView and the timeline", () => {
     draw({ shareToken: "tok", capability: "viewer", panelTab: "comments" });
     expect(useDocTimeline).toHaveBeenCalledWith("d1", false);
     expect(screen.queryByRole("button", { name: "Timeline" })).toBeNull();
+    expect(useDocFlags).toHaveBeenCalledWith("d1", false);
+    expect(screen.queryByRole("button", { name: "Flags" })).toBeNull();
     expect(screen.getByTestId("comments-stub")).not.toBeNull();
     expect(editorProps.at(-1)!.changedSince).toBeNull();
   });
@@ -105,5 +120,31 @@ describe("DocView and the timeline", () => {
     expect(screen.getByTestId("history-stub")).not.toBeNull();
     draw({ capability: "viewer" });
     expect(timelineProps.at(-1)!.editable).toBe(false);
+  });
+
+  it("shows the active document's flags in the Flags tab, and asks for them again after a confirmation", async () => {
+    flags = { ...flags, flags: [{ id: "f1", vault_id: "v1", kind: "unchecked", status: "open", how: "h", found_at: "2026-12-07T10:00:00Z", evidence: [] }], dismissing: "f1" };
+    const { onPanelTabChange } = draw({ panelTab: "flags" });
+    expect(useDocFlags).toHaveBeenCalledWith("d1", true);
+    expect(screen.getByTestId("flags-stub")).not.toBeNull();
+    expect(flagsProps.at(-1)).toMatchObject({ docId: "d1", flags: flags.flags, loading: false, editable: true, dismissing: "f1", error: null, confirming: false, timeline: TL(2, [2]) });
+
+    (flagsProps.at(-1)!.onDismiss as (id: string) => void)("f1");
+    expect(flags.dismiss).toHaveBeenCalledWith("f1");
+    (flagsProps.at(-1)!.onConfirm as () => void)();
+    await vi.waitFor(() => expect(flags.refresh).toHaveBeenCalled());
+    expect(timeline.confirm).toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Flags" }));
+    expect(onPanelTabChange).toHaveBeenCalledWith("flags");
+  });
+
+  it("shows what went wrong with a flag, or with the confirmation", () => {
+    timeline = { ...timeline, error: "Couldn't confirm the document." };
+    draw({ panelTab: "flags", capability: "viewer" });
+    expect(flagsProps.at(-1)).toMatchObject({ error: "Couldn't confirm the document.", editable: false });
+    flags = { ...flags, error: "Couldn't remove the flag." };
+    draw({ panelTab: "flags" });
+    expect(flagsProps.at(-1)!.error).toBe("Couldn't remove the flag.");
   });
 });
