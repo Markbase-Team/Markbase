@@ -1,17 +1,19 @@
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { MAC_DOWNLOAD_URL } from "@markbase/shared/downloads";
+import { StayInTouchForm } from "@/components/stay-in-touch";
+import { comparisonLinks } from "@/lib/comparisons";
 
-// The site's footer — the landing's and the blog's, so they end the same way:
-// the brand line, the Product and Company links, and how to stay in touch. Set
-// apart from the page by its tint rather than a rule.
-
-const STAY_IN_TOUCH_HREF = "/#stay-in-touch";
+// The site's one footer: the landing, the blog, the docs and the contact page
+// all end with it, so they end the same way. The brand line, the Product,
+// Compare and Company links, and the Stay in touch form, which `/#stay-in-touch`
+// scrolls to. Set apart from the page by its tint rather than a rule.
 
 const PRODUCT: [string, string][] = [
   ["Docs", "/docs"],
   ["Releases", "/releases"],
   ["Blog", "/blog"],
+  ["Mac app", MAC_DOWNLOAD_URL],
   ["Get started", "/login"],
 ];
 
@@ -25,7 +27,7 @@ export function SiteFooter() {
   return (
     <footer className="bg-zinc-50 px-6 py-14">
       <div className="mx-auto max-w-6xl">
-        <div className="grid gap-10 md:grid-cols-[1.5fr_1fr_1fr_1.5fr]">
+        <div className="grid gap-10 md:grid-cols-[1.5fr_1fr_1fr_1fr_1.5fr]">
           <div>
             <div className="flex items-center gap-2">
               <Image src="/markbase-logo.png" alt="" width={24} height={24} className="size-6 object-contain" />
@@ -34,21 +36,21 @@ export function SiteFooter() {
             <p className="mt-3 max-w-xs text-sm text-zinc-600">
               One markdown folder for your team and its agents.
             </p>
-          </div>
-          <FooterCol title="Product" links={PRODUCT} />
-          <FooterCol title="Company" links={COMPANY} />
-          <div>
-            <div className="text-sm font-semibold text-zinc-900">Stay in touch</div>
-            <p className="mt-2 max-w-xs text-sm text-zinc-600">Get product updates and early access.</p>
-            <Link
-              href={STAY_IN_TOUCH_HREF}
-              className="mt-3 inline-flex items-center gap-2 text-sm font-medium text-zinc-900 hover:underline"
-            >
-              Join the list <ArrowRight className="size-3.5" />
-            </Link>
             <a href="mailto:hello@markbase.so" className="mt-3 block text-sm text-zinc-600 hover:text-zinc-900">
               hello@markbase.so
             </a>
+          </div>
+          <FooterCol title="Product" links={PRODUCT} />
+          <FooterCol title="Compare" links={comparisonLinks()} />
+          <FooterCol title="Company" links={COMPANY} />
+          <div id="stay-in-touch" className="scroll-mt-24">
+            <div className="text-sm font-semibold text-zinc-900">Stay in touch</div>
+            <p className="mt-2 max-w-xs text-sm text-zinc-600">
+              Product updates and early access. No spam, just a note when something ships.
+            </p>
+            <div className="mt-3 w-full max-w-sm">
+              <StayInTouchForm />
+            </div>
           </div>
         </div>
         <div className="mt-12 text-sm text-zinc-500">
@@ -59,16 +61,24 @@ export function SiteFooter() {
   );
 }
 
+/** One column of links; a link off the site (the Mac download) is a plain anchor. */
 function FooterCol({ title, links }: { title: string; links: [string, string][] }) {
+  const style = "text-sm text-zinc-600 transition hover:text-zinc-900";
   return (
     <div>
       <div className="text-sm font-semibold text-zinc-900">{title}</div>
       <ul className="mt-3 space-y-2">
         {links.map(([label, href]) => (
           <li key={label}>
-            <Link href={href} className="text-sm text-zinc-600 transition hover:text-zinc-900">
-              {label}
-            </Link>
+            {href.startsWith("/") ? (
+              <Link href={href} className={style}>
+                {label}
+              </Link>
+            ) : (
+              <a href={href} className={style}>
+                {label}
+              </a>
+            )}
           </li>
         ))}
       </ul>

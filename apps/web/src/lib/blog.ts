@@ -12,6 +12,11 @@ import { BLOG_MARKDOWN } from "@/generated/blog-posts";
 //     a bold title (`- **It asks once.** After you…`);
 //   - a section with a numbered list becomes the dark "steps" block: the
 //     text before the list beside its heading, the steps numbered in lime.
+//   - a table is set side by side, its first column as the row titles
+//     (`| | Notion | Markbase |` with a blank first header cell).
+//   - a `## Frequently asked questions` section whose `### ` headings are the
+//     questions, each followed by its answer, also becomes FAQ structured data
+//     (blogFaq), so search engines and AI answers can quote each one.
 
 /** What a post is: a change to the product, a desktop release, or a note on
  * something around it, such as a look at the tools nearby. */
@@ -29,6 +34,16 @@ export interface BlogPost {
   video?: BlogVideo;
   /** A YouTube video shown under the lead, played from YouTube rather than our files. */
   youtube?: BlogYouTube;
+  /** For a comparison post: the products it sets Markbase against, named in its structured data. */
+  compares?: ComparedProduct[];
+  /** The searches the post answers, for its structured data. */
+  keywords?: string[];
+}
+
+/** A product a comparison post is about, as schema.org names it. */
+export interface ComparedProduct {
+  name: string;
+  url: string;
 }
 
 /** A post's YouTube video: someone else's video, so it always says whose it is. */
@@ -64,6 +79,36 @@ export interface BlogVideo {
 }
 
 export const BLOG_POSTS: BlogPost[] = [
+  {
+    slug: "markbase-vs-notion",
+    kind: "Note",
+    title: "Markbase vs Notion (2026): a folder of files or a workspace of blocks",
+    date: "2026-12-07",
+    summary:
+      "Notion is the better all-in-one workspace. Markbase keeps your team's docs as markdown files in a synced folder your agents edit. Features, prices, who wins.",
+    compares: [{ name: "Notion", url: "https://www.notion.com" }],
+    keywords: ["Markbase vs Notion", "Notion alternative", "Notion alternative for AI agents", "markdown knowledge base for teams"],
+  },
+  {
+    slug: "markbase-vs-obsidian",
+    kind: "Note",
+    title: "Markbase vs Obsidian (2026): when the vault stops being yours alone",
+    date: "2026-12-07",
+    summary:
+      "Both keep notes as markdown files you own. Obsidian is the better personal tool. Markbase is for the folder that becomes a team's, edited by people and agents.",
+    compares: [{ name: "Obsidian", url: "https://obsidian.md" }],
+    keywords: ["Markbase vs Obsidian", "Obsidian alternative for teams", "Obsidian collaboration", "shared Obsidian vault"],
+  },
+  {
+    slug: "markbase-vs-openknowledge",
+    kind: "Note",
+    title: "Markbase vs OpenKnowledge (2026): a synced vault or a local clone",
+    date: "2026-12-07",
+    summary:
+      "Inkeep's OpenKnowledge and Markbase both merge edits from people and agents on the same markdown. One is local with git as the record, one is a synced vault.",
+    compares: [{ name: "OpenKnowledge", url: "https://github.com/inkeep/open-knowledge" }],
+    keywords: ["Markbase vs OpenKnowledge", "OpenKnowledge alternative", "Inkeep OpenKnowledge", "markdown CRDT for AI agents"],
+  },
   {
     slug: "agent-org-shared-state",
     kind: "Note",
@@ -232,6 +277,42 @@ export function blogSections(markdown: string): { lead: string; sections: BlogSe
   return { lead: lead.trim(), sections };
 }
 
+/** One question and its answer from a post's FAQ section. */
+export interface BlogFaqItem {
+  question: string;
+  /** The answer as plain text: links, emphasis and code marks removed. */
+  answer: string;
+}
+
+/** The title that marks a post's FAQ section. */
+const FAQ_TITLE = /^(frequently asked questions|faq)$/i;
+
+/** Markdown as plain text: links keep their text, emphasis and code marks go. */
+export function plainText(markdown: string): string {
+  return markdown
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/[`*_]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * A post's FAQ, from its `## Frequently asked questions` section: each `### `
+ * heading is a question and the text under it the answer. Empty when the post
+ * has no such section.
+ */
+export function blogFaq(markdown: string): BlogFaqItem[] {
+  const section = blogSections(markdown).sections.find((s) => FAQ_TITLE.test(s.title));
+  if (!section) return [];
+  const [, ...chunks] = section.body.split(/^### +/m);
+  return chunks.flatMap((chunk) => {
+    const newline = chunk.indexOf("\n");
+    const question = (newline === -1 ? chunk : chunk.slice(0, newline)).trim();
+    const answer = newline === -1 ? "" : plainText(chunk.slice(newline + 1));
+    return question && answer ? [{ question, answer }] : [];
+  });
+}
+
 /** The site's address, for the absolute URLs a feed and structured data need. */
 export function siteUrl(): string {
   return process.env.APP_URL ?? "https://markbase.so";
@@ -253,6 +334,28 @@ export function blogMarkdownDocument(post: BlogPost, markdown: string): string {
 
 /** The image a post is shown with where one is wanted: search results, share cards. */
 export const BLOG_IMAGE = { path: "/markbase-logo.png", width: 1024, height: 1024 };
+
+/** Markbase as the software a comparison post is about. */
+function markbaseApplication() {
+  return {
+    "@type": "SoftwareApplication",
+    name: "Markbase",
+    url: siteUrl(),
+    applicationCategory: "BusinessApplication",
+    operatingSystem: "Web, macOS",
+    offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+  };
+}
+
+/** A product a post compares Markbase with, as schema.org names it. */
+function comparedApplication(product: ComparedProduct) {
+  return {
+    "@type": "SoftwareApplication",
+    name: product.name,
+    url: product.url,
+    applicationCategory: "BusinessApplication",
+  };
+}
 
 /** Markbase as schema.org sees it: the author and publisher of every post. */
 export function blogOrganization() {
@@ -287,5 +390,47 @@ export function blogPostingData(post: BlogPost) {
     publisher: markbase,
     url,
     mainEntityOfPage: { "@type": "WebPage", "@id": url },
+    ...(post.keywords ? { keywords: post.keywords.join(", ") } : {}),
+    ...(post.compares
+      ? { about: [markbaseApplication(), ...post.compares.map(comparedApplication)] }
+      : {}),
+  };
+}
+
+/**
+ * What search engines and AI answers read about a post's page: the article and
+ * where it sits, plus its FAQ as an FAQPage when the body has one.
+ */
+export function blogPageData(post: BlogPost, markdown: string) {
+  const base = siteUrl();
+  const url = `${base}${blogPath(post.slug)}`;
+  const faq = blogFaq(markdown);
+  return {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        ...blogPostingData(post),
+        isPartOf: { "@type": "Blog", name: "Markbase blog", url: `${base}${blogPath()}` },
+      },
+      {
+        "@type": "BreadcrumbList",
+        itemListElement: [
+          { "@type": "ListItem", position: 1, name: "Blog", item: `${base}${blogPath()}` },
+          { "@type": "ListItem", position: 2, name: post.title, item: url },
+        ],
+      },
+      ...(faq.length > 0
+        ? [
+            {
+              "@type": "FAQPage",
+              mainEntity: faq.map((item) => ({
+                "@type": "Question",
+                name: item.question,
+                acceptedAnswer: { "@type": "Answer", text: item.answer },
+              })),
+            },
+          ]
+        : []),
+    ],
   };
 }
