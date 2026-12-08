@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { SkillsLanding } from "./skills-landing";
 import { MarkbaseLanding } from "./markbase-landing";
 import { getCurrentUser } from "@/lib/supabase/server";
-import { pageMetadata } from "@/lib/seo";
+import { pageMetadata, SITE_DESCRIPTION, SITE_HEADLINE } from "@/lib/seo";
 
 // One deployment serves several hosts, and the root is the one route that
 // tells them apart: markbase.so gets the marketing landing, the skills host its
@@ -43,9 +43,8 @@ export async function generateMetadata() {
     // Self-referential canonical guards against UTM/parameter duplicates.
     return pageMetadata({
       path: "/",
-      title: "Markbase — one markdown folder for your team and its agents",
-      description:
-        "Your team's docs as plain markdown in one synced folder, edited by people and by agents like Claude Code, Codex and Cursor. Open source and free.",
+      title: `Markbase — ${SITE_HEADLINE}`,
+      description: `${SITE_DESCRIPTION} Open source and free.`,
     });
   }
   return {};

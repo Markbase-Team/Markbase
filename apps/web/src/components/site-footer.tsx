@@ -3,6 +3,7 @@ import Link from "next/link";
 import { MAC_DOWNLOAD_URL } from "@markbase/shared/downloads";
 import { StayInTouchForm } from "@/components/stay-in-touch";
 import { comparisonLinks } from "@/lib/comparisons";
+import { SITE_TAGLINE } from "@/lib/seo";
 
 // The site's one footer: the landing, the blog, the docs and the contact page
 // all end with it, so they end the same way. The brand line, the Product,
@@ -34,7 +35,7 @@ export function SiteFooter() {
               <span className="text-base font-semibold">Markbase</span>
             </div>
             <p className="mt-3 max-w-xs text-sm text-zinc-600">
-              One markdown folder for your team and its agents.
+              {SITE_TAGLINE}
             </p>
             <a href="mailto:hello@markbase.so" className="mt-3 block text-sm text-zinc-600 hover:text-zinc-900">
               hello@markbase.so

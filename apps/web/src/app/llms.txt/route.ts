@@ -1,5 +1,6 @@
 import { REPO_URL } from "@markbase/shared/downloads";
 import { BLOG_POSTS } from "@/lib/blog";
+import { SITE_DESCRIPTION } from "@/lib/seo";
 import { DOCS_NAV, docsDescription, docsPage } from "@/lib/docs-nav";
 
 // /llms.txt (llmstxt.org): what Markbase is and where its pages are, for AI
@@ -11,7 +12,7 @@ const SITE = "https://markbase.so";
 
 const INTRO = `# Markbase
 
-> One markdown folder for your team and its agents. A team's documents are plain .md files in a folder anyone can mount, often a repository's docs/ folder. A background sync keeps that folder and the cloud in step both ways: people edit in a WYSIWYG editor in the browser or the Mac app, agents such as Claude Code, Codex and Cursor edit the files on disk, and concurrent edits merge.
+> ${SITE_DESCRIPTION} A team's documents are plain .md files in a folder anyone can mount, often a repository's docs/ folder. A background sync keeps that folder and the cloud in step both ways: people edit in a WYSIWYG editor in the browser or the Mac app, agents such as Claude Code, Codex and Cursor edit the files on disk, and concurrent edits merge.
 
 - Every change is attributed to the person or agent who made it, with version history.
 - Comments anchor to the exact text. Documents are shared with roles (viewer, commenter, editor) or by link with people who have no account.
