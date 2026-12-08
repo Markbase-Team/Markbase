@@ -1,10 +1,10 @@
 import { isJsonObject, type Json } from "../json";
 import { splitFrontmatter } from "./markdown";
 
-// Findings: what Markbase works out is wrong with a document. This is the
+// Flags: what Markbase works out is wrong with a document. This is the
 // part that touches nothing: the vocabulary, what the model is asked, how its
 // answers are read, and what a verdict turns into. The database and the scan
-// are in @markbase/docs/server. Design: docs/findings-pipeline.md.
+// are in @markbase/docs/server. Design: docs/doc-flags-pipeline.md.
 
 /** Where a signal comes from. A new connector is a new name here and an adapter. */
 export const SIGNAL_SOURCES = ["vault"] as const;
@@ -14,16 +14,16 @@ export function isSignalSource(value: string | null | undefined): value is Signa
   return (SIGNAL_SOURCES as readonly string[]).includes(value ?? "");
 }
 
-export const FINDING_KINDS = ["conflict", "outdated", "unchecked"] as const;
-export type FindingKind = (typeof FINDING_KINDS)[number];
+export const FLAG_KINDS = ["conflict", "outdated", "unchecked"] as const;
+export type FlagKind = (typeof FLAG_KINDS)[number];
 
-export function isFindingKind(value: string | null | undefined): value is FindingKind {
-  return (FINDING_KINDS as readonly string[]).includes(value ?? "");
+export function isFlagKind(value: string | null | undefined): value is FlagKind {
+  return (FLAG_KINDS as readonly string[]).includes(value ?? "");
 }
 
-export type FindingStatus = "open" | "resolved" | "dismissed";
+export type FlagStatus = "open" | "resolved" | "dismissed";
 
-/** What a piece of evidence is to its finding. */
+/** What a piece of evidence is to its flag. */
 export type EvidenceRole = "side" | "outdated" | "cause" | "subject";
 
 /** One message to the model. The server's client takes this shape as it is. */
@@ -58,7 +58,7 @@ export interface ClaimSide {
 export const VERDICTS = ["agrees", "conflicts", "supersedes", "unrelated"] as const;
 export type Verdict = (typeof VERDICTS)[number];
 
-/** One piece of evidence a finding is recorded with. */
+/** One piece of evidence a flag is recorded with. */
 export interface EvidencePlan {
   docId: string;
   claimId: string | null;
@@ -66,13 +66,13 @@ export interface EvidencePlan {
   quote: string | null;
 }
 
-/** A finding as the scan decides it, before it is stored. */
-export interface FindingPlan {
-  kind: FindingKind;
+/** A flag as the scan decides it, before it is stored. */
+export interface FlagPlan {
+  kind: FlagKind;
   factKey: string;
   how: string;
   evidence: EvidencePlan[];
-  /** More that tells one state of the finding from the next, where the evidence alone does not: an unchecked document's last change. */
+  /** More that tells one state of the flag from the next, where the evidence alone does not: an unchecked document's last change. */
   stamp?: string;
 }
 
@@ -203,7 +203,7 @@ export function judgePrompt(pairs: readonly ClaimPair[]): ModelMessage[] {
 
 /**
  * The judge's verdicts, one per pair in order. A pair it skipped or answered
- * with a word that is not a verdict is `unrelated`: no finding is made from
+ * with a word that is not a verdict is `unrelated`: no flag is made from
  * an answer that was not given.
  */
 export function parseVerdicts(raw: Json | null | undefined, pairs: number): Verdict[] {
@@ -225,11 +225,11 @@ const sideEvidence = (side: ClaimSide, role: EvidenceRole): EvidencePlan => ({ d
 
 /**
  * What a verdict on a pair turns into. `agrees` and `unrelated` make no
- * finding. A value that is the same after all is not a disagreement, whatever
- * the judge said. The finding is filed under the known claim's key, so every
+ * flag. A value that is the same after all is not a disagreement, whatever
+ * the judge said. The flag is filed under the known claim's key, so every
  * document that restates the fact joins the same one.
  */
-export function planFinding(pair: ClaimPair, verdict: Verdict): FindingPlan | null {
+export function planFlag(pair: ClaimPair, verdict: Verdict): FlagPlan | null {
   const { fresh, known } = pair;
   if (verdict === "agrees" || verdict === "unrelated" || sameValue(fresh.value, known.value)) return null;
   if (verdict === "conflicts") {
@@ -258,8 +258,8 @@ export function writerLine(writer: { author?: string; agents?: string[]; mixed?:
   return writer.mixed ? `${writer.author || "a person"} with ${names}` : names;
 }
 
-/** The finding that says nobody has confirmed a document's current text. */
-export function uncheckedPlan(docId: string, lastChange: string | null, writer: Parameters<typeof writerLine>[0]): FindingPlan {
+/** The flag that says nobody has confirmed a document's current text. */
+export function uncheckedPlan(docId: string, lastChange: string | null, writer: Parameters<typeof writerLine>[0]): FlagPlan {
   const when = lastChange ? ` on ${day(lastChange)}` : "";
   return {
     kind: "unchecked",
@@ -271,8 +271,8 @@ export function uncheckedPlan(docId: string, lastChange: string | null, writer: 
 }
 
 /**
- * The sides of a finding as one string: which document holds which claim. A
- * finding a person closed reopens only when this changes, so a re-scan of the
+ * The sides of a flag as one string: which document holds which claim. A
+ * flag a person closed reopens only when this changes, so a re-scan of the
  * same text never brings back what was settled.
  */
 export function evidenceSig(evidence: readonly { docId: string | null; role: string; quote: string | null }[], stamp: string = ""): string {

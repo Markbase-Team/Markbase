@@ -1,10 +1,10 @@
 import { answerFailure } from "@markbase/shared/failure";
-import { runFindingsScan } from "@markbase/docs/server";
+import { runDocFlagsScan } from "@markbase/docs/server";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
 
-// GET — the hourly findings scan (docs/findings-pipeline.md): every vault's
+// GET — the hourly flags scan (docs/doc-flags-pipeline.md): every vault's
 // changed documents are read for what they claim, compared with what the
 // vault's other documents say, and labelled where they conflict, are outdated
 // or are unchecked. One run does a bounded amount and leaves the rest for the
@@ -20,7 +20,7 @@ export async function GET(request: Request) {
   }
 
   try {
-    return Response.json(await runFindingsScan());
+    return Response.json(await runDocFlagsScan());
   } catch (e) {
     return answerFailure("cron scan-vaults", e, { kind: "upstream" });
   }

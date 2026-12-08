@@ -236,8 +236,8 @@ sets `state: solved`, appends the receipt, emits `card.solved`.
 ## Document labels: conflict, outdated, unchecked
 
 How these are computed, stored and scheduled is in
-[`findings-pipeline.md`](./findings-pipeline.md), which replaces the storage
-sketch below (`doc_findings`, `doc_claims`) with signals, claims, findings and
+[`doc-flags-pipeline.md`](./doc-flags-pipeline.md), which replaces the storage
+sketch below (`doc_flags`, `doc_claims`) with signals, claims, flags and
 evidence, and splits the work into two milestones.
 
 Cards are what a person must do. Labels are what is wrong with a document,
@@ -247,9 +247,9 @@ front matter, so nobody can type one in or hide one.
 
 Each label has the same shape: a cheap, deterministic **candidate** step that
 runs on every event, and, only where needed, a **confirm** step by a duty
-that reads the evidence and anchors the finding to a passage. Only confirmed
-findings are shown. Every finding stores a "how it was found" line, which the
-Findings panel shows, so a person can see why the label is there.
+that reads the evidence and anchors the flag to a passage. Only confirmed
+flags are shown. Every flag stores a "how it was found" line, which the
+Flags panel shows, so a person can see why the label is there.
 
 ### Outdated by N commits
 
@@ -264,12 +264,12 @@ Findings panel shows, so a person can see why the label is there.
 3. **Confirm (duty `check-drift`).** For each touched document, an agent
    reads the diff against only the passages that mention those paths or PRs,
    and decides whether a statement there is now false. If yes, it writes a
-   finding anchored to each false passage with its sha. If no, it records
+   flag anchored to each false passage with its sha. If no, it records
    "checked at <sha>" so the same commit is never checked twice.
 4. **N** is the number of confirmed commits since the last meaningful change
    or the last confirmation.
 5. **Resolve.** *Update from these commits* is an agent edit citing each sha,
-   which moves `last_meaningful_change` and clears the finding. *Still true*
+   which moves `last_meaningful_change` and clears the flag. *Still true*
    writes a confirmation at the latest sha; only a later touching commit can
    bring the label back.
 
@@ -292,7 +292,7 @@ it; the duty may propose `covers` globs, which the owner accepts.
    `deprecated` or names the other in `superseded_by`; the statements are
    scoped to different times or environments; a later edit by the same person
    is a change of mind recorded in the same doc. What remains is a conflict.
-5. **One finding per fact.** The finding is keyed by `fact_key` and lists
+5. **One flag per fact.** The flag is keyed by `fact_key` and lists
    every side with its quote, author and date. Every document holding a side
    shows it.
 6. **Resolve.** Choosing a side edits the other documents (or labels them
@@ -315,15 +315,15 @@ it; the duty may propose `covers` globs, which the owner accepts.
 ### Ranking the "Needs a look" section
 
 The sidebar shows two sections: **Needs a look** (every document with an
-open finding) and **All documents** (the normal vault tree, folded to one
-line by default). Inside Needs a look the order is: worst finding first
+open flag) and **All documents** (the normal vault tree, folded to one
+line by default). Inside Needs a look the order is: worst flag first
 (conflict, then outdated, then unchecked), then agent and human reads in the
 last 7 days, then inbound links. Documents whose `owner` is the viewer come
 first within a tie. The filter chips narrow this section only.
 
-- **Stored** in `docs.doc_findings (doc_id, kind, fact_key, evidence jsonb,
+- **Stored** in `docs.doc_flags (doc_id, kind, fact_key, evidence jsonb,
   anchor, found_by, found_at, resolved_by, resolved_at, resolution)`. One row
-  per document per finding; a conflict is one `fact_key` shared by every
+  per document per flag; a conflict is one `fact_key` shared by every
   document it involves, so resolving it once clears it everywhere.
 - **Anchored** to the passage (a CRDT anchor, as in the surface contract), so
   the editor can mark the exact lines and put the commit sha beside them.
@@ -333,10 +333,10 @@ first within a tie. The filter chips narrow this section only.
   keep one side of a conflict (the other documents are labelled `contradicted`
   until someone changes them).
 - **Agents see labels too.** `docs_readDoc` and `docs_docStatus` return the
-  open findings, so an agent reading an outdated runbook is told so before it
+  open flags, so an agent reading an outdated runbook is told so before it
   acts on it.
-- A finding that needs a person also becomes a card for the doc's `owner`,
-  with the same `dedupe` as the finding. The card and the label are one fact
+- A flag that needs a person also becomes a card for the doc's `owner`,
+  with the same `dedupe` as the flag. The card and the label are one fact
   shown in two places.
 
 **Where labels show in the docs UI.** Nothing is restructured; labels are
@@ -351,15 +351,15 @@ added to the surfaces that exist in `packages/features/docs/src/ui`:
   *All documents* is the existing tree, folded by default. Filter chips under
   the search field (Conflicts, Outdated, Unchecked) narrow the first section.
 - `open-doc-tabs.tsx`: a tab carries the mark of its most serious label.
-- `panel-tabs.ts`: `PanelTab` gains `"findings"`, first in the panel tab bar,
-  with the count of open findings. It holds the commits, the quoted sides of a
+- `panel-tabs.ts`: `PanelTab` gains `"flags"`, first in the panel tab bar,
+  with the count of open flags. It holds the commits, the quoted sides of a
   conflict and the actions; Timeline, Analytics, Comments and History stay as
   they are.
 - The document view shows the markdown and nothing else: no byline, no
   status, no label chips, no inline notes. What Markbase knows about the
-  document lives in the panel. Findings lists the findings first, then an
+  document lives in the panel. Flags lists the flags first, then an
   *About this document* block at the bottom (where it lives, who wrote it,
-  last edit, last check by a person, reads). Hovering or focusing a finding lights the
+  last edit, last check by a person, reads). Hovering or focusing a flag lights the
   passages it is anchored to; leaving it clears them. The text a person reads
   is never decorated by default.
 
@@ -386,7 +386,7 @@ shortcut, registered once in the layout), and closes on Esc or its close
 button, keeping the conversation. While closed it still reports:
 
 - **Working:** the current step's text and a spinner, so a run started from a
-  card or a finding is visible without opening anything.
+  card or a flag is visible without opening anything.
 - **Done:** the receipt for a few seconds, then back to rest.
 - **Speaking:** what the agent is saying, typed out.
 - **Alarm:** black, for an incident, until someone looks.

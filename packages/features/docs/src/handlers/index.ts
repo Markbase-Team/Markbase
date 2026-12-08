@@ -11,4 +11,4 @@ export { definedEndpoints, endpointRoute, type Endpoint, type RouteParams } from
 export * from "./status";
 export * from "./views";
 export * from "./webhooks";
-export * from "./findings";
+export * from "./doc-flags";

@@ -946,23 +946,23 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "why": "A tool's delivery, proven by the webhook's secret, never a person's or an agent's call; an agent makes webhooks with docs_createWebhook."
   },
   {
-    "id": "docs_docFindings",
+    "id": "docs_docFlags",
     "method": "GET",
-    "path": "/docs/:id/findings",
+    "path": "/docs/:id/flags",
     "capability": "viewer",
     "scope": "read",
-    "summary": "Findings: whether a document conflicts with another, is outdated, or is unchecked, and why",
+    "summary": "Flags: whether a document conflicts with another, is outdated, or is unchecked, and why",
     "skill": {
       "whenToUse": "Before relying on a document or acting on what it says: a conflict means another document states the same fact differently, outdated means something newer replaced it, unchecked means no person has confirmed its current text.",
       "input": "",
-      "output": "{ findings: [{ id, kind: conflict | outdated | unchecked, status, how, found_at, evidence: [{ doc_id, title, role: side | outdated | cause | subject, quote }] }] }",
-      "example": "curl -s -H \"$AUTH\" -H \"$CLIENT\" \"$BASE/docs/$ID/findings\" | jq '.findings[] | {kind, how}'"
+      "output": "{ flags: [{ id, kind: conflict | outdated | unchecked, status, how, found_at, evidence: [{ doc_id, title, role: side | outdated | cause | subject, quote }] }] }",
+      "example": "curl -s -H \"$AUTH\" -H \"$CLIENT\" \"$BASE/docs/$ID/flags\" | jq '.flags[] | {kind, how}'"
     }
   },
   {
-    "id": "docs_listFindings",
+    "id": "docs_listFlags",
     "method": "GET",
-    "path": "/docs/findings",
+    "path": "/docs/flags",
     "capability": null,
     "scope": "read",
     "params": [
@@ -973,26 +973,26 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
         "description": "The vault to look in (docs_listVaults)."
       }
     ],
-    "summary": "List a vault's findings: the documents that conflict, are outdated or are unchecked",
+    "summary": "List a vault's flags: the documents that conflict, are outdated or are unchecked",
     "skill": {
       "whenToUse": "To see which documents in a vault need a look, before choosing what to fix or which document to trust.",
       "input": "?vault=<id>",
-      "output": "{ findings: [{ id, kind: conflict | outdated | unchecked, status, how, found_at, evidence: [{ doc_id, title, role: side | outdated | cause | subject, quote }] }] }",
-      "example": "curl -s -H \"$AUTH\" -H \"$CLIENT\" \"$BASE/docs/findings?vault=$VAULT\" | jq '.findings | group_by(.kind) | map({kind: .[0].kind, n: length})'"
+      "output": "{ flags: [{ id, kind: conflict | outdated | unchecked, status, how, found_at, evidence: [{ doc_id, title, role: side | outdated | cause | subject, quote }] }] }",
+      "example": "curl -s -H \"$AUTH\" -H \"$CLIENT\" \"$BASE/docs/flags?vault=$VAULT\" | jq '.flags | group_by(.kind) | map({kind: .[0].kind, n: length})'"
     }
   },
   {
-    "id": "docs_dismissFinding",
+    "id": "docs_dismissFlag",
     "method": "POST",
-    "path": "/docs/:id/findings/dismiss",
+    "path": "/docs/:id/flags/dismiss",
     "capability": "editor",
     "scope": "write",
     "params": [
       {
-        "name": "finding",
+        "name": "flag",
         "type": "string",
         "required": true,
-        "description": "The finding's id (docs_docFindings)."
+        "description": "The flag's id (docs_docFlags)."
       },
       {
         "name": "note",
@@ -1000,12 +1000,12 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
         "description": "Why it is not one, for whoever looks next."
       }
     ],
-    "summary": "Dismiss a finding on a document: say it is not a problem",
+    "summary": "Dismiss a flag on a document: say it is not a problem",
     "skill": {
-      "whenToUse": "Only when you checked and the finding is wrong, for example two statements that are both true in their own scope. It stays dismissed until one of its sides changes. To fix a real one, edit the document instead.",
-      "input": "{ \"finding\": \"<id>\", \"note\": \"...\" }",
+      "whenToUse": "Only when you checked and the flag is wrong, for example two statements that are both true in their own scope. It stays dismissed until one of its sides changes. To fix a real one, edit the document instead.",
+      "input": "{ \"flag\": \"<id>\", \"note\": \"...\" }",
       "output": "{ dismissed: true }",
-      "example": "curl -s -X POST -H \"$AUTH\" -H \"$CLIENT\" -H \"content-type: application/json\" -d '{\"finding\":\"'$FINDING'\"}' \"$BASE/docs/$ID/findings/dismiss\""
+      "example": "curl -s -X POST -H \"$AUTH\" -H \"$CLIENT\" -H \"content-type: application/json\" -d '{\"flag\":\"'$FLAG'\"}' \"$BASE/docs/$ID/flags/dismiss\""
     }
   }
 ];

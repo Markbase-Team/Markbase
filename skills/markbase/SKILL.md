@@ -114,9 +114,9 @@ Each endpoint lists the **minimum role** it needs. Roles are ranked `owner > edi
 | `POST   $BASE/docs/views/update` | signed-in | Set properties on every document a view finds |
 | `POST   $BASE/docs/webhooks` | signed-in | Make a webhook a tool (GitHub, Grafana OnCall) sends events to, for a vault's timelines |
 | `GET    $BASE/docs/webhooks` | signed-in | List the webhooks your vaults take events from |
-| `GET    $BASE/docs/:id/findings` | viewer | Findings: whether a document conflicts with another, is outdated, or is unchecked, and why |
-| `GET    $BASE/docs/findings` | signed-in | List a vault's findings: the documents that conflict, are outdated or are unchecked |
-| `POST   $BASE/docs/:id/findings/dismiss` | editor | Dismiss a finding on a document: say it is not a problem |
+| `GET    $BASE/docs/:id/flags` | viewer | Flags: whether a document conflicts with another, is outdated, or is unchecked, and why |
+| `GET    $BASE/docs/flags` | signed-in | List a vault's flags: the documents that conflict, are outdated or are unchecked |
+| `POST   $BASE/docs/:id/flags/dismiss` | editor | Dismiss a flag on a document: say it is not a problem |
 | `GET    $BASE/me` | signed-in | Whose key this is: the owner's id and name, and the connection |
 | `GET    $BASE/me/profile` | signed-in | The account's display name and sign-in name |
 
@@ -350,36 +350,36 @@ curl -s -X POST -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' -d '
 curl -s -X POST -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' -d '{"vault_id":"'$VAULT'","source":"github","repository":"acme/api"}' "$BASE/docs/webhooks"
 ```
 
-### Findings: whether a document conflicts with another, is outdated, or is unchecked, and why
-`GET /docs/:id/findings` · role: **viewer** · scope: read
+### Flags: whether a document conflicts with another, is outdated, or is unchecked, and why
+`GET /docs/:id/flags` · role: **viewer** · scope: read
 
 - **When:** Before relying on a document or acting on what it says: a conflict means another document states the same fact differently, outdated means something newer replaced it, unchecked means no person has confirmed its current text.
-- **Output:** { findings: [{ id, kind: conflict | outdated | unchecked, status, how, found_at, evidence: [{ doc_id, title, role: side | outdated | cause | subject, quote }] }] }
+- **Output:** { flags: [{ id, kind: conflict | outdated | unchecked, status, how, found_at, evidence: [{ doc_id, title, role: side | outdated | cause | subject, quote }] }] }
 
 ```bash
-curl -s -H "$AUTH" -H "$CLIENT" "$BASE/docs/$ID/findings" | jq '.findings[] | {kind, how}'
+curl -s -H "$AUTH" -H "$CLIENT" "$BASE/docs/$ID/flags" | jq '.flags[] | {kind, how}'
 ```
 
-### List a vault's findings: the documents that conflict, are outdated or are unchecked
-`GET /docs/findings` · role: **signed-in** · scope: read
+### List a vault's flags: the documents that conflict, are outdated or are unchecked
+`GET /docs/flags` · role: **signed-in** · scope: read
 
 - **When:** To see which documents in a vault need a look, before choosing what to fix or which document to trust.
 - **Input:** `?vault=<id>`
-- **Output:** { findings: [{ id, kind: conflict | outdated | unchecked, status, how, found_at, evidence: [{ doc_id, title, role: side | outdated | cause | subject, quote }] }] }
+- **Output:** { flags: [{ id, kind: conflict | outdated | unchecked, status, how, found_at, evidence: [{ doc_id, title, role: side | outdated | cause | subject, quote }] }] }
 
 ```bash
-curl -s -H "$AUTH" -H "$CLIENT" "$BASE/docs/findings?vault=$VAULT" | jq '.findings | group_by(.kind) | map({kind: .[0].kind, n: length})'
+curl -s -H "$AUTH" -H "$CLIENT" "$BASE/docs/flags?vault=$VAULT" | jq '.flags | group_by(.kind) | map({kind: .[0].kind, n: length})'
 ```
 
-### Dismiss a finding on a document: say it is not a problem
-`POST /docs/:id/findings/dismiss` · role: **editor** · scope: write
+### Dismiss a flag on a document: say it is not a problem
+`POST /docs/:id/flags/dismiss` · role: **editor** · scope: write
 
-- **When:** Only when you checked and the finding is wrong, for example two statements that are both true in their own scope. It stays dismissed until one of its sides changes. To fix a real one, edit the document instead.
-- **Input:** `{ "finding": "<id>", "note": "..." }`
+- **When:** Only when you checked and the flag is wrong, for example two statements that are both true in their own scope. It stays dismissed until one of its sides changes. To fix a real one, edit the document instead.
+- **Input:** `{ "flag": "<id>", "note": "..." }`
 - **Output:** { dismissed: true }
 
 ```bash
-curl -s -X POST -H "$AUTH" -H "$CLIENT" -H "content-type: application/json" -d '{"finding":"'$FINDING'"}' "$BASE/docs/$ID/findings/dismiss"
+curl -s -X POST -H "$AUTH" -H "$CLIENT" -H "content-type: application/json" -d '{"flag":"'$FLAG'"}' "$BASE/docs/$ID/flags/dismiss"
 ```
 
 ## Capabilities

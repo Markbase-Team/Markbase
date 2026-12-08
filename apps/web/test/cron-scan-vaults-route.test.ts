@@ -6,7 +6,7 @@ import { UPSTREAM_ANSWER } from "@markbase/shared/failure";
 // in the log.
 
 const scan = vi.fn();
-vi.mock("@markbase/docs/server", () => ({ runFindingsScan: () => scan() }));
+vi.mock("@markbase/docs/server", () => ({ runDocFlagsScan: () => scan() }));
 
 const route = await import("../src/app/api/cron/scan-vaults/route");
 

@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Confirmation, ExtractedClaim, ModelMessage, Verdict, VersionText } from "@markbase/shared/docs";
 import type { Json } from "@markbase/shared/json";
-import { DEFAULT_LIMITS, recordFinding, scanVault, scanVaults, type ScanDeps, type ScanLimits, type ScannedDoc } from "../src/server/findings-scan";
-import { memoryFindingsStore } from "./helpers/memory-findings-store";
+import { DEFAULT_LIMITS, recordFlag, scanVault, scanVaults, type ScanDeps, type ScanLimits, type ScannedDoc } from "../src/server/doc-flags-scan";
+import { memoryDocFlagsStore } from "./helpers/memory-doc-flags-store";
 
 // The hourly scan's rules, with the tables held in memory and the model
 // scripted: what a changed document turns into, and what it costs.
@@ -21,7 +21,7 @@ interface WorldDoc {
   claims: ExtractedClaim[];
 }
 
-let mem: ReturnType<typeof memoryFindingsStore>;
+let mem: ReturnType<typeof memoryDocFlagsStore>;
 let docs: Map<string, WorldDoc>;
 let clock: number;
 /** The verdicts the judge gives next, one list per call; none left: every pair conflicts. */
@@ -77,11 +77,11 @@ const scan = () => {
   clock += 60_000;
   return scanVault(deps(), VAULT, { ...limits, deadline: limits.deadline || clock + 600_000 });
 };
-const open = (kind: string) => mem.state.findings.filter((f) => f.kind === kind && f.status === "open");
-const sides = (findingId: string) => mem.state.evidence.filter((e) => e.finding_id === findingId).map((e) => `${e.role}:${e.doc_id}`).sort();
+const open = (kind: string) => mem.state.flags.filter((f) => f.kind === kind && f.status === "open");
+const sides = (flagId: string) => mem.state.evidence.filter((e) => e.flag_id === flagId).map((e) => `${e.role}:${e.doc_id}`).sort();
 
 beforeEach(() => {
-  mem = memoryFindingsStore();
+  mem = memoryDocFlagsStore();
   mem.state.vaults = [VAULT];
   docs = new Map();
   clock = T0;
@@ -158,7 +158,7 @@ describe("two documents that disagree", () => {
     verdicts = [["agrees"]];
     await scan();
     expect(open("conflict")).toHaveLength(0);
-    expect(mem.state.findings.find((f) => f.kind === "conflict")).toMatchObject({ status: "resolved", resolved_by: "markbase", resolution: { auto: true, reason: "Only one document still states it." } });
+    expect(mem.state.flags.find((f) => f.kind === "conflict")).toMatchObject({ status: "resolved", resolved_by: "markbase", resolution: { auto: true, reason: "Only one document still states it." } });
   });
 
   it("stay in conflict between the others when one of three is edited", async () => {
@@ -181,18 +181,18 @@ describe("two documents that disagree", () => {
 
   it("stay dismissed while their sides say the same, and come back when one changes", async () => {
     await scan();
-    const finding = open("conflict")[0];
-    await mem.store.updateFinding(finding.id, { status: "dismissed", updated_at: "now" });
+    const flag = open("conflict")[0];
+    await mem.store.updateFlag(flag.id, { status: "dismissed", updated_at: "now" });
 
     // Other text in the document changed; the claim did not.
     write("launch", "Launch plan", "Pro launches at $39. We ship in March.", [claim("Pro launch price", "$39")]);
     await scan();
-    expect(mem.state.findings.find((f) => f.id === finding.id)?.status).toBe("dismissed");
+    expect(mem.state.flags.find((f) => f.id === flag.id)?.status).toBe("dismissed");
 
     write("launch", "Launch plan", "Pro launches at $49.", [claim("Pro launch price", "$49")]);
     await scan();
-    expect(mem.state.findings.find((f) => f.id === finding.id)?.status).toBe("open");
-    expect(mem.state.findings.find((f) => f.id === finding.id)?.how).toContain("$49");
+    expect(mem.state.flags.find((f) => f.id === flag.id)?.status).toBe("open");
+    expect(mem.state.flags.find((f) => f.id === flag.id)?.how).toContain("$49");
   });
 });
 
@@ -216,7 +216,7 @@ describe("a newer decision", () => {
     write("old", "Pricing 2025", "---\nstatus: deprecated\n---\nSee Pricing.", []);
     await scan();
     expect(open("outdated")).toHaveLength(0);
-    expect(mem.state.findings.find((f) => f.kind === "outdated")?.resolution).toEqual({ auto: true, reason: "The document no longer says it." });
+    expect(mem.state.flags.find((f) => f.kind === "outdated")?.resolution).toEqual({ auto: true, reason: "The document no longer says it." });
   });
 });
 
@@ -226,7 +226,7 @@ describe("unchecked", () => {
     await scan();
     expect(open("unchecked")).toHaveLength(1);
 
-    // Confirmed, then only re-wrapped: no question, and the finding is settled.
+    // Confirmed, then only re-wrapped: no question, and the flag is settled.
     docs.get("a")!.confirmations = [{ by: "human:u1", at: new Date(clock).toISOString() }];
     write("a", "A", "Seats   are 5.", [claim("Seat limit", "5")]);
     asked = [];
@@ -237,7 +237,7 @@ describe("unchecked", () => {
     write("b", "B", "Trials are 14 days.", [claim("Trial length", "14 days")]);
     docs.get("b")!.confirmations = [{ by: "human:u1", at: new Date(clock + 1).toISOString() }];
     await scan();
-    expect(mem.state.findings.filter((f) => f.fact_key === "doc:b")).toHaveLength(0);
+    expect(mem.state.flags.filter((f) => f.fact_key === "doc:b")).toHaveLength(0);
   });
 
   it("comes back when an agent changes confirmed text", async () => {
@@ -250,11 +250,11 @@ describe("unchecked", () => {
     await scan();
     expect(open("unchecked")).toHaveLength(1);
 
-    // Settled by a person, then changed again: the same finding reopens.
-    await mem.store.updateFinding(open("unchecked")[0].id, { status: "resolved", updated_at: "now" });
+    // Settled by a person, then changed again: the same flag reopens.
+    await mem.store.updateFlag(open("unchecked")[0].id, { status: "resolved", updated_at: "now" });
     write("a", "A", "Seats are 20.", [claim("Seat limit", "20")]);
     await scan();
-    expect(mem.state.findings.filter((f) => f.kind === "unchecked")).toHaveLength(1);
+    expect(mem.state.flags.filter((f) => f.kind === "unchecked")).toHaveLength(1);
     expect(open("unchecked")).toHaveLength(1);
   });
 });
@@ -336,11 +336,11 @@ describe("when the model does not answer", () => {
   });
 });
 
-describe("recordFinding", () => {
-  it("keeps one finding per fact and reopens it only for new sides", async () => {
+describe("recordFlag", () => {
+  it("keeps one flag per fact and reopens it only for new sides", async () => {
     const plan = { kind: "conflict" as const, factKey: "k", how: "first", evidence: [{ docId: "a", claimId: null, role: "side" as const, quote: "A" }, { docId: "b", claimId: null, role: "side" as const, quote: "B" }] };
-    const id = await recordFinding(mem.store, VAULT, plan, "now");
-    expect(await recordFinding(mem.store, VAULT, plan, "now")).toBe(id);
+    const id = await recordFlag(mem.store, VAULT, plan, "now");
+    expect(await recordFlag(mem.store, VAULT, plan, "now")).toBe(id);
     expect(mem.state.evidence).toHaveLength(2);
   });
 });

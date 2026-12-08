@@ -11,27 +11,27 @@ import {
   meaningOf,
   parseClaims,
   parseVerdicts,
-  planFinding,
+  planFlag,
   uncheckedPlan,
   type ClaimPair,
   type ClaimSide,
   type Confirmation,
   type ExtractedClaim,
-  type FindingPlan,
+  type FlagPlan,
   type ModelMessage,
   type SignalSource,
   type VersionText,
 } from "@markbase/shared/docs";
 import type { Json } from "@markbase/shared/json";
-import type { FindingsStore, NewClaim, StoredClaim, StoredFinding, StoredSignal } from "./findings-store";
+import type { DocFlagsStore, NewClaim, StoredClaim, StoredFlag, StoredSignal } from "./doc-flags-store";
 
-// The hourly scan (docs/findings-pipeline.md, milestone 1). For each vault:
+// The hourly scan (docs/doc-flags-pipeline.md, milestone 1). For each vault:
 // take in the documents that changed, then for each one read its claims, ask
 // which of them disagree with what the vault's other documents say, and keep
-// the answer as findings. Every rule is here; what it reads and writes comes
+// the answer as flags. Every rule is here; what it reads and writes comes
 // in as `ScanDeps`, so the rules are tested without a database or a model.
 //
-// What the scan never does: edit a document, or write a finding with no
+// What the scan never does: edit a document, or write a flag with no
 // evidence. It labels, and a person decides.
 
 const SOURCE: SignalSource = "vault";
@@ -48,7 +48,7 @@ export interface ScannedDoc {
 }
 
 export interface ScanDeps {
-  store: FindingsStore;
+  store: DocFlagsStore;
   /** The document, or null when it was deleted since the signal was taken in. */
   readDoc(docId: string): Promise<ScannedDoc | null>;
   /** Ask the model for JSON. Null: it could not be asked, or did not answer in JSON. */
@@ -112,58 +112,58 @@ async function intake(deps: ScanDeps, vaultId: string, limit: number): Promise<{
 }
 
 /**
- * Keep a finding as planned. One finding per fact: a document that joins an
+ * Keep a flag as planned. One flag per fact: a document that joins an
  * existing one replaces its own evidence there and leaves the others'. A
- * finding a person closed stays closed while its sides are the same.
+ * flag a person closed stays closed while its sides are the same.
  */
-export async function recordFinding(store: FindingsStore, vaultId: string, plan: FindingPlan, now: string): Promise<string> {
-  const existing = await store.findFinding(vaultId, plan.kind, plan.factKey);
+export async function recordFlag(store: DocFlagsStore, vaultId: string, plan: FlagPlan, now: string): Promise<string> {
+  const existing = await store.findFlag(vaultId, plan.kind, plan.factKey);
   if (!existing) {
-    const made = await store.insertFinding({ vault_id: vaultId, kind: plan.kind, fact_key: plan.factKey, how: plan.how, evidence_sig: evidenceSig(plan.evidence, plan.stamp) });
-    await store.addEvidence(plan.evidence.map((e) => ({ finding_id: made.id, doc_id: e.docId, claim_id: e.claimId, role: e.role, quote: e.quote })));
+    const made = await store.insertFlag({ vault_id: vaultId, kind: plan.kind, fact_key: plan.factKey, how: plan.how, evidence_sig: evidenceSig(plan.evidence, plan.stamp) });
+    await store.addEvidence(plan.evidence.map((e) => ({ flag_id: made.id, doc_id: e.docId, claim_id: e.claimId, role: e.role, quote: e.quote })));
     return made.id;
   }
   const kept = (await store.listEvidence(existing.id)).filter((e) => !plan.evidence.some((p) => p.docId === e.doc_id));
   const sig = evidenceSig([...kept.map((e) => ({ docId: e.doc_id, role: e.role, quote: e.quote })), ...plan.evidence], plan.stamp);
   if (sig === existing.evidence_sig) return existing.id;
   for (const docId of new Set(plan.evidence.map((e) => e.docId))) await store.removeEvidence(existing.id, docId);
-  await store.addEvidence(plan.evidence.map((e) => ({ finding_id: existing.id, doc_id: e.docId, claim_id: e.claimId, role: e.role, quote: e.quote })));
-  await store.updateFinding(existing.id, { status: "open", how: plan.how, evidence_sig: sig, resolved_by: null, resolved_at: null, resolution: null, updated_at: now });
+  await store.addEvidence(plan.evidence.map((e) => ({ flag_id: existing.id, doc_id: e.docId, claim_id: e.claimId, role: e.role, quote: e.quote })));
+  await store.updateFlag(existing.id, { status: "open", how: plan.how, evidence_sig: sig, resolved_by: null, resolved_at: null, resolution: null, updated_at: now });
   return existing.id;
 }
 
-/** Close a finding the scan found no longer holds. */
-async function settle(store: FindingsStore, finding: StoredFinding, reason: string, now: string): Promise<void> {
-  await store.updateFinding(finding.id, { status: "resolved", resolved_by: "markbase", resolved_at: now, resolution: { auto: true, reason }, updated_at: now });
+/** Close a flag the scan found no longer holds. */
+async function settle(store: DocFlagsStore, flag: StoredFlag, reason: string, now: string): Promise<void> {
+  await store.updateFlag(flag.id, { status: "resolved", resolved_by: "markbase", resolved_at: now, resolution: { auto: true, reason }, updated_at: now });
 }
 
 /**
- * A finding the document was part of and this scan did not find again: the
- * document no longer says what put it there. An outdated finding is over. A
+ * A flag the document was part of and this scan did not find again: the
+ * document no longer says what put it there. An outdated flag is over. A
  * conflict loses this document's side, and is over when fewer than two
  * documents are left on it.
  */
-async function letGo(store: FindingsStore, finding: StoredFinding, docId: string, now: string): Promise<void> {
-  await store.removeEvidence(finding.id, docId);
-  if (finding.kind === "outdated") return settle(store, finding, "The document no longer says it.", now);
-  const left = await store.listEvidence(finding.id);
-  if (new Set(left.map((e) => e.doc_id)).size < 2) return settle(store, finding, "Only one document still states it.", now);
-  await store.updateFinding(finding.id, { evidence_sig: evidenceSig(left.map((e) => ({ docId: e.doc_id, role: e.role, quote: e.quote }))), updated_at: now });
+async function letGo(store: DocFlagsStore, flag: StoredFlag, docId: string, now: string): Promise<void> {
+  await store.removeEvidence(flag.id, docId);
+  if (flag.kind === "outdated") return settle(store, flag, "The document no longer says it.", now);
+  const left = await store.listEvidence(flag.id);
+  if (new Set(left.map((e) => e.doc_id)).size < 2) return settle(store, flag, "Only one document still states it.", now);
+  await store.updateFlag(flag.id, { evidence_sig: evidenceSig(left.map((e) => ({ docId: e.doc_id, role: e.role, quote: e.quote }))), updated_at: now });
 }
 
-/** The unchecked finding: on while nobody has confirmed the current text, off once a person or an agent has. */
+/** The unchecked flag: on while nobody has confirmed the current text, off once a person or an agent has. */
 async function checkUnchecked(deps: ScanDeps, vaultId: string, doc: ScannedDoc, now: string): Promise<void> {
   const report = docStatus(doc.markdown, doc.versions, doc.confirmations, deps.now());
   const plan = uncheckedPlan(doc.id, report.last_meaningful_change, lastMeaningfulChange(doc.versions));
   if (report.trust === "unverified") {
-    await recordFinding(deps.store, vaultId, plan, now);
+    await recordFlag(deps.store, vaultId, plan, now);
     return;
   }
-  const existing = await deps.store.findFinding(vaultId, "unchecked", plan.factKey);
+  const existing = await deps.store.findFlag(vaultId, "unchecked", plan.factKey);
   if (existing?.status === "open") await settle(deps.store, existing, "Its current text was confirmed.", now);
 }
 
-/** A stored claim as the judge and the finding need it. */
+/** A stored claim as the judge and the flag need it. */
 const sideOf = (claim: StoredClaim, title: string, deprecated: boolean): ClaimSide => ({
   id: claim.id,
   docId: claim.doc_id,
@@ -183,12 +183,12 @@ type Outcome = { state: "processed" | "skipped"; asked: number; meaning?: string
 async function scanDoc(deps: ScanDeps, signal: StoredSignal, docId: string, limits: ScanLimits): Promise<Outcome> {
   const { store } = deps;
   const now = iso(deps.now());
-  const before = await store.openFindingsOnDoc(docId);
+  const before = await store.openFlagsOnDoc(docId);
   const doc = await deps.readDoc(docId);
   if (!doc) {
     // Deleted since it was taken in: what it said no longer stands against anyone.
     await store.retireClaims(docId, now);
-    for (const finding of before) await letGo(store, finding, docId, now);
+    for (const flag of before) await letGo(store, flag, docId, now);
     return { state: "skipped", asked: 0 };
   }
 
@@ -252,12 +252,12 @@ async function scanDoc(deps: ScanDeps, signal: StoredSignal, docId: string, limi
       if (verdict === "unrelated") continue;
       // Same fact, whatever else: from here on the two share a key.
       await store.setFactKey(pair.fresh.id, pair.known.factKey);
-      const plan = planFinding(pair, verdict);
-      if (plan) found.add(await recordFinding(store, signal.vault_id, plan, now));
+      const plan = planFlag(pair, verdict);
+      if (plan) found.add(await recordFlag(store, signal.vault_id, plan, now));
     }
   }
 
-  for (const finding of before) if (!found.has(finding.id)) await letGo(store, finding, docId, now);
+  for (const flag of before) if (!found.has(flag.id)) await letGo(store, flag, docId, now);
   await checkUnchecked(deps, signal.vault_id, doc, now);
   return { state: "processed", asked, meaning };
 }

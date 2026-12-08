@@ -1,10 +1,10 @@
 import { supabase } from "@markbase/server/supabase";
-import type { EvidenceRole, FindingKind, FindingStatus, SignalSource } from "@markbase/shared/docs";
+import type { EvidenceRole, FlagKind, FlagStatus, SignalSource } from "@markbase/shared/docs";
 
-// Where the findings pipeline keeps what it knows (docs.signals,
-// scan_cursors, claims, findings, finding_evidence): every read and write the
-// scan makes, and nothing that decides anything. The scan (findings-scan.ts)
-// is written against `FindingsStore`, so its rules are tested without a
+// Where the flags pipeline keeps what it knows (docs.signals,
+// scan_cursors, claims, flags, doc_flag_evidence): every read and write the
+// scan makes, and nothing that decides anything. The scan (doc-flags-scan.ts)
+// is written against `DocFlagsStore`, so its rules are tested without a
 // database; this file is the one that talks to Supabase.
 
 export interface ChangedDoc {
@@ -46,19 +46,19 @@ export interface StoredClaim extends NewClaim {
   id: string;
 }
 
-export interface StoredFinding {
+export interface StoredFlag {
   id: string;
   vault_id: string;
-  kind: FindingKind;
+  kind: FlagKind;
   fact_key: string;
   how: string;
-  status: FindingStatus;
+  status: FlagStatus;
   evidence_sig: string;
   found_at: string;
 }
 
 export interface NewEvidence {
-  finding_id: string;
+  flag_id: string;
   doc_id: string;
   claim_id: string | null;
   role: EvidenceRole;
@@ -69,7 +69,7 @@ export interface StoredEvidence extends NewEvidence {
   id: string;
 }
 
-export interface FindingsStore {
+export interface DocFlagsStore {
   /** Every vault there is, the one scanned longest ago first. */
   vaultsToScan(source: SignalSource): Promise<string[]>;
   /** Take the vault for a scan until `until`. False: another scan holds it. */
@@ -91,22 +91,22 @@ export interface FindingsStore {
   /** Live claims in the vault's other documents that may be about the same fact. */
   relatedClaims(claim: StoredClaim, limit: number): Promise<StoredClaim[]>;
   setFactKey(claimId: string, factKey: string): Promise<void>;
-  findFinding(vaultId: string, kind: FindingKind, factKey: string): Promise<StoredFinding | null>;
-  insertFinding(finding: { vault_id: string; kind: FindingKind; fact_key: string; how: string; evidence_sig: string }): Promise<StoredFinding>;
-  updateFinding(id: string, patch: Partial<Pick<StoredFinding, "how" | "status" | "evidence_sig">> & { resolved_by?: string | null; resolved_at?: string | null; resolution?: { auto: true; reason: string } | { by: string; note: string | null } | null; updated_at: string }): Promise<void>;
-  listEvidence(findingId: string): Promise<StoredEvidence[]>;
+  findFlag(vaultId: string, kind: FlagKind, factKey: string): Promise<StoredFlag | null>;
+  insertFlag(flag: { vault_id: string; kind: FlagKind; fact_key: string; how: string; evidence_sig: string }): Promise<StoredFlag>;
+  updateFlag(id: string, patch: Partial<Pick<StoredFlag, "how" | "status" | "evidence_sig">> & { resolved_by?: string | null; resolved_at?: string | null; resolution?: { auto: true; reason: string } | { by: string; note: string | null } | null; updated_at: string }): Promise<void>;
+  listEvidence(flagId: string): Promise<StoredEvidence[]>;
   addEvidence(rows: readonly NewEvidence[]): Promise<void>;
-  /** Take a document's evidence off a finding. */
-  removeEvidence(findingId: string, docId: string): Promise<void>;
-  /** The open conflict and outdated findings a document has evidence on. */
-  openFindingsOnDoc(docId: string): Promise<StoredFinding[]>;
+  /** Take a document's evidence off a flag. */
+  removeEvidence(flagId: string, docId: string): Promise<void>;
+  /** The open conflict and outdated flags a document has evidence on. */
+  openFlagsOnDoc(docId: string): Promise<StoredFlag[]>;
 }
 
 const db = () => supabase.schema("docs");
 const SIGNAL_COLUMNS = "id, vault_id, source, kind, external_id, at, actor, title, doc_id, attempts";
 const CLAIM_COLUMNS = "id, vault_id, doc_id, fact_key, subject, value, quote, as_of";
-const FINDING_COLUMNS = "id, vault_id, kind, fact_key, how, status, evidence_sig, found_at";
-const EVIDENCE_COLUMNS = "id, finding_id, doc_id, claim_id, role, quote";
+const FLAG_COLUMNS = "id, vault_id, kind, fact_key, how, status, evidence_sig, found_at";
+const EVIDENCE_COLUMNS = "id, flag_id, doc_id, claim_id, role, quote";
 
 /** A failed call says which one it was: the scan's errors are read in a log, far from here. */
 function must<T>(what: string, result: { data: T; error: { message: string } | null }): T {
@@ -119,7 +119,7 @@ export function anyWordQuery(subject: string): string {
   return [...new Set(subject.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? [])].join(" | ");
 }
 
-export const findingsStore: FindingsStore = {
+export const docFlagsStore: DocFlagsStore = {
   async vaultsToScan(source) {
     const vaults = must("list the vaults", await db().from("vaults").select("id").order("created_at", { ascending: true })) as { id: string }[] | null;
     const runs = must("read the scan cursors", await db().from("scan_cursors").select("vault_id, last_run_at").eq("source", source)) as
@@ -218,42 +218,42 @@ export const findingsStore: FindingsStore = {
     must("set the claim's key", await db().from("claims").update({ fact_key: factKey }).eq("id", claimId));
   },
 
-  async findFinding(vaultId, kind, factKey) {
+  async findFlag(vaultId, kind, factKey) {
     return (must(
-      "read the finding",
-      await db().from("findings").select(FINDING_COLUMNS).eq("vault_id", vaultId).eq("kind", kind).eq("fact_key", factKey).maybeSingle(),
-    ) ?? null) as StoredFinding | null;
+      "read the flag",
+      await db().from("doc_flags").select(FLAG_COLUMNS).eq("vault_id", vaultId).eq("kind", kind).eq("fact_key", factKey).maybeSingle(),
+    ) ?? null) as StoredFlag | null;
   },
 
-  async insertFinding(finding) {
-    return must("keep the finding", await db().from("findings").insert(finding).select(FINDING_COLUMNS).single()) as StoredFinding;
+  async insertFlag(flag) {
+    return must("keep the flag", await db().from("doc_flags").insert(flag).select(FLAG_COLUMNS).single()) as StoredFlag;
   },
 
-  async updateFinding(id, patch) {
-    must("update the finding", await db().from("findings").update(patch).eq("id", id));
+  async updateFlag(id, patch) {
+    must("update the flag", await db().from("doc_flags").update(patch).eq("id", id));
   },
 
-  async listEvidence(findingId) {
-    return (must("read the finding's evidence", await db().from("finding_evidence").select(EVIDENCE_COLUMNS).eq("finding_id", findingId).order("created_at", { ascending: true })) ??
+  async listEvidence(flagId) {
+    return (must("read the flag's evidence", await db().from("doc_flag_evidence").select(EVIDENCE_COLUMNS).eq("flag_id", flagId).order("created_at", { ascending: true })) ??
       []) as StoredEvidence[];
   },
 
   async addEvidence(rows) {
     if (rows.length === 0) return;
-    must("keep the evidence", await db().from("finding_evidence").insert([...rows]));
+    must("keep the evidence", await db().from("doc_flag_evidence").insert([...rows]));
   },
 
-  async removeEvidence(findingId, docId) {
-    must("remove the evidence", await db().from("finding_evidence").delete().eq("finding_id", findingId).eq("doc_id", docId));
+  async removeEvidence(flagId, docId) {
+    must("remove the evidence", await db().from("doc_flag_evidence").delete().eq("flag_id", flagId).eq("doc_id", docId));
   },
 
-  async openFindingsOnDoc(docId) {
-    const evidence = must("read the document's evidence", await db().from("finding_evidence").select("finding_id").eq("doc_id", docId)) as { finding_id: string }[] | null;
-    const ids = [...new Set((evidence ?? []).map((e) => e.finding_id))];
+  async openFlagsOnDoc(docId) {
+    const evidence = must("read the document's evidence", await db().from("doc_flag_evidence").select("flag_id").eq("doc_id", docId)) as { flag_id: string }[] | null;
+    const ids = [...new Set((evidence ?? []).map((e) => e.flag_id))];
     if (ids.length === 0) return [];
     return (must(
-      "read the document's findings",
-      await db().from("findings").select(FINDING_COLUMNS).in("id", ids).eq("status", "open").in("kind", ["conflict", "outdated"]),
-    ) ?? []) as StoredFinding[];
+      "read the document's flags",
+      await db().from("doc_flags").select(FLAG_COLUMNS).in("id", ids).eq("status", "open").in("kind", ["conflict", "outdated"]),
+    ) ?? []) as StoredFlag[];
   },
 };

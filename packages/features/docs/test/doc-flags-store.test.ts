@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeSupabase, type FakeCall, type FakeResult } from "./helpers/fake-supabase";
 
-// The findings store against a Supabase that answers from canned rows: what
+// The flags store against a Supabase that answers from canned rows: what
 // each call asks for, and what it makes of the answer.
 
 let results: Record<string, FakeResult | ((call: FakeCall) => FakeResult)> = {};
@@ -22,13 +22,13 @@ vi.mock("@markbase/server/supabase", () => ({
   },
 }));
 
-const { anyWordQuery, findingsStore: store } = await import("../src/server/findings-store");
+const { anyWordQuery, docFlagsStore: store } = await import("../src/server/doc-flags-store");
 
 const ok = (data: FakeResult["data"]): FakeResult => ({ data, error: null });
 const ops = (table: string, nth = 0) => calls.filter((c) => c.table === table)[nth].ops;
 const has = (call: FakeCall, op: string) => call.ops.some((o) => o.op === op);
 const CLAIM = { id: "c1", vault_id: "v1", doc_id: "d1", fact_key: "pro.price", subject: "Pro monthly price", value: "$29", quote: "Pro is $29.", as_of: "2026-12-01T00:00:00Z" };
-const FINDING = { id: "f1", vault_id: "v1", kind: "conflict", fact_key: "pro.price", how: "h", status: "open", evidence_sig: "s", found_at: "t" };
+const FLAG = { id: "f1", vault_id: "v1", kind: "conflict", fact_key: "pro.price", how: "h", status: "open", evidence_sig: "s", found_at: "t" };
 
 beforeEach(() => {
   results = {};
@@ -149,43 +149,43 @@ describe("claims", () => {
   });
 });
 
-describe("findings and their evidence", () => {
-  it("finds, keeps and updates a finding", async () => {
-    results = { findings: ok([FINDING]) };
-    expect(await store.findFinding("v1", "conflict", "pro.price")).toEqual(FINDING);
-    expect(await store.insertFinding({ vault_id: "v1", kind: "conflict", fact_key: "pro.price", how: "h", evidence_sig: "s" })).toEqual(FINDING);
-    await store.updateFinding("f1", { status: "resolved", updated_at: "now" });
-    expect(ops("findings", 2)[0].args[0]).toEqual({ status: "resolved", updated_at: "now" });
-    results = { findings: ok([]) };
-    expect(await store.findFinding("v1", "conflict", "none")).toBeNull();
+describe("flags and their evidence", () => {
+  it("finds, keeps and updates a flag", async () => {
+    results = { doc_flags: ok([FLAG]) };
+    expect(await store.findFlag("v1", "conflict", "pro.price")).toEqual(FLAG);
+    expect(await store.insertFlag({ vault_id: "v1", kind: "conflict", fact_key: "pro.price", how: "h", evidence_sig: "s" })).toEqual(FLAG);
+    await store.updateFlag("f1", { status: "resolved", updated_at: "now" });
+    expect(ops("doc_flags", 2)[0].args[0]).toEqual({ status: "resolved", updated_at: "now" });
+    results = { doc_flags: ok([]) };
+    expect(await store.findFlag("v1", "conflict", "none")).toBeNull();
   });
 
   it("reads, adds and removes evidence", async () => {
-    const row = { id: "e1", finding_id: "f1", doc_id: "d1", claim_id: "c1", role: "side", quote: "q" };
-    results = { finding_evidence: ok([row]) };
+    const row = { id: "e1", flag_id: "f1", doc_id: "d1", claim_id: "c1", role: "side", quote: "q" };
+    results = { doc_flag_evidence: ok([row]) };
     expect(await store.listEvidence("f1")).toEqual([row]);
     await store.addEvidence([]);
-    await store.addEvidence([{ finding_id: "f1", doc_id: "d1", claim_id: null, role: "side", quote: null }]);
+    await store.addEvidence([{ flag_id: "f1", doc_id: "d1", claim_id: null, role: "side", quote: null }]);
     await store.removeEvidence("f1", "d1");
     expect(calls.map((c) => c.ops[0].op)).toEqual(["select", "insert", "delete"]);
-    results = { finding_evidence: ok(null) };
+    results = { doc_flag_evidence: ok(null) };
     expect(await store.listEvidence("f1")).toEqual([]);
   });
 
-  it("reads the open conflict and outdated findings a document is on", async () => {
-    results = { finding_evidence: ok([{ finding_id: "f1" }, { finding_id: "f1" }]), findings: ok([FINDING]) };
-    expect(await store.openFindingsOnDoc("d1")).toEqual([FINDING]);
-    expect(ops("findings").find((o) => o.op === "in")?.args).toEqual(["id", ["f1"]]);
-    results = { finding_evidence: ok([{ finding_id: "f1" }]), findings: ok(null) };
-    expect(await store.openFindingsOnDoc("d1")).toEqual([]);
-    results = { finding_evidence: ok(null) };
-    expect(await store.openFindingsOnDoc("d1")).toEqual([]);
+  it("reads the open conflict and outdated flags a document is on", async () => {
+    results = { doc_flag_evidence: ok([{ flag_id: "f1" }, { flag_id: "f1" }]), doc_flags: ok([FLAG]) };
+    expect(await store.openFlagsOnDoc("d1")).toEqual([FLAG]);
+    expect(ops("doc_flags").find((o) => o.op === "in")?.args).toEqual(["id", ["f1"]]);
+    results = { doc_flag_evidence: ok([{ flag_id: "f1" }]), doc_flags: ok(null) };
+    expect(await store.openFlagsOnDoc("d1")).toEqual([]);
+    results = { doc_flag_evidence: ok(null) };
+    expect(await store.openFlagsOnDoc("d1")).toEqual([]);
   });
 });
 
 describe("a call that fails", () => {
   it("says which one it was", async () => {
-    results = { findings: { data: null, error: { message: "connection refused" } } };
-    await expect(store.findFinding("v1", "conflict", "k")).rejects.toThrow("Couldn't read the finding: connection refused");
+    results = { doc_flags: { data: null, error: { message: "connection refused" } } };
+    await expect(store.findFlag("v1", "conflict", "k")).rejects.toThrow("Couldn't read the flag: connection refused");
   });
 });

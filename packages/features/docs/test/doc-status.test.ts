@@ -36,8 +36,8 @@ vi.mock("../src/server/confirmations", () => ({
 vi.mock("../src/server/doc-events", () => ({ listDocEvents: async () => [...external] }));
 /** What was told it is no longer unchecked: [vault, document, by]. */
 const closed: [string | null, string, string][] = [];
-vi.mock("../src/server/findings", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../src/server/findings")>()),
+vi.mock("../src/server/doc-flags", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/server/doc-flags")>()),
   closeUnchecked: async (vaultId: string | null, docId: string, by: string) => {
     closed.push([vaultId, docId, by]);
   },

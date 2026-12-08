@@ -1,4 +1,4 @@
-# Findings pipeline: hourly scans, two milestones, any number of sources
+# Doc flags pipeline: hourly scans, two milestones, any number of sources
 
 Status: draft · 2026-12-07 · not started
 
@@ -32,9 +32,9 @@ to what it is about. The pipeline has four stages and only the first knows
 which source a signal came from.
 
 ```
- sources            1 intake         2 claims           3 compare          4 findings
+ sources            1 intake         2 claims           3 compare          4 flags
  vault docs  ─┐
- GitHub      ─┼─▶  docs.signals ─▶  docs.claims  ─▶  candidates, then  ─▶ docs.findings
+ GitHub      ─┼─▶  docs.signals ─▶  docs.claims  ─▶  candidates, then  ─▶ docs.doc_flags
  Slack, ...  ─┘    (one shape)      (fact, value)    a judge               + evidence
 ```
 
@@ -47,7 +47,7 @@ which source a signal came from.
 3. **Compare.** For each new claim, find existing claims about the same fact
    (cheap retrieval), then a judge says how they relate: agrees, conflicts,
    supersedes, unrelated.
-4. **Findings.** Conflicts and supersessions become findings with evidence on
+4. **Flags.** Conflicts and supersessions become flags with evidence on
    every side. Unchecked needs no model and is computed from history.
 
 Because stage 3 compares claims and not sources, a Slack message that
@@ -113,8 +113,8 @@ create table docs.claims (
 create index on docs.claims (vault_id, fact_key) where retired_at is null;
 create index on docs.claims using gin (to_tsvector('simple', subject)) where retired_at is null;
 
--- One row per problem. A conflict is one finding however many documents hold a side.
-create table docs.findings (
+-- One row per problem. A conflict is one flag however many documents hold a side.
+create table docs.doc_flags (
   id          uuid primary key default gen_random_uuid(),
   vault_id    uuid not null references docs.vaults (id) on delete cascade,
   kind        text not null,             -- 'conflict' | 'outdated' | 'unchecked'
@@ -128,9 +128,9 @@ create table docs.findings (
   unique (vault_id, kind, fact_key)      -- with a partial unique index for unchecked on the doc
 );
 
--- What the finding stands on: each side, each commit, each message.
-create table docs.finding_evidence (
-  finding_id uuid not null references docs.findings (id) on delete cascade,
+-- What the flag stands on: each side, each commit, each message.
+create table docs.doc_flag_evidence (
+  flag_id uuid not null references docs.doc_flags (id) on delete cascade,
   doc_id     uuid references docs.documents (id) on delete cascade,   -- the document this row labels
   claim_id   uuid references docs.claims (id) on delete set null,
   signal_id  uuid references docs.signals (id) on delete set null,    -- the commit or message behind it
@@ -138,7 +138,7 @@ create table docs.finding_evidence (
   quote      text,
   anchor     jsonb
 );
-create index on docs.finding_evidence (doc_id);
+create index on docs.doc_flag_evidence (doc_id);
 ```
 
 Notes on the choices:
@@ -148,8 +148,8 @@ Notes on the choices:
   `check (source in ('github','grafana'))`, so every new connector is a
   migration. Here the list lives in `@markbase/shared/docs` (one definition,
   next to `WEBHOOK_SOURCES`) and the adapter registry refuses unknown values.
-- **A document's labels are a query:** open findings joined through
-  `finding_evidence.doc_id`. The sidebar's "Needs a look" section, the tab dot
+- **A document's labels are a query:** open flags joined through
+  `doc_flag_evidence.doc_id`. The sidebar's "Needs a look" section, the tab dot
   and the panel count all read that one query, exposed through `useDocAnswer`.
 - **`doc_events` stays** as the timeline's table. It only holds events
   already linked to a document, so it cannot be the intake table; the scan
@@ -161,8 +161,8 @@ Notes on the choices:
 
 ## Source adapters
 
-One interface, in `packages/features/findings/src/server/sources/`. An adapter
-knows its tool; it never touches claims or findings.
+One interface, in `packages/features/flags/src/server/sources/`. An adapter
+knows its tool; it never touches claims or flags.
 
 ```ts
 export interface SignalSource {
@@ -210,7 +210,7 @@ per vault the GitHub and Grafana OnCall webhooks stored in `docs.webhooks`
 - **The vault itself is always connected.** It shows as the first row,
   "This vault's documents", so Milestone 1 needs no setup.
 - **Each row reports its intake:** last received (the existing
-  `last_received_at`), signals in the last day, how many became findings, and
+  `last_received_at`), signals in the last day, how many became flags, and
   the last error from `scan_cursors`. That is where a person sees that Slack
   stopped delivering.
 - **`docs.webhooks` generalizes to connections.** Its
@@ -218,8 +218,8 @@ per vault the GitHub and Grafana OnCall webhooks stored in `docs.webhooks`
   registry, and it gains a nullable `config jsonb` (repository, channels, an
   installation id) for sources that pull. Additive first; the check is dropped
   one release later, per expand-and-contract.
-- **The flag.** Webhooks sit behind `runbooks` today. Findings needs the
-  GitHub row from Milestone 2, so that row moves behind the findings feature
+- **The flag.** Webhooks sit behind `runbooks` today. Flags needs the
+  GitHub row from Milestone 2, so that row moves behind the flags feature
   instead.
 
 ### Authority
@@ -232,7 +232,7 @@ this is the one rule a new connector must declare:
 - **document**: two documents are peers. A disagreement is a **conflict**,
   unless one supersedes the other (below).
 - **conversation**: a chat message is a lead, never a ruling. A Slack thread
-  that contradicts a document raises an **outdated** finding worded as a
+  that contradicts a document raises an **outdated** flag worded as a
   question ("A thread on Dec 4 says $39. This says $29."), and it never
   rewrites or outranks a document a person has confirmed.
 
@@ -256,7 +256,7 @@ One cron, one route, bounded work per run.
   2. For each pull source: `pull(cursor)`, insert signals
      (`on conflict do nothing`), save the new cursor in the same transaction.
   3. Process pending signals oldest first, each in its own transaction:
-     claims, compare, findings, then `state = processed`.
+     claims, compare, flags, then `state = processed`.
   4. Recompute Unchecked for documents the run touched.
 - **Bounds.** A run stops at a token budget and at 240 seconds
   (`maxDuration: 300`). Whatever is left stays `pending` for the next hour.
@@ -315,19 +315,19 @@ scanned version and returns claims as JSON (`chatJson`, a small model):
    | `agrees` | same value | merge `fact_key`s; nothing shown |
    | `unrelated` | different fact, scope, time or environment | nothing |
    | `supersedes` | the newer statement replaces the older: the older doc is `deprecated`, or names the newer in `superseded_by`, or the newer is a recorded decision by the older's owner | **Outdated** on the older document, evidence: the newer claim |
-   | `conflicts` | everything else where values differ | **Conflict**, one finding for the `fact_key`, evidence: every side |
+   | `conflicts` | everything else where values differ | **Conflict**, one flag for the `fact_key`, evidence: every side |
 
    When the judge is unsure between the last two, it is a conflict: a person
    picks, and the pick is stored on the `fact_key`.
 3. **Dedupe.** `unique (vault_id, kind, fact_key)`: a third document joining an
-   existing conflict adds an evidence row, not a second finding.
+   existing conflict adds an evidence row, not a second flag.
 
 ### Unchecked
 
 No model. A document is unchecked when most of its current text is
 agent-written (version history) or it has never been confirmed, and no person
 has confirmed it since its last meaningful change. `docStatus` already
-computes this as `trust: unverified`; the scan mirrors it into a finding so
+computes this as `trust: unverified`; the scan mirrors it into a flag so
 the three labels share one query. So every new document starts under
 Unchecked and leaves it when a person confirms it (`docs_verifyDoc`), whether
 or not it also has a conflict.
@@ -337,10 +337,10 @@ or not it also has a conflict.
 Against a real Supabase, in the style of `doc-types.live.test.ts`:
 
 1. A new document appears under Unchecked within one scan.
-2. Two documents stating different prices produce one conflict finding with
+2. Two documents stating different prices produce one conflict flag with
    both quotes; a third document restating one side joins it.
 3. A newer decision document makes the older one outdated, not conflicted.
-4. Editing the losing passage clears the finding on the next scan.
+4. Editing the losing passage clears the flag on the next scan.
 5. A second scan with nothing changed makes no model call.
 6. Confirming a document removes it from Unchecked; a later agent edit puts
    it back.
@@ -378,9 +378,9 @@ the same document twice.
 An agent reads the diff against only the candidate's matching passages and
 answers, per passage: still true, now false, or cannot tell.
 
-- **Now false**: an Outdated finding on the document, evidence = the commit
+- **Now false**: an Outdated flag on the document, evidence = the commit
   signal plus the passage's anchor. N commits against one document collapse
-  into one finding with N evidence rows ("Outdated by 4 commits").
+  into one flag with N evidence rows ("Outdated by 4 commits").
 - **Cannot tell** is stored and not shown.
 
 **The diff is the gap.** The webhook payload lists changed files, not their
@@ -393,7 +393,7 @@ contents, and the repo has no GitHub API credential. Options:
    diff from the working copy. No new credential, but only works while a
    machine is on.
 3. Without either: judge from the commit message and file list alone. Usable
-   for renames and deletions, weak for behaviour changes. Findings from this
+   for renames and deletions, weak for behaviour changes. Flags from this
    path are stored as low confidence and not shown.
 
 ### Conflicts in Milestone 2
@@ -406,7 +406,7 @@ path, and they also re-run when a commit-driven update rewrites a document.
 
 - **Update from these commits**: an agent edit citing each sha. The edit is a
   new document signal, so the next scan re-extracts its claims and clears the
-  finding by itself.
+  flag by itself.
 - **Still true**: a confirmation recorded at the latest sha
   (`resolution: { confirmed_at_sha }`). Only a later commit that is a
   candidate again reopens it.
@@ -414,13 +414,13 @@ path, and they also re-run when a commit-driven update rewrites a document.
 ### Done when
 
 1. A merged PR that renames a path a document names produces an Outdated
-   finding citing the sha, anchored to the passage.
+   flag citing the sha, anchored to the passage.
 2. A commit touching nothing any document covers or mentions makes no model
    call.
-3. Four commits against one document show as one finding with four pieces of
+3. Four commits against one document show as one flag with four pieces of
    evidence.
 4. "Still true" holds until the next touching commit, then the label returns.
-5. Updating the document from the commits clears the finding on the next scan.
+5. Updating the document from the commits clears the flag on the next scan.
 
 ---
 
@@ -433,7 +433,7 @@ Nothing in stages 2 to 4. What each needs of its own:
   a decision, a date, a number or an owner. Everything else is `skipped`.
 - **Scope.** Only channels a person connected to the vault. The signal stores
   a short excerpt and the permalink, not the history.
-- **Evidence without a document.** `finding_evidence.signal_id` with a null
+- **Evidence without a document.** `doc_flag_evidence.signal_id` with a null
   `doc_id` is a side that lives outside the vault; the panel shows it as a
   quoted message with a link.
 - **Authority `conversation`**, so it raises questions and never overrules a
@@ -449,24 +449,24 @@ meeting notes.
 
 ## Where the code goes
 
-Inside the documents feature, not a package of its own. Findings are shown in
+Inside the documents feature, not a package of its own. Flags are shown in
 the documents UI (the tree, the tab strip, the panel) and `docs_readDoc` has to
 return them, so a separate feature would need the documents feature to import
 it back. Only `docs` is in the released build, too.
 
 ```
-packages/shared/src/docs/findings.ts        vocabulary, prompts, parsers, what a verdict becomes (pure)
+packages/shared/src/docs/doc-flags.ts        vocabulary, prompts, parsers, what a verdict becomes (pure)
 packages/features/docs/src/server/
-  findings-store.ts                         every read and write, behind `FindingsStore`
-  findings-scan.ts                          the rules: intake, claims, judge, findings, unchecked
-  findings.ts                               the scan with real parts; list, confirm, dismiss
-packages/features/docs/src/handlers/findings.ts   docs_docFindings, docs_listFindings, docs_dismissFinding
+  doc-flags-store.ts                         every read and write, behind `DocFlagsStore`
+  doc-flags-scan.ts                          the rules: intake, claims, judge, flags, unchecked
+  flags.ts                               the scan with real parts; list, confirm, dismiss
+packages/features/docs/src/handlers/doc-flags.ts   docs_docFlags, docs_listFlags, docs_dismissFlag
 apps/web/src/app/api/cron/scan-vaults/route.ts    the hourly run, behind CRON_SECRET
-supabase/migrations/20261207100000_findings.sql   the five tables
+supabase/migrations/20261207100000_flags.sql   the five tables
 ```
 
 A second source (GitHub in milestone 2) adds its adapter beside the vault's
-intake in `findings-scan.ts`, behind the `SignalSource` name it adds to
+intake in `doc-flags-scan.ts`, behind the `SignalSource` name it adds to
 `@markbase/shared/docs`.
 
 **As built in milestone 1, and where it is simpler than the text above:**
@@ -476,18 +476,18 @@ intake in `findings-scan.ts`, behind the `SignalSource` name it adds to
   a hash of `meaningOf`. Per-block extraction is the next cost saving.
 - The vault lock is a `locked_until` time on `scan_cursors`, not an advisory
   lock: the server talks to Postgres through PostgREST.
-- `claims.anchor` and `finding_evidence.anchor` are not stored yet. Evidence
+- `claims.anchor` and `doc_flag_evidence.anchor` are not stored yet. Evidence
   carries the quote, which is what the panel highlights by.
 - The hourly schedule is not in `vercel.json` yet (the plan question below).
   The route is live and can be called with the cron secret.
 - Resolving by editing (an agent rewriting the losing side) is not built.
-  A finding closes when the scan sees the disagreement gone, when a person
+  A flag closes when the scan sees the disagreement gone, when a person
   confirms the document (unchecked), or when it is dismissed.
 
 - Model calls go through `chatJson` (`@markbase/server/llm`). Extraction and
   the Slack filter use the small default model; the judge and the diff check
   use a stronger one, set by env like `OPENROUTER_MODEL`.
-- `docs_readDoc` and `docs_docStatus` include a document's open findings, so
+- `docs_readDoc` and `docs_docStatus` include a document's open flags, so
   an agent is told a runbook is outdated before it follows it.
 - Failures use `answerFailure` and `logFailure`; a schema that is behind the
   build is reported by `schemaGap`, not guessed.
@@ -503,11 +503,11 @@ intake in `findings-scan.ts`, behind the `SignalSource` name it adds to
 - **Rough size.** A person adds 2 to 3 documents a day; a team of 20 about
   50. At 50 documents and 50 commits a day, with a handful of candidate pairs
   each, a vault is in the low hundreds of small model calls a day.
-- **A finding must have evidence.** A finding with no `finding_evidence` row
+- **A flag must have evidence.** A flag with no `doc_flag_evidence` row
   is never written.
 - **The pipeline never edits a document.** It only labels. Edits happen when a
   person picks an action, as an attributed agent edit.
-- **Private vaults stay private.** Claims and findings carry `vault_id` and
+- **Private vaults stay private.** Claims and flags carry `vault_id` and
   are read through the same permission check as the document; a conflict
   never quotes a document the viewer cannot open.
 
@@ -520,6 +520,6 @@ intake in `findings-scan.ts`, behind the `SignalSource` name it adds to
 - Should a conflict between a confirmed document and an unconfirmed one
   default to the confirmed side, or always ask?
 - Personal and work documents share vaults today. Does the scan need an
-  opt-out folder or property (`findings: off`)?
+  opt-out folder or property (`flags: off`)?
 - Hourly cron on Vercel needs a paid plan for sub-daily schedules; if that is
   a constraint, a GitHub Actions schedule can call the same route.

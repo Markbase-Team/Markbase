@@ -1,19 +1,19 @@
 import type { SignalSource } from "@markbase/shared/docs";
 import type {
   ChangedDoc,
-  FindingsStore,
+  DocFlagsStore,
   NewClaim,
   NewEvidence,
   NewSignal,
   SignalState,
   StoredClaim,
   StoredEvidence,
-  StoredFinding,
+  StoredFlag,
   StoredSignal,
-} from "../../src/server/findings-store";
+} from "../../src/server/doc-flags-store";
 
-// The findings store held in memory, behaving as the tables do: signals are
-// kept once per source id, a claim is live until retired, one finding per
+// The flags store held in memory, behaving as the tables do: signals are
+// kept once per source id, a claim is live until retired, one flag per
 // (vault, kind, fact). What a scan test checks is what ends up in here.
 
 export interface MemoryDoc extends ChangedDoc {
@@ -22,9 +22,9 @@ export interface MemoryDoc extends ChangedDoc {
 
 type SignalRow = StoredSignal & { state: SignalState; meaning: string | null; processed_at: string | null; last_error: string | null };
 type ClaimRow = StoredClaim & { retired_at: string | null };
-type FindingRow = StoredFinding & { resolved_by?: string | null; resolution?: { auto: true; reason: string } | { by: string; note: string | null } | null };
+type FlagRow = StoredFlag & { resolved_by?: string | null; resolution?: { auto: true; reason: string } | { by: string; note: string | null } | null };
 
-export function memoryFindingsStore() {
+export function memoryDocFlagsStore() {
   let n = 0;
   const id = (prefix: string) => `${prefix}${++n}`;
   const state = {
@@ -33,7 +33,7 @@ export function memoryFindingsStore() {
     cursors: new Map<string, { cursor: string | null; last_run_at: string | null; last_error: string | null; locked_until: string | null }>(),
     signals: [] as SignalRow[],
     claims: [] as ClaimRow[],
-    findings: [] as FindingRow[],
+    flags: [] as FlagRow[],
     evidence: [] as StoredEvidence[],
   };
   const cursorKey = (vaultId: string, source: SignalSource) => `${vaultId}/${source}`;
@@ -44,7 +44,7 @@ export function memoryFindingsStore() {
   };
   const words = (text: string) => new Set(text.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? []);
 
-  const store: FindingsStore = {
+  const store: DocFlagsStore = {
     async vaultsToScan(source) {
       return [...state.vaults].sort((a, b) => (cursorRow(a, source).last_run_at ?? "").localeCompare(cursorRow(b, source).last_run_at ?? ""));
     },
@@ -114,30 +114,30 @@ export function memoryFindingsStore() {
     async setFactKey(claimId, factKey) {
       state.claims.find((c) => c.id === claimId)!.fact_key = factKey;
     },
-    async findFinding(vaultId, kind, factKey) {
-      return state.findings.find((f) => f.vault_id === vaultId && f.kind === kind && f.fact_key === factKey) ?? null;
+    async findFlag(vaultId, kind, factKey) {
+      return state.flags.find((f) => f.vault_id === vaultId && f.kind === kind && f.fact_key === factKey) ?? null;
     },
-    async insertFinding(finding) {
-      const row: FindingRow = { ...finding, id: id("f"), status: "open", found_at: "2026-12-07T00:00:00.000Z" };
-      state.findings.push(row);
+    async insertFlag(flag) {
+      const row: FlagRow = { ...flag, id: id("f"), status: "open", found_at: "2026-12-07T00:00:00.000Z" };
+      state.flags.push(row);
       return row;
     },
-    async updateFinding(findingId, patch) {
+    async updateFlag(flagId, patch) {
       const { updated_at: _updated, resolved_at: _at, ...rest } = patch;
-      Object.assign(state.findings.find((f) => f.id === findingId)!, rest);
+      Object.assign(state.flags.find((f) => f.id === flagId)!, rest);
     },
-    async listEvidence(findingId) {
-      return state.evidence.filter((e) => e.finding_id === findingId);
+    async listEvidence(flagId) {
+      return state.evidence.filter((e) => e.flag_id === flagId);
     },
     async addEvidence(rows: readonly NewEvidence[]) {
       state.evidence.push(...rows.map((r) => ({ ...r, id: id("e") })));
     },
-    async removeEvidence(findingId, docId) {
-      state.evidence = state.evidence.filter((e) => !(e.finding_id === findingId && e.doc_id === docId));
+    async removeEvidence(flagId, docId) {
+      state.evidence = state.evidence.filter((e) => !(e.flag_id === flagId && e.doc_id === docId));
     },
-    async openFindingsOnDoc(docId) {
-      const ids = new Set(state.evidence.filter((e) => e.doc_id === docId).map((e) => e.finding_id));
-      return state.findings.filter((f) => ids.has(f.id) && f.status === "open" && f.kind !== "unchecked");
+    async openFlagsOnDoc(docId) {
+      const ids = new Set(state.evidence.filter((e) => e.doc_id === docId).map((e) => e.flag_id));
+      return state.flags.filter((f) => ids.has(f.id) && f.status === "open" && f.kind !== "unchecked");
     },
   };
   return { store, state };

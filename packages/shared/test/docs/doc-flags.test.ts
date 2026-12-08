@@ -4,20 +4,20 @@ import {
   evidenceSig,
   extractionPrompt,
   factKeyOf,
-  isFindingKind,
+  isFlagKind,
   isSignalSource,
   judgePrompt,
   parseClaims,
   parseVerdicts,
-  planFinding,
+  planFlag,
   sameValue,
   uncheckedPlan,
   writerLine,
   type ClaimPair,
   type ClaimSide,
-} from "../../src/docs/findings";
+} from "../../src/docs/doc-flags";
 
-// Findings, the part that touches nothing: what the model is asked, how its
+// Flags, the part that touches nothing: what the model is asked, how its
 // answers are read, and what a verdict becomes.
 
 const side = (over: Partial<ClaimSide>): ClaimSide => ({
@@ -39,9 +39,9 @@ describe("the vocabulary", () => {
     expect(isSignalSource("vault")).toBe(true);
     expect(isSignalSource("slack")).toBe(false);
     expect(isSignalSource(null)).toBe(false);
-    expect(isFindingKind("conflict")).toBe(true);
-    expect(isFindingKind("stale")).toBe(false);
-    expect(isFindingKind(undefined)).toBe(false);
+    expect(isFlagKind("conflict")).toBe(true);
+    expect(isFlagKind("stale")).toBe(false);
+    expect(isFlagKind(undefined)).toBe(false);
   });
 });
 
@@ -139,15 +139,15 @@ describe("parseVerdicts", () => {
   });
 });
 
-describe("planFinding", () => {
+describe("planFlag", () => {
   it("makes nothing of agreement, of unrelated claims, or of values that are the same after all", () => {
-    expect(planFinding(pair({ value: "$39" }, {}), "agrees")).toBeNull();
-    expect(planFinding(pair({ value: "$39" }, {}), "unrelated")).toBeNull();
-    expect(planFinding(pair({ value: "$29." }, {}), "conflicts")).toBeNull();
+    expect(planFlag(pair({ value: "$39" }, {}), "agrees")).toBeNull();
+    expect(planFlag(pair({ value: "$39" }, {}), "unrelated")).toBeNull();
+    expect(planFlag(pair({ value: "$29." }, {}), "conflicts")).toBeNull();
   });
 
   it("makes a conflict with both sides, filed under the known claim's key", () => {
-    const plan = planFinding(pair({ value: "$39", quote: "Pro launches at $39.", factKey: "pro.price", title: "" }, {}), "conflicts");
+    const plan = planFlag(pair({ value: "$39", quote: "Pro launches at $39.", factKey: "pro.price", title: "" }, {}), "conflicts");
     expect(plan).toEqual({
       kind: "conflict",
       factKey: "pro.monthly.price",
@@ -160,12 +160,12 @@ describe("planFinding", () => {
   });
 
   it("makes the earlier document outdated, whichever of the two is the new one", () => {
-    const later = planFinding(pair({ value: "$39", asOf: "2026-12-03T00:00:00.000Z" }, {}), "supersedes");
+    const later = planFlag(pair({ value: "$39", asOf: "2026-12-03T00:00:00.000Z" }, {}), "supersedes");
     expect(later?.kind).toBe("outdated");
     expect(later?.evidence.map((e) => [e.docId, e.role])).toEqual([["d1", "outdated"], ["d2", "cause"]]);
     expect(later?.how).toBe('"Launch plan" says $39 (2026-12-03), which replaces what "Pricing" said on 2026-12-01: $29.');
 
-    const earlier = planFinding(pair({ value: "$39", asOf: "2026-11-20T00:00:00.000Z" }, {}), "supersedes");
+    const earlier = planFlag(pair({ value: "$39", asOf: "2026-11-20T00:00:00.000Z" }, {}), "supersedes");
     expect(earlier?.evidence.map((e) => [e.docId, e.role])).toEqual([["d2", "outdated"], ["d1", "cause"]]);
   });
 });
