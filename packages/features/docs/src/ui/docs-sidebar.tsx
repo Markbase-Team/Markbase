@@ -1,9 +1,13 @@
 "use client";
 
 import { memo, useEffect, useRef, useState } from "react";
-import { Search, X } from "lucide-react";
+import { ChevronRight, Search, X } from "lucide-react";
+import { cn } from "@markbase/ui/utils";
 import { submitKeys } from "@markbase/ui/keys";
 import { VaultTree } from "./vault-tree";
+import { FlaggedDocs, docsFor } from "./flagged-docs";
+import { useTreeFold } from "./use-tree-fold";
+import type { VaultFlags } from "./use-vault-flags";
 import { VaultSwitcher } from "./vault-switcher";
 import { DocSearchResults } from "./doc-search";
 import { isSharedScope } from "./scope";
@@ -31,6 +35,7 @@ export const DocsSidebar = memo(function DocsSidebar({
   vaults,
   focusedVaultId,
   treeVersion,
+  flags,
   loadingVaults,
   syncing,
   searching,
@@ -47,6 +52,8 @@ export const DocsSidebar = memo(function DocsSidebar({
   /** Bumped when the vault's doc set changes (create, or a daemon-synced file) so
    *  the tree re-fetches in place and shows it. */
   treeVersion: number;
+  /** What Markbase flagged in this vault: listed above the tree, marked in it. */
+  flags: VaultFlags;
   /** Which vault to show isn't known yet — the tree holds its fetch. */
   loadingVaults: boolean;
   /** The focused vault's first sync, while it runs. Null when idle. */
@@ -67,6 +74,9 @@ export const DocsSidebar = memo(function DocsSidebar({
   const [query, setQuery] = useState("");
   const trimmed = query.trim();
   const box = useRef<HTMLInputElement>(null);
+  const needsALook = docsFor(flags.docs, "attention").length > 0;
+  // With something to look at, the rest of the vault starts folded under it.
+  const [treeOpen, setTreeOpen] = useTreeFold(focusedVaultId, !needsALook);
 
   // Turning search on should put the cursor in it — otherwise the button opens a
   // field you then have to click.
@@ -131,15 +141,32 @@ export const DocsSidebar = memo(function DocsSidebar({
             </p>
           )
         ) : (
-          <VaultTree
-            key={focusedVaultId ?? "none"}
-            vaultId={focusedVaultId}
-            reloadKey={treeVersion}
-            awaitingScope={loadingVaults && !focusedVaultId}
-            syncing={syncing}
-            variant="sidebar"
-            onOpenDoc={(id, title, intent) => onOpenDoc(id, title ?? "Untitled", intent)}
-          />
+          <>
+            <FlaggedDocs docs={flags.docs} onOpenDoc={onOpenDoc} />
+            {flags.docs.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setTreeOpen(!treeOpen)}
+                aria-expanded={treeOpen}
+                className="flex w-full shrink-0 items-center gap-1.5 px-2 py-1.5 text-[11px] font-bold uppercase tracking-wider text-muted-foreground hover:text-foreground"
+              >
+                <ChevronRight className={cn("size-3.5 transition-transform", treeOpen && "rotate-90")} />
+                <span className="flex-1 text-left">All documents</span>
+              </button>
+            )}
+            {(treeOpen || flags.docs.length === 0) && (
+            <VaultTree
+              key={focusedVaultId ?? "none"}
+              vaultId={focusedVaultId}
+              reloadKey={treeVersion}
+              awaitingScope={loadingVaults && !focusedVaultId}
+              syncing={syncing}
+              variant="sidebar"
+              marks={flags.byDoc}
+              onOpenDoc={(id, title, intent) => onOpenDoc(id, title ?? "Untitled", intent)}
+            />
+            )}
+          </>
         )}
       </div>
 

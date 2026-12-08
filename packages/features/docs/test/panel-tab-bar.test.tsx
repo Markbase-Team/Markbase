@@ -4,7 +4,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { PanelTabBar, PANEL_TAB_ICONS } from "../src/ui/panel-tab-bar";
 
-// The panel's tab bar in the top strip: the four tabs in order, a click
+// The panel's tab bar in the top strip: the five tabs in order, a click
 // that opens or closes, and the left edge drawn only while the panel has a
 // column of its own below to continue it.
 
@@ -16,10 +16,10 @@ function draw(over: Partial<Parameters<typeof PanelTabBar>[0]> = {}) {
 }
 
 describe("PanelTabBar", () => {
-  it("shows Timeline first, then Analytics, Comments and History, and the agent's control after them", () => {
-    expect(PANEL_TAB_ICONS.map((t) => t.id)).toEqual(["timeline", "analytics", "comments", "history"]);
+  it("shows Flags first, then Timeline, Analytics, Comments and History, and the agent's control after them", () => {
+    expect(PANEL_TAB_ICONS.map((t) => t.id)).toEqual(["flags", "timeline", "analytics", "comments", "history"]);
     draw({ agent: <button type="button">Agent</button> });
-    expect(screen.getAllByRole("button").map((b) => b.getAttribute("aria-label") ?? b.textContent)).toEqual(["Timeline", "Analytics", "Comments", "History", "Agent"]);
+    expect(screen.getAllByRole("button").map((b) => b.getAttribute("aria-label") ?? b.textContent)).toEqual(["Flags", "Timeline", "Analytics", "Comments", "History", "Agent"]);
   });
 
   it("opens the panel to a tab, and closes it when the open tab is clicked again", () => {

@@ -4,7 +4,7 @@ import { api } from "@markbase/shared/api-client";
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { useDocsPorts } from "./ports";
 import { CachedCopyBadge, useCachedCopy } from "./use-cached-copy";
-import { Activity, ChartColumn, ChevronDown, ChevronUp, Clock, Code2, Eye, MessageSquare, Search, X } from "lucide-react";
+import { Activity, ChartColumn, ChevronDown, ChevronUp, Clock, Code2, Eye, Flag, MessageSquare, Search, X } from "lucide-react";
 import { ClaudeMark } from "./claude-mark";
 import {
   getMarkdown,
@@ -18,6 +18,7 @@ import { DocMarkdownEditor } from "./doc-markdown-editor";
 import type { Capability } from "@markbase/docs/server";
 import { cn } from "@markbase/ui/utils";
 import type { OpenIntent } from "@markbase/shared/docs/workspace-tabs";
+import { flagFixPrompt, type FlagEvidenceView, type FlagView } from "@markbase/shared/docs";
 import {
   DocEditor,
   type EditorSelection,
@@ -29,7 +30,12 @@ import { VersionPreview } from "./version-preview";
 import { useDocVersions } from "./use-doc-versions";
 import { CommentsPanel } from "./comments-panel";
 import { DocAnalytics } from "./doc-analytics";
+import { DocFlagsPanel } from "./doc-flags-panel";
+import { requestQuoteJump, useQuoteJump } from "./quote-jump";
+import { askAgent } from "./agent-requests";
 import { DocTimeline } from "./doc-timeline";
+import { useDocFlags } from "./use-doc-flags";
+import { flagsChanged } from "./use-vault-flags";
 import { changedSinceOf, useDocTimeline } from "./use-doc-timeline";
 import { usePanelOverlay } from "./use-panel-overlay";
 import type { PanelTab } from "./panel-tabs";
@@ -80,6 +86,7 @@ export function DocView({
   panelWidth: controlledPanelWidth,
   onPanelWidthChange,
   onOpenWikiLink,
+  onOpenDoc,
   agentHosted = false,
   onAgentSelection,
   onPanelOverlayChange,
@@ -117,6 +124,8 @@ export function DocView({
   publish?: { published: boolean; url: string | null };
   /** Follow a `[[wiki-link]]` to another doc in the vault — here, or in a new tab. */
   onOpenWikiLink?: (target: string, intent: OpenIntent) => void;
+  /** Open a document by id, in this tab: a flag's quote from another document. */
+  onOpenDoc?: (docId: string, title: string) => void;
   /** The workspace draws one agent panel beside every document, so with the
    *  Claude tab showing this document gives up its right-hand column (see
    *  DocsWorkspace). The guest page, which has no workspace, leaves this off and
@@ -342,6 +351,31 @@ export function DocView({
     editorHandles.current.get(activeTabId)?.scrollToQuote(quote);
   }
 
+  // A flag's quote, pressed: the passage is scrolled to and flashed, in this
+  // document or, once it is open, in the one the quote is from.
+  const holdsDoc = useCallback((id: string) => tabDocs.some((t) => t.id === id), [tabDocs]);
+  const jumpToQuote = useCallback((id: string, quote: string) => {
+    setActiveTabId(id);
+    return editorHandles.current.get(id)?.scrollToQuote(quote) ?? false;
+  }, []);
+  useQuoteJump(holdsDoc, jumpToQuote);
+  function openQuote(evidence: FlagEvidenceView) {
+    if (!evidence.doc_id || !evidence.quote) return;
+    if (!holdsDoc(evidence.doc_id)) onOpenDoc?.(evidence.doc_id, evidence.title);
+    requestQuoteJump({ docId: evidence.doc_id, quote: evidence.quote });
+  }
+
+  // "Fix with agent": the flag goes to the Claude Code chat as its next message.
+  // In a browser there is no agent to run it; the chat opens and says so.
+  async function fixWithAgent(flag: FlagView) {
+    if (ports.agent) {
+      const { ready } = await ports.agent.ensureReady();
+      if (!ready) return;
+      askAgent(flagFixPrompt(flag, activeTabId));
+    }
+    onPanelTabChange("claude");
+  }
+
   // Scroll-spy: the current tab is the last section whose top has reached the
   // top of the scroll area.
   useEffect(() => {
@@ -390,6 +424,14 @@ export function DocView({
   // the panel is open. A guest has no account to confirm with and sees none.
   const timeline = useDocTimeline(activeTabId, !isGuest);
   const changedSince = changedSinceOf(timeline.timeline);
+  // What Markbase flagged on it. Confirming the text is one way a flag goes,
+  // so a confirmation asks for the flags again.
+  const flags = useDocFlags(activeTabId, !isGuest);
+  const confirmAndReflag = useCallback(async () => {
+    await timeline.confirm();
+    await flags.refresh();
+    flagsChanged();
+  }, [timeline.confirm, flags.refresh]);
 
   return (
     <main ref={rootRef} className="relative flex h-full w-full min-w-0">
@@ -619,6 +661,11 @@ export function DocView({
               {!chromeInHeader && (
                 <div className="mb-2 flex shrink-0 items-center gap-1">
                   {!isGuest && (
+                    <TabButton active={panelTab === "flags"} onClick={() => onPanelTabChange("flags")} label="Flags">
+                      <Flag className="size-4" />
+                    </TabButton>
+                  )}
+                  {!isGuest && (
                     <TabButton
                       active={panelTab === "timeline"}
                       onClick={() => onPanelTabChange("timeline")}
@@ -679,7 +726,23 @@ export function DocView({
                 </div>
               ) : (
                 <div className={cn("min-h-0 flex-1", panelTab === "timeline" ? "flex flex-col" : "overflow-y-auto pr-1")}>
-                  {panelTab === "timeline" ? (
+                  {panelTab === "flags" ? (
+                    <DocFlagsPanel
+                      key={activeTabId}
+                      docId={activeTabId}
+                      flags={flags.flags}
+                      loading={flags.loading}
+                      editable={editable && !isGuest}
+                      onDismiss={(id) => void flags.dismiss(id)}
+                      dismissing={flags.dismissing}
+                      error={flags.error ?? timeline.error}
+                      onConfirm={() => void confirmAndReflag()}
+                      confirming={timeline.confirming}
+                      timeline={timeline.timeline}
+                      onOpenQuote={openQuote}
+                      onFix={vaultId ? (flag) => void fixWithAgent(flag) : undefined}
+                    />
+                  ) : panelTab === "timeline" ? (
                     <DocTimeline
                       key={activeTabId}
                       timeline={timeline.timeline}

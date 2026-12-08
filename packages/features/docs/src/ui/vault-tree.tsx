@@ -9,6 +9,8 @@ import { cn } from "@markbase/ui/utils";
 import { LocalDate } from "./local-date";
 import { RelativeTime } from "@markbase/ui/relative-time";
 import { useIsActiveDoc } from "./active-doc";
+import { FlagMarks } from "./flag-marks";
+import type { FlagKind } from "@markbase/shared/docs";
 import {
   ChevronRight,
   ChevronsDownUp,
@@ -111,6 +113,7 @@ export function VaultTree({
   reloadKey = 0,
   awaitingScope = false,
   syncing = null,
+  marks,
 }: {
   vaultId: string | null;
   /** Open a document — in the current tab, or a new one (⌘/Ctrl or middle click). */
@@ -126,6 +129,8 @@ export function VaultTree({
   awaitingScope?: boolean;
   /** The vault's first sync, while it runs — shown under the tree. */
   syncing?: { done: number; total: number } | null;
+  /** The kinds of flag on each flagged document, for a mark beside its name. */
+  marks?: ReadonlyMap<string, FlagKind[]>;
 }) {
   const { push, refresh } = useNavigation();
   const dense = variant === "sidebar";
@@ -450,6 +455,7 @@ export function VaultTree({
   function DocRow({ doc, depth }: { doc: DocMeta; depth: number }) {
     const p = pathOf(doc);
     const active = useIsActiveDoc(doc.id);
+    const flagged = marks?.get(doc.id) ?? [];
     // Past where a folder's chevron (size-4) + gap sits, so a root doc's title
     // lines up with folder names instead of hugging the edge.
     const indent = (dense ? 8 : 16) + depth * (dense ? 14 : 20) + 24;
@@ -495,8 +501,11 @@ export function VaultTree({
             // The preview: what the document is called, how it opens, and when
             // it last changed — enough to pick one without opening any.
             <span className="flex min-w-0 flex-1 flex-col gap-0.5 py-2">
+              <span className="flex min-w-0 items-center gap-1.5">
               <span className="truncate text-sm font-semibold text-foreground">
                 {doc.title || "Untitled"}
+              </span>
+              <FlagMarks kinds={flagged} />
               </span>
               {doc.excerpt && (
                 <span className="line-clamp-2 text-xs leading-snug text-muted-foreground">
@@ -510,6 +519,7 @@ export function VaultTree({
           ) : (
             <>
               <span className="min-w-0 flex-1 truncate">{doc.title || "Untitled"}</span>
+              <FlagMarks kinds={flagged} className="mr-2" />
               <span className="shrink-0 text-xs text-muted-foreground">
                 <LocalDate value={doc.updated_at} />
               </span>

@@ -15,6 +15,7 @@ import { cn } from "@markbase/ui/utils";
 import { AgentMenu } from "./doc-action-set";
 import { PanelTabBar } from "./panel-tab-bar";
 import type { PanelTab } from "./panel-tabs";
+import type { FlagKind } from "@markbase/shared/docs";
 import { OpenDocTabs } from "./open-doc-tabs";
 import {
   currentEntry,
@@ -77,7 +78,9 @@ export function DocsWorkspace({
   userId,
   userName,
   vaultId,
+  flagMarks,
   onOpenWikiLink,
+  onOpenDoc,
 }: {
   tabs: DocTab[];
   activeTabId: string | null;
@@ -105,8 +108,12 @@ export function DocsWorkspace({
   userName: string;
   /** The focused vault — lets a document be shown from local data alone. */
   vaultId?: string | null;
+  /** The kinds of flag on each flagged document, for a mark on its tab. */
+  flagMarks?: ReadonlyMap<string, FlagKind[]>;
   /** Follow a `[[wiki-link]]`: resolve to a vault doc and open it — here, or in a new tab. */
   onOpenWikiLink?: (target: string, intent: OpenIntent) => void;
+  /** Open a document by id in the current tab: a flag's quote from another document. */
+  onOpenDoc?: (docId: string, title: string) => void;
 }) {
   const store = useDocsStore();
   const ports = useDocsPorts();
@@ -272,6 +279,7 @@ export function DocsWorkspace({
         // was given a document's placeholder title.
         title: specialTitle(currentEntry(t)?.docId ?? "") || currentEntry(t)?.title || "New tab",
         pinned: t.pinned,
+        flags: flagMarks?.get(currentEntry(t)?.docId ?? ""),
       }))}
       activeTabId={activeTabId}
       onSelect={onSelectTab}
@@ -363,6 +371,7 @@ export function DocsWorkspace({
                 onOpenShare={openShare}
                 isDesktop={isDesktop}
                 onOpenWikiLink={onOpenWikiLink}
+                onOpenDoc={onOpenDoc}
                 onCloseTab={onCloseActiveTab}
                 onAgentSelection={reportAgentSelection}
               />
@@ -412,6 +421,7 @@ const DocViewSlot = memo(function DocViewSlot({
   onOpenShare,
   isDesktop,
   onOpenWikiLink,
+  onOpenDoc,
   onCloseTab,
   onAgentSelection,
 }: {
@@ -427,6 +437,7 @@ const DocViewSlot = memo(function DocViewSlot({
   onOpenShare: () => void;
   isDesktop: boolean;
   onOpenWikiLink?: (target: string, intent: OpenIntent) => void;
+  onOpenDoc?: (docId: string, title: string) => void;
   /** Close the tab this document is in — the way out of a notice. */
   onCloseTab: () => void;
   /** Report this document's selection to the workspace's agent panel. */
@@ -472,6 +483,7 @@ const DocViewSlot = memo(function DocViewSlot({
       isDesktop={isDesktop}
       chromeInHeader
       onOpenWikiLink={onOpenWikiLink}
+      onOpenDoc={onOpenDoc}
       agentHosted
       onAgentSelection={onAgentSelection}
     />

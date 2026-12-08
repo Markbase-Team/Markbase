@@ -34,6 +34,14 @@ vi.mock("../src/server/confirmations", () => ({
   listConfirmations: async () => [...rows],
 }));
 vi.mock("../src/server/doc-events", () => ({ listDocEvents: async () => [...external] }));
+/** What was told it is no longer unchecked: [vault, document, by]. */
+const closed: [string | null, string, string][] = [];
+vi.mock("../src/server/doc-flags", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/server/doc-flags")>()),
+  closeUnchecked: async (vaultId: string | null, docId: string, by: string) => {
+    closed.push([vaultId, docId, by]);
+  },
+}));
 vi.mock("../src/server/webhooks", () => ({ githubRepositoryOf: async (vaultId: string | null) => (vaultId === "vault_1" ? repository : null) }));
 vi.mock("../src/server/members", () => ({ getMemberCapability: async () => null, setMemberPath: async () => true, removeMember: async () => true }));
 vi.mock("../src/server/links", () => ({ getLinkByToken: async () => null }));
@@ -87,6 +95,8 @@ describe("docs_verifyDoc", () => {
     expect(answer.verified.by).toBe("human:owner_1");
     expect(answer.trust).toBe("human_confirmed");
     expect(getMarkdown(doc)).toBe(TEXT);
+    // Confirmed text is no longer unchecked, said at once and not left to the next scan.
+    expect(closed.at(-1)).toEqual(["vault_1", "doc_1", "human:owner_1"]);
 
     const body = await status();
     expect(body.trust).toBe("human_confirmed");
