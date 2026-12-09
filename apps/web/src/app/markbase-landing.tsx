@@ -27,6 +27,8 @@ const STAY_IN_TOUCH_HREF = "/#stay-in-touch";
 const SITE_URL = "https://markbase.so";
 const ORG_URL = "https://github.com/Markbase-Team";
 const NPM_CLI_URL = "https://www.npmjs.com/package/@markbase/cli";
+/** Markbase on MarkdownList, a directory of markdown tools. */
+const MARKDOWNLIST_URL = "https://markdownlist.com/tools/markbase";
 
 // The landing's own type, scoped to this page so the app keeps DM Sans:
 // Manrope for display and card titles, Geist for everything else, Fragment
@@ -221,6 +223,10 @@ export async function MarkbaseLanding() {
               </p>
               <a href={REPO_URL} className="inline-flex items-center gap-2 text-sm text-zinc-600 transition hover:text-zinc-900">
                 <GitFork className="size-3.5 text-zinc-900" /> Open source under Markbase-Team on GitHub
+              </a>
+              {/* MarkdownList's badge, kept in public/ so the page loads nothing from their site. */}
+              <a href={MARKDOWNLIST_URL} className="transition hover:opacity-80">
+                <Image src="/badges/listed-on-markdownlist.svg" alt="Listed on MarkdownList" width={214} height={28} unoptimized />
               </a>
             </div>
           </div>
