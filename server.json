@@ -1,0 +1,18 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "so.markbase/markbase",
+  "title": "Markbase",
+  "description": "Always up-to-date docs, written by your team and your agents.",
+  "websiteUrl": "https://markbase.so",
+  "repository": {
+    "url": "https://github.com/Markbase-Team/Markbase",
+    "source": "github"
+  },
+  "version": "1.0.0",
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://markbase.so/mcp"
+    }
+  ]
+}
