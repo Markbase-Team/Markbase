@@ -76,8 +76,13 @@ describe("parseAgentTools", () => {
       tools: [{ name: "docs_newThing", description: "New", method: "POST", path: "/docs/:id/new", params: [{ name: "x", type: "string" }] }],
     });
     expect(parseAgentTools(body)).toEqual([
-      { name: "docs_newThing", description: "New", method: "POST", path: "/docs/:id/new", params: [{ name: "x", type: "string" }], readOnly: false, destructive: false },
+      { name: "docs_newThing", description: "New", method: "POST", path: "/docs/:id/new", params: [{ name: "x", type: "string" }], readOnly: false, destructive: false, openWorld: false },
     ]);
+  });
+
+  it("keeps a tool's word that it reaches past the account", () => {
+    const body = JSON.stringify({ tools: [{ name: "docs_shareThing", description: "Share", method: "POST", path: "/docs/:id/share", openWorld: true }] });
+    expect(parseAgentTools(body)?.[0].openWorld).toBe(true);
   });
 
   it("refuses an answer that is not a tool list, whole", () => {

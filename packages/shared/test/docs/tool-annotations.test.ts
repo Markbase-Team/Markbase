@@ -22,7 +22,7 @@ describe("every tool an agent is offered", () => {
       const a = toolAnnotations(t);
       if (a.readOnlyHint) expect(a.destructiveHint, t.name).toBe(false);
       if (t.destructive) expect(a.destructiveHint, t.name).toBe(true);
-      expect(a.openWorldHint).toBe(false);
+      expect(a.openWorldHint, t.name).toBe(t.openWorld);
     }
     const byName = Object.fromEntries(tools.map((t) => [t.name, toolAnnotations(t)]));
     expect(byName.docs_editDoc.destructiveHint).toBe(true);
@@ -30,6 +30,10 @@ describe("every tool an agent is offered", () => {
     expect(byName.docs_createDoc.destructiveHint).toBe(false);
     expect(byName.docs_addComment.destructiveHint).toBe(false);
     expect(byName.docs_readDoc.readOnlyHint).toBe(true);
+    // OpenAI's plugin review: what reaches past the account says so.
+    for (const name of ["docs_createLink", "docs_publish", "docs_createWebhook"]) expect(byName[name].openWorldHint, name).toBe(true);
+    expect(byName.docs_editDoc.openWorldHint).toBe(false);
+    expect(byName.docs_createWebhook.title).toBe("Create a webhook");
   });
 
   it("has a name of 64 characters or fewer", () => {

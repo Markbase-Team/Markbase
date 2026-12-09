@@ -143,6 +143,7 @@ export const publishEndpoint = endpoint({
     { name: "version", type: "number", description: "The version index (from /history) to publish; omitted, the text as it stands." },
   ],
   summary: "Publish a document to the web (anyone with the URL can read it)",
+  openWorld: true,
 }, async (req, { id }, auth) => {
   let body: { version?: number } = {};
   try {

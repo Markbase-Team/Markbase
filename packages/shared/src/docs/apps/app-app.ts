@@ -32,6 +32,7 @@ export const EMBED_TOOLS: readonly AgentTool[] = [
     params: [{ name: "doc", type: "string", description: "The document to open; omitted, the documents list." }],
     readOnly: true,
     destructive: false,
+    openWorld: false,
   },
   {
     name: EMBED_SESSION_TOOL,
@@ -41,6 +42,7 @@ export const EMBED_TOOLS: readonly AgentTool[] = [
     params: [{ name: "doc", type: "string" }],
     readOnly: false,
     destructive: false,
+    openWorld: false,
   },
 ];
 

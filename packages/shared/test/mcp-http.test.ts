@@ -25,6 +25,7 @@ const READ: AgentTool = {
   params: [{ name: "tab", type: "string" }],
   readOnly: true,
   destructive: false,
+  openWorld: false,
 };
 const EDIT: AgentTool = {
   name: "docs_editDoc",
@@ -34,6 +35,7 @@ const EDIT: AgentTool = {
   params: [{ name: "quote", type: "string", required: true }],
   readOnly: false,
   destructive: false,
+  openWorld: false,
 };
 
 function host(answer: ToolAnswer = { ok: true, status: 200, body: '{"ok":true}' }) {

@@ -147,6 +147,7 @@ export const createLinkEndpoint = endpoint({
     { name: "capability", type: "string", description: "editor / commenter / viewer." },
   ],
   summary: "Create a share link",
+  openWorld: true,
 }, async (req, { id }, auth) => {
   let body: { mode?: string; capability?: string } = {};
   try {

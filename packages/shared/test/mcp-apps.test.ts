@@ -23,6 +23,7 @@ const READ: AgentTool = {
   params: [],
   readOnly: true,
   destructive: false,
+  openWorld: false,
 };
 const LIST: AgentTool = { ...READ, name: "docs_listDocs", path: "/docs" };
 

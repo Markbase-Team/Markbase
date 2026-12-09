@@ -31,6 +31,8 @@ export interface AgentTool {
   readOnly: boolean;
   /** It removes something that cannot be brought back. */
   destructive: boolean;
+  /** It reaches past this account: anyone with a link, or another service. */
+  openWorld: boolean;
 }
 
 function toolOf(e: EndpointDef): AgentTool {
@@ -48,6 +50,7 @@ function toolOf(e: EndpointDef): AgentTool {
     })),
     readOnly: e.method === "GET",
     destructive: e.destructive === true,
+    openWorld: e.openWorld === true,
   };
 }
 
@@ -90,8 +93,9 @@ export interface ToolAnnotations {
  * How a tool is described to an agent's app. Read-only tools can run without
  * asking; a tool that changes or removes something (an edit, a rename, a
  * publish, a delete) is marked destructive, as MCP defines it, so the app
- * asks first. Only creating something new is not. Every tool acts on this
- * service alone, so none is open-world. Shared by the local and hosted
+ * asks first. Only creating something new is not. A tool is open-world when
+ * what it makes reaches past the account: a share link, a page on the web, a
+ * webhook another service posts to. Shared by the local and hosted
  * servers so both say the same.
  */
 export function toolAnnotations(tool: AgentTool): ToolAnnotations {
@@ -99,7 +103,7 @@ export function toolAnnotations(tool: AgentTool): ToolAnnotations {
     title: toolTitle(tool),
     readOnlyHint: tool.readOnly,
     destructiveHint: !tool.readOnly && (tool.destructive || !additive(tool)),
-    openWorldHint: false,
+    openWorldHint: tool.openWorld,
   };
 }
 
@@ -209,6 +213,7 @@ function toolFrom(value: Json): AgentTool | null {
     params: list.filter((p): p is EndpointParam => p !== null),
     readOnly: typeof value.readOnly === "boolean" ? value.readOnly : method === "GET",
     destructive: value.destructive === true,
+    openWorld: value.openWorld === true,
   };
 }
 
