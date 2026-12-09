@@ -18,13 +18,30 @@ export const GA_SIGN_UP_MAX_AGE = 60 * 60 * 24;
 /** Event parameters: short strings. */
 export type GaParams = Record<string, string>;
 
+/** What gtag takes with an event: its parameters, and how to hear it was sent. */
+export type GaEventParams = Record<string, string | number | (() => void)>;
+
 interface GtagGlobal {
-  gtag?: (command: "event", name: string, params: GaParams) => void;
+  gtag?: (command: "event", name: string, params: GaEventParams) => void;
 }
 
 /** Report an event to Google Analytics, where it is loaded; nothing anywhere else. */
 export function gaEvent(name: string, params: GaParams = {}): void {
   (globalThis as typeof globalThis & GtagGlobal).gtag?.("event", name, params);
+}
+
+/**
+ * Report an event and settle once gtag.js has sent it, or after `timeoutMs`
+ * when it has not (still loading, blocked, or not on this page). For a page
+ * about to leave on its own: an event still queued when it goes is lost.
+ */
+export function gaEventSent(name: string, params: GaParams, timeoutMs: number): Promise<void> {
+  const gtag = (globalThis as typeof globalThis & GtagGlobal).gtag;
+  if (!gtag) return Promise.resolve();
+  return new Promise((resolve) => {
+    setTimeout(resolve, timeoutMs);
+    gtag("event", name, { ...params, event_callback: () => resolve(), event_timeout: timeoutMs });
+  });
 }
 
 /** Whether a link downloads the Mac app: the permalink, or a build on the releases page. */
