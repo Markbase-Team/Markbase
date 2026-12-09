@@ -1,6 +1,9 @@
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { authorizationServerMetadata } from "@markbase/server/mcp-oauth";
+import { DEFAULT_APP_URL } from "@markbase/shared/instance";
+import { GET as challenge } from "../src/app/openai-apps-challenge/route";
+import nextConfig from "../next.config";
 import { SITE_DESCRIPTION } from "@/lib/seo";
 
 // The package submitted to OpenAI's plugin directory (chatgpt-plugin/). These
@@ -102,5 +105,24 @@ describe("the ChatGPT plugin package", () => {
     for (const f of ["mcp.json", "skills/get-started/SKILL.md", openai.interface.logo]) {
       expect(existsSync(new URL(f, dir)), f).toBe(true);
     }
+  });
+});
+
+describe("/.well-known/openai-apps-challenge", () => {
+  it("is rewritten to the route that answers it", async () => {
+    const rewrites = await nextConfig.rewrites!();
+    const list = Array.isArray(rewrites) ? rewrites : rewrites.beforeFiles ?? [];
+    expect(list).toContainEqual({ source: "/.well-known/openai-apps-challenge", destination: "/openai-apps-challenge" });
+  });
+
+  it("serves the dashboard's token as plain text on markbase.so", async () => {
+    const res = challenge(new Request(`${DEFAULT_APP_URL}/openai-apps-challenge`));
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("text/plain; charset=utf-8");
+    expect(await res.text()).toMatch(/^[A-Za-z0-9_-]{43}$/);
+  });
+
+  it("is not there on any other host, a self-hosted copy included", () => {
+    expect(challenge(new Request("https://docs.acme.internal/openai-apps-challenge")).status).toBe(404);
   });
 });
