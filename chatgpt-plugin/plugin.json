@@ -11,8 +11,8 @@
     "com.openai": {
       "interface": {
         "displayName": "Markbase",
-        "shortDescription": "Always up-to-date docs",
-        "longDescription": "Always up-to-date docs, written by your team and your agents. One markdown folder for people and agents. Ask ChatGPT to save a conversation as a document, edit the exact passage you name, comment on the line, or share a link. Every change is a version, so you can see who wrote each line. Markbase only reaches the documents your connected account can access.",
+        "shortDescription": "Up-to-date team knowledge",
+        "longDescription": "Up-to-date institutional knowledge, written by your team and your agents. One markdown folder for people and agents. Ask ChatGPT to save a conversation as a document, edit the exact passage you name, comment on the line, or share a link. Every change is a version, so you can see who wrote each line. Markbase only reaches the documents your connected account can access.",
         "developerName": "Markbase",
         "category": "Productivity",
         "capabilities": ["Create documents", "Edit documents", "Comment", "Share links", "Search documents"],

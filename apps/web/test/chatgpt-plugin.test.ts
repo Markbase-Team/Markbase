@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { authorizationServerMetadata } from "@markbase/server/mcp-oauth";
-import { SITE_DESCRIPTION, SITE_TAGLINE } from "@/lib/seo";
+import { SITE_DESCRIPTION } from "@/lib/seo";
 
 // The package submitted to OpenAI's plugin directory (chatgpt-plugin/). These
 // are the limits its upload checks, from developers.openai.com/apps-sdk/deploy/
@@ -53,7 +53,9 @@ const openai = manifest.extensions["com.openai"];
 describe("the ChatGPT plugin package", () => {
   it("says what the site says about Markbase", () => {
     expect(manifest.description).toBe(SITE_DESCRIPTION);
-    expect(openai.interface.longDescription.startsWith(SITE_TAGLINE)).toBe(true);
+    // OpenAI refuses "Always up-to-date docs" as a promise the plugin cannot keep.
+    expect(openai.interface.longDescription).not.toMatch(/always up-to-date/i);
+    expect(openai.interface.shortDescription).toBe("Up-to-date team knowledge");
   });
 
   it("fits the directory's limits", () => {
