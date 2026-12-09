@@ -18,6 +18,7 @@ const INTRO = `# Markbase
 - Comments anchor to the exact text. Documents are shared with roles (viewer, commenter, editor) or by link with people who have no account.
 - Open source (Apache-2.0) and self-hostable on Supabase with Docker or Vercel; free to use at ${SITE}.
 - Clients: the web app, a macOS desktop app, and a CLI (@markbase/cli) that runs the sync, an MCP server and the HTTP API.
+- HTTP API: an OpenAPI 3.1 document at ${SITE}/api/v1/openapi.json lists every endpoint an agent may call; MCP server at ${SITE}/mcp.
 - Source: ${REPO_URL}
 - Also at: ${SITE_PROFILES.join(", ")}
 - Not to be confused: ${SITE_DISAMBIGUATION}`;
