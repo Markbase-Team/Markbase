@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { authorizationServerMetadata } from "@markbase/server/mcp-oauth";
 import { SITE_DESCRIPTION, SITE_TAGLINE } from "@/lib/seo";
 
 // The package submitted to OpenAI's plugin directory (chatgpt-plugin/). These
@@ -28,6 +29,19 @@ interface Manifest {
         logo: string;
       };
       review: { test_cases: { positive: TestCase[]; negative: TestCase[] } };
+    };
+  };
+}
+
+interface McpConfig {
+  mcpServers: {
+    markbase: {
+      url: string;
+      extensions: {
+        "com.openai": {
+          auth: { type: string; authorizationUrl: string; tokenUrl: string; registrationUrl: string; client: { mode: string } };
+        };
+      };
     };
   };
 }
@@ -62,6 +76,21 @@ describe("the ChatGPT plugin package", () => {
       expect(c.description && c.prompt && c.tools_triggered && c.expected_behavior).toBeTruthy();
     }
     for (const c of negative) expect(c.description && c.prompt).toBeTruthy();
+  });
+
+  it("declares the server's sign in the way the directory asks, matching what markbase.so serves", () => {
+    const mcp: McpConfig = JSON.parse(readFileSync(new URL("mcp.json", dir), "utf8"));
+    const server = mcp.mcpServers.markbase;
+    const meta = authorizationServerMetadata("https://markbase.so");
+    expect(server.url).toBe("https://markbase.so/mcp");
+    // OAuth with dynamic client registration: the upload refuses a server with no auth.type.
+    expect(server.extensions["com.openai"].auth).toEqual({
+      type: "oauth",
+      authorizationUrl: meta.authorization_endpoint,
+      tokenUrl: meta.token_endpoint,
+      registrationUrl: meta.registration_endpoint,
+      client: { mode: "dcr" },
+    });
   });
 
   it("holds only what an upload accepts", () => {
