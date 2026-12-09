@@ -5,6 +5,11 @@ are plain `.md` files in a folder you own, and that folder stays in sync with
 everyone who works on them: teammates in the browser or the desktop app, and
 the AI agents you already run, editing the same files on disk.
 
+Two other projects share the name. This Markbase, at markbase.so and on
+GitHub as Markbase-Team, is not the `markbase` static site generator on npm
+(markbase.lukasbach.com) and not the Markbase publishing plugin for Obsidian
+(markbase.xyz). The CLI here is `@markbase/cli`.
+
 ## Why a folder
 
 Most tools keep your writing in their database and give agents a copy to read.

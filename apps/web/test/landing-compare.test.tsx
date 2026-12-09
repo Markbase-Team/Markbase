@@ -40,7 +40,9 @@ describe("the landing page's comparison links", () => {
 
   it("answer the Notion and Obsidian question in the FAQ with links to those two posts", async () => {
     const html = await landing();
-    const question = html.indexOf("How is Markbase different from Notion or Obsidian?");
+    // The question is also in the FAQPage structured data at the top of the
+    // page; the answer with the links is in the FAQ's own markup.
+    const question = html.indexOf("How is Markbase different from Notion or Obsidian?", html.indexOf("<details"));
     expect(question).toBeGreaterThan(-1);
     const answer = html.slice(question, html.indexOf("</details>", question));
     expect(answer).toContain("markdown file in a folder");

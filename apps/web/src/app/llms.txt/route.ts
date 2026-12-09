@@ -1,6 +1,6 @@
 import { REPO_URL } from "@markbase/shared/downloads";
 import { BLOG_POSTS } from "@/lib/blog";
-import { SITE_DESCRIPTION } from "@/lib/seo";
+import { SITE_DESCRIPTION, SITE_DISAMBIGUATION, SITE_OG_IMAGE, SITE_PROFILES, SITE_SCREENSHOT } from "@/lib/seo";
 import { DOCS_NAV, docsDescription, docsPage } from "@/lib/docs-nav";
 
 // /llms.txt (llmstxt.org): what Markbase is and where its pages are, for AI
@@ -18,7 +18,16 @@ const INTRO = `# Markbase
 - Comments anchor to the exact text. Documents are shared with roles (viewer, commenter, editor) or by link with people who have no account.
 - Open source (Apache-2.0) and self-hostable on Supabase with Docker or Vercel; free to use at ${SITE}.
 - Clients: the web app, a macOS desktop app, and a CLI (@markbase/cli) that runs the sync, an MCP server and the HTTP API.
-- Source: ${REPO_URL}`;
+- Source: ${REPO_URL}
+- Also at: ${SITE_PROFILES.join(", ")}
+- Not to be confused: ${SITE_DISAMBIGUATION}`;
+
+// Pictures of the product at plain addresses, so an answer that shows one
+// shows this Markbase.
+const IMAGES = `## Images
+
+- [Product screenshot](${SITE}${SITE_SCREENSHOT.url}): ${SITE_SCREENSHOT.alt} (${SITE_SCREENSHOT.width}×${SITE_SCREENSHOT.height} PNG)
+- [Social card](${SITE}${SITE_OG_IMAGE.url}): the headline over the product screenshot (${SITE_OG_IMAGE.width}×${SITE_OG_IMAGE.height} PNG)`;
 
 function llmsTxt(): string {
   const sections = DOCS_NAV.map((section) => {
@@ -37,6 +46,7 @@ function llmsTxt(): string {
     INTRO,
     ...sections,
     `## Blog\n\n${blog.join("\n")}`,
+    IMAGES,
     `## Optional\n\n- [Releases](${SITE}/releases): the desktop app's releases\n- [Contact](${SITE}/contact)\n- [Privacy](${SITE}/privacy-policy)\n- [Terms](${SITE}/terms)`,
   ].join("\n\n") + "\n";
 }
