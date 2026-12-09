@@ -26,3 +26,20 @@ describe("the MarkdownList badge", () => {
     expect(svg).not.toMatch(/<script|\son\w+=|href="https?:/i);
   });
 });
+
+describe("the footer's listings", () => {
+  it("links every directory that lists Markbase, Glama among them", async () => {
+    const { SiteFooter } = await import("@/components/site-footer");
+    const html = renderToStaticMarkup(<SiteFooter />);
+    const text = html.replace(/<[^>]+>/g, "");
+    expect(text).toContain("Listed on MarkdownList and Glama");
+    expect(html).toContain('href="https://markdownlist.com/tools/markbase"');
+    // awesome-remote-mcp-servers lists a server only when its site links here.
+    expect(html).toContain('href="https://glama.ai/mcp/connectors/so.markbase/markbase"');
+  });
+
+  it("joins a list the way a sentence does", async () => {
+    const { joinerBefore } = await import("@/lib/listings");
+    expect([0, 1, 2].map((i) => joinerBefore(i, 3))).toEqual(["", ", ", " and "]);
+  });
+});

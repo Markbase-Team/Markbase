@@ -13,6 +13,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { SiteFooter } from "@/components/site-footer";
+import { MARKDOWNLIST_URL } from "@/lib/listings";
 
 import { MAC_DOWNLOAD_URL, MAC_FIRST_OPEN_NOTE, REPO_URL } from "@markbase/shared/downloads";
 import { COMPARISONS } from "@/lib/comparisons";
@@ -27,8 +28,6 @@ const STAY_IN_TOUCH_HREF = "/#stay-in-touch";
 const SITE_URL = "https://markbase.so";
 const ORG_URL = "https://github.com/Markbase-Team";
 const NPM_CLI_URL = "https://www.npmjs.com/package/@markbase/cli";
-/** Markbase on MarkdownList, a directory of markdown tools. */
-const MARKDOWNLIST_URL = "https://markdownlist.com/tools/markbase";
 
 // The landing's own type, scoped to this page so the app keeps DM Sans:
 // Manrope for display and card titles, Geist for everything else, Fragment
