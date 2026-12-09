@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="214" height="28" viewBox="0 0 214 28" role="img" aria-labelledby="title description">
+  <title id="title">Listed on MarkdownList</title>
+  <desc id="description">A badge showing that a project is listed on MarkdownList</desc>
+  <clipPath id="badge-shape">
+    <rect width="214" height="28" rx="6" />
+  </clipPath>
+  <g clip-path="url(#badge-shape)">
+    <rect width="96" height="28" fill="#151513" />
+    <rect x="96" width="118" height="28" fill="#b84b32" />
+  </g>
+  <g transform="translate(3 3) scale(.6875)">
+    <rect width="30" height="30" x="1" y="1" rx="8" fill="#24241f" />
+    <path fill="#f6f6f2" d="M7.5 5h12.8c.64 0 1.26.22 1.76.62l5 3.9c1.35 1.05.6 3.2-1.1 3.2-.62 0-1.22-.2-1.7-.58L21.66 10H7.5a2.5 2.5 0 0 1 0-5Z" />
+    <path fill="#f6f6f2" d="M7.5 13h12.8c.64 0 1.26.22 1.76.62l5 3.9c1.35 1.05.6 3.2-1.1 3.2-.62 0-1.22-.2-1.7-.58L21.66 18H7.5a2.5 2.5 0 0 1 0-5Z" />
+    <path fill="#dd765b" d="M7.5 21h12.8c.64 0 1.26.22 1.76.62l4.38 3.42c1.12.88.5 2.68-.93 2.68H7.5a3.36 3.36 0 0 1 0-6.72Z" />
+  </g>
+  <text x="61" y="18" fill="#f6f6f2" font-family="Verdana,Arial,sans-serif" font-size="10" text-anchor="middle">LISTED ON</text>
+  <text x="155" y="18" fill="#fffaf7" font-family="Verdana,Arial,sans-serif" font-size="11" font-weight="700" text-anchor="middle">MarkdownList</text>
+</svg>
