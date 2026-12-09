@@ -1,9 +1,15 @@
 # Markbase in the ChatGPT apps directory
 
-What OpenAI's submission portal asks for, filled in for Markbase. The portal
-is in the OpenAI Platform dashboard; it publishes apps as plugins. Only an
-org owner (or someone given the role) can submit, and the publisher identity
-has to be verified first.
+What OpenAI's plugin directory asks for, filled in for Markbase. Submissions
+are a ZIP of `chatgpt-plugin/` uploaded at platform.openai.com/plugins
+("Upload new or existing plugin"); the old app form is gone. Only an org
+owner (or someone with Apps Management Write) can submit, under a verified
+developer identity. `apps/web/test/chatgpt-plugin.test.ts` checks the
+package against the upload's limits.
+
+Build the ZIP from inside the folder, so plugin.json is at its root:
+`cd chatgpt-plugin && zip -r ../markbase-chatgpt-plugin.zip . -x '.*'`.
+A package with `.app.json` or hooks is refused.
 
 ## Before submitting
 
@@ -24,19 +30,25 @@ has to be verified first.
 
 ## Listing
 
+The listing lives in `chatgpt-plugin/plugin.json` (`extensions.com.openai.interface`)
+and uses the site's own copy (`apps/web/src/lib/seo.ts`). Limits: display
+name and subtitle 30 characters, long description 4000, up to 3 default
+prompts of 128.
+
 | Field | Value |
 |---|---|
-| App name | Markbase |
-| Short description | Markdown documents you and your agents write together. |
-| Long description | Markbase keeps your markdown documents in vaults that sync to your Mac, the web and every agent you connect. Ask ChatGPT to write a document, edit a passage, leave a comment, or share a link, and see who wrote each line. |
+| Subtitle | Always up-to-date docs |
 | Category | Productivity |
-| Website | https://markbase.so |
-| Privacy policy | https://markbase.so/privacy-policy |
-| Terms | https://markbase.so/terms |
-| Support | (an address the team reads) |
-| Logo | the lime M mark, square PNG |
-| MCP server URL | https://markbase.so/mcp |
-| Auth | OAuth (dynamic client registration at /oauth/register, authorize at /oauth/authorize) |
+| Website, support, privacy, terms | markbase.so, /contact, /privacy-policy, /terms |
+| MCP server URL | https://markbase.so/mcp, OAuth with dynamic client registration |
+
+Set in the dashboard, not the ZIP: the MCP connection and domain verification
+(a token served as plain text at `/.well-known/openai-apps-challenge`), and
+the reviewer's sign in under Review information.
+
+Also required for an MCP review: a demo video (`review.demo_recording_url`)
+the reviewer can open, and a demo account with sample data that signs in
+with an email and password, no MFA, email codes or magic links.
 
 ## Test prompts
 

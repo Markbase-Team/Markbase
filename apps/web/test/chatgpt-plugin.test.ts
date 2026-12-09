@@ -1,0 +1,75 @@
+import { existsSync, readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { SITE_DESCRIPTION, SITE_TAGLINE } from "@/lib/seo";
+
+// The package submitted to OpenAI's plugin directory (chatgpt-plugin/). These
+// are the limits its upload checks, from developers.openai.com/apps-sdk/deploy/
+// submission, so a listing change that breaks one fails here and not in review.
+
+interface TestCase {
+  description: string;
+  prompt: string;
+  tools_triggered?: string;
+  expected_behavior?: string;
+}
+
+interface Manifest {
+  name: string;
+  description: string;
+  extensions: {
+    "com.openai": {
+      interface: {
+        displayName: string;
+        shortDescription: string;
+        longDescription: string;
+        defaultPrompt: string[];
+        brandColor: string;
+        brandColorDark: string;
+        logo: string;
+      };
+      review: { test_cases: { positive: TestCase[]; negative: TestCase[] } };
+    };
+  };
+}
+
+const dir = new URL("../../../chatgpt-plugin/", import.meta.url);
+const manifest: Manifest = JSON.parse(readFileSync(new URL("plugin.json", dir), "utf8"));
+const openai = manifest.extensions["com.openai"];
+
+describe("the ChatGPT plugin package", () => {
+  it("says what the site says about Markbase", () => {
+    expect(manifest.description).toBe(SITE_DESCRIPTION);
+    expect(openai.interface.longDescription.startsWith(SITE_TAGLINE)).toBe(true);
+  });
+
+  it("fits the directory's limits", () => {
+    expect(manifest.name).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
+    expect(openai.interface.displayName.length).toBeLessThanOrEqual(30);
+    expect(openai.interface.shortDescription.length).toBeLessThanOrEqual(30);
+    expect(openai.interface.longDescription.length).toBeLessThanOrEqual(4000);
+    expect(openai.interface.defaultPrompt.length).toBeLessThanOrEqual(3);
+    for (const p of openai.interface.defaultPrompt) expect(p.length).toBeLessThanOrEqual(128);
+    expect(new Set(openai.interface.defaultPrompt).size).toBe(openai.interface.defaultPrompt.length);
+    expect(openai.interface.brandColor).toMatch(/^#[0-9A-F]{6}$/i);
+    expect(openai.interface.brandColorDark).toMatch(/^#[0-9A-F]{6}$/i);
+  });
+
+  it("has exactly the review cases an MCP review needs: five that should work, three that should not", () => {
+    const { positive, negative } = openai.review.test_cases;
+    expect(positive).toHaveLength(5);
+    expect(negative).toHaveLength(3);
+    for (const c of positive) {
+      expect(c.description && c.prompt && c.tools_triggered && c.expected_behavior).toBeTruthy();
+    }
+    for (const c of negative) expect(c.description && c.prompt).toBeTruthy();
+  });
+
+  it("holds only what an upload accepts", () => {
+    // An apps manifest (.app.json) or lifecycle hooks make the upload refuse the package.
+    expect(existsSync(new URL(".app.json", dir))).toBe(false);
+    expect(existsSync(new URL("hooks", dir))).toBe(false);
+    for (const f of ["mcp.json", "skills/get-started/SKILL.md", openai.interface.logo]) {
+      expect(existsSync(new URL(f, dir)), f).toBe(true);
+    }
+  });
+});
