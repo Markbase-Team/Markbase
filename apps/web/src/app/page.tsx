@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { SkillsLanding } from "./skills-landing";
 import { MarkbaseLanding } from "./markbase-landing";
 import { getCurrentUser } from "@/lib/supabase/server";
-import { pageMetadata, SITE_DESCRIPTION, SITE_HEADLINE } from "@/lib/seo";
+import { pageMetadata, SITE_CATEGORY, SITE_DESCRIPTION } from "@/lib/seo";
 
 // One deployment serves several hosts, and the root is the one route that
 // tells them apart: markbase.so gets the marketing landing, the skills host its
@@ -41,9 +41,11 @@ export async function generateMetadata() {
   }
   if (await isApexHost()) {
     // Self-referential canonical guards against UTM/parameter duplicates.
+    // The title names the category, not the headline: in a results list of
+    // products called Markbase it is the one line that says which this is.
     return pageMetadata({
       path: "/",
-      title: `Markbase — ${SITE_HEADLINE}`,
+      title: `Markbase — ${SITE_CATEGORY}`,
       description: `${SITE_DESCRIPTION} Open source and free.`,
     });
   }

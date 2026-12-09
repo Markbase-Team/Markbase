@@ -9,20 +9,24 @@ export const metadata = pageMetadata({
 
 const CONTENT = `# Terms of Service
 
-_Last updated: June 29, 2026_
+_Last updated: December 8, 2026_
 
 These Terms govern your use of Markbase at markbase.so
 ("the app"). By using the app, you agree to these Terms.
 
 ## The service
 
-The app is a personal tool for tracking projects and requests, and optionally for
-triaging email and running automated coding tasks. It is provided as-is,
-primarily for the account owner's own use.
+Markbase is a workspace for markdown documents that you, your team and the AI
+agents you connect (Claude, ChatGPT, Codex, Cursor and others) read and edit
+together. Documents live in vaults that sync as plain .md files to the folders
+you mount, with version history, comments and sharing. Optional features such
+as connecting a Gmail account are described in the
+[Privacy Policy](/privacy-policy).
 
 ## Your responsibilities
 
-- You are responsible for the accounts you connect and the content you submit.
+- You are responsible for the accounts and agents you connect and the content
+  you or they submit.
 - Don't use the app to break the law or to access data you aren't authorized to
   access.
 - If you connect a Google account, you authorize the app to access it as
@@ -31,8 +35,9 @@ primarily for the account owner's own use.
 
 ## Third-party services
 
-The app relies on third parties (Google, Supabase, Vercel, Anthropic). Your use of
-those services through the app is also subject to their terms.
+The app relies on third parties (Supabase, Vercel, Google, Anthropic). An agent
+you connect sends what it reads to its own provider. Your use of those services
+through the app is also subject to their terms.
 
 ## No warranty
 
