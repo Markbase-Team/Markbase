@@ -1,12 +1,12 @@
-import { chatJson } from "@markbase/server/llm";
+import { askJson } from "@markbase/server/llm";
 import { supabase } from "@markbase/server/supabase";
-import { getMarkdown, listVersions, versionContents, type EvidenceRole, type FlagView, type VersionText } from "@markbase/shared/docs";
+import { getMarkdown, listVersions, versionContents, type EvidenceRole, type FlagView, type ModelMessage, type VersionText } from "@markbase/shared/docs";
 import type { Json } from "@markbase/shared/json";
 import type * as Y from "yjs";
 import { listConfirmations } from "./confirmations";
 import { readDocCrdt } from "./doc-crdt";
 import { getDocument } from "./documents";
-import { DEFAULT_LIMITS, scanVaults, type ScanDeps, type ScanReport, type ScannedDoc } from "./doc-flags-scan";
+import { DEFAULT_LIMITS, ModelDown, scanVaults, type ScanDeps, type ScanReport, type ScannedDoc } from "./doc-flags-scan";
 import { docFlagsStore } from "./doc-flags-store";
 
 // Flags as the rest of the documents feature uses them: the hourly scan
@@ -34,10 +34,18 @@ export async function readDocForScan(docId: string): Promise<ScannedDoc | null> 
 /** How long one run works before it stops starting new things: under the route's 300 seconds. */
 const RUN_MS = 240_000;
 
+/** The model's answer; null when this question got none; ModelDown when it cannot be asked. */
+async function askModel(messages: ModelMessage[]): Promise<Json | null> {
+  const answer = await askJson<Json>(messages);
+  if (answer.ok) return answer.value;
+  if (answer.why === "no_answer") return null;
+  throw new ModelDown(answer.why);
+}
+
 const scanDeps = (): ScanDeps => ({
   store: docFlagsStore,
   readDoc: readDocForScan,
-  ask: (messages) => chatJson<Json>(messages),
+  ask: askModel,
   now: () => Date.now(),
 });
 

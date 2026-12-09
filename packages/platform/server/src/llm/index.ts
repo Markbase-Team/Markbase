@@ -5,4 +5,4 @@
 // the plugin plan warns against building for plugins before the kernel exists.
 // When a second provider turns up, THIS is the folder that grows an interface.
 
-export { chatJson, type ContentPart, type ChatMessage } from "./openrouter";
+export { askJson, chatJson, type ContentPart, type ChatMessage, type ModelAnswer } from "./openrouter";

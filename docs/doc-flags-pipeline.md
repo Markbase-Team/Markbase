@@ -244,9 +244,9 @@ One cron, one route, bounded work per run.
 
 - **Schedule.** `0 * * * *` in `apps/web/vercel.json`, calling
   `GET /api/cron/scan-vaults` with the `CRON_SECRET` bearer check, as
-  `classify-unread` does. `vercel.json` has no crons today and the manifest
-  cannot declare one, so the schedule is added by hand until the manifest
-  gains `duties` (see the cards design).
+  `classify-unread` does. The manifest cannot declare a cron, so the
+  schedule is written by hand until the manifest gains `duties` (see the
+  cards design).
 - **Which vaults.** Those with a pending signal or a pull source whose
   `last_run_at` is over an hour old, oldest first. A vault with nothing new
   costs one indexed query.
@@ -478,8 +478,12 @@ intake in `doc-flags-scan.ts`, behind the `SignalSource` name it adds to
   lock: the server talks to Postgres through PostgREST.
 - `claims.anchor` and `doc_flag_evidence.anchor` are not stored yet. Evidence
   carries the quote, which is what the panel highlights by.
-- The hourly schedule is not in `vercel.json` yet (the plan question below).
-  The route is live and can be called with the cron secret.
+- The hourly schedule is in `apps/web/vercel.json` (`0 * * * *`); the hosted
+  app is on a plan that allows it.
+- A model that cannot be asked (its key refused, or unreachable after
+  retries) stops the run and leaves every signal with its tries: `ModelDown`
+  in `doc-flags-scan.ts`. The route reports it through `logFailure`. A
+  question that gets no usable answer still counts against its signal.
 - Resolving by editing (an agent rewriting the losing side) is not built.
   A flag closes when the scan sees the disagreement gone, when a person
   confirms the document (unchecked), or when it is dismissed.
@@ -521,5 +525,3 @@ intake in `doc-flags-scan.ts`, behind the `SignalSource` name it adds to
   default to the confirmed side, or always ask?
 - Personal and work documents share vaults today. Does the scan need an
   opt-out folder or property (`flags: off`)?
-- Hourly cron on Vercel needs a paid plan for sub-daily schedules; if that is
-  a constraint, a GitHub Actions schedule can call the same route.

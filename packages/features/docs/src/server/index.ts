@@ -149,5 +149,5 @@ export { indexDocProperties } from "./properties";
 export { queryDocuments } from "./query-documents";
 export { findSavedView, listSavedViews, saveView, type SavedView, type SavedViewEntry } from "./saved-views";
 export { closeUnchecked, dismissFlag, listDocFlags, listVaultFlags, readDocForScan, runDocFlagsScan, textAndHistory } from "./doc-flags";
-export { DEFAULT_LIMITS, recordFlag, scanVault, scanVaults, type ScanDeps, type ScanLimits, type ScanReport, type ScannedDoc, type VaultScanReport } from "./doc-flags-scan";
+export { DEFAULT_LIMITS, ModelDown, recordFlag, scanVault, scanVaults, type ScanDeps, type ScanLimits, type ScanReport, type ScannedDoc, type VaultScanReport } from "./doc-flags-scan";
 export { anyWordQuery, docFlagsStore, type DocFlagsStore } from "./doc-flags-store";
