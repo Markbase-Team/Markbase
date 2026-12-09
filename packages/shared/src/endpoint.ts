@@ -72,6 +72,8 @@ export interface EndpointDef {
   why?: string;
   /** It removes something that cannot be brought back. Told to the agent's client. */
   destructive?: boolean;
+  /** It reaches past this account: anyone with a link, or another service. Told to the agent's client. */
+  openWorld?: boolean;
   /** Present when this endpoint is documented in the agent skill. */
   skill?: EndpointSkillDoc;
 }

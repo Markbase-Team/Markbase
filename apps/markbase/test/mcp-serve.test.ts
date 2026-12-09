@@ -24,6 +24,7 @@ const READ: AgentTool = {
   params: [],
   readOnly: true,
   destructive: false,
+  openWorld: false,
 };
 
 function host(call: McpHost["call"] = async () => ({ ok: true, status: 200, body: '{"ok":true}' })): McpHost {

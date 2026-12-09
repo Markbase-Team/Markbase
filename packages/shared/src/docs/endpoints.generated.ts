@@ -384,7 +384,8 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
         "description": "editor / commenter / viewer."
       }
     ],
-    "summary": "Create a share link"
+    "summary": "Create a share link",
+    "openWorld": true
   },
   {
     "id": "docs_deleteLink",
@@ -464,7 +465,8 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
         "description": "The version index (from /history) to publish; omitted, the text as it stands."
       }
     ],
-    "summary": "Publish a document to the web (anyone with the URL can read it)"
+    "summary": "Publish a document to the web (anyone with the URL can read it)",
+    "openWorld": true
   },
   {
     "id": "docs_unpublish",
@@ -912,7 +914,8 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
         "description": "GitHub only: the repository the webhook is for, as owner/name. Left out, an existing webhook keeps its repository."
       }
     ],
-    "summary": "Make a webhook a tool (GitHub, Grafana OnCall) sends events to, for a vault's timelines",
+    "summary": "Create a webhook: GitHub or Grafana OnCall send events to a vault's timelines",
+    "openWorld": true,
     "skill": {
       "whenToUse": "To put merged pull requests or incidents on the timelines of the documents they are about. Gives the URL and secret to paste into the tool; the secret is shown once, and asking again makes a new one. A person does the same under the vault's settings, Connections.",
       "input": "{ vault_id, source: github | grafana, repository? }",
