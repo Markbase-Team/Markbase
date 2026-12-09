@@ -10,14 +10,14 @@ import { MAC_DOWNLOAD_URL } from "@markbase/shared/downloads";
 // channel reports need: sign_up and file_download.
 
 vi.mock("next/script", () => ({
-  default: ({ src }: { src?: string }) => <script data-testid="gtag" data-src={src} />,
+  default: ({ src, strategy }: { src?: string; strategy?: string }) => <script data-testid="gtag" data-src={src} data-strategy={strategy} />,
 }));
 const { shouldTrack, shouldTrackThisPage } = await import("../src/lib/analytics-hosts");
-const { GoogleAnalytics, reportPendingSignUp } = await import("../src/components/google-analytics");
+const { GoogleAnalytics, analyticsSent, reportPendingSignUp } = await import("../src/components/google-analytics");
 
 interface GtagGlobals {
   dataLayer?: IArguments[];
-  gtag?: (...args: (string | Date | Record<string, string>)[]) => void;
+  gtag?: (...args: (string | Date | Record<string, string | number | (() => void)>)[]) => void;
 }
 const w = window as Window & GtagGlobals;
 /** What was queued for gtag.js, as plain arrays. */
@@ -63,6 +63,8 @@ describe("GoogleAnalytics", () => {
   it("queues the config and loads gtag for a visitor to markbase.so", async () => {
     const { getByTestId } = render(<GoogleAnalytics id="G-TEST" />);
     await waitFor(() => expect(getByTestId("gtag").dataset.src).toBe("https://www.googletagmanager.com/gtag/js?id=G-TEST"));
+    // Nothing waiting to be sent: gtag.js loads when the browser is idle.
+    expect(getByTestId("gtag").dataset.strategy).toBe("lazyOnload");
     expect(queued()[0][0]).toBe("js");
     expect(queued()[1]).toEqual(["config", "G-TEST"]);
     expect(events()).toEqual([]);
@@ -71,7 +73,9 @@ describe("GoogleAnalytics", () => {
   it("reports a sign-up the server left, once", async () => {
     document.cookie = `${GA_SIGN_UP_COOKIE}=google; path=/`;
     const view = render(<GoogleAnalytics id="G-TEST" />);
-    await waitFor(() => expect(events()).toEqual([["event", "sign_up", { method: "google" }]]));
+    await waitFor(() => expect(events()).toEqual([["event", "sign_up", expect.objectContaining({ method: "google" })]]));
+    // A sign-up to send: gtag.js loads at once, since the page may be leaving.
+    expect(view.getByTestId("gtag").dataset.strategy).toBe("afterInteractive");
     expect(document.cookie).not.toContain(GA_SIGN_UP_COOKIE);
     view.unmount();
     render(<GoogleAnalytics id="G-TEST" />);
@@ -106,6 +110,23 @@ describe("GoogleAnalytics", () => {
     reportPendingSignUp();
     expect(w.dataLayer).toBeUndefined();
     expect(document.cookie).toContain(GA_SIGN_UP_COOKIE);
+  });
+});
+
+describe("analyticsSent", () => {
+  it("waits for the sign-up this page reported to be sent", async () => {
+    document.cookie = `${GA_SIGN_UP_COOKIE}=google; path=/`;
+    render(<GoogleAnalytics id="G-TEST" />);
+    let settled = false;
+    const sent = analyticsSent().then(() => (settled = true));
+    await waitFor(() => expect(events()).toHaveLength(1));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(settled).toBe(false);
+    // gtag.js sent it.
+    const params = events()[0][2] as Record<string, () => void>;
+    params.event_callback();
+    await sent;
+    expect(settled).toBe(true);
   });
 });
 

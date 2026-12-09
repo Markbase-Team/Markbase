@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { GA_SIGN_UP_COOKIE, gaEvent, isMacDownload, reportAgentConnect, reportMacDownload, signUpMethodIn } from "../../src/analytics/ga";
+import { GA_SIGN_UP_COOKIE, gaEvent, gaEventSent, isMacDownload, reportAgentConnect, reportMacDownload, signUpMethodIn } from "../../src/analytics/ga";
 import { MAC_DOWNLOAD_URL } from "../../src/downloads";
 
 // The Google Analytics events: sent through gtag where the web app loaded it,
@@ -21,6 +21,39 @@ describe("gaEvent", () => {
       ["event", "sign_up", { method: "google" }],
       ["event", "page_ping", {}],
     ]);
+  });
+});
+
+describe("gaEventSent", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("settles at once where gtag is not loaded", async () => {
+    await expect(gaEventSent("sign_up", { method: "google" }, 1000)).resolves.toBeUndefined();
+  });
+
+  it("settles when gtag.js says the event was sent", async () => {
+    const gtag = vi.fn();
+    vi.stubGlobal("gtag", gtag);
+    let settled = false;
+    const sent = gaEventSent("sign_up", { method: "google" }, 60_000).then(() => (settled = true));
+    expect(gtag).toHaveBeenCalledWith("event", "sign_up", expect.objectContaining({ method: "google", event_timeout: 60_000 }));
+    await Promise.resolve();
+    expect(settled).toBe(false);
+    gtag.mock.calls[0][2].event_callback();
+    await sent;
+    expect(settled).toBe(true);
+  });
+
+  it("gives up after the timeout when gtag.js never sends it", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("gtag", vi.fn());
+    let settled = false;
+    const sent = gaEventSent("sign_up", { method: "email" }, 3000).then(() => (settled = true));
+    await vi.advanceTimersByTimeAsync(2999);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    await sent;
+    expect(settled).toBe(true);
   });
 });
 
