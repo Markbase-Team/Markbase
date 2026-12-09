@@ -3,6 +3,7 @@ import Link from "next/link";
 import { MAC_DOWNLOAD_URL } from "@markbase/shared/downloads";
 import { StayInTouchForm } from "@/components/stay-in-touch";
 import { comparisonLinks } from "@/lib/comparisons";
+import { LISTINGS, joinerBefore } from "@/lib/listings";
 import { SITE_TAGLINE } from "@/lib/seo";
 
 // The site's one footer: the landing, the blog, the docs and the contact page
@@ -54,8 +55,19 @@ export function SiteFooter() {
             </div>
           </div>
         </div>
-        <div className="mt-12 text-sm text-zinc-500">
-          © {new Date().getFullYear()} Markbase. All rights reserved.
+        <div className="mt-12 flex flex-wrap items-center justify-between gap-3 text-sm text-zinc-500">
+          <span>© {new Date().getFullYear()} Markbase. All rights reserved.</span>
+          <span>
+            Listed on{" "}
+            {LISTINGS.map(([label, href], i) => (
+              <span key={label}>
+                {joinerBefore(i, LISTINGS.length)}
+                <a href={href} className="underline-offset-2 transition hover:text-zinc-900 hover:underline">
+                  {label}
+                </a>
+              </span>
+            ))}
+          </span>
         </div>
       </div>
     </footer>
