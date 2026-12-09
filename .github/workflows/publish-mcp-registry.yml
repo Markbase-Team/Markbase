@@ -1,0 +1,51 @@
+name: Publish to the MCP Registry
+
+# Lists the hosted MCP server (https://markbase.so/mcp) in the official MCP
+# Registry as so.markbase/markbase, from server.json at the repo root. The
+# registry checks the domain against /.well-known/mcp-registry-auth on
+# markbase.so (apps/web/src/app/mcp-registry-auth), signed with the private
+# key in the MCP_REGISTRY_PRIVATE_KEY secret.
+#
+# Run it by hand after changing server.json. Each publish needs a new
+# "version" there; the registry refuses one it already has.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      MCP_PUBLISHER_VERSION: v1.8.23
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+
+      - name: Download and verify mcp-publisher
+        run: |
+          set -euo pipefail
+          archive="mcp-publisher_linux_amd64.tar.gz"
+          base_url="https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}"
+          curl --fail --location --silent --show-error --output "$archive" "$base_url/$archive"
+          curl --fail --location --silent --show-error --output "$archive.sigstore.json" "$base_url/$archive.sigstore.json"
+          cosign verify-blob \
+            --bundle "$archive.sigstore.json" \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/${MCP_PUBLISHER_VERSION}" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            "$archive"
+          tar xzf "$archive" mcp-publisher
+          rm -f "$archive" "$archive.sigstore.json"
+
+      - name: Sign in as markbase.so
+        env:
+          # The hex key, read from the environment so it stays off the command line.
+          MCP_PRIVATE_KEY: ${{ secrets.MCP_REGISTRY_PRIVATE_KEY }}
+        run: ./mcp-publisher login http --domain markbase.so
+
+      - name: Publish
+        run: ./mcp-publisher publish
