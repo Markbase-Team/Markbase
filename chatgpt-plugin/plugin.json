@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "markbase",
-  "version": "1.0.1",
-  "description": "Markdown documents you and your agents write together.",
+  "version": "1.0.2",
+  "description": "Markbase keeps your team's docs up to date, written by the people and AI agents doing the work.",
   "author": { "name": "Markbase", "email": "hello@markbase.so", "url": "https://markbase.so" },
   "homepage": "https://markbase.so",
   "repository": "https://github.com/Markbase-Team/Markbase",
@@ -11,8 +11,8 @@
     "com.openai": {
       "interface": {
         "displayName": "Markbase",
-        "shortDescription": "Write and share markdown documents",
-        "longDescription": "Markbase keeps your markdown documents in vaults that sync to your Mac, the web and every agent you connect. Ask ChatGPT to turn a conversation into a document, edit a passage, leave comments, or share a link, and see who wrote each line. Markbase only reaches the documents your connected account can access.",
+        "shortDescription": "Up-to-date team knowledge",
+        "longDescription": "Up-to-date institutional knowledge, written by your team and your agents. One markdown folder for people and agents. Ask ChatGPT to save a conversation as a document, edit the exact passage you name, comment on the line, or share a link. Every change is a version, so you can see who wrote each line. Markbase only reaches the documents your connected account can access.",
         "developerName": "Markbase",
         "category": "Productivity",
         "capabilities": ["Create documents", "Edit documents", "Comment", "Share links", "Search documents"],

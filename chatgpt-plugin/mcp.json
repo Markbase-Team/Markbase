@@ -3,7 +3,18 @@
   "mcpServers": {
     "markbase": {
       "type": "streamable-http",
-      "url": "https://markbase.so/mcp"
+      "url": "https://markbase.so/mcp",
+      "extensions": {
+        "com.openai": {
+          "auth": {
+            "type": "oauth",
+            "authorizationUrl": "https://markbase.so/oauth/authorize",
+            "tokenUrl": "https://markbase.so/oauth/token",
+            "registrationUrl": "https://markbase.so/oauth/register",
+            "client": { "mode": "dcr" }
+          }
+        }
+      }
     }
   }
 }

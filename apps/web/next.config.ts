@@ -136,6 +136,8 @@ const nextConfig: NextConfig = {
       { source: "/.well-known/oauth-authorization-server/:path*", destination: "/oauth/authorization-server" },
       // The official MCP Registry's proof that markbase.so is ours (app/mcp-registry-auth).
       { source: "/.well-known/mcp-registry-auth", destination: "/mcp-registry-auth" },
+      // The ChatGPT plugin directory's proof of the same (app/openai-apps-challenge).
+      { source: "/.well-known/openai-apps-challenge", destination: "/openai-apps-challenge" },
     ];
   },
 
