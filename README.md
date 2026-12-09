@@ -25,6 +25,12 @@ it keeps working without us.
 - **Run your own:** [SELF-HOSTING.md](./SELF-HOSTING.md) — one instance for a
   team, on Docker or Vercel, with a Supabase project you own.
 
+Not to be confused with the `markbase` static site generator on npm
+([markbase.lukasbach.com](https://markbase.lukasbach.com)) or the Markbase
+publishing plugin for Obsidian ([markbase.xyz](https://markbase.xyz)). This
+Markbase is the one at [markbase.so](https://markbase.so); its CLI is
+`@markbase/cli`.
+
 ## How it works
 
 A **vault** is a set of documents in the cloud and, on each machine that

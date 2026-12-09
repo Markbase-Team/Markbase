@@ -18,7 +18,7 @@ import { MARKDOWNLIST_URL } from "@/lib/listings";
 import { MAC_DOWNLOAD_URL, MAC_FIRST_OPEN_NOTE, REPO_URL } from "@markbase/shared/downloads";
 import { COMPARISONS } from "@/lib/comparisons";
 import { latestMacVersion } from "@/lib/latest-release";
-import { SITE_DESCRIPTION, SITE_HEADLINE, SITE_TAGLINE } from "@/lib/seo";
+import { SITE_DESCRIPTION, SITE_DISAMBIGUATION, SITE_HEADLINE, SITE_PROFILES, SITE_SCREENSHOT, SITE_TAGLINE } from "@/lib/seo";
 import { DownloadButton } from "@markbase/ui/download-button";
 
 // Canonical destinations, reused in the nav and the SiteNavigationElement
@@ -26,8 +26,6 @@ import { DownloadButton } from "@markbase/ui/download-button";
 const DOCS_HREF = "/docs";
 const STAY_IN_TOUCH_HREF = "/#stay-in-touch";
 const SITE_URL = "https://markbase.so";
-const ORG_URL = "https://github.com/Markbase-Team";
-const NPM_CLI_URL = "https://www.npmjs.com/package/@markbase/cli";
 
 // The landing's own type, scoped to this page so the app keeps DM Sans:
 // Manrope for display and card titles, Geist for everything else, Fragment
@@ -59,9 +57,11 @@ const structuredData = (version: string | null) => ({
         height: 1024,
       },
       description: SITE_DESCRIPTION,
-      // Profiles we own, so search and AI models can tell this "Markbase" apart
-      // from the other projects that share the name.
-      sameAs: [REPO_URL, ORG_URL, NPM_CLI_URL],
+      // Profiles we own and a sentence naming the namesakes, so search and AI
+      // models can tell this "Markbase" apart from the other projects that
+      // share the name.
+      disambiguatingDescription: SITE_DISAMBIGUATION,
+      sameAs: SITE_PROFILES,
     },
     {
       "@type": "WebSite",
@@ -76,10 +76,21 @@ const structuredData = (version: string | null) => ({
       name: "Markbase",
       url: SITE_URL,
       applicationCategory: "BusinessApplication",
-      applicationSubCategory: "Collaborative document editor",
+      applicationSubCategory: "Collaborative markdown editor",
       operatingSystem: "Web, macOS",
       description:
         `${SITE_DESCRIPTION} The documents are plain markdown files that sync between a folder on your machine and the cloud, edited by people in a WYSIWYG editor and by agents like Claude Code, Codex and Cursor on disk, with version history, comments and sharing.`,
+      disambiguatingDescription: SITE_DISAMBIGUATION,
+      keywords: "markdown editor, collaborative documents, AI agents, Claude Code, MCP, team docs, open source",
+      // The product as a picture, at a plain address an answer can show.
+      image: `${SITE_URL}${SITE_SCREENSHOT.url}`,
+      screenshot: {
+        "@type": "ImageObject",
+        url: `${SITE_URL}${SITE_SCREENSHOT.url}`,
+        width: SITE_SCREENSHOT.width,
+        height: SITE_SCREENSHOT.height,
+        caption: SITE_SCREENSHOT.alt,
+      },
       offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
       downloadUrl: MAC_DOWNLOAD_URL,
       ...(version ? { softwareVersion: version } : {}),
@@ -96,6 +107,17 @@ const structuredData = (version: string | null) => ({
       "@type": "SiteNavigationElement",
       name: "Stay in touch",
       url: `${SITE_URL}${STAY_IN_TOUCH_HREF}`,
+    },
+    // The FAQ as data, so an answer engine can quote a question with its
+    // answer instead of guessing from the page.
+    {
+      "@type": "FAQPage",
+      "@id": `${SITE_URL}/#faq`,
+      mainEntity: FAQ.map(({ q, a }) => ({
+        "@type": "Question",
+        name: q,
+        acceptedAnswer: { "@type": "Answer", text: a },
+      })),
     },
   ],
 });
@@ -171,6 +193,11 @@ const FAQ: { q: string; a: string; links?: { text: string; href: string }[] }[] 
     q: "Is it open source?",
     a: "Yes. The code is on GitHub under Markbase-Team, and it can be self-hosted as a single Docker image on a Supabase project you own.",
   },
+  {
+    q: "Is this the same Markbase as the static site generator, or the Obsidian plugin?",
+    a: SITE_DISAMBIGUATION,
+    links: [{ text: "Source on GitHub", href: REPO_URL }],
+  },
 ];
 
 export async function MarkbaseLanding() {
@@ -234,12 +261,16 @@ export async function MarkbaseLanding() {
           <div className="mt-14 flex justify-center">
             <div className="w-full max-w-5xl overflow-hidden rounded-t-2xl border border-b-0 border-zinc-200 bg-white shadow-[0_30px_70px_-40px_rgba(24,24,27,0.35)]">
               <BrowserBar />
+              {/* unoptimized: the <img> then carries the plain /welcome-doc.png
+                  address rather than an optimizer URL, so a crawler or an AI
+                  answer that picks the picture up gets one that stays valid. */}
               <Image
-                src="/welcome-doc.png"
-                alt="A Markbase document with AI agent comments anchored to the text"
-                width={1440}
-                height={900}
+                src={SITE_SCREENSHOT.url}
+                alt={SITE_SCREENSHOT.alt}
+                width={SITE_SCREENSHOT.width}
+                height={SITE_SCREENSHOT.height}
                 priority
+                unoptimized
                 className="h-auto w-full"
               />
             </div>
@@ -500,10 +531,11 @@ export async function MarkbaseLanding() {
           </div>
           <div className="w-full max-w-4xl overflow-hidden rounded-t-2xl border border-b-0 border-zinc-200 bg-white shadow-[0_30px_70px_-40px_rgba(24,24,27,0.35)]">
             <Image
-              src="/welcome-doc.png"
+              src={SITE_SCREENSHOT.url}
               alt=""
-              width={1440}
-              height={900}
+              width={SITE_SCREENSHOT.width}
+              height={SITE_SCREENSHOT.height}
+              unoptimized
               className="h-56 w-full object-cover object-top"
             />
           </div>

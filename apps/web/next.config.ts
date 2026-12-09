@@ -21,6 +21,14 @@ const APP_HOST = process.env.MARKBASE_APP_HOST ?? "markbase.so";
 const SKILLS_HOST = process.env.MARKBASE_SKILLS_HOST ?? "skills.markbase.so";
 const onSkillsHost = [{ type: "host" as const, value: SKILLS_HOST }];
 
+// Other domains we own for the name. Each sends every path to the app host,
+// permanently, so search engines see one site and a typed markbase.org lands
+// on the landing page rather than, as a host the app does not know, on
+// sign-in. A regex over the host, with or without www. A self-hosted instance
+// never receives these hosts, so the redirect never fires there.
+export const ALIAS_HOSTS = ["markbase.org"];
+const onAliasHost = [{ type: "host" as const, value: `(www\\.)?(${ALIAS_HOSTS.map((h) => h.replace(/\./g, "\\.")).join("|")})` }];
+
 // The Docker image (Dockerfile at the repo root) runs the traced standalone
 // server rather than `next start`, so it ships without node_modules. Opt-in:
 // Vercel builds and serves this app its own way and is left exactly as it was.
@@ -136,6 +144,13 @@ const nextConfig: NextConfig = {
     // app's own pages don't belong on the skills host → send them to the app
     // host so the two domains never serve the same thing.
     return [
+      // The alias domains, every path, to the app host.
+      {
+        source: "/:path*",
+        has: onAliasHost,
+        destination: `https://${APP_HOST}/:path*`,
+        permanent: true,
+      },
       {
         source: "/dashboard/:path*",
         has: onSkillsHost,

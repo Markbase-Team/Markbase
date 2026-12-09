@@ -39,7 +39,7 @@ export const metadata: Metadata = {
     type: "website",
     images: [SITE_OG_IMAGE],
   },
-  twitter: { card: "summary" },
+  twitter: { card: "summary_large_image" },
 };
 
 export default async function RootLayout({
