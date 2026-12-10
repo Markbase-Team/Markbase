@@ -218,7 +218,6 @@ export function useOnboardingFlow({
     if (!o) return;
     setOnboarding(o.index + 1 < o.steps.length ? { ...o, index: o.index + 1 } : null);
   }, []);
-  const close = useCallback(() => setOnboarding(null), []);
 
   const onCreatedVault = useCallback(
     (vault: VaultMeta) => {
@@ -254,7 +253,6 @@ export function useOnboardingFlow({
         steps={onboarding?.steps ?? null}
         index={onboarding?.index ?? 0}
         onNext={next}
-        onClose={close}
         isDesktop={isDesktop}
         afterFirstVault={onboarding?.afterFirstVault ?? false}
         mountChoices={mountChoices}

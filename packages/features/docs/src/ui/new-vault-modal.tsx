@@ -99,7 +99,7 @@ export function NewVaultForm({
   onCreated,
   onDone,
   onCancel,
-  cancelLabel = "Cancel",
+  cancelable = true,
 }: {
   isFirstVault: boolean;
   /** The vault exists. Called before its folder is mounted, which is best effort. */
@@ -107,7 +107,8 @@ export function NewVaultForm({
   /** Created, and mounted where there is a folder to mount. */
   onDone: () => void;
   onCancel: () => void;
-  cancelLabel?: string;
+  /** False in onboarding, where the vault cannot be skipped: no Cancel button. */
+  cancelable?: boolean;
 }) {
   // Only a host with a vaults port can give the vault a folder — so "is this
   // the desktop" is "is there a vaults port". A browser creates the vault and
@@ -278,9 +279,11 @@ export function NewVaultForm({
       )}
 
       <div className="flex justify-end gap-2 pt-1">
-        <Button type="button" variant="outline" onClick={onCancel}>
-          {cancelLabel}
-        </Button>
+        {cancelable && (
+          <Button type="button" variant="outline" onClick={onCancel}>
+            Cancel
+          </Button>
+        )}
         <Button type="submit" disabled={saving || !name.trim()}>
           {saving && <Loader2 className="size-4 animate-spin" />}
           Create vault

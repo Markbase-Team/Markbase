@@ -9,8 +9,6 @@ export const docsFunnel = defineFunnelEvents("docs", [
   "connect_modal.show",
   /** A person pressed one of its agent buttons. props.agent names which. */
   "connect_modal.click",
-  /** It closed. props.via: "not_now" for the button, "closed" otherwise. */
-  "connect_modal.dismiss",
 ]);
 
 /** Does the connect modal lead to a connection, the same day? */

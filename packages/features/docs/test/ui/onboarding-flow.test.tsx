@@ -74,6 +74,12 @@ function show(props: Parameters<typeof Harness>[0]) {
 
 const work = { id: "v1", name: "Work" };
 
+/** The connect step ends by pressing an agent, then Continue. */
+async function connectAnAgent() {
+  fireEvent.click(await screen.findByText("Cursor"));
+  fireEvent.click(screen.getByText("Continue"));
+}
+
 beforeEach(() => {
   resetOnboardingForTests();
   json.mockReset();
@@ -115,7 +121,7 @@ describe("useOnboardingFlow in a browser", () => {
     expect(await screen.findByText("Step 2 of 2")).toBeTruthy();
     expect(added).toHaveBeenCalledWith(work);
     await waitFor(() => expect(json).toHaveBeenCalledWith("/api/v1/me/connect-modal", { method: "POST" }));
-    fireEvent.click(screen.getByText("Not now"));
+    await connectAnAgent();
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
@@ -124,7 +130,7 @@ describe("useOnboardingFlow in a browser", () => {
     const first = show({ vaultsPort: null, vaults: [work] });
     expect(await screen.findByText("Connect an agent")).toBeTruthy();
     expect(screen.queryByText(/Step \d/)).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    await connectAnAgent();
     first.unmount();
     // A remount (route change) neither asks again nor reopens it.
     show({ vaultsPort: null, vaults: [work] });
@@ -199,9 +205,9 @@ describe("useOnboardingFlow in a browser", () => {
     // Seen is unknown until the profile answers: nothing yet.
     expect(screen.queryByRole("dialog")).toBeNull();
     await act(async () => {});
-    // It answered unseen and the plan opened connect; close it, then make a
+    // It answered unseen and the plan opened connect; finish it, then make a
     // vault: it does not come back, it has been seen.
-    fireEvent.click(await screen.findByRole("button", { name: "Close" }));
+    await connectAnAgent();
     fireEvent.click(screen.getByText("made-in-new-vault-dialog"));
     expect(added).toHaveBeenCalled();
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -230,7 +236,8 @@ describe("useOnboardingFlow on a Mac", () => {
     // The shared view is never offered as a vault to mount.
     expect(screen.queryAllByRole("radio")).toHaveLength(0);
     await waitFor(() => expect(vaults.markFirstMountOffered).toHaveBeenCalledTimes(1));
-    fireEvent.click(screen.getByText("Not now"));
+    expect(screen.queryByText("Not now")).toBeNull();
+    fireEvent.click(await screen.findByText("Sync to this Mac"));
     expect(await screen.findByText("Step 2 of 2")).toBeTruthy();
   });
 
@@ -239,21 +246,8 @@ describe("useOnboardingFlow on a Mac", () => {
     show({ vaultsPort: fakeVaultsPort(), vaults: [work] });
     expect(await screen.findByText("Keep your documents as files on this Mac")).toBeTruthy();
     expect(screen.queryByText(/Step \d/)).toBeNull();
-    fireEvent.click(screen.getByText("Not now"));
+    fireEvent.click(await screen.findByText("Sync to this Mac"));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  });
-
-  it("a mount that finishes after the modal was closed leaves it closed", async () => {
-    profile(true);
-    let finish: (r: object) => void = () => {};
-    const vaults = fakeVaultsPort({ mount: vi.fn().mockReturnValueOnce(new Promise((r) => (finish = r))) });
-    show({ vaultsPort: vaults, vaults: [work] });
-    await screen.findByText("~/Markbase/Work");
-    fireEvent.click(screen.getByText("Sync to this Mac"));
-    fireEvent.click(screen.getByRole("button", { name: "Close" }));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    await act(async () => finish({ ok: true, dir: "/Users/me/Markbase/Work" }));
-    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("no offer when a vault is already here, the Mac was asked, or the bridge fails", async () => {
@@ -301,7 +295,7 @@ describe("useOnboardingFlow on a Mac", () => {
     expect(await screen.findByText("Connect an agent")).toBeTruthy();
     expect(screen.getByText("Step 1 of 2")).toBeTruthy();
     expect(opener.markOffered).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByText("Not now"));
+    await connectAnAgent();
     expect(await screen.findByText("Open markdown files with Markbase")).toBeTruthy();
     expect(screen.getByText("Step 2 of 2")).toBeTruthy();
     await waitFor(() => expect(opener.markOffered).toHaveBeenCalledTimes(1));

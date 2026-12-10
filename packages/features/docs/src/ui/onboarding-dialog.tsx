@@ -28,10 +28,14 @@ import { MOUNT_VAULT_COPY, MountVaultForm } from "./mount-vault-form";
  * vault lands. Every question is asked here, in the window: the desktop app
  * shows no native dialog for any of it.
  *
- * The connect step reports what happens to it — shown, an agent pressed,
- * closed and how — as funnel events, since none of that leaves a row of its
- * own: a person who skips it and one who copies a command and never runs it
- * both end with no key.
+ * No step can be skipped: there is no X, no "Not now", and Escape or a click
+ * outside does nothing. Each step ends only by doing it. A desktop signup on
+ * 2026-12-08 pressed "Not now" on the first step, which ended the whole
+ * onboarding, and was left on an empty screen with no vault and no document.
+ *
+ * The connect step reports what happens to it (shown, an agent pressed) as
+ * funnel events, since neither leaves a row of its own: a person who copies a
+ * command and never runs it ends with no key.
  */
 export type OnboardingStep = "create" | "mount" | "connect" | "opener";
 
@@ -39,7 +43,6 @@ export function OnboardingDialog({
   steps,
   index,
   onNext,
-  onClose,
   isDesktop,
   afterFirstVault,
   mountChoices,
@@ -51,8 +54,6 @@ export function OnboardingDialog({
   index: number;
   /** The current step is done; go on (or close after the last). */
   onNext: () => void;
-  /** Closed before the end: the X, Escape, or a step's "Not now" on connect. */
-  onClose: () => void;
   isDesktop: boolean;
   /** The connect step follows a vault made just now (reported as trigger: first_vault). */
   afterFirstVault: boolean;
@@ -88,15 +89,6 @@ export function OnboardingDialog({
     });
   }, [step, surface, afterFirstVault]);
 
-  // "Not now" moves on when a step follows (the opener step, on the desktop);
-  // the X ends the onboarding wherever it is.
-  const hasNext = steps !== null && index + 1 < steps.length;
-  function closeConnect(via: "not_now" | "closed") {
-    docsFunnel.track("connect_modal.dismiss", surface, { via });
-    if (via === "not_now" && hasNext) onNext();
-    else onClose();
-  }
-
   const header = (() => {
     switch (step) {
       case "create": {
@@ -119,17 +111,11 @@ export function OnboardingDialog({
   })();
 
   return (
-    <Dialog
-      open={open}
-      // Only ever called to close (the X, Escape): there is no trigger to open it.
-      onOpenChange={() => {
-        if (step === "connect") closeConnect("closed");
-        else onClose();
-      }}
-    >
+    // Radix asks to close on Escape and on a click outside; the answer is no.
+    <Dialog open={open} onOpenChange={() => {}}>
       <DialogContent>
         {header && (
-          <DialogHeader>
+          <DialogHeader showCloseButton={false}>
             {numbered && (
               <p className="text-xs font-medium text-muted-foreground">
                 Step {index + 1} of {steps?.length}
@@ -154,8 +140,8 @@ export function OnboardingDialog({
               onNext();
             }}
             onDone={() => {}}
-            onCancel={onClose}
-            cancelLabel="Not now"
+            onCancel={() => {}}
+            cancelable={false}
           />
         )}
         {step === "mount" && (
@@ -164,12 +150,13 @@ export function OnboardingDialog({
             choices={mountChoices}
             isFirstMount
             onMounted={() => onNext()}
+            // Only reached as OK when every vault is here already: nothing to do.
             onCancel={onNext}
-            cancelLabel="Not now"
+            cancelable={false}
           />
         )}
-        {step === "connect" && <ConnectStep surface={surface} isDesktop={isDesktop} onClose={closeConnect} />}
-        {step === "opener" && <OpenerStep status={openerStatus} onDone={onNext} onNotNow={onClose} />}
+        {step === "connect" && <ConnectStep surface={surface} isDesktop={isDesktop} onDone={onNext} />}
+        {step === "opener" && <OpenerStep status={openerStatus} onDone={onNext} />}
       </DialogContent>
     </Dialog>
   );
@@ -191,15 +178,7 @@ export const OPENER_COPY = {
 export const OPENER_FALLBACK =
   "Couldn't change the default app. In Finder, choose Get Info on a .md file, then Open with › Markbase › Change All.";
 
-function OpenerStep({
-  status,
-  onDone,
-  onNotNow,
-}: {
-  status: "ask" | "already";
-  onDone: () => void;
-  onNotNow: () => void;
-}) {
+function OpenerStep({ status, onDone }: { status: "ask" | "already"; onDone: () => void }) {
   const { defaultOpener } = useDocsPorts();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -207,52 +186,53 @@ function OpenerStep({
   async function accept() {
     if (!defaultOpener) return;
     setBusy(true);
-    setError(null);
     const ok = await defaultOpener.accept().catch(() => false);
     setBusy(false);
     if (ok) onDone();
     else setError(OPENER_FALLBACK);
   }
 
-  if (status === "already") {
+  // Done, or told the Finder route after the Mac refused: either way there is
+  // nothing left to ask, so Continue.
+  if (status === "already" || error) {
     return (
-      <div className="flex justify-end">
-        <Button type="button" onClick={onDone}>
-          Done
-        </Button>
-      </div>
+      <>
+        {error && (
+          <p role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
+        )}
+        <div className="flex justify-end">
+          <Button type="button" onClick={onDone}>
+            {error ? "Continue" : "Done"}
+          </Button>
+        </div>
+      </>
     );
   }
   return (
-    <>
-      {error && (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
-      )}
-      <div className="flex justify-end gap-2">
-        <Button type="button" variant="ghost" onClick={onNotNow}>
-          Not now
-        </Button>
-        <Button type="button" disabled={busy} onClick={() => void accept()}>
-          Set as default
-        </Button>
-      </div>
-    </>
+    <div className="flex justify-end">
+      <Button type="button" disabled={busy} onClick={() => void accept()}>
+        Set as default
+      </Button>
+    </div>
   );
 }
 
 function ConnectStep({
   surface,
   isDesktop,
-  onClose,
+  onDone,
 }: {
   surface: "web" | "desktop";
   isDesktop: boolean;
-  onClose: (via: "not_now") => void;
+  onDone: () => void;
 }) {
   const origin = useSiteOrigin();
   const { links } = useDocsPorts();
+  // Continue opens once an agent is pressed. The page cannot see the agent
+  // connect (that happens in the agent's own app), so pressing one is the step.
+  const [picked, setPicked] = useState(false);
   return (
     <>
       {/* The address is the instance's own: the hosted MCP server is served by
@@ -264,12 +244,15 @@ function ConnectStep({
           // On desktop the page cannot follow cursor:// or vscode: itself; the
           // app hands those install links to macOS.
           openLink={isDesktop ? links.openExternal : undefined}
-          onAction={(agent) => docsFunnel.track("connect_modal.click", surface, { agent })}
+          onAction={(agent) => {
+            setPicked(true);
+            docsFunnel.track("connect_modal.click", surface, { agent });
+          }}
         />
       )}
       <div className="flex justify-end">
-        <Button type="button" variant="ghost" onClick={() => onClose("not_now")}>
-          Not now
+        <Button type="button" disabled={!picked} onClick={onDone}>
+          Continue
         </Button>
       </div>
     </>

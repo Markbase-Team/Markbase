@@ -23,7 +23,6 @@ function render(ports: Ports, isDesktop: boolean): string {
         steps={["create"]}
         index={0}
         onNext={() => {}}
-        onClose={() => {}}
         isDesktop={isDesktop}
         afterFirstVault={false}
         mountChoices={[]}
