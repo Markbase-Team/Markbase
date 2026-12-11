@@ -1,0 +1,106 @@
+{
+  "email": "bundled-cli-1210-\u2026@example.com",
+  "appUrl": "http://localhost:3016",
+  "checks": [
+    {
+      "ok": true,
+      "what": "no markbase on the PATH the app and the agent get"
+    },
+    {
+      "ok": true,
+      "what": "the packaged app carries an executable Contents/Resources/cli/markbase"
+    },
+    {
+      "ok": true,
+      "what": "and the CLI build beside it, cli.mjs"
+    },
+    {
+      "ok": true,
+      "what": "the bundled CLI runs on the app's Electron with no Node on the PATH: --version says 0.9.3"
+    },
+    {
+      "ok": true,
+      "what": "A: signed in to http://localhost:3016; the vault is at <sandbox>/home/Markbase/First Vault"
+    },
+    {
+      "ok": true,
+      "what": "A: the shim <sandbox>/mbhome/bin/markbase runs the bundled CLI (<worktree>/apps/app/release/mac-arm64/Markbase.app/Contents/Resources/cli/markbase)"
+    },
+    {
+      "ok": true,
+      "what": "A: all 4 Claude Code hooks call the shim by its absolute path: <sandbox>/mbhome/bin/markbase write-audit --agent claude | <sandbox>/mbhome/bin/markbase read-audit --agent claude | <sandbox>/mbhome/bin/markbase write-audit --agent claude | <sandbox>/mbhome/bin/markbase session-context --agent claude"
+    },
+    {
+      "ok": true,
+      "what": "A: including the session-start hook"
+    },
+    {
+      "ok": true,
+      "what": "A: the toast reads \"Claude wrote 1 note \u00b7 team-notes.md\""
+    },
+    {
+      "ok": true,
+      "what": "A: the Claude Code run finished (exit 0)"
+    },
+    {
+      "ok": true,
+      "what": "A: no hook error in the Claude Code run"
+    },
+    {
+      "ok": true,
+      "what": "A: Move: \"1 note moved to Markbase\", the note is in the vault with a link at the agent's path"
+    },
+    {
+      "ok": true,
+      "what": "B: seeded: every Claude Code hook calls an older global markbase (it prints its help and exits 1, like 0.9.1)"
+    },
+    {
+      "ok": true,
+      "what": "B: after the launch every Claude Code hook calls the shim again: <sandbox>/mbhome/bin/markbase write-audit --agent claude | <sandbox>/mbhome/bin/markbase read-audit --agent claude | <sandbox>/mbhome/bin/markbase write-audit --agent claude | <sandbox>/mbhome/bin/markbase session-context --agent claude"
+    },
+    {
+      "ok": true,
+      "what": "B: Cursor's hook rewritten too, the person's own stop hook kept: <sandbox>/mbhome/bin/markbase write-audit --agent cursor | ./mine.sh | <sandbox>/mbhome/bin/markbase read-audit --agent cursor | <sandbox>/mbhome/bin/markbase session-context --agent cursor"
+    },
+    {
+      "ok": true,
+      "what": "B: the vault log says so: 2026-12-11T02:34:55.494Z audit hooks for Claude Code (<sandbox>/home/.claude/settings.json) now run the markbase that comes with this app / 2026-12-11T02:34:55.495Z audit hooks added for Cursor (<sandbox>/home/.cursor/hooks.json): its edits in a vault are now attributed to it"
+    },
+    {
+      "ok": true,
+      "what": "B: with an older global CLI around, the toast still comes: \"Claude wrote 1 note \u00b7 ideas.md\""
+    },
+    {
+      "ok": true,
+      "what": "B: the Claude Code run finished (exit 0)"
+    },
+    {
+      "ok": true,
+      "what": "B: the older global markbase never ran"
+    },
+    {
+      "ok": true,
+      "what": "C: launched from <sandbox>/Moved/Markbase.app: the shim now runs <sandbox>/Moved/Markbase.app/Contents/Resources/cli/markbase"
+    },
+    {
+      "ok": true,
+      "what": "C: the hook file is byte for byte as it was (the hooks call the shim, which did the moving)"
+    },
+    {
+      "ok": true,
+      "what": "C: the shim runs the moved app's CLI (0.9.3)"
+    },
+    {
+      "ok": true,
+      "what": "C: app deleted: the hook's command exits 0 and prints \"\""
+    },
+    {
+      "ok": true,
+      "what": "C: a Claude Code run with those hooks still writes its file (exit 0)"
+    },
+    {
+      "ok": true,
+      "what": "C: 4 hook runs, every one exit 0 with nothing on stderr"
+    }
+  ]
+}
