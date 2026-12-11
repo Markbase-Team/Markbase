@@ -25,15 +25,17 @@ export function MountVaultForm({
   isFirstMount,
   onMounted,
   onCancel,
-  cancelLabel = "Cancel",
+  cancelable = true,
 }: {
   /** The vaults that could be put here — not already mounted on this Mac. */
   choices: VaultMeta[];
   /** No vault is on this Mac yet: the folder starts in ~/Markbase. */
   isFirstMount: boolean;
   onMounted: (vault: VaultMeta, dir: string) => void;
+  /** Cancel, or OK when every vault is already here. */
   onCancel: () => void;
-  cancelLabel?: string;
+  /** False in onboarding, where the step cannot be skipped: no Cancel button. */
+  cancelable?: boolean;
 }) {
   const { vaults } = useDocsPorts();
   const [selectedId, setSelectedId] = useState<string | null>(choices[0]?.id ?? null);
@@ -175,9 +177,11 @@ export function MountVaultForm({
       )}
 
       <div className="flex justify-end gap-2 pt-1">
-        <Button type="button" variant="outline" onClick={onCancel}>
-          {cancelLabel}
-        </Button>
+        {cancelable && (
+          <Button type="button" variant="outline" onClick={onCancel}>
+            Cancel
+          </Button>
+        )}
         <Button type="submit" disabled={busy || !check?.dir || Boolean(check.refused)}>
           {(busy || !check) && <Loader2 className="size-4 animate-spin" />}
           {many > 0 ? `Sync all ${many} files` : "Sync to this Mac"}

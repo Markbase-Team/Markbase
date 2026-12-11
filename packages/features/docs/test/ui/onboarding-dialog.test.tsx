@@ -26,10 +26,10 @@ function dialog(
     afterFirstVault?: boolean;
     ports?: Parameters<typeof withPorts>[0];
     openerStatus?: "ask" | "already";
+    mountChoices?: { id: string; name: string }[];
   } = {}
 ) {
   const onNext = vi.fn();
-  const onClose = vi.fn();
   const onVaultCreated = vi.fn();
   const view = render(
     withPorts(
@@ -38,16 +38,15 @@ function dialog(
         steps={steps}
         index={index}
         onNext={onNext}
-        onClose={onClose}
         isDesktop={opts.isDesktop ?? false}
         afterFirstVault={opts.afterFirstVault ?? false}
-        mountChoices={[{ id: "v1", name: "Work" }]}
+        mountChoices={opts.mountChoices ?? [{ id: "v1", name: "Work" }]}
         onVaultCreated={onVaultCreated}
         openerStatus={opts.openerStatus}
       />
     )
   );
-  return { onNext, onClose, onVaultCreated, view };
+  return { onNext, onVaultCreated, view };
 }
 
 describe("OnboardingDialog", () => {
@@ -68,24 +67,33 @@ describe("OnboardingDialog", () => {
     expect(onVaultCreated).toHaveBeenCalledWith({ id: "v1", name: "First Vault" });
   });
 
-  it("step 1 'Not now' and the close button end onboarding without a connect event", () => {
-    const { onClose } = dialog(["create", "connect"]);
-    fireEvent.click(screen.getByText("Not now"));
-    fireEvent.click(screen.getByRole("button", { name: "Close" }));
-    expect(onClose).toHaveBeenCalledTimes(2);
+  it("step 1 cannot be skipped: no Not now, no Cancel, no close button, and Escape stays", () => {
+    const { onNext } = dialog(["create", "connect"]);
+    expect(screen.queryByText("Not now")).toBeNull();
+    expect(screen.queryByText("Cancel")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Close" })).toBeNull();
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    expect(screen.getByText("Create your first vault")).toBeTruthy();
+    expect(onNext).not.toHaveBeenCalled();
     expect(track).not.toHaveBeenCalled();
   });
 
-  it("the mount step goes on after a mount or a 'Not now'", async () => {
+  it("the mount step goes on only after a mount", async () => {
     const vaults = fakeVaultsPort();
     const { onNext } = dialog(["mount", "connect"], 0, { isDesktop: true, ports: { vaults } });
     expect(screen.getByText("Keep your documents as files on this Mac")).toBeTruthy();
     expect(screen.getByText("Pick a vault and a folder. Its documents sync there as .md files.")).toBeTruthy();
-    fireEvent.click(screen.getByText("Not now"));
-    expect(onNext).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Not now")).toBeNull();
+    expect(screen.queryByText("Cancel")).toBeNull();
     await screen.findByText("~/Markbase/Work");
     fireEvent.click(screen.getByText("Sync to this Mac"));
-    await waitFor(() => expect(onNext).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(onNext).toHaveBeenCalledTimes(1));
+  });
+
+  it("the mount step with every vault here already moves on at OK", () => {
+    const { onNext } = dialog(["mount"], 0, { isDesktop: true, ports: { vaults: fakeVaultsPort() }, mountChoices: [] });
+    fireEvent.click(screen.getByText("OK"));
+    expect(onNext).toHaveBeenCalledTimes(1);
   });
 
   it("the connect step, alone: no step number, one show event, the page's address", async () => {
@@ -99,7 +107,7 @@ describe("OnboardingDialog", () => {
     view.rerender(
       withPorts(
         {},
-        <OnboardingDialog steps={["connect"]} index={0} onNext={() => {}} onClose={() => {}} isDesktop={false} afterFirstVault={false} mountChoices={[]} onVaultCreated={() => {}} />
+        <OnboardingDialog steps={["connect"]} index={0} onNext={() => {}} isDesktop={false} afterFirstVault={false} mountChoices={[]} onVaultCreated={() => {}} />
       )
     );
     expect(track).toHaveBeenCalledTimes(1);
@@ -113,7 +121,7 @@ describe("OnboardingDialog", () => {
       view.rerender(
         withPorts(
           {},
-          <OnboardingDialog steps={["create", "connect"]} index={index} onNext={() => {}} onClose={() => {}} isDesktop={false} afterFirstVault mountChoices={[]} onVaultCreated={() => {}} />
+          <OnboardingDialog steps={["create", "connect"]} index={index} onNext={() => {}} isDesktop={false} afterFirstVault mountChoices={[]} onVaultCreated={() => {}} />
         )
       );
     again(0);
@@ -126,19 +134,28 @@ describe("OnboardingDialog", () => {
     view.rerender(
       withPorts(
         {},
-        <OnboardingDialog steps={["connect"]} index={0} onNext={() => {}} onClose={() => {}} isDesktop={false} afterFirstVault mountChoices={[]} onVaultCreated={() => {}} />
+        <OnboardingDialog steps={["connect"]} index={0} onNext={() => {}} isDesktop={false} afterFirstVault mountChoices={[]} onVaultCreated={() => {}} />
       )
     );
     expect(track.mock.calls.filter((c) => c[0] === "connect_modal.show")).toHaveLength(1);
   });
 
-  it("closing the connect step reports how", () => {
-    const { onClose } = dialog(["connect"]);
-    fireEvent.click(screen.getByText("Not now"));
-    expect(track).toHaveBeenCalledWith("connect_modal.dismiss", "web", { via: "not_now" });
-    fireEvent.click(screen.getByRole("button", { name: "Close" }));
-    expect(track).toHaveBeenCalledWith("connect_modal.dismiss", "web", { via: "closed" });
-    expect(onClose).toHaveBeenCalledTimes(2);
+  it("the connect step cannot be skipped: Continue opens once an agent is pressed", async () => {
+    const openExternal = vi.fn();
+    const { onNext } = dialog(["connect", "opener"], 0, {
+      isDesktop: true,
+      ports: { links: { openExternal, siteOrigin: async () => "https://team.example.com/" }, defaultOpener: fakeDefaultOpenerPort() },
+    });
+    expect(screen.queryByText("Not now")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Close" })).toBeNull();
+    const next = screen.getByText("Continue").closest("button") as HTMLButtonElement;
+    expect(next.disabled).toBe(true);
+    fireEvent.click(next);
+    expect(onNext).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByText("Cursor"));
+    expect(next.disabled).toBe(false);
+    fireEvent.click(next);
+    expect(onNext).toHaveBeenCalledTimes(1);
   });
 
   it("on desktop: the instance's address, every agent, and app links handed to the app", async () => {
@@ -179,36 +196,28 @@ describe("OnboardingDialog", () => {
     expect(track).toHaveBeenCalledWith("connect_modal.click", "web", { agent: "cursor" });
   });
 
-  it("the connect step's Not now moves on when the opener step follows; the X still ends it", () => {
-    const { onNext, onClose } = dialog(["connect", "opener"], 0, { isDesktop: true, ports: { defaultOpener: fakeDefaultOpenerPort() } });
-    fireEvent.click(screen.getByText("Not now"));
-    expect(onNext).toHaveBeenCalledTimes(1);
-    expect(track).toHaveBeenCalledWith("connect_modal.dismiss", "desktop", { via: "not_now" });
-    fireEvent.click(screen.getByRole("button", { name: "Close" }));
-    expect(onClose).toHaveBeenCalledTimes(1);
-  });
-
   it("the opener step, third of three: Set as default asks the Mac and goes on", async () => {
     const defaultOpener = fakeDefaultOpenerPort();
-    const { onNext, onClose } = dialog(["create", "connect", "opener"], 2, { isDesktop: true, ports: { defaultOpener } });
+    const { onNext } = dialog(["create", "connect", "opener"], 2, { isDesktop: true, ports: { defaultOpener } });
+    expect(screen.queryByText("Not now")).toBeNull();
     expect(screen.getByText("Step 3 of 3")).toBeTruthy();
     expect(screen.getByText("Open markdown files with Markbase")).toBeTruthy();
     expect(screen.getByText(/Make Markbase the default app for \.md files on this Mac/)).toBeTruthy();
     fireEvent.click(screen.getByText("Set as default"));
     await waitFor(() => expect(onNext).toHaveBeenCalledTimes(1));
     expect(defaultOpener.accept).toHaveBeenCalledTimes(1);
-    expect(onClose).not.toHaveBeenCalled();
   });
 
-  it("the opener step's Not now closes, and a Mac that refuses is said in words", async () => {
+  it("a Mac that refuses is said in words, with the Finder route, then Continue", async () => {
     const defaultOpener = fakeDefaultOpenerPort({ accept: vi.fn(async () => false) });
-    const { onNext, onClose } = dialog(["opener"], 0, { isDesktop: true, ports: { defaultOpener } });
+    const { onNext } = dialog(["opener"], 0, { isDesktop: true, ports: { defaultOpener } });
     fireEvent.click(screen.getByText("Set as default"));
     expect(await screen.findByRole("alert")).toBeTruthy();
     expect(screen.getByText(OPENER_FALLBACK)).toBeTruthy();
+    expect(screen.queryByText("Set as default")).toBeNull();
     expect(onNext).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByText("Not now"));
-    expect(onClose).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByText("Continue"));
+    expect(onNext).toHaveBeenCalledTimes(1);
   });
 
   it("the opener step treats a bridge that throws as a refusal, and does nothing without one", async () => {

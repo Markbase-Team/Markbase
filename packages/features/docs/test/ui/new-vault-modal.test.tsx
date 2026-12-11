@@ -59,14 +59,14 @@ describe("NewVaultModal", () => {
 
 describe("NewVaultForm in a browser", () => {
   function form(onCreated = vi.fn(), onDone = vi.fn(), isFirstVault = true) {
-    render(withPorts({}, <NewVaultForm isFirstVault={isFirstVault} onCreated={onCreated} onDone={onDone} onCancel={() => {}} cancelLabel="Not now" />));
+    render(withPorts({}, <NewVaultForm isFirstVault={isFirstVault} onCreated={onCreated} onDone={onDone} onCancel={() => {}} />));
     return { onCreated, onDone };
   }
 
   it("starts a first vault named, offers the download, and creates it with a toast", async () => {
     const { onCreated, onDone } = form();
     expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("First Vault");
-    expect(screen.getByText("Not now")).toBeTruthy();
+    expect(screen.getByText("Cancel")).toBeTruthy();
     expect(screen.getByText(/Download for Mac/)).toBeTruthy();
     request.mockResolvedValueOnce(created());
     fireEvent.click(screen.getByText("Create vault"));
