@@ -13,7 +13,7 @@ export default defineConfig({
     coverage: {
       provider: "v8",
       reporter: ["json", "text-summary"],
-      include: ["src/**", "tsup.config.ts", "vite.config.mts", "vitest.config.ts"],
+      include: ["src/**", "tsup.config.ts", "tsup.cli.config.ts", "vite.config.mts", "vitest.config.ts"],
       exclude: ["test/**", "**/*.test.*", "coverage/**", "dist/**", "node_modules/**"],
     },
   },

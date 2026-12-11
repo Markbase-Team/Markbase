@@ -156,6 +156,11 @@ done
 # What a running app will read: this version, and the zip by its fixed name.
 grep -q "^version: $VERSION\$" "$YML" || { echo "error: latest-mac.yml is not for $VERSION:" >&2; cat "$YML" >&2; exit 1; }
 grep -q "url: $ZIP_ASSET\$" "$YML" || { echo "error: latest-mac.yml does not name $ZIP_ASSET:" >&2; cat "$YML" >&2; exit 1; }
+# The app ships its own markbase CLI (README: "The markbase CLI inside the
+# app"); the agents' hooks call it. A build without it would leave every
+# machine that has only the app with hooks that do nothing.
+BUNDLED_CLI="$APP_DIR/release/mac-arm64/Markbase.app/Contents/Resources/cli/markbase"
+"$BUNDLED_CLI" --version >/dev/null || { echo "error: the app's bundled CLI does not run: $BUNDLED_CLI" >&2; exit 1; }
 
 # electron-builder notarises the app inside; the disk image is notarised and
 # stapled on its own so Gatekeeper accepts it offline too. Then check both the

@@ -6,6 +6,7 @@
   "author": "Jessie Jia",
   "main": "dist/main.js",
   "//build.mac.extendInfo": "NSAppDataUsageDescription: without a usage description macOS (15+) refuses a read inside another app's data \u2014 a .md WeChat saved \u2014 outright, with no prompt and no way to allow it (TCC: 'does not allow prompting for unentitled binaries'). With it the app is listed under Privacy & Security \u203a Files & Folders, where the read can be allowed.",
+  "//build.extraResources": "build/cli is the markbase CLI the app ships (npm run build:cli): cli.mjs and the cli/markbase launcher that runs it on the app's Electron binary as Node. It lands in Contents/Resources/cli, where bundledCliPath (src/audit-hooks.ts) looks for it.",
   "scripts": {
     "build": "node scripts/fix-node-pty.cjs && npm run icon && tsup && npm run build:cli && vite build",
     "build:cli": "tsup --config tsup.cli.config.ts && cp cli/markbase build/cli/markbase",
@@ -44,7 +45,6 @@
       "dist/**/*",
       "package.json"
     ],
-    "//extraResources": "build/cli is the markbase CLI the app ships (npm run build:cli): cli.mjs and the cli/markbase launcher that runs it on the app's Electron binary as Node. It lands in Contents/Resources/cli, where bundledCliPath (src/audit-hooks.ts) looks for it.",
     "extraResources": [
       {
         "from": "build/cli",

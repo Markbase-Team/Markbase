@@ -127,3 +127,11 @@ describe("ensureAppCliShim", () => {
     expect(ensureAppCliShim(translocated, shim).target).toBe(translocated);
   });
 });
+
+describe("the package's entry", () => {
+  it("exports the shim helpers beside the hook installer", async () => {
+    const local = await import("../src/index");
+    expect(local.ensureAppCliShim).toBe(ensureAppCliShim);
+    expect(typeof local.installAuditHooks).toBe("function");
+  });
+});
