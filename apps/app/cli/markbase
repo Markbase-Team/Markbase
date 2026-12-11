@@ -1,0 +1,20 @@
+#!/bin/sh
+# The markbase CLI that ships inside the Markbase app. It runs cli.mjs (built
+# from apps/markbase in the same release as the app) on the app's own
+# Electron binary, as Node: ELECTRON_RUN_AS_NODE=1 makes it a plain Node
+# runtime with no window and no Dock icon. So the app needs no Node installed
+# and the CLI is always the app's version.
+# MARKBASE_BUNDLED_CLI=1 tells the CLI it is this copy (apps/markbase/src/bundled.ts).
+#
+# Lives at Markbase.app/Contents/Resources/cli/markbase. A symlink to it (on
+# the PATH, say) is followed back here first.
+self="$0"
+while [ -L "$self" ]; do
+  link=$(readlink "$self")
+  case "$link" in
+    /*) self="$link" ;;
+    *) self="$(dirname "$self")/$link" ;;
+  esac
+done
+dir=$(cd "$(dirname "$self")" && pwd -P)
+MARKBASE_BUNDLED_CLI=1 ELECTRON_RUN_AS_NODE=1 exec "$dir/../../MacOS/Markbase" "$dir/cli.mjs" "$@"

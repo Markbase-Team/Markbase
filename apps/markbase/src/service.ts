@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { DESKTOP_APP_NOTE, detectDesktopApp } from "./desktop-app";
+import { BUNDLED_NOTE, bundledInApp } from "./bundled";
 
 const exec = promisify(execFile);
 
@@ -139,6 +140,12 @@ export async function runInstallService(
   deps: ServiceDeps = { detectDesktopApp, install: installService },
   args: readonly string[] = []
 ): Promise<void> {
+  // Run on the app's Electron binary, this copy would write that binary into
+  // the service file, where it starts the app rather than the CLI.
+  if (bundledInApp()) {
+    console.log(BUNDLED_NOTE);
+    return;
+  }
   if (await deps.detectDesktopApp()) console.log(`Note: ${DESKTOP_APP_NOTE}\n`);
   // The service file is what the next login runs, so the choice is made here
   // and written into it: without --tickets the service syncs vaults only.

@@ -40,12 +40,16 @@ RELEASES_REPO="Markbase-Team/Markbase"
 # reads every feature's markbase.json at build time to make the sidebar
 # (vite.config.mts); terms is a dependency of the app; and the lockfile and
 # root package.json decide which third-party code goes in. @markbase/server
-# and the other features never reach the app.
+# and the other features never reach the app. apps/markbase/src is the
+# CLI the app ships in its resources (tsup.cli.config.ts), so a CLI change is
+# an app change too; its package.json version is the npm release's, not the
+# app's, and is left out.
 #
 # Docs and tests are left out. Not every .md file: the docs package inlines
 # its SKILL.md-style text into the app, so only READMEs are skipped.
 DESKTOP_PATHS=(
   apps/app
+  apps/markbase/src
   packages/shared
   packages/platform/local
   packages/platform/ui
