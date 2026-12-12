@@ -27,7 +27,7 @@ export const editDocEndpoint = endpoint({
     whenToUse:
       "Every change to an existing document. `quote` matches the rendered text (no markdown syntax — `ready`, not `**ready**`); `insert` is markdown whose structure is preserved (inline marks merge; headings/lists become real blocks). To add, quote an anchor line and repeat it at the start of `insert`.",
     input: '{ quote: string (rendered text), insert: markdown }',
-    output: '{ version: number }  ·  422 if the quote didn’t match  ·  409 on conflict',
+    output: '{ ok: true }  ·  422 if the quote didn’t match',
     example: `curl -s -X POST -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' \\
   -d '{"quote":"Status: draft","insert":"Status: **ready**"}' "$BASE/docs/$ID/edits"`,
   },
@@ -80,7 +80,7 @@ export const restoreDocEndpoint = endpoint({
   skill: {
     whenToUse: "To undo back to a known-good version; history is preserved.",
     input: '{ version: number }',
-    output: '{ version: number }',
+    output: '{ ok: true }  ·  422 if that version doesn’t exist',
     example: `curl -s -X POST -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' \\
   -d '{"version":N}' "$BASE/docs/$ID/restore"`,
   },

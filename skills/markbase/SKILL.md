@@ -112,7 +112,7 @@ Each endpoint lists the **minimum role** it needs. Roles are ranked `owner > edi
 | `GET    $BASE/docs/views/query` | signed-in | Query a view: documents found, sorted and grouped by their properties |
 | `POST   $BASE/docs/:id/properties` | editor | Set one property (front matter field) of a document |
 | `POST   $BASE/docs/views/update` | signed-in | Set properties on every document a view finds |
-| `POST   $BASE/docs/webhooks` | signed-in | Make a webhook a tool (GitHub, Grafana OnCall) sends events to, for a vault's timelines |
+| `POST   $BASE/docs/webhooks` | signed-in | Create a webhook: GitHub or Grafana OnCall send events to a vault's timelines |
 | `GET    $BASE/docs/webhooks` | signed-in | List the webhooks your vaults take events from |
 | `GET    $BASE/docs/:id/flags` | viewer | Flags: whether a document conflicts with another, is outdated, or is unchecked, and why |
 | `GET    $BASE/docs/flags` | signed-in | List a vault's flags: the documents that conflict, are outdated or are unchecked |
@@ -191,7 +191,7 @@ curl -s -H "$AUTH" -H "$CLIENT" "$BASE/docs/$ID" | jq -r '.doc.content'
 
 - **When:** Every change to an existing document. `quote` matches the rendered text (no markdown syntax — `ready`, not `**ready**`); `insert` is markdown whose structure is preserved (inline marks merge; headings/lists become real blocks). To add, quote an anchor line and repeat it at the start of `insert`.
 - **Input:** `{ quote: string (rendered text), insert: markdown }`
-- **Output:** { version: number }  ·  422 if the quote didn’t match  ·  409 on conflict
+- **Output:** { ok: true }  ·  422 if the quote didn’t match
 
 ```bash
 curl -s -X POST -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' \
@@ -203,7 +203,7 @@ curl -s -X POST -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' \
 
 - **When:** To undo back to a known-good version; history is preserved.
 - **Input:** `{ version: number }`
-- **Output:** { version: number }
+- **Output:** { ok: true }  ·  422 if that version doesn’t exist
 
 ```bash
 curl -s -X POST -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' \
@@ -339,7 +339,7 @@ curl -s -X POST -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' -d '
 curl -s -X POST -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' -d '{"view":"affected-by-commit","params":{"files":["src/billing/pay.ts"],"sha":"abc123"},"set":{"needs_review":true,"review_commit":"$params.sha"}}' "$BASE/docs/views/update"
 ```
 
-### Make a webhook a tool (GitHub, Grafana OnCall) sends events to, for a vault's timelines
+### Create a webhook: GitHub or Grafana OnCall send events to a vault's timelines
 `POST /docs/webhooks` · role: **signed-in** · scope: write
 
 - **When:** To put merged pull requests or incidents on the timelines of the documents they are about. Gives the URL and secret to paste into the tool; the secret is shown once, and asking again makes a new one. A person does the same under the vault's settings, Connections.
