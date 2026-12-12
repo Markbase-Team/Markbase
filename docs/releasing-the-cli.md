@@ -23,6 +23,21 @@ The PR itself rehearses the release: the same workflow runs with
 `npm publish --dry-run`, which uploads nothing, so a release that would fail
 to build or pack fails in the PR.
 
+## Two ways the CLI ships
+
+- **npm** (`@markbase/cli`, this page): for people who want only the command
+  line. Released by a version bump, as above.
+- **Inside the desktop app**: every app release carries its own CLI build in
+  `Markbase.app/Contents/Resources/cli`, built from `apps/markbase` in the
+  same commit (`npm run build:cli` in `apps/app`). It needs no npm release:
+  the app's daily release picks up any change under `apps/markbase/src`. Its
+  `--version` is the version in `apps/markbase/package.json` at that commit.
+
+The agents' hooks on a machine with the app call the app's copy, so they
+always match the app; see "The markbase CLI inside the app" in
+[the app's README](../apps/app/README.md). A person's terminal `markbase`
+(the npm one) is never touched by the app.
+
 ## What needs a release and what does not
 
 - **The MCP tools do not.** The MCP server asks the site for its tools each

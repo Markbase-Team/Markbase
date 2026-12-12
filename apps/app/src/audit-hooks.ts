@@ -1,4 +1,17 @@
-import { auditBin, hookApprovals, installAuditHooks, withToolPath, type AuditHookOptions, type AuditHookResult } from "@markbase/local";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import {
+  appCliShimPath,
+  auditBin,
+  ensureAppCliShim,
+  hookApprovals,
+  installAuditHooks,
+  shellWord,
+  withToolPath,
+  type AppCliShimResult,
+  type AuditHookOptions,
+  type AuditHookResult,
+} from "@markbase/local";
 
 // The audit hooks at launch. An agent that edits a mounted vault's files
 // directly (Claude Code, Codex, Cursor) looks, to the sync, exactly like the
@@ -11,8 +24,26 @@ import { auditBin, hookApprovals, installAuditHooks, withToolPath, type AuditHoo
 // file that is read-only or cannot be parsed is left exactly as it was, and
 // that is logged. MARKBASE_AUDIT_HOOKS=off turns the whole step off, the way
 // MARKBASE_TICKETS gates the ticket worker.
+//
+// A packaged app carries its own CLI (Contents/Resources/cli, built from the
+// same commit). Its hooks call that CLI, through the shim at a fixed path that
+// follows the app wherever it is moved (@markbase/local app-cli), and the app
+// owns them: hooks that call another markbase (a global npm install, an older
+// app) are rewritten to it at launch. The person's terminal `markbase`, PATH
+// and global install are not touched. A dev run has no bundled CLI and keeps
+// the old way: `markbase` on the PATH, else npx.
 
 export const AUDIT_HOOKS_ENV = "MARKBASE_AUDIT_HOOKS";
+
+/**
+ * The launcher of the CLI inside a packaged app, or null when this app has
+ * none (a dev run, or a build from before it shipped one).
+ */
+export function bundledCliPath(resourcesPath: string, packaged: boolean, exists: (path: string) => boolean = existsSync): string | null {
+  if (!packaged) return null;
+  const launcher = join(resourcesPath, "cli", "markbase");
+  return exists(launcher) ? launcher : null;
+}
 
 /** Off when asked for by name; on otherwise. */
 export function auditHooksOff(env: NodeJS.ProcessEnv = process.env): boolean {
@@ -30,6 +61,34 @@ export interface EnsureAuditHooksDeps {
   env?: NodeJS.ProcessEnv;
   /** The installer; the real one unless a test says otherwise. */
   install?: (opts: AuditHookOptions) => AuditHookResult[];
+  /** The launcher of the CLI this app ships (bundledCliPath); null for none. */
+  bundledCli?: string | null;
+  /** Points the shim at the bundled CLI; the real one unless a test says otherwise. */
+  shim?: (launcher: string) => AppCliShimResult;
+  /** How hooks call a CLI on the PATH, for an app with none of its own; onPath unless a test says otherwise. */
+  pathBin?: (env: NodeJS.ProcessEnv) => string;
+}
+
+/** `markbase` when it is on the PATH (with the usual install locations added), else npx. */
+function onPath(env: NodeJS.ProcessEnv): string {
+  return auditBin(withToolPath(env));
+}
+
+/**
+ * How the hooks call the CLI. With a bundled CLI: the shim, pointed at it
+ * first, and every markbase hook taken over (reclaim "all"); it has
+ * session-context, so there is nothing to probe. Without one: `markbase` on
+ * the PATH, else npx. The app was not started from a shell, so `markbase` is
+ * looked up on a PATH that has the usual install locations; the hook command
+ * itself runs in the agent's own shell, which has the person's PATH.
+ */
+function hookOptions(deps: EnsureAuditHooksDeps, env: NodeJS.ProcessEnv): AuditHookOptions {
+  if (deps.bundledCli) {
+    const shim = (deps.shim ?? ((launcher: string) => ensureAppCliShim(launcher, appCliShimPath())))(deps.bundledCli);
+    if (shim.changed) deps.log(`markbase command for the agents' hooks: ${shim.path} runs ${shim.target}`);
+    return { bin: shellWord(shim.path), sessionContext: true, reclaim: "all", env };
+  }
+  return { bin: (deps.pathBin ?? onPath)(env), env };
 }
 
 /** Install the hooks for the agents on this machine, logging what changed. */
@@ -43,17 +102,16 @@ export function ensureAuditHooks(deps: EnsureAuditHooksDeps): AuditHookResult[] 
   const install = deps.install ?? installAuditHooks;
   let results: AuditHookResult[];
   try {
-    // The app was not started from a shell, so `markbase` is looked up on a
-    // PATH that has the usual install locations; the hook command itself runs
-    // in the agent's own shell, which has the person's PATH.
-    results = install({ bin: deps.install ? undefined : auditBin(withToolPath(env)), env });
+    results = install(hookOptions(deps, env));
   } catch (e) {
     deps.log(`couldn't add the audit hooks: ${e instanceof Error ? e.message : String(e)}`);
     return [];
   }
   for (const r of results) {
-    if (r.status === "installed") {
+    if (r.status === "installed" && r.added > 0) {
       deps.log(`audit hooks added for ${r.name} (${r.path}): its edits in a vault are now attributed to it`);
+    } else if (r.status === "installed") {
+      deps.log(`audit hooks for ${r.name} (${r.path}) now run the markbase that comes with this app`);
     } else if (r.status === "skipped" || r.status === "failed") {
       deps.log(`audit hooks not added for ${r.name}: ${r.detail}`);
     }

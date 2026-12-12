@@ -35,6 +35,7 @@ function deps(mcp: McpInstallResult[]): McpInstallDeps & { installAuditHooks: Re
           path: `/home/me/${target}`,
           status: "installed",
           added: 2,
+          rewritten: 0,
           detail: "",
         }))
     ),
@@ -65,7 +66,7 @@ describe("runMcpInstall", () => {
   it("tells a Codex user to approve the hooks, even ones an earlier install wrote", async () => {
     const d = deps(MCP);
     d.installAuditHooks = vi.fn((): AuditHookResult[] => [
-      { target: "codex", name: "Codex", path: "/home/me/.codex/hooks.json", status: "unchanged", added: 0, detail: "" },
+      { target: "codex", name: "Codex", path: "/home/me/.codex/hooks.json", status: "unchanged", added: 0, rewritten: 0, detail: "" },
     ]);
     await runMcpInstall([], d);
     expect(output.join("\n")).toContain("click Review hooks by the message box and allow the Markbase ones");
