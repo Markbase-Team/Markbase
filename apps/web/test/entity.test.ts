@@ -1,23 +1,22 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { SITE_CATEGORY, SITE_DEFINITION, SITE_DISAMBIGUATION } from "@/lib/seo";
+import { SITE_DEFINITION, SITE_DESCRIPTION, SITE_DISAMBIGUATION, SITE_HEADLINE } from "@/lib/seo";
 
-// One sentence says what Markbase is, and every surface that introduces the
-// product says it in those words: search engines and AI models resolve an
-// entity from the same words met in many places, and the web had four
-// different sentences for this one. The sentence is SITE_DEFINITION; the
-// files below cannot import it, so this test reads them.
+// One line says what Markbase is, the headline with the description after
+// it, and every surface that introduces the product says it in those words:
+// search engines and AI models resolve an entity from the same words met in
+// many places, and the web had four different sentences for this one. The
+// line is SITE_DEFINITION; the files below cannot import it, so this test
+// reads them.
 
 const root = join(__dirname, "../../..");
 const read = (path: string) => readFileSync(join(root, path), "utf8");
-const category = `${SITE_CATEGORY[0].toLowerCase()}${SITE_CATEGORY.slice(1)}`;
 
 describe("the definition", () => {
-  it("opens with the name and the category, and has no dashes", () => {
-    expect(SITE_DEFINITION.startsWith(`Markbase is ${category}: `)).toBe(true);
+  it("is the headline, then the description, with no dashes", () => {
+    expect(SITE_DEFINITION).toBe(`${SITE_HEADLINE}. ${SITE_DESCRIPTION}`);
     expect(SITE_DEFINITION).not.toMatch(/—|--/);
-    expect(SITE_DEFINITION).toMatch(/Claude Code, Codex and Cursor/);
   });
 
   it.each(["README.md", "ONBOARDING.md", "apps/web/content/docs/introduction.md"])("is what %s says Markbase is", (path) => {
@@ -30,7 +29,7 @@ describe("the definition", () => {
     const intro = read("apps/web/content/docs/introduction.md").replace(/\s+/g, " ");
     expect(intro.indexOf(SITE_DEFINITION)).toBe("# Introduction ".length);
     const readme = read("README.md").replace(/\s+/g, " ");
-    expect(readme).toContain(`<strong>${SITE_CATEGORY}.</strong>`);
+    expect(readme).toContain(`<strong>${SITE_HEADLINE}.</strong>`);
   });
 
   it("opens the ChatGPT directory's long description", () => {
@@ -38,7 +37,7 @@ describe("the definition", () => {
     expect(manifest.extensions["com.openai"].interface.longDescription.startsWith(`${SITE_DEFINITION} `)).toBe(true);
   });
 
-  // The MCP registry allows 100 characters, so server.json carries the category alone.
+  // Short fields (the MCP registry allows 100 characters) carry the headline alone.
   it.each([
     "server.json",
     "apps/markbase/package.json",
@@ -46,8 +45,8 @@ describe("the definition", () => {
     ".claude-plugin/marketplace.json",
     "skills/markbase/SKILL.template.md",
     "skills/markbase/SKILL.md",
-  ])("names the category in %s", (path) => {
-    expect(read(path)).toContain(category);
+  ])("names the headline in %s", (path) => {
+    expect(read(path)).toContain(SITE_HEADLINE);
   });
 
   it("opens llms.txt and llms-full.txt", async () => {

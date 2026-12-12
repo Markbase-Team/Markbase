@@ -1,10 +1,11 @@
 # Welcome to Markbase 👋
 
-Markbase is **collaborative markdown docs for teams and AI agents**: plain .md
-files in a folder that syncs to the cloud, edited by people in the browser or
-the Mac app and by agents such as Claude Code, Codex and Cursor, with version
-history, comments and sharing. Your agents read and write the same documents
-you do. Connect it once, then just *chat*: "list my docs", "change
+**Automate your institutional knowledge.** Markbase keeps your team's docs up
+to date, written by the people and AI agents doing the work. The documents are
+plain .md files in a folder that syncs to the cloud, edited by people in the
+browser or the Mac app and by agents such as Claude Code, Codex and Cursor,
+with version history, comments and sharing. Your agents read and write the
+same documents you do. Connect it once, then just *chat*: "list my docs", "change
 'draft' to 'ready' in the roadmap", "leave a comment asking about the budget."
 
 ## Connect — one command 🚀

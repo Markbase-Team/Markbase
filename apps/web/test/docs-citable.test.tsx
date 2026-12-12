@@ -63,7 +63,7 @@ describe("structured data", () => {
     const found = { ...docsPage(SLUG)!, page: { ...docsPage(SLUG)!.page, slug: "not-dated" } };
     const [article] = docsPageData(found)["@graph"] as Record<string, unknown>[];
     expect(article).not.toHaveProperty("dateModified");
-    expect(docsMarkdownDocument(found)).toContain("Markbase docs: https://markbase.so/docs/not-dated. Markbase is");
+    expect(docsMarkdownDocument(found)).toContain(`Markbase docs: https://markbase.so/docs/not-dated. ${SITE_DEFINITION}`);
   });
 
   it("is on the page, with the date and the markdown link", async () => {

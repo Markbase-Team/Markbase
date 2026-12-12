@@ -14,19 +14,15 @@ export const SITE_TAGLINE = "Always up-to-date docs, written by your team and yo
 export const SITE_DESCRIPTION =
   "Markbase keeps your team's docs up to date, written by the people and AI agents doing the work.";
 
-// What kind of thing Markbase is, for the home page's title. Several products
-// share the name, so a searcher scanning results needs the category, not the
-// slogan, to tell this one apart. Kept stable: every change to the title
-// resets what search engines associate with the name.
-export const SITE_CATEGORY = "Collaborative markdown docs for teams and AI agents";
 
-// The one sentence that says what Markbase is, built from the category so the
-// two cannot drift. Every surface that introduces the product opens with it:
-// the docs introduction, llms.txt, README.md, the npm and MCP registry
-// descriptions, the ChatGPT and Claude listings (test/entity.test.ts lists
-// them). Search engines and AI models resolve an entity from the same words
-// met in many places; four different sentences read as four products.
-export const SITE_DEFINITION = `Markbase is ${SITE_CATEGORY[0].toLowerCase()}${SITE_CATEGORY.slice(1)}: plain .md files in a folder that syncs to the cloud, edited by people in the browser or the Mac app and by agents such as Claude Code, Codex and Cursor, with version history, comments and sharing.`;
+// The one line that says what Markbase is, with the description as its
+// second sentence. Every surface that introduces the product opens with it:
+// the docs introduction, llms.txt, README.md, the ChatGPT listing's long
+// description; the npm, desktop, MCP registry and skill descriptions carry
+// the headline (test/entity.test.ts lists them). Search engines and AI models
+// resolve an entity from the same words met in many places; four different
+// sentences read as four products.
+export const SITE_DEFINITION = `${SITE_HEADLINE}. ${SITE_DESCRIPTION}`;
 
 // Other projects share the name. This sentence tells search engines and AI
 // models which one this is; it goes in the structured data, llms.txt and the

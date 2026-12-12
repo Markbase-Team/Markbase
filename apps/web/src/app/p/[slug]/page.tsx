@@ -5,7 +5,7 @@ import { Download } from "lucide-react";
 import { getPublishedTabs, getUserDisplay } from "@markbase/docs/server";
 import { markdownToHtml, excerpt } from "@markbase/shared/docs/html";
 import { cn } from "@/lib/utils";
-import { SITE_CATEGORY } from "@/lib/seo";
+import { SITE_HEADLINE } from "@/lib/seo";
 import { PublishedTabs } from "@markbase/docs/ui/published-tabs";
 // Reuse the editor's content styling so published pages look identical.
 import "@markbase/docs/ui/tiptap.css";
@@ -114,14 +114,13 @@ export default async function PublishedDocPage({
           Download .md
         </a>
         <span aria-hidden>·</span>
-        {/* The credit names the product and what it is, in the words every
+        {/* The credit names the product and its one line, the words every
             other surface uses, so each published page says which Markbase. */}
         <span>
           <Link href="/" className="font-medium text-foreground hover:underline">
             Published with Markbase
           </Link>
-          , {SITE_CATEGORY[0].toLowerCase()}
-          {SITE_CATEGORY.slice(1)}
+          : {SITE_HEADLINE}
         </span>
       </footer>
     </main>

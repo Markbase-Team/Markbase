@@ -4,17 +4,18 @@
 
 <h1 align="center">Markbase</h1>
 
-<p align="center"><strong>Collaborative markdown docs for teams and AI agents.</strong></p>
+<p align="center"><strong>Automate your institutional knowledge.</strong></p>
 
 <p align="center">
   <img src="apps/web/public/welcome-doc.png" alt="Markbase: a document in the editor, with comments from an agent alongside" width="900">
 </p>
 
-Markbase is collaborative markdown docs for teams and AI agents: plain .md
-files in a folder that syncs to the cloud, edited by people in the browser or
-the Mac app and by agents such as Claude Code, Codex and Cursor, with version
-history, comments and sharing. Everyone reads one version, and nothing is
-locked in: the folder is yours, and it keeps working without us.
+Automate your institutional knowledge. Markbase keeps your team's docs up to
+date, written by the people and AI agents doing the work. The documents are
+plain .md files in a folder that syncs to the cloud, edited by people in the
+browser or the Mac app and by agents such as Claude Code, Codex and Cursor,
+with version history, comments and sharing. Everyone reads one version, and
+nothing is locked in: the folder is yours, and it keeps working without us.
 
 - **Use it:** [markbase.so](https://markbase.so) — sign-up is open.
 - **Desktop app (macOS, Apple silicon):**

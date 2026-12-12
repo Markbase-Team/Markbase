@@ -29,7 +29,7 @@
     "agents",
     "docs"
   ],
-  "description": "The Markbase CLI: sync, MCP server and HTTP API for Markbase, collaborative markdown docs for teams and AI agents.",
+  "description": "The Markbase CLI: sync, MCP server and HTTP API. Automate your institutional knowledge: docs written by your team and your agents.",
   "type": "module",
   "bin": {
     "markbase": "dist/cli.js"

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { SITE_CATEGORY, SITE_DEFINITION } from "@/lib/seo";
+import { SITE_DEFINITION, SITE_HEADLINE } from "@/lib/seo";
 
 // A published document is a page that mentions Markbase, one per document
 // anyone publishes. Its credit says what Markbase is in the words every other
@@ -36,10 +36,10 @@ describe("/p/<slug>.md", () => {
 });
 
 describe("the published page", () => {
-  it("credits Markbase with its category, names the site in its data and advertises the markdown twin", async () => {
+  it("credits Markbase with its headline, names the site in its data and advertises the markdown twin", async () => {
     const { default: PublishedDocPage, generateMetadata } = await import("@/app/p/[slug]/page");
     const html = renderToStaticMarkup(await PublishedDocPage({ params: Promise.resolve({ slug: "launch-plan-abc" }) }));
-    expect(html).toContain(`>Published with Markbase</a>, ${SITE_CATEGORY[0].toLowerCase()}${SITE_CATEGORY.slice(1)}<`);
+    expect(html).toContain(`>Published with Markbase</a>: ${SITE_HEADLINE}<`);
     const data = JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/)?.[1] ?? "{}");
     expect(data.isPartOf).toEqual({ "@type": "WebSite", name: "Markbase", url: "https://markbase.so" });
     const metadata = await generateMetadata({ params: Promise.resolve({ slug: "launch-plan-abc" }) });

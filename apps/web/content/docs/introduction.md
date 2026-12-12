@@ -1,10 +1,11 @@
 # Introduction
 
-Markbase is collaborative markdown docs for teams and AI agents: plain .md
-files in a folder that syncs to the cloud, edited by people in the browser or
-the Mac app and by agents such as Claude Code, Codex and Cursor, with version
-history, comments and sharing. The folder is yours, and it stays in sync with
-everyone who works on it.
+Automate your institutional knowledge. Markbase keeps your team's docs up to
+date, written by the people and AI agents doing the work. The documents are
+plain .md files in a folder that syncs to the cloud, edited by people in the
+browser or the Mac app and by agents such as Claude Code, Codex and Cursor,
+with version history, comments and sharing. The folder is yours, and it stays
+in sync with everyone who works on it.
 
 Other projects share the name. This Markbase, at markbase.so and on GitHub
 as Markbase-Team, is not the `markbase` static site generator on npm
