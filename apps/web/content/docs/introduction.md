@@ -1,14 +1,17 @@
 # Introduction
 
-Markbase is one markdown folder for your team and its agents. Your documents
-are plain `.md` files in a folder you own, and that folder stays in sync with
-everyone who works on them: teammates in the browser or the desktop app, and
-the AI agents you already run, editing the same files on disk.
+Automate your institutional knowledge. Markbase keeps your team's docs up to
+date, written by the people and AI agents doing the work. The documents are
+plain .md files in a folder that syncs to the cloud, edited by people in the
+browser or the Mac app and by agents such as Claude Code, Codex and Cursor,
+with version history, comments and sharing. The folder is yours, and it stays
+in sync with everyone who works on it.
 
-Two other projects share the name. This Markbase, at markbase.so and on
-GitHub as Markbase-Team, is not the `markbase` static site generator on npm
-(markbase.lukasbach.com) and not the Markbase publishing plugin for Obsidian
-(markbase.xyz). The CLI here is `@markbase/cli`.
+Other projects share the name. This Markbase, at markbase.so and on GitHub
+as Markbase-Team, is not the `markbase` static site generator on npm
+(markbase.lukasbach.com), not the Markbase publishing plugin for Obsidian
+(markbase.xyz), and not the `markbase` Rust crate on crates.io, a CLI that
+indexes markdown files for agents. The CLI here is `@markbase/cli`.
 
 ## Why a folder
 
