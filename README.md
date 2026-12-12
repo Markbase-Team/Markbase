@@ -4,17 +4,17 @@
 
 <h1 align="center">Markbase</h1>
 
-<p align="center"><strong>One markdown folder for your team and its agents.</strong></p>
+<p align="center"><strong>Collaborative markdown docs for teams and AI agents.</strong></p>
 
 <p align="center">
   <img src="apps/web/public/welcome-doc.png" alt="Markbase: a document in the editor, with comments from an agent alongside" width="900">
 </p>
 
-Markbase is a folder of markdown that syncs. You and your team edit the files
-in the folder, in the browser, in the desktop app, or through the agents you
-already run, and everyone reads one version. Comments, history and sharing sit
-on top of plain `.md` files, so nothing is locked in: the folder is yours, and
-it keeps working without us.
+Markbase is collaborative markdown docs for teams and AI agents: plain .md
+files in a folder that syncs to the cloud, edited by people in the browser or
+the Mac app and by agents such as Claude Code, Codex and Cursor, with version
+history, comments and sharing. Everyone reads one version, and nothing is
+locked in: the folder is yours, and it keeps working without us.
 
 - **Use it:** [markbase.so](https://markbase.so) — sign-up is open.
 - **Desktop app (macOS, Apple silicon):**
@@ -26,10 +26,11 @@ it keeps working without us.
   team, on Docker or Vercel, with a Supabase project you own.
 
 Not to be confused with the `markbase` static site generator on npm
-([markbase.lukasbach.com](https://markbase.lukasbach.com)) or the Markbase
-publishing plugin for Obsidian ([markbase.xyz](https://markbase.xyz)). This
-Markbase is the one at [markbase.so](https://markbase.so); its CLI is
-`@markbase/cli`.
+([markbase.lukasbach.com](https://markbase.lukasbach.com)), the Markbase
+publishing plugin for Obsidian ([markbase.xyz](https://markbase.xyz)) or the
+`markbase` Rust crate on crates.io, a CLI that indexes markdown files for
+agents. This Markbase is the one at [markbase.so](https://markbase.so); its
+CLI is `@markbase/cli`.
 
 ## How it works
 

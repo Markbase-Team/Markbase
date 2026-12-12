@@ -12,7 +12,7 @@
       "interface": {
         "displayName": "Markbase",
         "shortDescription": "Up-to-date team knowledge",
-        "longDescription": "Up-to-date institutional knowledge, written by your team and your agents. One markdown folder for people and agents. Ask ChatGPT to save a conversation as a document, edit the exact passage you name, comment on the line, or share a link. Every change is a version, so you can see who wrote each line. Markbase only reaches the documents your connected account can access.",
+        "longDescription": "Markbase is collaborative markdown docs for teams and AI agents: plain .md files in a folder that syncs to the cloud, edited by people in the browser or the Mac app and by agents such as Claude Code, Codex and Cursor, with version history, comments and sharing. Ask ChatGPT to save a conversation as a document, edit the exact passage you name, comment on the line, or share a link. Every change is a version, so you can see who wrote each line. Markbase only reaches the documents your connected account can access.",
         "developerName": "Markbase",
         "category": "Productivity",
         "capabilities": ["Create documents", "Edit documents", "Comment", "Share links", "Search documents"],

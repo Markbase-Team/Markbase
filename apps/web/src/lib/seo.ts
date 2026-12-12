@@ -20,11 +20,19 @@ export const SITE_DESCRIPTION =
 // resets what search engines associate with the name.
 export const SITE_CATEGORY = "Collaborative markdown docs for teams and AI agents";
 
+// The one sentence that says what Markbase is, built from the category so the
+// two cannot drift. Every surface that introduces the product opens with it:
+// the docs introduction, llms.txt, README.md, the npm and MCP registry
+// descriptions, the ChatGPT and Claude listings (test/entity.test.ts lists
+// them). Search engines and AI models resolve an entity from the same words
+// met in many places; four different sentences read as four products.
+export const SITE_DEFINITION = `Markbase is ${SITE_CATEGORY[0].toLowerCase()}${SITE_CATEGORY.slice(1)}: plain .md files in a folder that syncs to the cloud, edited by people in the browser or the Mac app and by agents such as Claude Code, Codex and Cursor, with version history, comments and sharing.`;
+
 // Other projects share the name. This sentence tells search engines and AI
 // models which one this is; it goes in the structured data, llms.txt and the
 // FAQ, and README.md repeats it by hand.
 export const SITE_DISAMBIGUATION =
-  "Markbase at markbase.so is the collaborative markdown editor and sync for teams and their AI agents, by Markbase-Team on GitHub. It is unrelated to the markbase static site generator on npm (markbase.lukasbach.com) and to the Markbase publishing plugin for Obsidian (markbase.xyz).";
+  "Markbase at markbase.so is the collaborative markdown editor and sync for teams and their AI agents, by Markbase-Team on GitHub. It is unrelated to the markbase static site generator on npm (markbase.lukasbach.com), to the Markbase publishing plugin for Obsidian (markbase.xyz), and to the markbase Rust crate on crates.io, a CLI that indexes markdown files for agents.";
 
 // The profiles this Markbase owns elsewhere, for the Organization's sameAs
 // and llms.txt: the pages search engines read to decide which "Markbase" a
@@ -62,15 +70,18 @@ export function pageMetadata({
   path,
   title,
   description,
+  markdown,
 }: {
   path: string;
   title: string;
   description: string;
+  /** The page as markdown, when it has that twin: advertised as an alternate for crawlers and agents. */
+  markdown?: string;
 }): Metadata {
   return {
     title,
     description,
-    alternates: { canonical: path },
+    alternates: { canonical: path, ...(markdown ? { types: { "text/markdown": markdown } } : {}) },
     openGraph: {
       siteName: "Markbase",
       type: "website",
