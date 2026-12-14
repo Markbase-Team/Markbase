@@ -135,8 +135,8 @@ describe("the scan's real parts", () => {
     expect(limits.deadline - before).toBeLessThan(300_000);
     expect(deps.now()).toBeGreaterThanOrEqual(before);
     expect(await deps.readDoc("gone")).toBeNull();
-    model.mockResolvedValueOnce({ ok: true, value: { claims: [] } });
-    expect(await deps.ask([{ role: "user", content: "x" }])).toEqual({ claims: [] });
+    model.mockResolvedValueOnce({ ok: true, value: { statements: [] } });
+    expect(await deps.ask([{ role: "user", content: "x" }])).toEqual({ statements: [] });
     expect(model).toHaveBeenCalledWith([{ role: "user", content: "x" }]);
     // No usable answer to this question is the question's failure; a model
     // that cannot be asked is the run's.

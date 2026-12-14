@@ -24,7 +24,7 @@ means *outdated by a newer document*.
 
 ---
 
-## The idea: everything is a signal, every check compares claims
+## The idea: everything is a signal, every check compares statements
 
 A new document, a commit and a Slack thread are the same thing to the
 pipeline: a **signal**, a dated piece of text from a source, with references
@@ -32,7 +32,7 @@ to what it is about. The pipeline has four stages and only the first knows
 which source a signal came from.
 
 ```
- sources            1 intake         2 claims           3 compare          4 flags
+ sources            1 intake         2 statements           3 compare          4 flags
  vault docs  ─┐
  GitHub      ─┼─▶  docs.signals ─▶  docs.claims  ─▶  candidates, then  ─▶ docs.doc_flags
  Slack, ...  ─┘    (one shape)      (fact, value)    a judge               + evidence
@@ -41,16 +41,16 @@ which source a signal came from.
 1. **Intake.** A source adapter turns its raw material into signals. Pull
    sources are read from a cursor; push sources (webhooks) insert as they
    arrive. Both land in one table and wait for the scan.
-2. **Claims.** A model extracts the checkable statements from the signal:
+2. **Statements.** A model extracts the checkable statements from the signal:
    "Pro costs $29", "invites expire after 7 days", "`doc-app.ts` moved to
-   `packages/shared`". Documents get claims too, from their changed blocks.
-3. **Compare.** For each new claim, find existing claims about the same fact
+   `packages/shared`". Documents get statements too, from their changed blocks.
+3. **Compare.** For each new statement, find existing statements about the same fact
    (cheap retrieval), then a judge says how they relate: agrees, conflicts,
    supersedes, unrelated.
 4. **Flags.** Conflicts and supersessions become flags with evidence on
    every side. Unchecked needs no model and is computed from history.
 
-Because stage 3 compares claims and not sources, a Slack message that
+Because stage 3 compares statements and not sources, a Slack message that
 contradicts a document, and a commit that contradicts a document, go through
 the same code as two documents that contradict each other.
 
@@ -94,11 +94,13 @@ create table docs.scan_cursors (
   primary key (vault_id, source)
 );
 
--- Checkable statements, from documents and from signals alike.
+-- Checkable statements, from documents and from signals alike. The table keeps
+-- the name claims, from before they were called statements, until it is renamed
+-- in a release after every reader has moved (expand and contract).
 create table docs.claims (
   id          uuid primary key default gen_random_uuid(),
   vault_id    uuid not null references docs.vaults (id) on delete cascade,
-  doc_id      uuid references docs.documents (id) on delete cascade,   -- a document's claim
+  doc_id      uuid references docs.documents (id) on delete cascade,   -- a document's statement
   signal_id   uuid references docs.signals (id) on delete cascade,     -- or a signal's (commit, chat)
   fact_key    text not null,             -- normalized subject: 'pricing.pro.monthly'
   subject     text not null,             -- as written: 'Pro monthly price'; searched
@@ -162,7 +164,7 @@ Notes on the choices:
 ## Source adapters
 
 One interface, in `packages/features/flags/src/server/sources/`. An adapter
-knows its tool; it never touches claims or flags.
+knows its tool; it never touches statements or flags.
 
 ```ts
 export interface SignalSource {
@@ -173,7 +175,7 @@ export interface SignalSource {
   pull?(vault: VaultRef, cursor: string | null, budget: Budget): Promise<{ signals: NewSignal[]; cursor: string | null }>;
   /** Push sources: what a verified webhook delivery holds. */
   parse?(delivery: Delivery): NewSignal[];
-  /** The text to extract claims from: a document's changed blocks, a diff, a thread. */
+  /** The text to extract statements from: a document's changed blocks, a diff, a thread. */
   text(signal: StoredSignal): Promise<SignalText | null>;
   /** Which existing documents this signal can be about, without a model. */
   candidates(signal: StoredSignal): Promise<DocCandidate[]>;
@@ -256,7 +258,7 @@ One cron, one route, bounded work per run.
   2. For each pull source: `pull(cursor)`, insert signals
      (`on conflict do nothing`), save the new cursor in the same transaction.
   3. Process pending signals oldest first, each in its own transaction:
-     claims, compare, flags, then `state = processed`.
+     statements, compare, flags, then `state = processed`.
   4. Recompute Unchecked for documents the run touched.
 - **Bounds.** A run stops at a token budget and at 240 seconds
   (`maxDuration: 300`). Whatever is left stays `pending` for the next hour.
@@ -283,10 +285,10 @@ signal's `external_id` is `<doc_id>@<version>`, so re-scans are no-ops).
 Formatting-only edits are skipped using the existing
 `last_meaningful_change`.
 
-### Claims
+### Statements
 
 For each document signal, a model reads the blocks changed since the last
-scanned version and returns claims as JSON (`chatJson`, a small model):
+scanned version and returns statements as JSON (`chatJson`, a small model):
 
 ```json
 [{ "subject": "Pro monthly price", "value": "$29", "quote": "Pro is $29 a month, billed yearly.", "block": 14 }]
@@ -295,17 +297,17 @@ scanned version and returns claims as JSON (`chatJson`, a small model):
 - Only statements another document could contradict: prices, dates, owners,
   decisions, names of things, whether something exists or is supported.
   Opinions, plans without a decision, and narrative are left out.
-- The claims of changed blocks replace that block's earlier claims
+- The statements of changed blocks replace that block's earlier statements
   (`retired_at`), so a document that fixed itself stops conflicting.
 - A cap per document (30) keeps a long reference page from flooding the table.
 
 ### Compare
 
-1. **Retrieve.** For each new claim, existing live claims in the vault with
+1. **Retrieve.** For each new statement, existing live statements in the vault with
    the same `fact_key`, or whose `subject` matches by full-text search, or
    that sit in a document the new one links to. No embeddings exist in the
    repo, so Milestone 1 uses Postgres full-text search behind one function,
-   `relatedClaims(claim)`. When recall is the problem, that function gains
+   `relatedStatements(statement)`. When recall is the problem, that function gains
    pgvector without touching its callers.
 2. **Judge.** One model call per pair or small batch, with both quotes, their
    dates, authors, and each document's `status` and `superseded_by`:
@@ -314,7 +316,7 @@ scanned version and returns claims as JSON (`chatJson`, a small model):
    |---|---|---|
    | `agrees` | same value | merge `fact_key`s; nothing shown |
    | `unrelated` | different fact, scope, time or environment | nothing |
-   | `supersedes` | the newer statement replaces the older: the older doc is `deprecated`, or names the newer in `superseded_by`, or the newer is a recorded decision by the older's owner | **Outdated** on the older document, evidence: the newer claim |
+   | `supersedes` | the newer statement replaces the older: the older doc is `deprecated`, or names the newer in `superseded_by`, or the newer is a recorded decision by the older's owner | **Outdated** on the older document, evidence: the newer statement |
    | `conflicts` | everything else where values differ | **Conflict**, one flag for the `fact_key`, evidence: every side |
 
    When the judge is unsure between the last two, it is a conflict: a person
@@ -366,7 +368,7 @@ For each commit signal, the documents it can be about:
 
 - `linkEvent()` as it is: `covers` globs matching a changed path, and
   documents whose text names a changed path.
-- New: documents with a live claim whose `quote` names the PR number, the sha
+- New: documents with a live statement whose `quote` names the PR number, the sha
   or a changed path.
 
 A commit with no candidates is `skipped` at zero cost. The pair
@@ -405,7 +407,7 @@ path, and they also re-run when a commit-driven update rewrites a document.
 ### Resolve
 
 - **Update from these commits**: an agent edit citing each sha. The edit is a
-  new document signal, so the next scan re-extracts its claims and clears the
+  new document signal, so the next scan re-extracts its statements and clears the
   flag by itself.
 - **Still true**: a confirmation recorded at the latest sha
   (`resolution: { confirmed_at_sha }`). Only a later commit that is a
@@ -428,7 +430,7 @@ path, and they also re-run when a commit-driven update rewrites a document.
 
 Nothing in stages 2 to 4. What each needs of its own:
 
-- **A filter before claims.** Most chat is not a statement of fact. The Slack
+- **A filter before statements.** Most chat is not a statement of fact. The Slack
   adapter's `text()` returns a thread only if a cheap classifier says it holds
   a decision, a date, a number or an owner. Everything else is `skipped`.
 - **Scope.** Only channels a person connected to the vault. The signal stores
@@ -458,7 +460,7 @@ it back. Only `docs` is in the released build, too.
 packages/shared/src/docs/doc-flags.ts        vocabulary, prompts, parsers, what a verdict becomes (pure)
 packages/features/docs/src/server/
   doc-flags-store.ts                         every read and write, behind `DocFlagsStore`
-  doc-flags-scan.ts                          the rules: intake, claims, judge, flags, unchecked
+  doc-flags-scan.ts                          the rules: intake, statements, judge, flags, unchecked
   flags.ts                               the scan with real parts; list, confirm, dismiss
 packages/features/docs/src/handlers/doc-flags.ts   docs_docFlags, docs_listFlags, docs_dismissFlag
 apps/web/src/app/api/cron/scan-vaults/route.ts    the hourly run, behind CRON_SECRET
@@ -471,12 +473,12 @@ intake in `doc-flags-scan.ts`, behind the `SignalSource` name it adds to
 
 **As built in milestone 1, and where it is simpler than the text above:**
 
-- Claims are read from the whole document whenever its meaning changes, not
+- Statements are read from the whole document whenever its meaning changes, not
   from its changed blocks only. Formatting-only edits are skipped by comparing
   a hash of `meaningOf`. Per-block extraction is the next cost saving.
 - The vault lock is a `locked_until` time on `scan_cursors`, not an advisory
   lock: the server talks to Postgres through PostgREST.
-- `claims.anchor` and `doc_flag_evidence.anchor` are not stored yet. Evidence
+- `statements.anchor` and `doc_flag_evidence.anchor` are not stored yet. Evidence
   carries the quote, which is what the panel highlights by.
 - The hourly schedule is in `apps/web/vercel.json` (`0 * * * *`); the hosted
   app is on a plan that allows it.
@@ -511,7 +513,7 @@ intake in `doc-flags-scan.ts`, behind the `SignalSource` name it adds to
   is never written.
 - **The pipeline never edits a document.** It only labels. Edits happen when a
   person picks an action, as an attributed agent edit.
-- **Private vaults stay private.** Claims and flags carry `vault_id` and
+- **Private vaults stay private.** Statements and flags carry `vault_id` and
   are read through the same permission check as the document; a conflict
   never quotes a document the viewer cannot open.
 

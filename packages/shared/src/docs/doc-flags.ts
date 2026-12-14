@@ -33,14 +33,14 @@ export interface ModelMessage {
 }
 
 /** A checkable statement as the model read it out of a text. */
-export type ExtractedClaim = {
+export type ExtractedStatement = {
   subject: string;
   value: string;
   quote: string;
 };
 
-/** A claim as the comparison needs it, whichever table row it came from. */
-export interface ClaimSide {
+/** A statement as the comparison needs it, whichever table row it came from. */
+export interface StatementSide {
   id: string;
   docId: string;
   title: string;
@@ -54,14 +54,14 @@ export interface ClaimSide {
   deprecated: boolean;
 }
 
-/** How two claims relate, as the judge rules. */
+/** How two statements relate, as the judge rules. */
 export const VERDICTS = ["agrees", "conflicts", "supersedes", "unrelated"] as const;
 export type Verdict = (typeof VERDICTS)[number];
 
 /** One piece of evidence a flag is recorded with. */
 export interface EvidencePlan {
   docId: string;
-  claimId: string | null;
+  statementId: string | null;
   role: EvidenceRole;
   quote: string | null;
 }
@@ -76,15 +76,15 @@ export interface FlagPlan {
   stamp?: string;
 }
 
-/** The most claims kept from one document: a long reference page must not flood the table. */
-export const MAX_CLAIMS_PER_DOC = 30;
+/** The most statements kept from one document: a long reference page must not flood the table. */
+export const MAX_STATEMENTS_PER_DOC = 30;
 /** The most text handed to the model at once. */
 export const CHUNK_CHARS = 6000;
 /** The most pairs one document's judge call rules on. */
 export const MAX_PAIRS = 40;
 
 /**
- * The key two claims share when they are about the same fact, as far as words
+ * The key two statements share when they are about the same fact, as far as words
  * alone can tell: the subject in lower case, its words joined by dots. The
  * judge pulls differently worded subjects together afterwards.
  */
@@ -129,7 +129,7 @@ export function chunksOf(markdown: string, max: number = CHUNK_CHARS): string[] 
   return chunks;
 }
 
-/** What the model is asked, to read the claims out of one piece of a document. */
+/** What the model is asked, to read the statements out of one piece of a document. */
 export function extractionPrompt(title: string, chunk: string): ModelMessage[] {
   return [
     {
@@ -138,11 +138,11 @@ export function extractionPrompt(title: string, chunk: string): ModelMessage[] {
         "You read a team's document and list the checkable facts it states.",
         "A checkable fact is one another document could contradict: a price, a date, a number, a limit, who owns something, a decision that was made, what a thing is called, where a file lives, whether something exists or is supported.",
         "Leave out opinions, plans without a decision, questions, examples, and narrative.",
-        'Answer with JSON only: {"claims":[{"subject":"...","value":"...","quote":"..."}]}.',
+        'Answer with JSON only: {"statements":[{"subject":"...","value":"...","quote":"..."}]}.',
         "subject: what the fact is about, in a few plain words, as specific as the text allows (\"Pro plan monthly price\", not \"price\").",
         "value: what the document says it is, as short as it can be.",
         "quote: the one sentence or line it comes from, copied exactly.",
-        'If there are none, answer {"claims":[]}.',
+        'If there are none, answer {"statements":[]}.',
       ].join("\n"),
     },
     { role: "user", content: `Document: ${title || "Untitled"}\n\n${chunk}` },
@@ -151,35 +151,35 @@ export function extractionPrompt(title: string, chunk: string): ModelMessage[] {
 
 const text = (value: Json | undefined): string => (typeof value === "string" ? value.trim() : "");
 
-/** The claims in the model's answer that are whole, without repeats, capped. Anything else in it is dropped. */
-export function parseClaims(raw: Json | null | undefined, cap: number = MAX_CLAIMS_PER_DOC): ExtractedClaim[] {
-  if (!isJsonObject(raw ?? undefined) || !Array.isArray((raw as { claims?: Json }).claims)) return [];
+/** The statements in the model's answer that are whole, without repeats, capped. Anything else in it is dropped. */
+export function parseStatements(raw: Json | null | undefined, cap: number = MAX_STATEMENTS_PER_DOC): ExtractedStatement[] {
+  if (!isJsonObject(raw ?? undefined) || !Array.isArray((raw as { statements?: Json }).statements)) return [];
   const seen = new Set<string>();
-  const claims: ExtractedClaim[] = [];
-  for (const item of (raw as { claims: Json[] }).claims) {
+  const statements: ExtractedStatement[] = [];
+  for (const item of (raw as { statements: Json[] }).statements) {
     if (!isJsonObject(item)) continue;
-    const claim = { subject: text(item.subject), value: text(item.value), quote: text(item.quote) };
-    if (!claim.subject || !claim.value || !claim.quote) continue;
-    const key = `${factKeyOf(claim.subject)}=${claim.value.toLowerCase()}`;
+    const statement = { subject: text(item.subject), value: text(item.value), quote: text(item.quote) };
+    if (!statement.subject || !statement.value || !statement.quote) continue;
+    const key = `${factKeyOf(statement.subject)}=${statement.value.toLowerCase()}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    claims.push(claim);
-    if (claims.length >= cap) break;
+    statements.push(statement);
+    if (statements.length >= cap) break;
   }
-  return claims;
+  return statements;
 }
 
-/** Two claims the judge is asked about: one from the document just scanned, one already known. */
-export interface ClaimPair {
-  fresh: ClaimSide;
-  known: ClaimSide;
+/** Two statements the judge is asked about: one from the document just scanned, one already known. */
+export interface StatementPair {
+  fresh: StatementSide;
+  known: StatementSide;
 }
 
-const describe = (side: ClaimSide) =>
+const describe = (side: StatementSide) =>
   `"${side.quote}" (document "${side.title || "Untitled"}", stated ${side.asOf.slice(0, 10)}${side.deprecated ? ", document marked deprecated" : ""}; subject: ${side.subject}; value: ${side.value})`;
 
 /** What the model is asked, to rule on each pair. */
-export function judgePrompt(pairs: readonly ClaimPair[]): ModelMessage[] {
+export function judgePrompt(pairs: readonly StatementPair[]): ModelMessage[] {
   return [
     {
       role: "system",
@@ -220,16 +220,16 @@ export function parseVerdicts(raw: Json | null | undefined, pairs: number): Verd
 }
 
 const day = (iso: string) => iso.slice(0, 10);
-const named = (side: ClaimSide) => `"${side.title || "Untitled"}"`;
-const sideEvidence = (side: ClaimSide, role: EvidenceRole): EvidencePlan => ({ docId: side.docId, claimId: side.id, role, quote: side.quote });
+const named = (side: StatementSide) => `"${side.title || "Untitled"}"`;
+const sideEvidence = (side: StatementSide, role: EvidenceRole): EvidencePlan => ({ docId: side.docId, statementId: side.id, role, quote: side.quote });
 
 /**
  * What a verdict on a pair turns into. `agrees` and `unrelated` make no
  * flag. A value that is the same after all is not a disagreement, whatever
- * the judge said. The flag is filed under the known claim's key, so every
+ * the judge said. The flag is filed under the known statement's key, so every
  * document that restates the fact joins the same one.
  */
-export function planFlag(pair: ClaimPair, verdict: Verdict): FlagPlan | null {
+export function planFlag(pair: StatementPair, verdict: Verdict): FlagPlan | null {
   const { fresh, known } = pair;
   if (verdict === "agrees" || verdict === "unrelated" || sameValue(fresh.value, known.value)) return null;
   if (verdict === "conflicts") {
@@ -265,13 +265,13 @@ export function uncheckedPlan(docId: string, lastChange: string | null, writer: 
     kind: "unchecked",
     factKey: `doc:${docId}`,
     how: `No person has confirmed this since its text last changed${when}. That change was written by ${writerLine(writer)}.`,
-    evidence: [{ docId, claimId: null, role: "subject", quote: null }],
+    evidence: [{ docId, statementId: null, role: "subject", quote: null }],
     stamp: lastChange ?? "",
   };
 }
 
 /**
- * The sides of a flag as one string: which document holds which claim. A
+ * The sides of a flag as one string: which document holds which statement. A
  * flag a person closed reopens only when this changes, so a re-scan of the
  * same text never brings back what was settled.
  */
