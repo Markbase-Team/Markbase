@@ -2,9 +2,8 @@ import { supabase } from "@markbase/server/supabase";
 import type { EvidenceRole, FlagKind, FlagStatus, SignalSource } from "@markbase/shared/docs";
 
 // Where the flags pipeline keeps what it knows (docs.signals,
-// scan_cursors, claims, flags, doc_flag_evidence): every read and write the
-// scan makes, and nothing that decides anything. The claims table holds
-// statements; it keeps its old name until a later release renames it. The scan (doc-flags-scan.ts)
+// scan_cursors, statements, doc_flags, doc_flag_evidence): every read and
+// write the scan makes, and nothing that decides anything. The scan (doc-flags-scan.ts)
 // is written against `DocFlagsStore`, so its rules are tested without a
 // database; this file is the one that talks to Supabase.
 
@@ -61,7 +60,7 @@ export interface StoredFlag {
 export interface NewEvidence {
   flag_id: string;
   doc_id: string;
-  claim_id: string | null;
+  statement_id: string | null;
   role: EvidenceRole;
   quote: string | null;
 }
@@ -107,7 +106,7 @@ const db = () => supabase.schema("docs");
 const SIGNAL_COLUMNS = "id, vault_id, source, kind, external_id, at, actor, title, doc_id, attempts";
 const STATEMENT_COLUMNS = "id, vault_id, doc_id, fact_key, subject, value, quote, as_of";
 const FLAG_COLUMNS = "id, vault_id, kind, fact_key, how, status, evidence_sig, found_at";
-const EVIDENCE_COLUMNS = "id, flag_id, doc_id, claim_id, role, quote";
+const EVIDENCE_COLUMNS = "id, flag_id, doc_id, statement_id, role, quote";
 
 /** A failed call says which one it was: the scan's errors are read in a log, far from here. */
 type DocRef = { id: string; title: string };
@@ -223,16 +222,16 @@ export const docFlagsStore: DocFlagsStore = {
   },
 
   async retireStatements(docId, now) {
-    must("retire the document's statements", await db().from("claims").update({ retired_at: now }).eq("doc_id", docId).is("retired_at", null));
+    must("retire the document's statements", await db().from("statements").update({ retired_at: now }).eq("doc_id", docId).is("retired_at", null));
   },
 
   async addStatements(statements) {
     if (statements.length === 0) return [];
-    return (must("keep the statements", await db().from("claims").insert([...statements]).select(STATEMENT_COLUMNS)) ?? []) as StoredStatement[];
+    return (must("keep the statements", await db().from("statements").insert([...statements]).select(STATEMENT_COLUMNS)) ?? []) as StoredStatement[];
   },
 
   async relatedStatements(statement, limit) {
-    const live = () => db().from("claims").select(STATEMENT_COLUMNS).eq("vault_id", statement.vault_id).is("retired_at", null).neq("doc_id", statement.doc_id);
+    const live = () => db().from("statements").select(STATEMENT_COLUMNS).eq("vault_id", statement.vault_id).is("retired_at", null).neq("doc_id", statement.doc_id);
     const sameKey = (must("read the statements with the same key", await live().eq("fact_key", statement.fact_key).limit(limit)) ?? []) as StoredStatement[];
     const words = anyWordQuery(statement.subject);
     const sameWords = words
@@ -243,7 +242,7 @@ export const docFlagsStore: DocFlagsStore = {
   },
 
   async setFactKey(statementId, factKey) {
-    must("set the statement's key", await db().from("claims").update({ fact_key: factKey }).eq("id", statementId));
+    must("set the statement's key", await db().from("statements").update({ fact_key: factKey }).eq("id", statementId));
   },
 
   async findFlag(vaultId, kind, factKey) {
