@@ -2,18 +2,18 @@ import type { SignalSource } from "@markbase/shared/docs";
 import type {
   ChangedDoc,
   DocFlagsStore,
-  NewClaim,
+  NewStatement,
   NewEvidence,
   NewSignal,
   SignalState,
-  StoredClaim,
+  StoredStatement,
   StoredEvidence,
   StoredFlag,
   StoredSignal,
 } from "../../src/server/doc-flags-store";
 
 // The flags store held in memory, behaving as the tables do: signals are
-// kept once per source id, a claim is live until retired, one flag per
+// kept once per source id, a statement is live until retired, one flag per
 // (vault, kind, fact). What a scan test checks is what ends up in here.
 
 export interface MemoryDoc extends ChangedDoc {
@@ -21,7 +21,7 @@ export interface MemoryDoc extends ChangedDoc {
 }
 
 type SignalRow = StoredSignal & { state: SignalState; meaning: string | null; processed_at: string | null; last_error: string | null };
-type ClaimRow = StoredClaim & { retired_at: string | null };
+type StatementRow = StoredStatement & { retired_at: string | null };
 type FlagRow = StoredFlag & { resolved_by?: string | null; resolution?: { auto: true; reason: string } | { by: string; note: string | null } | null };
 
 export function memoryDocFlagsStore() {
@@ -32,7 +32,7 @@ export function memoryDocFlagsStore() {
     docs: [] as MemoryDoc[],
     cursors: new Map<string, { cursor: string | null; last_run_at: string | null; last_error: string | null; locked_until: string | null }>(),
     signals: [] as SignalRow[],
-    claims: [] as ClaimRow[],
+    statements: [] as StatementRow[],
     flags: [] as FlagRow[],
     evidence: [] as StoredEvidence[],
   };
@@ -95,24 +95,24 @@ export function memoryDocFlagsStore() {
       if (patch.meaning !== undefined) row.meaning = patch.meaning;
       if (patch.attempts !== undefined) row.attempts = patch.attempts;
     },
-    async retireClaims(docId, now) {
-      for (const c of state.claims) if (c.doc_id === docId && c.retired_at === null) c.retired_at = now;
+    async retireStatements(docId, now) {
+      for (const c of state.statements) if (c.doc_id === docId && c.retired_at === null) c.retired_at = now;
     },
-    async addClaims(claims: readonly NewClaim[]) {
-      const rows = claims.map((c) => ({ ...c, id: id("c"), retired_at: null }));
-      state.claims.push(...rows);
-      return rows.map(({ retired_at: _retired, ...claim }) => claim);
+    async addStatements(statements: readonly NewStatement[]) {
+      const rows = statements.map((c) => ({ ...c, id: id("c"), retired_at: null }));
+      state.statements.push(...rows);
+      return rows.map(({ retired_at: _retired, ...statement }) => statement);
     },
-    async relatedClaims(claim, limit) {
-      const mine = words(claim.subject);
-      return state.claims
-        .filter((c) => c.vault_id === claim.vault_id && c.retired_at === null && c.doc_id !== claim.doc_id)
-        .filter((c) => c.fact_key === claim.fact_key || [...words(c.subject)].some((w) => mine.has(w)))
+    async relatedStatements(statement, limit) {
+      const mine = words(statement.subject);
+      return state.statements
+        .filter((c) => c.vault_id === statement.vault_id && c.retired_at === null && c.doc_id !== statement.doc_id)
+        .filter((c) => c.fact_key === statement.fact_key || [...words(c.subject)].some((w) => mine.has(w)))
         .slice(0, limit)
         .map(({ retired_at: _retired, ...rest }) => rest);
     },
-    async setFactKey(claimId, factKey) {
-      state.claims.find((c) => c.id === claimId)!.fact_key = factKey;
+    async setFactKey(statementId, factKey) {
+      state.statements.find((c) => c.id === statementId)!.fact_key = factKey;
     },
     async findFlag(vaultId, kind, factKey) {
       return state.flags.find((f) => f.vault_id === vaultId && f.kind === kind && f.fact_key === factKey) ?? null;

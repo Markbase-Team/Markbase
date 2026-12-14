@@ -47,7 +47,7 @@ describe.skipIf(!URL || !KEY)("flags, milestone 1, against a real Supabase (live
     questions++;
     if (messages[0].content.startsWith("You read")) {
       const title = messages[1].content.split("\n")[0].replace("Document: ", "");
-      return { claims: says.get(title) ?? [] };
+      return { statements: says.get(title) ?? [] };
     }
     const pairs = messages[1].content.split("Pair ").length - 1;
     const next = verdicts.shift() ?? Array.from({ length: pairs }, () => "conflicts" as Verdict);
@@ -57,8 +57,8 @@ describe.skipIf(!URL || !KEY)("flags, milestone 1, against a real Supabase (live
   const scan = () =>
     S.scanVault({ store: S.docFlagsStore, readDoc: S.readDocForScan, ask, now: () => Date.now() }, vault, { ...S.DEFAULT_LIMITS, deadline: Date.now() + 60_000 });
 
-  async function create(caller: Caller, title: string, content: string, claims: [string, string][]): Promise<string> {
-    says.set(title, claims.map(([subject, value]) => ({ subject, value, quote: `${subject}: ${value}` })));
+  async function create(caller: Caller, title: string, content: string, statements: [string, string][]): Promise<string> {
+    says.set(title, statements.map(([subject, value]) => ({ subject, value, quote: `${subject}: ${value}` })));
     const { status, body } = await call(H.createDocEndpoint, caller, { body: { title, content, vault_id: vault } });
     expect(status, JSON.stringify(body)).toBe(201);
     made.push(body.doc.id);
