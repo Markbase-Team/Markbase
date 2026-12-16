@@ -257,10 +257,11 @@ export async function MarkbaseLanding() {
             </div>
           </div>
 
-          {/* Browser-framed product screenshot, rising out of the gradient */}
+          {/* Product screenshot, rising out of the gradient */}
           <div className="mt-14 flex justify-center">
-            <div className="w-full max-w-5xl overflow-hidden rounded-t-2xl border border-b-0 border-zinc-200 bg-white shadow-[0_30px_70px_-40px_rgba(24,24,27,0.35)]">
-              <BrowserBar />
+            {/* The screenshot carries its own window chrome and transparent
+                edges, so it sits on the page without a frame. */}
+            <div className="w-full max-w-6xl drop-shadow-[0_30px_40px_rgba(24,24,27,0.18)]">
               {/* unoptimized: the <img> then carries the plain /welcome-doc.png
                   address rather than an optimizer URL, so a crawler or an AI
                   answer that picks the picture up gets one that stays valid. */}
@@ -529,7 +530,7 @@ export async function MarkbaseLanding() {
               <p className="max-w-sm text-center text-xs text-zinc-500">{MAC_FIRST_OPEN_NOTE}</p>
             )}
           </div>
-          <div className="w-full max-w-4xl overflow-hidden rounded-t-2xl border border-b-0 border-zinc-200 bg-white shadow-[0_30px_70px_-40px_rgba(24,24,27,0.35)]">
+          <div className="w-full max-w-4xl overflow-hidden">
             <Image
               src={SITE_SCREENSHOT.url}
               alt=""
@@ -612,18 +613,6 @@ function DocWithComment() {
   );
 }
 
-function BrowserBar() {
-  return (
-    <div className="flex items-center gap-2 border-b border-zinc-100 bg-zinc-50 px-3.5 py-2.5">
-      <span className="size-2.5 rounded-full bg-zinc-200" />
-      <span className="size-2.5 rounded-full bg-zinc-200" />
-      <span className="size-2.5 rounded-full bg-zinc-200" />
-      <span className="ml-2 rounded-md border border-zinc-100 bg-white px-2.5 py-0.5 text-xs text-zinc-400">
-        markbase.so
-      </span>
-    </div>
-  );
-}
 
 function ReasonLink({
   href,
