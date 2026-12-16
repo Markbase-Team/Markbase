@@ -17,6 +17,9 @@ import { cn } from "@markbase/ui/utils";
 // how much changed since; and one button, Confirm, for anyone. Most changes
 // are an agent's, so the reader is the one who vouches.
 //
+// A card for a change to the text opens that version in the main area, where
+// it can be read whole and restored: the timeline is the document's history.
+//
 // Every word of a line is a fixed template filled from a record
 // (@markbase/shared/docs, eventLine). Nothing here is prose a model wrote.
 
@@ -115,21 +118,34 @@ function Line({ event, now }: { event: DocEvent; now: Date }) {
   );
 }
 
-function Card({ event, since, now }: { event: DocEvent; since: boolean; now: Date }) {
+function Card({ event, since, now, open, onOpen }: { event: DocEvent; since: boolean; now: Date; open: boolean; onOpen?: () => void }) {
   const line = eventLine(event);
+  const Box = onOpen ? "button" : "div";
   return (
-    <div className={cn("rounded-[10px] border px-4 py-3.5", since && "border-l-[3px] border-l-[#c7e600] bg-[#fbffe9] dark:bg-[#e5ff6e]/10")}>
-      <div className="flex items-baseline gap-2 text-[13.5px]">
+    <Box
+      {...(onOpen ? { type: "button" as const, onClick: onOpen, "aria-pressed": open, title: open ? "Back to the document" : "Open this version" } : {})}
+      className={cn(
+        "block w-full rounded-[10px] border px-4 py-3.5 text-left",
+        since && "border-l-[3px] border-l-[#c7e600] bg-[#fbffe9] dark:bg-[#e5ff6e]/10",
+        onOpen && "hover:bg-muted/60",
+        open && "ring-2 ring-foreground/30",
+      )}
+    >
+      {/* Spans, not divs: the card can be a button, which holds phrasing content only. */}
+      <span className="flex items-baseline gap-2 text-[13.5px]">
         <b className="font-semibold">{line.who}</b>
         <span className="text-xs text-muted-foreground">{line.verb}</span>
         <span className="ml-auto shrink-0 text-xs text-muted-foreground/80">{whenText(event.at, now)}</span>
-      </div>
+      </span>
       {event.fields.text ? (
-        <div className="mt-2.5 whitespace-pre-wrap text-sm leading-relaxed">{event.fields.text}</div>
+        <span className="mt-2.5 block whitespace-pre-wrap text-sm leading-relaxed">{event.fields.text}</span>
+      ) : event.fields.gone ? (
+        // Only words taken out: say which, struck through in the red the document uses.
+        <del className="mt-2.5 block whitespace-pre-wrap text-sm leading-relaxed text-red-700 dark:text-red-300">{event.fields.gone}</del>
       ) : (
-        <div className="mt-2 text-xs text-muted-foreground">Lines removed.</div>
+        <span className="mt-2 block text-xs text-muted-foreground">Empty lines removed.</span>
       )}
-    </div>
+    </Box>
   );
 }
 
@@ -140,6 +156,9 @@ export function DocTimeline({
   onConfirm,
   confirming,
   error,
+  checks = true,
+  openVersion = null,
+  onOpenVersion,
   now = new Date(),
 }: {
   timeline: Timeline | null;
@@ -149,6 +168,12 @@ export function DocTimeline({
   onConfirm: () => void;
   confirming: boolean;
   error: string | null;
+  /** Whether the document can be checked here: not on a share link, nor in a file with no server copy. */
+  checks?: boolean;
+  /** The version open in the main area, if any. */
+  openVersion?: number | null;
+  /** Open a version in the main area; null goes back to the document. */
+  onOpenVersion?: (index: number | null) => void;
   /** For a fixed "today" in tests. */
   now?: Date;
 }) {
@@ -176,15 +201,32 @@ export function DocTimeline({
             {shown.map((event) => (
               <li key={event.id} className="relative py-3">
                 <Mark event={event} />
-                {isCard(event) ? <Card event={event} since={Date.parse(event.at) > sinceMs} now={now} /> : <Line event={event} now={now} />}
+                {isCard(event) ? (
+                  <Card
+                    event={event}
+                    since={Date.parse(event.at) > sinceMs}
+                    now={now}
+                    open={event.fields.version !== undefined && event.fields.version === openVersion}
+                    onOpen={versionOpener(event, openVersion, onOpenVersion)}
+                  />
+                ) : (
+                  <Line event={event} now={now} />
+                )}
               </li>
             ))}
           </ol>
         )}
       </div>
-      <ConfirmBar timeline={timeline} editable={editable} onConfirm={onConfirm} confirming={confirming} error={error} now={now} />
+      {checks && <ConfirmBar timeline={timeline} editable={editable} onConfirm={onConfirm} confirming={confirming} error={error} now={now} />}
     </div>
   );
+}
+
+/** What clicking a change's card does: open its version, or close it when it is the open one. */
+function versionOpener(event: DocEvent, open: number | null, onOpen?: (index: number | null) => void): (() => void) | undefined {
+  const version = event.fields.version;
+  if (!onOpen || version === undefined) return undefined;
+  return () => onOpen(version === open ? null : version);
 }
 
 /** One line: who checked it, when, how much changed since. One button: Confirm. */

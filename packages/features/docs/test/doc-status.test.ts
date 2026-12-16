@@ -51,17 +51,17 @@ vi.mock("@markbase/server/db/agent-sessions", async (importOriginal) => ({
   claimAgentSession: async () => null,
 }));
 
-const { docStatusEndpoint, docTimelineEndpoint, verifyDocEndpoint } = await import("../src/handlers/status");
+const { docStatusEndpoint, docTimelineEndpoint, lineHistoryEndpoint, verifyDocEndpoint } = await import("../src/handlers/status");
 
 const PERSON: Caller = { via: "session", ownerId: "owner_1", email: "o@example.com" };
 const AGENT: Caller = { via: "api_key", ownerId: "owner_1", key: { id: "key_1", provider: "claude_desktop", capability: null } };
 
-function call(endpoint: typeof docStatusEndpoint, caller: Caller, method = "GET"): Promise<Response> {
-  const req = new Request(`https://markbase.so/api/v1/docs/doc_1/x`, { method, headers: { [CALLER_HEADER]: serializeCaller(caller) } });
+function call(endpoint: typeof docStatusEndpoint, caller: Caller, method = "GET", query = ""): Promise<Response> {
+  const req = new Request(`https://markbase.so/api/v1/docs/doc_1/x${query}`, { method, headers: { [CALLER_HEADER]: serializeCaller(caller) } });
   return endpoint.handle(req, { id: "doc_1" });
 }
 const status = async () => (await call(docStatusEndpoint, PERSON)).json();
-const timeline = async () => (await call(docTimelineEndpoint, PERSON)).json();
+const timeline = async (query = "") => (await call(docTimelineEndpoint, PERSON, "GET", query)).json();
 const verify = (caller: Caller) => call(verifyDocEndpoint, caller, "POST");
 const sleep = () => new Promise((r) => setTimeout(r, 5));
 
@@ -172,6 +172,13 @@ describe("docs_docTimeline", () => {
     expect(body.changes_since).toBe(2);
     // Units: heading, paragraph, the new paragraph.
     expect(body.changed_blocks).toEqual([2]);
+    // What changed since the check, and who: the new paragraph, by whoever wrote it.
+    expect(body.changes).toMatchObject({ mode: "inline", since: 0, latest: 1 });
+    expect(body.changes.units.map((u: { index: number; kind: string }) => [u.index, u.kind])).toEqual([[2, "added"]]);
+    // From a version the reader names instead; one the history has not got marks nothing, and junk is ignored.
+    expect((await timeline("?since=1")).changes).toMatchObject({ mode: "none", since: 1 });
+    expect((await timeline("?since=9")).changes).toMatchObject({ mode: "none", since: 9 });
+    expect((await timeline("?since=x")).changes.since).toBe(0);
   });
 
   it("links a PR that came without a URL through the repository the vault's GitHub connection names", async () => {
@@ -189,6 +196,39 @@ describe("docs_docTimeline", () => {
     expect(body.last_check).toBeNull();
     expect(body.changes_since).toBe(0);
     expect(body.changed_blocks).toEqual([]);
+    // No check, no baseline asked for, and only an agent wrote it: new to the reader.
+    expect(body.changes).toMatchObject({ mode: "new", since: null, from: null, latest: 0 });
+  });
+
+  it("without a check, marks what agents did since a person last wrote it", async () => {
+    setMarkdown(doc, TEXT.replace("Restart the worker.", "Restart the worker now."));
+    checkpoint(doc, { author: "Sam" });
+    setMarkdown(doc, TEXT.replace("Restart the worker.", "Restart the worker now.\n\nThen check the queue."));
+    checkpoint(doc, { author: "Jessie", agents: ["claude"] });
+    const body = await timeline();
+    expect(body.changes).toMatchObject({ mode: "inline", since: 1, from: { kind: "person", name: "Sam" } });
+    expect(body.changes.units.map((u: { index: number; kind: string }) => [u.index, u.kind])).toEqual([[2, "added"]]);
+    // "Since last check" asks for the check alone: there is none, so nothing.
+    expect((await timeline("?since=check")).changes).toMatchObject({ mode: "new", since: null, from: null });
+  });
+
+  it("gives one changed block's history when its popover asks, and refuses a vague or unchanged ask", async () => {
+    setMarkdown(doc, TEXT.replace("Restart the worker.", "Restart the worker now."));
+    checkpoint(doc, { author: "Jessie", agents: ["claude"] });
+    const body = await timeline("?since=0");
+    const [unit] = body.changes.units as { index: number; edits: number; history?: object }[];
+    // The timeline carries a count, not the texts.
+    expect(unit.edits).toBe(1);
+    expect(unit.history).toBeUndefined();
+    const res = await call(lineHistoryEndpoint, PERSON, "GET", `?since=0&unit=${unit.index}`);
+    expect(res.status).toBe(200);
+    const found = await res.json();
+    expect(found.was).toBe("Restart the worker.");
+    expect(found.history.map((h: { version: number; actor: { name: string }; text: string }) => [h.version, h.actor.name, h.text])).toEqual([[1, "Jessie's Claude", "Restart the worker now."]]);
+    expect((await call(lineHistoryEndpoint, PERSON, "GET", "?since=0&unit=0")).status).toBe(404);
+    expect((await call(lineHistoryEndpoint, PERSON, "GET", "?since=0")).status).toBe(400);
+    expect((await call(lineHistoryEndpoint, PERSON, "GET", "?unit=1")).status).toBe(400);
+    expect((await call(lineHistoryEndpoint, PERSON, "GET", "?unit=x&since=0")).status).toBe(400);
   });
 
   it("is a viewer's to read, like the status", async () => {

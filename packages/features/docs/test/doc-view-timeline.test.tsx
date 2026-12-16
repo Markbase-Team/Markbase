@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import "./ui/setup";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { forwardRef, useImperativeHandle } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { FlagView, Timeline } from "@markbase/shared/docs";
+import type { FlagView, TimelineWithChanges } from "@markbase/shared/docs";
+import type { ChangeMarks } from "../src/ui/doc-inline-changes";
 
 // The document view with its Timeline tab: it owns the timeline for the
 // active document, hands the panel what it shows and the editor what it
@@ -11,8 +12,8 @@ import type { FlagView, Timeline } from "@markbase/shared/docs";
 // panel lays over the document. The editor, the panels and the stores are
 // stubs; what is under test is the wiring between them.
 
-let timeline: { available: boolean; timeline: Timeline | null; loading: boolean; confirm: () => Promise<void>; confirming: boolean; error: string | null };
-const useDocTimeline = vi.fn((_id: string, _enabled?: boolean) => timeline);
+let timeline: { available: boolean; timeline: TimelineWithChanges | null; loading: boolean; confirm: () => Promise<void>; confirming: boolean; error: string | null };
+const useDocTimeline = vi.fn((_id: string, _enabled?: boolean, _since?: number) => timeline);
 const usePanelOverlay = vi.fn();
 const editorProps: Record<string, unknown>[] = [];
 const timelineProps: Record<string, unknown>[] = [];
@@ -22,7 +23,7 @@ const useDocFlags = vi.fn((_id: string, _enabled?: boolean) => flags);
 
 vi.mock("../src/ui/use-doc-timeline", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/ui/use-doc-timeline")>()),
-  useDocTimeline: (id: string, enabled?: boolean) => useDocTimeline(id, enabled),
+  useDocTimeline: (id: string, enabled?: boolean, since?: number) => useDocTimeline(id, enabled, since),
 }));
 const flagsChanged = vi.fn();
 vi.mock("../src/ui/use-vault-flags", () => ({ flagsChanged: () => flagsChanged() }));
@@ -59,7 +60,6 @@ vi.mock("../src/ui/quote-jump", () => ({
 const askAgent = vi.fn();
 vi.mock("../src/ui/agent-requests", () => ({ askAgent: (message: string) => askAgent(message), useAgentRequests: () => {} }));
 vi.mock("../src/ui/doc-markdown-editor", () => ({ DocMarkdownEditor: () => null }));
-vi.mock("../src/ui/doc-history", () => ({ DocHistory: () => <div data-testid="history-stub" /> }));
 vi.mock("../src/ui/comments-panel", () => ({ CommentsPanel: () => <div data-testid="comments-stub" /> }));
 vi.mock("../src/ui/doc-analytics", () => ({ DocAnalytics: () => <div data-testid="analytics-stub" /> }));
 vi.mock("../src/ui/agent-chat-dock", () => ({ AgentChatDock: () => null }));
@@ -68,7 +68,10 @@ vi.mock("../src/ui/local-fork-banner", () => ({ LocalForkBanner: () => null }));
 vi.mock("../src/ui/version-preview", () => ({ VersionPreview: () => null }));
 vi.mock("../src/ui/claude-mark", () => ({ ClaudeMark: () => null }));
 vi.mock("../src/ui/use-cached-copy", () => ({ useCachedCopy: () => ({ kind: "live" }), CachedCopyBadge: () => null }));
-vi.mock("../src/ui/use-doc-versions", () => ({ useDocVersions: () => ({ versions: [], diffAt: () => null, docJsonAt: () => null, contentAt: () => null, restore: () => false, loading: false }) }));
+// The timeline worked out from the versions alone, for a guest or a file with no server copy.
+const LOCAL = { events: [], last_check: null, changes_since: 0, changed_blocks: [] };
+const useDocVersions = vi.fn((_id: string, _enabled: boolean) => ({ versions: [], diffAt: () => null, docJsonAt: () => null, contentAt: () => null, restore: () => false, loading: false, timeline: LOCAL }));
+vi.mock("../src/ui/use-doc-versions", () => ({ useDocVersions: (id: string, enabled: boolean) => useDocVersions(id, enabled) }));
 vi.mock("../src/ui/doc-list-fetch", () => ({ invalidateDocLists: () => {} }));
 vi.mock("../src/ui/doc-crdt-pool", () => ({ docCrdtPool: () => ({ join: () => null, release: () => {}, acquire: async () => ({}) }) }));
 const PORTS: { links: { open: () => void }; agent: { ensureReady: () => Promise<{ ready: boolean }> } | null; crdt: null; localFile: null; vaults: null } = { links: { open: () => {} }, agent: null, crdt: null, localFile: null, vaults: null };
@@ -76,7 +79,14 @@ vi.mock("../src/ui/ports", () => ({ useDocsPorts: () => PORTS }));
 
 const { DocView } = await import("../src/ui/doc-view");
 
-const TL = (n: number, blocks: number[] = []): Timeline => ({ events: [], last_check: n ? { id: "c1", by: "human:u2", name: "Sam", at: "2026-11-22T12:10:00Z", version: 1 } : null, changes_since: n, changed_blocks: blocks });
+const CHANGED = { index: 2, kind: "changed" as const, was: "Roll back.", authors: [{ name: "Claude", agent: true }], edits: 1, churn: false };
+const TL = (n: number, blocks: number[] = []): TimelineWithChanges => ({
+  events: [],
+  last_check: n ? { id: "c1", by: "human:u2", name: "Sam", at: "2026-11-22T12:10:00Z", version: 1 } : null,
+  changes_since: n,
+  changed_blocks: blocks,
+  changes: { mode: blocks.length ? "inline" : "none", since: n ? 1 : null, from: null, latest: 3, created: null, units: blocks.length ? [CHANGED] : [], removed: [], total: 4 },
+});
 const TAB = { id: "d1", title: "Runbook", doc_json: { type: "doc", content: [] }, version: 0, seedMarkdown: "" };
 
 function draw(over: Partial<Parameters<typeof DocView>[0]> = {}) {
@@ -104,13 +114,38 @@ beforeEach(() => {
 describe("DocView and the timeline", () => {
   it("asks for the active document's timeline, shows it in the panel, and tells the editor what to mark", () => {
     const { onPanelOverlayChange } = draw();
-    expect(useDocTimeline).toHaveBeenCalledWith("d1", true);
+    expect(useDocTimeline).toHaveBeenCalledWith("d1", true, undefined);
     expect(screen.getByTestId("timeline-stub")).not.toBeNull();
     expect(timelineProps.at(-1)).toMatchObject({ timeline: TL(2, [2]), loading: false, editable: true, confirming: false, error: null });
     (timelineProps.at(-1)!.onConfirm as () => void)();
     expect(timeline.confirm).toHaveBeenCalled();
-    expect(editorProps.at(-1)!.changedSince).toEqual({ blocks: [2], name: "Sam" });
+    const changes = editorProps.at(-1)!.changes as { view: { marks: ChangeMarks | null }; checkName: string };
+    expect(changes.checkName).toBe("Sam");
+    // The reader's own check is "you".
+    editorProps.length = 0;
+    draw({ userName: "Sam" });
+    expect((editorProps.at(-1)!.changes as { checkName: string }).checkName).toBe("you");
+    expect(changes.view.marks).toEqual({ units: [CHANGED], removed: [], history: expect.any(Function) });
     expect(usePanelOverlay).toHaveBeenCalledWith(expect.objectContaining({ current: expect.anything() }), onPanelOverlayChange);
+  });
+
+  it("records a check when an editor marks the changes seen, and only the seen mark for a viewer", async () => {
+    const markSeen = (over: Partial<Parameters<typeof DocView>[0]>) => {
+      editorProps.length = 0;
+      draw(over);
+      (editorProps.at(-1)!.changes as { view: { markSeen: () => void } }).view.markSeen();
+    };
+    markSeen({});
+    await waitFor(() => expect(timeline.confirm).toHaveBeenCalledTimes(1));
+    markSeen({ capability: "viewer" });
+    expect(timeline.confirm).toHaveBeenCalledTimes(1);
+  });
+
+  it("marks changes only in the active tab's editor when tabs are stacked", () => {
+    draw({ tabDocs: [TAB, { ...TAB, id: "d2", title: "Other" }] });
+    // Whichever is active (the scroll position picks it), it alone gets the marks.
+    const last = (id: string) => editorProps.filter((p) => p.docId === id).at(-1)!.changes;
+    expect([last("d1"), last("d2")].filter((c) => c !== null)).toHaveLength(1);
   });
 
   it("offers the Timeline tab in its own bar to a member, and opens it", () => {
@@ -119,25 +154,38 @@ describe("DocView and the timeline", () => {
     expect(screen.queryByTestId("timeline-stub")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Timeline" }));
     expect(onPanelTabChange).toHaveBeenCalledWith("timeline");
-    expect(screen.getAllByRole("button").map((b) => b.getAttribute("aria-label")).filter((l) => ["Flags", "Timeline", "Analytics", "Comments", "History"].includes(l ?? ""))).toEqual(["Flags", "Timeline", "Analytics", "Comments", "History"]);
+    // No History tab: the Timeline is the history.
+    expect(screen.getAllByRole("button").map((b) => b.getAttribute("aria-label")).filter((l) => ["Flags", "Timeline", "Analytics", "Comments", "History"].includes(l ?? ""))).toEqual(["Flags", "Timeline", "Analytics", "Comments"]);
   });
 
-  it("gives a guest no timeline and no Timeline tab, and marks nothing in the editor", () => {
+  it("gives a guest the Timeline worked out from the versions, with no checks, and marks nothing in the editor", () => {
     timeline = { ...timeline, timeline: null };
     draw({ shareToken: "tok", capability: "viewer", panelTab: "comments" });
-    expect(useDocTimeline).toHaveBeenCalledWith("d1", false);
-    expect(screen.queryByRole("button", { name: "Timeline" })).toBeNull();
+    expect(useDocTimeline).toHaveBeenCalledWith("d1", false, undefined);
+    expect(screen.getByRole("button", { name: "Timeline" })).not.toBeNull();
+    // Not worked out while another tab is open.
+    expect(useDocVersions).toHaveBeenLastCalledWith("d1", false);
     expect(useDocFlags).toHaveBeenCalledWith("d1", false);
     expect(screen.queryByRole("button", { name: "Flags" })).toBeNull();
     expect(screen.getByTestId("comments-stub")).not.toBeNull();
-    expect(editorProps.at(-1)!.changedSince).toBeNull();
+    expect(editorProps.at(-1)!.changes).toBeNull();
+    draw({ shareToken: "tok", capability: "viewer", panelTab: "timeline" });
+    expect(useDocVersions).toHaveBeenLastCalledWith("d1", true);
+    expect(timelineProps.at(-1)).toMatchObject({ timeline: LOCAL, loading: false, checks: false, editable: false });
   });
 
-  it("hands the panel's Confirm only to an editor, and the history tab its panel", () => {
-    draw({ capability: "viewer", panelTab: "history" });
-    expect(screen.getByTestId("history-stub")).not.toBeNull();
+  it("works the Timeline out here for a file with no server copy", () => {
+    timeline = { ...timeline, available: false, timeline: null };
+    draw({ panelTab: "timeline" });
+    expect(timelineProps.at(-1)).toMatchObject({ timeline: LOCAL, checks: false });
+  });
+
+  it("hands the panel's Confirm only to an editor, and opens a version from a change's card", () => {
     draw({ capability: "viewer" });
-    expect(timelineProps.at(-1)!.editable).toBe(false);
+    expect(timelineProps.at(-1)).toMatchObject({ editable: false, checks: true, timeline: TL(2, [2]), openVersion: null });
+    expect(useDocVersions).toHaveBeenLastCalledWith("d1", false);
+    act(() => (timelineProps.at(-1)!.onOpenVersion as (i: number | null) => void)(1));
+    expect(timelineProps.at(-1)!.openVersion).toBe(1);
   });
 
   it("shows the active document's flags in the Flags tab, and asks for them again after a confirmation", async () => {

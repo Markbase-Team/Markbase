@@ -141,9 +141,46 @@ describe("DocTimeline", () => {
   it("marks an agent, a person, a check, a merge and an incident each its own way, and an edit that only removed", () => {
     draw(timeline({ events: [...events, ev({ kind: "doc.edited", at: at(2026, 11, 30, 3, 0), actor: { name: "Jessie's Claude", agent: true }, title: "changed", fields: { text: "", added: 0, removed: 1 } }), ev({ kind: "commit.pushed", at: at(2026, 11, 30, 3, 1), source: "github", ref: "a1b2c3d", title: "fix", url: null, fields: {}, link: { reason: "covers" } })] }));
     const items = screen.getAllByRole("listitem");
-    expect(text(items[8])).toContain("Lines removed.");
+    expect(text(items[8])).toContain("Empty lines removed.");
     expect(text(items[9])).toContain("Jessie pushed a1b2c3d fix");
     expect(text(items[0].querySelector("span"))).toContain("J");
     expect(items[6].querySelector("svg")).not.toBeNull();
+  });
+
+  it("opens a change's version from its card, and closes it from the same card; a card with no version stays still", () => {
+    const withVersions = timeline({
+      events: [
+        ev({ kind: "doc.edited", at: at(2026, 11, 29, 16, 5), title: "added", fields: { text: "One.", version: 1 } }),
+        ev({ kind: "doc.edited", at: at(2026, 11, 29, 17, 5), title: "changed", fields: { text: "Two." } }),
+      ],
+    });
+    const onOpenVersion = vi.fn();
+    const { rerender } = draw(withVersions, { onOpenVersion });
+    const card = screen.getByRole("button", { name: /One\./ });
+    expect(card.getAttribute("aria-pressed")).toBe("false");
+    expect(card.title).toBe("Open this version");
+    // The card with no version is not a button.
+    expect(screen.queryByRole("button", { name: /Two\./ })).toBeNull();
+    fireEvent.click(card);
+    expect(onOpenVersion).toHaveBeenLastCalledWith(1);
+    rerender(<DocTimeline timeline={withVersions} loading={false} editable onConfirm={() => {}} confirming={false} error={null} now={NOW} openVersion={1} onOpenVersion={onOpenVersion} />);
+    const open = screen.getByRole("button", { name: /One\./ });
+    expect(open.getAttribute("aria-pressed")).toBe("true");
+    expect(open.title).toBe("Back to the document");
+    fireEvent.click(open);
+    expect(onOpenVersion).toHaveBeenLastCalledWith(null);
+  });
+
+  it("leaves the cards still without a way to open them, and the checks out where there are none", () => {
+    draw(timeline({ events: [ev({ kind: "doc.edited", at: at(2026, 11, 29, 16, 5), title: "added", fields: { text: "One.", version: 1 } })] }), { checks: false });
+    expect(screen.queryByRole("button", { name: /One\./ })).toBeNull();
+    expect(screen.queryByTestId("confirm-bar")).toBeNull();
+  });
+
+  it("strikes through the lines an edit took out when nothing came in their place", () => {
+    draw(timeline({ events: [ev({ kind: "doc.edited", at: at(2026, 11, 29, 16, 5), title: "changed", fields: { text: "", gone: "- Email the testers.", removed: 1 } })] }));
+    const del = screen.getByText("- Email the testers.");
+    expect(del.tagName).toBe("DEL");
+    expect(screen.queryByText("Empty lines removed.")).toBeNull();
   });
 });

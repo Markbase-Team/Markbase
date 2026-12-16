@@ -16,10 +16,10 @@ function draw(over: Partial<Parameters<typeof PanelTabBar>[0]> = {}) {
 }
 
 describe("PanelTabBar", () => {
-  it("shows Flags first, then Timeline, Analytics, Comments and History, and the agent's control after them", () => {
-    expect(PANEL_TAB_ICONS.map((t) => t.id)).toEqual(["flags", "timeline", "analytics", "comments", "history"]);
+  it("shows Flags first, then Timeline, Analytics and Comments, and the agent's control after them", () => {
+    expect(PANEL_TAB_ICONS.map((t) => t.id)).toEqual(["flags", "timeline", "analytics", "comments"]);
     draw({ agent: <button type="button">Agent</button> });
-    expect(screen.getAllByRole("button").map((b) => b.getAttribute("aria-label") ?? b.textContent)).toEqual(["Flags", "Timeline", "Analytics", "Comments", "History", "Agent"]);
+    expect(screen.getAllByRole("button").map((b) => b.getAttribute("aria-label") ?? b.textContent)).toEqual(["Flags", "Timeline", "Analytics", "Comments", "Agent"]);
   });
 
   it("opens the panel to a tab, and closes it when the open tab is clicked again", () => {

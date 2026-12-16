@@ -11,9 +11,13 @@
 // It replaced a history that read docs.steps — the op-log of the old /steps
 // editor, which CRDT edits never wrote, so history silently froze at the pivot.
 
-import { useEffect, useState } from "react";
+import { useMemo, useEffect, useState } from "react";
 import {
+  getMarkdown,
   listVersions,
+  timelineOf,
+  versionContents,
+  type Timeline,
   versionContent,
   versionDiff,
   restoreVersion,
@@ -42,6 +46,12 @@ export interface DocVersions {
    * no prop passing. That is the model paying for itself.
    */
   restore: (index: number) => boolean;
+  /**
+   * The timeline worked out here, from the versions alone: who changed the
+   * text and when. For a reader the server will not answer (a guest on a share
+   * link) and a file with no server copy; null until the document is open.
+   */
+  timeline: Timeline | null;
   loading: boolean;
 }
 
@@ -104,9 +114,27 @@ export function useDocVersions(docId: string, enabled: boolean): DocVersions {
     };
   }, [docId, enabled, attempt, ports]);
 
+  const timeline = useMemo((): Timeline | null => {
+    if (!doc) return null;
+    try {
+      const contents = versionContents(doc);
+      return timelineOf({
+        versions: versions.map((v) => ({ ...v, content: contents[v.index] })),
+        confirmations: [],
+        external: [],
+        markdown: getMarkdown(doc),
+        repository: null,
+      });
+    } catch {
+      // A corrupt entry shouldn't take the panel down with it.
+      return null;
+    }
+  }, [doc, versions]);
+
   return {
     versions,
     loading,
+    timeline,
     contentAt: (index: number): string | null => {
       if (!doc) return null;
       try {
