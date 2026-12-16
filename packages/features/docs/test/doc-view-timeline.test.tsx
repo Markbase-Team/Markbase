@@ -97,6 +97,20 @@ function draw(over: Partial<Parameters<typeof DocView>[0]> = {}) {
 }
 
 beforeEach(() => {
+  // What a reader saw is kept per device. Each test gets an empty store, the same
+  // here and in CI (whose Node has a localStorage of its own), so one test's
+  // Mark all seen never sets the next one's baseline.
+  const kept = new Map<string, string>();
+  vi.stubGlobal("localStorage", {
+    getItem: (k: string) => kept.get(k) ?? null,
+    setItem: (k: string, v: string) => void kept.set(k, v),
+    removeItem: (k: string) => void kept.delete(k),
+    clear: () => kept.clear(),
+    key: (i: number) => [...kept.keys()][i] ?? null,
+    get length() {
+      return kept.size;
+    },
+  });
   timeline = { available: true, timeline: TL(2, [2]), loading: false, confirm: vi.fn(async () => {}), confirming: false, error: null };
   useDocTimeline.mockClear();
   usePanelOverlay.mockClear();
