@@ -2,7 +2,6 @@ import { answerFailure } from "@markbase/shared/failure";
 import {
   diffSegments,
   docAnalytics,
-  listVersions,
   markdownToDoc,
   versionContent,
   type DocJSON,
@@ -24,7 +23,7 @@ import { requireDocCapability } from "./actor";
 import { endpoint } from "./define";
 import { json } from "./respond";
 
-// The read-only half of the docs API: search, the three version views and the
+// The read-only half of the docs API: search, the two version views and the
 // analytics, all of which read a document's CRDT without changing it.
 
 // GET ?q=…&vault=… (or ?scope=shared) — search the caller's documents by
@@ -61,35 +60,6 @@ export const searchDocsEndpoint = endpoint({
   return json({ hits });
 });
 
-// GET — the document's version history from its CRDT (one entry per settled
-// edit), oldest first. Each version has a 0-based `index` used by /at, /diff
-// and /restore.
-//
-// Deprecated: the timeline (docs_docTimeline) has every edit with its version
-// index, author and text, and the app's History tab became the Timeline. Kept
-// one release so connected agents that call it keep working; removed in the
-// release after the one that ships this notice (expand and contract).
-export const historyEndpoint = endpoint({
-  id: "docs_history",
-  method: "GET",
-  path: "/docs/:id/history",
-  capability: "viewer",
-  scope: "read",
-  summary: "Deprecated: version history. Use docs_docTimeline",
-  skill: {
-    whenToUse:
-      "Deprecated, and removed in a coming release: use docs_docTimeline, whose edit events carry each version's index (fields.version), who made it and its text. That is how to see how a document evolved or find a version to restore.",
-    input: "",
-    output: '{ version, revisions: [{ from_version, to_version, author, added, removed }] }',
-    example: `curl -s -H "$AUTH" -H "$CLIENT" "$BASE/docs/$ID/history" | jq '.revisions'`,
-  },
-}, async (_req, { id }, auth) => {
-  const versions = await readDocCrdt(id, auth.doc.content, (doc) =>
-    listVersions(doc)
-  );
-  return json({ version: versions.length, revisions: versions });
-});
-
 // GET — the document's analytics from its CRDT: which agents read it and for
 // whom, and who wrote each line that is in it now. The one place every surface
 // asks — the Analytics panel on the web and the desktop, and an agent's tool.
@@ -116,7 +86,8 @@ export const analyticsEndpoint = endpoint({
 });
 
 // GET ?version=V — the document as of CRDT version index V, for previewing a
-// past version. V is the 0-based `index` from /history.
+// past version. V is the 0-based version index (`fields.version` on a
+// timeline edit event).
 // Lower-level endpoints (used by the editor / power users; not in the skill).
 export const docAtEndpoint = endpoint({
   id: "docs_docAt",
@@ -147,7 +118,7 @@ export const docAtEndpoint = endpoint({
 });
 
 // GET ?from=X&to=Y — inline word-diff of the markdown between two CRDT
-// version indices (from /history). from <= to.
+// version indices (`fields.version` on timeline edit events). from <= to.
 export const docDiffEndpoint = endpoint({
   id: "docs_docDiff",
   method: "GET",

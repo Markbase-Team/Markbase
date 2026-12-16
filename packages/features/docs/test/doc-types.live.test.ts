@@ -288,9 +288,11 @@ describe.skipIf(!URL || !KEY)("doc types pass criteria, against a real Supabase 
       }
       for (const id of [auth, unrelated]) expect(await text(id)).toBe(originals.get(id));
 
-      // The history says who: Jessie's Claude, not Jessie.
-      const history = (await call(H.historyEndpoint, J(), { id: billing })).body.revisions as { agents?: string[]; label?: string }[];
-      expect(history.at(-1)).toMatchObject({ agents: ["claude"], label: "Set needs_review, review_commit, review_reason, review_requested_at (view affected-by-commit)" });
+      // The timeline says who: Jessie's Claude, not Jessie.
+      const events = (await call(H.docTimelineEndpoint, J(), { id: billing })).body.events as { kind: string; actor: { name: string; agent: boolean }; fields: { key?: string; version?: number } }[];
+      const last = events.filter((e) => e.kind === "property.set").slice(-4);
+      expect(last.map((e) => e.fields.key)).toEqual(["needs_review", "review_commit", "review_reason", "review_requested_at"]);
+      for (const e of last) expect(e.actor).toEqual({ name: "Jessie's Claude", agent: true });
     });
 
     it("4. what needs review is a view, and the person sees it", async () => {

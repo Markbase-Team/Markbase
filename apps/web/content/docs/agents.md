@@ -113,7 +113,7 @@ An agent that cannot open a browser can send a key instead: make one under
 | `createDoc`, `renameDoc`, `deleteDoc` | Create, rename and delete documents |
 | `editDoc` | Replace a passage by quoting it, keeping the rest as written |
 | `addComment`, `listComments`, `resolveComment` | Comment on a passage, read and resolve comments |
-| `history`, `docAt`, `docDiff`, `restoreDoc` | Read past versions, compare them, restore one |
+| `docTimeline`, `docAt`, `docDiff`, `restoreDoc` | Read past versions, compare them, restore one |
 | `publishStatus`, `publish`, `unpublish` | Put a document on the web at a public URL, or take it down |
 | `listLinks`, `createLink`, `deleteLink` | Share links: list, create and revoke |
 | `listVaults`, `createVault`, `readVault`, `renameVault`, `deleteVault`, `convertFolderToVault` | Manage vaults |

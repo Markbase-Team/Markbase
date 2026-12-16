@@ -75,7 +75,6 @@ Each endpoint lists the **minimum role** it needs. Roles are ranked `owner > edi
 | Method & path | Role | Purpose |
 | --- | --- | --- |
 | `GET    $BASE/docs/search` | signed-in | Search your documents by title and text |
-| `GET    $BASE/docs/:id/history` | viewer | Deprecated: version history. Use docs_docTimeline |
 | `GET    $BASE/docs/:id/analytics` | viewer | Analytics (which agents read it and for whom, who wrote each line) |
 | `GET    $BASE/docs/:id/at` | viewer | The document as of a version |
 | `GET    $BASE/docs/:id/diff` | viewer | Word-level diff between two versions |
@@ -131,16 +130,6 @@ Each endpoint lists the **minimum role** it needs. Roles are ranked `owner > edi
 
 ```bash
 curl -s -H "$AUTH" -H "$CLIENT" "$BASE/docs/search?q=roadmap" | jq '.hits'
-```
-
-### Deprecated: version history. Use docs_docTimeline
-`GET /docs/:id/history` · role: **viewer** · scope: read
-
-- **When:** Deprecated, and removed in a coming release: use docs_docTimeline, whose edit events carry each version's index (fields.version), who made it and its text. That is how to see how a document evolved or find a version to restore.
-- **Output:** { version, revisions: [{ from_version, to_version, author, added, removed }] }
-
-```bash
-curl -s -H "$AUTH" -H "$CLIENT" "$BASE/docs/$ID/history" | jq '.revisions'
 ```
 
 ### Analytics (which agents read it and for whom, who wrote each line)
