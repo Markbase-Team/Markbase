@@ -138,14 +138,14 @@ export async function recordFlag(store: DocFlagsStore, vaultId: string, plan: Fl
   const existing = await store.findFlag(vaultId, plan.kind, plan.factKey);
   if (!existing) {
     const made = await store.insertFlag({ vault_id: vaultId, kind: plan.kind, fact_key: plan.factKey, how: plan.how, evidence_sig: evidenceSig(plan.evidence, plan.stamp) });
-    await store.addEvidence(plan.evidence.map((e) => ({ flag_id: made.id, doc_id: e.docId, claim_id: e.statementId, role: e.role, quote: e.quote })));
+    await store.addEvidence(plan.evidence.map((e) => ({ flag_id: made.id, doc_id: e.docId, statement_id: e.statementId, role: e.role, quote: e.quote })));
     return made.id;
   }
   const kept = (await store.listEvidence(existing.id)).filter((e) => !plan.evidence.some((p) => p.docId === e.doc_id));
   const sig = evidenceSig([...kept.map((e) => ({ docId: e.doc_id, role: e.role, quote: e.quote })), ...plan.evidence], plan.stamp);
   if (sig === existing.evidence_sig) return existing.id;
   for (const docId of new Set(plan.evidence.map((e) => e.docId))) await store.removeEvidence(existing.id, docId);
-  await store.addEvidence(plan.evidence.map((e) => ({ flag_id: existing.id, doc_id: e.docId, claim_id: e.statementId, role: e.role, quote: e.quote })));
+  await store.addEvidence(plan.evidence.map((e) => ({ flag_id: existing.id, doc_id: e.docId, statement_id: e.statementId, role: e.role, quote: e.quote })));
   await store.updateFlag(existing.id, { status: "open", how: plan.how, evidence_sig: sig, resolved_by: null, resolved_at: null, resolution: null, updated_at: now });
   return existing.id;
 }

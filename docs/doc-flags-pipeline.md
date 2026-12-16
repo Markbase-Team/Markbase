@@ -32,10 +32,10 @@ to what it is about. The pipeline has four stages and only the first knows
 which source a signal came from.
 
 ```
- sources            1 intake         2 statements           3 compare          4 flags
+ sources            1 intake         2 statements        3 compare          4 flags
  vault docs  ─┐
- GitHub      ─┼─▶  docs.signals ─▶  docs.claims  ─▶  candidates, then  ─▶ docs.doc_flags
- Slack, ...  ─┘    (one shape)      (fact, value)    a judge               + evidence
+ GitHub      ─┼─▶  docs.signals ─▶  docs.statements ─▶  candidates, then  ─▶ docs.doc_flags
+ Slack, ...  ─┘    (one shape)      (fact, value)       a judge               + evidence
 ```
 
 1. **Intake.** A source adapter turns its raw material into signals. Pull
@@ -94,10 +94,10 @@ create table docs.scan_cursors (
   primary key (vault_id, source)
 );
 
--- Checkable statements, from documents and from signals alike. The table keeps
--- the name claims, from before they were called statements, until it is renamed
--- in a release after every reader has moved (expand and contract).
-create table docs.claims (
+-- Checkable statements, from documents and from signals alike. Until the
+-- release after 20261214100000_doc_flags_statements.sql, a view named
+-- docs.claims (its name before) stands in for builds that still say claims.
+create table docs.statements (
   id          uuid primary key default gen_random_uuid(),
   vault_id    uuid not null references docs.vaults (id) on delete cascade,
   doc_id      uuid references docs.documents (id) on delete cascade,   -- a document's statement
@@ -112,8 +112,8 @@ create table docs.claims (
   retired_at  timestamptz,               -- the passage changed or went away
   check (doc_id is not null or signal_id is not null)
 );
-create index on docs.claims (vault_id, fact_key) where retired_at is null;
-create index on docs.claims using gin (to_tsvector('simple', subject)) where retired_at is null;
+create index on docs.statements (vault_id, fact_key) where retired_at is null;
+create index on docs.statements using gin (to_tsvector('simple', subject)) where retired_at is null;
 
 -- One row per problem. A conflict is one flag however many documents hold a side.
 create table docs.doc_flags (
@@ -134,7 +134,7 @@ create table docs.doc_flags (
 create table docs.doc_flag_evidence (
   flag_id uuid not null references docs.doc_flags (id) on delete cascade,
   doc_id     uuid references docs.documents (id) on delete cascade,   -- the document this row labels
-  claim_id   uuid references docs.claims (id) on delete set null,
+  statement_id uuid references docs.statements (id) on delete set null,  -- claim_id, its twin, goes in release B
   signal_id  uuid references docs.signals (id) on delete set null,    -- the commit or message behind it
   role       text not null,              -- 'side' | 'outdated' | 'cause' | 'subject'
   quote      text,
@@ -160,6 +160,24 @@ Notes on the choices:
   expand-and-contract rule is not in play.
 
 ---
+
+### Renaming claims to statements
+
+The table was `docs.claims` and the evidence column `claim_id` until
+statements got their name. The rename takes two releases (AGENTS.md, expand
+and contract):
+
+- **Release A**, `20261214100000_doc_flags_statements.sql`: renames the table
+  to `docs.statements` and leaves a view `docs.claims` over it; adds
+  `doc_flag_evidence.statement_id` beside `claim_id`, filled from it, with a
+  trigger that keeps the two equal whichever one a build writes. The code
+  reads and writes only `docs.statements` and `statement_id`.
+- **Release B**, once release A's code serves production: a migration that
+  drops the view `docs.claims`, the trigger
+  `doc_flag_evidence_statement_twin` and its function, and the column
+  `claim_id`. It drops a column, so migrate.yml dumps `doc_flag_evidence`
+  and waits for approval; its PR names release A as the one that removed the
+  last reader.
 
 ## Source adapters
 
