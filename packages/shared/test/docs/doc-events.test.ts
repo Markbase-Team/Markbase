@@ -173,8 +173,21 @@ describe("eventsOfVersions", () => {
       { index: 0, at: T("2026-11-20T09:30:00Z"), author: "Jessie", content: "1. One\n2. Two\n\n3. Three\n" },
       { index: 1, at: T("2026-11-20T09:31:00Z"), author: "Jessie", content: "1. One\n\n3. Three\n" },
     ]);
-    expect(events[1].fields).toEqual({ text: "", added: 0, removed: 1, version: 1, step: 2 });
+    // Nothing came in its place, so what went is said.
+    expect(events[1].fields).toEqual({ text: "", gone: "2. Two", added: 0, removed: 1, version: 1, step: 2 });
     expect(events[1].title).toBe("changed");
+  });
+
+  it("counts an emptied line, a bullet or a bare heading, as text gone, not as new text", () => {
+    const events = eventsOfVersions([
+      { index: 0, at: T("2026-11-20T09:30:00Z"), author: "Jessie", content: "- Email the testers.\n- [ ] Post it.\n> ## Notes\n- Keep\n" },
+      { index: 1, at: T("2026-11-20T09:31:00Z"), author: "Jessie", content: "- \n- [ ]\n> ##\n- Keep\n" },
+      { index: 2, at: T("2026-11-20T09:32:00Z"), author: "Jessie", content: "- Call them.\n- [ ]\n> ##\n- Keep\n" },
+    ]);
+    expect(events[1].fields).toMatchObject({ text: "", gone: "- Email the testers.\n- [ ] Post it.\n> ## Notes" });
+    // New words in its place: the new text says it, and what went is not repeated.
+    expect(events[2].fields.text).toBe("- Call them.");
+    expect(events[2].fields.gone).toBeUndefined();
   });
 });
 

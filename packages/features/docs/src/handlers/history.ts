@@ -64,15 +64,21 @@ export const searchDocsEndpoint = endpoint({
 // GET — the document's version history from its CRDT (one entry per settled
 // edit), oldest first. Each version has a 0-based `index` used by /at, /diff
 // and /restore.
+//
+// Deprecated: the timeline (docs_docTimeline) has every edit with its version
+// index, author and text, and the app's History tab became the Timeline. Kept
+// one release so connected agents that call it keep working; removed in the
+// release after the one that ships this notice (expand and contract).
 export const historyEndpoint = endpoint({
   id: "docs_history",
   method: "GET",
   path: "/docs/:id/history",
   capability: "viewer",
   scope: "read",
-  summary: "Version history (who changed what, +added/−removed)",
+  summary: "Deprecated: version history. Use docs_docTimeline",
   skill: {
-    whenToUse: "To see how a document evolved or find a version to restore.",
+    whenToUse:
+      "Deprecated, and removed in a coming release: use docs_docTimeline, whose edit events carry each version's index (fields.version), who made it and its text. That is how to see how a document evolved or find a version to restore.",
     input: "",
     output: '{ version, revisions: [{ from_version, to_version, author, added, removed }] }',
     example: `curl -s -H "$AUTH" -H "$CLIENT" "$BASE/docs/$ID/history" | jq '.revisions'`,

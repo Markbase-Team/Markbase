@@ -6,29 +6,24 @@
 // where it is done, and the answer is the timeline again.
 
 import { useCallback, useState } from "react";
-import type { Timeline } from "@markbase/shared/docs";
+import type { TimelineWithChanges } from "@markbase/shared/docs";
 import { useDocFetch } from "./doc-client";
 import { useDocAnswer } from "./use-doc-answer";
-
-/** What the editor marks: the units that changed since the last check, and who checked. Null: nothing to mark. */
-export function changedSinceOf(timeline: Timeline | null): { blocks: number[]; name: string } | null {
-  if (!timeline?.last_check || timeline.changed_blocks.length === 0) return null;
-  return { blocks: timeline.changed_blocks, name: timeline.last_check.name };
-}
 
 export interface DocTimelineState {
   /** A loose file on the desktop has no server copy, so no timeline. */
   available: boolean;
-  timeline: Timeline | null;
+  timeline: TimelineWithChanges | null;
   loading: boolean;
   confirm: () => Promise<void>;
   confirming: boolean;
   error: string | null;
 }
 
-export function useDocTimeline(docId: string, enabled = true): DocTimelineState {
+/** `since`: the version to work out `changes` from, or "check" for the last check only; undefined, the server picks. */
+export function useDocTimeline(docId: string, enabled = true, since?: number | "check"): DocTimelineState {
   const docFetch = useDocFetch();
-  const { available, answer, loading, ask } = useDocAnswer<Timeline>(docId, "timeline", enabled);
+  const { available, answer, loading, ask } = useDocAnswer<TimelineWithChanges>(docId, since === undefined ? "timeline" : `timeline?since=${since}`, enabled);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
 

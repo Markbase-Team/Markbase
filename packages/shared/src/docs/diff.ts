@@ -1,4 +1,4 @@
-import { diffWords } from "diff";
+import { diffArrays, diffWords } from "diff";
 
 // Semantic (word-level) diff of the markdown before vs after a save. Used to
 // summarize a revision as "+N -M words" instead of counting keystrokes, and to
@@ -33,6 +33,22 @@ export function diffCounts(
 export function diffSegments(before: string, after: string): DiffSegment[] {
   return diffWords(before, after).map((p) => ({
     value: p.value,
+    added: p.added,
+    removed: p.removed,
+  }));
+}
+
+/**
+ * A diff by whole words, split on whitespace only: "/v1/pay" to
+ * "/v2/checkout" is one word swapped, not three pieces of punctuation and two
+ * fragments. For marking a change inside a line, where a reader reads words.
+ */
+export function diffTokens(before: string, after: string): DiffSegment[] {
+  // Each word keeps the space after it, so two different sentences never line up on their spaces.
+  const tokens = (text: string) => text.match(/^\s+|\S+\s*/g) ?? [];
+  // Equal words are equal whatever space follows them; the text kept is the new side's, so offsets into it hold.
+  return diffArrays(tokens(before), tokens(after), { comparator: (a, b) => a.trimEnd() === b.trimEnd() }).map((p) => ({
+    value: p.value.join(""),
     added: p.added,
     removed: p.removed,
   }));
