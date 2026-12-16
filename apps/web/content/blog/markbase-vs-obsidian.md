@@ -44,7 +44,7 @@ Obsidian Sync copies files between your own devices. Teams use it, and it works 
 
 Markbase is built for that case from the start.
 
-- **Edits merge as they happen.** Two people, or a person and an agent, edit the same document and both see one version. There is no conflict file to clean up and no pull and push.
+- **Edits merge as they happen.** Two people, or a person and an agent, edit the same document and both see one version. There is no pull and push. In the rare case that the same lines changed on two offline machines and cannot merge, the document keeps the cloud's text and your version is saved to a `.conflicts` folder, so nothing is lost.
 - **Comments live on the text.** A question or a blocker is anchored to the exact passage and resolves when it is settled, in the browser, the Mac app or from an agent.
 - **Roles per document.** Owner, editor, commenter or viewer, for people and for agents. A commenter can raise questions but never change the text. Share by name, by link with people who have no account, or publish as a public page.
 
