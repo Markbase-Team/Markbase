@@ -262,6 +262,14 @@ this is the one rule a new connector must declare:
 
 One cron, one route, bounded work per run.
 
+> **Paused on 2026-12-17.** The hosted app no longer schedules this scan:
+> its cron is gone from `apps/web/vercel.json`. In a week it processed 3
+> signals, all "unchecked" flags, because OpenRouter refused its key, and
+> the experiment in Zeroth found that checking whole documents against each
+> other finds what the statements path misses (6 of 6 planted
+> contradictions, against 3 of 6). The scan comes back as the
+> whole-document check, on the same route. The code below stays until then.
+
 - **Schedule.** `0 * * * *` in `apps/web/vercel.json`, calling
   `GET /api/cron/scan-vaults` with the `CRON_SECRET` bearer check, as
   `classify-unread` does. The manifest cannot declare a cron, so the

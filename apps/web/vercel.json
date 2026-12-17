@@ -1,5 +1,4 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "ignoreCommand": "bash vercel-ignore.sh",
-  "crons": [{ "path": "/api/cron/scan-vaults", "schedule": "0 * * * *" }]
+  "ignoreCommand": "bash vercel-ignore.sh"
 }
