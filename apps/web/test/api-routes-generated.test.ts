@@ -38,6 +38,15 @@ describe("generated API route files", () => {
     expect(readFileSync(abs, "utf8"), `${file} was edited by hand or is stale — run: npm run gen:api -w @markbase/web`).toBe(source);
   });
 
+  // Read as text above; loaded here, so a route that cannot load (a renamed
+  // handler, a missing export) fails here and not on the first request.
+  it.each(wanted.map((r) => [r.file]))("%s loads, and answers each of its methods", async (file) => {
+    const route: Record<string, string | ((req: Request) => Promise<Response>)> = await import(join(apiRoot, file));
+    const methods = Object.keys(route).filter((k) => /^(GET|POST|PUT|PATCH|DELETE)$/.test(k));
+    expect(methods.length).toBeGreaterThan(0);
+    for (const m of methods) expect(typeof route[m]).toBe("function");
+  });
+
   it("has no route file the registry did not generate", () => {
     const expected = new Set(wanted.map((r) => join(apiRoot, r.file)));
     const extra = GENERATED_API_DIRS.flatMap((d) => routeFiles(join(apiRoot, d))).filter((f) => !expected.has(f));

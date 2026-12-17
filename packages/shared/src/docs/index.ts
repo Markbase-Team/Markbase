@@ -58,7 +58,7 @@ export {
   type AnchoredEdit,
   type AnchoredEditPath,
 } from "./agent";
-export { diffCounts, diffSegments, type DiffSegment } from "./diff";
+export { diffCounts, diffSegments, diffTokens, type DiffSegment } from "./diff";
 export {
   DOC_ENDPOINTS,
   ACCOUNT_ENDPOINTS,
@@ -243,6 +243,24 @@ export {
   type TimelineInput,
   type TimelineVersion,
 } from "./doc-events";
+export {
+  inlineChanges,
+  lineHistory,
+  baselineOf,
+  lastPersonVersion,
+  changesFor,
+  nameFor,
+  changeAuthors,
+  unitText,
+  type ChangeTouch,
+  type ChangesFrom,
+  type InlineChanges,
+  type InlineChangesMode,
+  type RemovedRun,
+  type TimelineWithChanges,
+  type UnitChange,
+  type UnitChangeKind,
+} from "./inline-changes";
 export {
   VIEW_NAME_RE,
   dayIn,

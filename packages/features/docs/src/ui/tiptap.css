@@ -268,16 +268,177 @@ a[href^="agent:"] {
   height: auto;
 }
 
-/* The blocks that changed since the document was last checked (the Timeline
-   panel's changed_blocks): the same lime mark the timeline's cards carry, on
-   the block itself, never in the text. */
-.ProseMirror .doc-changed {
-  background-color: #f7ffcf;
-  border-left: 3px solid #c7e600;
-  margin-left: -12px;
-  padding-left: 9px;
-  border-radius: 0 4px 4px 0;
+/* What changed since the reader's baseline (doc-inline-changes.ts): green
+   for what was added, red for what was removed, both inside the text; a
+   block that only changed shows its words that way and nothing more. A chip
+   names who, and a collapsed red line stands where text was removed.
+   Decorations only. */
+.ProseMirror .doc-change--added {
+  background-color: #e8f8ec;
+  border-radius: 4px;
+  box-shadow: 0 0 0 3px #e8f8ec;
 }
-.dark .ProseMirror .doc-changed {
-  background-color: rgba(229, 255, 110, 0.12);
+.dark .ProseMirror .doc-change--added {
+  background-color: rgba(34, 197, 94, 0.14);
+  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.14);
+}
+.ProseMirror .doc-change--format {
+  text-decoration: underline dotted var(--muted-foreground, #6b7280);
+  text-underline-offset: 3px;
+}
+.ProseMirror .doc-change-ins {
+  color: #166534;
+  background-color: #dcfce7;
+  border-radius: 3px;
+  padding: 0 1px;
+}
+.dark .ProseMirror .doc-change-ins {
+  color: #86efac;
+  background-color: rgba(34, 197, 94, 0.2);
+}
+.ProseMirror .doc-change-del {
+  color: #b91c1c;
+  background-color: #fee2e2;
+  text-decoration: line-through;
+  border-radius: 3px;
+  padding: 0 1px;
+  margin-right: 2px;
+  user-select: none;
+}
+.dark .ProseMirror .doc-change-del {
+  color: #fca5a5;
+  background-color: rgba(239, 68, 68, 0.18);
+}
+.ProseMirror .doc-change-chip {
+  position: relative;
+  display: inline-block;
+  margin-left: 6px;
+  vertical-align: baseline;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.4;
+  user-select: none;
+}
+.ProseMirror .doc-change-chip > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  list-style: none;
+  cursor: pointer;
+  padding: 1px 7px 1px 3px;
+  border-radius: 999px;
+  border: 1px solid var(--border, #e5e7eb);
+  background: var(--background, #fff);
+  color: var(--muted-foreground, #6b7280);
+  white-space: nowrap;
+}
+.ProseMirror .doc-change-chip > summary::-webkit-details-marker {
+  display: none;
+}
+.ProseMirror .doc-change-chip > summary:hover {
+  color: var(--foreground, #111);
+}
+.ProseMirror .doc-change-chip--churn > summary {
+  border-color: #fdba74;
+  background: #fff7ed;
+  color: #9a3412;
+}
+.ProseMirror .doc-change-avatars {
+  display: inline-flex;
+}
+.ProseMirror .doc-change-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  border-radius: 999px;
+  border: 1.5px solid var(--background, #fff);
+  color: #fff;
+  font-size: 9px;
+  font-weight: 700;
+}
+.ProseMirror .doc-change-avatar + .doc-change-avatar {
+  margin-left: -5px;
+}
+.ProseMirror .doc-change-avatar--agent {
+  border-radius: 4px;
+}
+.ProseMirror .doc-change-pop {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 4px);
+  left: 0;
+  width: 340px;
+  max-height: 320px;
+  overflow-y: auto;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border, #e5e7eb);
+  background: var(--popover, #fff);
+  color: var(--popover-foreground, #111);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+  font-size: 12px;
+  font-weight: 400;
+  white-space: normal;
+}
+.ProseMirror .doc-change-pop-note {
+  margin: 0 0 6px;
+  color: #9a3412;
+}
+.ProseMirror .doc-change-history {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.ProseMirror .doc-change-history + .doc-change-history {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border, #e5e7eb);
+}
+.ProseMirror .doc-change-history-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0 8px;
+  margin: 0 0 4px;
+  padding: 0;
+}
+.ProseMirror .doc-change-history-row::before {
+  content: none;
+}
+.ProseMirror .doc-change-history-who {
+  font-weight: 600;
+}
+.ProseMirror .doc-change-history-when {
+  color: var(--muted-foreground, #6b7280);
+}
+.ProseMirror .doc-change-history-text {
+  grid-column: 1 / -1;
+  color: var(--foreground, #111);
+}
+.ProseMirror .doc-change-history-text--was {
+  color: var(--muted-foreground, #6b7280);
+  text-decoration: line-through;
+}
+.ProseMirror .doc-change-removed {
+  margin: 2px 0;
+  font-size: 12px;
+  color: #b91c1c;
+  user-select: none;
+}
+.dark .ProseMirror .doc-change-removed {
+  color: #fca5a5;
+}
+.ProseMirror .doc-change-removed > summary {
+  cursor: pointer;
+  width: fit-content;
+}
+.ProseMirror .doc-change-removed-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 0;
+}
+.ProseMirror .doc-change-removed-body del {
+  color: #b91c1c;
 }

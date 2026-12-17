@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import type { Confirmation, ExtractedClaim, ModelMessage, Verdict, VersionText } from "@markbase/shared/docs";
+import type { Confirmation, ExtractedStatement, ModelMessage, Verdict, VersionText } from "@markbase/shared/docs";
 import type { Json } from "@markbase/shared/json";
 import { DEFAULT_LIMITS, ModelDown, recordFlag, scanVault, scanVaults, type ScanDeps, type ScanLimits, type ScannedDoc } from "../src/server/doc-flags-scan";
 import { memoryDocFlagsStore } from "./helpers/memory-doc-flags-store";
@@ -18,7 +18,7 @@ interface WorldDoc {
   versions: VersionText[];
   confirmations: Confirmation[];
   /** What the model reads out of it. */
-  claims: ExtractedClaim[];
+  statements: ExtractedStatement[];
 }
 
 let mem: ReturnType<typeof memoryDocFlagsStore>;
@@ -33,10 +33,10 @@ let silent: { extract: boolean; judge: boolean };
 let down: "refused" | "unreachable" | null;
 let limits: ScanLimits;
 
-const claim = (subject: string, value: string): ExtractedClaim => ({ subject, value, quote: `${subject} is ${value}.` });
+const statement = (subject: string, value: string): ExtractedStatement => ({ subject, value, quote: `${subject} is ${value}.` });
 
 /** Put a document in the vault, or change it: its version moves and its change is dated. */
-function write(id: string, title: string, text: string, claims: ExtractedClaim[], by: { agents?: string[]; author?: string } = { agents: ["claude"] }) {
+function write(id: string, title: string, text: string, statements: ExtractedStatement[], by: { agents?: string[]; author?: string } = { agents: ["claude"] }) {
   clock += 60_000;
   const prior = docs.get(id);
   const version = (prior?.version ?? -1) + 1;
@@ -48,7 +48,7 @@ function write(id: string, title: string, text: string, claims: ExtractedClaim[]
     updatedAt,
     versions: [...(prior?.versions ?? []), { at: clock, content: text, ...by }],
     confirmations: prior?.confirmations ?? [],
-    claims,
+    statements,
   });
   mem.state.docs = mem.state.docs.filter((d) => d.id !== id).concat([{ id, title, version, updated_at: updatedAt, vault_id: VAULT }]);
 }
@@ -66,7 +66,7 @@ const deps = (): ScanDeps => ({
       if (silent.extract) return null;
       const title = messages[1].content.split("\n")[0].replace("Document: ", "");
       const doc = [...docs.values()].find((d) => d.title === title);
-      return { claims: doc?.claims ?? [] };
+      return { statements: doc?.statements ?? [] };
     }
     if (silent.judge) return null;
     const pairs = messages[1].content.split("Pair ").length - 1;
@@ -97,26 +97,26 @@ beforeEach(() => {
 
 describe("a new document", () => {
   it("sits under unchecked, and costs one question", async () => {
-    write("pricing", "Pricing", "Pro is $29 a month.", [claim("Pro monthly price", "$29")]);
+    write("pricing", "Pricing", "Pro is $29 a month.", [statement("Pro monthly price", "$29")]);
     const report = await scan();
 
     expect(report).toEqual({ vaultId: VAULT, busy: false, taken: 1, processed: 1, skipped: 0, failed: 0, asked: 1 });
     expect(open("unchecked")).toHaveLength(1);
     expect(open("unchecked")[0].how).toContain("written by claude");
     expect(sides(open("unchecked")[0].id)).toEqual(["subject:pricing"]);
-    expect(mem.state.claims.map((c) => [c.fact_key, c.value, c.as_of])).toEqual([["pro.monthly.price", "$29", new Date(T0 + 60_000).toISOString()]]);
+    expect(mem.state.statements.map((c) => [c.fact_key, c.value, c.as_of])).toEqual([["pro.monthly.price", "$29", new Date(T0 + 60_000).toISOString()]]);
   });
 
-  it("dates its claims by the signal when it has no history", async () => {
-    write("pricing", "Pricing", "Pro is $29 a month.", [claim("Pro monthly price", "$29")]);
+  it("dates its statements by the signal when it has no history", async () => {
+    write("pricing", "Pricing", "Pro is $29 a month.", [statement("Pro monthly price", "$29")]);
     docs.get("pricing")!.versions = [];
     await scan();
-    expect(mem.state.claims[0].as_of).toBe(docs.get("pricing")!.updatedAt);
+    expect(mem.state.statements[0].as_of).toBe(docs.get("pricing")!.updatedAt);
     expect(open("unchecked")[0].how).toContain("nobody on record");
   });
 
   it("is not asked about again when nothing changed", async () => {
-    write("pricing", "Pricing", "Pro is $29 a month.", [claim("Pro monthly price", "$29")]);
+    write("pricing", "Pricing", "Pro is $29 a month.", [statement("Pro monthly price", "$29")]);
     await scan();
     asked = [];
     expect(await scan()).toMatchObject({ taken: 0, processed: 0, asked: 0 });
@@ -126,15 +126,15 @@ describe("a new document", () => {
   it("with nothing to say is asked nothing", async () => {
     write("empty", "Empty", "---\nstatus: draft\n---\n", []);
     expect(await scan()).toMatchObject({ processed: 1, asked: 0 });
-    expect(mem.state.claims).toHaveLength(0);
+    expect(mem.state.statements).toHaveLength(0);
   });
 });
 
 describe("two documents that disagree", () => {
   beforeEach(async () => {
-    write("pricing", "Pricing", "Pro is $29 a month.", [claim("Pro monthly price", "$29")]);
+    write("pricing", "Pricing", "Pro is $29 a month.", [statement("Pro monthly price", "$29")]);
     await scan();
-    write("launch", "Launch plan", "Pro launches at $39.", [claim("Pro launch price", "$39")]);
+    write("launch", "Launch plan", "Pro launches at $39.", [statement("Pro launch price", "$39")]);
   });
 
   it("make one conflict with both sides, under one key", async () => {
@@ -143,12 +143,12 @@ describe("two documents that disagree", () => {
     expect(open("conflict")).toHaveLength(1);
     expect(open("conflict")[0].fact_key).toBe("pro.monthly.price");
     expect(sides(open("conflict")[0].id)).toEqual(["side:launch", "side:pricing"]);
-    expect(mem.state.claims.filter((c) => c.retired_at === null).map((c) => c.fact_key)).toEqual(["pro.monthly.price", "pro.monthly.price"]);
+    expect(mem.state.statements.filter((c) => c.retired_at === null).map((c) => c.fact_key)).toEqual(["pro.monthly.price", "pro.monthly.price"]);
   });
 
   it("are joined by a third that restates one side", async () => {
     await scan();
-    write("faq", "FAQ", "Pro costs $39 per month.", [claim("Pro monthly price", "$39")]);
+    write("faq", "FAQ", "Pro costs $39 per month.", [statement("Pro monthly price", "$39")]);
     // Against pricing ($29) it conflicts; against launch ($39) it agrees.
     verdicts = [["conflicts", "agrees"]];
     await scan();
@@ -158,7 +158,7 @@ describe("two documents that disagree", () => {
 
   it("stop conflicting when the losing passage is edited", async () => {
     await scan();
-    write("launch", "Launch plan", "Pro launches at $29.", [claim("Pro launch price", "$29")]);
+    write("launch", "Launch plan", "Pro launches at $29.", [statement("Pro launch price", "$29")]);
     verdicts = [["agrees"]];
     await scan();
     expect(open("conflict")).toHaveLength(0);
@@ -167,7 +167,7 @@ describe("two documents that disagree", () => {
 
   it("stay in conflict between the others when one of three is edited", async () => {
     await scan();
-    write("faq", "FAQ", "Pro costs $39 per month.", [claim("Pro monthly price", "$39")]);
+    write("faq", "FAQ", "Pro costs $39 per month.", [statement("Pro monthly price", "$39")]);
     verdicts = [["conflicts", "agrees"]];
     await scan();
     write("faq", "FAQ", "See the pricing page.", []);
@@ -180,7 +180,7 @@ describe("two documents that disagree", () => {
     verdicts = [["unrelated"]];
     await scan();
     expect(open("conflict")).toHaveLength(0);
-    expect(mem.state.claims.at(-1)?.fact_key).toBe("pro.launch.price");
+    expect(mem.state.statements.at(-1)?.fact_key).toBe("pro.launch.price");
   });
 
   it("stay dismissed while their sides say the same, and come back when one changes", async () => {
@@ -188,12 +188,12 @@ describe("two documents that disagree", () => {
     const flag = open("conflict")[0];
     await mem.store.updateFlag(flag.id, { status: "dismissed", updated_at: "now" });
 
-    // Other text in the document changed; the claim did not.
-    write("launch", "Launch plan", "Pro launches at $39. We ship in March.", [claim("Pro launch price", "$39")]);
+    // Other text in the document changed; the statement did not.
+    write("launch", "Launch plan", "Pro launches at $39. We ship in March.", [statement("Pro launch price", "$39")]);
     await scan();
     expect(mem.state.flags.find((f) => f.id === flag.id)?.status).toBe("dismissed");
 
-    write("launch", "Launch plan", "Pro launches at $49.", [claim("Pro launch price", "$49")]);
+    write("launch", "Launch plan", "Pro launches at $49.", [statement("Pro launch price", "$49")]);
     await scan();
     expect(mem.state.flags.find((f) => f.id === flag.id)?.status).toBe("open");
     expect(mem.state.flags.find((f) => f.id === flag.id)?.how).toContain("$49");
@@ -202,9 +202,9 @@ describe("two documents that disagree", () => {
 
 describe("a newer decision", () => {
   beforeEach(async () => {
-    write("old", "Pricing 2025", "---\nstatus: deprecated\n---\nPro is $19 a month.", [claim("Pro monthly price", "$19")]);
+    write("old", "Pricing 2025", "---\nstatus: deprecated\n---\nPro is $19 a month.", [statement("Pro monthly price", "$19")]);
     await scan();
-    write("new", "Pricing", "Pro is $29 a month.", [claim("Pro monthly price", "$29")]);
+    write("new", "Pricing", "Pro is $29 a month.", [statement("Pro monthly price", "$29")]);
     verdicts = [["supersedes"]];
     await scan();
   });
@@ -226,37 +226,37 @@ describe("a newer decision", () => {
 
 describe("unchecked", () => {
   it("is not raised for text a person confirmed, and is settled when one does", async () => {
-    write("a", "A", "Seats are 5.", [claim("Seat limit", "5")]);
+    write("a", "A", "Seats are 5.", [statement("Seat limit", "5")]);
     await scan();
     expect(open("unchecked")).toHaveLength(1);
 
     // Confirmed, then only re-wrapped: no question, and the flag is settled.
     docs.get("a")!.confirmations = [{ by: "human:u1", at: new Date(clock).toISOString() }];
-    write("a", "A", "Seats   are 5.", [claim("Seat limit", "5")]);
+    write("a", "A", "Seats   are 5.", [statement("Seat limit", "5")]);
     asked = [];
     expect(await scan()).toMatchObject({ skipped: 1, processed: 0, asked: 0 });
     expect(open("unchecked")).toHaveLength(0);
 
     // Confirmed from the start: never raised.
-    write("b", "B", "Trials are 14 days.", [claim("Trial length", "14 days")]);
+    write("b", "B", "Trials are 14 days.", [statement("Trial length", "14 days")]);
     docs.get("b")!.confirmations = [{ by: "human:u1", at: new Date(clock + 1).toISOString() }];
     await scan();
     expect(mem.state.flags.filter((f) => f.fact_key === "doc:b")).toHaveLength(0);
   });
 
   it("comes back when an agent changes confirmed text", async () => {
-    write("a", "A", "Seats are 5.", [claim("Seat limit", "5")]);
+    write("a", "A", "Seats are 5.", [statement("Seat limit", "5")]);
     docs.get("a")!.confirmations = [{ by: "human:u1", at: new Date(clock + 1).toISOString() }];
     await scan();
     expect(open("unchecked")).toHaveLength(0);
 
-    write("a", "A", "Seats are 10.", [claim("Seat limit", "10")]);
+    write("a", "A", "Seats are 10.", [statement("Seat limit", "10")]);
     await scan();
     expect(open("unchecked")).toHaveLength(1);
 
     // Settled by a person, then changed again: the same flag reopens.
     await mem.store.updateFlag(open("unchecked")[0].id, { status: "resolved", updated_at: "now" });
-    write("a", "A", "Seats are 20.", [claim("Seat limit", "20")]);
+    write("a", "A", "Seats are 20.", [statement("Seat limit", "20")]);
     await scan();
     expect(mem.state.flags.filter((f) => f.kind === "unchecked")).toHaveLength(1);
     expect(open("unchecked")).toHaveLength(1);
@@ -265,9 +265,9 @@ describe("unchecked", () => {
 
 describe("a document deleted before it was scanned", () => {
   it("is skipped, and what it said stands against nobody", async () => {
-    write("pricing", "Pricing", "Pro is $29 a month.", [claim("Pro monthly price", "$29")]);
+    write("pricing", "Pricing", "Pro is $29 a month.", [statement("Pro monthly price", "$29")]);
     await scan();
-    write("launch", "Launch plan", "Pro launches at $39.", [claim("Pro launch price", "$39")]);
+    write("launch", "Launch plan", "Pro launches at $39.", [statement("Pro launch price", "$39")]);
     await scan();
     expect(open("conflict")).toHaveLength(1);
 
@@ -275,38 +275,38 @@ describe("a document deleted before it was scanned", () => {
     docs.delete("launch");
     expect(await scan()).toMatchObject({ skipped: 1, asked: 0 });
     expect(open("conflict")).toHaveLength(0);
-    expect(mem.state.claims.filter((c) => c.doc_id === "launch" && c.retired_at === null)).toHaveLength(0);
+    expect(mem.state.statements.filter((c) => c.doc_id === "launch" && c.retired_at === null)).toHaveLength(0);
   });
 
   it("reads as untitled to a document it is compared with", async () => {
-    write("pricing", "Pricing", "Pro is $29 a month.", [claim("Pro monthly price", "$29")]);
+    write("pricing", "Pricing", "Pro is $29 a month.", [statement("Pro monthly price", "$29")]);
     await scan();
     docs.delete("pricing");
-    write("launch", "Launch plan", "Pro launches at $39.", [claim("Pro launch price", "$39")]);
+    write("launch", "Launch plan", "Pro launches at $39.", [statement("Pro launch price", "$39")]);
     await scan();
     expect(open("conflict")[0].how).toContain('"Untitled" says $29');
   });
 });
 
 describe("limits", () => {
-  it("compares a document with at most forty known claims at once", async () => {
-    for (let i = 0; i < 5; i++) write(`k${i}`, `Known ${i}`, `Alpha is ${i}.`, [claim("alpha setting", String(i))]);
+  it("compares a document with at most forty known statements at once", async () => {
+    for (let i = 0; i < 5; i++) write(`k${i}`, `Known ${i}`, `Alpha is ${i}.`, [statement("alpha setting", String(i))]);
     await scan();
-    write("big", "Big", "Many alphas.", Array.from({ length: 9 }, (_, i) => claim(`alpha part${i}`, `x${i}`)));
+    write("big", "Big", "Many alphas.", Array.from({ length: 9 }, (_, i) => statement(`alpha part${i}`, `x${i}`)));
     verdicts = [Array.from({ length: 40 }, () => "unrelated" as Verdict)];
     await scan();
     expect((asked.at(-1)?.[1].content ?? "").split("Pair ").length - 1).toBe(40);
   });
 
   it("leaves what it has no time for pending", async () => {
-    write("a", "A", "Seats are 5.", [claim("Seat limit", "5")]);
+    write("a", "A", "Seats are 5.", [statement("Seat limit", "5")]);
     limits = { ...limits, deadline: T0 };
     expect(await scan()).toMatchObject({ taken: 1, processed: 0, asked: 0 });
     expect(mem.state.signals[0].state).toBe("pending");
   });
 
   it("does nothing while another scan holds the vault", async () => {
-    write("a", "A", "Seats are 5.", [claim("Seat limit", "5")]);
+    write("a", "A", "Seats are 5.", [statement("Seat limit", "5")]);
     await mem.store.lock(VAULT, "vault", new Date(clock).toISOString(), new Date(clock + 3_600_000).toISOString());
     expect(await scan()).toMatchObject({ busy: true, taken: 0 });
   });
@@ -319,10 +319,10 @@ describe("limits", () => {
 
 describe("when the model does not answer", () => {
   it("tries the document again next time, and gives up after three", async () => {
-    write("a", "A", "Seats are 5.", [claim("Seat limit", "5")]);
+    write("a", "A", "Seats are 5.", [statement("Seat limit", "5")]);
     silent.extract = true;
     expect(await scan()).toMatchObject({ failed: 1, processed: 0 });
-    expect(mem.state.signals[0]).toMatchObject({ state: "pending", attempts: 1, last_error: "The model did not answer when asked for the document's claims." });
+    expect(mem.state.signals[0]).toMatchObject({ state: "pending", attempts: 1, last_error: "The model did not answer when asked for the document's statements." });
     await scan();
     await scan();
     expect(mem.state.signals[0]).toMatchObject({ state: "failed", attempts: 3 });
@@ -330,20 +330,20 @@ describe("when the model does not answer", () => {
   });
 
   it("does not guess a comparison", async () => {
-    write("pricing", "Pricing", "Pro is $29 a month.", [claim("Pro monthly price", "$29")]);
+    write("pricing", "Pricing", "Pro is $29 a month.", [statement("Pro monthly price", "$29")]);
     await scan();
-    write("launch", "Launch plan", "Pro launches at $39.", [claim("Pro launch price", "$39")]);
+    write("launch", "Launch plan", "Pro launches at $39.", [statement("Pro launch price", "$39")]);
     silent.judge = true;
     expect(await scan()).toMatchObject({ failed: 1 });
     expect(open("conflict")).toHaveLength(0);
-    expect(mem.state.signals.at(-1)?.last_error).toBe("The model did not answer when asked to compare the claims.");
+    expect(mem.state.signals.at(-1)?.last_error).toBe("The model did not answer when asked to compare the statements.");
   });
 });
 
 describe("when the model cannot be asked", () => {
   it("stops, and the documents keep their tries for when it is back", async () => {
-    write("a", "A", "Seats are 5.", [claim("Seat limit", "5")]);
-    write("b", "B", "Trials last 7 days.", [claim("Trial length", "7 days")]);
+    write("a", "A", "Seats are 5.", [statement("Seat limit", "5")]);
+    write("b", "B", "Trials last 7 days.", [statement("Trial length", "7 days")]);
     down = "refused";
     for (let i = 0; i < 4; i++) expect(await scan()).toMatchObject({ failed: 0, processed: 0, asked: 0, modelDown: "refused" });
     expect(mem.state.signals.map((s) => [s.state, s.attempts])).toEqual([["pending", 0], ["pending", 0]]);
@@ -363,7 +363,7 @@ describe("when the model cannot be asked", () => {
 
 describe("recordFlag", () => {
   it("keeps one flag per fact and reopens it only for new sides", async () => {
-    const plan = { kind: "conflict" as const, factKey: "k", how: "first", evidence: [{ docId: "a", claimId: null, role: "side" as const, quote: "A" }, { docId: "b", claimId: null, role: "side" as const, quote: "B" }] };
+    const plan = { kind: "conflict" as const, factKey: "k", how: "first", evidence: [{ docId: "a", statementId: null, role: "side" as const, quote: "A" }, { docId: "b", statementId: null, role: "side" as const, quote: "B" }] };
     const id = await recordFlag(mem.store, VAULT, plan, "now");
     expect(await recordFlag(mem.store, VAULT, plan, "now")).toBe(id);
     expect(mem.state.evidence).toHaveLength(2);
@@ -373,7 +373,7 @@ describe("recordFlag", () => {
 describe("every vault", () => {
   it("is scanned in turn, the one scanned longest ago first, and one that fails does not stop the rest", async () => {
     mem.state.vaults = ["v0", VAULT, "v2"];
-    write("a", "A", "Seats are 5.", [claim("Seat limit", "5")]);
+    write("a", "A", "Seats are 5.", [statement("Seat limit", "5")]);
     const real = mem.store.changedDocs;
     mem.store.changedDocs = async (vaultId, after, limit) => {
       if (vaultId === "v0") throw new Error("the database is away");
@@ -390,7 +390,7 @@ describe("every vault", () => {
 
   it("stops at the first vault the model is down for, and counts the rest as not reached", async () => {
     mem.state.vaults = ["v0", VAULT, "v2", "v3"];
-    write("a", "A", "Seats are 5.", [claim("Seat limit", "5")]);
+    write("a", "A", "Seats are 5.", [statement("Seat limit", "5")]);
     down = "unreachable";
     clock += 60_000;
     const report = await scanVaults(deps(), { ...limits, deadline: clock + 600_000 });

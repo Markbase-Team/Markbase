@@ -75,7 +75,6 @@ Each endpoint lists the **minimum role** it needs. Roles are ranked `owner > edi
 | Method & path | Role | Purpose |
 | --- | --- | --- |
 | `GET    $BASE/docs/search` | signed-in | Search your documents by title and text |
-| `GET    $BASE/docs/:id/history` | viewer | Version history (who changed what, +added/−removed) |
 | `GET    $BASE/docs/:id/analytics` | viewer | Analytics (which agents read it and for whom, who wrote each line) |
 | `GET    $BASE/docs/:id/at` | viewer | The document as of a version |
 | `GET    $BASE/docs/:id/diff` | viewer | Word-level diff between two versions |
@@ -133,16 +132,6 @@ Each endpoint lists the **minimum role** it needs. Roles are ranked `owner > edi
 curl -s -H "$AUTH" -H "$CLIENT" "$BASE/docs/search?q=roadmap" | jq '.hits'
 ```
 
-### Version history (who changed what, +added/−removed)
-`GET /docs/:id/history` · role: **viewer** · scope: read
-
-- **When:** To see how a document evolved or find a version to restore.
-- **Output:** { version, revisions: [{ from_version, to_version, author, added, removed }] }
-
-```bash
-curl -s -H "$AUTH" -H "$CLIENT" "$BASE/docs/$ID/history" | jq '.revisions'
-```
-
 ### Analytics (which agents read it and for whom, who wrote each line)
 `GET /docs/:id/analytics` · role: **viewer** · scope: read
 
@@ -191,7 +180,7 @@ curl -s -H "$AUTH" -H "$CLIENT" "$BASE/docs/$ID" | jq -r '.doc.content'
 
 - **When:** Every change to an existing document. `quote` matches the rendered text (no markdown syntax — `ready`, not `**ready**`); `insert` is markdown whose structure is preserved (inline marks merge; headings/lists become real blocks). To add, quote an anchor line and repeat it at the start of `insert`.
 - **Input:** `{ quote: string (rendered text), insert: markdown }`
-- **Output:** { version: number }  ·  422 if the quote didn’t match  ·  409 on conflict
+- **Output:** { ok: true }  ·  422 if the quote didn’t match
 
 ```bash
 curl -s -X POST -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' \
@@ -203,7 +192,7 @@ curl -s -X POST -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' \
 
 - **When:** To undo back to a known-good version; history is preserved.
 - **Input:** `{ version: number }`
-- **Output:** { version: number }
+- **Output:** { ok: true }  ·  422 if that version doesn’t exist
 
 ```bash
 curl -s -X POST -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' \
@@ -277,8 +266,9 @@ curl -s -X POST -H "$AUTH" -H "$CLIENT" "$BASE/docs/$ID/verify"
 ### Timeline: what happened to the document, who last checked it, what changed since
 `GET /docs/:id/timeline` · role: **viewer** · scope: read
 
-- **When:** To see what happened to a document before relying on it or changing it: every edit with its new text, every property change, who checked it and when, and the pull requests and incidents linked to it, with the tools' own times. changes_since counts what outdates the text since the last check; changed_blocks are the blocks of the text that changed since.
-- **Output:** { events: [{ id, kind, source, at, actor: { name, agent }, title?, ref?, url?, fields, link }], last_check: { id, by, name, at, version } | null, changes_since, changed_blocks: [number] }
+- **When:** To see what happened to a document before relying on it or changing it: every edit with its new text, every property change, who checked it and when, and the pull requests and incidents linked to it, with the tools' own times. changes_since counts what outdates the text since the last check; changed_blocks are the blocks of the text that changed since. changes says what changed in each block since version `since` (default: the last check, else the last version a person wrote without an agent), and who changed it.
+- **Input:** `?since=<version index> | check (optional)`
+- **Output:** { events: [{ id, kind, source, at, actor: { name, agent }, title?, ref?, url?, fields, link }], last_check: { id, by, name, at, version } | null, changes_since, changed_blocks: [number], changes: { mode, since, from, latest, created, units: [{ index, kind, was, authors, edits, churn }], removed: [{ before, texts, authors, at }], total } }
 
 ```bash
 curl -s -H "$AUTH" -H "$CLIENT" "$BASE/docs/$ID/timeline" | jq '{last_check, changes_since}'

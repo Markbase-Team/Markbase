@@ -24,7 +24,7 @@ vi.mock("../src/ui/use-live-doc", async () => {
 const fetchMock = vi.fn();
 vi.mock("../src/ui/doc-client", () => ({ useDocFetch: () => fetchMock }));
 
-const { useDocTimeline, changedSinceOf } = await import("../src/ui/use-doc-timeline");
+const { useDocTimeline } = await import("../src/ui/use-doc-timeline");
 const { useDocStatus } = await import("../src/ui/use-doc-status");
 
 const TL = (n: number): Timeline => ({ events: [], last_check: null, changes_since: n, changed_blocks: [] });
@@ -36,17 +36,18 @@ beforeEach(() => {
   fetchMock.mockReset();
 });
 
-describe("changedSinceOf", () => {
-  it("names the units to mark and who checked, or nothing when there is no check or no change", () => {
-    expect(changedSinceOf(null)).toBeNull();
-    expect(changedSinceOf(TL(0))).toBeNull();
-    const check = { id: "c1", by: "human:u2", name: "Sam", at: "2026-11-22T12:10:00Z", version: 1 };
-    expect(changedSinceOf({ ...TL(0), last_check: check })).toBeNull();
-    expect(changedSinceOf({ ...TL(2), last_check: check, changed_blocks: [2, 3] })).toEqual({ blocks: [2, 3], name: "Sam" });
-  });
-});
-
 describe("useDocTimeline", () => {
+  it("asks for the changes since a version when given one", async () => {
+    fetchMock.mockResolvedValueOnce(answer(TL(1)));
+    renderHook(() => useDocTimeline("d1", true, 4));
+    await settle();
+    expect(fetchMock).toHaveBeenCalledWith("/api/v1/docs/d1/timeline?since=4", { cache: "no-store" });
+    fetchMock.mockResolvedValueOnce(answer(TL(1)));
+    renderHook(() => useDocTimeline("d1", true, "check"));
+    await settle();
+    expect(fetchMock).toHaveBeenCalledWith("/api/v1/docs/d1/timeline?since=check", { cache: "no-store" });
+  });
+
   it("asks for the timeline, and again when the document changes", async () => {
     fetchMock.mockResolvedValueOnce(answer(TL(1))).mockResolvedValueOnce(answer(TL(2)));
     const { result } = renderHook(() => useDocTimeline("d1"));

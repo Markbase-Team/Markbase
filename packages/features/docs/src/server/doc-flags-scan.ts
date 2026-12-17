@@ -9,24 +9,24 @@ import {
   judgePrompt,
   lastMeaningfulChange,
   meaningOf,
-  parseClaims,
+  parseStatements,
   parseVerdicts,
   planFlag,
   uncheckedPlan,
-  type ClaimPair,
-  type ClaimSide,
+  type StatementPair,
+  type StatementSide,
   type Confirmation,
-  type ExtractedClaim,
+  type ExtractedStatement,
   type FlagPlan,
   type ModelMessage,
   type SignalSource,
   type VersionText,
 } from "@markbase/shared/docs";
 import type { Json } from "@markbase/shared/json";
-import type { DocFlagsStore, NewClaim, StoredClaim, StoredFlag, StoredSignal } from "./doc-flags-store";
+import type { DocFlagsStore, NewStatement, StoredStatement, StoredFlag, StoredSignal } from "./doc-flags-store";
 
 // The hourly scan (docs/doc-flags-pipeline.md, milestone 1). For each vault:
-// take in the documents that changed, then for each one read its claims, ask
+// take in the documents that changed, then for each one read its statements, ask
 // which of them disagree with what the vault's other documents say, and keep
 // the answer as flags. Every rule is here; what it reads and writes comes
 // in as `ScanDeps`, so the rules are tested without a database or a model.
@@ -65,7 +65,7 @@ export interface ScanLimits {
   intake: number;
   /** The most signals processed in one vault in one run. */
   signals: number;
-  /** The most known claims a new claim is compared with. */
+  /** The most known statements a new statement is compared with. */
   related: number;
   /** How long a scan may hold a vault before another may take it, in milliseconds. */
   lockMs: number;
@@ -138,14 +138,14 @@ export async function recordFlag(store: DocFlagsStore, vaultId: string, plan: Fl
   const existing = await store.findFlag(vaultId, plan.kind, plan.factKey);
   if (!existing) {
     const made = await store.insertFlag({ vault_id: vaultId, kind: plan.kind, fact_key: plan.factKey, how: plan.how, evidence_sig: evidenceSig(plan.evidence, plan.stamp) });
-    await store.addEvidence(plan.evidence.map((e) => ({ flag_id: made.id, doc_id: e.docId, claim_id: e.claimId, role: e.role, quote: e.quote })));
+    await store.addEvidence(plan.evidence.map((e) => ({ flag_id: made.id, doc_id: e.docId, statement_id: e.statementId, role: e.role, quote: e.quote })));
     return made.id;
   }
   const kept = (await store.listEvidence(existing.id)).filter((e) => !plan.evidence.some((p) => p.docId === e.doc_id));
   const sig = evidenceSig([...kept.map((e) => ({ docId: e.doc_id, role: e.role, quote: e.quote })), ...plan.evidence], plan.stamp);
   if (sig === existing.evidence_sig) return existing.id;
   for (const docId of new Set(plan.evidence.map((e) => e.docId))) await store.removeEvidence(existing.id, docId);
-  await store.addEvidence(plan.evidence.map((e) => ({ flag_id: existing.id, doc_id: e.docId, claim_id: e.claimId, role: e.role, quote: e.quote })));
+  await store.addEvidence(plan.evidence.map((e) => ({ flag_id: existing.id, doc_id: e.docId, statement_id: e.statementId, role: e.role, quote: e.quote })));
   await store.updateFlag(existing.id, { status: "open", how: plan.how, evidence_sig: sig, resolved_by: null, resolved_at: null, resolution: null, updated_at: now });
   return existing.id;
 }
@@ -181,16 +181,16 @@ async function checkUnchecked(deps: ScanDeps, vaultId: string, doc: ScannedDoc, 
   if (existing?.status === "open") await settle(deps.store, existing, "Its current text was confirmed.", now);
 }
 
-/** A stored claim as the judge and the flag need it. */
-const sideOf = (claim: StoredClaim, title: string, deprecated: boolean): ClaimSide => ({
-  id: claim.id,
-  docId: claim.doc_id,
+/** A stored statement as the judge and the flag need it. */
+const sideOf = (statement: StoredStatement, title: string, deprecated: boolean): StatementSide => ({
+  id: statement.id,
+  docId: statement.doc_id,
   title,
-  factKey: claim.fact_key,
-  subject: claim.subject,
-  value: claim.value,
-  quote: claim.quote,
-  asOf: claim.as_of,
+  factKey: statement.fact_key,
+  subject: statement.subject,
+  value: statement.value,
+  quote: statement.quote,
+  asOf: statement.as_of,
   deprecated,
 });
 
@@ -205,29 +205,29 @@ async function scanDoc(deps: ScanDeps, signal: StoredSignal, docId: string, limi
   const doc = await deps.readDoc(docId);
   if (!doc) {
     // Deleted since it was taken in: what it said no longer stands against anyone.
-    await store.retireClaims(docId, now);
+    await store.retireStatements(docId, now);
     for (const flag of before) await letGo(store, flag, docId, now);
     return { state: "skipped", asked: 0 };
   }
 
   const meaning = hash(meaningOf(doc.markdown));
   if ((await store.lastMeaning(docId)) === meaning) {
-    // Re-wrapped or re-formatted: the same claims. A confirmation may still have come or gone.
+    // Re-wrapped or re-formatted: the same statements. A confirmation may still have come or gone.
     await checkUnchecked(deps, signal.vault_id, doc, now);
     return { state: "skipped", asked: 0, meaning };
   }
 
   let asked = 0;
-  const extracted: ExtractedClaim[] = [];
+  const extracted: ExtractedStatement[] = [];
   for (const chunk of chunksOf(doc.markdown)) {
     const answer = await deps.ask(extractionPrompt(doc.title, chunk));
     asked++;
-    if (answer === null) throw new Error("The model did not answer when asked for the document's claims.");
-    extracted.push(...parseClaims(answer));
+    if (answer === null) throw new Error("The model did not answer when asked for the document's statements.");
+    extracted.push(...parseStatements(answer));
   }
   const status = docStatus(doc.markdown, doc.versions, doc.confirmations, deps.now());
   const asOf = status.last_meaningful_change ?? signal.at;
-  const rows: NewClaim[] = parseClaims({ claims: extracted }).map((c) => ({
+  const rows: NewStatement[] = parseStatements({ statements: extracted }).map((c) => ({
     vault_id: signal.vault_id,
     doc_id: docId,
     fact_key: factKeyOf(c.subject),
@@ -237,11 +237,11 @@ async function scanDoc(deps: ScanDeps, signal: StoredSignal, docId: string, limi
     as_of: asOf,
   }));
 
-  await store.retireClaims(docId, now);
-  const claims = await store.addClaims(rows);
+  await store.retireStatements(docId, now);
+  const statements = await store.addStatements(rows);
 
-  // Each new claim against what the vault's other documents already say.
-  const pairs: ClaimPair[] = [];
+  // Each new statement against what the vault's other documents already say.
+  const pairs: StatementPair[] = [];
   const titles = new Map<string, { title: string; deprecated: boolean }>();
   const about = async (id: string) => {
     if (!titles.has(id)) {
@@ -251,11 +251,11 @@ async function scanDoc(deps: ScanDeps, signal: StoredSignal, docId: string, limi
     return titles.get(id)!;
   };
   const mine = { title: doc.title, deprecated: status.fields.status === "deprecated" };
-  for (const claim of claims) {
-    for (const known of await store.relatedClaims(claim, limits.related)) {
+  for (const statement of statements) {
+    for (const known of await store.relatedStatements(statement, limits.related)) {
       if (pairs.length >= MAX_PAIRS) break;
       const theirs = await about(known.doc_id);
-      pairs.push({ fresh: sideOf(claim, mine.title, mine.deprecated), known: sideOf(known, theirs.title, theirs.deprecated) });
+      pairs.push({ fresh: sideOf(statement, mine.title, mine.deprecated), known: sideOf(known, theirs.title, theirs.deprecated) });
     }
   }
 
@@ -263,7 +263,7 @@ async function scanDoc(deps: ScanDeps, signal: StoredSignal, docId: string, limi
   if (pairs.length > 0) {
     const answer = await deps.ask(judgePrompt(pairs));
     asked++;
-    if (answer === null) throw new Error("The model did not answer when asked to compare the claims.");
+    if (answer === null) throw new Error("The model did not answer when asked to compare the statements.");
     const verdicts = parseVerdicts(answer, pairs.length);
     for (const [i, pair] of pairs.entries()) {
       const verdict = verdicts[i];

@@ -27,7 +27,7 @@ const { anyWordQuery, docFlagsStore: store } = await import("../src/server/doc-f
 const ok = (data: FakeResult["data"]): FakeResult => ({ data, error: null });
 const ops = (table: string, nth = 0) => calls.filter((c) => c.table === table)[nth].ops;
 const has = (call: FakeCall, op: string) => call.ops.some((o) => o.op === op);
-const CLAIM = { id: "c1", vault_id: "v1", doc_id: "d1", fact_key: "pro.price", subject: "Pro monthly price", value: "$29", quote: "Pro is $29.", as_of: "2026-12-01T00:00:00Z" };
+const STATEMENT = { id: "c1", vault_id: "v1", doc_id: "d1", fact_key: "pro.price", subject: "Pro monthly price", value: "$29", quote: "Pro is $29.", as_of: "2026-12-01T00:00:00Z" };
 const FLAG = { id: "f1", vault_id: "v1", kind: "conflict", fact_key: "pro.price", how: "h", status: "open", evidence_sig: "s", found_at: "t" };
 
 beforeEach(() => {
@@ -136,39 +136,39 @@ describe("signals", () => {
   });
 });
 
-describe("claims", () => {
-  it("retires a document's live claims and keeps new ones", async () => {
-    results = { claims: ok([CLAIM]) };
-    await store.retireClaims("d1", "now");
-    expect(ops("claims")[0].args[0]).toEqual({ retired_at: "now" });
-    expect(await store.addClaims([])).toEqual([]);
-    const { id: _id, ...fresh } = CLAIM;
-    expect(await store.addClaims([fresh])).toEqual([CLAIM]);
-    results = { claims: ok(null) };
-    expect(await store.addClaims([fresh])).toEqual([]);
+describe("statements", () => {
+  it("retires a document's live statements and keeps new ones", async () => {
+    results = { statements: ok([STATEMENT]) };
+    await store.retireStatements("d1", "now");
+    expect(ops("statements")[0].args[0]).toEqual({ retired_at: "now" });
+    expect(await store.addStatements([])).toEqual([]);
+    const { id: _id, ...fresh } = STATEMENT;
+    expect(await store.addStatements([fresh])).toEqual([STATEMENT]);
+    results = { statements: ok(null) };
+    expect(await store.addStatements([fresh])).toEqual([]);
   });
 
-  it("finds claims with the same key or the same words, in other documents, once each", async () => {
-    const other = { ...CLAIM, id: "c2", doc_id: "d2" };
-    const worded = { ...CLAIM, id: "c3", doc_id: "d3", fact_key: "pro.cost" };
-    results = { claims: (call) => ok(has(call, "textSearch") ? [other, worded] : [other]) };
-    expect((await store.relatedClaims(CLAIM, 5)).map((c) => c.id)).toEqual(["c2", "c3"]);
-    expect(ops("claims", 1).find((o) => o.op === "textSearch")?.args).toEqual(["subject", "pro | monthly | price", { config: "simple" }]);
-    expect(ops("claims", 0).find((o) => o.op === "neq")?.args).toEqual(["doc_id", "d1"]);
+  it("finds statements with the same key or the same words, in other documents, once each", async () => {
+    const other = { ...STATEMENT, id: "c2", doc_id: "d2" };
+    const worded = { ...STATEMENT, id: "c3", doc_id: "d3", fact_key: "pro.cost" };
+    results = { statements: (call) => ok(has(call, "textSearch") ? [other, worded] : [other]) };
+    expect((await store.relatedStatements(STATEMENT, 5)).map((c) => c.id)).toEqual(["c2", "c3"]);
+    expect(ops("statements", 1).find((o) => o.op === "textSearch")?.args).toEqual(["subject", "pro | monthly | price", { config: "simple" }]);
+    expect(ops("statements", 0).find((o) => o.op === "neq")?.args).toEqual(["doc_id", "d1"]);
 
     // A subject with no searchable words is matched by key alone.
     calls = [];
-    results = { claims: ok(null) };
-    expect(await store.relatedClaims({ ...CLAIM, subject: "a b" }, 5)).toEqual([]);
+    results = { statements: ok(null) };
+    expect(await store.relatedStatements({ ...STATEMENT, subject: "a b" }, 5)).toEqual([]);
     expect(calls).toHaveLength(1);
-    results = { claims: (call) => ok(has(call, "textSearch") ? null : [other]) };
-    expect(await store.relatedClaims(CLAIM, 5)).toHaveLength(1);
+    results = { statements: (call) => ok(has(call, "textSearch") ? null : [other]) };
+    expect(await store.relatedStatements(STATEMENT, 5)).toHaveLength(1);
   });
 
-  it("sets a claim's key", async () => {
-    results = { claims: ok(null) };
+  it("sets a statement's key", async () => {
+    results = { statements: ok(null) };
     await store.setFactKey("c1", "pro.price");
-    expect(ops("claims")[0].args[0]).toEqual({ fact_key: "pro.price" });
+    expect(ops("statements")[0].args[0]).toEqual({ fact_key: "pro.price" });
   });
 });
 
@@ -184,11 +184,11 @@ describe("flags and their evidence", () => {
   });
 
   it("reads, adds and removes evidence", async () => {
-    const row = { id: "e1", flag_id: "f1", doc_id: "d1", claim_id: "c1", role: "side", quote: "q" };
+    const row = { id: "e1", flag_id: "f1", doc_id: "d1", statement_id: "c1", role: "side", quote: "q" };
     results = { doc_flag_evidence: ok([row]) };
     expect(await store.listEvidence("f1")).toEqual([row]);
     await store.addEvidence([]);
-    await store.addEvidence([{ flag_id: "f1", doc_id: "d1", claim_id: null, role: "side", quote: null }]);
+    await store.addEvidence([{ flag_id: "f1", doc_id: "d1", statement_id: null, role: "side", quote: null }]);
     await store.removeEvidence("f1", "d1");
     expect(calls.map((c) => c.ops[0].op)).toEqual(["select", "insert", "delete"]);
     results = { doc_flag_evidence: ok(null) };

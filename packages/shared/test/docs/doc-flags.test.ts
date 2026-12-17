@@ -11,21 +11,21 @@ import {
   isFlagKind,
   isSignalSource,
   judgePrompt,
-  parseClaims,
+  parseStatements,
   parseVerdicts,
   planFlag,
   sameValue,
   uncheckedPlan,
   writerLine,
-  type ClaimPair,
-  type ClaimSide,
+  type StatementPair,
+  type StatementSide,
   type FlagView,
 } from "../../src/docs/doc-flags";
 
 // Flags, the part that touches nothing: what the model is asked, how its
 // answers are read, and what a verdict becomes.
 
-const side = (over: Partial<ClaimSide>): ClaimSide => ({
+const side = (over: Partial<StatementSide>): StatementSide => ({
   id: "c1",
   docId: "d1",
   title: "Pricing",
@@ -37,7 +37,7 @@ const side = (over: Partial<ClaimSide>): ClaimSide => ({
   deprecated: false,
   ...over,
 });
-const pair = (fresh: Partial<ClaimSide>, known: Partial<ClaimSide>): ClaimPair => ({ fresh: side({ id: "new", docId: "d2", title: "Launch plan", ...fresh }), known: side(known) });
+const pair = (fresh: Partial<StatementSide>, known: Partial<StatementSide>): StatementPair => ({ fresh: side({ id: "new", docId: "d2", title: "Launch plan", ...fresh }), known: side(known) });
 
 describe("the vocabulary", () => {
   it("knows a source and a kind from a word that is neither", () => {
@@ -91,39 +91,39 @@ describe("chunksOf", () => {
 });
 
 describe("extractionPrompt", () => {
-  it("asks for claims as JSON and names the document", () => {
+  it("asks for statements as JSON and names the document", () => {
     const [system, user] = extractionPrompt("Pricing", "Pro is $29.");
-    expect(system.content).toContain('{"claims":[');
+    expect(system.content).toContain('{"statements":[');
     expect(user.content).toBe("Document: Pricing\n\nPro is $29.");
     expect(extractionPrompt("", "x")[1].content).toContain("Document: Untitled");
   });
 });
 
-describe("parseClaims", () => {
-  it("keeps whole claims, once each, up to the cap", () => {
+describe("parseStatements", () => {
+  it("keeps whole statements, once each, up to the cap", () => {
     const raw = {
-      claims: [
+      statements: [
         { subject: " Pro price ", value: "$29", quote: "Pro is $29." },
         { subject: "pro price", value: "$29", quote: "Again, $29." },
         { subject: "Owner", value: "", quote: "Owner is." },
         { subject: "Owner", value: "Priya", quote: 7 },
-        "not a claim",
+        "not a statement",
         { subject: "Invite expiry", value: "7 days", quote: "Invites expire after 7 days." },
         { subject: "Seats", value: "5", quote: "Five seats." },
       ],
     };
-    expect(parseClaims(raw, 2)).toEqual([
+    expect(parseStatements(raw, 2)).toEqual([
       { subject: "Pro price", value: "$29", quote: "Pro is $29." },
       { subject: "Invite expiry", value: "7 days", quote: "Invites expire after 7 days." },
     ]);
-    expect(parseClaims(raw)).toHaveLength(3);
+    expect(parseStatements(raw)).toHaveLength(3);
   });
 
-  it("reads an answer that is not the shape asked for as no claims", () => {
-    expect(parseClaims(null)).toEqual([]);
-    expect(parseClaims(undefined)).toEqual([]);
-    expect(parseClaims("claims")).toEqual([]);
-    expect(parseClaims({ claims: "none" })).toEqual([]);
+  it("reads an answer that is not the shape asked for as no statements", () => {
+    expect(parseStatements(null)).toEqual([]);
+    expect(parseStatements(undefined)).toEqual([]);
+    expect(parseStatements("statements")).toEqual([]);
+    expect(parseStatements({ statements: "none" })).toEqual([]);
   });
 });
 
@@ -152,21 +152,21 @@ describe("parseVerdicts", () => {
 });
 
 describe("planFlag", () => {
-  it("makes nothing of agreement, of unrelated claims, or of values that are the same after all", () => {
+  it("makes nothing of agreement, of unrelated statements, or of values that are the same after all", () => {
     expect(planFlag(pair({ value: "$39" }, {}), "agrees")).toBeNull();
     expect(planFlag(pair({ value: "$39" }, {}), "unrelated")).toBeNull();
     expect(planFlag(pair({ value: "$29." }, {}), "conflicts")).toBeNull();
   });
 
-  it("makes a conflict with both sides, filed under the known claim's key", () => {
+  it("makes a conflict with both sides, filed under the known statement's key", () => {
     const plan = planFlag(pair({ value: "$39", quote: "Pro launches at $39.", factKey: "pro.price", title: "" }, {}), "conflicts");
     expect(plan).toEqual({
       kind: "conflict",
       factKey: "pro.monthly.price",
       how: '"Untitled" says $39 (2026-12-01). "Pricing" says $29 (2026-12-01). Same fact, and neither document replaces the other.',
       evidence: [
-        { docId: "d2", claimId: "new", role: "side", quote: "Pro launches at $39." },
-        { docId: "d1", claimId: "c1", role: "side", quote: "Pro is $29 a month." },
+        { docId: "d2", statementId: "new", role: "side", quote: "Pro launches at $39." },
+        { docId: "d1", statementId: "c1", role: "side", quote: "Pro is $29 a month." },
       ],
     });
   });
@@ -199,7 +199,7 @@ describe("uncheckedPlan", () => {
       kind: "unchecked",
       factKey: "doc:d1",
       how: "No person has confirmed this since its text last changed on 2026-12-02. That change was written by claude.",
-      evidence: [{ docId: "d1", claimId: null, role: "subject", quote: null }],
+      evidence: [{ docId: "d1", statementId: null, role: "subject", quote: null }],
       stamp: "2026-12-02T18:09:00.000Z",
     });
     const plan = uncheckedPlan("d1", null, null);

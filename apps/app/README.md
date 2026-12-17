@@ -222,6 +222,38 @@ Add `--keep` to leave the temp directories and the vault for a look. The
 engine's own scenario tests live in `packages/platform/local/test/vault`; this is the
 one check that the app hosting it works end to end.
 
+## The markbase CLI inside the app
+
+The app ships its own `markbase` CLI, so the app and the CLI the agents' hooks
+run are always the same release. A machine with only the app gets working
+hooks; an app update brings a matching CLI.
+
+- **What is in the bundle.** `Contents/Resources/cli/cli.mjs` is the CLI from
+  `apps/markbase/src`, built by `npm run build:cli` (`tsup.cli.config.ts`)
+  with every dependency inside the one file. `Contents/Resources/cli/markbase`
+  (from `cli/markbase`) is a small sh launcher that runs it on the app's own
+  Electron binary as Node (`ELECTRON_RUN_AS_NODE=1`), so the machine needs no
+  Node. A hook costs about 0.15 s.
+- **What the hooks call.** Not the launcher itself but a shim at a fixed path,
+  `~/.markbaseConfig/bin/markbase` (`@markbase/local` app-cli). The app
+  rewrites the shim at each launch to point at wherever it now runs from, so
+  moving the app changes no hook command (and Codex, which approves the exact
+  command, does not ask again). Run from the DMG or translocated by macOS, the
+  app leaves a shim that points at an installed copy still on disk.
+- **The app owns the hooks.** At launch it points every markbase hook in
+  `~/.claude/settings.json`, `~/.codex/hooks.json` and `~/.cursor/hooks.json`
+  at the shim, including ones a global npm `markbase` wrote. The person's
+  terminal `markbase`, their PATH and the global install are left alone.
+- **When the app is gone** the shim exits 0 and prints nothing, so no agent is
+  ever blocked by a hook. A later `markbase audit install` or `markbase mcp
+  install` from the npm CLI takes those hooks back (it rewrites hooks whose CLI
+  is gone, and leaves a live app's hooks alone).
+- **The app's copy declines** `markbase update` and `markbase install-service`
+  (the launcher sets `MARKBASE_BUNDLED_CLI=1`): it updates with the app, and a
+  service file would start the app's binary, not the CLI.
+- A dev run (`electron .`) has no bundled CLI and keeps the old way: `markbase`
+  on the PATH, else npx.
+
 ## How it works / next steps
 
 - `src/main.ts` is the whole app: one `BrowserWindow` that `loadURL`s the web

@@ -51,14 +51,14 @@ export const SITE_OG_IMAGE = {
   alt: `Markbase: ${SITE_HEADLINE}. A Markbase document with an AI agent's comments beside the text.`,
 };
 
-// The product screenshot: the editor with an agent's comments anchored to
-// the document. Served at its own plain address (never through the image
+// The product screenshot: the desktop app with a doc open, its share list of
+// people and agents, an agent's comment, and Claude editing the doc beside it. Served at its own plain address (never through the image
 // optimizer) so crawlers, the README and AI answers can all cite one URL.
 export const SITE_SCREENSHOT = {
   url: "/welcome-doc.png",
-  width: 1440,
-  height: 900,
-  alt: "A Markbase document in the editor, with comments from an AI agent anchored to the text",
+  width: 1873,
+  height: 1151,
+  alt: "The Markbase desktop app: a markdown doc shared with people and AI agents, a comment from an agent beside the text, and Claude editing the doc",
 };
 
 /** Title, description, canonical, Open Graph and Twitter tags for one public page. */

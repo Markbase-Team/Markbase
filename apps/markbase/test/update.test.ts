@@ -24,6 +24,7 @@ vi.mock("../src/service", () => ({ serviceInstalled: () => true }));
 
 import { runUpdate } from "../src/update";
 import { DESKTOP_APP_NOTE } from "../src/desktop-app";
+import { BUNDLED_ENV, BUNDLED_NOTE } from "../src/bundled";
 
 let output: string[];
 beforeEach(() => {
@@ -51,5 +52,18 @@ describe("runUpdate with a service installed", () => {
     await runUpdate("1.0.0", [], async () => false);
     expect(installCalls()).toHaveLength(1);
     expect(output.join("\n")).not.toContain(DESKTOP_APP_NOTE);
+  });
+});
+
+describe("runUpdate in the copy that ships with the app", () => {
+  it("updates nothing and says it updates with the app", async () => {
+    vi.stubEnv(BUNDLED_ENV, "1");
+    try {
+      await runUpdate("1.0.0", [], async () => true);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    expect(spawned).toEqual([]);
+    expect(output).toEqual([BUNDLED_NOTE]);
   });
 });

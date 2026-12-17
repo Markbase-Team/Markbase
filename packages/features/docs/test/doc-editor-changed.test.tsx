@@ -2,11 +2,12 @@
 import "./ui/setup";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { markdownToDoc, type DocJSON } from "@markbase/shared/docs";
+import { markdownToDoc, type DocJSON, type UnitChange } from "@markbase/shared/docs";
+import type { InlineChangesView } from "../src/ui/use-inline-changes";
 
-// The editor with the timeline's answer: the units that changed since the
-// last check carry the lime mark in the text, with a legend under it; with
-// nothing to mark there is no legend. The CRDT binding, the vault's media and
+// The editor with the changes since the reader's baseline: marked in the
+// text, with the bar that says what they are under it; with nothing to mark,
+// neither. The CRDT binding, the vault's media and
 // the agent roster are not what this is about and are mocked away.
 
 vi.mock("../src/ui/use-crdt-sync", () => ({ useCrdtSync: () => ({ status: "synced" }) }));
@@ -21,27 +22,49 @@ const { DocEditor } = await import("../src/ui/doc-editor");
 
 const MD = "# API\n\n1. Check.\n2. Roll back.\n\nThen wait.\n";
 const doc = markdownToDoc(MD).toJSON() as DocJSON;
+const unit = (index: number): UnitChange => ({ index, kind: "added", was: null, authors: [{ name: "Sam", agent: false }], edits: 1, churn: false });
+
+function view(units: UnitChange[]): InlineChangesView {
+  return {
+    changes: { mode: units.length ? "inline" : "none", since: 1, from: null, latest: 2, created: null, units, removed: [], total: 5 },
+    marks: units.length ? { units, removed: [] } : null,
+    baseline: "visit",
+    setBaseline: () => {},
+    showRewrite: false,
+    setShowRewrite: () => {},
+    markSeen: () => {},
+  };
+}
 
 async function marked(): Promise<string[]> {
   await screen.findByText("Check.");
-  return [...document.querySelectorAll(".ProseMirror .doc-changed")].map((n) => n.textContent?.trim() ?? "");
+  // The block's own words, without the chip that sits after them.
+  return [...document.querySelectorAll(".ProseMirror .doc-change")].map((n) => {
+    const copy = n.cloneNode(true) as HTMLElement;
+    copy.querySelectorAll(".doc-change-chip").forEach((c) => c.remove());
+    return copy.textContent?.trim() ?? "";
+  });
 }
 
-describe("DocEditor with the timeline's answer", () => {
-  it("marks the changed units and says since whose check", async () => {
-    render(<DocEditor docId="d1" initialDoc={doc} seedMarkdown={MD} editable changedSince={{ blocks: [2], name: "Sam" }} />);
+describe("DocEditor with the changes since the reader's baseline", () => {
+  it("marks the changed units, with the bar under the text", async () => {
+    render(<DocEditor docId="d1" initialDoc={doc} seedMarkdown={MD} editable changes={{ view: view([unit(2)]), checkName: "Sam" }} />);
     expect(await marked()).toEqual(["Roll back."]);
-    expect(screen.getByTestId("changed-legend").textContent).toContain("Changed since Sam checked it");
+    expect(screen.getByTestId("changes-bar").textContent).toContain("1 change");
+    // Under the text, so its coming never moves the text down.
+    const bar = screen.getByTestId("changes-bar");
+    const text = document.querySelector(".ProseMirror")!;
+    expect(text.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("marks nothing and shows no legend without an answer, and follows a new one", async () => {
+  it("marks nothing and shows no bar without changes, and follows new ones", async () => {
     const { rerender } = render(<DocEditor docId="d1" initialDoc={doc} seedMarkdown={MD} editable />);
     expect(await marked()).toEqual([]);
-    expect(screen.queryByTestId("changed-legend")).toBeNull();
-    rerender(<DocEditor docId="d1" initialDoc={doc} seedMarkdown={MD} editable changedSince={{ blocks: [0, 3], name: "Jessie" }} />);
+    expect(screen.queryByTestId("changes-bar")).toBeNull();
+    rerender(<DocEditor docId="d1" initialDoc={doc} seedMarkdown={MD} editable changes={{ view: view([unit(0), unit(3)]), checkName: null }} />);
     expect(await marked()).toEqual(["API", "Then wait."]);
-    rerender(<DocEditor docId="d1" initialDoc={doc} seedMarkdown={MD} editable changedSince={{ blocks: [], name: "Jessie" }} />);
+    rerender(<DocEditor docId="d1" initialDoc={doc} seedMarkdown={MD} editable changes={{ view: view([]), checkName: null }} />);
     expect(await marked()).toEqual([]);
-    expect(screen.queryByTestId("changed-legend")).toBeNull();
+    expect(screen.queryByTestId("changes-bar")).toBeNull();
   });
 });

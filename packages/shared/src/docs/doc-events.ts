@@ -97,6 +97,8 @@ export interface DocEventFields {
   value?: JSONValue;
   /** doc.edited: the new text of the lines that changed, and how many. */
   text?: string;
+  /** doc.edited that only took words out: the lines it removed, as they read before. */
+  gone?: string;
   added?: number;
   removed?: number;
   /** doc.*: the version in the history. */
@@ -225,9 +227,18 @@ function valueText(value: JSONValue): string {
 }
 
 /** What a version changed in the body: the new lines, counts, and the step the first change is in. */
-function bodyChange(before: string, after: string): { text: string; added: number; removed: number; step: number | null; verb: "added" | "changed" } {
+/**
+ * Whether a markdown line says anything: an empty list item ("- ", "1.") or a
+ * bare heading mark is what is left when an edit empties a line, not text.
+ */
+function hasWords(line: string): boolean {
+  return line.replace(/^\s*(?:>\s*)*(?:(?:[-*+]|\d+[.)])(?:\s+\[[ xX]\])?(?=\s|$)|#{1,6}(?=\s|$))?/, "").trim() !== "";
+}
+
+function bodyChange(before: string, after: string): { text: string; gone: string; added: number; removed: number; step: number | null; verb: "added" | "changed" } {
   const parts = diffArrays(linesOf(before), linesOf(after));
   const text: string[] = [];
+  const gone: string[] = [];
   let added = 0;
   let removed = 0;
   let step: number | null = null;
@@ -236,22 +247,24 @@ function bodyChange(before: string, after: string): { text: string; added: numbe
     if (part.added) {
       added += part.value.length;
       for (const line of part.value) {
-        if (line.trim()) text.push(line);
-        if (!seen && line.trim()) {
+        if (hasWords(line)) text.push(line);
+        if (!seen && hasWords(line)) {
           step = stepOf(line);
           seen = true;
         }
       }
     } else if (part.removed) {
       removed += part.value.length;
-      const first = part.value.find((l) => l.trim());
+      gone.push(...part.value.filter(hasWords));
+      const first = part.value.find(hasWords);
       if (!seen && first !== undefined) {
         step = stepOf(first);
         seen = true;
       }
     }
   }
-  return { text: text.join("\n"), added, removed, step, verb: removed === 0 ? "added" : "changed" };
+  // What went is said only when nothing came in its place: otherwise the new text says it.
+  return { text: text.join("\n"), gone: text.length ? "" : gone.join("\n"), added, removed, step, verb: removed === 0 ? "added" : "changed" };
 }
 
 /** The front matter keys whose value differs between two texts, with the new value (null: removed). */
@@ -276,7 +289,13 @@ const LIST_TYPES: ReadonlySet<string> = new Set(["bulletList", "orderedList", "t
  * top-level list. The front matter node is not one.
  */
 export interface ChangeUnit {
-  node: { type: { name: string }; nodeSize: number; toJSON(): unknown };
+  node: {
+    type: { name: string };
+    nodeSize: number;
+    toJSON(): unknown;
+    /** Every node inside, for the unit's words (unitText). */
+    descendants?(each: (child: { isText: boolean; text?: string | null }) => boolean | void): void;
+  };
   /** The unit's position in the document, for a decoration. */
   pos: number;
 }
@@ -351,7 +370,14 @@ export function eventsOfVersions(versions: readonly TimelineVersion[]): DocEvent
         at,
         actor,
         title: change.verb,
-        fields: { text: change.text, added: change.added, removed: change.removed, version: v.index, ...(change.step === null ? {} : { step: change.step }) },
+        fields: {
+          text: change.text,
+          ...(change.gone ? { gone: change.gone } : {}),
+          added: change.added,
+          removed: change.removed,
+          version: v.index,
+          ...(change.step === null ? {} : { step: change.step }),
+        },
         link: { reason: "self" },
       });
     }

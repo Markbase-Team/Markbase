@@ -62,7 +62,7 @@ Each with the answer it should give, for the reviewer:
    `docs_readDoc`, then `docs_addComment` on specific passages.
 4. **"Share Launch plan with anyone who has the link, read only."** Calls
    `docs_createLink` with `guest`; answers with the link.
-5. **"Who edited Launch plan this week?"** Calls `docs_history` or
+5. **"Who edited Launch plan this week?"** Calls `docs_docTimeline` or
    `docs_analytics`; names people and agents per change.
 
 Prepare a test account with a vault and a "Launch plan" document so the

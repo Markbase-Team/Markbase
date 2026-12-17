@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { accessSync, constants, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { appCliShimTarget } from "./app-cli";
 import { isJsonObject, type Json, type JsonObject } from "./json";
 import type { McpInstallResult } from "./mcp-install";
 
@@ -39,13 +40,15 @@ export interface AuditHookResult {
   /** The config file the hooks live in. */
   path: string;
   /**
-   * installed  hooks were added (`added` says how many)
+   * installed  hooks were added or pointed at this CLI (`added`, `rewritten`)
    * unchanged  every hook was already there
    * skipped    the agent is not on this machine, or its file is read-only
    * failed     the file could not be read as JSON, or the write failed
    */
   status: "installed" | "unchanged" | "skipped" | "failed";
   added: number;
+  /** Hooks already there that now call this install's CLI instead of another one. */
+  rewritten: number;
   /** Why it was skipped or failed; empty otherwise. */
   detail: string;
 }
@@ -72,7 +75,17 @@ export interface AuditHookOptions {
    * that CLI by its full path (resolveCli).
    */
   sessionContext?: boolean;
+  /**
+   * Which markbase hooks already in place to point at this install's CLI.
+   * "all": every one that calls another markbase (the desktop app owns the
+   * hooks, so they run the CLI that shipped with it). "dead", the default:
+   * only those whose CLI is gone (deadHookBin), so a terminal install takes
+   * back the hooks of an app that was deleted and leaves a live one alone.
+   */
+  reclaim?: HookReclaim;
 }
+
+export type HookReclaim = "all" | "dead";
 
 /**
  * What a hook runs: the read and write audits around file tools, and the
@@ -86,6 +99,93 @@ const SESSION_COMMANDS: AuditCommand[] = ["session-context"];
 
 /** When a session-start hook fires: every way a Claude Code or Codex session begins. */
 const SESSION_STARTS = "startup|resume|clear|compact";
+
+/** A hook command one of the installers wrote: `<bin> <command> --agent <agent>`. */
+const HOOK_COMMAND = /^(.+) (read-audit|write-audit|session-context|session-end) --agent (\S+)$/;
+
+/** How npx runs the CLI; a hook with this bin fetches the package. */
+const NPX_BIN = "npx -y @markbase/cli";
+
+/** A shell word back to the text it stands for (the inverse of shellWord). */
+function unquoted(word: string): string {
+  return word.length > 1 && word.startsWith("'") && word.endsWith("'") ? word.slice(1, -1).replace(/'\\''/g, "'") : word;
+}
+
+/**
+ * The CLI a markbase hook calls (as written in the command), or null for a
+ * command that is not a markbase hook. Only a bin that is markbase itself
+ * counts: `markbase`, a path ending in /markbase, or npx with the package.
+ */
+export function hookBinOf(command: string): string | null {
+  const bin = HOOK_COMMAND.exec(command)?.[1];
+  if (bin === undefined) return null;
+  return bin === NPX_BIN || /(^|\/)markbase$/.test(unquoted(bin)) ? bin : null;
+}
+
+/**
+ * Is the CLI a hook calls gone? A path no longer on disk, or the desktop
+ * app's shim (app-cli) whose app was deleted. A bare name or npx is never dead.
+ */
+export function deadHookBin(bin: string): boolean {
+  const path = unquoted(bin);
+  if (!path.startsWith("/")) return false;
+  if (!existsSync(path)) return true;
+  const target = appCliShimTarget(path);
+  return target !== null && !existsSync(target);
+}
+
+/** What a retarget gives back: the value with its commands rewritten, and how many were. */
+interface Retargeted<T extends Json> {
+  value: T;
+  rewritten: number;
+}
+
+/** A hook command pointed at `bin` (`sessionBin` for the session-start one), or as it was. */
+function retargetedCommand(command: string, bin: string, sessionBin: string | null, reclaim: (bin: string) => boolean): string {
+  const parts = HOOK_COMMAND.exec(command);
+  const from = hookBinOf(command);
+  if (!parts || from === null) return command;
+  const to = SESSION_COMMANDS.includes(parts[2] as AuditCommand) ? sessionBin : bin;
+  return to !== null && to !== from && reclaim(from) ? `${to} ${parts[2]} --agent ${parts[3]}` : command;
+}
+
+/**
+ * A config object with every markbase hook command that `reclaim` picks
+ * rewritten to call `bin` (`sessionBin` for the session-start one; null
+ * leaves those alone). Walks every `command` string, so it fits both the
+ * Claude Code/Codex shape and Cursor's.
+ */
+function retargetedObject(value: JsonObject, bin: string, sessionBin: string | null, reclaim: (bin: string) => boolean): Retargeted<JsonObject> {
+  let rewritten = 0;
+  const out: JsonObject = {};
+  for (const [key, item] of Object.entries(value)) {
+    if (key === "command" && typeof item === "string") {
+      out[key] = retargetedCommand(item, bin, sessionBin, reclaim);
+      if (out[key] !== item) rewritten++;
+      continue;
+    }
+    const r = retargeted(item, bin, sessionBin, reclaim);
+    out[key] = r.value;
+    rewritten += r.rewritten;
+  }
+  return { value: out, rewritten };
+}
+
+/** retargetedObject for any JSON value: arrays item by item, everything else as it is. */
+function retargeted(value: Json, bin: string, sessionBin: string | null, reclaim: (bin: string) => boolean): Retargeted<Json> {
+  if (isJsonObject(value)) return retargetedObject(value, bin, sessionBin, reclaim);
+  if (!Array.isArray(value)) return { value, rewritten: 0 };
+  let rewritten = 0;
+  const items = value.map((item) => {
+    const r = retargeted(item, bin, sessionBin, reclaim);
+    rewritten += r.rewritten;
+    return r.value;
+  });
+  return { value: items, rewritten };
+}
+
+/** Never rewrite: what a merge does when it is not told to take hooks back. */
+const KEEP = (): boolean => false;
 
 /** Does this hook entry already run one of the audit commands? */
 function runsAudit(entry: Json, command: AuditCommand): boolean {
@@ -127,9 +227,12 @@ export function withToolHooks(
   agent: string,
   bin: string,
   /** How the session-start hook calls the CLI: the full path of the one that was checked. */
-  sessionBin: string = bin
-): { settings: JsonObject; added: number } {
-  const hooks: JsonObject = isJsonObject(settings.hooks) ? { ...settings.hooks } : {};
+  sessionBin: string = bin,
+  /** Which markbase hooks already there to point at `bin` (see HookReclaim); none by default. */
+  reclaim: (bin: string) => boolean = KEEP
+): { settings: JsonObject; added: number; rewritten: number } {
+  const moved = retargetedObject(isJsonObject(settings.hooks) ? settings.hooks : {}, bin, sessionBin, reclaim);
+  const hooks: JsonObject = moved.value;
   let added = 0;
   for (const spec of specs) {
     const existing = hooks[spec.event];
@@ -145,7 +248,7 @@ export function withToolHooks(
     hooks[spec.event] = entries;
     added++;
   }
-  return { settings: { ...settings, hooks }, added };
+  return { settings: { ...settings, hooks }, added, rewritten: moved.rewritten };
 }
 
 /** A Cursor hooks.json object with the audit hooks merged in. */
@@ -153,9 +256,12 @@ export function withCursorHooks(
   config: JsonObject,
   bin: string,
   /** How the session-start hook calls the CLI; null leaves it out. */
-  sessionBin: string | null = bin
-): { settings: JsonObject; added: number } {
-  const hooks: JsonObject = isJsonObject(config.hooks) ? { ...config.hooks } : {};
+  sessionBin: string | null = bin,
+  /** Which markbase hooks already there to point at `bin` (see HookReclaim); none by default. */
+  reclaim: (bin: string) => boolean = KEEP
+): { settings: JsonObject; added: number; rewritten: number } {
+  const moved = retargetedObject(isJsonObject(config.hooks) ? config.hooks : {}, bin, sessionBin, reclaim);
+  const hooks: JsonObject = moved.value;
   let added = 0;
   const specs: { event: string; audit: AuditCommand }[] = [
     { event: "beforeReadFile", audit: "read-audit" },
@@ -170,7 +276,7 @@ export function withCursorHooks(
     hooks[spec.event] = entries;
     added++;
   }
-  return { settings: { version: 1, ...config, hooks }, added };
+  return { settings: { version: 1, ...config, hooks }, added, rewritten: moved.rewritten };
 }
 
 /**
@@ -262,11 +368,11 @@ interface Target {
   /** The agent's config folder: the agent is on this machine when it exists. */
   folder: string;
   path: string;
-  merge: (settings: JsonObject, bin: string) => { settings: JsonObject; added: number };
+  merge: (settings: JsonObject, bin: string) => { settings: JsonObject; added: number; rewritten: number };
 }
 
 /** The agents' hook files; `sessionBin` is how the session-start hook calls the CLI, null for none. */
-function targetsIn(home: string, sessionBin: string | null): Target[] {
+function targetsIn(home: string, sessionBin: string | null, reclaim: (bin: string) => boolean = KEEP): Target[] {
   const claude = sessionBin ? CLAUDE_HOOKS : withoutSessionContext(CLAUDE_HOOKS);
   const codex = sessionBin ? CODEX_HOOKS : withoutSessionContext(CODEX_HOOKS);
   return [
@@ -275,21 +381,21 @@ function targetsIn(home: string, sessionBin: string | null): Target[] {
       name: "Claude Code",
       folder: join(home, ".claude"),
       path: join(home, ".claude", "settings.json"),
-      merge: (settings, bin) => withToolHooks(settings, claude, "claude", bin, sessionBin ?? bin),
+      merge: (settings, bin) => withToolHooks(settings, claude, "claude", bin, sessionBin ?? bin, reclaim),
     },
     {
       target: "codex",
       name: "Codex",
       folder: join(home, ".codex"),
       path: join(home, ".codex", "hooks.json"),
-      merge: (settings, bin) => withToolHooks(settings, codex, "codex", bin, sessionBin ?? bin),
+      merge: (settings, bin) => withToolHooks(settings, codex, "codex", bin, sessionBin ?? bin, reclaim),
     },
     {
       target: "cursor",
       name: "Cursor",
       folder: join(home, ".cursor"),
       path: join(home, ".cursor", "hooks.json"),
-      merge: (settings, bin) => withCursorHooks(settings, bin, sessionBin),
+      merge: (settings, bin) => withCursorHooks(settings, bin, sessionBin, reclaim),
     },
   ];
 }
@@ -319,7 +425,8 @@ export function installAuditHooks(opts: AuditHookOptions = {}): AuditHookResult[
   if (chosenTargets.length === 0) return [];
   const bin = opts.bin ?? auditBin(opts.env);
   const sessionBin = sessionBinFor(bin, opts);
-  const chosen = targetsIn(home, sessionBin).filter((t) => chosenTargets.includes(t.target));
+  const reclaim = opts.reclaim === "all" ? (): boolean => true : deadHookBin;
+  const chosen = targetsIn(home, sessionBin, reclaim).filter((t) => chosenTargets.includes(t.target));
   // A CLI found and checked here is called by its full path in every hook:
   // the agent runs hooks with the login shell's PATH, which can find an older
   // markbase, and an older write-audit does not note loose notes (step 7).
@@ -327,13 +434,13 @@ export function installAuditHooks(opts: AuditHookOptions = {}): AuditHookResult[
   const hookBin = opts.sessionContext === undefined && sessionBin ? sessionBin : bin;
 
   return chosen.map(({ target, name, path, merge }): AuditHookResult => {
-    const base = { target, name, path, added: 0, detail: "" };
+    const base = { target, name, path, added: 0, rewritten: 0, detail: "" };
     try {
-      const { settings, added } = merge(readConfig(path), hookBin);
-      if (added === 0) return { ...base, status: "unchanged" };
+      const { settings, added, rewritten } = merge(readConfig(path), hookBin);
+      if (added + rewritten === 0) return { ...base, status: "unchanged" };
       if (!writable(path)) return { ...base, status: "skipped", detail: `${path} is read-only` };
       writeConfig(path, settings);
-      return { ...base, status: "installed", added };
+      return { ...base, status: "installed", added, rewritten };
     } catch (e) {
       return { ...base, status: "failed", detail: e instanceof Error ? e.message : String(e) };
     }

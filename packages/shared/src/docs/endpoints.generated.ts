@@ -42,20 +42,6 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     }
   },
   {
-    "id": "docs_history",
-    "method": "GET",
-    "path": "/docs/:id/history",
-    "capability": "viewer",
-    "scope": "read",
-    "summary": "Version history (who changed what, +added/−removed)",
-    "skill": {
-      "whenToUse": "To see how a document evolved or find a version to restore.",
-      "input": "",
-      "output": "{ version, revisions: [{ from_version, to_version, author, added, removed }] }",
-      "example": "curl -s -H \"$AUTH\" -H \"$CLIENT\" \"$BASE/docs/$ID/history\" | jq '.revisions'"
-    }
-  },
-  {
     "id": "docs_analytics",
     "method": "GET",
     "path": "/docs/:id/analytics",
@@ -275,7 +261,7 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "skill": {
       "whenToUse": "Every change to an existing document. `quote` matches the rendered text (no markdown syntax — `ready`, not `**ready**`); `insert` is markdown whose structure is preserved (inline marks merge; headings/lists become real blocks). To add, quote an anchor line and repeat it at the start of `insert`.",
       "input": "{ quote: string (rendered text), insert: markdown }",
-      "output": "{ version: number }  ·  422 if the quote didn’t match  ·  409 on conflict",
+      "output": "{ ok: true }  ·  422 if the quote didn’t match",
       "example": "curl -s -X POST -H \"$AUTH\" -H \"$CLIENT\" -H 'content-type: application/json' \\\n  -d '{\"quote\":\"Status: draft\",\"insert\":\"Status: **ready**\"}' \"$BASE/docs/$ID/edits\""
     }
   },
@@ -297,7 +283,7 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "skill": {
       "whenToUse": "To undo back to a known-good version; history is preserved.",
       "input": "{ version: number }",
-      "output": "{ version: number }",
+      "output": "{ ok: true }  ·  422 if that version doesn’t exist",
       "example": "curl -s -X POST -H \"$AUTH\" -H \"$CLIENT\" -H 'content-type: application/json' \\\n  -d '{\"version\":N}' \"$BASE/docs/$ID/restore\""
     }
   },
@@ -713,11 +699,35 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "scope": "read",
     "summary": "Timeline: what happened to the document, who last checked it, what changed since",
     "skill": {
-      "whenToUse": "To see what happened to a document before relying on it or changing it: every edit with its new text, every property change, who checked it and when, and the pull requests and incidents linked to it, with the tools' own times. changes_since counts what outdates the text since the last check; changed_blocks are the blocks of the text that changed since.",
-      "input": "",
-      "output": "{ events: [{ id, kind, source, at, actor: { name, agent }, title?, ref?, url?, fields, link }], last_check: { id, by, name, at, version } | null, changes_since, changed_blocks: [number] }",
+      "whenToUse": "To see what happened to a document before relying on it or changing it: every edit with its new text, every property change, who checked it and when, and the pull requests and incidents linked to it, with the tools' own times. changes_since counts what outdates the text since the last check; changed_blocks are the blocks of the text that changed since. changes says what changed in each block since version `since` (default: the last check, else the last version a person wrote without an agent), and who changed it.",
+      "input": "?since=<version index> | check (optional)",
+      "output": "{ events: [{ id, kind, source, at, actor: { name, agent }, title?, ref?, url?, fields, link }], last_check: { id, by, name, at, version } | null, changes_since, changed_blocks: [number], changes: { mode, since, from, latest, created, units: [{ index, kind, was, authors, edits, churn }], removed: [{ before, texts, authors, at }], total } }",
       "example": "curl -s -H \"$AUTH\" -H \"$CLIENT\" \"$BASE/docs/$ID/timeline\" | jq '{last_check, changes_since}'"
     }
+  },
+  {
+    "id": "docs_lineHistory",
+    "method": "GET",
+    "path": "/docs/:id/line-history",
+    "capability": "viewer",
+    "scope": "read",
+    "params": [
+      {
+        "name": "since",
+        "type": "number",
+        "required": true,
+        "description": "The version the changes are counted from: the timeline's changes.since."
+      },
+      {
+        "name": "unit",
+        "type": "number",
+        "required": true,
+        "description": "The changed block's index: a unit's index in the timeline's changes."
+      }
+    ],
+    "summary": "One changed block's history since a version",
+    "humanOnly": true,
+    "why": "Feeds the popover on a changed block in the editor. An agent reads every edit whole with docs_docTimeline."
   },
   {
     "id": "docs_saveView",

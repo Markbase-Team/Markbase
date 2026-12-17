@@ -1,15 +1,16 @@
 "use client";
 
 import { api } from "@markbase/shared/api-client";
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useDocsPorts } from "./ports";
 import { CachedCopyBadge, useCachedCopy } from "./use-cached-copy";
-import { Activity, ChartColumn, ChevronDown, ChevronUp, Clock, Code2, Eye, Flag, MessageSquare, Search, X } from "lucide-react";
+import { Activity, ChartColumn, ChevronDown, ChevronUp, Code2, Eye, Flag, MessageSquare, Search, X } from "lucide-react";
 import { ClaudeMark } from "./claude-mark";
 import {
   getMarkdown,
   setMarkdown,
   observeMarkdown,
+  nameFor,
   type DocJSON,
 } from "@markbase/shared/docs";
 import { docCrdtPool, type CrdtEntry } from "./doc-crdt-pool";
@@ -25,7 +26,6 @@ import {
   type DocEditorHandle,
   type SearchStatus,
 } from "./doc-editor";
-import { DocHistory } from "./doc-history";
 import { VersionPreview } from "./version-preview";
 import { useDocVersions } from "./use-doc-versions";
 import { CommentsPanel } from "./comments-panel";
@@ -36,7 +36,8 @@ import { askAgent } from "./agent-requests";
 import { DocTimeline } from "./doc-timeline";
 import { useDocFlags } from "./use-doc-flags";
 import { flagsChanged } from "./use-vault-flags";
-import { changedSinceOf, useDocTimeline } from "./use-doc-timeline";
+import { useDocTimeline } from "./use-doc-timeline";
+import { useChangesBaseline, useInlineChanges } from "./use-inline-changes";
 import { usePanelOverlay } from "./use-panel-overlay";
 import type { PanelTab } from "./panel-tabs";
 import { AgentChatDock } from "./agent-chat-dock";
@@ -420,10 +421,18 @@ export function DocView({
   const showAside = panelOpen && !(agentHosted && panelTab === "claude");
 
   // The active document's timeline, owned here rather than by the panel: the
-  // editor marks the blocks that changed since the last check whether or not
-  // the panel is open. A guest has no account to confirm with and sees none.
-  const timeline = useDocTimeline(activeTabId, !isGuest);
-  const changedSince = changedSinceOf(timeline.timeline);
+  // editor marks what changed since the reader's baseline whether or not the
+  // panel is open. A guest has no account to confirm with and sees none.
+  const baseline = useChangesBaseline(activeTabId);
+  const timeline = useDocTimeline(activeTabId, !isGuest, baseline.since);
+  // The Timeline is the document's history for everyone. Where the server will
+  // not answer (a guest; a file with no server copy) it is worked out here, from
+  // the versions alone, and only while it is the tab open.
+  const fromServer = !isGuest && timeline.available;
+  const versionsHere = useDocVersions(activeTabId, showAside && panelTab === "timeline" && !fromServer);
+  const changeView = useInlineChanges(activeTabId, timeline.timeline, userName, baseline);
+  const lastCheck = timeline.timeline?.last_check?.name;
+  const checkName = lastCheck ? nameFor(lastCheck, userName) : null;
   // What Markbase flagged on it. Confirming the text is one way a flag goes,
   // so a confirmation asks for the flags again.
   const flags = useDocFlags(activeTabId, !isGuest);
@@ -432,6 +441,13 @@ export function DocView({
     await flags.refresh();
     flagsChanged();
   }, [timeline.confirm, flags.refresh]);
+  // Marking the changes seen is reading them: for someone who can edit, it is
+  // also the check the Timeline shows, so they never confirm twice.
+  const seenAndChecked = useMemo(
+    () => (editable ? { ...changeView, markSeen: () => { changeView.markSeen(); void confirmAndReflag(); } } : changeView),
+    [editable, changeView, confirmAndReflag],
+  );
+  const changes = isGuest ? null : { view: seenAndChecked, checkName };
 
   return (
     <main ref={rootRef} className="relative flex h-full w-full min-w-0">
@@ -626,7 +642,7 @@ export function DocView({
                         initialDoc={t.doc_json}
                         seedMarkdown={t.seedMarkdown}
                         editable={editable}
-                        changedSince={t.id === activeTabId ? changedSince : null}
+                        changes={t.id === activeTabId ? changes : null}
                         author={userName}
                         onSelectionChange={(sel) => onTabSelection(t.id, sel)}
                         onTitleChange={(title, source) => {
@@ -665,15 +681,13 @@ export function DocView({
                       <Flag className="size-4" />
                     </TabButton>
                   )}
-                  {!isGuest && (
-                    <TabButton
-                      active={panelTab === "timeline"}
-                      onClick={() => onPanelTabChange("timeline")}
-                      label="Timeline"
-                    >
-                      <Activity className="size-4" />
-                    </TabButton>
-                  )}
+                  <TabButton
+                    active={panelTab === "timeline"}
+                    onClick={() => onPanelTabChange("timeline")}
+                    label="Timeline"
+                  >
+                    <Activity className="size-4" />
+                  </TabButton>
                   {!isGuest && (
                     <TabButton
                       active={panelTab === "analytics"}
@@ -689,13 +703,6 @@ export function DocView({
                     label="Comments"
                   >
                     <MessageSquare className="size-4" />
-                  </TabButton>
-                  <TabButton
-                    active={panelTab === "history"}
-                    onClick={() => onPanelTabChange("history")}
-                    label="History"
-                  >
-                    <Clock className="size-4" />
                   </TabButton>
                   {!isGuest && vaultId && (
                     <TabButton
@@ -745,17 +752,20 @@ export function DocView({
                   ) : panelTab === "timeline" ? (
                     <DocTimeline
                       key={activeTabId}
-                      timeline={timeline.timeline}
-                      loading={timeline.loading}
+                      timeline={fromServer ? timeline.timeline : versionsHere.timeline}
+                      loading={fromServer ? timeline.loading : versionsHere.loading}
                       editable={editable && !isGuest}
                       onConfirm={() => void timeline.confirm()}
                       confirming={timeline.confirming}
                       error={timeline.error}
+                      checks={fromServer}
+                      openVersion={previewIndex}
+                      onOpenVersion={setPreviewIndex}
                     />
                   ) : panelTab === "analytics" ? (
                     // The ACTIVE subtab's document: reads and line credit are per file.
                     <DocAnalytics key={activeTabId} docId={activeTabId} />
-                  ) : panelTab === "comments" ? (
+                  ) : (
                     <CommentsPanel
                       key={activeTabId}
                       docId={activeTabId}
@@ -763,13 +773,6 @@ export function DocView({
                       selection={panelSelection}
                       onQuoteClick={focusComment}
                       user={{ name: userName ?? "", id: userId ?? null }}
-                    />
-                  ) : (
-                    <DocHistory
-                      key={activeTabId}
-                      docId={activeTabId}
-                      selectedVersion={previewIndex}
-                      onSelectVersion={setPreviewIndex}
                     />
                   )}
                 </div>

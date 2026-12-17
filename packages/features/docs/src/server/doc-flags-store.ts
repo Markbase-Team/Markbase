@@ -2,8 +2,8 @@ import { supabase } from "@markbase/server/supabase";
 import type { EvidenceRole, FlagKind, FlagStatus, SignalSource } from "@markbase/shared/docs";
 
 // Where the flags pipeline keeps what it knows (docs.signals,
-// scan_cursors, claims, flags, doc_flag_evidence): every read and write the
-// scan makes, and nothing that decides anything. The scan (doc-flags-scan.ts)
+// scan_cursors, statements, doc_flags, doc_flag_evidence): every read and
+// write the scan makes, and nothing that decides anything. The scan (doc-flags-scan.ts)
 // is written against `DocFlagsStore`, so its rules are tested without a
 // database; this file is the one that talks to Supabase.
 
@@ -32,7 +32,7 @@ export interface StoredSignal extends NewSignal {
 
 export type SignalState = "processed" | "skipped" | "failed" | "pending";
 
-export interface NewClaim {
+export interface NewStatement {
   vault_id: string;
   doc_id: string;
   fact_key: string;
@@ -42,7 +42,7 @@ export interface NewClaim {
   as_of: string;
 }
 
-export interface StoredClaim extends NewClaim {
+export interface StoredStatement extends NewStatement {
   id: string;
 }
 
@@ -60,7 +60,7 @@ export interface StoredFlag {
 export interface NewEvidence {
   flag_id: string;
   doc_id: string;
-  claim_id: string | null;
+  statement_id: string | null;
   role: EvidenceRole;
   quote: string | null;
 }
@@ -86,11 +86,11 @@ export interface DocFlagsStore {
   /** The meaning the document had when it was last scanned; null: never. */
   lastMeaning(docId: string): Promise<string | null>;
   finishSignal(id: string, state: SignalState, now: string, patch: { meaning?: string; error?: string | null; attempts?: number }): Promise<void>;
-  retireClaims(docId: string, now: string): Promise<void>;
-  addClaims(claims: readonly NewClaim[]): Promise<StoredClaim[]>;
-  /** Live claims in the vault's other documents that may be about the same fact. */
-  relatedClaims(claim: StoredClaim, limit: number): Promise<StoredClaim[]>;
-  setFactKey(claimId: string, factKey: string): Promise<void>;
+  retireStatements(docId: string, now: string): Promise<void>;
+  addStatements(statements: readonly NewStatement[]): Promise<StoredStatement[]>;
+  /** Live statements in the vault's other documents that may be about the same fact. */
+  relatedStatements(statement: StoredStatement, limit: number): Promise<StoredStatement[]>;
+  setFactKey(statementId: string, factKey: string): Promise<void>;
   findFlag(vaultId: string, kind: FlagKind, factKey: string): Promise<StoredFlag | null>;
   insertFlag(flag: { vault_id: string; kind: FlagKind; fact_key: string; how: string; evidence_sig: string }): Promise<StoredFlag>;
   updateFlag(id: string, patch: Partial<Pick<StoredFlag, "how" | "status" | "evidence_sig">> & { resolved_by?: string | null; resolved_at?: string | null; resolution?: { auto: true; reason: string } | { by: string; note: string | null } | null; updated_at: string }): Promise<void>;
@@ -104,9 +104,9 @@ export interface DocFlagsStore {
 
 const db = () => supabase.schema("docs");
 const SIGNAL_COLUMNS = "id, vault_id, source, kind, external_id, at, actor, title, doc_id, attempts";
-const CLAIM_COLUMNS = "id, vault_id, doc_id, fact_key, subject, value, quote, as_of";
+const STATEMENT_COLUMNS = "id, vault_id, doc_id, fact_key, subject, value, quote, as_of";
 const FLAG_COLUMNS = "id, vault_id, kind, fact_key, how, status, evidence_sig, found_at";
-const EVIDENCE_COLUMNS = "id, flag_id, doc_id, claim_id, role, quote";
+const EVIDENCE_COLUMNS = "id, flag_id, doc_id, statement_id, role, quote";
 
 /** A failed call says which one it was: the scan's errors are read in a log, far from here. */
 type DocRef = { id: string; title: string };
@@ -221,28 +221,28 @@ export const docFlagsStore: DocFlagsStore = {
     must("finish the signal", await db().from("signals").update(row).eq("id", id));
   },
 
-  async retireClaims(docId, now) {
-    must("retire the document's claims", await db().from("claims").update({ retired_at: now }).eq("doc_id", docId).is("retired_at", null));
+  async retireStatements(docId, now) {
+    must("retire the document's statements", await db().from("statements").update({ retired_at: now }).eq("doc_id", docId).is("retired_at", null));
   },
 
-  async addClaims(claims) {
-    if (claims.length === 0) return [];
-    return (must("keep the claims", await db().from("claims").insert([...claims]).select(CLAIM_COLUMNS)) ?? []) as StoredClaim[];
+  async addStatements(statements) {
+    if (statements.length === 0) return [];
+    return (must("keep the statements", await db().from("statements").insert([...statements]).select(STATEMENT_COLUMNS)) ?? []) as StoredStatement[];
   },
 
-  async relatedClaims(claim, limit) {
-    const live = () => db().from("claims").select(CLAIM_COLUMNS).eq("vault_id", claim.vault_id).is("retired_at", null).neq("doc_id", claim.doc_id);
-    const sameKey = (must("read the claims with the same key", await live().eq("fact_key", claim.fact_key).limit(limit)) ?? []) as StoredClaim[];
-    const words = anyWordQuery(claim.subject);
+  async relatedStatements(statement, limit) {
+    const live = () => db().from("statements").select(STATEMENT_COLUMNS).eq("vault_id", statement.vault_id).is("retired_at", null).neq("doc_id", statement.doc_id);
+    const sameKey = (must("read the statements with the same key", await live().eq("fact_key", statement.fact_key).limit(limit)) ?? []) as StoredStatement[];
+    const words = anyWordQuery(statement.subject);
     const sameWords = words
-      ? ((must("search the claims", await live().textSearch("subject", words, { config: "simple" }).limit(limit)) ?? []) as StoredClaim[])
+      ? ((must("search the statements", await live().textSearch("subject", words, { config: "simple" }).limit(limit)) ?? []) as StoredStatement[])
       : [];
     const seen = new Set<string>();
     return [...sameKey, ...sameWords].filter((c) => !seen.has(c.id) && seen.add(c.id)).slice(0, limit);
   },
 
-  async setFactKey(claimId, factKey) {
-    must("set the claim's key", await db().from("claims").update({ fact_key: factKey }).eq("id", claimId));
+  async setFactKey(statementId, factKey) {
+    must("set the statement's key", await db().from("statements").update({ fact_key: factKey }).eq("id", statementId));
   },
 
   async findFlag(vaultId, kind, factKey) {
