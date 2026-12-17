@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/supabase/server";
 import { SIGNUP_SOURCE_COOKIE } from "@markbase/shared/analytics/funnel/signup-source";
 import { recordSignupSource } from "@markbase/server/analytics/funnel/signup-source-store";
+import { recordPartnerSignup } from "@markbase/server/partners";
 import { recordSignUp } from "@markbase/server/analytics/funnel/signup";
 import { signupSource } from "@/lib/funnels";
 import { leaveSignUpForAnalytics } from "@/lib/ga-sign-up";
@@ -21,7 +22,9 @@ export async function POST(req: Request) {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "Not signed in" }, { status: 401 });
   const jar = await cookies();
-  const outcome = await recordSignupSource(user, jar.get(SIGNUP_SOURCE_COOKIE)?.value);
+  const sourceCookie = jar.get(SIGNUP_SOURCE_COOKIE)?.value;
+  // A partner's link (utm_source=hirey) marks the new account as theirs.
+  const [outcome] = await Promise.all([recordSignupSource(user, sourceCookie), recordPartnerSignup(user, sourceCookie)]);
   // Where the person was headed says whether this account is for a connector.
   const url = new URL(req.url);
   if (await recordSignUp(user, signupSource(url.searchParams.get("next")))) {

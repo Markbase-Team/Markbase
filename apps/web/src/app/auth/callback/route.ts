@@ -4,6 +4,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { safeNext } from "@/lib/routes";
 import { SIGNUP_SOURCE_COOKIE } from "@markbase/shared/analytics/funnel/signup-source";
 import { recordSignupSource } from "@markbase/server/analytics/funnel/signup-source-store";
+import { recordPartnerSignup } from "@markbase/server/partners";
 import { recordFunnelEvent } from "@markbase/server/analytics/funnel/events-store";
 import { recordSignUp } from "@markbase/server/analytics/funnel/signup";
 import { signupSource } from "@/lib/funnels";
@@ -66,7 +67,9 @@ export async function GET(req: NextRequest) {
     // an older account records nothing; the cookie goes either way.
     if (!error) {
       if (data.user) {
-        await recordSignupSource(data.user, req.cookies.get(SIGNUP_SOURCE_COOKIE)?.value);
+        const sourceCookie = req.cookies.get(SIGNUP_SOURCE_COOKIE)?.value;
+        // A partner's link (utm_source=hirey) marks the new account as theirs.
+        await Promise.all([recordSignupSource(data.user, sourceCookie), recordPartnerSignup(data.user, sourceCookie)]);
         // Funnel events: a sign-in every time, and a sign-up the first time.
         // Headed for a connector's authorize page, this account is being made
         // for an AI app, so its source is "mcp".

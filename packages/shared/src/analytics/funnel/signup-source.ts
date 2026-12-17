@@ -12,6 +12,8 @@
 // visit. Everything here is a function of its inputs so it can be tested
 // without a browser; the component and the route hold the I/O.
 
+import { partnerOfUtm } from "../../partners";
+
 export const SIGNUP_SOURCE_COOKIE = "mb_source";
 
 /** Thirty days, in seconds — long enough to cover "saw it, came back to sign up". */
@@ -85,11 +87,15 @@ export function captureSource(input: { href: string; referrer: string; now: Date
 /**
  * Whether a fresh capture should replace what the cookie already holds. The
  * first visit stands, unless the new one is a tagged link and the old one was
- * not — a campaign link is a deliberate claim about where they came from.
+ * not — a campaign link is a deliberate claim about where they came from. A
+ * partner's link (@markbase/shared/partners) also beats any other tag: it
+ * carries a perk, and the perk follows the tag to the account.
  */
 export function shouldReplace(existing: SignupSource | null, incoming: SignupSource): boolean {
   if (!existing) return true;
-  return incoming.utm_source !== "" && existing.utm_source === "";
+  if (incoming.utm_source === "") return false;
+  if (existing.utm_source === "") return true;
+  return partnerOfUtm(incoming.utm_source) !== null && partnerOfUtm(existing.utm_source) === null;
 }
 
 export function serializeSource(source: SignupSource): string {

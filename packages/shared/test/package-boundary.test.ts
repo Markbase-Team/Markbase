@@ -758,6 +758,16 @@ const ONE_DEFINITION: { what: string; home: string; copy: RegExp }[] = [
     copy: /["'`]\/api\/v1\/me\/flags["'`]/,
   },
   {
+    what: "the one reader and writer of the partner sign-ups table",
+    home: "packages/platform/server/src/partners.ts",
+    copy: /["'`]partner_signups["'`]/,
+  },
+  {
+    what: "the one request for the account's partner",
+    home: "packages/platform/ui/src/partner.ts",
+    copy: /["'`]\/api\/v1\/me\/partner["'`]/,
+  },
+  {
     what: "the one request for the account's connected agents",
     home: "packages/platform/ui/src/agents.ts",
     copy: /["'`]\/api\/v1\/me\/agents["'`]/,

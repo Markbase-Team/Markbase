@@ -17,6 +17,7 @@
     "./markdown-editor": "./src/markdown-editor.tsx",
     "./navigation": "./src/navigation.tsx",
     "./page-header": "./src/page-header.tsx",
+    "./partner": "./src/partner.ts",
     "./page-host": "./src/page-host.ts",
     "./prompt-dialog": "./src/prompt-dialog.tsx",
     "./sidebar-slot": "./src/sidebar-slot.ts",

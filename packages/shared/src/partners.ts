@@ -1,0 +1,47 @@
+// Partners: companies that send people to Markbase with a tagged link,
+// `https://markbase.so/?utm_source=<partner>` (any page works), and what an
+// account that arrived that way gets. Adding a partner is one entry below.
+//
+// There is no partner cookie of its own: the sign-up source cookie
+// (./analytics/funnel/signup-source) already keeps the link's utm_source, and
+// a partner's tag wins over any other first visit. When that browser turns
+// into a NEW account, the server copies the partner into public.partner_signups
+// (@markbase/server/partners). That row is the mark the rest of the product
+// reads: the dashboard shows the perk, and the sync engine will cap the
+// account's files at `fileAllowance` instead of the default. An existing
+// account that opens the link gets nothing.
+
+export interface Partner {
+  /** The partner's name, as the banner says it. */
+  name: string;
+  /** How many files an account from this partner may sync, in total. */
+  fileAllowance: number;
+}
+
+export const PARTNERS = {
+  hirey: { name: "Hirey", fileAllowance: 5000 },
+} as const satisfies Record<string, Partner>;
+
+export type PartnerId = keyof typeof PARTNERS;
+
+export function isPartnerId(value: string | null | undefined): value is PartnerId {
+  return Object.prototype.hasOwnProperty.call(PARTNERS, value ?? "");
+}
+
+/** The partner a utm_source names ("Hirey" and "hirey" alike), or null. */
+export function partnerOfUtm(utmSource: string | null | undefined): PartnerId | null {
+  const id = (utmSource ?? "").trim().toLowerCase();
+  return isPartnerId(id) ? id : null;
+}
+
+/** "5,000": how the banner writes an allowance. */
+export function formatFileAllowance(partner: PartnerId): string {
+  return PARTNERS[partner].fileAllowance.toLocaleString("en-US");
+}
+
+/** What GET /api/v1/me/partner answers. */
+export interface MePartner {
+  partner: PartnerId | null;
+  /** The partner's allowance, or null for an account from no partner. */
+  fileAllowance: number | null;
+}

@@ -9,6 +9,7 @@ import { Button } from "@markbase/ui/button";
 import { Input } from "@markbase/ui/input";
 import { GoogleSignInButton } from "@/components/google-sign-in-button";
 import { reportSignupSource } from "@/components/signup-source-capture";
+import { PartnerAuthBanner } from "@/components/partner";
 import { appFunnel } from "@/lib/funnels";
 
 type Mode = "login" | "signup";
@@ -142,6 +143,8 @@ export function AuthForm({
 
   return (
     <div className="w-full max-w-sm">
+      {/* A partner's link brought this browser: say what the account gets. */}
+      <PartnerAuthBanner />
       {/* Brand */}
       <div className="mb-8 flex flex-col items-center text-center">
         <Image
