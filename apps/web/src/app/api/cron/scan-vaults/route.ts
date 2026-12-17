@@ -8,8 +8,9 @@ export const maxDuration = 300;
 // changed documents are read for what they claim, compared with what the
 // vault's other documents say, and labelled where they conflict, are outdated
 // or are unchecked. One run does a bounded amount and leaves the rest for the
-// next; a vault with nothing new costs a query. Vercel calls it every hour
-// (`crons` in apps/web/vercel.json).
+// next; a vault with nothing new costs a query. Paused on the hosted app
+// since 2026-12-17: it is not in `crons` in apps/web/vercel.json until the
+// scan is rebuilt around checking whole documents (docs/doc-flags-pipeline.md).
 //
 // A run that stopped because the model could not be asked still answers its
 // report, and says so in the log and to the error tracker: nothing was lost,

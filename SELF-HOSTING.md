@@ -233,7 +233,8 @@ self-hosted instance unless you schedule it — on Vercel, add them to
 - `GET /api/cron/classify-unread` — the AI inbox triage (needs `OPENROUTER_API_KEY`).
 - `GET /api/cron/scan-vaults` — reads changed documents and flags the ones
   that conflict, are outdated or are unchecked (needs `OPENROUTER_API_KEY`).
-  Hourly on the hosted app.
+  Paused on the hosted app while it is rebuilt around checking whole
+  documents; see `docs/doc-flags-pipeline.md`.
 
 Set `CRON_SECRET` in `.env` and call them with `Authorization: Bearer
 <CRON_SECRET>` from cron on the host, say daily.
