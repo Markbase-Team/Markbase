@@ -29,7 +29,7 @@
     "agents",
     "docs"
   ],
-  "description": "Run a Markbase ticket worker on your machine — claims your tickets and executes them with Claude Code.",
+  "description": "The Markbase CLI: sync, MCP server and HTTP API. Automate your institutional knowledge: docs written by your team and your agents.",
   "type": "module",
   "bin": {
     "markbase": "dist/cli.js"

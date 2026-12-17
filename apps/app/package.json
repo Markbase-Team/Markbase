@@ -2,7 +2,7 @@
   "name": "@markbase/app",
   "version": "2.2.0",
   "private": true,
-  "description": "Mac desktop shell for the Markbase ticketing + docs web app",
+  "description": "Markbase for macOS. Automate your institutional knowledge: team docs written by people and agents, synced to folders on your Mac",
   "author": "Jessie Jia",
   "main": "dist/main.js",
   "//build.mac.extendInfo": "NSAppDataUsageDescription: without a usage description macOS (15+) refuses a read inside another app's data \u2014 a .md WeChat saved \u2014 outright, with no prompt and no way to allow it (TCC: 'does not allow prompting for unentitled binaries'). With it the app is listed under Privacy & Security \u203a Files & Folders, where the read can be allowed.",

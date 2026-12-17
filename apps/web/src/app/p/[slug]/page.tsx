@@ -5,6 +5,7 @@ import { Download } from "lucide-react";
 import { getPublishedTabs, getUserDisplay } from "@markbase/docs/server";
 import { markdownToHtml, excerpt } from "@markbase/shared/docs/html";
 import { cn } from "@/lib/utils";
+import { SITE_HEADLINE } from "@/lib/seo";
 import { PublishedTabs } from "@markbase/docs/ui/published-tabs";
 // Reuse the editor's content styling so published pages look identical.
 import "@markbase/docs/ui/tiptap.css";
@@ -33,7 +34,7 @@ export async function generateMetadata({
     metadataBase: new URL(baseUrl()),
     title: first.title,
     description,
-    alternates: { canonical: `/p/${slug}` },
+    alternates: { canonical: `/p/${slug}`, types: { "text/markdown": `/p/${slug}.md` } },
     openGraph: {
       type: "article",
       title: first.title,
@@ -74,6 +75,8 @@ export default async function PublishedDocPage({
     dateModified: data.updatedAt,
     author: { "@type": "Person", name: authorName },
     mainEntityOfPage: { "@type": "WebPage", "@id": `${baseUrl()}/p/${slug}` },
+    // Where the page is published, so an answer that cites it knows the site.
+    isPartOf: { "@type": "WebSite", name: "Markbase", url: baseUrl() },
   };
 
   const hasTabs = tabs.length > 1;
@@ -111,9 +114,14 @@ export default async function PublishedDocPage({
           Download .md
         </a>
         <span aria-hidden>·</span>
-        <Link href="/" className="font-medium text-foreground hover:underline">
-          Made with Markbase
-        </Link>
+        {/* The credit names the product and its one line, the words every
+            other surface uses, so each published page says which Markbase. */}
+        <span>
+          <Link href="/" className="font-medium text-foreground hover:underline">
+            Published with Markbase
+          </Link>
+          : {SITE_HEADLINE}
+        </span>
       </footer>
     </main>
   );

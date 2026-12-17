@@ -1,6 +1,6 @@
 import { REPO_URL } from "@markbase/shared/downloads";
 import { BLOG_POSTS } from "@/lib/blog";
-import { SITE_DESCRIPTION, SITE_DISAMBIGUATION, SITE_OG_IMAGE, SITE_PROFILES, SITE_SCREENSHOT } from "@/lib/seo";
+import { SITE_DEFINITION, SITE_DESCRIPTION, SITE_DISAMBIGUATION, SITE_OG_IMAGE, SITE_PROFILES, SITE_SCREENSHOT } from "@/lib/seo";
 import { DOCS_NAV, docsDescription, docsPage } from "@/lib/docs-nav";
 
 // /llms.txt (llmstxt.org): what Markbase is and where its pages are, for AI
@@ -14,6 +14,8 @@ const INTRO = `# Markbase
 
 > ${SITE_DESCRIPTION} A team's documents are plain .md files in a folder anyone can mount, often a repository's docs/ folder. A background sync keeps that folder and the cloud in step both ways: people edit in a WYSIWYG editor in the browser or the Mac app, agents such as Claude Code, Codex and Cursor edit the files on disk, and concurrent edits merge.
 
+${SITE_DEFINITION}
+
 - Every change is attributed to the person or agent who made it, with version history.
 - Comments anchor to the exact text. Documents are shared with roles (viewer, commenter, editor) or by link with people who have no account.
 - Open source (Apache-2.0) and self-hostable on Supabase with Docker or Vercel; free to use at ${SITE}.
@@ -21,7 +23,8 @@ const INTRO = `# Markbase
 - HTTP API: an OpenAPI 3.1 document at ${SITE}/api/v1/openapi.json lists every endpoint an agent may call; MCP server at ${SITE}/mcp.
 - Source: ${REPO_URL}
 - Also at: ${SITE_PROFILES.join(", ")}
-- Not to be confused: ${SITE_DISAMBIGUATION}`;
+- Not to be confused: ${SITE_DISAMBIGUATION}
+- Full text of the docs and the blog in one file: ${SITE}/llms-full.txt. Each docs page and post is also served as markdown at its address with .md added.`;
 
 // Pictures of the product at plain addresses, so an answer that shows one
 // shows this Markbase.

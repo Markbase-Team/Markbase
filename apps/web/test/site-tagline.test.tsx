@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { SITE_CATEGORY, SITE_DESCRIPTION, SITE_HEADLINE, SITE_TAGLINE } from "@/lib/seo";
+import { SITE_DESCRIPTION, SITE_HEADLINE, SITE_TAGLINE } from "@/lib/seo";
 
 // What Markbase says it is, in three lengths, and the surfaces that say it.
 // The landing leads with the headline and the tagline under it; the footer
@@ -45,17 +45,13 @@ describe("every page", () => {
     expect(metadata.description).toBe(SITE_DESCRIPTION);
   });
 
-  it("titles the home page with the category and describes it with the description", async () => {
+  it("titles the home page with the headline and describes it with the description", async () => {
     vi.doMock("next/headers", () => ({ headers: async () => new Headers({ host: "markbase.so" }) }));
     vi.doMock("@/lib/supabase/server", () => ({ getCurrentUser: async () => null }));
     const { generateMetadata } = await import("@/app/page");
     const metadata = await generateMetadata();
-    // The category, not the headline: in a results list of products called
-    // Markbase it is the line that says which one this is, and it stays put.
-    expect(metadata.title).toBe(`Markbase — ${SITE_CATEGORY}`);
-    expect(SITE_CATEGORY).toMatch(/markdown/i);
-    expect(SITE_CATEGORY).toMatch(/agents/);
-    expect(`Markbase — ${SITE_CATEGORY}`.length).toBeLessThanOrEqual(65);
+    expect(metadata.title).toBe(`Markbase — ${SITE_HEADLINE}`);
+    expect(`Markbase — ${SITE_HEADLINE}`.length).toBeLessThanOrEqual(65);
     expect(metadata.description).toBe(`${SITE_DESCRIPTION} Open source and free.`);
     expect((metadata.description as string).length).toBeLessThanOrEqual(160);
   });

@@ -124,9 +124,13 @@ const nextConfig: NextConfig = {
   },
 
   async rewrites() {
-    // /blog/<slug>.md is the post as markdown (app/blog/[slug]/markdown).
+    // /blog/<slug>.md is the post as markdown (app/blog/[slug]/markdown), and
+    // /docs/<slug>.md and /p/<slug>.md the same for a docs page and a published
+    // document: what an AI crawler reads most reliably.
     return [
       { source: "/blog/:slug.md", destination: "/blog/:slug/markdown" },
+      { source: "/docs/:slug.md", destination: "/docs/:slug/markdown" },
+      { source: "/p/:slug.md", destination: "/p/:slug/markdown" },
       // Sign-in for the hosted MCP server is found at well-known addresses
       // (RFC 9728, RFC 8414); the routes that answer are under app/oauth.
       // A client may append the resource's or the issuer's path.
