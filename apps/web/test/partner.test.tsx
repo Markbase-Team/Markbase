@@ -31,12 +31,18 @@ function source(utm_source: string): string {
 
 // Node's own localStorage stands in front of jsdom's and has nothing behind it,
 // so the test brings one in memory, and swaps in one that refuses.
+interface TestStorage {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+}
 const memory = new Map<string, string>();
-const storage = {
+const storage: TestStorage = {
   getItem: (k: string) => memory.get(k) ?? null,
-  setItem: (k: string, v: string) => void memory.set(k, v),
+  setItem: (k: string, v: string) => {
+    memory.set(k, v);
+  },
 };
-const refusing = {
+const refusing: TestStorage = {
   getItem: (): string | null => {
     throw new Error("denied");
   },
@@ -44,7 +50,7 @@ const refusing = {
     throw new Error("denied");
   },
 };
-const useStorage = (s: typeof storage) => Object.defineProperty(window, "localStorage", { value: s, configurable: true });
+const useStorage = (s: TestStorage) => Object.defineProperty(window, "localStorage", { value: s, configurable: true });
 
 function clearCookie() {
   document.cookie = `${SIGNUP_SOURCE_COOKIE}=; Max-Age=0; Path=/`;
