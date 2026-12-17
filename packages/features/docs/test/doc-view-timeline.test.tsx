@@ -34,6 +34,13 @@ vi.mock("../src/ui/doc-flags-panel", () => ({
     return <div data-testid="flags-stub" />;
   },
 }));
+const compareProps: Record<string, unknown>[] = [];
+vi.mock("../src/ui/flag-compare", () => ({
+  FlagCompare: (props: Record<string, unknown>) => {
+    compareProps.push(props);
+    return <div data-testid="compare-stub" />;
+  },
+}));
 vi.mock("../src/ui/use-panel-overlay", () => ({ usePanelOverlay: (ref: unknown, cb: unknown) => usePanelOverlay(ref, cb) }));
 vi.mock("../src/ui/doc-timeline", () => ({
   DocTimeline: (props: Record<string, unknown>) => {
@@ -117,6 +124,7 @@ beforeEach(() => {
   editorProps.length = 0;
   timelineProps.length = 0;
   flagsProps.length = 0;
+  compareProps.length = 0;
   flags = { available: true, flags: [], loading: false, refresh: vi.fn(async () => {}), dismiss: vi.fn(async () => {}), dismissing: null, error: null };
   useDocFlags.mockClear();
   PORTS.agent = null;
@@ -253,6 +261,9 @@ describe("DocView and the timeline", () => {
     expect(quoteJump.jump("d1", "Restart the worker.")).toBe(true);
     expect(scrollToQuote).toHaveBeenCalledWith("Restart the worker.");
     expect(quoteJump.jump("d9", "q")).toBe(false);
+    // A quote's markdown is taken off: the editor looks for the words as they read.
+    quoteJump.jump("d1", "Restart **the** `worker`.");
+    expect(scrollToQuote).toHaveBeenLastCalledWith("Restart the worker.");
   });
 
   it("hands a flag to the agent: asked once it is signed in, and the chat opened", async () => {
@@ -283,5 +294,45 @@ describe("DocView and the timeline", () => {
     await vi.waitFor(() => expect(desktop.onPanelTabChange).toHaveBeenCalledWith("claude"));
     expect(askAgent).toHaveBeenCalledTimes(1);
     expect(askAgent.mock.calls[0][0]).toContain('- "Runbook" (the document I have open) says: "Pro is $29."');
+  });
+  it("draws the worst flag's other document beside this one while the Flags tab is open, and another when asked", () => {
+    const side = (doc_id: string, quote: string) => ({ doc_id, title: doc_id, role: "side" as const, quote });
+    const CONFLICT: FlagView = { id: "f1", vault_id: "v1", kind: "conflict", status: "open", how: "h", found_at: "2026-12-07T10:00:00Z", evidence: [side("d1", "Pro is $29."), side("d2", "Pro is $39.")] };
+    const OUTDATED: FlagView = { ...CONFLICT, id: "f2", kind: "outdated", evidence: [side("d1", "Trials last 7 days."), side("d4", "Trials last 14 days.")] };
+    flags = { ...flags, flags: [OUTDATED, CONFLICT] };
+    const onOpenDoc = vi.fn();
+    draw({ panelTab: "flags", onOpenDoc });
+
+    expect(compareProps.at(-1)).toMatchObject({ flag: CONFLICT, docId: "d1", onOpenDoc });
+    expect(flagsProps.at(-1)!.comparing).toBe("f1");
+    // This document's side of it is brought into view.
+    expect(requestQuoteJump).toHaveBeenLastCalledWith({ docId: "d1", quote: "Pro is $29." });
+    // And kept marked in the editor, its markdown off.
+    expect(editorProps.at(-1)!.passage).toBe("Pro is $29.");
+
+    act(() => (flagsProps.at(-1)!.onCompare as (f: FlagView) => void)(OUTDATED));
+    expect(compareProps.at(-1)!.flag).toBe(OUTDATED);
+    expect(flagsProps.at(-1)!.comparing).toBe("f2");
+    expect(requestQuoteJump).toHaveBeenLastCalledWith({ docId: "d1", quote: "Trials last 7 days." });
+
+    // Closed, it stays closed until a card asks again.
+    act(() => (compareProps.at(-1)!.onClose as () => void)());
+    expect(screen.queryByTestId("compare-stub")).toBeNull();
+    expect(flagsProps.at(-1)!.comparing).toBeNull();
+    expect(editorProps.at(-1)!.passage).toBeNull();
+    act(() => (flagsProps.at(-1)!.onCompare as (f: FlagView) => void)(CONFLICT));
+    expect(compareProps.at(-1)!.flag).toBe(CONFLICT);
+  });
+
+  it("draws nothing beside the document on another tab, before the flags come, or with no flag naming another document", () => {
+    const CONFLICT: FlagView = { id: "f1", vault_id: "v1", kind: "conflict", status: "open", how: "h", found_at: "2026-12-07T10:00:00Z", evidence: [{ doc_id: "d1", title: "Runbook", role: "side", quote: "a" }, { doc_id: "d2", title: "Pricing", role: "side", quote: "b" }] };
+    flags = { ...flags, flags: [CONFLICT] };
+    draw({ panelTab: "timeline" });
+    flags = { ...flags, flags: null };
+    draw({ panelTab: "flags" });
+    flags = { ...flags, flags: [{ ...CONFLICT, kind: "unchecked", evidence: [{ doc_id: "d1", title: "Runbook", role: "subject", quote: null }] }] };
+    draw({ panelTab: "flags" });
+    expect(compareProps).toHaveLength(0);
+    expect(requestQuoteJump).not.toHaveBeenCalled();
   });
 });

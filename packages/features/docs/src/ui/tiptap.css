@@ -23,6 +23,12 @@
 .ProseMirror .comment-highlight-active {
   animation: comment-flash 1.5s ease-out;
 }
+/* A flag's passage in this document, while the other side is beside it. Stays. */
+.ProseMirror .flag-passage {
+  background: #e5ff6e;
+  color: #18181b;
+  border-radius: 3px;
+}
 @keyframes comment-flash {
   0%,
   25% {

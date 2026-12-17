@@ -101,7 +101,8 @@ export function FlaggedDocs({
           {shown.length === 0 ? (
             <p className="px-3 py-1 text-xs text-muted-foreground">Nothing conflicts or is outdated.</p>
           ) : (
-            <ul>
+            // Its own scroll: a long list would otherwise push the page past the window.
+            <ul className="max-h-[40vh] overflow-y-auto">
               {shown.map((doc) => (
                 <Row key={doc.docId} doc={doc} onOpenDoc={onOpenDoc} />
               ))}
