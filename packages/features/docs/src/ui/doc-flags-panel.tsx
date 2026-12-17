@@ -1,10 +1,11 @@
 "use client";
 
 import { FLAG_LABELS, flagRank, type FlagEvidenceView, type FlagKind, type FlagView, type Timeline } from "@markbase/shared/docs";
-import { Bot } from "lucide-react";
+import { Bot, Columns2 } from "lucide-react";
 import { Button } from "@markbase/ui/button";
 import { cn } from "@markbase/ui/utils";
 import { whenText } from "./doc-timeline";
+import { sidesOf } from "./flag-compare-text";
 
 // The Flags panel: what Markbase flagged on this document, the worst first,
 // each with what it stands on and how it was found, and what a person can do
@@ -56,6 +57,8 @@ function FlagCard({
   confirming,
   onOpenQuote,
   onFix,
+  comparing,
+  onCompare,
   now,
 }: {
   flag: FlagView;
@@ -67,14 +70,34 @@ function FlagCard({
   confirming: boolean;
   onOpenQuote?: (evidence: FlagEvidenceView) => void;
   onFix?: () => void;
+  /** This flag's other document is drawn beside this one. */
+  comparing: boolean;
+  /** Draw this flag's other document beside this one. Absent: the flag names no other document. */
+  onCompare?: () => void;
   now: Date;
 }) {
   const quotes = flag.evidence.filter((e) => e.quote);
   return (
-    <li className="rounded-[14px] border border-foreground px-4 py-3.5" data-testid={`flag-${flag.kind}`}>
+    <li
+      className={cn("rounded-[14px] border border-foreground px-4 py-3.5", comparing && "ring-2 ring-[#e5ff6e]")}
+      data-testid={`flag-${flag.kind}`}
+      data-comparing={comparing || undefined}
+    >
       <div className="flex items-center gap-2">
         <span className={cn("inline-flex h-5 items-center rounded-[5px] border px-1.5 text-[11px] font-bold", BADGE[flag.kind])}>{FLAG_LABELS[flag.kind]}</span>
         <span className="ml-auto text-xs text-muted-foreground">{whenText(flag.found_at, now)}</span>
+        {onCompare && (
+          <button
+            type="button"
+            aria-label="Side by side"
+            aria-pressed={comparing}
+            title="Side by side"
+            onClick={onCompare}
+            className={cn("rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground", comparing && "bg-muted text-foreground")}
+          >
+            <Columns2 className="size-4" />
+          </button>
+        )}
       </div>
       {quotes.length > 0 && (
         <div className="mt-3 flex flex-col gap-2">
@@ -144,6 +167,8 @@ export function DocFlagsPanel({
   timeline,
   onOpenQuote,
   onFix,
+  comparing = null,
+  onCompare,
   now = new Date(),
 }: {
   docId: string;
@@ -161,6 +186,10 @@ export function DocFlagsPanel({
   onOpenQuote?: (evidence: FlagEvidenceView) => void;
   /** Hand a conflict or an outdated passage to the agent. Absent where there is no agent to hand it to. */
   onFix?: (flag: FlagView) => void;
+  /** The flag whose other document is drawn beside this one. */
+  comparing?: string | null;
+  /** Draw a flag's other document beside this one. Absent: there is no room for it. */
+  onCompare?: (flag: FlagView) => void;
   /** For a fixed "today" in tests. */
   now?: Date;
 }) {
@@ -186,6 +215,8 @@ export function DocFlagsPanel({
               confirming={confirming}
               onOpenQuote={onOpenQuote}
               onFix={onFix && (() => onFix(flag))}
+              comparing={comparing === flag.id}
+              onCompare={onCompare && sidesOf(flag, docId).theirs ? () => onCompare(flag) : undefined}
               now={now}
             />
           ))}

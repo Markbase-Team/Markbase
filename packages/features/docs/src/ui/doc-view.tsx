@@ -31,6 +31,8 @@ import { useDocVersions } from "./use-doc-versions";
 import { CommentsPanel } from "./comments-panel";
 import { DocAnalytics } from "./doc-analytics";
 import { DocFlagsPanel } from "./doc-flags-panel";
+import { FlagCompare } from "./flag-compare";
+import { flagToCompare, quoteProbe, sidesOf } from "./flag-compare-text";
 import { requestQuoteJump, useQuoteJump } from "./quote-jump";
 import { askAgent } from "./agent-requests";
 import { DocTimeline } from "./doc-timeline";
@@ -357,7 +359,8 @@ export function DocView({
   const holdsDoc = useCallback((id: string) => tabDocs.some((t) => t.id === id), [tabDocs]);
   const jumpToQuote = useCallback((id: string, quote: string) => {
     setActiveTabId(id);
-    return editorHandles.current.get(id)?.scrollToQuote(quote) ?? false;
+    // A flag's quote is markdown; the editor finds the words as they read.
+    return editorHandles.current.get(id)?.scrollToQuote(quoteProbe(quote)) ?? false;
   }, []);
   useQuoteJump(holdsDoc, jumpToQuote);
   function openQuote(evidence: FlagEvidenceView) {
@@ -448,6 +451,21 @@ export function DocView({
     [editable, changeView, confirmAndReflag],
   );
   const changes = isGuest ? null : { view: seenAndChecked, checkName };
+
+  // Side by side: while the Flags panel is open, the other document of the
+  // flag being looked at is drawn beside this one. The worst flag first; a
+  // card's button picks another; closing it keeps it closed until one does.
+  const [compareAsked, setCompareAsked] = useState<string | null>(null);
+  const [compareClosed, setCompareClosed] = useState(false);
+  const comparing = panelTab === "flags" && !compareClosed && flags.flags ? flagToCompare(flags.flags, activeTabId, compareAsked) : null;
+  const myQuote = comparing ? sidesOf(comparing, activeTabId).mine?.quote : undefined;
+  useEffect(() => {
+    if (myQuote) requestQuoteJump({ docId: activeTabId, quote: myQuote });
+  }, [activeTabId, myQuote]);
+  function compare(flag: FlagView) {
+    setCompareAsked(flag.id);
+    setCompareClosed(false);
+  }
 
   return (
     <main ref={rootRef} className="relative flex h-full w-full min-w-0">
@@ -588,7 +606,8 @@ export function DocView({
                 </div>
               </div>
             )}
-            <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
+            <div className="flex min-h-0 flex-1">
+            <div ref={scrollRef} className="min-h-0 min-w-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
               <div className="mx-auto max-w-3xl px-2 pt-3 pb-40">
                 {viewMode === "markdown" ? (
                   // Editable raw markdown, one textarea per subtab. Each edits its
@@ -652,11 +671,23 @@ export function DocView({
                           if (source === "heading") scheduleRename(t.id, title);
                         }}
                         onOpenWikiLink={onOpenWikiLink}
+                        passage={t.id === activeTabId && myQuote ? quoteProbe(myQuote) : null}
                       />
                     </section>
                   ))
                 )}
               </div>
+            </div>
+            {comparing && (
+              // Half the document column; where the column is too narrow for two, not at all.
+              <FlagCompare
+                flag={comparing}
+                docId={activeTabId}
+                onOpenDoc={onOpenDoc}
+                onClose={() => setCompareClosed(true)}
+                className="w-1/2 @max-[44rem]:hidden"
+              />
+            )}
             </div>
           </div>
 
@@ -748,6 +779,8 @@ export function DocView({
                       timeline={timeline.timeline}
                       onOpenQuote={openQuote}
                       onFix={vaultId ? (flag) => void fixWithAgent(flag) : undefined}
+                      comparing={comparing?.id ?? null}
+                      onCompare={compare}
                     />
                   ) : panelTab === "timeline" ? (
                     <DocTimeline

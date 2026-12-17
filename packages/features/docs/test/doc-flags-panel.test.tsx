@@ -136,4 +136,22 @@ describe("DocFlagsPanel", () => {
     // Nothing for the agent to fix in a document nobody has confirmed.
     expect(within(screen.getByTestId("flag-unchecked")).queryByRole("button", { name: "Fix with agent" })).toBeNull();
   });
+  it("offers side by side on a flag that names another document, and marks the one shown", () => {
+    const onCompare = vi.fn();
+    draw({ comparing: "f2", onCompare });
+    const buttons = screen.getAllByRole("button", { name: "Side by side" });
+    // The conflict and the outdated flag name other documents; the unchecked one does not.
+    expect(buttons).toHaveLength(2);
+    const outdated = screen.getByTestId("flag-outdated");
+    expect(outdated.getAttribute("data-comparing")).toBe("true");
+    expect(within(outdated).getByRole("button", { name: "Side by side" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByTestId("flag-conflict").getAttribute("data-comparing")).toBeNull();
+    fireEvent.click(within(screen.getByTestId("flag-conflict")).getByRole("button", { name: "Side by side" }));
+    expect(onCompare).toHaveBeenCalledWith(CONFLICT);
+  });
+
+  it("offers no side by side where there is no room for it", () => {
+    draw();
+    expect(screen.queryByRole("button", { name: "Side by side" })).toBeNull();
+  });
 });
