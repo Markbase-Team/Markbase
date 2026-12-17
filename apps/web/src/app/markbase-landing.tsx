@@ -13,6 +13,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { SiteFooter } from "@/components/site-footer";
+import { PartnerLandingBanner } from "@/components/partner";
 import { MARKDOWNLIST_URL } from "@/lib/listings";
 
 import { MAC_DOWNLOAD_URL, MAC_FIRST_OPEN_NOTE, REPO_URL } from "@markbase/shared/downloads";
@@ -211,6 +212,8 @@ export async function MarkbaseLanding() {
         dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData(version)) }}
       />
 
+      {/* Arrived on a partner's link (utm_source=hirey): their perk, on top. */}
+      <PartnerLandingBanner />
       <LandingNav />
 
       {/* Hero: headline left, the idea on the right, the product below, on a

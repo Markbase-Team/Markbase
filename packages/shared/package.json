@@ -26,6 +26,7 @@
     "./folders": "./src/folders.ts",
     "./instance": "./src/instance.ts",
     "./jobs": "./src/jobs.ts",
+    "./partners": "./src/partners.ts",
     "./plans": "./src/plans.ts",
     "./analytics/funnel/events": "./src/analytics/funnel/events.ts",
     "./analytics/funnel/funnels": "./src/analytics/funnel/funnels.ts",

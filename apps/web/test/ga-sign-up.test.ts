@@ -12,11 +12,13 @@ type User = { id: string; app_metadata?: { provider?: string } };
 let user: User | null = { id: "u1", app_metadata: { provider: "google" } };
 vi.mock("@markbase/server/analytics/funnel/signup", () => ({ recordSignUp: async () => fresh }));
 vi.mock("@markbase/server/analytics/funnel/signup-source-store", () => ({ recordSignupSource: async () => "recorded" }));
+const recordPartnerSignup = vi.fn(async (_user: User, _cookie: string | undefined) => "recorded");
+vi.mock("@markbase/server/partners", () => ({ recordPartnerSignup: (u: User, c: string | undefined) => recordPartnerSignup(u, c) }));
 vi.mock("@markbase/server/analytics/funnel/events-store", () => ({ recordFunnelEvent: async () => true }));
 vi.mock("@supabase/ssr", () => ({
   createServerClient: () => ({ auth: { exchangeCodeForSession: async () => ({ data: { user }, error: null }) } }),
 }));
-const jar = { set: vi.fn(), get: vi.fn(() => undefined), delete: vi.fn() };
+const jar = { set: vi.fn(), get: vi.fn((_name: string): { value: string } | undefined => undefined), delete: vi.fn() };
 vi.mock("next/headers", () => ({ cookies: async () => jar }));
 vi.mock("@/lib/supabase/server", () => ({ getCurrentUser: async () => user }));
 
@@ -83,5 +85,16 @@ describe("POST /api/signup-source", () => {
     fresh = false;
     await post();
     expect(jar.set).not.toHaveBeenCalled();
+  });
+});
+
+describe("a partner's link", () => {
+  it("is handed to the partner mark at both doors, with the source cookie", async () => {
+    recordPartnerSignup.mockClear();
+    await callback.GET(new NextRequest("https://markbase.so/auth/callback?code=c1&next=/dashboard", { headers: { cookie: "mb_source=tagged" } }));
+    expect(recordPartnerSignup).toHaveBeenLastCalledWith(user, "tagged");
+    jar.get.mockImplementationOnce(() => ({ value: "tagged-too" }));
+    await signupSource.POST(new Request("https://markbase.so/api/signup-source", { method: "POST" }));
+    expect(recordPartnerSignup).toHaveBeenLastCalledWith(user, "tagged-too");
   });
 });

@@ -72,6 +72,16 @@ export const ACCOUNT_ENDPOINTS: readonly DocEndpoint[] = [
     why: "Which parts of the app's own screens to show; nothing an agent acts on.",
   },
   {
+    id: "me_readPartner",
+    method: "GET",
+    path: "/me/partner",
+    capability: null,
+    scope: "read",
+    summary: "The partner that sent this account, and how many files it may sync",
+    humanOnly: true,
+    why: "Whether the app's dashboard shows a partner's perk; nothing an agent acts on.",
+  },
+  {
     id: "me_readAgents",
     method: "GET",
     path: "/me/agents",

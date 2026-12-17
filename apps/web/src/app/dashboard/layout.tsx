@@ -8,6 +8,7 @@ import { NextNavigation } from "@/components/next-navigation";
 import { SidebarInset, SidebarProvider } from "@markbase/ui/sidebar";
 import { inEmbedFrame } from "@/lib/embed-mode";
 import { ReportAppOpen } from "@markbase/ui/report-app-open";
+import { PartnerPerkBanner } from "@/components/partner";
 
 /**
  * Whatever the shipped features contributed, wrapped outermost-first.
@@ -61,6 +62,9 @@ export default async function AdminDashboardLayout({
             A mobile-only shell used to swap in a back-arrow header and a
             launcher menu here, from when the rail was hidden on phones. */}
         <SidebarInset className="min-w-0">{children}</SidebarInset>
+        {/* An account a partner sent sees its perk, until it dismisses it.
+            It floats: the pages below fill the window exactly. */}
+        {!embed && <PartnerPerkBanner />}
         {/* Once a day per place: browser, desktop app, or a card inside an AI app. */}
         <ReportAppOpen embedded={embed} />
       </SidebarProvider>
