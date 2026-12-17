@@ -42,20 +42,6 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     }
   },
   {
-    "id": "docs_history",
-    "method": "GET",
-    "path": "/docs/:id/history",
-    "capability": "viewer",
-    "scope": "read",
-    "summary": "Deprecated: version history. Use docs_docTimeline",
-    "skill": {
-      "whenToUse": "Deprecated, and removed in a coming release: use docs_docTimeline, whose edit events carry each version's index (fields.version), who made it and its text. That is how to see how a document evolved or find a version to restore.",
-      "input": "",
-      "output": "{ version, revisions: [{ from_version, to_version, author, added, removed }] }",
-      "example": "curl -s -H \"$AUTH\" -H \"$CLIENT\" \"$BASE/docs/$ID/history\" | jq '.revisions'"
-    }
-  },
-  {
     "id": "docs_analytics",
     "method": "GET",
     "path": "/docs/:id/analytics",
