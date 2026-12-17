@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { CLI_PACKAGE, fetchLatestCliVersion, isVersionBehind } from "@markbase/shared";
 import { DESKTOP_APP_NOTE, detectDesktopApp } from "./desktop-app";
 import { serviceInstalled } from "./service";
+import { BUNDLED_NOTE, bundledInApp } from "./bundled";
 
 // Run a command with the user's terminal attached, and resolve with its exit code.
 function run(cmd: string, args: string[]): Promise<number> {
@@ -35,6 +36,10 @@ export async function runUpdate(
   args: string[],
   detectApp: () => Promise<boolean> = detectDesktopApp
 ): Promise<void> {
+  if (bundledInApp()) {
+    console.log(BUNDLED_NOTE);
+    return;
+  }
   const force = args.includes("--force");
 
   const latest = await fetchLatestCliVersion();

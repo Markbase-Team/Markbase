@@ -47,7 +47,7 @@ import {
   becomeDefaultMarkdownOpener,
   defaultOpenerStatus,
 } from "./default-opener";
-import { ensureAuditHooks } from "./audit-hooks";
+import { bundledCliPath, ensureAuditHooks } from "./audit-hooks";
 import { PRIVACY_FILES_SETTINGS_URL, describeWatchError, readLocalFile, type LocalFile } from "./local-file";
 import {
   appendFileSync,
@@ -688,7 +688,7 @@ function storeApiKey(key: string): void {
   ensureLaunchAgent();
   // A machine that signs in for the first time has vaults to attribute from
   // now on; the agents on it get the audit hooks without waiting for a relaunch.
-  ensureAuditHooks({ log: logVault, signedIn: true });
+  ensureAuditHooks({ log: logVault, signedIn: true, bundledCli: bundledCliPath(process.resourcesPath, app.isPackaged) });
 }
 
 /** Forget the key, and remember that this was asked for (see Settings.signedOut). */
@@ -3991,8 +3991,10 @@ app.whenReady().then(async () => {
   // what tells an agent's direct edit of a vault file from the person's own.
   // The same idempotent installer `markbase mcp install` and `markbase audit
   // install` run; a launch after the first adds nothing and logs nothing.
-  // MARKBASE_AUDIT_HOOKS=off leaves the agents' files alone.
-  ensureAuditHooks({ log: logVault, signedIn: signedIn() });
+  // MARKBASE_AUDIT_HOOKS=off leaves the agents' files alone. A packaged app's
+  // hooks run the CLI it ships, wherever the app has been moved since the last
+  // launch (bundledCliPath is looked up again each time).
+  ensureAuditHooks({ log: logVault, signedIn: signedIn(), bundledCli: bundledCliPath(process.resourcesPath, app.isPackaged) });
 });
 
 // Registered after the ready callback above, so it runs once that one has

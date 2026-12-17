@@ -300,6 +300,11 @@ the count over.
   hooks with the login shell's PATH, which can find an older `markbase`; an
   older `write-audit` does not note loose notes, so the offer would never
   come (found in the Cursor e2e).
+- **With the app, every hook calls the CLI the app ships** (2026-12-10). An
+  app at 2.1.0 beside a global CLI at 0.9.1 made the first test of this offer
+  fail: the hooks ran the old CLI. The app now carries its own CLI and points
+  every markbase hook at it through a fixed shim; see "The markbase CLI inside
+  the app" in apps/app/README.md.
 
 **Guardrails**
 

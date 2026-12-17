@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, it, expect } from "vitest";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CLAUDE_HOOKS, CODEX_HOOKS, hasSessionContext, hookAgentsOf, resolveCli, shellWord, hookApprovals, installAuditHooks, withCursorHooks, withToolHooks } from "../src/audit-hooks";
+import { appCliShim } from "../src/app-cli";
+import { CLAUDE_HOOKS, CODEX_HOOKS, deadHookBin, hookBinOf, hasSessionContext, hookAgentsOf, resolveCli, shellWord, hookApprovals, installAuditHooks, withCursorHooks, withToolHooks } from "../src/audit-hooks";
 import type { AuditHookResult } from "../src/audit-hooks";
 import type { McpInstallResult } from "../src/mcp-install";
 
@@ -281,6 +282,7 @@ describe("hookApprovals", () => {
     path: `/home/me/${target}`,
     status,
     added: status === "installed" ? 2 : 0,
+    rewritten: 0,
     detail: "",
   });
 
@@ -292,5 +294,143 @@ describe("hookApprovals", () => {
   it("asks nothing for hooks that are not there, or for agents that run them as written", () => {
     expect(hookApprovals([r("codex", "skipped"), r("codex", "failed")])).toEqual([]);
     expect(hookApprovals([r("claude-code", "installed"), r("cursor", "unchanged")])).toEqual([]);
+  });
+});
+
+// The desktop app owns the hooks: at launch it points every markbase hook at
+// the CLI it ships. A terminal install takes back only the hooks whose CLI is
+// gone, so it never fights a live app.
+describe("hookBinOf", () => {
+  it("is the CLI a markbase hook calls", () => {
+    expect(hookBinOf("markbase write-audit --agent claude")).toBe("markbase");
+    expect(hookBinOf("npx -y @markbase/cli read-audit --agent codex")).toBe("npx -y @markbase/cli");
+    expect(hookBinOf("/opt/homebrew/bin/markbase session-context --agent cursor")).toBe("/opt/homebrew/bin/markbase");
+    expect(hookBinOf("'/Users/me/My Tools/markbase' session-end --agent claude")).toBe("'/Users/me/My Tools/markbase'");
+  });
+
+  it("is null for anyone else's hook, even one that runs an audit by that name", () => {
+    expect(hookBinOf("./lint.sh")).toBeNull();
+    expect(hookBinOf("other-tool write-audit --agent claude")).toBeNull();
+    expect(hookBinOf("markbase doctor")).toBeNull();
+  });
+});
+
+describe("deadHookBin", () => {
+  let dir: string;
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), "markbase-dead-"));
+  });
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  it("is a path no longer on disk, never a name or npx", () => {
+    expect(deadHookBin(join(dir, "gone"))).toBe(true);
+    expect(deadHookBin(`'${join(dir, "gone too")}'`)).toBe(true);
+    expect(deadHookBin("markbase")).toBe(false);
+    expect(deadHookBin("npx -y @markbase/cli")).toBe(false);
+  });
+
+  it("is the app's shim once the app it names is deleted, not before", () => {
+    const launcher = join(dir, "launcher");
+    writeFileSync(launcher, "#!/bin/sh\n");
+    const shim = join(dir, "shim");
+    writeFileSync(shim, appCliShim(launcher));
+    expect(deadHookBin(shim)).toBe(false);
+    rmSync(launcher);
+    expect(deadHookBin(shim)).toBe(true);
+  });
+
+  it("is a live CLI that is not a shim: no", () => {
+    const cli = join(dir, "markbase");
+    writeFileSync(cli, "#!/bin/sh\n");
+    expect(deadHookBin(cli)).toBe(false);
+  });
+});
+
+describe("taking hooks back", () => {
+  const SHIM = "/home/me/.markbaseConfig/bin/markbase";
+  const all = (): boolean => true;
+  const old = {
+    model: "opus",
+    hooks: {
+      PreToolUse: [{ matcher: "Edit|Write|MultiEdit", hooks: [{ type: "command", command: "markbase write-audit --agent claude" }] }],
+      PostToolUse: [
+        { matcher: "Bash", hooks: [{ type: "command", command: "./lint.sh" }] },
+        { matcher: "Read", hooks: [{ type: "command", command: "npx -y @markbase/cli read-audit --agent claude" }] },
+        { matcher: "Edit|Write|MultiEdit", hooks: [{ type: "command", command: "/usr/local/bin/markbase write-audit --agent claude" }] },
+      ],
+      SessionStart: [{ matcher: "startup|resume|clear|compact", hooks: [{ type: "command", command: "/usr/local/bin/markbase session-context --agent claude" }] }],
+      Stop: [{ hooks: [{ type: "command", command: "markbase session-end --agent claude" }] }],
+    },
+  };
+
+  it("points every markbase hook at the new CLI, keeps the rest, and adds no second copy", () => {
+    const { settings, added, rewritten } = withToolHooks(old, CLAUDE_HOOKS, "claude", SHIM, SHIM, all);
+    expect(added).toBe(0);
+    expect(rewritten).toBe(5);
+    const text = JSON.stringify(settings);
+    expect(text).toContain("./lint.sh");
+    expect(text).not.toMatch(/"markbase |npx|\/usr\/local/);
+    expect(text).toContain(`${SHIM} session-end --agent claude`);
+    expect(settings.model).toBe("opus");
+    // Once pointed, nothing to do.
+    expect(withToolHooks(settings, CLAUDE_HOOKS, "claude", SHIM, SHIM, all).rewritten).toBe(0);
+  });
+
+  it("rewrites nothing unless told to", () => {
+    expect(withToolHooks(old, CLAUDE_HOOKS, "claude", SHIM).rewritten).toBe(0);
+  });
+
+  it("leaves a session-start hook alone when there is no CLI to run it with", () => {
+    const { settings } = withCursorHooks(
+      { hooks: { sessionStart: [{ command: "/gone/markbase session-context --agent cursor" }], afterFileEdit: [{ command: "/gone/markbase write-audit --agent cursor" }] } },
+      "npx -y @markbase/cli",
+      null,
+      all
+    );
+    expect(settings.hooks).toEqual({
+      sessionStart: [{ command: "/gone/markbase session-context --agent cursor" }],
+      afterFileEdit: [{ command: "npx -y @markbase/cli write-audit --agent cursor" }],
+      beforeReadFile: [{ command: "npx -y @markbase/cli read-audit --agent cursor" }],
+    });
+  });
+
+  describe("installAuditHooks", () => {
+    let home: string;
+    beforeEach(() => {
+      home = mkdtempSync(join(tmpdir(), "markbase-reclaim-"));
+    });
+    afterEach(() => rmSync(home, { recursive: true, force: true }));
+
+    const write = (file: string, value: object) => {
+      mkdirSync(join(home, file, ".."), { recursive: true });
+      writeFileSync(join(home, file), JSON.stringify(value));
+    };
+
+    it("with reclaim all (the app), takes over a global CLI's hooks and says how many", () => {
+      write(".claude/settings.json", old);
+      write(".cursor/hooks.json", { version: 1, hooks: { afterFileEdit: [{ command: "markbase write-audit --agent cursor" }] } });
+      const results = installAuditHooks({ home, bin: SHIM, sessionContext: true, reclaim: "all" });
+      expect(results.map((r) => [r.target, r.status, r.added, r.rewritten])).toEqual([
+        ["claude-code", "installed", 0, 5],
+        ["cursor", "installed", 2, 1],
+      ]);
+      expect(readFileSync(join(home, ".cursor", "hooks.json"), "utf8")).toContain(`${SHIM} write-audit --agent cursor`);
+      expect(installAuditHooks({ home, bin: SHIM, sessionContext: true, reclaim: "all" }).map((r) => r.status)).toEqual(["unchanged", "unchanged"]);
+    });
+
+    it("by default (a terminal install), takes back only hooks whose CLI is gone", () => {
+      const gone = join(home, "Deleted.app", "markbase");
+      write(".claude/settings.json", {
+        hooks: {
+          PreToolUse: [{ matcher: "Edit|Write|MultiEdit", hooks: [{ type: "command", command: `${gone} write-audit --agent claude` }] }],
+          PostToolUse: [{ matcher: "Read", hooks: [{ type: "command", command: "/usr/bin/true read-audit --agent claude" }] }],
+        },
+      });
+      const [claude] = installAuditHooks({ home, bin: "markbase", sessionContext: false, targets: ["claude-code"] });
+      expect(claude).toMatchObject({ status: "installed", rewritten: 1, added: 1 });
+      const text = readFileSync(join(home, ".claude", "settings.json"), "utf8");
+      expect(text).toContain("markbase write-audit --agent claude");
+      expect(text).not.toContain(gone);
+    });
   });
 });

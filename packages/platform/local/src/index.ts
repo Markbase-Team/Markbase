@@ -22,6 +22,7 @@ export * from "./detect-claude";
 export * from "./claude-code";
 export * from "./mcp-install";
 export * from "./audit-hooks";
+export * from "./app-cli";
 
 export {
   awaitDeviceAuth,
