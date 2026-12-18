@@ -2,25 +2,24 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { parseSource, readSourceCookie } from "@markbase/shared/analytics/funnel/signup-source";
 import { partnerOfUtm, type PartnerId } from "@markbase/shared/partners";
 import { PartnerBanner } from "@markbase/ui/partner-banner";
 import { usePartner } from "@markbase/ui/partner";
 
 // The browser half of a partner link (see @markbase/shared/partners). Before
-// sign-up the perk shows to a browser a partner's link brought here; after,
-// the dashboard shows it to an account the partner sent.
+// sign-up the perk shows on a page opened with the partner's tag; after, the
+// dashboard shows it to an account the partner sent.
 
 /**
- * The partner that sent this browser: the link it is on now, or the one the
- * sign-up source cookie kept from an earlier page. Null until mounted, so the
+ * The partner the link this page is on names (`?utm_source=hirey`). Only the
+ * URL counts: the sign-up source cookie keeps the tag for attribution, but a
+ * later visit without it should not see the banner. Null until mounted, so the
  * server render and the first client render agree.
  */
 export function useArrivedPartner(): PartnerId | null {
   const [partner, setPartner] = useState<PartnerId | null>(null);
   useEffect(() => {
-    const here = partnerOfUtm(new URLSearchParams(window.location.search).get("utm_source"));
-    setPartner(here ?? partnerOfUtm(parseSource(readSourceCookie(document.cookie))?.utm_source));
+    setPartner(partnerOfUtm(new URLSearchParams(window.location.search).get("utm_source")));
   }, []);
   return partner;
 }
@@ -33,7 +32,7 @@ export function PartnerLandingBanner() {
     <PartnerBanner
       partner={partner}
       action={
-        <Link href="/signup" className="shrink-0 rounded-md bg-zinc-950 px-3 py-1.5 font-medium text-white hover:bg-zinc-800">
+        <Link href={`/signup?utm_source=${partner}`} className="shrink-0 rounded-md bg-zinc-950 px-3 py-1.5 font-medium text-white hover:bg-zinc-800">
           Sign up
         </Link>
       }

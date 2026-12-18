@@ -76,11 +76,11 @@ describe("useArrivedPartner", () => {
     expect(screen.getByText("hirey")).toBeTruthy();
   });
 
-  it("falls back to the tag the source cookie kept", () => {
-    window.history.replaceState(null, "", "/signup");
+  it("ignores a tag the source cookie kept from an earlier visit", () => {
+    window.history.replaceState(null, "", "/");
     document.cookie = `${SIGNUP_SOURCE_COOKIE}=${source("hirey")}; Path=/`;
     render(<Arrived />);
-    expect(screen.getByText("hirey")).toBeTruthy();
+    expect(screen.getByText("none")).toBeTruthy();
   });
 
   it("is no partner for any other tag, or none", () => {
@@ -100,7 +100,7 @@ describe("the landing and sign-in banners", () => {
     window.history.replaceState(null, "", "/?utm_source=hirey");
     render(<PartnerLandingBanner />);
     expect(screen.getByRole("note").textContent).toContain("For Hirey members: Sync up to 5,000 files free.");
-    expect(screen.getByRole("link", { name: "Sign up" }).getAttribute("href")).toBe("/signup");
+    expect(screen.getByRole("link", { name: "Sign up" }).getAttribute("href")).toBe("/signup?utm_source=hirey");
     cleanup();
     render(<PartnerAuthBanner />);
     expect(screen.getByRole("note").textContent).toBe("For Hirey members: Sync up to 5,000 files free.");
