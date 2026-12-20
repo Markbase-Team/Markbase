@@ -42,6 +42,11 @@ export interface ConnectOption {
    */
   ask?: string;
   /**
+   * Opens the agent on a new chat with FIRST_PROMPT already typed, not sent:
+   * a web address (ChatGPT) or the app's own link (Codex).
+   */
+  promptLink?: string;
+  /**
    * For a link: what to do when the app did not open. A page cannot tell
    * whether it did (the app is not installed, or the browser keeps app links
    * to itself, as some built-in browsers do), so this is shown every time.
@@ -88,6 +93,24 @@ export function claudeCodeCommand(mcpUrl: string): string {
 /** Codex adds the server and opens the sign-in in one command. */
 export function codexCommand(mcpUrl: string): string {
   return `codex mcp add ${MCP_SERVER_NAME} --url ${mcpUrl}`;
+}
+
+/** ChatGPT opens a new chat with `prompt` in the box, not sent (`?prompt=`; `?q=` would send it). */
+export function chatgptPromptLink(prompt: string): string {
+  return `https://chatgpt.com/?prompt=${encodeURIComponent(prompt)}`;
+}
+
+/** The Codex app opens a new thread with `prompt` in the composer, not sent. */
+export function codexPromptLink(prompt: string): string {
+  return `codex://new?prompt=${encodeURIComponent(prompt)}`;
+}
+
+/**
+ * Adds Markbase, signs in, then starts Codex on the first prompt: one line
+ * from install to a PRD in the vault.
+ */
+export function codexStartCommand(mcpUrl: string): string {
+  return `${codexCommand(mcpUrl)} && codex "${FIRST_PROMPT}"`;
 }
 
 /** Codex can run its own command: this asks it to. */
@@ -149,7 +172,7 @@ export function chatgptSteps(mcpUrl: string): string[] {
   return [
     "In ChatGPT Plugins, choose Add, then Add custom MCP server.",
     `Name it Markbase, paste ${mcpUrl} as the URL, keep OAuth, and create it.`,
-    "Choose Connect and approve in Markbase. Back in ChatGPT, send the prompt below.",
+    "Choose Connect and approve in Markbase. Then open ChatGPT with the prompt below.",
   ];
 }
 
@@ -166,6 +189,7 @@ export function connectOptions(mcpUrl: string): ConnectOption[] {
       after: "Address copied. In ChatGPT Plugins, choose Add custom MCP server and paste it.",
       next: "In ChatGPT Plugins, add a custom MCP server and paste it.",
       steps: chatgptSteps(mcpUrl),
+      promptLink: chatgptPromptLink(FIRST_PROMPT),
     },
     {
       id: "claude-code",
@@ -181,10 +205,11 @@ export function connectOptions(mcpUrl: string): ConnectOption[] {
       name: "Codex",
       caption: "CLI",
       kind: "command",
-      copy: codexCommand(mcpUrl),
-      after: "Command copied. Run it in your terminal, then approve the sign-in it opens.",
-      next: "Run it in your terminal, then approve the sign-in it opens.",
+      copy: codexStartCommand(mcpUrl),
+      after: "Command copied. Run it in your terminal and approve the sign-in. Codex then starts on your PRD.",
+      next: "Run it in your terminal and approve the sign-in. Codex then starts on your PRD.",
       ask: codexAsk(mcpUrl),
+      promptLink: codexPromptLink(FIRST_PROMPT),
     },
     {
       id: "cursor",

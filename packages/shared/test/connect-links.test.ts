@@ -4,8 +4,11 @@ import {
   CHATGPT_APPS_URL,
   chatgptSteps,
   claudeCodeCommand,
+  chatgptPromptLink,
   codexAsk,
   codexCommand,
+  codexPromptLink,
+  codexStartCommand,
   FIRST_PROMPT,
   connectOptions,
   cursorConfigEntry,
@@ -43,7 +46,9 @@ describe("connect links", () => {
   it("Codex: one command that also opens the sign-in, and a request Codex can run itself", () => {
     const codex = connectOptions(URL_).find((o) => o.id === "codex")!;
     expect(codex.after).not.toMatch(/codex mcp login/);
-    expect(codex.next).toBe("Run it in your terminal, then approve the sign-in it opens.");
+    expect(codex.next).toBe("Run it in your terminal and approve the sign-in. Codex then starts on your PRD.");
+    expect(codex.copy).toBe(codexStartCommand(URL_));
+    expect(codexStartCommand(URL_)).toBe(`codex mcp add markbase-docs --url https://markbase.so/mcp && codex "${FIRST_PROMPT}"`);
     expect(codex.ask).toBe(codexAsk(URL_));
     expect(codexAsk(URL_)).toBe("Add Markbase: run codex mcp add markbase-docs --url https://markbase.so/mcp and open the sign-in link it prints.");
     expect(connectOptions(URL_).filter((o) => o.ask).map((o) => o.id)).toEqual(["codex"]);
@@ -53,7 +58,16 @@ describe("connect links", () => {
     expect(FIRST_PROMPT).toMatch(/PRD/);
     expect(FIRST_PROMPT).toMatch(/Markbase vault/);
     const chatgpt = connectOptions(URL_).find((o) => o.id === "chatgpt")!;
-    expect(chatgpt.steps?.at(-1)).toBe("Choose Connect and approve in Markbase. Back in ChatGPT, send the prompt below.");
+    expect(chatgpt.steps?.at(-1)).toBe("Choose Connect and approve in Markbase. Then open ChatGPT with the prompt below.");
+  });
+
+  it("opens ChatGPT and Codex on a new chat with the prompt typed, not sent", () => {
+    expect(chatgptPromptLink("a b")).toBe("https://chatgpt.com/?prompt=a%20b");
+    expect(codexPromptLink("a b")).toBe("codex://new?prompt=a%20b");
+    const links = Object.fromEntries(connectOptions(URL_).map((o) => [o.id, o.promptLink]));
+    expect(links.chatgpt).toBe(chatgptPromptLink(FIRST_PROMPT));
+    expect(links.codex).toBe(codexPromptLink(FIRST_PROMPT));
+    expect(connectOptions(URL_).filter((o) => o.promptLink).map((o) => o.id)).toEqual(["chatgpt", "codex"]);
   });
 
   it("uses the instance's own address, and carries no key", () => {
