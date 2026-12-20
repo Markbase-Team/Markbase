@@ -5,6 +5,7 @@ import { ExternalLink } from "lucide-react";
 import type { ConnectOption } from "@markbase/shared/connect-links";
 import { AgentLogo, hasAgentLogo } from "./agent-logo";
 import { Button } from "./button";
+import { ConnectPrompts } from "./connect-prompts";
 import { CopyField } from "./copy-field";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "./dialog";
 
@@ -54,6 +55,7 @@ export function ConnectAgentDialog({
               Set up by hand
             </button>
           ))}
+        <ConnectPrompts option={option} />
       </DialogContent>
     </Dialog>
   );

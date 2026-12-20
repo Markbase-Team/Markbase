@@ -4,7 +4,9 @@ import {
   CHATGPT_APPS_URL,
   chatgptSteps,
   claudeCodeCommand,
+  codexAsk,
   codexCommand,
+  FIRST_PROMPT,
   connectOptions,
   cursorConfigEntry,
   cursorInstallLink,
@@ -36,6 +38,22 @@ describe("connect links", () => {
   it("writes the commands for the CLIs", () => {
     expect(claudeCodeCommand(URL_)).toBe("claude mcp add --transport http markbase-docs https://markbase.so/mcp");
     expect(codexCommand(URL_)).toBe("codex mcp add markbase-docs --url https://markbase.so/mcp");
+  });
+
+  it("Codex: one command that also opens the sign-in, and a request Codex can run itself", () => {
+    const codex = connectOptions(URL_).find((o) => o.id === "codex")!;
+    expect(codex.after).not.toMatch(/codex mcp login/);
+    expect(codex.next).toBe("Run it in your terminal, then approve the sign-in it opens.");
+    expect(codex.ask).toBe(codexAsk(URL_));
+    expect(codexAsk(URL_)).toBe("Add Markbase: run codex mcp add markbase-docs --url https://markbase.so/mcp and open the sign-in link it prints.");
+    expect(connectOptions(URL_).filter((o) => o.ask).map((o) => o.id)).toEqual(["codex"]);
+  });
+
+  it("ends every connect at a first prompt that writes a PRD in the vault", () => {
+    expect(FIRST_PROMPT).toMatch(/PRD/);
+    expect(FIRST_PROMPT).toMatch(/Markbase vault/);
+    const chatgpt = connectOptions(URL_).find((o) => o.id === "chatgpt")!;
+    expect(chatgpt.steps?.at(-1)).toBe("Choose Connect and approve in Markbase. Back in ChatGPT, send the prompt below.");
   });
 
   it("uses the instance's own address, and carries no key", () => {
