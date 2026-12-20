@@ -2,7 +2,7 @@ import { Extension } from "@tiptap/core";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { DOMSerializer, type Node as PMNode } from "@tiptap/pm/model";
 import type { NodeView } from "@tiptap/pm/view";
-import { isVideoTarget } from "@markbase/shared/docs";
+import { isVideoTarget, videoPlayerAttrs } from "@markbase/shared/docs";
 
 /**
  * Play `![clip](assets/clip.mp4)` as a video.
@@ -34,23 +34,20 @@ export class VideoView implements NodeView {
     private readonly isVideo: (node: PMNode) => boolean
   ) {
     this.dom = document.createElement("video");
-    this.dom.className = "doc-video";
-    this.dom.controls = true;
-    this.dom.playsInline = true;
-    // The first frame and the length, not the whole file, until someone presses play.
-    this.dom.preload = "metadata";
     this.dom.contentEditable = "false";
     this.sync();
   }
 
+  /** The attributes `videoPlayerAttrs` gives this node, each set only when it changed (a new `src` reloads). */
   private sync(): void {
     const { src, alt, title } = this.node.attrs as { src: string; alt: string | null; title: string | null };
-    if (this.dom.getAttribute("src") !== src) this.dom.setAttribute("src", src);
-    // A video has no alt; its label is what a screen reader announces instead.
-    if (alt) this.dom.setAttribute("aria-label", alt);
-    else this.dom.removeAttribute("aria-label");
-    if (title) this.dom.title = title;
-    else this.dom.removeAttribute("title");
+    const want = new Map(videoPlayerAttrs({ src, alt, title }));
+    for (const [name, value] of want) {
+      const text = value === true ? "" : value;
+      if (this.dom.getAttribute(name) !== text) this.dom.setAttribute(name, text);
+    }
+    // The optional ones, gone when the node no longer has them.
+    for (const name of ["aria-label", "title"]) if (!want.has(name)) this.dom.removeAttribute(name);
   }
 
   /** False when it stops being a video: ProseMirror then draws it afresh, as an image. */

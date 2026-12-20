@@ -1,6 +1,6 @@
 import MarkdownIt from "markdown-it";
 import markdownItMark from "markdown-it-mark";
-import { isVideoSrc } from "./media";
+import { isVideoSrc, videoPlayerAttrs } from "./media";
 
 // Lightweight markdown → HTML for the public published page. No tiptap here, so
 // server pages can import it cheaply. html:false blocks raw embedded HTML; the
@@ -39,8 +39,10 @@ md.renderer.rules.image = (tokens, idx, options, env, self) => {
     return image(tokens, idx, options, env, self);
   }
   const esc = md.utils.escapeHtml;
-  const label = token.content ? ` aria-label="${esc(token.content)}"` : "";
-  return `<video class="doc-video" src="${esc(src)}" controls playsinline preload="metadata"${label}></video>`;
+  const attrs = videoPlayerAttrs({ src, alt: token.content, title: token.attrGet("title") })
+    .map(([name, value]) => (value === true ? name : `${name}="${esc(value)}"`))
+    .join(" ");
+  return `<video ${attrs}></video>`;
 };
 
 export function markdownToHtml(markdown: string): string {

@@ -39,6 +39,7 @@ copy drifts, and the bug it causes shows up somewhere else.
 | A button that copies a value (a URL, a secret, a command) | `CopyButton` — `@markbase/ui/copy-button` (`iconOnly` beside a value) | a copy icon wired up by hand |
 | Copy text as part of another action (publish, create a link) | `copyText(text, { copied, failed })` — `@markbase/ui/clipboard` | `navigator.clipboard.writeText` |
 | Show a document's images (`![x](assets/x.png)` as a picture), on any surface, to any reader | the one route: `docAssetsPath(docId)` lists them with URLs (the editor's `useVaultMedia` lens), `docAssetHref` / `linkDocImages` for an `<img>` that cannot call the API (a published page) — `@markbase/shared/docs`; on the server `docAssets` / `docAssetFor` — `@markbase/docs/server` | listing the vault's assets to find them, signing a storage URL, a route of your own per surface |
+| Is this image target a video, and how is a document's video drawn (editor or published page)? | `isVideoTarget(target)` (in the editor `registry.isVideo(src)`, on a page `isVideoSrc(src)`) and `videoPlayerAttrs({ src, alt, title })` — `@markbase/shared/docs` | a list of video extensions of your own, a `<video>` with its own `controls`/`preload` choices |
 
 Before writing a helper, search for one (`git grep`) and add a row here when
 you create a new shared one. A rule only holds if a test checks it:
