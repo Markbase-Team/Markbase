@@ -14,7 +14,7 @@
 import { watchVault, type VaultWatcher } from "./fs-watcher";
 export type { VaultWatcher } from "./fs-watcher";
 import { basename, join, relative, sep } from "node:path";
-import { deriveTitle, type DocStore, type DocPubSub } from "@markbase/shared/docs";
+import { deriveTitle, docAssetsPath, type DocStore, type DocPubSub } from "@markbase/shared/docs";
 import type { VaultFs } from "@markbase/shared/storage";
 import { normalizePath, folderOf } from "@markbase/shared/folders";
 import { nextPollDelay } from "@markbase/shared/poll-backoff";
@@ -1824,7 +1824,7 @@ export async function startVaultSync(opts: VaultSyncOptions): Promise<() => Prom
       if (cached?.etag) headers["If-None-Match"] = cached.etag;
       let listed = cached;
       try {
-        const res = await fetchWithTimeout(`${appUrl}/api/v1/assets?doc=${encodeURIComponent(r.id)}&urls=0`, { headers });
+        const res = await fetchWithTimeout(`${appUrl}${docAssetsPath(r.id)}&urls=0`, { headers });
         if (res.status !== 304) {
           if (!res.ok) throw new Error(`couldn't list media (${res.status})`);
           const body = (await res.json()) as { assets?: Array<{ path: string; sha256: string }> };
@@ -1845,7 +1845,7 @@ export async function startVaultSync(opts: VaultSyncOptions): Promise<() => Prom
       // Signed URLs only now, and only for this document.
       let signed: Array<{ path: string; url: string | null }> = [];
       try {
-        const res = await fetchWithTimeout(`${appUrl}/api/v1/assets?doc=${encodeURIComponent(r.id)}`, {
+        const res = await fetchWithTimeout(`${appUrl}${docAssetsPath(r.id)}`, {
           headers: syncHeaders(apiKey),
         });
         if (!res.ok) throw new Error(`couldn't list media (${res.status})`);

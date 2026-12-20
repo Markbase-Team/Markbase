@@ -308,12 +308,11 @@ describe("proxy — /api/v1/docs is guarded in optional mode", () => {
   });
 });
 
-// The docs package also serves these two prefixes. They are account-level —
-// a share token names a document, and these are about none — so a stranger
-// has no business there, and the gate says so before any handler runs. Until
-// now each handler said it itself.
-describe("proxy — /api/v1/vaults and /api/v1/assets are guarded, required", () => {
-  it.each(["/api/v1/vaults", "/api/v1/vaults/v_1", "/api/v1/assets?vault=v_1"])(
+// The docs package also serves these prefixes. Vaults are account-level — a
+// share token names a document, and a vault is about none — so a stranger has
+// no business there, and the gate says so before any handler runs.
+describe("proxy — /api/v1/vaults is guarded, required", () => {
+  it.each(["/api/v1/vaults", "/api/v1/vaults/v_1"])(
     "refuses an anonymous %s",
     async (path) => {
       resolveCaller.mockResolvedValue(NOBODY);
@@ -328,6 +327,28 @@ describe("proxy — /api/v1/vaults and /api/v1/assets are guarded, required", ()
     const res = await proxy(
       req("/api/v1/vaults", { method: "POST", headers: { "sec-fetch-site": "same-origin" } })
     );
+
+    expect(res.status).toBe(200);
+    expect(callerSeen(res)?.ownerId).toBe("owner_1");
+  });
+});
+
+// A document's images (`GET /assets?doc=`) are for anyone who may read the
+// document, a guest on a share link included; the handler refuses a stranger
+// the vault list and uploads. So the gate checks a credential that is offered
+// and lets an anonymous request through with nobody attached.
+describe("proxy — /api/v1/assets is guarded, optional", () => {
+  it("lets an anonymous guest through with no caller attached", async () => {
+    resolveCaller.mockResolvedValue(NOBODY);
+
+    const res = await proxy(req("/api/v1/assets?doc=doc_1", { headers: { "x-share-token": "tok" } }));
+
+    expect(res.status).toBe(200);
+    expect(callerSeen(res)).toBeNull();
+  });
+
+  it("still attaches a signed-in caller", async () => {
+    const res = await proxy(req("/api/v1/assets?vault=v_1"));
 
     expect(res.status).toBe(200);
     expect(callerSeen(res)?.ownerId).toBe("owner_1");

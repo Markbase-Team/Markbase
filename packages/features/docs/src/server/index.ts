@@ -69,6 +69,8 @@ export {
   getPublishedTabs,
   listPublishedDocs,
 } from "./publish";
+export { publishedTabText } from "./publish";
+export { docAssets, docAssetFor, type DocAsset } from "./doc-assets";
 export {
   getMemberCapability,
   getMembership,

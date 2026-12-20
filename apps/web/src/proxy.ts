@@ -67,11 +67,15 @@ export type Identity = "required" | "optional";
 const GUARDED: ReadonlyArray<{ prefix: string; identity: Identity }> = [
   { prefix: "/api/v1/terms", identity: "required" },
   // docs admits anonymous guests on a share token, per document; the
-  // handlers decide. Vaults and assets are served by the same package and
-  // are account-level, so nobody anonymous has business there.
+  // handlers decide. Vaults are served by the same package and are
+  // account-level, so nobody anonymous has business there.
   { prefix: "/api/v1/docs", identity: "optional" },
   { prefix: "/api/v1/vaults", identity: "required" },
-  { prefix: "/api/v1/assets", identity: "required" },
+  // Assets are mostly account-level too, but `GET ?doc=` is the one route to
+  // a document's images: a guest on a share link must see them, and so must
+  // anyone reading a published page. The handler decides who sees which file
+  // and refuses a stranger the vault list and uploads.
+  { prefix: "/api/v1/assets", identity: "optional" },
   // The unreleased features. Their route files left this app for their
   // packages (each manifest's `contributes.app`), and a package cannot read
   // the cookie session — so the gate reads it, and the handlers behind these

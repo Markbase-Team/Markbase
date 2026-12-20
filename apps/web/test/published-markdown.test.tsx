@@ -14,7 +14,8 @@ const tabs = [
 const published = { tabs, publishedAt: "2026-12-01T00:00:00Z", updatedAt: "2026-12-10T00:00:00Z", ownerId: "owner-1" };
 
 vi.mock("@markbase/docs/server", () => ({
-  getPublishedTabs: async (slug: string) => (slug === "launch-plan-abc" ? published : null),
+  getPublishedTabs: async (slug: string) =>
+    slug === "launch-plan-abc" ? published : slug === "one-image" ? { ...published, tabs: [{ id: "t9", title: "Pic", content: "![a](assets/a.gif)" }] } : null,
   getUserDisplay: async () => ({ name: "Jessie" }),
 }));
 vi.mock("@markbase/docs/ui/tiptap.css", () => ({}));
@@ -44,5 +45,13 @@ describe("the published page", () => {
     expect(data.isPartOf).toEqual({ "@type": "WebSite", name: "Markbase", url: "https://markbase.so" });
     const metadata = await generateMetadata({ params: Promise.resolve({ slug: "launch-plan-abc" }) });
     expect(metadata.alternates).toEqual({ canonical: "/p/launch-plan-abc", types: { "text/markdown": "/p/launch-plan-abc.md" } });
+  });
+});
+
+describe("the published page's images", () => {
+  it("points each vault image at the one route to a document's images", async () => {
+    const { default: PublishedDocPage } = await import("@/app/p/[slug]/page");
+    const html = renderToStaticMarkup(await PublishedDocPage({ params: Promise.resolve({ slug: "one-image" }) }));
+    expect(html).toContain('src="/api/v1/assets?doc=t9&amp;path=assets%2Fa.gif"');
   });
 });

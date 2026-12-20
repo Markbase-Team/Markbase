@@ -7,6 +7,9 @@ import {
   MediaRegistry,
   selectOrphans,
   type ImageRef,
+  docAssetsPath,
+  docAssetHref,
+  linkDocImages,
 } from "../../src/docs/media";
 
 // Media in a vault (roadmap A6).
@@ -284,5 +287,20 @@ describe("selectOrphans — what the sweep may delete", () => {
 
   it("handles an empty bucket and an empty claim set", () => {
     expect(selectOrphans([], new Set(), now, HOUR)).toEqual([]);
+  });
+});
+
+// The one route to a document's images, spelled once.
+describe("docAssetsPath / docAssetHref / linkDocImages", () => {
+  it("builds the list and the one-image link, encoded", () => {
+    expect(docAssetsPath("d 1")).toBe("/api/v1/assets?doc=d%201");
+    expect(docAssetHref("d1", "assets/a b.png")).toBe("/api/v1/assets?doc=d1&path=assets%2Fa%20b.png");
+  });
+
+  it("points every vault image at it and leaves the web and code alone", () => {
+    const md = "![a](assets/a.png)\n![w](https://x.co/w.png)\n`![c](assets/c.png)`";
+    expect(linkDocImages(md, "d1")).toBe(
+      "![a](/api/v1/assets?doc=d1&path=assets%2Fa.png)\n![w](https://x.co/w.png)\n`![c](assets/c.png)`"
+    );
   });
 });

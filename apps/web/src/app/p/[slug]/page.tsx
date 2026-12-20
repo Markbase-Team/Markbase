@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { Download } from "lucide-react";
 import { getPublishedTabs, getUserDisplay } from "@markbase/docs/server";
 import { markdownToHtml, excerpt } from "@markbase/shared/docs/html";
+import { linkDocImages } from "@markbase/shared/docs";
 import { cn } from "@/lib/utils";
 import { SITE_HEADLINE } from "@/lib/seo";
 import { PublishedTabs } from "@markbase/docs/ui/published-tabs";
@@ -63,7 +64,9 @@ export default async function PublishedDocPage({
   const tabs = data.tabs.map((t) => ({
     id: t.id,
     title: t.title,
-    html: markdownToHtml(t.content),
+    // Vault images point at the one route to a document's images, which signs
+    // a URL when asked: cached HTML never holds an expiring link.
+    html: markdownToHtml(linkDocImages(t.content, t.id)),
   }));
 
   const jsonLd = {

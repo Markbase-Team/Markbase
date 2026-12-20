@@ -1,9 +1,13 @@
 import { createHash } from "node:crypto";
 import { normalizePath } from "@markbase/shared/folders";
-import { refsIn } from "@markbase/shared/asset-refs";
-import { assetPathFor } from "@markbase/shared/docs";
+import { assetPathFor, getMarkdown } from "@markbase/shared/docs";
 import {
+  docAssetFor,
+  docAssets,
   listAssets,
+  publishedTabText,
+  readDocCrdt,
+  type DocAsset,
   putAsset,
   signAssetUrl,
   userOwnsVault,
@@ -44,37 +48,52 @@ async function withUrl(a: AssetRow): Promise<AssetSummary> {
  * daemon asks every 15 s and nearly always gets "no change" — answered with a
  * 304 and no signing, which on 2026-09-13 was ~60% of the database's traffic.
  */
-function listTag(assets: AssetRow[], withUrls: boolean): string {
+function listTag(assets: DocAsset[], withUrls: boolean): string {
   const h = createHash("sha256").update(withUrls ? "urls\n" : "bare\n");
-  for (const a of assets) h.update(`${a.path}\0${a.sha256}\n`);
+  for (const { row: a, targets } of assets) h.update(`${a.path}\0${a.sha256}\0${targets.join("\0")}\n`);
   return `"${h.digest("base64url")}"`;
 }
 
 /**
- * The assets ONE document's markdown references, out of its vault's.
+ * What one reader may see of a document's files, or the refusal to return.
  *
- * A member of a shared document may read the document, and a document is its
- * images as much as its words — but the vault around it is the owner's, and
- * listing the whole vault's media to a member would hand them every picture in
- * every document the owner never shared. So the member gets exactly what the
- * document asks for: the paths its markdown resolves to, resolved against the
- * OWNER's path for it (the same rule the daemon applies, from the same code),
- * matched against the vault's index. The row's `content` mirror is what is
- * parsed; it trails a live edit by a save, which costs a member an image for a
- * moment and the owner nothing.
+ * Anyone who may read the document sees the files its text shows, out of its
+ * vault: a member or a guest gets exactly what the document asks for, never the
+ * rest of the owner's vault. The text is the live one (the CRDT), not the row's
+ * `content` mirror, which the editor does not keep in step, so an image typed a
+ * moment ago is there. A reader who may not read the document still sees the
+ * files a published page shows, from the text that page shows.
  */
-function referencedBy(docPath: string | null, markdown: string, vaultAssets: AssetRow[]): AssetRow[] {
-  const wanted = new Set(refsIn(docPath ?? "untitled.md", markdown));
-  return vaultAssets.filter((a) => wanted.has(a.path));
+async function docReader(
+  req: Request,
+  docId: string
+): Promise<{ assets: DocAsset[]; isPublic: boolean } | { error: Response }> {
+  const auth = await requireDocCapability(req, docId, "viewer");
+  if (auth.ok) {
+    const { doc } = auth;
+    if (!doc.vault_id) return { assets: [], isPublic: false };
+    const [markdown, vault] = await Promise.all([
+      readDocCrdt(doc.id, doc.content, getMarkdown),
+      listAssets(doc.vault_id),
+    ]);
+    return { assets: docAssets(doc.path, markdown, vault), isPublic: false };
+  }
+  const published = await publishedTabText(docId);
+  if (!published) return { error: json({ error: auth.error }, auth.status) };
+  return {
+    assets: published.vaultId ? docAssets(published.path, published.markdown, await listAssets(published.vaultId)) : [],
+    isPublic: true,
+  };
 }
 
-// GET ?vault=<id> — every asset in the vault, each with a signed URL.
-// `urls=0` leaves the URLs out (url: null) for callers that only diff the
-// list. Honors If-None-Match: an unchanged list is a 304.
+// GET ?vault=<id> — every asset in the vault, each with a signed URL, for its
+// owner. `urls=0` leaves the URLs out (url: null) for callers that only diff
+// the list. Honors If-None-Match: an unchanged list is a 304.
 //
-// GET ?doc=<id> — the assets one document references, for anyone who may
-// READ that document (a member of a shared document, say, who owns no part
-// of its vault). Same shape, same tag, same 304.
+// GET ?doc=<id> — the one route to a document's images (`docAssetsPath`), for
+// every reader: the files the document shows, each with the targets in its text
+// that name it. Same shape, same tag, same 304. Add `path=<target>` and it
+// redirects to that one file instead, for an <img> that cannot call an API.
 // Images and other files a vault's documents link to.
 export const listAssetsEndpoint = selfCheckedEndpoint({
   id: "docs_listAssets",
@@ -85,34 +104,42 @@ export const listAssetsEndpoint = selfCheckedEndpoint({
   params: [
     { name: "vault", type: "string", description: "One of your vaults: every file in it. Exclusive with doc." },
     { name: "doc", type: "string", description: "A document you can read: the files it links to. Exclusive with vault." },
+    { name: "path", type: "string", description: "With doc: one image as the document writes it. Answers with a redirect to the file." },
     { name: "urls", type: "string", description: "`0`: leave out the signed download URLs." },
   ],
   summary: "List the images and files in a vault, or the ones a document links to",
-}, "Asked about a document, anyone who may read that document may list its images, a member it was shared with included; asked about a vault, only the vault's owner. Which rule applies depends on the query, so the handler decides.", async (req) => {
+}, "Asked about a document, anyone who may read that document may list its images, a member it was shared with or a guest on its share link included, and anyone at all may fetch the images a published page shows; asked about a vault, only the vault's owner. Which rule applies depends on the query, so the handler decides.", async (req) => {
   const params = new URL(req.url).searchParams;
   const vaultId = params.get("vault");
   const docId = params.get("doc");
+  const target = params.get("path");
   if (vaultId && docId) return json({ error: "vault and doc are exclusive" }, 400);
   if (!vaultId && !docId) return json({ error: "vault or doc is required" }, 400);
+  if (target !== null && !docId) return json({ error: "path needs doc" }, 400);
 
-  let assets: AssetRow[];
+  let assets: DocAsset[];
   if (docId) {
-    // Viewer, like reading the document: an image is part of the text. Not a
-    // registry endpoint of its own — it is /assets, scoped by a query, and the
-    // registry keys per-document routes by path.
-    const auth = await requireDocCapability(req, docId, "viewer");
-    if (!auth.ok) return json({ error: auth.error }, auth.status);
-    // A document with no vault has no media to list — never an error.
-    assets = auth.doc.vault_id
-      ? referencedBy(auth.doc.path, auth.doc.content, await listAssets(auth.doc.vault_id))
-      : [];
+    const reader = await docReader(req, docId);
+    if ("error" in reader) return reader.error;
+    if (target !== null) {
+      const row = docAssetFor(reader.assets, target);
+      const url = row ? await signAssetUrl(row.vault_id, row.sha256) : null;
+      if (!url) return json({ error: "No such image in this document" }, 404);
+      return empty(302, {
+        Location: url,
+        // Well inside the signed URL's hour, so a cached redirect never points
+        // at an expired link. Shared caches only for a published page's image.
+        "Cache-Control": reader.isPublic ? "public, max-age=0, s-maxage=300" : "private, max-age=300",
+      });
+    }
+    assets = reader.assets;
   } else {
     const a = await accountActor(req);
     if ("error" in a) return a.error;
     if (!(await ownedVault(vaultId as string, a.actor.userId))) {
       return json({ error: "Vault not found" }, 404);
     }
-    assets = await listAssets(vaultId as string);
+    assets = (await listAssets(vaultId as string)).map((row) => ({ row, targets: [] }));
   }
 
   const withUrls = params.get("urls") !== "0";
@@ -121,9 +148,9 @@ export const listAssetsEndpoint = selfCheckedEndpoint({
   if (req.headers.get("if-none-match") === etag) {
     return empty(304, headers);
   }
-  const body = withUrls
-    ? await Promise.all(assets.map(withUrl))
-    : assets.map((row) => summary(row, null));
+  const body = await Promise.all(
+    assets.map(async ({ row, targets }) => ({ ...summary(row, withUrls ? await signAssetUrl(row.vault_id, row.sha256) : null), targets }))
+  );
   return json({ assets: body }, 200, headers);
 });
 

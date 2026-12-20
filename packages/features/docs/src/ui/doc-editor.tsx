@@ -240,7 +240,7 @@ export const DocEditor = forwardRef<
   ref
 ) {
   // Images: the CRDT stores vault-relative paths, the editor shows signed URLs.
-  const media = useVaultMedia(vaultId ?? null);
+  const media = useVaultMedia(vaultId ?? null, docId);
   // The editor and its extensions are configured once and then keep running, so
   // everything they call has to be reached through a ref or it goes stale.
   const mediaRef = useLatest(media);
