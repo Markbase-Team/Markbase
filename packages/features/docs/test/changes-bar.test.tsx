@@ -48,7 +48,7 @@ describe("ChangesBar", () => {
     render(<ChangesBar view={v} />);
     expect(bar()!.textContent).toContain("Track changes is off. Edits are not marked.");
     expect(screen.queryByRole("button", { name: /Accept all/ })).toBeNull();
-    fireEvent.click(button("Tracking off"));
+    fireEvent.click(button("Track changes off"));
     expect(v.setTracking).toHaveBeenCalledWith(true);
   });
 
@@ -66,7 +66,7 @@ describe("ChangesBar", () => {
     expect(v.review).toHaveBeenCalledWith("reject", "all");
     fireEvent.click(button("Accept all"));
     expect(v.review).toHaveBeenCalledWith("accept", "all");
-    fireEvent.click(button("Tracking on"));
+    fireEvent.click(button("Track changes on"));
     expect(v.setTracking).toHaveBeenCalledWith(false);
   });
 
@@ -77,7 +77,7 @@ describe("ChangesBar", () => {
     expect(bar()!.textContent).toContain("Couldn't accept it.");
     expect(button("Accept all").disabled).toBe(true);
     expect(button("Reject all").disabled).toBe(true);
-    expect(button("Tracking on").disabled).toBe(true);
+    expect(button("Track changes on").disabled).toBe(true);
     expect(button("Hide").disabled).toBe(false);
   });
 

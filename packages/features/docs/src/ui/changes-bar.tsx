@@ -5,10 +5,11 @@
 // switch for track changes. A document mostly rewritten gets a banner
 // instead, since marking every line would mark nothing.
 
-import { Check, Eye, EyeOff, ToggleLeft, ToggleRight, X } from "lucide-react";
+import { Check, Eye, EyeOff, X } from "lucide-react";
 import { changeAuthors, type EventActor } from "@markbase/shared/docs";
 import { authorColor, initialOf, namesOf } from "./doc-inline-changes";
 import type { InlineChangesView } from "./use-inline-changes";
+import { TrackingSwitch } from "./tracking-switch";
 
 function Avatar({ actor }: { actor: EventActor }) {
   return (
@@ -36,17 +37,6 @@ function BarButton({ onClick, children, accent, disabled }: { onClick: () => voi
     >
       {children}
     </button>
-  );
-}
-
-/** Track changes on or off, for the bar. */
-function TrackingSwitch({ view }: { view: InlineChangesView }) {
-  const on = view.tracking === true;
-  return (
-    <BarButton onClick={() => void view.setTracking(!on)} disabled={view.busy}>
-      {on ? <ToggleRight className="size-3.5" /> : <ToggleLeft className="size-3.5" />}
-      {on ? "Tracking on" : "Tracking off"}
-    </BarButton>
   );
 }
 
@@ -118,7 +108,7 @@ export function ChangesBar({ view }: { view: InlineChangesView }) {
       {summary}
       {view.error && <span className="text-red-600 dark:text-red-400">{view.error}</span>}
       <span className="ml-auto inline-flex items-center gap-1">
-        {canReview && <TrackingSwitch view={view} />}
+        {canReview && <TrackingSwitch on={view.tracking === true} onChange={(on) => void view.setTracking(on)} disabled={busy} className="px-2 py-0.5" />}
         {actions}
       </span>
     </div>

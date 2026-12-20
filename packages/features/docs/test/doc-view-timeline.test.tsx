@@ -70,7 +70,14 @@ vi.mock("../src/ui/doc-markdown-editor", () => ({ DocMarkdownEditor: () => null 
 vi.mock("../src/ui/comments-panel", () => ({ CommentsPanel: () => <div data-testid="comments-stub" /> }));
 vi.mock("../src/ui/doc-analytics", () => ({ DocAnalytics: () => <div data-testid="analytics-stub" /> }));
 vi.mock("../src/ui/agent-chat-dock", () => ({ AgentChatDock: () => null }));
-vi.mock("../src/ui/doc-action-set", () => ({ DocActionSet: () => null, AgentMenu: () => null }));
+const actionSetProps: Record<string, unknown>[] = [];
+vi.mock("../src/ui/doc-action-set", () => ({
+  DocActionSet: (props: Record<string, unknown>) => {
+    actionSetProps.push(props);
+    return null;
+  },
+  AgentMenu: () => null,
+}));
 vi.mock("../src/ui/local-fork-banner", () => ({ LocalForkBanner: () => null }));
 vi.mock("../src/ui/version-preview", () => ({ VersionPreview: () => null }));
 vi.mock("../src/ui/claude-mark", () => ({ ClaudeMark: () => null }));
@@ -132,6 +139,7 @@ beforeEach(() => {
   usePanelOverlay.mockClear();
   editorProps.length = 0;
   timelineProps.length = 0;
+  actionSetProps.length = 0;
   flagsProps.length = 0;
   compareProps.length = 0;
   flags = { available: true, flags: [], loading: false, refresh: vi.fn(async () => {}), dismiss: vi.fn(async () => {}), dismissing: null, error: null };
@@ -180,10 +188,18 @@ describe("DocView and the timeline", () => {
     await waitFor(() => expect(timeline.refresh).toHaveBeenCalled());
   });
 
+  it("turns track changes on and off from the toolbar's switch", async () => {
+    draw({ chromeInHeader: true, onOpenShare: () => {} });
+    expect(actionSetProps.at(-1)!.tracking).toBe(true);
+    await act(async () => (actionSetProps.at(-1)!.onTracking as (on: boolean) => void)(false));
+    await waitFor(() => expect(sent()).toEqual([{ path: "/api/v1/docs/d1/tracking", method: "PUT", body: { on: false } }]));
+  });
+
   it("marks no revisions and offers no switch to a viewer", () => {
-    draw({ capability: "viewer" });
+    draw({ capability: "viewer", chromeInHeader: true, onOpenShare: () => {} });
     expect(editorProps.at(-1)!.changes).toBeNull();
     expect(timelineProps.at(-1)!.tracking).toBeNull();
+    expect(actionSetProps.at(-1)!.tracking).toBeNull();
   });
 
   it("marks changes only in the active tab's editor when tabs are stacked", () => {
