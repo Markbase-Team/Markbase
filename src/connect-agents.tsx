@@ -6,6 +6,7 @@ import { Check, Code, Copy, Download, ExternalLink, MessageSquare, Terminal } fr
 import { connectOptions, type ConnectOption } from "@markbase/shared/connect-links";
 import { AgentLogo, hasAgentLogo } from "./agent-logo";
 import { copyText } from "./clipboard";
+import { ConnectPrompts } from "./connect-prompts";
 
 const ICONS = { "Custom connector": MessageSquare, "Connectors directory": MessageSquare, CLI: Terminal, IDE: Code } as const;
 
@@ -149,6 +150,11 @@ export function ConnectAgents({
               <li key={step}>{step}</li>
             ))}
           </ol>
+        </div>
+      )}
+      {shown && (
+        <div className="mt-3">
+          <ConnectPrompts option={shown} />
         </div>
       )}
       {footer && (

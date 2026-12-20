@@ -30,6 +30,29 @@ afterEach(() => {
 const dialog = (id: string) => screen.getByTestId(`agent-dialog-${id}`);
 
 describe("ConnectAgentDialog", () => {
+  it("Codex: the command, a request Codex can run itself, and the first prompt", async () => {
+    render(<ConnectAgentDialog option={local("codex")} onClose={() => {}} />);
+    const text = dialog("codex").textContent ?? "";
+    expect(text).toContain("codex mcp add markbase-docs --url http://localhost:3006/mcp");
+    expect(text).toContain("Run it in your terminal, then approve the sign-in it opens.");
+    expect(text).toContain("No terminal? Send this to Codex instead");
+    expect(text).toContain("Once it's connected, send this in Codex");
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Copy the request for Codex" }));
+    });
+    expect(navigator.clipboard.writeText).toHaveBeenCalledWith(expect.stringMatching(/^Add Markbase: run codex mcp add/));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Copy the prompt" }));
+    });
+    expect(navigator.clipboard.writeText).toHaveBeenLastCalledWith(expect.stringMatching(/PRD/));
+  });
+
+  it("an agent without a request of its own still gets the first prompt", () => {
+    render(<ConnectAgentDialog option={local("chatgpt")} onClose={() => {}} />);
+    expect(screen.queryByText(/No terminal\?/)).toBeNull();
+    expect(dialog("chatgpt").textContent).toContain("Once it's connected, send this in ChatGPT");
+  });
+
   it("gives a command to copy and what to run after it", async () => {
     render(<ConnectAgentDialog option={local("claude-code")} onClose={() => {}} />);
     expect(screen.getByRole("heading", { name: "Connect Claude Code" })).toBeTruthy();
