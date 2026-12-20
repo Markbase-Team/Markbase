@@ -42,10 +42,30 @@ export interface VaultMedia {
 }
 
 /**
+ * The asset list for the editor: the whole vault for its owner, else the images
+ * this one document links to.
+ *
+ * The vault list is the owner's alone: a member the document was shared with
+ * gets a 404 for it, and every image in the document rendered broken. The
+ * document list answers anyone who may read the document. The owner still asks
+ * for the vault first, because a reference they just typed to an older image is
+ * in the vault list at once, while the document list waits for the next save.
+ */
+async function loadAssets(vaultId: string, docId: string | null): Promise<AssetResponse> {
+  try {
+    return await cachedGet<AssetResponse>(`/api/v1/assets?vault=${encodeURIComponent(vaultId)}`);
+  } catch (err) {
+    if (!docId) throw err;
+    return cachedGet<AssetResponse>(`/api/v1/assets?doc=${encodeURIComponent(docId)}`);
+  }
+}
+
+/**
  * `vaultId` may be null while the document loads; the lens is still safe to use —
  * it simply resolves nothing, leaving paths untouched rather than blanking them.
+ * `docId` lets a reader who doesn't own the vault still see the document's images.
  */
-export function useVaultMedia(vaultId: string | null): VaultMedia {
+export function useVaultMedia(vaultId: string | null, docId: string | null = null): VaultMedia {
   // One registry per vault, and the SAME one for that vault's whole life: a
   // freshly pasted image must resolve immediately, so `upload` adds to the object
   // the lens is already reading.
@@ -76,9 +96,7 @@ export function useVaultMedia(vaultId: string | null): VaultMedia {
         // Cached for the life of the app: every document in a vault resolves its
         // images against the same asset list, so mounting an editor must not
         // re-fetch it. `upload` invalidates it when a new asset lands.
-        const body = await cachedGet<AssetResponse>(
-          `/api/v1/assets?vault=${encodeURIComponent(vaultId)}`
-        );
+        const body = await loadAssets(vaultId, docId);
         if (cancelled) return;
         let added = 0;
         for (const a of body.assets ?? []) {
@@ -98,7 +116,7 @@ export function useVaultMedia(vaultId: string | null): VaultMedia {
     return () => {
       cancelled = true;
     };
-  }, [vaultId, registryRef]);
+  }, [vaultId, docId, registryRef]);
 
   const upload = useCallback(
     async (file: File): Promise<string | null> => {
