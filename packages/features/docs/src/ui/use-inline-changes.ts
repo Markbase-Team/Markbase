@@ -10,7 +10,7 @@
 // Whether the marks show is the reader's own choice, kept per device for every
 // document: hiding them accepts nothing.
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { changesFor, type ChangeTouch, type InlineChanges, type TimelineWithChanges } from "@markbase/shared/docs";
 import type { ChangeMarks, LoadHistory } from "./doc-inline-changes";
 import { useDocFetch } from "./doc-client";
@@ -77,6 +77,13 @@ export function useInlineChanges(
   const raw = timeline?.changes ?? null;
   const changes = useMemo(() => (raw ? changesFor(raw, viewer) : null), [raw, viewer]);
   const base = timeline?.review?.base ?? null;
+  // Read when a review is sent, not when it was made: a mark's Accept button
+  // is drawn once and kept while its block stays the same, so a function
+  // holding the base of its day sent a stale one, and the server said 409.
+  const baseRef = useRef(base);
+  useLayoutEffect(() => {
+    baseRef.current = base;
+  }, [base]);
   const tracking = timeline?.review?.tracking ?? null;
 
   const setShown = useCallback((s: boolean) => {
@@ -107,11 +114,12 @@ export function useInlineChanges(
 
   const review = useCallback(
     async (way: ReviewWay, ids: string[] | "all"): Promise<void> => {
+      const base = baseRef.current;
       if (base === null) return;
       const body = JSON.stringify(ids === "all" ? { all: true, base } : { ids, base });
       await send(`revisions/${way}`, { method: "POST", body }, way === "accept" ? "Couldn't accept it." : "Couldn't reject it.");
     },
-    [base, send],
+    [send],
   );
 
   const setTracking = useCallback(

@@ -145,6 +145,17 @@ describe("useInlineChanges: accept, reject and tracking", () => {
     expect(result.current).toMatchObject({ busy: false, error: null });
   });
 
+  it("sends the base the text has now, from a review function handed out before it changed", async () => {
+    fetchMock.mockResolvedValue(answer({ ok: true }));
+    const { result, rerender } = hook(timeline(changes()));
+    // A mark's button keeps the function it was drawn with.
+    const kept = result.current.marks!.review!;
+    rerender({ id: "d1", t: timeline(changes(), { tracking: true, base: "b2" }) });
+    expect(result.current.marks!.review).toBe(kept);
+    await act(() => kept("accept", ["u1"]));
+    expect(sent(0)).toMatchObject({ body: { ids: ["u1"], base: "b2" } });
+  });
+
   it("is busy while one is on its way", async () => {
     let done: (v: ReturnType<typeof answer>) => void = () => {};
     fetchMock.mockImplementationOnce(() => new Promise((r) => (done = r)));
