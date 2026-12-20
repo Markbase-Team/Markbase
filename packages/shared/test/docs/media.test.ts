@@ -3,6 +3,8 @@ import {
   imageRefs,
   rewriteImageRefs,
   isExternalRef,
+  isVideoTarget,
+  isMediaFileType,
   assetPathFor,
   MediaRegistry,
   selectOrphans,
@@ -302,5 +304,62 @@ describe("docAssetsPath / docAssetHref / linkDocImages", () => {
     expect(linkDocImages(md, "d1")).toBe(
       "![a](/api/v1/assets?doc=d1&path=assets%2Fa.png)\n![w](https://x.co/w.png)\n`![c](assets/c.png)`"
     );
+  });
+});
+
+// Video (`![clip](assets/clip.mp4)`) is the same image syntax — Obsidian plays it
+// because of the extension. The lens treats it like any other asset, so storage
+// keeps the path; only the editor decides to draw a player.
+describe("video", () => {
+  it("knows a video by its extension, ignoring case, query and fragment", () => {
+    expect(isVideoTarget("assets/clip.mp4")).toBe(true);
+    expect(isVideoTarget("assets/Clip.WEBM")).toBe(true);
+    expect(isVideoTarget("assets/screen recording.mov")).toBe(true);
+    expect(isVideoTarget("https://cdn.example.com/a.mp4?sig=1")).toBe(true);
+    expect(isVideoTarget("assets/clip.mp4#t=10")).toBe(true);
+    expect(isVideoTarget("assets/diagram.png")).toBe(false);
+    expect(isVideoTarget("assets/mp4")).toBe(false);
+  });
+
+  it("accepts image and video files, nothing else", () => {
+    expect(isMediaFileType("image/png")).toBe(true);
+    expect(isMediaFileType("video/mp4")).toBe(true);
+    expect(isMediaFileType("video/quicktime")).toBe(true);
+    expect(isMediaFileType("application/pdf")).toBe(false);
+    expect(isMediaFileType("")).toBe(false);
+  });
+
+  it("judges a signed URL by the path it stands for", () => {
+    // A stored object is named by its hash: the URL has no extension at all.
+    const reg = new MediaRegistry([
+      { path: "assets/clip.mp4", url: "https://s.example/sign/v/abc123?token=1" },
+      { path: "assets/d.png", url: "https://s.example/sign/v/def456?token=1" },
+    ]);
+    expect(reg.isVideo("https://s.example/sign/v/abc123?token=2")).toBe(true);
+    expect(reg.isVideo("https://s.example/sign/v/def456?token=1")).toBe(false);
+    // Not in the registry yet: judged as written.
+    expect(reg.isVideo("assets/other.webm")).toBe(true);
+  });
+
+  it("round-trips a video reference through the lens", () => {
+    const url = "https://s.example/sign/v/abc123?token=1";
+    const reg = new MediaRegistry([{ path: "assets/clip.mp4", url }]);
+    const lens = reg.lens();
+    const stored = "# Demo\n\n![clip.mp4](assets/clip.mp4)\n";
+    const shown = lens.toEditor(stored);
+    expect(shown).toBe(`# Demo\n\n![clip.mp4](${url})\n`);
+    expect(lens.toStorage(shown)).toBe(stored);
+    // A re-minted token still maps home.
+    expect(lens.toStorage(shown.replace("token=1", "token=9"))).toBe(stored);
+  });
+
+  it("stores a pasted video as its path, with a spaced name wrapped", () => {
+    const url = "https://s.example/sign/v/zzz?token=1";
+    const reg = new MediaRegistry();
+    reg.add({ path: "assets/Screen Recording 1.mov", url });
+    const lens = reg.lens();
+    const stored = lens.toStorage(`![Screen Recording 1.mov](${url})`);
+    expect(stored).toBe("![Screen Recording 1.mov](<assets/Screen Recording 1.mov>)");
+    expect(lens.toEditor(stored)).toBe(`![Screen Recording 1.mov](${url})`);
   });
 });

@@ -40,6 +40,7 @@ import {
   docSchema,
   docToMarkdown,
   resolveQuoteToRange,
+  isMediaFileType,
   commentHighlightRanges,
   type DocJSON,
   type CommentView,
@@ -53,6 +54,7 @@ import { isLocalDocId } from "./local-file-crdt";
 import { CommentHighlight, commentHighlightKey } from "./comment-highlight";
 import { PassageHighlight, markPassage } from "./passage-highlight";
 import { MermaidBlock } from "./mermaid-block";
+import { VideoEmbed } from "./video-embed";
 import { cn } from "@markbase/ui/utils";
 import {
   DocSearchHighlight,
@@ -96,14 +98,17 @@ export type DocEditorHandle = {
 // Content syncs through the CRDT (doc_crdt snapshot + Realtime deltas), the same
 // model the worker's vault syncs, so a browser edit and a local file edit
 // converge. Selection → floating BubbleMenu toolbar.
-/** The image files in a paste/drop, ignoring the text flavours of the same event. */
-function imageFilesFrom(data: DataTransfer | null): File[] {
+/** The image and video files in a paste/drop, ignoring the text flavours of the same event. */
+function mediaFilesFrom(data: DataTransfer | null): File[] {
   if (!data) return [];
-  return Array.from(data.files).filter((f) => f.type.startsWith("image/"));
+  return Array.from(data.files).filter((f) => isMediaFileType(f.type));
 }
 
 /**
- * Upload each image, then insert it into the document.
+ * Upload each image or video, then insert it into the document.
+ *
+ * A video is the same image node, written `![clip.mp4](assets/clip.mp4)`; the
+ * VideoEmbed node view draws it as a player (see video-embed.ts).
  *
  * Inserted as a URL because that is what a browser can paint; the media lens
  * rewrites it to a vault-relative path before it reaches the CRDT. A failed
@@ -116,7 +121,7 @@ function imageFilesFrom(data: DataTransfer | null): File[] {
  * never "cram it into the title". So when the cursor sits in a heading, drop the
  * images into their own paragraphs just AFTER it instead of inline within it.
  */
-async function insertImages(
+async function insertMedia(
   view: EditorView,
   files: File[],
   upload: (f: File) => Promise<string | null>
@@ -302,6 +307,8 @@ export const DocEditor = forwardRef<
       PassageHighlight,
       // ```mermaid draws as a diagram; its source appears when the cursor is in it.
       MermaidBlock,
+      // `![clip](assets/clip.mp4)` plays as a video; the registry knows which URLs are videos.
+      VideoEmbed.configure({ isVideo: (src) => mediaRef.current.isVideo(src) }),
       DocSearchHighlight,
       // What changed since the reader's baseline, marked in the text.
       DocInlineChanges,
@@ -371,22 +378,22 @@ export const DocEditor = forwardRef<
         onOpenWikiLinkRef.current?.(target, intentFromClick(event));
         return true;
       },
-      // Pasting/dropping an image: ProseMirror would otherwise insert a blob: URL
+      // Pasting/dropping an image or video: ProseMirror would otherwise insert a blob: URL
       // that dies with the tab. Upload instead, and insert the signed URL — the
       // lens rewrites it to `assets/…` on its way into the CRDT, so what
       // persists is a path, not a link to our storage.
       handlePaste(view, event) {
-        const files = imageFilesFrom(event.clipboardData);
+        const files = mediaFilesFrom(event.clipboardData);
         if (files.length === 0) return false;
         event.preventDefault();
-        void insertImages(view, files, mediaRef.current.upload);
+        void insertMedia(view, files, mediaRef.current.upload);
         return true;
       },
       handleDrop(view, event) {
-        const files = imageFilesFrom((event as DragEvent).dataTransfer);
+        const files = mediaFilesFrom((event as DragEvent).dataTransfer);
         if (files.length === 0) return false;
         event.preventDefault();
-        void insertImages(view, files, mediaRef.current.upload);
+        void insertMedia(view, files, mediaRef.current.upload);
         return true;
       },
     },

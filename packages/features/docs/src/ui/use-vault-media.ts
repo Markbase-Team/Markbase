@@ -39,6 +39,11 @@ export interface VaultMedia {
    * CRDT — so what we insert here never lands in storage verbatim.
    */
   upload: (file: File) => Promise<string | null>;
+  /**
+   * Is this editor `src` a video? Asked of the registry, because a signed URL
+   * names the stored object by its hash and carries no extension.
+   */
+  isVideo: (src: string) => boolean;
   /** True once the document's images are known. */
   ready: boolean;
   /**
@@ -133,5 +138,7 @@ export function useVaultMedia(vaultId: string | null, docId: string): VaultMedia
     [vaultId, registryRef]
   );
 
-  return { lens, upload, ready, version };
+  const isVideo = useCallback((src: string) => registryRef.current.isVideo(src), [registryRef]);
+
+  return { lens, upload, isVideo, ready, version };
 }

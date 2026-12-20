@@ -161,6 +161,27 @@ function stripQuery(url: string): string {
   return i === -1 ? url : url.slice(0, i);
 }
 
+/** A target without its `#fragment` — `clip.mp4#t=10` is still `clip.mp4`. */
+function stripHash(target: string): string {
+  const i = target.indexOf("#");
+  return i === -1 ? target : target.slice(0, i);
+}
+
+/**
+ * Does this target name a video? Decided by the file's extension, the way
+ * Obsidian decides it: `![clip](assets/clip.mp4)` is the same image syntax, and
+ * the extension is what makes it play. The formats are the ones a browser plays
+ * in a `<video>` without a plugin.
+ */
+export function isVideoTarget(target: string): boolean {
+  return /\.(?:mp4|webm|mov)$/i.test(stripHash(stripQuery(target)));
+}
+
+/** The content types of the files the editor accepts as pasted or dropped media. */
+export function isMediaFileType(type: string): boolean {
+  return /^(?:image|video)\//.test(type);
+}
+
 /**
  * Knows which vault path each asset URL stands for, and vice versa.
  *
@@ -190,6 +211,15 @@ export class MediaRegistry {
 
   pathForUrl(url: string): string | null {
     return this.pathByUrl.get(stripQuery(url)) ?? null;
+  }
+
+  /**
+   * Is this editor `src` a video? The editor holds signed URLs, and a stored
+   * object is named by its hash, so the URL carries no extension. The path it
+   * stands for does; a target not in the registry is judged as written.
+   */
+  isVideo(src: string): boolean {
+    return isVideoTarget(this.pathForUrl(src) ?? src);
   }
 
   lens(): MarkdownLens {

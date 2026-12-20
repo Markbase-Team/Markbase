@@ -448,3 +448,13 @@ a[href^="agent:"] {
 .ProseMirror .doc-change-removed-body del {
   color: #b91c1c;
 }
+
+/* `![clip](assets/clip.mp4)` plays in place (see video-embed.ts). */
+.ProseMirror video.doc-video {
+  display: block;
+  max-width: 100%;
+  max-height: 70vh;
+  margin: 0.75em 0;
+  border-radius: 0.5rem;
+  background: #000;
+}

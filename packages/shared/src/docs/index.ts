@@ -179,6 +179,8 @@ export {
   docAssetsPath,
   docAssetHref,
   linkDocImages,
+  isVideoTarget,
+  isMediaFileType,
   assetPathFor,
   MediaRegistry,
   selectOrphans,
