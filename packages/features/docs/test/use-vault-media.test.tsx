@@ -2,120 +2,88 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// Where the editor gets the URLs for a document's images: the vault list for
-// its owner, the document's own list for a member it was shared with (who is
-// refused the vault list) and for a guest on a share link (who has no vault
-// id), and a pasted file registered before it is shown.
+// Where the editor gets the URLs for a document's images: one request to the one
+// route for a document's images, the same for its owner, a member and a guest
+// (whose share token `useDocFetch` carries), and a pasted file registered before
+// it is shown.
 
-type Assets = { assets?: Array<{ path: string; url: string | null }> };
-const cachedGet = vi.fn<(url: string) => Promise<Assets>>();
-const invalidateCache = vi.fn<(prefix?: string) => void>();
-vi.mock("@markbase/ui/app-cache", () => ({
-  cachedGet: (url: string) => cachedGet(url),
-  invalidateCache: (prefix?: string) => invalidateCache(prefix),
-}));
+type Assets = { assets?: Array<{ path: string; url: string | null; targets?: string[] }> };
+const docFetch = vi.fn<(path: string, init?: RequestInit) => Promise<Response>>();
+vi.mock("../src/ui/doc-client", () => ({ useDocFetch: () => docFetch }));
 const request = vi.fn<(path: string, init?: RequestInit) => Promise<Response>>();
 vi.mock("@markbase/shared/api-client", () => ({
   api: { request: (path: string, init?: RequestInit) => request(path, init) },
 }));
 
-const docFetch = vi.fn<(path: string, init?: RequestInit) => Promise<Response>>();
-vi.mock("../src/ui/doc-client", () => ({ useDocFetch: () => docFetch }));
-
 const { useVaultMedia } = await import("../src/ui/use-vault-media");
 
 const IMG = "![shot](assets/01.gif)";
-const VAULT_URL = "/api/v1/assets?vault=v1";
 const DOC_URL = "/api/v1/assets?doc=d1";
-
-beforeEach(() => {
-  cachedGet.mockReset();
-  invalidateCache.mockReset();
-  request.mockReset();
-  docFetch.mockReset();
-});
-
 const ok = (body: Assets) => new Response(JSON.stringify(body), { status: 200 });
 
-describe("useVaultMedia", () => {
-  it("resolves the owner's images from the vault list", async () => {
-    cachedGet.mockResolvedValue({ assets: [{ path: "assets/01.gif", url: "https://s/01.gif?t=1" }] });
-    const { result } = renderHook(() => useVaultMedia("v1", "d1"));
-    await waitFor(() => expect(result.current.version).toBe(1));
-    expect(cachedGet).toHaveBeenCalledTimes(1);
-    expect(cachedGet).toHaveBeenCalledWith(VAULT_URL);
-    expect(result.current.ready).toBe(true);
-    expect(result.current.lens.toEditor(IMG)).toBe("![shot](https://s/01.gif?t=1)");
-  });
+beforeEach(() => {
+  docFetch.mockReset();
+  request.mockReset();
+});
 
-  it("falls back to the document's list for a member refused the vault list", async () => {
-    cachedGet.mockRejectedValue(new Error(`404 Not Found for ${VAULT_URL}`));
+describe("useVaultMedia", () => {
+  it("asks the document's route and resolves each target as the text writes it", async () => {
     docFetch.mockResolvedValue(
-      ok({ assets: [{ path: "assets/01.gif", url: "https://s/01.gif?t=2" }, { path: "assets/gone.png", url: null }] })
+      ok({
+        assets: [
+          { path: "notes/assets/01.gif", url: "https://s/01.gif?t=1", targets: ["assets/01.gif"] },
+          { path: "notes/gone.png", url: null, targets: ["gone.png"] },
+        ],
+      })
     );
     const { result } = renderHook(() => useVaultMedia("v1", "d1"));
     await waitFor(() => expect(result.current.version).toBe(1));
-    expect(cachedGet).toHaveBeenCalledWith(VAULT_URL);
     expect(docFetch).toHaveBeenCalledWith(DOC_URL, { cache: "no-store" });
-    expect(result.current.lens.toEditor(IMG)).toBe("![shot](https://s/01.gif?t=2)");
+    expect(result.current.ready).toBe(true);
+    expect(result.current.lens.toEditor(IMG)).toBe("![shot](https://s/01.gif?t=1)");
+    expect(result.current.lens.toStorage("![shot](https://s/01.gif?t=9)")).toBe(IMG);
   });
 
-  it("asks only the document's list for a guest, who has no vault id", async () => {
-    docFetch.mockResolvedValue(ok({ assets: [{ path: "assets/01.gif", url: "https://s/01.gif?t=3" }] }));
+  it("asks the same for a guest, who has no vault id", async () => {
+    docFetch.mockResolvedValue(ok({ assets: [{ path: "assets/01.gif", url: "https://s/01.gif" }] }));
     const { result } = renderHook(() => useVaultMedia(null, "d1"));
     await waitFor(() => expect(result.current.version).toBe(1));
-    expect(cachedGet).not.toHaveBeenCalled();
-    expect(docFetch).toHaveBeenCalledWith(DOC_URL, { cache: "no-store" });
-    expect(result.current.lens.toEditor(IMG)).toBe("![shot](https://s/01.gif?t=3)");
+    // An answer without targets: the vault path is the name.
+    expect(result.current.lens.toEditor(IMG)).toBe("![shot](https://s/01.gif)");
   });
 
-  it("asks nothing for a local file with no vault", async () => {
+  it("asks nothing for a local file", async () => {
     const { result } = renderHook(() => useVaultMedia(null, "local:/notes/a.md"));
     await act(async () => {});
-    expect(cachedGet).not.toHaveBeenCalled();
     expect(docFetch).not.toHaveBeenCalled();
     expect(result.current.ready).toBe(false);
   });
 
-  it("leaves paths as they are when neither list can be had", async () => {
-    cachedGet.mockRejectedValue(new Error("offline"));
-    docFetch.mockResolvedValue(new Response("{}", { status: 403 }));
-    const { result } = renderHook(() => useVaultMedia("v1", "d1"));
+  it("leaves paths as they are when refused or offline", async () => {
+    docFetch.mockResolvedValueOnce(new Response("{}", { status: 404 })).mockRejectedValueOnce(new Error("offline"));
+    const { result, rerender } = renderHook(({ d }: { d: string }) => useVaultMedia("v1", d), { initialProps: { d: "d1" } });
     await waitFor(() => expect(result.current.ready).toBe(true));
-    expect(cachedGet).toHaveBeenCalledTimes(1);
-    expect(docFetch).toHaveBeenCalledTimes(1);
+    rerender({ d: "d2" });
+    await waitFor(() => expect(docFetch).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(result.current.ready).toBe(true));
     expect(result.current.version).toBe(0);
     expect(result.current.lens.toEditor(IMG)).toBe(IMG);
   });
 
-  it("has no fallback without a document, and asks nothing without a vault", async () => {
-    cachedGet.mockRejectedValue(new Error("404"));
-    const { result, rerender } = renderHook(({ v }: { v: string | null }) => useVaultMedia(v), {
-      initialProps: { v: "v1" as string | null },
-    });
+  it("drops an answer that arrives after the document changed, and starts the next one clean", async () => {
+    let answer: (r: Response) => void = () => {};
+    docFetch.mockImplementationOnce(() => new Promise((r) => (answer = r)));
+    docFetch.mockResolvedValue(ok({}));
+    const { result, rerender } = renderHook(({ d }: { d: string }) => useVaultMedia("v1", d), { initialProps: { d: "d1" } });
+    rerender({ d: "d2" });
     await waitFor(() => expect(result.current.ready).toBe(true));
-    expect(cachedGet).toHaveBeenCalledTimes(1);
-    expect(docFetch).not.toHaveBeenCalled();
-    rerender({ v: null });
-    expect(cachedGet).toHaveBeenCalledTimes(1);
-  });
-
-  it("drops a list that arrives after the document moved on", async () => {
-    let answer: (v: Assets) => void = () => {};
-    cachedGet.mockImplementationOnce(() => new Promise((r) => (answer = r)));
-    cachedGet.mockResolvedValue({});
-    const { result, rerender } = renderHook(({ v }: { v: string }) => useVaultMedia(v, "d1"), {
-      initialProps: { v: "v1" },
-    });
-    rerender({ v: "v2" });
-    await waitFor(() => expect(result.current.ready).toBe(true));
-    await act(async () => answer({ assets: [{ path: "assets/01.gif", url: "https://s/late" }] }));
+    await act(async () => answer(ok({ assets: [{ path: "assets/01.gif", url: "https://s/late" }] })));
     expect(result.current.version).toBe(0);
     expect(result.current.lens.toEditor(IMG)).toBe(IMG);
   });
 
   it("uploads a pasted file and registers it before the editor sees its URL", async () => {
-    cachedGet.mockResolvedValue({});
+    docFetch.mockResolvedValue(ok({}));
     request.mockResolvedValueOnce(
       new Response(JSON.stringify({ asset: { path: "assets/new.gif", url: "https://s/new.gif" } }), { status: 201 })
     );
@@ -127,12 +95,11 @@ describe("useVaultMedia", () => {
     });
     expect(url).toBe("https://s/new.gif");
     expect(request.mock.calls[0][0]).toBe("/api/v1/assets");
-    expect(invalidateCache).toHaveBeenCalledWith("/api/v1/assets");
     expect(result.current.lens.toStorage("![a](https://s/new.gif)")).toBe("![a](assets/new.gif)");
   });
 
   it("returns no URL for a refused upload, an answer without one, or no vault", async () => {
-    cachedGet.mockResolvedValue({});
+    docFetch.mockResolvedValue(ok({}));
     request
       .mockResolvedValueOnce(new Response("{}", { status: 404 }))
       .mockResolvedValueOnce(new Response(JSON.stringify({ asset: { path: "assets/x.gif", url: null } }), { status: 201 }));

@@ -1,0 +1,64 @@
+import { refsIn, resolveRef } from "@markbase/shared/asset-refs";
+import { imageRefs, isExternalRef } from "@markbase/shared/docs";
+import type { AssetRow } from "./assets";
+
+// Which vault files a document shows, and which image in its text names each.
+//
+// The one answer for every reader and every surface: the editor (owner, member,
+// guest, the desktop app), a published page, and the daemon writing a shared
+// document's files to a member's folder all ask `GET /assets?doc=` and get it
+// from here. Each surface used to answer it for itself, and each got it wrong
+// for somebody: the editor only for the vault's owner, the published page for
+// everyone.
+
+/** A vault file a document shows, with the image targets, as written, that name it. */
+export interface DocAsset {
+  row: AssetRow;
+  /** Each `![…](target)` in the text that resolves to this file. Empty for one named only by `<img src>`. */
+  targets: string[];
+}
+
+const ROOT_DOC = "untitled.md";
+
+/**
+ * The file one image target names.
+ *
+ * Relative to the document's folder first, as Obsidian and the daemon read it.
+ * Then from the vault root: the editor files a pasted image under the root's
+ * `assets/` and writes that path, whatever folder the document is in.
+ */
+function fileFor(docPath: string, target: string, byPath: Map<string, AssetRow>): AssetRow | null {
+  if (isExternalRef(target)) return null;
+  for (const from of [docPath, ROOT_DOC]) {
+    const path = resolveRef(from, target);
+    const row = path ? byPath.get(path) : undefined;
+    if (row) return row;
+  }
+  return null;
+}
+
+/** The vault files `markdown` shows, in the vault's own order, each with its targets. */
+export function docAssets(docPath: string | null, markdown: string, vaultAssets: AssetRow[]): DocAsset[] {
+  const path = docPath ?? ROOT_DOC;
+  const byPath = new Map(vaultAssets.map((a) => [a.path, a]));
+  const targets = new Map<string, string[]>();
+  // Every file the text references, `<img src>` included: what the daemon fetches.
+  for (const p of refsIn(path, markdown)) if (byPath.has(p)) targets.set(p, []);
+  // The targets a reader's editor sees, so it can show each one.
+  for (const { target } of imageRefs(markdown)) {
+    const row = fileFor(path, target, byPath);
+    if (!row) continue;
+    const named = targets.get(row.path) ?? [];
+    if (!named.includes(target)) named.push(target);
+    targets.set(row.path, named);
+  }
+  return vaultAssets.flatMap((row) => {
+    const named = targets.get(row.path);
+    return named ? [{ row, targets: named }] : [];
+  });
+}
+
+/** The file a document shows for `target` (as written, or its vault path), or null. */
+export function docAssetFor(assets: DocAsset[], target: string): AssetRow | null {
+  return assets.find((a) => a.targets.includes(target) || a.row.path === target)?.row ?? null;
+}

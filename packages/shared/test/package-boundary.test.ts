@@ -772,6 +772,21 @@ const ONE_DEFINITION: { what: string; home: string; copy: RegExp }[] = [
     home: "packages/platform/ui/src/agents.ts",
     copy: /["'`]\/api\/v1\/me\/agents["'`]/,
   },
+  {
+    // Every surface that shows a document's images asks this route, through
+    // `docAssetsPath` / `docAssetHref` / `linkDocImages`. Each surface used to
+    // build its own way to the files, and each was wrong for somebody.
+    what: "the one route to a document's images",
+    home: "packages/shared/src/docs/media.ts",
+    copy: /\/api\/v1\/assets\?doc=/,
+  },
+  {
+    // A signed URL is what a reader's access becomes; minting one anywhere else
+    // is deciding that access somewhere else.
+    what: "the one signer of a vault file's URL",
+    home: "packages/features/docs/src/server/assets.ts",
+    copy: /\.createSignedUrl\s*\(/,
+  },
 ];
 
 function dependsOnShared(dir: string): boolean {

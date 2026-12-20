@@ -38,6 +38,7 @@ copy drifts, and the bug it causes shows up somewhere else.
 | Which tools a vault takes webhooks from (GitHub, Grafana OnCall) | `WEBHOOK_SOURCES`, `isWebhookSource(v)` — `@markbase/shared/docs` | a list of source names of your own |
 | A button that copies a value (a URL, a secret, a command) | `CopyButton` — `@markbase/ui/copy-button` (`iconOnly` beside a value) | a copy icon wired up by hand |
 | Copy text as part of another action (publish, create a link) | `copyText(text, { copied, failed })` — `@markbase/ui/clipboard` | `navigator.clipboard.writeText` |
+| Show a document's images (`![x](assets/x.png)` as a picture), on any surface, to any reader | the one route: `docAssetsPath(docId)` lists them with URLs (the editor's `useVaultMedia` lens), `docAssetHref` / `linkDocImages` for an `<img>` that cannot call the API (a published page) — `@markbase/shared/docs`; on the server `docAssets` / `docAssetFor` — `@markbase/docs/server` | listing the vault's assets to find them, signing a storage URL, a route of your own per surface |
 
 Before writing a helper, search for one (`git grep`) and add a row here when
 you create a new shared one. A rule only holds if a test checks it:

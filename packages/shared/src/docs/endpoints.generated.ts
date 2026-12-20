@@ -596,6 +596,11 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
         "description": "A document you can read: the files it links to. Exclusive with vault."
       },
       {
+        "name": "path",
+        "type": "string",
+        "description": "With doc: one image as the document writes it. Answers with a redirect to the file."
+      },
+      {
         "name": "urls",
         "type": "string",
         "description": "`0`: leave out the signed download URLs."

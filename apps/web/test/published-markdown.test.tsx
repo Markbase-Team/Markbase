@@ -14,12 +14,9 @@ const tabs = [
 const published = { tabs, publishedAt: "2026-12-01T00:00:00Z", updatedAt: "2026-12-10T00:00:00Z", ownerId: "owner-1" };
 
 vi.mock("@markbase/docs/server", () => ({
-  getPublishedTabs: async (slug: string) => (slug === "launch-plan-abc" ? published : null),
+  getPublishedTabs: async (slug: string) =>
+    slug === "launch-plan-abc" ? published : slug === "one-image" ? { ...published, tabs: [{ id: "t9", title: "Pic", content: "![a](assets/a.gif)" }] } : null,
   getUserDisplay: async () => ({ name: "Jessie" }),
-  // The page's images: pointed at /p/<slug>/asset (tested in the docs package).
-  publicImageMarkdown: (slug: string, t: { content: string }) => t.content.replace("assets/", `/p/${slug}/asset?path=assets/`),
-  publishedAssetUrl: async (slug: string, path: string) =>
-    slug === "launch-plan-abc" && path === "assets/a.gif" ? "https://store/a?token=t" : null,
 }));
 vi.mock("@markbase/docs/ui/tiptap.css", () => ({}));
 vi.mock("@markbase/docs/ui/mermaid-diagrams", () => ({ MermaidDiagrams: () => null }));
@@ -51,21 +48,10 @@ describe("the published page", () => {
   });
 });
 
-describe("/p/<slug>/asset", () => {
-  const get = async (slug: string, query: string) => {
-    const { GET } = await import("@/app/p/[slug]/asset/route");
-    return GET(new Request(`http://localhost/p/${slug}/asset${query}`), { params: Promise.resolve({ slug }) });
-  };
-
-  it("redirects a referenced image to a freshly signed URL, cached well inside its life", async () => {
-    const res = await get("launch-plan-abc", "?path=assets%2Fa.gif");
-    expect(res.status).toBe(302);
-    expect(res.headers.get("Location")).toBe("https://store/a?token=t");
-    expect(res.headers.get("Cache-Control")).toBe("public, max-age=0, s-maxage=300");
-  });
-
-  it("is a 404 for a file the page does not show, or with no path", async () => {
-    expect((await get("launch-plan-abc", "?path=assets%2Fprivate.png")).status).toBe(404);
-    expect((await get("launch-plan-abc", "")).status).toBe(404);
+describe("the published page's images", () => {
+  it("points each vault image at the one route to a document's images", async () => {
+    const { default: PublishedDocPage } = await import("@/app/p/[slug]/page");
+    const html = renderToStaticMarkup(await PublishedDocPage({ params: Promise.resolve({ slug: "one-image" }) }));
+    expect(html).toContain('src="/api/v1/assets?doc=t9&amp;path=assets%2Fa.gif"');
   });
 });

@@ -25,7 +25,7 @@ interface Row {
 }
 
 const rows: Row[] = [];
-/** The tab listing comes back empty, as for a group whose rows the query misses. */
+/** The tab listing comes back with no rows at all, as for a group whose rows the query misses. */
 let emptyGroup = false;
 const crdt = new Map<string, Uint8Array>();
 
@@ -48,7 +48,7 @@ function query(table: Row[]) {
       found = found.filter((r) => r[col] !== null);
       return q;
     },
-    order: () => Promise.resolve({ data: emptyGroup ? [] : found.sort((a, b) => a.position - b.position), error: null }),
+    order: () => Promise.resolve({ data: emptyGroup ? null : found.sort((a, b) => a.position - b.position), error: null }),
     maybeSingle: () => Promise.resolve({ data: found[0] ?? null, error: null }),
   };
   return q;
@@ -151,6 +151,36 @@ describe("getPublishedTabs", () => {
     const { getPublishedTabs } = await import("../src/server/publish");
     rows.push(row({ published_at: null }));
     expect(await getPublishedTabs("launch-post-d1")).toBeNull();
+  });
+});
+
+describe("publishedTabText", () => {
+  it("is the text a published page shows for the document itself", async () => {
+    const { publishedTabText } = await import("../src/server/publish");
+    rows.push(row({ path: "post.md", vault_id: "v1" }));
+    crdt.set("d1", crdtOf("![a](assets/a.png)\n"));
+    expect(await publishedTabText("d1")).toEqual({ markdown: expect.stringContaining("assets/a.png"), path: "post.md", vaultId: "v1" });
+  });
+
+  it("is the text of a tab whose sibling is the published one", async () => {
+    const { publishedTabText } = await import("../src/server/publish");
+    rows.push(row({}), row({ id: "d2", title: "FAQ", content: "![b](b.png)\n", position: 1, public_slug: null, published_at: null, vault_id: "v1" }));
+    expect((await publishedTabText("d2"))?.markdown).toContain("b.png");
+  });
+
+  it("is null when nothing in the group is published, or there is no such document", async () => {
+    const { publishedTabText } = await import("../src/server/publish");
+    rows.push(row({ published_at: null }));
+    expect(await publishedTabText("d1")).toBeNull();
+    expect(await publishedTabText("nope")).toBeNull();
+  });
+
+  it("is null for a tab the published page does not list", async () => {
+    const { publishedTabText } = await import("../src/server/publish");
+    rows.push(row({}));
+    emptyGroup = true;
+    rows.push(row({ id: "d3", public_slug: null, published_at: null }));
+    expect(await publishedTabText("d3")).toBeNull();
   });
 });
 

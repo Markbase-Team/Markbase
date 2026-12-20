@@ -1,26 +1,33 @@
 "use client";
 
-// Media in a vault, browser side (roadmap A6).
+// Media in a document, browser side (roadmap A6).
 //
 // The document's markdown only ever says `![d](assets/diagram.png)` — that's what
 // keeps a vault readable in Obsidian, in git, and offline. But a browser can't
 // render a vault-relative path; it would resolve against the page URL and 404.
 //
-// So this hook owns the mapping. It loads the vault's assets, hands back a LENS
-// that swaps paths for signed URLs on the way into the editor and back again on
-// the way out, and an `upload` for pasted/dropped files. The lens is what keeps
-// Y.Text-is-truth honest: storage never sees a URL, the editor never sees a path.
+// So this hook owns the mapping. It asks the one route to a document's images
+// (`docAssetsPath`) which files the document shows and a URL for each, hands
+// back a LENS that swaps paths for those URLs on the way into the editor and
+// back again on the way out, and an `upload` for pasted/dropped files. The lens
+// is what keeps Y.Text-is-truth honest: storage never sees a URL, the editor
+// never sees a path.
+//
+// Every reader asks the same thing, the owner included: who may see which file
+// is the route's to decide, so the editor has no owner, member or guest case of
+// its own. The request goes through `useDocFetch`, which carries a guest's
+// share token, and through the API client, which the desktop app routes to its
+// main process; an <img> pointed straight at the route could do neither.
 
 import { api } from "@markbase/shared/api-client";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { MediaRegistry, type AssetLink, type MarkdownLens } from "@markbase/shared/docs";
-import { cachedGet, invalidateCache } from "@markbase/ui/app-cache";
+import { docAssetsPath, MediaRegistry, type MarkdownLens } from "@markbase/shared/docs";
 import { useLatest } from "@markbase/ui/latest-ref";
 import { useDocFetch } from "./doc-client";
 import { isLocalDocId } from "./local-file-crdt";
 
 interface AssetResponse {
-  assets?: Array<{ path: string; url: string | null }>;
+  assets?: Array<{ path: string; url: string | null; targets?: string[] }>;
 }
 
 export interface VaultMedia {
@@ -32,72 +39,37 @@ export interface VaultMedia {
    * CRDT — so what we insert here never lands in storage verbatim.
    */
   upload: (file: File) => Promise<string | null>;
-  /** True once the vault's existing assets are known. */
+  /** True once the document's images are known. */
   ready: boolean;
   /**
-   * Bumps whenever the registry learns about an asset. The asset list arrives
-   * AFTER the editor first derives its content, so without a signal to re-derive,
+   * Bumps whenever the registry learns about an asset. The list arrives AFTER
+   * the editor first derives its content, so without a signal to re-derive,
    * images stay stuck as unresolved paths — the lens is right and the timing is
    * wrong. Callers re-derive when this changes.
    */
   version: number;
 }
 
-type DocFetch = (path: string, init?: RequestInit) => Promise<Response>;
-
 /**
- * The asset list for the editor: the whole vault for its owner, else the images
- * this one document links to.
- *
- * The vault list is the owner's alone: a member the document was shared with
- * gets a 404 for it, and a guest on a share link has no vault id at all, so
- * every image in the document rendered broken for both. The document list
- * answers anyone who may read the document, a guest's share token included.
- * The owner still asks for the vault first, because a reference they just
- * typed to an older image is in the vault list at once, while the document
- * list waits for the next save.
+ * `docId` is the document whose images to show; a local file has no server copy
+ * to ask about, so nothing is asked and its paths stay as written. `vaultId` is
+ * where an upload goes, and may be null while the document loads (or for a
+ * guest, who cannot upload).
  */
-async function loadAssets(
-  vaultId: string | null,
-  docId: string | null,
-  docFetch: DocFetch
-): Promise<AssetResponse> {
-  if (vaultId) {
-    try {
-      return await cachedGet<AssetResponse>(`/api/v1/assets?vault=${encodeURIComponent(vaultId)}`);
-    } catch (err) {
-      if (!docId) throw err;
-    }
-  }
-  // Only reached with a document: the effect asks nothing without one or the other.
-  const res = await docFetch(`/api/v1/assets?doc=${encodeURIComponent(docId as string)}`, { cache: "no-store" });
-  if (!res.ok) throw new Error(`${res.status} for the document's assets`);
-  return (await res.json()) as AssetResponse;
-}
-
-/**
- * `vaultId` may be null while the document loads; the lens is still safe to use —
- * it simply resolves nothing, leaving paths untouched rather than blanking them.
- * `docId` lets a reader who doesn't own the vault (a member, or a guest with no
- * vault id at all) still see the document's images. A local file has no server
- * copy to ask about.
- */
-export function useVaultMedia(vaultId: string | null, docId: string | null = null): VaultMedia {
-  const askDoc = docId && !isLocalDocId(docId) ? docId : null;
+export function useVaultMedia(vaultId: string | null, docId: string): VaultMedia {
+  const askDoc = isLocalDocId(docId) ? null : docId;
   // Carries a guest's share token. Through a ref: a guest naming themself
   // changes the function, and that must not re-fetch the list.
   const docFetchRef = useLatest(useDocFetch());
-  // One registry per vault, and the SAME one for that vault's whole life: a
-  // freshly pasted image must resolve immediately, so `upload` adds to the object
-  // the lens is already reading.
-  //
-  // A reset during render rather than a useMemo keyed on vaultId, because that
-  // memo never read vaultId — so the dependency looked like a mistake to anyone
-  // (and anything) checking, when it was the entire point.
+  // One registry per document, and the SAME one for that document's whole
+  // life: a freshly pasted image must resolve immediately, so `upload` adds to
+  // the object the lens is already reading. Reset during render, keyed on the
+  // document, so switching documents never shows one document's images in
+  // another's place.
   const [registry, setRegistry] = useState(() => new MediaRegistry());
-  const [registryVault, setRegistryVault] = useState(vaultId);
-  if (registryVault !== vaultId) {
-    setRegistryVault(vaultId);
+  const [registryDoc, setRegistryDoc] = useState(docId);
+  if (registryDoc !== docId) {
+    setRegistryDoc(docId);
     setRegistry(new MediaRegistry());
   }
   const [ready, setReady] = useState(false);
@@ -108,28 +80,30 @@ export function useVaultMedia(vaultId: string | null, docId: string | null = nul
   const registryRef = useLatest(registry);
 
   useEffect(() => {
-    if (!vaultId && !askDoc) return;
+    if (!askDoc) return;
     let cancelled = false;
     void (async () => {
       // Async, not synchronous: see the note in use-doc-comments.
       setReady(false);
       try {
-        // Cached for the life of the app: every document in a vault resolves its
-        // images against the same asset list, so mounting an editor must not
-        // re-fetch it. `upload` invalidates it when a new asset lands.
-        const body = await loadAssets(vaultId, askDoc, docFetchRef.current);
+        const res = await docFetchRef.current(docAssetsPath(askDoc), { cache: "no-store" });
+        if (!res.ok) throw new Error(`${res.status} for the document's images`);
+        const body = (await res.json()) as AssetResponse;
         if (cancelled) return;
         let added = 0;
         for (const a of body.assets ?? []) {
-          if (a.url) {
-            registryRef.current.add({ path: a.path, url: a.url } as AssetLink);
-            added++;
+          if (!a.url) continue;
+          // Each target as the text writes it, which is what the lens is handed
+          // and what it must hand back; the vault path for an older answer.
+          for (const path of a.targets?.length ? a.targets : [a.path]) {
+            registryRef.current.add({ path, url: a.url });
           }
+          added++;
         }
         if (added > 0) setVersion((v) => v + 1); // tell the editor to re-resolve
       } catch {
-        // Offline or a failed list: images render as broken rather than the
-        // document failing to open. The paths are intact and resolve on reload.
+        // Offline or refused: images render as broken rather than the document
+        // failing to open. The paths are intact and resolve on reload.
       } finally {
         if (!cancelled) setReady(true);
       }
@@ -137,7 +111,7 @@ export function useVaultMedia(vaultId: string | null, docId: string | null = nul
     return () => {
       cancelled = true;
     };
-  }, [vaultId, askDoc, registryRef, docFetchRef]);
+  }, [askDoc, registryRef, docFetchRef]);
 
   const upload = useCallback(
     async (file: File): Promise<string | null> => {
@@ -153,8 +127,6 @@ export function useVaultMedia(vaultId: string | null, docId: string | null = nul
       // Register before the URL reaches the editor, or the lens won't know how to
       // turn it back into a path and the reference would be stored as a URL.
       registryRef.current.add({ path: asset.path, url: asset.url });
-      // The cached asset list predates this upload — next reader re-fetches.
-      invalidateCache("/api/v1/assets");
       setVersion((v) => v + 1);
       return asset.url;
     },

@@ -110,6 +110,28 @@ export function rewriteImageRefs(
   return out;
 }
 
+/**
+ * The one route to a document's images, for every reader and every surface:
+ * `GET /api/v1/assets?doc=<id>` lists the files the document shows, each with
+ * the targets that name it and a signed URL; add `&path=<target>` and it
+ * redirects to that one file. Who may ask is decided there, once: anyone who
+ * may read the document, a guest's share token included, or anyone at all for
+ * a file a published page shows.
+ */
+export function docAssetsPath(docId: string): string {
+  return `/api/v1/assets?doc=${encodeURIComponent(docId)}`;
+}
+
+/** A link to one image of a document, for an `<img>` that cannot ask an API: a published page. */
+export function docAssetHref(docId: string, target: string): string {
+  return `${docAssetsPath(docId)}&path=${encodeURIComponent(target)}`;
+}
+
+/** The document's markdown with each vault image pointed at its `docAssetHref`. */
+export function linkDocImages(markdown: string, docId: string): string {
+  return rewriteImageRefs(markdown, (t) => (isExternalRef(t) ? null : docAssetHref(docId, t)));
+}
+
 /** A vault asset and where it can currently be fetched. */
 export interface AssetLink {
   /** Vault-relative path, exactly as the markdown references it. */

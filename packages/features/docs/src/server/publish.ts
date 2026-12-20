@@ -207,6 +207,33 @@ export async function getPublishedTabs(slug: string): Promise<{
   };
 }
 
+/**
+ * A tab's text as a published page shows it, or null when no published page
+ * shows it: the document itself is published, or another tab of its group is.
+ *
+ * What lets a stranger load the tab's images (`GET /assets?doc=`): a reader
+ * with no account may see exactly the files that page shows, and no others.
+ */
+export async function publishedTabText(
+  docId: string
+): Promise<{ markdown: string; path: string | null; vaultId: string | null } | null> {
+  const doc = await getDocument(docId);
+  if (!doc) return null;
+  let slug = doc.published_at ? doc.public_slug : null;
+  if (!slug) {
+    const { data } = await db()
+      .from("documents")
+      .select("public_slug, published_at, position")
+      .eq("tab_group_id", doc.tab_group_id)
+      .order("position", { ascending: true });
+    const group = (data ?? []) as { public_slug: string | null; published_at: string | null }[];
+    slug = group.find((g) => g.published_at && g.public_slug)?.public_slug ?? null;
+  }
+  if (!slug) return null;
+  const tab = (await getPublishedTabs(slug))?.tabs.find((t) => t.id === docId);
+  return tab ? { markdown: tab.content, path: tab.path, vaultId: tab.vaultId } : null;
+}
+
 // Every currently-published doc (for the sitemap).
 export async function listPublishedDocs(): Promise<
   { slug: string; updatedAt: string }[]
