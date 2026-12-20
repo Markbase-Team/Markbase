@@ -12,3 +12,4 @@ export * from "./status";
 export * from "./views";
 export * from "./webhooks";
 export * from "./doc-flags";
+export * from "./revisions";

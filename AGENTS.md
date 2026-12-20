@@ -35,6 +35,7 @@ copy drifts, and the bug it causes shows up somewhere else.
 | Name an agent as its owner's ("Jessie's Claude") | `agentLabel(owner, provider)` — `@markbase/shared/attribution` | building the string; `agentName` (`@markbase/shared/docs`) is the tool's name alone |
 | A document's front-matter fields (`covers`, `status`, …) | `readCoreFields(properties)` — `@markbase/shared/docs` | parsing `covers` yourself |
 | Ask the server about a document from UI (status, timeline, analytics) | `useDocAnswer(docId, what)` — `@markbase/docs/ui` | a hook with its own fetch-on-change |
+| A document's revisions (track changes: what is not accepted yet, who made it), and accepting or rejecting them | `pendingRevisions`, `acceptRevisions`, `rejectRevisions` — `@markbase/shared/docs`; on the server `revisionsOf` / `revisionsAnswer` — `@markbase/docs/server` | diffing against the last person's version, or splicing the markdown yourself |
 | Which tools a vault takes webhooks from (GitHub, Grafana OnCall) | `WEBHOOK_SOURCES`, `isWebhookSource(v)` — `@markbase/shared/docs` | a list of source names of your own |
 | A button that copies a value (a URL, a secret, a command) | `CopyButton` — `@markbase/ui/copy-button` (`iconOnly` beside a value) | a copy icon wired up by hand |
 | Copy text as part of another action (publish, create a link) | `copyText(text, { copied, failed })` — `@markbase/ui/clipboard` | `navigator.clipboard.writeText` |

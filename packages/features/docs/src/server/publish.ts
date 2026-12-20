@@ -1,8 +1,10 @@
 import { supabase } from "@markbase/server/supabase";
 import {
   behindPublished,
+  acceptedMarkdown,
   checkpoint,
   listVersions,
+  pinText,
   pinVersion,
   pinnedVersion,
   publishedMarkdown,
@@ -41,9 +43,10 @@ const PUBLISHED_LABEL = "Published";
 /**
  * Pin a version of one document as its published one, and say which.
  *
- * With no `version`, the text as it stands is published: it is recorded as a
- * version first (a no-op when the latest version already is that text), and
- * that one is pinned. With a `version`, that existing one is pinned.
+ * With no `version`, the accepted text is published (track changes: what
+ * nobody accepted yet stays off the page), pinned against the latest version,
+ * recorded first (a no-op when the latest version already is the text as it
+ * stands). With a `version`, that existing one is pinned.
  */
 async function pinPublished(
   docId: string,
@@ -52,14 +55,16 @@ async function pinPublished(
   version?: number
 ): Promise<number> {
   const { result } = await editDocCrdt(docId, rowContent ?? "", { actor: by }, (y) => {
-    let index = version;
-    if (index === undefined) {
-      // Recorded here rather than left to the seam, because the pin needs the
-      // index of the version it records. The seam then has nothing new to add.
-      checkpoint(y, { ...versionCredit(by), label: PUBLISHED_LABEL });
-      index = versionCount(y) - 1;
+    if (version !== undefined) {
+      pinVersion(y, version);
+      return version;
     }
-    pinVersion(y, index);
+    // Recorded here rather than left to the seam, because the pin needs the
+    // index of the version it records. The seam then has nothing new to add.
+    checkpoint(y, { ...versionCredit(by), label: PUBLISHED_LABEL });
+    // The accepted text: revisions nobody accepted stay off the public page.
+    const index = versionCount(y) - 1;
+    pinText(y, index, acceptedMarkdown(y));
     return index;
   });
   return result;

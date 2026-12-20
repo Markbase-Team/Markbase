@@ -448,6 +448,39 @@ a[href^="agent:"] {
 .ProseMirror .doc-change-removed-body del {
   color: #b91c1c;
 }
+/* Accept and Reject under a revision: lime for keeping it, quiet for putting the old text back. */
+.ProseMirror .doc-change-review {
+  display: flex;
+  gap: 6px;
+  margin: 6px 0 2px;
+}
+.ProseMirror .doc-change-review button {
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.ProseMirror .doc-change-review button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.ProseMirror .doc-change-review-accept {
+  background: #e5ff6e;
+  color: #111;
+  border: none;
+}
+.ProseMirror .doc-change-review-accept:hover:not(:disabled) {
+  filter: brightness(0.95);
+}
+.ProseMirror .doc-change-review-reject {
+  background: transparent;
+  color: var(--muted-foreground, #6b7280);
+  border: 1px solid var(--border, #e5e7eb);
+}
+.ProseMirror .doc-change-review-reject:hover:not(:disabled) {
+  color: var(--foreground, #111);
+}
 
 /* `![clip](assets/clip.mp4)` plays in place (see video-embed.ts). */
 .ProseMirror video.doc-video {

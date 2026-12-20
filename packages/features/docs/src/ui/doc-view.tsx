@@ -10,7 +10,6 @@ import {
   getMarkdown,
   setMarkdown,
   observeMarkdown,
-  nameFor,
   type DocJSON,
 } from "@markbase/shared/docs";
 import { docCrdtPool, type CrdtEntry } from "./doc-crdt-pool";
@@ -39,7 +38,7 @@ import { DocTimeline } from "./doc-timeline";
 import { useDocFlags } from "./use-doc-flags";
 import { flagsChanged } from "./use-vault-flags";
 import { useDocTimeline } from "./use-doc-timeline";
-import { useChangesBaseline, useInlineChanges } from "./use-inline-changes";
+import { useInlineChanges, type ReviewWay } from "./use-inline-changes";
 import { usePanelOverlay } from "./use-panel-overlay";
 import type { PanelTab } from "./panel-tabs";
 import { AgentChatDock } from "./agent-chat-dock";
@@ -424,18 +423,15 @@ export function DocView({
   const showAside = panelOpen && !(agentHosted && panelTab === "claude");
 
   // The active document's timeline, owned here rather than by the panel: the
-  // editor marks what changed since the reader's baseline whether or not the
-  // panel is open. A guest has no account to confirm with and sees none.
-  const baseline = useChangesBaseline(activeTabId);
-  const timeline = useDocTimeline(activeTabId, !isGuest, baseline.since);
+  // editor marks the revisions (track changes) whether or not the panel is
+  // open. A guest has no account to review with and sees none.
+  const timeline = useDocTimeline(activeTabId, !isGuest);
   // The Timeline is the document's history for everyone. Where the server will
   // not answer (a guest; a file with no server copy) it is worked out here, from
   // the versions alone, and only while it is the tab open.
   const fromServer = !isGuest && timeline.available;
   const versionsHere = useDocVersions(activeTabId, showAside && panelTab === "timeline" && !fromServer);
-  const changeView = useInlineChanges(activeTabId, timeline.timeline, userName, baseline);
-  const lastCheck = timeline.timeline?.last_check?.name;
-  const checkName = lastCheck ? nameFor(lastCheck, userName) : null;
+  const changeView = useInlineChanges(activeTabId, timeline.timeline, userName, timeline.refresh);
   // What Markbase flagged on it. Confirming the text is one way a flag goes,
   // so a confirmation asks for the flags again.
   const flags = useDocFlags(activeTabId, !isGuest);
@@ -444,13 +440,20 @@ export function DocView({
     await flags.refresh();
     flagsChanged();
   }, [timeline.confirm, flags.refresh]);
-  // Marking the changes seen is reading them: for someone who can edit, it is
-  // also the check the Timeline shows, so they never confirm twice.
-  const seenAndChecked = useMemo(
-    () => (editable ? { ...changeView, markSeen: () => { changeView.markSeen(); void confirmAndReflag(); } } : changeView),
-    [editable, changeView, confirmAndReflag],
+  // Accepting every revision is reading the text and standing by it: it is
+  // also the check the Timeline shows, so nobody confirms twice.
+  const acceptAndCheck = useMemo(
+    () => ({
+      ...changeView,
+      review: async (way: ReviewWay, ids: string[] | "all") => {
+        await changeView.review(way, ids);
+        if (way === "accept" && ids === "all") await confirmAndReflag();
+      },
+    }),
+    [changeView, confirmAndReflag],
   );
-  const changes = isGuest ? null : { view: seenAndChecked, checkName };
+  // Revisions are for those who can accept them; a viewer reads the text as it stands.
+  const changes = isGuest || !editable ? null : { view: acceptAndCheck };
 
   // Side by side: while the Flags panel is open, the other document of the
   // flag being looked at is drawn beside this one. The worst flag first; a
@@ -792,6 +795,8 @@ export function DocView({
                       confirming={timeline.confirming}
                       error={timeline.error}
                       checks={fromServer}
+                      tracking={changes ? changeView.tracking : null}
+                      onTracking={(on) => void changeView.setTracking(on)}
                       openVersion={previewIndex}
                       onOpenVersion={setPreviewIndex}
                     />

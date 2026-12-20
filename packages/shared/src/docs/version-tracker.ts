@@ -1,4 +1,4 @@
-import type * as Y from "yjs";
+import * as Y from "yjs";
 import { getMarkdown, observeMarkdown, type Origin } from "./crdt";
 import { checkpoint, listVersions, shouldCheckpoint, versionContent, versionCount, type VersionCredit } from "./versions";
 
@@ -65,7 +65,7 @@ export class VersionTracker {
    * machine, and crediting it here is exactly the misattribution to avoid.
    */
   due(now: number = Date.now()): boolean {
-    if (this.lastOrigin !== this.ownOrigin) return false;
+    if (!this.isOwn(this.lastOrigin)) return false;
     return shouldCheckpoint({
       now,
       lastEditAt: this.lastEditAt,
@@ -88,6 +88,17 @@ export class VersionTracker {
       this.lastContent = content;
     }
     return recorded;
+  }
+
+  /**
+   * Made here: under this client's origin, or an undo or redo of edits made
+   * under it. Yjs applies those under the undo manager as their origin, so
+   * without this an undo was never recorded, and the next writer's version
+   * took it in under their name.
+   */
+  private isOwn(origin: Origin): boolean {
+    if (origin === this.ownOrigin) return true;
+    return origin instanceof Y.UndoManager && this.ownOrigin !== null && origin.trackedOrigins.has(this.ownOrigin);
   }
 
   stop(): void {

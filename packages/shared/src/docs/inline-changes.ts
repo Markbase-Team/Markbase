@@ -59,11 +59,10 @@ export type InlineChangesMode =
   | "rewrite";
 
 /**
- * What the baseline is, for the reader: the version they asked from (their
- * last visit), the last check, or, when they have neither, the last version
- * a person wrote without an agent, so what agents did since is marked.
+ * What the changes are counted from: what is not accepted yet (track changes,
+ * the default), a version the reader asked from, or the last check.
  */
-export type ChangesFrom = { kind: "visit" } | { kind: "check"; name: string } | { kind: "person"; name: string } | { kind: "mine" };
+export type ChangesFrom = { kind: "review" } | { kind: "visit" } | { kind: "check"; name: string };
 
 export interface InlineChanges {
   mode: InlineChangesMode;
@@ -84,6 +83,8 @@ export interface InlineChanges {
 /** The timeline endpoint's answer: the timeline, and the changes since the reader's baseline. */
 export interface TimelineWithChanges extends Timeline {
   changes: InlineChanges;
+  /** Track changes, for those who can edit: whether it is on, and the text the revisions' ids are good for. */
+  review?: { tracking: boolean; base: string };
 }
 
 /** A unit's words: the text of its text nodes, in order, with nothing between. The editor maps offsets in this to positions. */
@@ -95,7 +96,7 @@ export function unitText(node: ChangeUnit["node"]): string {
   return out;
 }
 
-interface Unit {
+export interface Unit {
   key: string;
   text: string;
 }
@@ -106,7 +107,7 @@ interface Unit {
 const UNITS_KEPT = 512;
 const unitsCache = new Map<string, Unit[]>();
 
-function unitsOf(markdown: string): Unit[] {
+export function unitsOf(markdown: string): Unit[] {
   const kept = unitsCache.get(markdown);
   if (kept) {
     // Used again: to the back of the line, so the oldest unused go first.
@@ -121,10 +122,15 @@ function unitsOf(markdown: string): Unit[] {
   return out;
 }
 
+/** A touch with the unit's key after it, so a unit put back as it was can be told from one only reworded. */
+export interface KeyedTouch extends ChangeTouch {
+  key: string;
+}
+
 interface Tracked extends Unit {
   wasKey: string | null;
   was: string | null;
-  touches: ChangeTouch[];
+  touches: KeyedTouch[];
 }
 
 interface Removal {
@@ -139,38 +145,22 @@ const REWRITE_MIN = 4;
 /** Edits by two or more authors, this many in all, read as back and forth. */
 const CHURN_EDITS = 3;
 
-function uniqueActors(actors: readonly EventActor[]): EventActor[] {
+export function uniqueActors(actors: readonly EventActor[]): EventActor[] {
   const seen = new Set<string>();
   return actors.filter((a) => (seen.has(a.name) ? false : (seen.add(a.name), true)));
 }
 
 /**
- * The changes from version `since` to `markdown`, worked out version by
- * version so each change knows who made it. `since` null: the reader has no
- * baseline, and the document is new to them.
- */
-/** The last version a person wrote alone, no agent's hand in it; null when agents wrote every one. */
-export function lastPersonVersion(versions: readonly TimelineVersion[]): TimelineVersion | null {
-  for (let i = versions.length - 1; i >= 0; i--) if (!versions[i].agents?.length) return versions[i];
-  return null;
-}
-
-/**
- * The baseline to work the changes out from. `asked`: a version the reader
- * names (their last visit), "check" for the last check only, or null for the
- * best there is: the last check, else the last version a person wrote.
+ * The baseline a reader asked for instead of what is not accepted yet: a
+ * version they name, or "check" for the last check (none: no baseline).
  */
 export function baselineOf(input: {
-  asked: number | "check" | null;
+  asked: number | "check";
   check: { version: number; name: string } | null;
-  versions: readonly TimelineVersion[];
 }): { since: number | null; from: ChangesFrom | null } {
-  const { asked, check, versions } = input;
+  const { asked, check } = input;
   if (typeof asked === "number") return { since: asked, from: { kind: "visit" } };
-  if (check) return { since: check.version, from: { kind: "check", name: check.name } };
-  if (asked === "check") return { since: null, from: null };
-  const person = lastPersonVersion(versions);
-  return person ? { since: person.index, from: { kind: "person", name: versionActor(person).name } } : { since: null, from: null };
+  return check ? { since: check.version, from: { kind: "check", name: check.name } } : { since: null, from: null };
 }
 
 type ChangesInput = { versions: readonly TimelineVersion[]; since: number | null; from?: ChangesFrom | null; markdown: string };
@@ -184,10 +174,37 @@ export function inlineChanges(input: ChangesInput): InlineChanges {
 export function lineHistory(input: ChangesInput, index: number): { was: string | null; history: ChangeTouch[] } | null {
   const { changes, touches } = tracked(input);
   const unit = changes.units.find((u) => u.index === index);
-  return unit ? { was: unit.was, history: touches.get(index)! } : null;
+  return unit ? { was: unit.was, history: touches.get(index)!.map(plainTouch) } : null;
 }
 
-function tracked(input: ChangesInput): { changes: InlineChanges; touches: Map<number, ChangeTouch[]> } {
+/** A touch as callers see it, without the key it carries here. */
+export function plainTouch(t: KeyedTouch): ChangeTouch {
+  return { version: t.version, at: t.at, actor: t.actor, text: t.text };
+}
+
+/**
+ * Every unit of `markdown` with each version's hand on it since version
+ * `since`, oldest first, by its index in `markdown`. Null when there is no
+ * version `since`.
+ */
+export function touchesSince(versions: readonly TimelineVersion[], since: number, markdown: string): KeyedTouch[][] | null {
+  const baseline = versions.find((v) => v.index === since);
+  return baseline ? replay(versions, baseline, markdown).state.map((u) => u.touches) : null;
+}
+
+/** The changes as a rule, from the units changed and removed: inline, none, or a rewrite. */
+export function modeOf(units: readonly UnitChange[], removed: readonly RemovedRun[], total: number): InlineChangesMode {
+  const touched = units.filter((u) => u.kind !== "format").length + removed.reduce((n, r) => n + r.texts.length, 0);
+  if (total >= REWRITE_MIN && touched / Math.max(total, 1) > REWRITE_SHARE) return "rewrite";
+  return units.length + removed.length ? "inline" : "none";
+}
+
+/** Two or more authors, back and forth: worth a look. */
+export function isChurn(authors: readonly EventActor[], edits: number): boolean {
+  return authors.length >= 2 && edits >= CHURN_EDITS;
+}
+
+function tracked(input: ChangesInput): { changes: InlineChanges; touches: Map<number, KeyedTouch[]> } {
   const { versions, since, markdown } = input;
   const from = input.from ?? null;
   const first = versions[0];
@@ -195,11 +212,40 @@ function tracked(input: ChangesInput): { changes: InlineChanges; touches: Map<nu
   const latest = versions.at(-1)?.index ?? null;
   const current = unitsOf(markdown);
   const empty: InlineChanges = { mode: "none", since, from, latest, created, units: [], removed: [], total: current.length };
-  const touches = new Map<number, ChangeTouch[]>();
+  const touches = new Map<number, KeyedTouch[]>();
   if (since === null) return { changes: { ...empty, mode: versions.length ? "new" : "none" }, touches };
   const baseline = versions.find((v) => v.index === since);
   if (!baseline) return { changes: empty, touches };
+  const { state, anchored } = replay(versions, baseline, markdown);
 
+  const units: UnitChange[] = [];
+  state.forEach((u, index) => {
+    let kind: UnitChangeKind | null;
+    if (u.was === null) kind = "added";
+    else if (u.was !== u.text) kind = "changed";
+    else kind = u.wasKey === u.key ? null : "format";
+    if (!kind || u.touches.length === 0) return;
+    const authors = uniqueActors(u.touches.map((t) => t.actor));
+    touches.set(index, u.touches);
+    units.push({ index, kind, was: u.was, authors, edits: u.touches.length, churn: isChurn(authors, u.touches.length) });
+  });
+
+  const removed: RemovedRun[] = [];
+  for (const [unit, list] of anchored) {
+    removed.push({
+      before: unit === null ? state.length : state.indexOf(unit),
+      texts: list.map((r) => r.text),
+      authors: uniqueActors(list.map((r) => r.actor)),
+      at: list.reduce((a, r) => (r.at > a ? r.at : a), list[0].at),
+    });
+  }
+  removed.sort((a, b) => a.before - b.before);
+  return { changes: { mode: modeOf(units, removed, current.length), since, from, latest, created, units, removed, total: current.length }, touches };
+}
+
+/** The units of `markdown`, walked from `baseline` version by version, and what was removed on the way. */
+function replay(versions: readonly TimelineVersion[], baseline: TimelineVersion, markdown: string): { state: Tracked[]; anchored: Map<Tracked | null, Removal[]> } {
+  const since = baseline.index;
   let state: Tracked[] = unitsOf(baseline.content).map((u) => ({ ...u, wasKey: u.key, was: u.text, touches: [] }));
   // Removals, anchored to the unit they sat before (by object), or the end.
   let anchored = new Map<Tracked | null, Removal[]>();
@@ -209,8 +255,10 @@ function tracked(input: ChangesInput): { changes: InlineChanges; touches: Map<nu
     .map((v) => ({ version: v.index, at: new Date(v.at).toISOString(), actor: versionActor(v), content: v.content }));
   const last = steps.at(-1);
   if ((last?.content ?? baseline.content) !== markdown) {
-    // Text not yet in the history (typed a moment ago): nobody to credit but whoever wrote last.
-    steps.push({ version: (last?.version ?? since) + 1, at: new Date().toISOString(), actor: last?.actor ?? versionActor(baseline), content: markdown });
+    // Text not yet in the history (typed a moment ago): who typed it is not
+    // known until its version is recorded, so nobody is named. Crediting
+    // whoever wrote last put an agent's name on a person's words.
+    steps.push({ version: (last?.version ?? since) + 1, at: new Date().toISOString(), actor: versionActor({}), content: markdown });
   }
 
   for (const step of steps) {
@@ -223,7 +271,7 @@ function tracked(input: ChangesInput): { changes: InlineChanges; touches: Map<nu
       pending = [];
       out.push(unit);
     };
-    const touch = (u: Unit): ChangeTouch => ({ version: step.version, at: step.at, actor: step.actor, text: u.text });
+    const touch = (u: Unit): KeyedTouch => ({ version: step.version, at: step.at, actor: step.actor, text: u.text, key: u.key });
 
     const parts = diffArrays(state.map((u) => u.key), next.map((u) => u.key));
     let si = 0;
@@ -263,39 +311,7 @@ function tracked(input: ChangesInput): { changes: InlineChanges; touches: Map<nu
     state = out;
     anchored = nextAnchored;
   }
-
-  const units: UnitChange[] = [];
-  state.forEach((u, index) => {
-    let kind: UnitChangeKind | null;
-    if (u.was === null) kind = "added";
-    else if (u.was !== u.text) kind = "changed";
-    else kind = u.wasKey === u.key ? null : "format";
-    if (!kind || u.touches.length === 0) return;
-    const authors = uniqueActors(u.touches.map((t) => t.actor));
-    touches.set(index, u.touches);
-    units.push({ index, kind, was: u.was, authors, edits: u.touches.length, churn: authors.length >= 2 && u.touches.length >= CHURN_EDITS });
-  });
-
-  const removed: RemovedRun[] = [];
-  for (const [unit, list] of anchored) {
-    removed.push({
-      before: unit === null ? state.length : state.indexOf(unit),
-      texts: list.map((r) => r.text),
-      authors: uniqueActors(list.map((r) => r.actor)),
-      at: list.reduce((a, r) => (r.at > a ? r.at : a), list[0].at),
-    });
-  }
-  removed.sort((a, b) => a.before - b.before);
-
-  const touched = units.filter((u) => u.kind !== "format").length + removed.reduce((n, r) => n + r.texts.length, 0);
-  let mode: InlineChangesMode = units.length + removed.length ? "inline" : "none";
-  if (current.length >= REWRITE_MIN && touched / Math.max(current.length, 1) > REWRITE_SHARE) mode = "rewrite";
-  return { changes: { mode, since, from, latest, created, units, removed, total: current.length }, touches };
-}
-
-/** Whether every author is the reader themselves, typing: their own changes are not news to them. */
-function onlyViewer(authors: readonly EventActor[], viewer: string): boolean {
-  return authors.length > 0 && authors.every((a) => !a.agent && a.name === viewer);
+  return { state, anchored };
 }
 
 /** A name as the reader should see it: "you" when it is theirs. */
@@ -303,17 +319,14 @@ export function nameFor(name: string, viewer: string | null | undefined): string
   return name === viewer ? "you" : name;
 }
 
-/** The changes as `viewer` should see them: without the ones only they made, and their own last edit called theirs. Their agents' changes stay. */
+/**
+ * The changes as `viewer` should see them: the last check named "you" when it
+ * was theirs. Their own changes stay marked, as in Word: a revision is one
+ * until someone accepts it, whoever made it.
+ */
 export function changesFor(changes: InlineChanges, viewer: string | null | undefined): InlineChanges {
-  if (!viewer) return changes;
-  const units = changes.units.filter((u) => !onlyViewer(u.authors, viewer));
-  const removed = changes.removed.filter((r) => !onlyViewer(r.authors, viewer));
-  const mode = changes.mode === "inline" || changes.mode === "rewrite" ? (units.length + removed.length ? changes.mode : "none") : changes.mode;
-  const from: ChangesFrom | null =
-    changes.from?.kind === "person" && changes.from.name === viewer ? { kind: "mine" }
-    : changes.from?.kind === "check" ? { kind: "check", name: nameFor(changes.from.name, viewer) }
-    : changes.from;
-  return { ...changes, mode, from, units, removed };
+  if (!viewer || changes.from?.kind !== "check") return changes;
+  return { ...changes, from: { kind: "check", name: nameFor(changes.from.name, viewer) } };
 }
 
 /** Who changed what, for the bar above the text: each author with how many units they touched, most first. */

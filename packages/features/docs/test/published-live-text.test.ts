@@ -188,7 +188,7 @@ describe("publishedTabText", () => {
 const OWNER: Actor = { kind: "user", userId: "owner_1", name: "Jessie" };
 
 describe("publishing pins a version", () => {
-  it("publishes the text as it stands and keeps showing it after more edits", async () => {
+  it("publishes the accepted text and keeps showing it after more edits", async () => {
     const { getPublishedTabs, publishDocument, publishVersions } = await import("../src/server/publish");
     rows.push(row({ published_at: null, public_slug: null }));
     crdt.set("d1", crdtOf("# Launch Post\n\nReady to ship.\n"));
@@ -208,9 +208,19 @@ describe("publishing pins a version", () => {
     expect(state).toMatchObject({ version: 0, behind: true });
     expect(state.versions).toHaveLength(1);
 
-    // Publishing again takes the latest text as a new version.
+    // Publishing again takes a new version, but the page shows the accepted
+    // text: the edit is a revision nobody accepted yet (track changes).
     const again = await publishDocument("d1", OWNER);
     expect(again.version).toBe(1);
+    expect((await getPublishedTabs(slug))?.tabs[0].content).toBe("# Launch Post\n\nReady to ship.\n");
+    expect(await publishVersions("d1", null)).toMatchObject({ version: 1, behind: true });
+
+    // Accepted, it is published the next time.
+    const { acceptRevisions } = await import("@markbase/shared/docs");
+    const reviewed = restore(crdt.get("d1")!);
+    acceptRevisions(reviewed, "all");
+    crdt.set("d1", snap(reviewed));
+    expect((await publishDocument("d1", OWNER)).version).toBe(1);
     expect((await getPublishedTabs(slug))?.tabs[0].content).toContain("half-finished thought");
     expect(await publishVersions("d1", null)).toMatchObject({ version: 1, behind: false });
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { baselineOf, changeAuthors, changesFor, inlineChanges, lastPersonVersion, lineHistory, unitText, type InlineChanges } from "../../src/docs/inline-changes";
+import { baselineOf, changeAuthors, changesFor, inlineChanges, lineHistory, unitText, type InlineChanges } from "../../src/docs/inline-changes";
 import { markdownToDoc } from "../../src/docs/markdown";
 import type { TimelineVersion } from "../../src/docs/doc-events";
 
@@ -132,13 +132,14 @@ describe("inlineChanges", () => {
     expect(inlineChanges({ versions: versions.slice(0, 2), since: 0, markdown: texts[1] }).units[0].edits).toBe(1);
   });
 
-  it("credits text not yet in the history to whoever wrote last", () => {
+  it("names nobody for text not yet in the history: its version says who", () => {
     const typed = BASE.replace("Keep the key.", "Keep the key safe.");
-    const c = inlineChanges({ versions: [v(0, BASE), v(1, BASE, { author: "Sam" })], since: 0, markdown: typed });
-    expect(c.units[0].authors).toEqual([{ name: "Sam", agent: false }]);
+    const someone = { name: "Someone", agent: false };
+    const c = inlineChanges({ versions: [v(0, BASE), v(1, BASE, { author: "Sam", agents: ["claude"] })], since: 0, markdown: typed });
+    expect(c.units[0].authors).toEqual([someone]);
     expect(lineHistory({ versions: [v(0, BASE), v(1, BASE, { author: "Sam" })], since: 0, markdown: typed }, c.units[0].index)!.history[0].version).toBe(2);
     const fromBaseline = inlineChanges({ versions: [v(0, BASE, { author: "Ana" })], since: 0, markdown: typed });
-    expect(fromBaseline.units[0].authors).toEqual([{ name: "Ana", agent: false }]);
+    expect(fromBaseline.units[0].authors).toEqual([someone]);
   });
 });
 
@@ -146,28 +147,15 @@ describe("baselineOf", () => {
   const versions = [v(0, BASE, { author: "Jessie" }), v(1, BASE, { author: "Sam" }), v(2, BASE, { author: "Jessie", agents: ["claude"] })];
   const check = { version: 0, name: "Leo" };
 
-  it("starts from the version asked, else the last check", () => {
-    expect(baselineOf({ asked: 2, check, versions })).toEqual({ since: 2, from: { kind: "visit" } });
-    expect(baselineOf({ asked: null, check, versions })).toEqual({ since: 0, from: { kind: "check", name: "Leo" } });
-    expect(baselineOf({ asked: "check", check, versions })).toEqual({ since: 0, from: { kind: "check", name: "Leo" } });
-  });
-
-  it("without a check, starts from the last edit a person made alone, unless only the check was asked for", () => {
-    expect(baselineOf({ asked: null, check: null, versions })).toEqual({ since: 1, from: { kind: "person", name: "Sam" } });
-    expect(baselineOf({ asked: "check", check: null, versions })).toEqual({ since: null, from: null });
-    const agentsOnly = [v(0, BASE, { agents: ["claude"] })];
-    expect(baselineOf({ asked: null, check: null, versions: agentsOnly })).toEqual({ since: null, from: null });
-  });
-
-  it("finds the last version no agent had a hand in", () => {
-    expect(lastPersonVersion(versions)?.index).toBe(1);
-    expect(lastPersonVersion([v(0, BASE, { author: "Jessie", agents: [] })])?.index).toBe(0);
-    expect(lastPersonVersion([])).toBeNull();
+  it("starts from the version asked, else the last check, else nowhere", () => {
+    expect(baselineOf({ asked: 2, check })).toEqual({ since: 2, from: { kind: "visit" } });
+    expect(baselineOf({ asked: "check", check })).toEqual({ since: 0, from: { kind: "check", name: "Leo" } });
+    expect(baselineOf({ asked: "check", check: null })).toEqual({ since: null, from: null });
   });
 
   it("is carried on the changes", () => {
-    const c = inlineChanges({ versions, since: 1, from: { kind: "person", name: "Sam" }, markdown: BASE });
-    expect(c.from).toEqual({ kind: "person", name: "Sam" });
+    const c = inlineChanges({ versions, since: 1, from: { kind: "visit" }, markdown: BASE });
+    expect(c.from).toEqual({ kind: "visit" });
     expect(inlineChanges({ versions, since: null, markdown: BASE }).from).toBeNull();
   });
 });
@@ -200,24 +188,13 @@ describe("changesFor", () => {
     removed: [{ before: 2, texts: ["x"], authors: [{ name: "Jessie", agent: false }], at: "" }],
   };
 
-  it("drops what only the reader typed and keeps their agents' changes", () => {
-    const c = changesFor(base, "Jessie");
-    expect(c.units.map((u) => u.index)).toEqual([1]);
-    expect(c.removed).toEqual([]);
-    expect(c.mode).toBe("inline");
-  });
-
-  it("is nothing when only the reader changed it, and leaves new and no-reader alone", () => {
-    expect(changesFor({ ...base, units: [base.units[0]] }, "Jessie").mode).toBe("none");
-    expect(changesFor({ ...base, mode: "new" }, "Jessie").mode).toBe("new");
+  it("keeps the reader's own changes: a revision is marked for its author too", () => {
+    expect(changesFor(base, "Jessie")).toBe(base);
     expect(changesFor(base, null)).toBe(base);
-    expect(changesFor({ ...base, mode: "rewrite" }, "Sam").mode).toBe("rewrite");
+    expect(changesFor({ ...base, from: { kind: "review" } }, "Jessie").from).toEqual({ kind: "review" });
   });
 
-  it("calls the reader's own last edit theirs, and leaves anyone else's named", () => {
-    const person = { ...base, from: { kind: "person" as const, name: "Jessie" } };
-    expect(changesFor(person, "Jessie").from).toEqual({ kind: "mine" });
-    expect(changesFor(person, "Sam").from).toEqual({ kind: "person", name: "Jessie" });
+  it("calls the reader's own check theirs, and leaves anyone else's named", () => {
     expect(changesFor({ ...base, from: { kind: "visit" } }, "Jessie").from).toEqual({ kind: "visit" });
     expect(changesFor({ ...base, from: { kind: "check", name: "Jessie" } }, "Jessie").from).toEqual({ kind: "check", name: "you" });
     expect(changesFor({ ...base, from: { kind: "check", name: "Sam" } }, "Jessie").from).toEqual({ kind: "check", name: "Sam" });

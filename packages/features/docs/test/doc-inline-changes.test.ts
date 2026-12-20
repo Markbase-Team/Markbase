@@ -4,8 +4,8 @@ import { Editor } from "@tiptap/core";
 import { docExtensions, markdownToDoc, type UnitChange } from "@markbase/shared/docs";
 import { authorColor, chipLabel, DocInlineChanges, groupsOf, initialOf, namesOf, setChangeMarks } from "../src/ui/doc-inline-changes";
 
-// The marks in the text for what changed since the reader's baseline: bars,
-// struck and highlighted words, chips, collapsed removals. Decorations only,
+// The marks in the text for the revisions (track changes): struck and
+// highlighted words, chips with Accept and Reject, collapsed removals. Decorations only,
 // on a real editor; the text itself is never touched.
 
 const MD = "---\ntype: spec\n---\n\n# API\n\nCharges go to POST /v2/checkout now.\n\n- one\n- two\n\nLast line.";
@@ -71,17 +71,17 @@ describe("DocInlineChanges", () => {
     ]);
     expect(chips[3].classList.contains("doc-change-chip--churn")).toBe(true);
     expect(chips[3].querySelector(".doc-change-pop-note")?.textContent).toContain("back and forth");
-    // The history: what the reader saw at once; the versions only once the chip opens, asked for once.
+    // The history: what was there before at once; the versions only once the chip opens, asked for once.
     const who = () => [...chips[3].querySelectorAll(".doc-change-history-row")].map((r) => r.querySelector(".doc-change-history-who")?.textContent ?? r.textContent);
-    expect(who()).toEqual(["You saw"]);
+    expect(who()).toEqual(["Before"]);
     expect(load).not.toHaveBeenCalled();
     const open = (d: Element) => {
       (d as HTMLDetailsElement).open = true;
       d.dispatchEvent(new Event("toggle"));
     };
     open(chips[3]);
-    expect(who()).toEqual(["You saw", "Loading…"]);
-    await vi.waitFor(() => expect(who()).toEqual(["You saw", "v2 · Codex", "v2 · Jessie's Claude", "v2 · Codex"]));
+    expect(who()).toEqual(["Before", "Loading…"]);
+    await vi.waitFor(() => expect(who()).toEqual(["Before", "v2 · Codex", "v2 · Jessie's Claude", "v2 · Codex"]));
     open(chips[3]);
     (chips[3] as HTMLDetailsElement).open = false;
     chips[3].dispatchEvent(new Event("toggle"));
@@ -142,6 +142,63 @@ describe("DocInlineChanges", () => {
     // A change nobody is credited with is marked in no color of anyone's.
     setChangeMarks(ed, { units: [unit({ index: 0, kind: "added", authors: [], edits: 1 })], removed: [{ before: 1, texts: ["x"], authors: [], at: "" }] });
     expect(q(ed, ".doc-change--added")).toHaveLength(1);
+    ed.destroy();
+  });
+
+  it("offers Accept and Reject for each revision in a chip, held while one is on its way", async () => {
+    const ed = editor();
+    const pending: (() => void)[] = [];
+    const review = vi.fn((_way: "accept" | "reject", _ids: string[]) => new Promise<void>((r) => pending.push(r)));
+    setChangeMarks(ed, { units: [unit({ index: 1, was: "Old" }), unit({ index: 2, was: "one" })], removed: [], review });
+    const [chipEl] = q(ed, ".doc-change-chip");
+    const rows = [...chipEl.querySelectorAll(".doc-change-review")];
+    expect(rows).toHaveLength(2);
+    const buttons = (row: Element) => [...row.querySelectorAll("button")] as HTMLButtonElement[];
+    expect(buttons(rows[0]).map((b) => [b.className, b.textContent, b.type])).toEqual([
+      ["doc-change-review-accept", "Accept", "button"],
+      ["doc-change-review-reject", "Reject", "button"],
+    ]);
+    const click = new MouseEvent("click", { bubbles: true, cancelable: true });
+    rows[0].querySelector(".doc-change-review-accept")!.dispatchEvent(click);
+    expect(click.defaultPrevented).toBe(true);
+    expect(review).toHaveBeenLastCalledWith("accept", ["u1"]);
+    expect(buttons(rows[0]).every((b) => b.disabled)).toBe(true);
+    // Only its own row waits.
+    expect(buttons(rows[1]).some((b) => b.disabled)).toBe(false);
+    (rows[1].querySelector(".doc-change-review-reject") as HTMLButtonElement).click();
+    expect(review).toHaveBeenLastCalledWith("reject", ["u2"]);
+    pending[0]();
+    await vi.waitFor(() => expect(buttons(rows[0]).every((b) => !b.disabled)).toBe(true));
+    expect(buttons(rows[1]).every((b) => b.disabled)).toBe(true);
+    pending[1]();
+    await vi.waitFor(() => expect(buttons(rows[1]).every((b) => !b.disabled)).toBe(true));
+    ed.destroy();
+  });
+
+  it("offers Accept and Reject for removed lines, before a unit and at the very end", () => {
+    const ed = editor();
+    const review = vi.fn(async () => {});
+    setChangeMarks(ed, {
+      units: [],
+      removed: [
+        { before: 1, texts: ["Gone."], authors: [codex], at: "" },
+        { before: 9, texts: ["Also gone."], authors: [sam], at: "" },
+      ],
+      review,
+    });
+    const markers = q(ed, ".doc-change-removed");
+    expect(markers.map((m) => m.querySelectorAll(".doc-change-removed-body .doc-change-review button").length)).toEqual([2, 2]);
+    (markers[0].querySelector(".doc-change-review-reject") as HTMLButtonElement).click();
+    expect(review).toHaveBeenLastCalledWith("reject", ["r1"]);
+    (markers[1].querySelector(".doc-change-review-accept") as HTMLButtonElement).click();
+    expect(review).toHaveBeenLastCalledWith("accept", ["r9"]);
+    ed.destroy();
+  });
+
+  it("shows no Accept or Reject without a way to review", () => {
+    const ed = editor();
+    setChangeMarks(ed, { units: [unit({ index: 1, was: "Old" })], removed: [{ before: 2, texts: ["x"], authors: [sam], at: "" }] });
+    expect(q(ed, ".doc-change-review")).toHaveLength(0);
     ed.destroy();
   });
 

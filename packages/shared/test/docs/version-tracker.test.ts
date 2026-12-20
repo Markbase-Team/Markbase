@@ -2,6 +2,8 @@ import { describe, it, expect } from "vitest";
 import { createDoc, setMarkdown } from "../../src/docs/crdt";
 import { listVersions, versionCount } from "../../src/docs/versions";
 import { VersionTracker } from "../../src/docs/version-tracker";
+import { createUndoManager } from "../../src/docs/undo";
+import { getMarkdown } from "../../src/docs/crdt";
 import { EDITOR_ORIGIN } from "../../src/docs/editor-binding";
 
 // The browser's idle ticker and the daemon's sweep share this. What it must
@@ -27,6 +29,30 @@ describe("VersionTracker", () => {
     setMarkdown(doc, "an agent wrote this through the API\n", "remote");
     expect(t.due(Date.now() + 10 * IDLE)).toBe(false);
     expect(versionCount(doc)).toBe(0);
+  });
+
+  it("records an undo of its own edits, but not one of another client's", () => {
+    const doc = createDoc("start\n");
+    const t = new VersionTracker(doc, EDITOR_ORIGIN);
+    const undo = createUndoManager(doc, [EDITOR_ORIGIN]);
+    setMarkdown(doc, "start, typed\n", EDITOR_ORIGIN);
+    t.record({ author: "Jessie" });
+    undo.undo();
+    expect(getMarkdown(doc)).toBe("start\n");
+    expect(t.due(Date.now() + IDLE)).toBe(true);
+    expect(t.record({ author: "Jessie" })).toBe(true);
+    expect(listVersions(doc).map((v) => v.author)).toEqual(["Jessie", "Jessie"]);
+
+    // An undo manager for some other origin is not this client's.
+    const other = createUndoManager(doc, ["remote"]);
+    setMarkdown(doc, "from elsewhere\n", "remote");
+    other.undo();
+    expect(t.due(Date.now() + 2 * IDLE)).toBe(false);
+    // Nor is one for a null origin, against a tracker with no origin.
+    const nobody = new VersionTracker(doc, null);
+    setMarkdown(doc, "again\n", "remote");
+    other.undo();
+    expect(nobody.due(Date.now() + 2 * IDLE)).toBe(false);
   });
 
   it("is the last change that decides whose turn it is", () => {

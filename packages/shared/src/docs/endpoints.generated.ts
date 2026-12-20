@@ -179,9 +179,9 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "scope": "read",
     "summary": "Read one document (markdown + current version)",
     "skill": {
-      "whenToUse": "Always read before you edit — you quote from the current text.",
+      "whenToUse": "Always read before you edit — you quote from the current text. Every edit, yours included, takes effect at once and stays a revision until someone accepts or rejects it: `revisions` says what changed, when and by whom; `content` is the text as it stands.",
       "input": "",
-      "output": "{ doc: { id, title, content: markdown, version }, capability }",
+      "output": "{ doc: { id, title, content: markdown, version }, revisions: [{ id, kind: added | changed | format | removed, was, now, at, by: [{ name, agent }], edits }], tracking, revisions_base, capability }",
       "example": "curl -s -H \"$AUTH\" -H \"$CLIENT\" \"$BASE/docs/$ID\" | jq -r '.doc.content'"
     }
   },
@@ -704,9 +704,9 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "scope": "read",
     "summary": "Timeline: what happened to the document, who last checked it, what changed since",
     "skill": {
-      "whenToUse": "To see what happened to a document before relying on it or changing it: every edit with its new text, every property change, who checked it and when, and the pull requests and incidents linked to it, with the tools' own times. changes_since counts what outdates the text since the last check; changed_blocks are the blocks of the text that changed since. changes says what changed in each block since version `since` (default: the last check, else the last version a person wrote without an agent), and who changed it.",
+      "whenToUse": "To see what happened to a document before relying on it or changing it: every edit with its new text, every property change, who checked it and when, and the pull requests and incidents linked to it, with the tools' own times. changes_since counts what outdates the text since the last check; changed_blocks are the blocks of the text that changed since. changes says what changed in each block and who changed it: by default the pending revisions (track changes: every edit stays one until someone accepts or rejects it), or since version `since`, or since the last check with since=check.",
       "input": "?since=<version index> | check (optional)",
-      "output": "{ events: [{ id, kind, source, at, actor: { name, agent }, title?, ref?, url?, fields, link }], last_check: { id, by, name, at, version } | null, changes_since, changed_blocks: [number], changes: { mode, since, from, latest, created, units: [{ index, kind, was, authors, edits, churn }], removed: [{ before, texts, authors, at }], total } }",
+      "output": "{ events: [{ id, kind, source, at, actor: { name, agent }, title?, ref?, url?, fields, link }], last_check: { id, by, name, at, version } | null, changes_since, changed_blocks: [number], changes: { mode, since, from, latest, created, units: [{ index, kind, was, authors, edits, churn }], removed: [{ before, texts, authors, at }], total }, review?: { tracking, base } }",
       "example": "curl -s -H \"$AUTH\" -H \"$CLIENT\" \"$BASE/docs/$ID/timeline\" | jq '{last_check, changes_since}'"
     }
   },
@@ -720,8 +720,8 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
       {
         "name": "since",
         "type": "number",
-        "required": true,
-        "description": "The version the changes are counted from: the timeline's changes.since."
+        "required": false,
+        "description": "The version the changes are counted from, when the timeline was asked from one. Left out: a pending revision's history."
       },
       {
         "name": "unit",
@@ -730,7 +730,7 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
         "description": "The changed block's index: a unit's index in the timeline's changes."
       }
     ],
-    "summary": "One changed block's history since a version",
+    "summary": "One changed block's history: a pending revision's, or since a version",
     "humanOnly": true,
     "why": "Feeds the popover on a changed block in the editor. An agent reads every edit whole with docs_docTimeline."
   },
@@ -1024,6 +1024,96 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
       "input": "{ \"flag\": \"<id>\", \"note\": \"...\" }",
       "output": "{ dismissed: true }",
       "example": "curl -s -X POST -H \"$AUTH\" -H \"$CLIENT\" -H \"content-type: application/json\" -d '{\"flag\":\"'$FLAG'\"}' \"$BASE/docs/$ID/flags/dismiss\""
+    }
+  },
+  {
+    "id": "docs_acceptRevisions",
+    "method": "POST",
+    "path": "/docs/:id/revisions/accept",
+    "capability": "editor",
+    "scope": "write",
+    "params": [
+      {
+        "name": "ids",
+        "type": "json",
+        "required": false,
+        "description": "The revisions, as an array of the ids docs_readDoc gives (\"u3\", \"r5\"). Or all."
+      },
+      {
+        "name": "all",
+        "type": "boolean",
+        "required": false,
+        "description": "Every revision."
+      },
+      {
+        "name": "base",
+        "type": "string",
+        "required": true,
+        "description": "The base docs_readDoc gave with the revisions: which text their ids were read from."
+      }
+    ],
+    "summary": "Accept revisions: keep the text, drop the mark",
+    "skill": {
+      "whenToUse": "When a revision is right as it is. The text does not change; it stops being marked. Read the document first: ids and base come with its revisions.",
+      "input": "{ ids: [\"u3\", \"r5\"] | all: true, base }",
+      "output": "{ revisions, tracking, base }  ·  409 with the revisions now when the text changed since base",
+      "example": "curl -s -X POST -H \"$AUTH\" -H \"$CLIENT\" -H 'content-type: application/json' \\\n  -d '{\"ids\":[\"u3\"],\"base\":\"'\"$BASE_MARK\"'\"}' \"$BASE/docs/$ID/revisions/accept\""
+    }
+  },
+  {
+    "id": "docs_rejectRevisions",
+    "method": "POST",
+    "path": "/docs/:id/revisions/reject",
+    "capability": "editor",
+    "scope": "write",
+    "params": [
+      {
+        "name": "ids",
+        "type": "json",
+        "required": false,
+        "description": "The revisions, as an array of the ids docs_readDoc gives (\"u3\", \"r5\"). Or all."
+      },
+      {
+        "name": "all",
+        "type": "boolean",
+        "required": false,
+        "description": "Every revision."
+      },
+      {
+        "name": "base",
+        "type": "string",
+        "required": true,
+        "description": "The base docs_readDoc gave with the revisions: which text their ids were read from."
+      }
+    ],
+    "summary": "Reject revisions: put the accepted text back",
+    "skill": {
+      "whenToUse": "When a revision should not stand. Its block goes back to the accepted text, as an edit credited to you. Read the document first: ids and base come with its revisions.",
+      "input": "{ ids: [\"u3\", \"r5\"] | all: true, base }",
+      "output": "{ revisions, tracking, base }  ·  409 with the revisions now when the text changed since base",
+      "example": "curl -s -X POST -H \"$AUTH\" -H \"$CLIENT\" -H 'content-type: application/json' \\\n  -d '{\"ids\":[\"u3\"],\"base\":\"'\"$BASE_MARK\"'\"}' \"$BASE/docs/$ID/revisions/reject\""
+    }
+  },
+  {
+    "id": "docs_setTracking",
+    "method": "PUT",
+    "path": "/docs/:id/tracking",
+    "capability": "editor",
+    "scope": "write",
+    "params": [
+      {
+        "name": "on",
+        "type": "boolean",
+        "required": true,
+        "description": "Whether edits become revisions."
+      }
+    ],
+    "summary": "Turn track changes on or off",
+    "skill": {
+      "whenToUse": "Only when the person asks. Tracking is on by default: every edit stays a revision until someone accepts or rejects it.",
+      "input": "{ on: boolean }",
+      "output": "{ revisions, tracking, base }",
+      "example": "curl -s -X PUT -H \"$AUTH\" -H \"$CLIENT\" -H 'content-type: application/json' -d '{\"on\":false}' \"$BASE/docs/$ID/tracking\""
     }
   }
 ];

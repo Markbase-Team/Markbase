@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Bot, Check, CircleCheck, GitMerge, Siren } from "lucide-react";
+import { Bot, Check, CircleCheck, GitMerge, Siren, ToggleLeft, ToggleRight } from "lucide-react";
 import { eventLine, isCard, type DocEvent, type Timeline } from "@markbase/shared/docs";
 import { Button } from "@markbase/ui/button";
 import { cn } from "@markbase/ui/utils";
@@ -157,6 +157,8 @@ export function DocTimeline({
   confirming,
   error,
   checks = true,
+  tracking = null,
+  onTracking,
   openVersion = null,
   onOpenVersion,
   now = new Date(),
@@ -170,6 +172,9 @@ export function DocTimeline({
   error: string | null;
   /** Whether the document can be checked here: not on a share link, nor in a file with no server copy. */
   checks?: boolean;
+  /** Track changes, for someone who can edit: on or off. Null: no switch. */
+  tracking?: boolean | null;
+  onTracking?: (on: boolean) => void;
   /** The version open in the main area, if any. */
   openVersion?: number | null;
   /** Open a version in the main area; null goes back to the document. */
@@ -188,6 +193,17 @@ export function DocTimeline({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="doc-timeline">
+      {tracking !== null && onTracking && (
+        <button
+          type="button"
+          onClick={() => onTracking(!tracking)}
+          className="mb-3 inline-flex w-fit items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+          data-testid="tracking-switch"
+        >
+          {tracking ? <ToggleRight className="size-4 text-foreground" /> : <ToggleLeft className="size-4" />}
+          {tracking ? "Track changes on" : "Track changes off"}
+        </button>
+      )}
       <div className="min-h-0 flex-1 overflow-y-auto pr-1">
         {hidden > 0 && (
           <button type="button" onClick={() => setAll(true)} className="pb-3 text-xs text-muted-foreground hover:text-foreground">

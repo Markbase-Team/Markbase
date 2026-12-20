@@ -194,7 +194,21 @@ export {
   type MarkdownLens,
 } from "./media";
 export { chooseRevival, type RevivalCandidate, type Revival } from "./revive";
-export { pinnedVersion, pinVersion, publishedMarkdown, behindPublished } from "./publish-pin";
+export { pinnedVersion, pinVersion, pinText, publishedMarkdown, behindPublished } from "./publish-pin";
+export { readReview, type ReviewState } from "./review-state";
+export {
+  pendingRevisions,
+  acceptRevisions,
+  rejectRevisions,
+  setTracking,
+  ensureReview,
+  acceptedMarkdown,
+  RevisionError,
+  textFingerprint,
+  type Revision,
+  type RevisionKind,
+  type PendingRevisions,
+} from "./revisions";
 export {
   CORE_FIELDS,
   DOC_STATUSES,
@@ -256,7 +270,6 @@ export {
   inlineChanges,
   lineHistory,
   baselineOf,
-  lastPersonVersion,
   changesFor,
   nameFor,
   changeAuthors,

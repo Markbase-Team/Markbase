@@ -5,10 +5,10 @@ import { describe, expect, it, vi } from "vitest";
 import { markdownToDoc, type DocJSON, type UnitChange } from "@markbase/shared/docs";
 import type { InlineChangesView } from "../src/ui/use-inline-changes";
 
-// The editor with the changes since the reader's baseline: marked in the
-// text, with the bar that says what they are under it; with nothing to mark,
-// neither. The CRDT binding, the vault's media and
-// the agent roster are not what this is about and are mocked away.
+// The editor with its revisions (track changes): marked in the text, with the
+// bar that says what they are under it; with nothing to mark, neither. The
+// CRDT binding, the vault's media and the agent roster are not what this is
+// about and are mocked away.
 
 vi.mock("../src/ui/use-crdt-sync", () => ({ useCrdtSync: () => ({ status: "synced" }) }));
 vi.mock("../src/ui/use-vault-media", () => ({
@@ -26,13 +26,17 @@ const unit = (index: number): UnitChange => ({ index, kind: "added", was: null, 
 
 function view(units: UnitChange[]): InlineChangesView {
   return {
-    changes: { mode: units.length ? "inline" : "none", since: 1, from: null, latest: 2, created: null, units, removed: [], total: 5 },
+    changes: { mode: units.length ? "inline" : "none", since: 1, from: { kind: "review" }, latest: 2, created: null, units, removed: [], total: 5 },
     marks: units.length ? { units, removed: [] } : null,
-    baseline: "visit",
-    setBaseline: () => {},
+    shown: true,
+    setShown: () => {},
     showRewrite: false,
     setShowRewrite: () => {},
-    markSeen: () => {},
+    tracking: true,
+    busy: false,
+    error: null,
+    review: async () => {},
+    setTracking: async () => {},
   };
 }
 
@@ -46,24 +50,24 @@ async function marked(): Promise<string[]> {
   });
 }
 
-describe("DocEditor with the changes since the reader's baseline", () => {
-  it("marks the changed units, with the bar under the text", async () => {
-    render(<DocEditor docId="d1" initialDoc={doc} seedMarkdown={MD} editable changes={{ view: view([unit(2)]), checkName: "Sam" }} />);
+describe("DocEditor with its revisions", () => {
+  it("marks the revised units, with the bar under the text", async () => {
+    render(<DocEditor docId="d1" initialDoc={doc} seedMarkdown={MD} editable changes={{ view: view([unit(2)]) }} />);
     expect(await marked()).toEqual(["Roll back."]);
-    expect(screen.getByTestId("changes-bar").textContent).toContain("1 change");
+    expect(screen.getByTestId("changes-bar").textContent).toContain("1 revision");
     // Under the text, so its coming never moves the text down.
     const bar = screen.getByTestId("changes-bar");
     const text = document.querySelector(".ProseMirror")!;
     expect(text.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("marks nothing and shows no bar without changes, and follows new ones", async () => {
+  it("marks nothing and shows no bar without revisions, and follows new ones", async () => {
     const { rerender } = render(<DocEditor docId="d1" initialDoc={doc} seedMarkdown={MD} editable />);
     expect(await marked()).toEqual([]);
     expect(screen.queryByTestId("changes-bar")).toBeNull();
-    rerender(<DocEditor docId="d1" initialDoc={doc} seedMarkdown={MD} editable changes={{ view: view([unit(0), unit(3)]), checkName: null }} />);
+    rerender(<DocEditor docId="d1" initialDoc={doc} seedMarkdown={MD} editable changes={{ view: view([unit(0), unit(3)]) }} />);
     expect(await marked()).toEqual(["API", "Then wait."]);
-    rerender(<DocEditor docId="d1" initialDoc={doc} seedMarkdown={MD} editable changes={{ view: view([]), checkName: null }} />);
+    rerender(<DocEditor docId="d1" initialDoc={doc} seedMarkdown={MD} editable changes={{ view: view([]) }} />);
     expect(await marked()).toEqual([]);
     expect(screen.queryByTestId("changes-bar")).toBeNull();
   });
