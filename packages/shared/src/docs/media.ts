@@ -127,6 +127,20 @@ export function docAssetHref(docId: string, target: string): string {
   return `${docAssetsPath(docId)}&path=${encodeURIComponent(target)}`;
 }
 
+/** The target a `docAssetHref` link stands for, or null for any other src. */
+export function docAssetTargetOf(src: string): string | null {
+  if (!src.startsWith(docAssetsPath(""))) return null;
+  return new URLSearchParams(src.slice(src.indexOf("?") + 1)).get("path");
+}
+
+/**
+ * Is this rendered `src` a video? A published page's src is a `docAssetHref`,
+ * whose extension sits in its `path`, so that is what is judged there.
+ */
+export function isVideoSrc(src: string): boolean {
+  return isVideoTarget(docAssetTargetOf(src) ?? src);
+}
+
 /** The document's markdown with each vault image pointed at its `docAssetHref`. */
 export function linkDocImages(markdown: string, docId: string): string {
   return rewriteImageRefs(markdown, (t) => (isExternalRef(t) ? null : docAssetHref(docId, t)));

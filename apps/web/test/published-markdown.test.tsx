@@ -15,7 +15,9 @@ const published = { tabs, publishedAt: "2026-12-01T00:00:00Z", updatedAt: "2026-
 
 vi.mock("@markbase/docs/server", () => ({
   getPublishedTabs: async (slug: string) =>
-    slug === "launch-plan-abc" ? published : slug === "one-image" ? { ...published, tabs: [{ id: "t9", title: "Pic", content: "![a](assets/a.gif)" }] } : null,
+    slug === "launch-plan-abc" ? published : slug === "one-image" ? { ...published, tabs: [{ id: "t9", title: "Pic", content: "![a](assets/a.gif)" }] }
+    : slug === "one-video" ? { ...published, tabs: [{ id: "t8", title: "Clip", content: "![x](assets/clip.mp4)" }] }
+    : null,
   getUserDisplay: async () => ({ name: "Jessie" }),
 }));
 vi.mock("@markbase/docs/ui/tiptap.css", () => ({}));
@@ -53,5 +55,14 @@ describe("the published page's images", () => {
     const { default: PublishedDocPage } = await import("@/app/p/[slug]/page");
     const html = renderToStaticMarkup(await PublishedDocPage({ params: Promise.resolve({ slug: "one-image" }) }));
     expect(html).toContain('src="/api/v1/assets?doc=t9&amp;path=assets%2Fa.gif"');
+  });
+});
+
+describe("the published page's videos", () => {
+  it("plays a vault video from the same route", async () => {
+    const { default: PublishedDocPage } = await import("@/app/p/[slug]/page");
+    const html = renderToStaticMarkup(await PublishedDocPage({ params: Promise.resolve({ slug: "one-video" }) }));
+    expect(html).toContain('<video class="doc-video" src="/api/v1/assets?doc=t8&amp;path=assets%2Fclip.mp4" controls');
+    expect(html).not.toContain("assets%2Fclip.mp4\" alt");
   });
 });

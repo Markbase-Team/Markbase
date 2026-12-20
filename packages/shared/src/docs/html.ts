@@ -1,5 +1,6 @@
 import MarkdownIt from "markdown-it";
 import markdownItMark from "markdown-it-mark";
+import { isVideoSrc } from "./media";
 
 // Lightweight markdown → HTML for the public published page. No tiptap here, so
 // server pages can import it cheaply. html:false blocks raw embedded HTML; the
@@ -23,6 +24,23 @@ md.renderer.rules.fence = (tokens, idx, options, env, self) => {
   return fence
     ? fence(tokens, idx, options, env, self)
     : self.renderToken(tokens, idx, options);
+};
+
+// `![clip](assets/clip.mp4)` is a video (Obsidian embeds it by the extension),
+// drawn as a player, as the editor draws it. Emitted by the renderer because
+// raw HTML is off. The src goes to the route that redirects to the file.
+// markdown-it always ships an image rule; it is what every non-video keeps.
+const image = md.renderer.rules.image!;
+md.renderer.rules.image = (tokens, idx, options, env, self) => {
+  const token = tokens[idx];
+  // markdown-it sets src on every image token, an empty target included.
+  const src = token.attrGet("src") as string;
+  if (!isVideoSrc(src)) {
+    return image(tokens, idx, options, env, self);
+  }
+  const esc = md.utils.escapeHtml;
+  const label = token.content ? ` aria-label="${esc(token.content)}"` : "";
+  return `<video class="doc-video" src="${esc(src)}" controls playsinline preload="metadata"${label}></video>`;
 };
 
 export function markdownToHtml(markdown: string): string {

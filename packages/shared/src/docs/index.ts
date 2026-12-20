@@ -180,6 +180,8 @@ export {
   docAssetHref,
   linkDocImages,
   isVideoTarget,
+  isVideoSrc,
+  docAssetTargetOf,
   isMediaFileType,
   assetPathFor,
   MediaRegistry,
