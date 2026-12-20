@@ -106,6 +106,15 @@ describe("isAssetPath", () => {
     }
   });
 
+  it("carries exactly the files it can name a content type for", () => {
+    for (const p of ["a.avif", "a.bmp", "a.ico", "a.m4a", "a.wav", "a.gif", "a.webp", "a.jpg"]) {
+      expect(isAssetPath(p), p).toBe(true);
+      expect(mimeForPath(p), p).not.toBe("application/octet-stream");
+    }
+    // Every video the editor plays uploads as a video, not a download.
+    for (const p of ["a.mp4", "a.webm", "a.mov"]) expect(mimeForPath(p), p).toMatch(/^video\//);
+  });
+
   it("leaves documents and other files alone", () => {
     for (const p of ["notes/a.md", "src/x.ts", "a.mp4.txt", "mp4"]) expect(isAssetPath(p), p).toBe(false);
   });

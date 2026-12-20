@@ -67,7 +67,7 @@ export function hashFile(absPath: string): string {
   return createHash("sha256").update(readFileSync(absPath)).digest("hex");
 }
 
-/** Extension → content type. Keep in step with isAssetPath. */
+/** Extension → content type. Also the list of files we carry as assets (`isAssetPath`). */
 const MIME: Record<string, string> = {
   png: "image/png",
   jpg: "image/jpeg",
@@ -97,15 +97,18 @@ const MIME: Record<string, string> = {
  */
 export function mimeForPath(path: string): string {
   const ext = path.split(".").pop()?.toLowerCase() ?? "";
-  return (ext !== path.toLowerCase() && MIME[ext]) || "application/octet-stream";
+  return (ext !== path.toLowerCase() && MIME[ext]) || OCTET_STREAM;
 }
 
+const OCTET_STREAM = "application/octet-stream";
+
 /**
- * Is this a file we carry as an asset rather than a document? Videos by the
+ * Is this a file we carry as an asset rather than a document? One we can name
+ * a content type for, so the list lives once, in `MIME`. Videos also by the
  * editor's own rule (`isVideoTarget`), so a format it plays is one we sync.
  */
 export function isAssetPath(path: string): boolean {
-  return isVideoTarget(path) || /\.(png|jpe?g|gif|webp|svg|avif|bmp|ico|m4a|mp3|wav|pdf)$/i.test(path);
+  return isVideoTarget(path) || mimeForPath(path) !== OCTET_STREAM;
 }
 
 /**
