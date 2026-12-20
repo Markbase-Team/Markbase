@@ -6,8 +6,8 @@ import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { relativeTime } from "@markbase/ui/relative-time";
 import { diffTokens, forEachChangeUnit, unitText, type ChangeTouch, type EventActor, type RemovedRun, type UnitChange } from "@markbase/shared/docs";
 
-// What changed since the reader's baseline, marked in the text itself and
-// never written into the document: ProseMirror decorations only.
+// The revisions (track changes: what nobody accepted yet), marked in the text
+// itself and never written into the document: ProseMirror decorations only.
 //
 //   added    the block tinted green
 //   changed  the old words struck through in red and the new ones in green,
@@ -20,17 +20,41 @@ import { diffTokens, forEachChangeUnit, unitText, type ChangeTouch, type EventAc
 // Neighboring changes by the same people share one chip at their first
 // block: who, and how many. The chip opens the history of each change,
 // version by version, so a line four versions rewrote shows once, net, with
-// how it got there one click away. That history is asked for when the chip
-// opens, not before: most chips are never opened.
+// how it got there one click away, with Accept and Reject for each. That
+// history is asked for when the chip opens, not before: most chips are never
+// opened.
 
 /** One changed block's history since the baseline, oldest first. */
 export type LoadHistory = (index: number) => Promise<ChangeTouch[]>;
+
+/** Accept or reject revisions, by id: `u<index>` for a unit, `r<index>` for the units removed before it. */
+export type Review = (way: "accept" | "reject", ids: string[]) => Promise<void>;
 
 export interface ChangeMarks {
   units: readonly UnitChange[];
   removed: readonly RemovedRun[];
   /** Where the chips get their history when opened. Without it they show what the reader saw alone. */
   history?: LoadHistory;
+  /** Accept and reject from the marks. Without it, the marks only show. */
+  review?: Review;
+}
+
+/** Accept and Reject for one revision. */
+function reviewButtons(id: string, review: Review): HTMLElement {
+  const row = el("div", "doc-change-review");
+  for (const way of ["accept", "reject"] as const) {
+    const button = el("button", `doc-change-review-${way}`, way === "accept" ? "Accept" : "Reject");
+    button.type = "button";
+    button.addEventListener("click", (e) => {
+      e.preventDefault();
+      for (const b of row.querySelectorAll("button")) b.disabled = true;
+      void review(way, [id]).finally(() => {
+        for (const b of row.querySelectorAll("button")) b.disabled = false;
+      });
+    });
+    row.appendChild(button);
+  }
+  return row;
 }
 
 const marksKey = new PluginKey<ChangeMarks | null>("docInlineChanges");
@@ -93,7 +117,7 @@ function uniqueByName(actors: readonly EventActor[]): EventActor[] {
 }
 
 /** The chip, with the history of each change in the group behind it, asked for the first time it opens. */
-function chip(group: readonly UnitChange[], load?: LoadHistory): HTMLElement {
+function chip(group: readonly UnitChange[], load?: LoadHistory, review?: Review): HTMLElement {
   const authors = uniqueByName(group.flatMap((u) => u.authors));
   const churn = group.some((u) => u.churn);
   const details = el("details", churn ? "doc-change-chip doc-change-chip--churn" : "doc-change-chip");
@@ -109,12 +133,13 @@ function chip(group: readonly UnitChange[], load?: LoadHistory): HTMLElement {
     const list = el("ol", "doc-change-history");
     if (u.was !== null) {
       const row = el("li", "doc-change-history-row");
-      row.appendChild(el("span", "doc-change-history-who", "You saw"));
+      row.appendChild(el("span", "doc-change-history-who", "Before"));
       row.appendChild(el("span", "doc-change-history-text doc-change-history-text--was", u.was));
       list.appendChild(row);
     }
     if (load) lists.push([u.index, list]);
     pop.appendChild(list);
+    if (review) pop.appendChild(reviewButtons(`u${u.index}`, review));
   }
   details.appendChild(pop);
   let asked = false;
@@ -150,13 +175,14 @@ async function showHistory(list: HTMLElement, load: () => Promise<ChangeTouch[]>
 }
 
 /** The collapsed marker for lines that were there and are gone. */
-function removedMarker(run: RemovedRun): HTMLElement {
+function removedMarker(run: RemovedRun, review?: Review): HTMLElement {
   const details = el("details", "doc-change-removed");
   details.contentEditable = "false";
   const n = run.texts.length;
   details.appendChild(el("summary", "", `${n} ${n === 1 ? "line" : "lines"} removed by ${namesOf(run.authors)}`));
   const body = el("div", "doc-change-removed-body");
   for (const text of run.texts) body.appendChild(el("del", "", text || "(empty line)"));
+  if (review) body.appendChild(reviewButtons(`r${run.before}`, review));
   details.appendChild(body);
   return details;
 }
@@ -232,7 +258,7 @@ function decorate(doc: PMNode, marks: ChangeMarks): DecorationSet {
     count = index + 1;
     const node = unit.node as PMNode;
     const run = removedAt.get(index);
-    if (run) decos.push(Decoration.widget(unit.pos, () => removedMarker(run), { side: -1, key: `removed:${index}:${run.texts.join("\n")}`, ignoreSelection: true, stopEvent: () => true }));
+    if (run) decos.push(Decoration.widget(unit.pos, () => removedMarker(run, marks.review), { side: -1, key: `removed:${index}:${run.texts.join("\n")}`, ignoreSelection: true, stopEvent: () => true }));
     const change = byIndex.get(index);
     if (!change) return;
     const classes = ["doc-change", `doc-change--${change.kind}`];
@@ -245,11 +271,11 @@ function decorate(doc: PMNode, marks: ChangeMarks): DecorationSet {
       const last = textRuns(node, unit.pos).at(-1);
       const end = last ? last.pos + last.len : unit.pos + node.nodeSize - 1;
       const key = `chip:${index}:${JSON.stringify(group.map((g) => [g.index, g.edits, g.authors.map((a) => a.name)]))}`;
-      decos.push(Decoration.widget(end, () => chip(group, marks.history), { side: 1, key, ignoreSelection: true, stopEvent: () => true }));
+      decos.push(Decoration.widget(end, () => chip(group, marks.history, marks.review), { side: 1, key, ignoreSelection: true, stopEvent: () => true }));
     }
   });
   const tail = marks.removed.find((r) => r.before >= count);
-  if (tail) decos.push(Decoration.widget(doc.content.size, () => removedMarker(tail), { side: 1, key: `removed:end:${tail.texts.join("\n")}`, ignoreSelection: true, stopEvent: () => true }));
+  if (tail) decos.push(Decoration.widget(doc.content.size, () => removedMarker(tail, marks.review), { side: 1, key: `removed:end:${tail.texts.join("\n")}`, ignoreSelection: true, stopEvent: () => true }));
   return DecorationSet.create(doc, decos);
 }
 

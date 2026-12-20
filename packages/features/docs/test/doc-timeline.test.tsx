@@ -183,4 +183,22 @@ describe("DocTimeline", () => {
     expect(del.tagName).toBe("DEL");
     expect(screen.queryByText("Empty lines removed.")).toBeNull();
   });
+
+  it("has a track changes switch for an editor, and none without one", () => {
+    const onTracking = vi.fn();
+    const { rerender } = draw(timeline(), { tracking: true, onTracking });
+    const sw = screen.getByTestId("tracking-switch");
+    expect(text(sw)).toBe("Track changes on");
+    fireEvent.click(sw);
+    expect(onTracking).toHaveBeenLastCalledWith(false);
+    rerender(<DocTimeline timeline={timeline()} loading={false} editable onConfirm={vi.fn()} confirming={false} error={null} now={NOW} tracking={false} onTracking={onTracking} />);
+    expect(text(screen.getByTestId("tracking-switch"))).toBe("Track changes off");
+    fireEvent.click(screen.getByTestId("tracking-switch"));
+    expect(onTracking).toHaveBeenLastCalledWith(true);
+    // Null (not an editor), or nothing to call: no switch.
+    rerender(<DocTimeline timeline={timeline()} loading={false} editable onConfirm={vi.fn()} confirming={false} error={null} now={NOW} tracking={null} onTracking={onTracking} />);
+    expect(screen.queryByTestId("tracking-switch")).toBeNull();
+    rerender(<DocTimeline timeline={timeline()} loading={false} editable onConfirm={vi.fn()} confirming={false} error={null} now={NOW} tracking />);
+    expect(screen.queryByTestId("tracking-switch")).toBeNull();
+  });
 });

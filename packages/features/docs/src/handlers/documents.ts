@@ -12,6 +12,8 @@ import {
 } from "@markbase/shared/docs";
 import {
   adoptedFileActor,
+  atLeast,
+  revisionsAnswer,
   createDocument,
   deleteDocumentGroup,
   fileWriterOf,
@@ -238,9 +240,9 @@ export const readDocEndpoint = endpoint({
   summary: "Read one document (markdown + current version)",
   skill: {
     whenToUse:
-      "Always read before you edit — you quote from the current text.",
+      "Always read before you edit — you quote from the current text. Every edit, yours included, takes effect at once and stays a revision until someone accepts or rejects it: `revisions` says what changed, when and by whom; `content` is the text as it stands.",
     input: "",
-    output: '{ doc: { id, title, content: markdown, version }, capability }',
+    output: '{ doc: { id, title, content: markdown, version }, revisions: [{ id, kind: added | changed | format | removed, was, now, at, by: [{ name, agent }], edits }], tracking, revisions_base, capability }',
     example: `curl -s -H "$AUTH" -H "$CLIENT" "$BASE/docs/$ID" | jq -r '.doc.content'`,
   },
 }, async (req, { id }, auth) => {
@@ -269,18 +271,24 @@ export const readDocEndpoint = endpoint({
       ? readDocCrdt(id, auth.doc.content, (doc) => ({
           content: getMarkdown(doc),
           doc_json: derivedDoc(doc),
+          // Track changes: what is not accepted yet, and who did it. For
+          // those who can edit; a viewer reads the text as it stands.
+          review: atLeast(auth.capability, "editor") ? revisionsAnswer(doc) : null,
         }))
       : Promise.resolve({
           content: auth.doc.content,
           doc_json: emptyDoc().toJSON() as DocJSON,
+          review: null,
         }),
   ]);
+  const review = derived.review ? { revisions: derived.review.revisions, tracking: derived.review.tracking, revisions_base: derived.review.base } : {};
 
   if (viaMcp(req)) {
-    return json({ doc: forAgent({ ...auth.doc, content: derived.content }), capability: auth.capability, tabs });
+    return json({ doc: forAgent({ ...auth.doc, content: derived.content }), ...review, capability: auth.capability, tabs });
   }
   return json({
     doc: { ...auth.doc, content: derived.content, doc_json: derived.doc_json },
+    ...review,
     capability: auth.capability,
     tabs,
   });

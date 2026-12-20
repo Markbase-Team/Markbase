@@ -533,6 +533,43 @@ export function splitFrontmatter(markdown: string): {
   return { frontmatter: null, body: markdown };
 }
 
+/** `target` with the frontmatter block of `source` in place of its own: the raw text, never re-serialized. */
+export function withFrontmatterOf(target: string, source: string): string {
+  const head = (m: string): string => m.slice(0, m.length - splitFrontmatter(m).body.length);
+  const want = head(source);
+  const have = head(target);
+  return want === have ? target : want + target.slice(have.length);
+}
+
+/** Where one change unit sits in a markdown text: lines `start` up to, not including, `end`. */
+export interface LineRange {
+  start: number;
+  end: number;
+}
+
+/**
+ * The source lines of each change unit (a top-level block, or one item of a
+ * top-level list, as forEachChangeUnit counts them), in the lines of the whole
+ * text, frontmatter included. markdown-it's block tokens carry the lines they
+ * came from; the parser turns each top-level one into one node, so the two
+ * line up. The trailing paragraph markdownToDoc adds has no lines: it is not
+ * here.
+ */
+export function unitLineRanges(markdown: string): LineRange[] {
+  const { body } = splitFrontmatter(markdown);
+  const offset = markdown.slice(0, markdown.length - body.length).split("\n").length - 1;
+  const out: LineRange[] = [];
+  let list = false;
+  for (const tok of md.parse(body, {})) {
+    if (tok.level === 0 && (tok.type === "bullet_list_open" || tok.type === "ordered_list_open")) list = true;
+    else if (tok.level === 0 && (tok.type === "bullet_list_close" || tok.type === "ordered_list_close")) list = false;
+    else if (tok.map && ((list && tok.level === 1 && tok.type === "list_item_open") || (!list && tok.level === 0 && tok.nesting !== -1))) {
+      out.push({ start: tok.map[0] + offset, end: tok.map[1] + offset });
+    }
+  }
+  return out;
+}
+
 // Whether a stored doc_json parses under the current schema. Used to guard docs
 // created before a schema change (their JSON uses old node names).
 export function docJsonIsValid(docJson: DocJSON): boolean {

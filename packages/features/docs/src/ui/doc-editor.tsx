@@ -223,7 +223,7 @@ export const DocEditor = forwardRef<
      * the text, with the bar that says what the marks are under it, and who
      * last checked it for the bar's "since" choice. Null: nothing to mark.
      */
-    changes?: { view: InlineChangesView; checkName: string | null } | null;
+    changes?: { view: InlineChangesView } | null;
     /** A passage to keep marked (a flag's side in this document, while it is compared). Null: none. */
     passage?: string | null;
   }
@@ -650,7 +650,7 @@ export const DocEditor = forwardRef<
         }
       />
       {/* Under the text, not over it: the answer comes after the text, and a bar above would push the page down when it did. */}
-      {changes && <ChangesBar view={changes.view} checkName={changes.checkName} />}
+      {changes && <ChangesBar view={changes.view} />}
     </div>
   );
 });

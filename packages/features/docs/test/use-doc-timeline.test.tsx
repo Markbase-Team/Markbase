@@ -74,6 +74,19 @@ describe("useDocTimeline", () => {
     expect(result.current.error).toBeNull();
   });
 
+  it("asks for the timeline again when told to", async () => {
+    fetchMock.mockResolvedValueOnce(answer(TL(3))).mockResolvedValueOnce(answer(TL(0)));
+    const { result } = renderHook(() => useDocTimeline("d1"));
+    await settle();
+    expect(result.current.timeline).toEqual(TL(3));
+    await act(async () => {
+      await result.current.refresh();
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenLastCalledWith("/api/v1/docs/d1/timeline", { cache: "no-store" });
+    expect(result.current.timeline).toEqual(TL(0));
+  });
+
   it("says why a confirmation was refused, or that Markbase couldn't be reached", async () => {
     fetchMock.mockResolvedValueOnce(answer(TL(3))).mockResolvedValueOnce(answer({ error: "Sign in to confirm a document." }, false, 403));
     const { result } = renderHook(() => useDocTimeline("d1"));

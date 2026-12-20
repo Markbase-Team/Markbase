@@ -20,10 +20,12 @@ import { versionContent, versionCount } from "./versions";
 
 const PUBLISH_KEY = "publish";
 const VERSION_FIELD = "version";
+/** The text published, when it is the accepted text (track changes) rather than the pinned version's. */
+const TEXT_FIELD = "text";
 
 /** The pinned version's index, or null when nothing is pinned (or the pin is out of range). */
 export function pinnedVersion(doc: Y.Doc): number | null {
-  const pin = doc.getMap<number>(PUBLISH_KEY).get(VERSION_FIELD);
+  const pin = doc.getMap<number | string>(PUBLISH_KEY).get(VERSION_FIELD);
   if (typeof pin !== "number" || !Number.isInteger(pin)) return null;
   return pin >= 0 && pin < versionCount(doc) ? pin : null;
 }
@@ -33,7 +35,21 @@ export function pinVersion(doc: Y.Doc, index: number): void {
   if (!Number.isInteger(index) || index < 0 || index >= versionCount(doc)) {
     throw new Error(`No version ${index}`);
   }
-  doc.getMap<number>(PUBLISH_KEY).set(VERSION_FIELD, index);
+  const map = doc.getMap<number | string>(PUBLISH_KEY);
+  doc.transact(() => {
+    map.set(VERSION_FIELD, index);
+    map.delete(TEXT_FIELD);
+  });
+}
+
+/**
+ * Publish `text` (the accepted text: track changes keeps revisions nobody
+ * accepted off the public page), recorded against version `index`, the one
+ * current when it was published.
+ */
+export function pinText(doc: Y.Doc, index: number, text: string): void {
+  pinVersion(doc, index);
+  doc.getMap<number | string>(PUBLISH_KEY).set(TEXT_FIELD, text);
 }
 
 /**
@@ -42,11 +58,12 @@ export function pinVersion(doc: Y.Doc, index: number): void {
  */
 export function publishedMarkdown(doc: Y.Doc): string {
   const pin = pinnedVersion(doc);
-  return pin === null ? getMarkdown(doc) : versionContent(doc, pin);
+  if (pin === null) return getMarkdown(doc);
+  const text = doc.getMap<number | string>(PUBLISH_KEY).get(TEXT_FIELD);
+  return typeof text === "string" ? text : versionContent(doc, pin);
 }
 
 /** Has the document moved on since the version that is published? */
 export function behindPublished(doc: Y.Doc): boolean {
-  const pin = pinnedVersion(doc);
-  return pin !== null && versionContent(doc, pin) !== getMarkdown(doc);
+  return pinnedVersion(doc) !== null && publishedMarkdown(doc) !== getMarkdown(doc);
 }

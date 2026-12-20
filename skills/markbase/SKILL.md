@@ -116,6 +116,9 @@ Each endpoint lists the **minimum role** it needs. Roles are ranked `owner > edi
 | `GET    $BASE/docs/:id/flags` | viewer | Flags: whether a document conflicts with another, is outdated, or is unchecked, and why |
 | `GET    $BASE/docs/flags` | signed-in | List a vault's flags: the documents that conflict, are outdated or are unchecked |
 | `POST   $BASE/docs/:id/flags/dismiss` | editor | Dismiss a flag on a document: say it is not a problem |
+| `POST   $BASE/docs/:id/revisions/accept` | editor | Accept revisions: keep the text, drop the mark |
+| `POST   $BASE/docs/:id/revisions/reject` | editor | Reject revisions: put the accepted text back |
+| `PUT    $BASE/docs/:id/tracking` | editor | Turn track changes on or off |
 | `GET    $BASE/me` | signed-in | Whose key this is: the owner's id and name, and the connection |
 | `GET    $BASE/me/profile` | signed-in | The account's display name and sign-in name |
 
@@ -168,8 +171,8 @@ curl -s -X POST -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' \
 ### Read one document (markdown + current version)
 `GET /docs/:id` · role: **viewer** · scope: read
 
-- **When:** Always read before you edit — you quote from the current text.
-- **Output:** { doc: { id, title, content: markdown, version }, capability }
+- **When:** Always read before you edit — you quote from the current text. Every edit, yours included, takes effect at once and stays a revision until someone accepts or rejects it: `revisions` says what changed, when and by whom; `content` is the text as it stands.
+- **Output:** { doc: { id, title, content: markdown, version }, revisions: [{ id, kind: added | changed | format | removed, was, now, at, by: [{ name, agent }], edits }], tracking, revisions_base, capability }
 
 ```bash
 curl -s -H "$AUTH" -H "$CLIENT" "$BASE/docs/$ID" | jq -r '.doc.content'
@@ -266,9 +269,9 @@ curl -s -X POST -H "$AUTH" -H "$CLIENT" "$BASE/docs/$ID/verify"
 ### Timeline: what happened to the document, who last checked it, what changed since
 `GET /docs/:id/timeline` · role: **viewer** · scope: read
 
-- **When:** To see what happened to a document before relying on it or changing it: every edit with its new text, every property change, who checked it and when, and the pull requests and incidents linked to it, with the tools' own times. changes_since counts what outdates the text since the last check; changed_blocks are the blocks of the text that changed since. changes says what changed in each block since version `since` (default: the last check, else the last version a person wrote without an agent), and who changed it.
+- **When:** To see what happened to a document before relying on it or changing it: every edit with its new text, every property change, who checked it and when, and the pull requests and incidents linked to it, with the tools' own times. changes_since counts what outdates the text since the last check; changed_blocks are the blocks of the text that changed since. changes says what changed in each block and who changed it: by default the pending revisions (track changes: every edit stays one until someone accepts or rejects it), or since version `since`, or since the last check with since=check.
 - **Input:** `?since=<version index> | check (optional)`
-- **Output:** { events: [{ id, kind, source, at, actor: { name, agent }, title?, ref?, url?, fields, link }], last_check: { id, by, name, at, version } | null, changes_since, changed_blocks: [number], changes: { mode, since, from, latest, created, units: [{ index, kind, was, authors, edits, churn }], removed: [{ before, texts, authors, at }], total } }
+- **Output:** { events: [{ id, kind, source, at, actor: { name, agent }, title?, ref?, url?, fields, link }], last_check: { id, by, name, at, version } | null, changes_since, changed_blocks: [number], changes: { mode, since, from, latest, created, units: [{ index, kind, was, authors, edits, churn }], removed: [{ before, texts, authors, at }], total }, review?: { tracking, base } }
 
 ```bash
 curl -s -H "$AUTH" -H "$CLIENT" "$BASE/docs/$ID/timeline" | jq '{last_check, changes_since}'
@@ -370,6 +373,41 @@ curl -s -H "$AUTH" -H "$CLIENT" "$BASE/docs/flags?vault=$VAULT" | jq '.flags | g
 
 ```bash
 curl -s -X POST -H "$AUTH" -H "$CLIENT" -H "content-type: application/json" -d '{"flag":"'$FLAG'"}' "$BASE/docs/$ID/flags/dismiss"
+```
+
+### Accept revisions: keep the text, drop the mark
+`POST /docs/:id/revisions/accept` · role: **editor** · scope: write
+
+- **When:** When a revision is right as it is. The text does not change; it stops being marked. Read the document first: ids and base come with its revisions.
+- **Input:** `{ ids: ["u3", "r5"] | all: true, base }`
+- **Output:** { revisions, tracking, base }  ·  409 with the revisions now when the text changed since base
+
+```bash
+curl -s -X POST -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' \
+  -d '{"ids":["u3"],"base":"'"$BASE_MARK"'"}' "$BASE/docs/$ID/revisions/accept"
+```
+
+### Reject revisions: put the accepted text back
+`POST /docs/:id/revisions/reject` · role: **editor** · scope: write
+
+- **When:** When a revision should not stand. Its block goes back to the accepted text, as an edit credited to you. Read the document first: ids and base come with its revisions.
+- **Input:** `{ ids: ["u3", "r5"] | all: true, base }`
+- **Output:** { revisions, tracking, base }  ·  409 with the revisions now when the text changed since base
+
+```bash
+curl -s -X POST -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' \
+  -d '{"ids":["u3"],"base":"'"$BASE_MARK"'"}' "$BASE/docs/$ID/revisions/reject"
+```
+
+### Turn track changes on or off
+`PUT /docs/:id/tracking` · role: **editor** · scope: write
+
+- **When:** Only when the person asks. Tracking is on by default: every edit stays a revision until someone accepts or rejects it.
+- **Input:** `{ on: boolean }`
+- **Output:** { revisions, tracking, base }
+
+```bash
+curl -s -X PUT -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' -d '{"on":false}' "$BASE/docs/$ID/tracking"
 ```
 
 ## Capabilities

@@ -17,6 +17,8 @@ export interface DocTimelineState {
   loading: boolean;
   confirm: () => Promise<void>;
   confirming: boolean;
+  /** Ask for the timeline again: after an accept, a reject or a switch of track changes. */
+  refresh: () => Promise<void>;
   error: string | null;
 }
 
@@ -45,5 +47,9 @@ export function useDocTimeline(docId: string, enabled = true, since?: number | "
     }
   }, [ask, docFetch, docId]);
 
-  return { available, timeline: answer, loading, confirm, confirming, error };
+  const refresh = useCallback(async (): Promise<void> => {
+    await ask();
+  }, [ask]);
+
+  return { available, timeline: answer, loading, confirm, confirming, refresh, error };
 }

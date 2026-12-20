@@ -43,7 +43,9 @@ vi.mock("../src/server/doc-flags", async (importOriginal) => ({
   },
 }));
 vi.mock("../src/server/webhooks", () => ({ githubRepositoryOf: async (vaultId: string | null) => (vaultId === "vault_1" ? repository : null) }));
-vi.mock("../src/server/members", () => ({ getMemberCapability: async () => null, setMemberPath: async () => true, removeMember: async () => true }));
+/** What a member who is not the owner may do: null, nothing. */
+let memberCapability: string | null = null;
+vi.mock("../src/server/members", () => ({ getMemberCapability: async () => memberCapability, setMemberPath: async () => true, removeMember: async () => true }));
 vi.mock("../src/server/links", () => ({ getLinkByToken: async () => null }));
 vi.mock("../src/server/owner-name", () => ({ ownerDisplayName: async () => "Jessie" }));
 vi.mock("@markbase/server/db/agent-sessions", async (importOriginal) => ({
@@ -71,6 +73,7 @@ beforeEach(() => {
   rows = [];
   external = [];
   repository = null;
+  memberCapability = null;
   doc = createDoc(TEXT);
   // Written by Jessie's Claude, so Jessie herself may confirm it.
   checkpoint(doc, { author: "Jessie", agents: ["claude"] });
@@ -196,20 +199,36 @@ describe("docs_docTimeline", () => {
     expect(body.last_check).toBeNull();
     expect(body.changes_since).toBe(0);
     expect(body.changed_blocks).toEqual([]);
-    // No check, no baseline asked for, and only an agent wrote it: new to the reader.
-    expect(body.changes).toMatchObject({ mode: "new", since: null, from: null, latest: 0 });
+    // The document as made is accepted: no revisions yet.
+    expect(body.changes).toMatchObject({ mode: "none", since: 0, from: { kind: "review" }, latest: 0 });
+    expect(body.review).toEqual({ tracking: true, base: expect.stringMatching(/^[0-9a-f]{8}$/) });
   });
 
-  it("without a check, marks what agents did since a person last wrote it", async () => {
+  it("marks the revisions by default: every edit not accepted yet, whoever made it", async () => {
     setMarkdown(doc, TEXT.replace("Restart the worker.", "Restart the worker now."));
     checkpoint(doc, { author: "Sam" });
     setMarkdown(doc, TEXT.replace("Restart the worker.", "Restart the worker now.\n\nThen check the queue."));
     checkpoint(doc, { author: "Jessie", agents: ["claude"] });
     const body = await timeline();
-    expect(body.changes).toMatchObject({ mode: "inline", since: 1, from: { kind: "person", name: "Sam" } });
-    expect(body.changes.units.map((u: { index: number; kind: string }) => [u.index, u.kind])).toEqual([[2, "added"]]);
+    expect(body.changes).toMatchObject({ mode: "inline", since: 0, from: { kind: "review" } });
+    expect(body.changes.units.map((u: { index: number; kind: string; authors: { name: string }[] }) => [u.index, u.kind, u.authors.map((a) => a.name)])).toEqual([
+      [1, "changed", ["Sam"]],
+      [2, "added", ["Jessie's Claude"]],
+    ]);
     // "Since last check" asks for the check alone: there is none, so nothing.
     expect((await timeline("?since=check")).changes).toMatchObject({ mode: "new", since: null, from: null });
+  });
+
+  it("shows a viewer the text as it stands, without revisions to accept", async () => {
+    memberCapability = "viewer";
+    setMarkdown(doc, TEXT.replace("Restart the worker.", "Restart the worker now."));
+    checkpoint(doc, { author: "Sam" });
+    const viewer: Caller = { via: "session", ownerId: "user_9", email: "v@example.com" };
+    const body = await (await call(docTimelineEndpoint, viewer)).json();
+    expect(body.changes).toMatchObject({ mode: "none", units: [], removed: [] });
+    expect(body.review).toBeUndefined();
+    // Asked from a version, it is the history, which a viewer may read.
+    expect((await (await call(docTimelineEndpoint, viewer, "GET", "?since=0")).json()).changes.units).toHaveLength(1);
   });
 
   it("gives one changed block's history when its popover asks, and refuses a vague or unchanged ask", async () => {
@@ -225,9 +244,13 @@ describe("docs_docTimeline", () => {
     const found = await res.json();
     expect(found.was).toBe("Restart the worker.");
     expect(found.history.map((h: { version: number; actor: { name: string }; text: string }) => [h.version, h.actor.name, h.text])).toEqual([[1, "Jessie's Claude", "Restart the worker now."]]);
+    // Without since: the pending revision's history.
+    const pendingRes = await call(lineHistoryEndpoint, PERSON, "GET", `?unit=${unit.index}`);
+    expect(await pendingRes.json()).toEqual(found);
+    expect((await call(lineHistoryEndpoint, PERSON, "GET", "?unit=0")).status).toBe(404);
     expect((await call(lineHistoryEndpoint, PERSON, "GET", "?since=0&unit=0")).status).toBe(404);
     expect((await call(lineHistoryEndpoint, PERSON, "GET", "?since=0")).status).toBe(400);
-    expect((await call(lineHistoryEndpoint, PERSON, "GET", "?unit=1")).status).toBe(400);
+    expect((await call(lineHistoryEndpoint, PERSON, "GET", "?since=x&unit=1")).status).toBe(400);
     expect((await call(lineHistoryEndpoint, PERSON, "GET", "?unit=x&since=0")).status).toBe(400);
   });
 

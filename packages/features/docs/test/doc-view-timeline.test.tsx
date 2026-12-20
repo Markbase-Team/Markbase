@@ -2,7 +2,7 @@
 import "./ui/setup";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { forwardRef, useImperativeHandle } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import type { FlagView, TimelineWithChanges } from "@markbase/shared/docs";
 import type { ChangeMarks } from "../src/ui/doc-inline-changes";
 
@@ -12,7 +12,7 @@ import type { ChangeMarks } from "../src/ui/doc-inline-changes";
 // panel lays over the document. The editor, the panels and the stores are
 // stubs; what is under test is the wiring between them.
 
-let timeline: { available: boolean; timeline: TimelineWithChanges | null; loading: boolean; confirm: () => Promise<void>; confirming: boolean; error: string | null };
+let timeline: { available: boolean; timeline: TimelineWithChanges | null; loading: boolean; confirm: () => Promise<void>; confirming: boolean; refresh: () => Promise<void>; error: string | null };
 const useDocTimeline = vi.fn((_id: string, _enabled?: boolean, _since?: number) => timeline);
 const usePanelOverlay = vi.fn();
 const editorProps: Record<string, unknown>[] = [];
@@ -86,13 +86,21 @@ vi.mock("../src/ui/ports", () => ({ useDocsPorts: () => PORTS }));
 
 const { DocView } = await import("../src/ui/doc-view");
 
+let fetchSpy: MockInstance<typeof fetch>;
+afterEach(() => fetchSpy.mockRestore());
+/** What the view sent to the server: path and body, in order. */
+const sent = () => fetchSpy.mock.calls.map(([url, init]) => ({ path: new URL(String(url), "http://x").pathname, method: init?.method, body: init?.body ? (JSON.parse(String(init.body)) as object) : null }));
+type Review = (way: "accept" | "reject", ids: string[] | "all") => Promise<void>;
+const editorView = () => (editorProps.at(-1)!.changes as { view: { marks: ChangeMarks | null; review: Review; tracking: boolean | null } }).view;
+
 const CHANGED = { index: 2, kind: "changed" as const, was: "Roll back.", authors: [{ name: "Claude", agent: true }], edits: 1, churn: false };
 const TL = (n: number, blocks: number[] = []): TimelineWithChanges => ({
   events: [],
   last_check: n ? { id: "c1", by: "human:u2", name: "Sam", at: "2026-11-22T12:10:00Z", version: 1 } : null,
   changes_since: n,
   changed_blocks: blocks,
-  changes: { mode: blocks.length ? "inline" : "none", since: n ? 1 : null, from: null, latest: 3, created: null, units: blocks.length ? [CHANGED] : [], removed: [], total: 4 },
+  changes: { mode: blocks.length ? "inline" : "none", since: n ? 1 : null, from: { kind: "review" }, latest: 3, created: null, units: blocks.length ? [CHANGED] : [], removed: [], total: 4 },
+  review: { tracking: true, base: "b1" },
 });
 const TAB = { id: "d1", title: "Runbook", doc_json: { type: "doc", content: [] }, version: 0, seedMarkdown: "" };
 
@@ -104,9 +112,9 @@ function draw(over: Partial<Parameters<typeof DocView>[0]> = {}) {
 }
 
 beforeEach(() => {
-  // What a reader saw is kept per device. Each test gets an empty store, the same
-  // here and in CI (whose Node has a localStorage of its own), so one test's
-  // Mark all seen never sets the next one's baseline.
+  // Whether the marks show is kept per device. Each test gets an empty store, the
+  // same here and in CI (whose Node has a localStorage of its own), so one test's
+  // Hide never hides the next one's marks.
   const kept = new Map<string, string>();
   vi.stubGlobal("localStorage", {
     getItem: (k: string) => kept.get(k) ?? null,
@@ -118,7 +126,8 @@ beforeEach(() => {
       return kept.size;
     },
   });
-  timeline = { available: true, timeline: TL(2, [2]), loading: false, confirm: vi.fn(async () => {}), confirming: false, error: null };
+  timeline = { available: true, timeline: TL(2, [2]), loading: false, confirm: vi.fn(async () => {}), confirming: false, refresh: vi.fn(async () => {}), error: null };
+  fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async () => Response.json({ ok: true }));
   useDocTimeline.mockClear();
   usePanelOverlay.mockClear();
   editorProps.length = 0;
@@ -138,29 +147,43 @@ describe("DocView and the timeline", () => {
     const { onPanelOverlayChange } = draw();
     expect(useDocTimeline).toHaveBeenCalledWith("d1", true, undefined);
     expect(screen.getByTestId("timeline-stub")).not.toBeNull();
-    expect(timelineProps.at(-1)).toMatchObject({ timeline: TL(2, [2]), loading: false, editable: true, confirming: false, error: null });
+    expect(timelineProps.at(-1)).toMatchObject({ timeline: TL(2, [2]), loading: false, editable: true, confirming: false, error: null, tracking: true });
     (timelineProps.at(-1)!.onConfirm as () => void)();
     expect(timeline.confirm).toHaveBeenCalled();
-    const changes = editorProps.at(-1)!.changes as { view: { marks: ChangeMarks | null }; checkName: string };
-    expect(changes.checkName).toBe("Sam");
-    // The reader's own check is "you".
-    editorProps.length = 0;
-    draw({ userName: "Sam" });
-    expect((editorProps.at(-1)!.changes as { checkName: string }).checkName).toBe("you");
-    expect(changes.view.marks).toEqual({ units: [CHANGED], removed: [], history: expect.any(Function) });
+    expect(editorView().marks).toEqual({ units: [CHANGED], removed: [], history: expect.any(Function), review: expect.any(Function) });
     expect(usePanelOverlay).toHaveBeenCalledWith(expect.objectContaining({ current: expect.anything() }), onPanelOverlayChange);
   });
 
-  it("records a check when an editor marks the changes seen, and only the seen mark for a viewer", async () => {
-    const markSeen = (over: Partial<Parameters<typeof DocView>[0]>) => {
-      editorProps.length = 0;
-      draw(over);
-      (editorProps.at(-1)!.changes as { view: { markSeen: () => void } }).view.markSeen();
-    };
-    markSeen({});
-    await waitFor(() => expect(timeline.confirm).toHaveBeenCalledTimes(1));
-    markSeen({ capability: "viewer" });
+  it("records a check when an editor accepts every revision, and not for one, nor for a reject", async () => {
+    draw();
+    await act(() => editorView().review("accept", ["u2"]));
+    await act(() => editorView().review("reject", "all"));
+    expect(timeline.confirm).not.toHaveBeenCalled();
+    expect(flags.refresh).not.toHaveBeenCalled();
+    await act(() => editorView().review("accept", "all"));
     expect(timeline.confirm).toHaveBeenCalledTimes(1);
+    expect(flags.refresh).toHaveBeenCalledTimes(1);
+    expect(flagsChanged).toHaveBeenCalled();
+    expect(sent()).toEqual([
+      { path: "/api/v1/docs/d1/revisions/accept", method: "POST", body: { ids: ["u2"], base: "b1" } },
+      { path: "/api/v1/docs/d1/revisions/reject", method: "POST", body: { all: true, base: "b1" } },
+      { path: "/api/v1/docs/d1/revisions/accept", method: "POST", body: { all: true, base: "b1" } },
+    ]);
+    // The timeline is asked for again after each.
+    expect(timeline.refresh).toHaveBeenCalledTimes(3);
+  });
+
+  it("turns track changes on and off from the Timeline's switch", async () => {
+    draw();
+    await act(async () => (timelineProps.at(-1)!.onTracking as (on: boolean) => void)(false));
+    await waitFor(() => expect(sent()).toEqual([{ path: "/api/v1/docs/d1/tracking", method: "PUT", body: { on: false } }]));
+    await waitFor(() => expect(timeline.refresh).toHaveBeenCalled());
+  });
+
+  it("marks no revisions and offers no switch to a viewer", () => {
+    draw({ capability: "viewer" });
+    expect(editorProps.at(-1)!.changes).toBeNull();
+    expect(timelineProps.at(-1)!.tracking).toBeNull();
   });
 
   it("marks changes only in the active tab's editor when tabs are stacked", () => {
@@ -193,7 +216,7 @@ describe("DocView and the timeline", () => {
     expect(editorProps.at(-1)!.changes).toBeNull();
     draw({ shareToken: "tok", capability: "viewer", panelTab: "timeline" });
     expect(useDocVersions).toHaveBeenLastCalledWith("d1", true);
-    expect(timelineProps.at(-1)).toMatchObject({ timeline: LOCAL, loading: false, checks: false, editable: false });
+    expect(timelineProps.at(-1)).toMatchObject({ timeline: LOCAL, loading: false, checks: false, editable: false, tracking: null });
   });
 
   it("works the Timeline out here for a file with no server copy", () => {

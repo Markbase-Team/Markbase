@@ -27,6 +27,7 @@ import { applyPatch, createPatch } from "diff";
 import * as Y from "yjs";
 import { diffCounts, diffSegments, type DiffSegment } from "./diff";
 import { getMarkdown, setMarkdown } from "./crdt";
+import { noteVersion } from "./review-state";
 
 const VERSIONS_KEY = "versions";
 
@@ -213,7 +214,10 @@ export function appendVersion(
   if (patch !== null && patch.length < markdown.length) entry.patch = patch;
   else entry.full = markdown;
 
-  entries.push([entry]);
+  doc.transact(() => {
+    noteVersion(doc, previous, markdown, count === 0 ? null : count - 1);
+    entries.push([entry]);
+  });
   return true;
 }
 

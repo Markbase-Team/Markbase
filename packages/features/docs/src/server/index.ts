@@ -153,3 +153,4 @@ export { findSavedView, listSavedViews, saveView, type SavedView, type SavedView
 export { closeUnchecked, dismissFlag, listDocFlags, listVaultFlags, readDocForScan, runDocFlagsScan, textAndHistory } from "./doc-flags";
 export { DEFAULT_LIMITS, ModelDown, recordFlag, scanVault, scanVaults, type ScanDeps, type ScanLimits, type ScanReport, type ScannedDoc, type VaultScanReport } from "./doc-flags-scan";
 export { anyWordQuery, docFlagsStore, type DocFlagsStore } from "./doc-flags-store";
+export { revisionsAnswer, revisionsOf, type RevisionsAnswer } from "./revisions";

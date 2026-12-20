@@ -1,5 +1,5 @@
 import { baselineOf, docStatus, inlineChanges, lineHistory, timelineOf, type ActorRef, type TimelineWithChanges } from "@markbase/shared/docs";
-import { addConfirmation, closeUnchecked, githubRepositoryOf, listConfirmations, listDocEvents, ownerDisplayName, readDocCrdt, textAndHistory, type Actor } from "../server";
+import { addConfirmation, atLeast, closeUnchecked, githubRepositoryOf, listConfirmations, listDocEvents, ownerDisplayName, readDocCrdt, revisionsOf, textAndHistory, type Actor } from "../server";
 import { endpoint } from "./define";
 import { json } from "./respond";
 
@@ -96,15 +96,15 @@ export const docTimelineEndpoint = endpoint({
   summary: "Timeline: what happened to the document, who last checked it, what changed since",
   skill: {
     whenToUse:
-      "To see what happened to a document before relying on it or changing it: every edit with its new text, every property change, who checked it and when, and the pull requests and incidents linked to it, with the tools' own times. changes_since counts what outdates the text since the last check; changed_blocks are the blocks of the text that changed since. changes says what changed in each block since version `since` (default: the last check, else the last version a person wrote without an agent), and who changed it.",
+      "To see what happened to a document before relying on it or changing it: every edit with its new text, every property change, who checked it and when, and the pull requests and incidents linked to it, with the tools' own times. changes_since counts what outdates the text since the last check; changed_blocks are the blocks of the text that changed since. changes says what changed in each block and who changed it: by default the pending revisions (track changes: every edit stays one until someone accepts or rejects it), or since version `since`, or since the last check with since=check.",
     input: "?since=<version index> | check (optional)",
-    output: "{ events: [{ id, kind, source, at, actor: { name, agent }, title?, ref?, url?, fields, link }], last_check: { id, by, name, at, version } | null, changes_since, changed_blocks: [number], changes: { mode, since, from, latest, created, units: [{ index, kind, was, authors, edits, churn }], removed: [{ before, texts, authors, at }], total } }",
+    output: "{ events: [{ id, kind, source, at, actor: { name, agent }, title?, ref?, url?, fields, link }], last_check: { id, by, name, at, version } | null, changes_since, changed_blocks: [number], changes: { mode, since, from, latest, created, units: [{ index, kind, was, authors, edits, churn }], removed: [{ before, texts, authors, at }], total }, review?: { tracking, base } }",
     example: `curl -s -H "$AUTH" -H "$CLIENT" "$BASE/docs/$ID/timeline" | jq '{last_check, changes_since}'`,
   },
 }, async (req, { id }, auth) => {
   const asked = new URL(req.url).searchParams.get("since");
-  const [{ markdown, versions }, confirmations, external, repository] = await Promise.all([
-    readDocCrdt(id, auth.doc.content, textAndHistory),
+  const [{ markdown, versions, pending }, confirmations, external, repository] = await Promise.all([
+    readDocCrdt(id, auth.doc.content, (doc) => ({ ...textAndHistory(doc), pending: revisionsOf(doc) })),
     listConfirmations(id),
     listDocEvents(id),
     githubRepositoryOf(auth.doc.vault_id),
@@ -112,13 +112,18 @@ export const docTimelineEndpoint = endpoint({
   const named = await Promise.all(confirmations.map(async (c) => ({ ...c, name: await nameOf(c.by) })));
   const indexed = versions.map((v, index) => ({ ...v, index }));
   const timeline = timelineOf({ versions: indexed, confirmations: named, external, markdown, repository });
-  // The baseline: the version the reader asked from, else the last check, else the last edit a person made.
-  const { since, from } = baselineOf({
-    asked: asked === "check" ? "check" : asked !== null && /^\d+$/.test(asked) ? Number(asked) : null,
-    check: timeline.last_check,
-    versions: indexed,
-  });
-  const answer: TimelineWithChanges = { ...timeline, changes: inlineChanges({ versions: indexed, since, from, markdown }) };
+  // The marks: what is not accepted yet (track changes), unless the reader
+  // asked from a version or the last check. Revisions are for those who can
+  // accept them; a viewer reads the text as it stands.
+  const since = asked === "check" ? "check" : asked !== null && /^\d+$/.test(asked) ? Number(asked) : null;
+  const reviewer = atLeast(auth.capability, "editor");
+  const review = reviewer ? { review: { tracking: pending.tracking, base: pending.base } } : {};
+  if (since === null) {
+    const changes = reviewer ? pending.changes : { ...pending.changes, mode: "none" as const, units: [], removed: [] };
+    return json({ ...timeline, changes, ...review } satisfies TimelineWithChanges);
+  }
+  const baseline = baselineOf({ asked: since, check: timeline.last_check });
+  const answer: TimelineWithChanges = { ...timeline, changes: inlineChanges({ versions: indexed, ...baseline, markdown }), ...review };
   return json(answer);
 });
 
@@ -131,18 +136,26 @@ export const lineHistoryEndpoint = endpoint({
   capability: "viewer",
   scope: "read",
   params: [
-    { name: "since", type: "number", required: true, description: "The version the changes are counted from: the timeline's changes.since." },
+    { name: "since", type: "number", required: false, description: "The version the changes are counted from, when the timeline was asked from one. Left out: a pending revision's history." },
     { name: "unit", type: "number", required: true, description: "The changed block's index: a unit's index in the timeline's changes." },
   ],
-  summary: "One changed block's history since a version",
+  summary: "One changed block's history: a pending revision's, or since a version",
   humanOnly: true,
   why: "Feeds the popover on a changed block in the editor. An agent reads every edit whole with docs_docTimeline.",
 }, async (req, { id }, auth) => {
   const query = new URL(req.url).searchParams;
-  const since = query.get("since") ?? "";
+  const since = query.get("since");
   const unit = query.get("unit") ?? "";
-  if (!/^\d+$/.test(since) || !/^\d+$/.test(unit)) return json({ error: "Say since and unit, as whole numbers." }, 400);
-  const { markdown, versions } = await readDocCrdt(id, auth.doc.content, textAndHistory);
-  const found = lineHistory({ versions: versions.map((v, index) => ({ ...v, index })), since: Number(since), markdown }, Number(unit));
+  if ((since !== null && !/^\d+$/.test(since)) || !/^\d+$/.test(unit)) return json({ error: "Say unit, and since if you give it, as whole numbers." }, 400);
+  const index = Number(unit);
+  const found = await readDocCrdt(id, auth.doc.content, (doc) => {
+    if (since !== null) {
+      const { markdown, versions } = textAndHistory(doc);
+      return lineHistory({ versions: versions.map((v, i) => ({ ...v, index: i })), since: Number(since), markdown }, index);
+    }
+    const { changes, history } = revisionsOf(doc);
+    const changed = changes.units.find((u) => u.index === index);
+    return changed ? { was: changed.was, history: history.get(index)! } : null;
+  });
   return found ? json(found) : json({ error: "That block has no changes since then." }, 404);
 });
