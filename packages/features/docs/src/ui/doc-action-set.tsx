@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Bot, ChevronDown, Download, Globe, MoreHorizontal, Share2 } from "lucide-react";
+import { Bot, ChevronDown, Download, Globe, MoreHorizontal, Share2, ToggleLeft, ToggleRight } from "lucide-react";
 import { docJsonToMarkdown, combineTabMarkdown, docFileSlug, getMarkdown } from "@markbase/shared/docs";
 import {
   DropdownMenu,
@@ -20,6 +20,7 @@ import { useDocFetch } from "./doc-client";
 import { docCrdtPool } from "./doc-crdt-pool";
 import { useDocsPorts } from "./ports";
 import type { TabDoc } from "./doc-view";
+import { TrackingSwitch, trackingLabel } from "./tracking-switch";
 
 /**
  * The active document's actions — Share, Publish, Download — plus a
@@ -50,6 +51,8 @@ export function DocActionSet({
   onOpenShare,
   isDesktop = false,
   publish: publishInitial = { published: false, url: null },
+  tracking = null,
+  onTracking,
 }: {
   isOwner: boolean;
   docId: string;
@@ -63,6 +66,9 @@ export function DocActionSet({
   /** On desktop the file already lives on disk (the vault syncs it), so the
    *  browser download is redundant and hidden. */
   isDesktop?: boolean;
+  /** Track changes, for someone who can edit: on or off. Null: no switch. */
+  tracking?: boolean | null;
+  onTracking?: (on: boolean) => void;
 }) {
   // Keyed by document id by the caller (DocView), so a new document starts
   // from its own payload rather than the previous one's toggled state.
@@ -75,12 +81,14 @@ export function DocActionSet({
   // on to save a file (Chrome refuses it whatever the card's sandbox allows).
   const embed = useEmbedMode();
   const showDownload = !isDesktop && !embed;
-  const anything = isOwner || showDownload || hint !== null;
+  const tracks = tracking !== null && onTracking ? { on: tracking, set: onTracking } : null;
+  const anything = isOwner || showDownload || hint !== null || tracks !== null;
 
   return (
     <>
       <div className="flex items-center gap-1.5 @max-[32rem]:hidden">
         {hint && <span className="mr-1 text-xs text-muted-foreground">{hint}</span>}
+        {tracks && <TrackingSwitch on={tracks.on} onChange={tracks.set} className="px-2 py-1" />}
         {isOwner && (
           <button
             type="button"
@@ -112,6 +120,12 @@ export function DocActionSet({
               <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
                 {hint}
               </DropdownMenuLabel>
+            )}
+            {tracks && (
+              <DropdownMenuItem onSelect={() => tracks.set(!tracks.on)}>
+                {tracks.on ? <ToggleRight className="size-4" /> : <ToggleLeft className="size-4" />}
+                {trackingLabel(tracks.on)}
+              </DropdownMenuItem>
             )}
             {isOwner && (
               <DropdownMenuItem onSelect={onOpenShare}>

@@ -605,6 +605,8 @@ export function DocView({
                     onOpenShare={onOpenShare}
                     isDesktop={isDesktop}
                     publish={publish}
+                    tracking={changes ? changeView.tracking : null}
+                    onTracking={(on) => void changeView.setTracking(on)}
                   />
                 </div>
               </div>
