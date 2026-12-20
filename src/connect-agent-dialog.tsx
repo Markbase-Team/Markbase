@@ -55,7 +55,7 @@ export function ConnectAgentDialog({
               Set up by hand
             </button>
           ))}
-        <ConnectPrompts option={option} />
+        <ConnectPrompts option={option} openLink={openLink} />
       </DialogContent>
     </Dialog>
   );

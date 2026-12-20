@@ -34,7 +34,8 @@ describe("ConnectAgentDialog", () => {
     render(<ConnectAgentDialog option={local("codex")} onClose={() => {}} />);
     const text = dialog("codex").textContent ?? "";
     expect(text).toContain("codex mcp add markbase-docs --url http://localhost:3006/mcp");
-    expect(text).toContain("Run it in your terminal, then approve the sign-in it opens.");
+    expect(text).toContain("Run it in your terminal and approve the sign-in. Codex then starts on your PRD.");
+    expect(text).toContain(`&& codex "Write a PRD`);
     expect(text).toContain("No terminal? Send this to Codex instead");
     expect(text).toContain("Once it's connected, send this in Codex");
     await act(async () => {
@@ -45,6 +46,32 @@ describe("ConnectAgentDialog", () => {
       fireEvent.click(screen.getByRole("button", { name: "Copy the prompt" }));
     });
     expect(navigator.clipboard.writeText).toHaveBeenLastCalledWith(expect.stringMatching(/PRD/));
+  });
+
+  it("opens ChatGPT on a new chat with the prompt typed, in a new tab", () => {
+    render(<ConnectAgentDialog option={local("chatgpt")} onClose={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "Open in ChatGPT with this prompt" }));
+    expect(opened.at(-1)).toMatch(/^https:\/\/chatgpt\.com\/\?prompt=Write%20a%20PRD/);
+  });
+
+  it("hands the Codex app's prompt link to openLink when given one", () => {
+    const openLink = vi.fn();
+    render(<ConnectAgentDialog option={local("codex")} onClose={() => {}} openLink={openLink} />);
+    fireEvent.click(screen.getByRole("button", { name: "Open in Codex with this prompt" }));
+    expect(openLink).toHaveBeenCalledWith(expect.stringMatching(/^codex:\/\/new\?prompt=Write%20a%20PRD/));
+  });
+
+  it("follows the Codex app's prompt link itself without openLink", () => {
+    // jsdom cannot navigate; it reports the attempt as an error on the window.
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    render(<ConnectAgentDialog option={local("codex")} onClose={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "Open in Codex with this prompt" }));
+    expect(errors.mock.calls.some((c) => String(c[0]).includes("navigation"))).toBe(true);
+  });
+
+  it("no prompt button for an agent that takes no prompt in a link", () => {
+    render(<ConnectAgentDialog option={local("claude-code")} onClose={() => {}} />);
+    expect(screen.queryByRole("button", { name: /with this prompt/ })).toBeNull();
   });
 
   it("an agent without a request of its own still gets the first prompt", () => {

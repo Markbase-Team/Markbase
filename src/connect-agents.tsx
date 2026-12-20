@@ -154,7 +154,7 @@ export function ConnectAgents({
       )}
       {shown && (
         <div className="mt-3">
-          <ConnectPrompts option={shown} />
+          <ConnectPrompts option={shown} openLink={openLink} />
         </div>
       )}
       {footer && (
