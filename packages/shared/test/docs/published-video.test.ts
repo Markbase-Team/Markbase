@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { markdownToHtml } from "../../src/docs/html";
-import { docAssetHref, docAssetTargetOf, isVideoSrc, linkDocImages } from "../../src/docs/media";
+import { docAssetHref, docAssetTargetOf, isVideoSrc, linkDocImages, videoPlayerAttrs } from "../../src/docs/media";
 
 // A published page draws `![clip](assets/clip.mp4)` as a player, the way the
 // editor does. Its src is the document's asset link, which carries the target
@@ -34,5 +34,29 @@ describe("markdownToHtml video", () => {
     const html = markdownToHtml("![](https://x.co/a.webm)\n\n![d](https://x.co/d.png)\n");
     expect(html).toContain('<video class="doc-video" src="https://x.co/a.webm" controls playsinline preload="metadata"></video>');
     expect(html).toContain('<img src="https://x.co/d.png" alt="d">');
+  });
+});
+
+// One definition of the player, read by the editor (VideoView) and this page.
+describe("videoPlayerAttrs", () => {
+  it("is the same player everywhere: controls, inline, metadata only", () => {
+    expect(videoPlayerAttrs({ src: "a.mp4" })).toEqual([
+      ["class", "doc-video"],
+      ["src", "a.mp4"],
+      ["controls", true],
+      ["playsinline", true],
+      ["preload", "metadata"],
+    ]);
+  });
+
+  it("labels the player with the alt text and titles it with the markdown title", () => {
+    expect(videoPlayerAttrs({ src: "a.mp4", alt: "demo", title: "Demo" }).slice(5)).toEqual([
+      ["aria-label", "demo"],
+      ["title", "Demo"],
+    ]);
+  });
+
+  it("gives a published video its title, escaped, as the editor does", () => {
+    expect(markdownToHtml('![d](https://x.co/a.mp4 "A & B")\n')).toContain(' aria-label="d" title="A &amp; B"></video>');
   });
 });

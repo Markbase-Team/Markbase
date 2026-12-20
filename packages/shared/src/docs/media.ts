@@ -191,6 +191,32 @@ export function isVideoTarget(target: string): boolean {
   return /\.(?:mp4|webm|mov)$/i.test(stripHash(stripQuery(target)));
 }
 
+/** One attribute of a document's video player: `true` is a bare boolean attribute (`controls`). */
+export type VideoPlayerAttr = [name: string, value: string | true];
+
+/**
+ * How a document's video is drawn, on every surface: the editor's player
+ * (`VideoView`) and a published page's (`markdownToHtml`) both set exactly
+ * these, in this order. Kept here so the two cannot drift: a player that loads
+ * the whole file, or loses its controls, on one surface and not the other.
+ *
+ * `preload="metadata"` fetches the first frame and the length, not the file,
+ * until someone presses play. The alt text is the player's label (a video has
+ * no alt), and a markdown title its tooltip.
+ */
+export function videoPlayerAttrs(video: { src: string; alt?: string | null; title?: string | null }): VideoPlayerAttr[] {
+  const attrs: VideoPlayerAttr[] = [
+    ["class", "doc-video"],
+    ["src", video.src],
+    ["controls", true],
+    ["playsinline", true],
+    ["preload", "metadata"],
+  ];
+  if (video.alt) attrs.push(["aria-label", video.alt]);
+  if (video.title) attrs.push(["title", video.title]);
+  return attrs;
+}
+
 /** The content types of the files the editor accepts as pasted or dropped media. */
 export function isMediaFileType(type: string): boolean {
   return /^(?:image|video)\//.test(type);

@@ -781,6 +781,21 @@ const ONE_DEFINITION: { what: string; home: string; copy: RegExp }[] = [
     copy: /\/api\/v1\/assets\?doc=/,
   },
   {
+    // Whether a target plays as a video, decided by its extension. The editor,
+    // a published page and the daemon (which files it syncs) all ask
+    // `isVideoTarget`, so a format one of them plays is one all of them carry.
+    what: "the one list of video formats",
+    home: "packages/shared/src/docs/media.ts",
+    copy: /\b(?:mp4|webm|mov)\s*\|\s*(?:mp4|webm|mov)\b/,
+  },
+  {
+    // How a document's video is drawn: `videoPlayerAttrs`, read by the editor's
+    // player and a published page's, so neither drifts from the other.
+    what: "the one definition of a document's video player",
+    home: "packages/shared/src/docs/media.ts",
+    copy: /["'`]doc-video["'`]|\bplaysinline\b/,
+  },
+  {
     // A signed URL is what a reader's access becomes; minting one anywhere else
     // is deciding that access somewhere else.
     what: "the one signer of a vault file's URL",

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { planAssetSync, mimeForPath } from "../../src/vault/vault-assets";
+import { planAssetSync, mimeForPath, isAssetPath } from "../../src/vault/vault-assets";
 
 // Media on disk (roadmap A6, daemon half).
 //
@@ -94,5 +94,19 @@ describe("mimeForPath", () => {
   it("falls back to octet-stream for anything it can't name", () => {
     expect(mimeForPath("a.xyz")).toBe("application/octet-stream");
     expect(mimeForPath("noextension")).toBe("application/octet-stream");
+  });
+});
+
+// Which files the daemon carries: every format the editor plays as a video, by
+// the editor's own rule, plus the images, audio and PDFs.
+describe("isAssetPath", () => {
+  it("carries every video the editor plays, and the other media", () => {
+    for (const p of ["assets/a.mp4", "a.WEBM", "clip.mov", "d.png", "x.jpeg", "s.svg", "song.mp3", "doc.pdf"]) {
+      expect(isAssetPath(p), p).toBe(true);
+    }
+  });
+
+  it("leaves documents and other files alone", () => {
+    for (const p of ["notes/a.md", "src/x.ts", "a.mp4.txt", "mp4"]) expect(isAssetPath(p), p).toBe(false);
   });
 });

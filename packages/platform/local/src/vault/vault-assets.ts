@@ -10,6 +10,7 @@
 // size say nothing about what a file contains.
 
 import { createHash } from "node:crypto";
+import { isVideoTarget } from "@markbase/shared/docs";
 import { GENERATED_DIRS } from "./vault-boundary";
 import type { VaultIgnore } from "./vault-ignore";
 import {
@@ -99,9 +100,12 @@ export function mimeForPath(path: string): string {
   return (ext !== path.toLowerCase() && MIME[ext]) || "application/octet-stream";
 }
 
-/** Is this a file we carry as an asset rather than a document? */
+/**
+ * Is this a file we carry as an asset rather than a document? Videos by the
+ * editor's own rule (`isVideoTarget`), so a format it plays is one we sync.
+ */
 export function isAssetPath(path: string): boolean {
-  return /\.(png|jpe?g|gif|webp|svg|avif|bmp|ico|mp4|webm|mov|m4a|mp3|wav|pdf)$/i.test(path);
+  return isVideoTarget(path) || /\.(png|jpe?g|gif|webp|svg|avif|bmp|ico|m4a|mp3|wav|pdf)$/i.test(path);
 }
 
 /**
