@@ -20,9 +20,13 @@ interface Row {
   published_at: string | null;
   updated_at: string;
   owner_id: string;
+  path?: string | null;
+  vault_id?: string | null;
 }
 
 const rows: Row[] = [];
+/** The tab listing comes back empty, as for a group whose rows the query misses. */
+let emptyGroup = false;
 const crdt = new Map<string, Uint8Array>();
 
 /** Just enough of the query builder for getPublishedDoc and the tab listing. */
@@ -44,7 +48,7 @@ function query(table: Row[]) {
       found = found.filter((r) => r[col] !== null);
       return q;
     },
-    order: () => Promise.resolve({ data: found.sort((a, b) => a.position - b.position), error: null }),
+    order: () => Promise.resolve({ data: emptyGroup ? [] : found.sort((a, b) => a.position - b.position), error: null }),
     maybeSingle: () => Promise.resolve({ data: found[0] ?? null, error: null }),
   };
   return q;
@@ -94,6 +98,7 @@ function crdtOf(markdown: string): Uint8Array {
 beforeEach(() => {
   rows.length = 0;
   crdt.clear();
+  emptyGroup = false;
 });
 
 describe("getPublishedTabs", () => {
@@ -123,6 +128,23 @@ describe("getPublishedTabs", () => {
 
     const data = await getPublishedTabs("launch-post-d1");
     expect(data?.tabs.map((t) => t.content.trim())).toEqual(["first tab", "second tab"]);
+  });
+
+  it("says where each tab sits, so its images resolve against its own folder", async () => {
+    const { getPublishedTabs } = await import("../src/server/publish");
+    rows.push(row({ path: "notes/post.md", vault_id: "v1" }), row({ id: "d2", position: 1, public_slug: null, published_at: null }));
+
+    const data = await getPublishedTabs("launch-post-d1");
+    expect(data?.tabs.map((t) => [t.path, t.vaultId])).toEqual([["notes/post.md", "v1"], [null, null]]);
+  });
+
+  it("falls back to the published document alone when its group lists no tabs", async () => {
+    const { getPublishedTabs } = await import("../src/server/publish");
+    rows.push(row({ content: "# Alone\n", path: "alone.md", vault_id: "v1" }));
+    emptyGroup = true;
+
+    const data = await getPublishedTabs("launch-post-d1");
+    expect(data?.tabs).toEqual([{ id: "d1", title: "Launch Post", content: expect.stringContaining("Alone"), path: "alone.md", vaultId: "v1" }]);
   });
 
   it("is null for a slug that is not published", async () => {

@@ -4,7 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Where the editor gets the URLs for a document's images: the vault list for
 // its owner, the document's own list for a member it was shared with (who is
-// refused the vault list), and a pasted file registered before it is shown.
+// refused the vault list) and for a guest on a share link (who has no vault
+// id), and a pasted file registered before it is shown.
 
 type Assets = { assets?: Array<{ path: string; url: string | null }> };
 const cachedGet = vi.fn<(url: string) => Promise<Assets>>();
@@ -18,6 +19,9 @@ vi.mock("@markbase/shared/api-client", () => ({
   api: { request: (path: string, init?: RequestInit) => request(path, init) },
 }));
 
+const docFetch = vi.fn<(path: string, init?: RequestInit) => Promise<Response>>();
+vi.mock("../src/ui/doc-client", () => ({ useDocFetch: () => docFetch }));
+
 const { useVaultMedia } = await import("../src/ui/use-vault-media");
 
 const IMG = "![shot](assets/01.gif)";
@@ -28,7 +32,10 @@ beforeEach(() => {
   cachedGet.mockReset();
   invalidateCache.mockReset();
   request.mockReset();
+  docFetch.mockReset();
 });
+
+const ok = (body: Assets) => new Response(JSON.stringify(body), { status: 200 });
 
 describe("useVaultMedia", () => {
   it("resolves the owner's images from the vault list", async () => {
@@ -42,21 +49,41 @@ describe("useVaultMedia", () => {
   });
 
   it("falls back to the document's list for a member refused the vault list", async () => {
-    cachedGet.mockImplementation(async (url) => {
-      if (url === VAULT_URL) throw new Error(`404 Not Found for ${url}`);
-      return { assets: [{ path: "assets/01.gif", url: "https://s/01.gif?t=2" }, { path: "assets/gone.png", url: null }] };
-    });
+    cachedGet.mockRejectedValue(new Error(`404 Not Found for ${VAULT_URL}`));
+    docFetch.mockResolvedValue(
+      ok({ assets: [{ path: "assets/01.gif", url: "https://s/01.gif?t=2" }, { path: "assets/gone.png", url: null }] })
+    );
     const { result } = renderHook(() => useVaultMedia("v1", "d1"));
     await waitFor(() => expect(result.current.version).toBe(1));
-    expect(cachedGet.mock.calls.map(([u]) => u)).toEqual([VAULT_URL, DOC_URL]);
+    expect(cachedGet).toHaveBeenCalledWith(VAULT_URL);
+    expect(docFetch).toHaveBeenCalledWith(DOC_URL, { cache: "no-store" });
     expect(result.current.lens.toEditor(IMG)).toBe("![shot](https://s/01.gif?t=2)");
+  });
+
+  it("asks only the document's list for a guest, who has no vault id", async () => {
+    docFetch.mockResolvedValue(ok({ assets: [{ path: "assets/01.gif", url: "https://s/01.gif?t=3" }] }));
+    const { result } = renderHook(() => useVaultMedia(null, "d1"));
+    await waitFor(() => expect(result.current.version).toBe(1));
+    expect(cachedGet).not.toHaveBeenCalled();
+    expect(docFetch).toHaveBeenCalledWith(DOC_URL, { cache: "no-store" });
+    expect(result.current.lens.toEditor(IMG)).toBe("![shot](https://s/01.gif?t=3)");
+  });
+
+  it("asks nothing for a local file with no vault", async () => {
+    const { result } = renderHook(() => useVaultMedia(null, "local:/notes/a.md"));
+    await act(async () => {});
+    expect(cachedGet).not.toHaveBeenCalled();
+    expect(docFetch).not.toHaveBeenCalled();
+    expect(result.current.ready).toBe(false);
   });
 
   it("leaves paths as they are when neither list can be had", async () => {
     cachedGet.mockRejectedValue(new Error("offline"));
+    docFetch.mockResolvedValue(new Response("{}", { status: 403 }));
     const { result } = renderHook(() => useVaultMedia("v1", "d1"));
     await waitFor(() => expect(result.current.ready).toBe(true));
-    expect(cachedGet).toHaveBeenCalledTimes(2);
+    expect(cachedGet).toHaveBeenCalledTimes(1);
+    expect(docFetch).toHaveBeenCalledTimes(1);
     expect(result.current.version).toBe(0);
     expect(result.current.lens.toEditor(IMG)).toBe(IMG);
   });
@@ -68,6 +95,7 @@ describe("useVaultMedia", () => {
     });
     await waitFor(() => expect(result.current.ready).toBe(true));
     expect(cachedGet).toHaveBeenCalledTimes(1);
+    expect(docFetch).not.toHaveBeenCalled();
     rerender({ v: null });
     expect(cachedGet).toHaveBeenCalledTimes(1);
   });

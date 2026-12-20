@@ -16,6 +16,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { MediaRegistry, type AssetLink, type MarkdownLens } from "@markbase/shared/docs";
 import { cachedGet, invalidateCache } from "@markbase/ui/app-cache";
 import { useLatest } from "@markbase/ui/latest-ref";
+import { useDocFetch } from "./doc-client";
+import { isLocalDocId } from "./local-file-crdt";
 
 interface AssetResponse {
   assets?: Array<{ path: string; url: string | null }>;
@@ -41,31 +43,50 @@ export interface VaultMedia {
   version: number;
 }
 
+type DocFetch = (path: string, init?: RequestInit) => Promise<Response>;
+
 /**
  * The asset list for the editor: the whole vault for its owner, else the images
  * this one document links to.
  *
  * The vault list is the owner's alone: a member the document was shared with
- * gets a 404 for it, and every image in the document rendered broken. The
- * document list answers anyone who may read the document. The owner still asks
- * for the vault first, because a reference they just typed to an older image is
- * in the vault list at once, while the document list waits for the next save.
+ * gets a 404 for it, and a guest on a share link has no vault id at all, so
+ * every image in the document rendered broken for both. The document list
+ * answers anyone who may read the document, a guest's share token included.
+ * The owner still asks for the vault first, because a reference they just
+ * typed to an older image is in the vault list at once, while the document
+ * list waits for the next save.
  */
-async function loadAssets(vaultId: string, docId: string | null): Promise<AssetResponse> {
-  try {
-    return await cachedGet<AssetResponse>(`/api/v1/assets?vault=${encodeURIComponent(vaultId)}`);
-  } catch (err) {
-    if (!docId) throw err;
-    return cachedGet<AssetResponse>(`/api/v1/assets?doc=${encodeURIComponent(docId)}`);
+async function loadAssets(
+  vaultId: string | null,
+  docId: string | null,
+  docFetch: DocFetch
+): Promise<AssetResponse> {
+  if (vaultId) {
+    try {
+      return await cachedGet<AssetResponse>(`/api/v1/assets?vault=${encodeURIComponent(vaultId)}`);
+    } catch (err) {
+      if (!docId) throw err;
+    }
   }
+  // Only reached with a document: the effect asks nothing without one or the other.
+  const res = await docFetch(`/api/v1/assets?doc=${encodeURIComponent(docId as string)}`, { cache: "no-store" });
+  if (!res.ok) throw new Error(`${res.status} for the document's assets`);
+  return (await res.json()) as AssetResponse;
 }
 
 /**
  * `vaultId` may be null while the document loads; the lens is still safe to use —
  * it simply resolves nothing, leaving paths untouched rather than blanking them.
- * `docId` lets a reader who doesn't own the vault still see the document's images.
+ * `docId` lets a reader who doesn't own the vault (a member, or a guest with no
+ * vault id at all) still see the document's images. A local file has no server
+ * copy to ask about.
  */
 export function useVaultMedia(vaultId: string | null, docId: string | null = null): VaultMedia {
+  const askDoc = docId && !isLocalDocId(docId) ? docId : null;
+  // Carries a guest's share token. Through a ref: a guest naming themself
+  // changes the function, and that must not re-fetch the list.
+  const docFetchRef = useLatest(useDocFetch());
   // One registry per vault, and the SAME one for that vault's whole life: a
   // freshly pasted image must resolve immediately, so `upload` adds to the object
   // the lens is already reading.
@@ -87,7 +108,7 @@ export function useVaultMedia(vaultId: string | null, docId: string | null = nul
   const registryRef = useLatest(registry);
 
   useEffect(() => {
-    if (!vaultId) return;
+    if (!vaultId && !askDoc) return;
     let cancelled = false;
     void (async () => {
       // Async, not synchronous: see the note in use-doc-comments.
@@ -96,7 +117,7 @@ export function useVaultMedia(vaultId: string | null, docId: string | null = nul
         // Cached for the life of the app: every document in a vault resolves its
         // images against the same asset list, so mounting an editor must not
         // re-fetch it. `upload` invalidates it when a new asset lands.
-        const body = await loadAssets(vaultId, docId);
+        const body = await loadAssets(vaultId, askDoc, docFetchRef.current);
         if (cancelled) return;
         let added = 0;
         for (const a of body.assets ?? []) {
@@ -116,7 +137,7 @@ export function useVaultMedia(vaultId: string | null, docId: string | null = nul
     return () => {
       cancelled = true;
     };
-  }, [vaultId, docId, registryRef]);
+  }, [vaultId, askDoc, registryRef, docFetchRef]);
 
   const upload = useCallback(
     async (file: File): Promise<string | null> => {

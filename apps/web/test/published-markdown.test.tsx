@@ -16,6 +16,10 @@ const published = { tabs, publishedAt: "2026-12-01T00:00:00Z", updatedAt: "2026-
 vi.mock("@markbase/docs/server", () => ({
   getPublishedTabs: async (slug: string) => (slug === "launch-plan-abc" ? published : null),
   getUserDisplay: async () => ({ name: "Jessie" }),
+  // The page's images: pointed at /p/<slug>/asset (tested in the docs package).
+  publicImageMarkdown: (slug: string, t: { content: string }) => t.content.replace("assets/", `/p/${slug}/asset?path=assets/`),
+  publishedAssetUrl: async (slug: string, path: string) =>
+    slug === "launch-plan-abc" && path === "assets/a.gif" ? "https://store/a?token=t" : null,
 }));
 vi.mock("@markbase/docs/ui/tiptap.css", () => ({}));
 vi.mock("@markbase/docs/ui/mermaid-diagrams", () => ({ MermaidDiagrams: () => null }));
@@ -44,5 +48,24 @@ describe("the published page", () => {
     expect(data.isPartOf).toEqual({ "@type": "WebSite", name: "Markbase", url: "https://markbase.so" });
     const metadata = await generateMetadata({ params: Promise.resolve({ slug: "launch-plan-abc" }) });
     expect(metadata.alternates).toEqual({ canonical: "/p/launch-plan-abc", types: { "text/markdown": "/p/launch-plan-abc.md" } });
+  });
+});
+
+describe("/p/<slug>/asset", () => {
+  const get = async (slug: string, query: string) => {
+    const { GET } = await import("@/app/p/[slug]/asset/route");
+    return GET(new Request(`http://localhost/p/${slug}/asset${query}`), { params: Promise.resolve({ slug }) });
+  };
+
+  it("redirects a referenced image to a freshly signed URL, cached well inside its life", async () => {
+    const res = await get("launch-plan-abc", "?path=assets%2Fa.gif");
+    expect(res.status).toBe(302);
+    expect(res.headers.get("Location")).toBe("https://store/a?token=t");
+    expect(res.headers.get("Cache-Control")).toBe("public, max-age=0, s-maxage=300");
+  });
+
+  it("is a 404 for a file the page does not show, or with no path", async () => {
+    expect((await get("launch-plan-abc", "?path=assets%2Fprivate.png")).status).toBe(404);
+    expect((await get("launch-plan-abc", "")).status).toBe(404);
   });
 });

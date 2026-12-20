@@ -69,6 +69,7 @@ export {
   getPublishedTabs,
   listPublishedDocs,
 } from "./publish";
+export { publicImageMarkdown, publishedAssetHref, publishedAssetUrl } from "./published-assets";
 export {
   getMemberCapability,
   getMembership,

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Download } from "lucide-react";
-import { getPublishedTabs, getUserDisplay } from "@markbase/docs/server";
+import { getPublishedTabs, getUserDisplay, publicImageMarkdown } from "@markbase/docs/server";
 import { markdownToHtml, excerpt } from "@markbase/shared/docs/html";
 import { cn } from "@/lib/utils";
 import { SITE_HEADLINE } from "@/lib/seo";
@@ -63,7 +63,8 @@ export default async function PublishedDocPage({
   const tabs = data.tabs.map((t) => ({
     id: t.id,
     title: t.title,
-    html: markdownToHtml(t.content),
+    // Vault images point at /p/<slug>/asset, which signs a URL when asked.
+    html: markdownToHtml(publicImageMarkdown(slug, t)),
   }));
 
   const jsonLd = {

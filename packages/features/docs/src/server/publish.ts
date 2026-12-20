@@ -153,28 +153,50 @@ function liveMarkdown(docId: string, rowContent: string | null): Promise<string>
   return readDocCrdt(docId, rowContent ?? "", publishedMarkdown);
 }
 
+interface TabRow {
+  id: string;
+  title: string;
+  content: string | null;
+  path?: string | null;
+  vault_id?: string | null;
+}
+
+/** One tab of a published document, with where it sits so its images resolve. */
+export interface PublishedTab {
+  id: string;
+  title: string;
+  content: string;
+  /** The tab's path in its vault; image references are relative to it. */
+  path: string | null;
+  vaultId: string | null;
+}
+
 // A published doc plus all tabs in its group (ordered left→right), so the public
 // page can render the whole tabbed document, not just the published tab.
 export async function getPublishedTabs(slug: string): Promise<{
   publishedAt: string | null;
   updatedAt: string;
   ownerId: string;
-  tabs: { id: string; title: string; content: string }[];
+  tabs: PublishedTab[];
 } | null> {
   const doc = await getPublishedDoc(slug);
   if (!doc) return null;
   const { data } = await db()
     .from("documents")
-    .select("id, title, content, position")
+    .select("id, title, content, position, path, vault_id")
     .eq("tab_group_id", doc.tab_group_id)
     .order("position", { ascending: true });
-  const rows = (data ?? []) as { id: string; title: string; content: string | null }[];
-  const sources = rows.length ? rows : [{ id: doc.id, title: doc.title, content: doc.content }];
+  const rows = (data ?? []) as TabRow[];
+  const sources: TabRow[] = rows.length
+    ? rows
+    : [{ id: doc.id, title: doc.title, content: doc.content, path: doc.path, vault_id: doc.vault_id }];
   const tabs = await Promise.all(
     sources.map(async (d) => ({
       id: d.id,
       title: d.title,
       content: await liveMarkdown(d.id, d.content),
+      path: d.path ?? null,
+      vaultId: d.vault_id ?? null,
     }))
   );
   return {
