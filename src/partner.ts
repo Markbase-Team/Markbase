@@ -10,14 +10,14 @@ import { cachedGet, peekGet } from "./app-cache";
 
 export const PARTNER_URL = "/api/v1/me/partner";
 
-const NONE: MePartner = { partner: null, fileAllowance: null };
+const NONE: MePartner = { partner: null, requestAllowance: null };
 
 export function usePartner(): MePartner {
   const [me, setMe] = useState<MePartner>(() => peekGet<MePartner>(PARTNER_URL) ?? NONE);
   useEffect(() => {
     let live = true;
     cachedGet<MePartner>(PARTNER_URL)
-      .then((d) => live && setMe({ partner: d.partner ?? null, fileAllowance: d.fileAllowance ?? null }))
+      .then((d) => live && setMe({ partner: d.partner ?? null, requestAllowance: d.requestAllowance ?? null }))
       .catch(() => {});
     return () => {
       live = false;
