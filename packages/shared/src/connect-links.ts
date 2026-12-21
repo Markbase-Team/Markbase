@@ -145,7 +145,7 @@ export function vscodeSteps(mcpUrl: string): string[] {
 }
 
 /** Where Claude's connectors are added. It has no link that adds one, so the address is pasted there. */
-export const CLAUDE_CONNECTORS_URL = "https://claude.ai/settings/connectors";
+export const CLAUDE_CONNECTORS_URL = "https://claude.ai/customize/connectors";
 
 /** Markbase's listing in Claude's connectors directory, for markbase.so itself. */
 export const CLAUDE_DIRECTORY_URL = "https://claude.ai/directory/markbase";
@@ -174,8 +174,8 @@ function claudeOption(mcpUrl: string): ConnectOption {
     kind: "paste",
     href: CLAUDE_CONNECTORS_URL,
     copy: mcpUrl,
-    after: "Address copied. In Claude, choose Add custom connector and paste it.",
-    next: "In Claude, add a custom connector and paste it.",
+    after: "Address copied. In Claude, choose Add, then Add custom connector, and paste it.",
+    next: "In Claude, choose Add, then Add custom connector, and paste it.",
   };
 }
 
@@ -187,9 +187,10 @@ export const CHATGPT_APPS_URL = "https://chatgpt.com/plugins";
 
 export function chatgptSteps(mcpUrl: string): string[] {
   return [
-    "In ChatGPT Plugins, choose Add, then Add custom MCP server.",
-    `Name it Markbase, paste ${mcpUrl} as the URL, keep OAuth, and create it.`,
-    "Choose Connect and approve in Markbase. Then open ChatGPT with the prompt below.",
+    "In ChatGPT Plugins, choose the plus button, then Add custom MCP server.",
+    `Name it Markbase. Under Connection, paste ${mcpUrl} and keep OAuth.`,
+    "Choose I understand and want to continue, then Create as a plugin. Install it and approve in Markbase.",
+    "Start a new chat, type @, pick Markbase, and send the prompt below.",
   ];
 }
 
@@ -203,7 +204,7 @@ export function connectOptions(mcpUrl: string): ConnectOption[] {
       kind: "paste",
       href: CHATGPT_APPS_URL,
       copy: mcpUrl,
-      after: "Address copied. In ChatGPT Plugins, choose Add custom MCP server and paste it.",
+      after: "Address copied. In ChatGPT Plugins, choose the plus button, then Add custom MCP server, and paste it.",
       next: "In ChatGPT Plugins, add a custom MCP server and paste it.",
       steps: chatgptSteps(mcpUrl),
       promptLink: chatgptPromptLink(FIRST_PROMPT),

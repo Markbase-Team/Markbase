@@ -61,7 +61,7 @@ describe("connect links", () => {
     expect(FIRST_PROMPT).toMatch(/PRD/);
     expect(FIRST_PROMPT).toMatch(/Markbase vault/);
     const chatgpt = connectOptions(URL_).find((o) => o.id === "chatgpt")!;
-    expect(chatgpt.steps?.at(-1)).toBe("Choose Connect and approve in Markbase. Then open ChatGPT with the prompt below.");
+    expect(chatgpt.steps?.at(-1)).toBe("Start a new chat, type @, pick Markbase, and send the prompt below.");
   });
 
   it("knows the agents by id", () => {
@@ -132,7 +132,8 @@ describe("connect links", () => {
     expect(hosted?.copy).toBeUndefined();
     const own = connectOptions("https://docs.example.com/mcp").find((o) => o.id === "claude");
     expect(own?.kind).toBe("paste");
-    expect(own?.href).toBe("https://claude.ai/settings/connectors");
+    expect(own?.href).toBe("https://claude.ai/customize/connectors");
+    expect(own?.next).toBe("In Claude, choose Add, then Add custom connector, and paste it.");
   });
 
   it("has ChatGPT paste the instance's address into a custom app, with the steps to get there", () => {

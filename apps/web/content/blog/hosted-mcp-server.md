@@ -20,7 +20,7 @@ When you sign in, Markbase asks how much the agent may do: view, comment, edit, 
 
 Markbase is in Claude's connectors directory, reviewed by Anthropic. Open [Markbase in the directory](https://claude.ai/directory/markbase), or search for Markbase among Claude's connectors, and choose **Connect**. Sign in, pick what Claude may do, and it is ready on the web, the desktop app and your phone, which share one list of connectors.
 
-If you run your own Markbase, add it by hand instead: **Settings › Connectors › Add custom connector**, and paste your instance's `/mcp` address.
+If you run your own Markbase, add it by hand instead: on Claude's [connectors page](https://claude.ai/customize/connectors), choose **Add › Add custom connector**, and paste your instance's `/mcp` address.
 
 ## Claude Code
 

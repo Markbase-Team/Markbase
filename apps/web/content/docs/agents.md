@@ -84,7 +84,8 @@ The same thing by hand:
 
 | Agent | How |
 | --- | --- |
-| Claude (desktop, web, mobile) | [Markbase in Claude's connectors directory](https://claude.ai/directory/markbase): choose **Connect**. On your own instance, **Settings › Connectors › Add custom connector**, and paste the address |
+| Claude (desktop, web, mobile) | [Markbase in Claude's connectors directory](https://claude.ai/directory/markbase): choose **Connect**. On your own instance, [Connectors](https://claude.ai/customize/connectors) › **Add › Add custom connector**, and paste the address |
+| ChatGPT (on a computer) | In [Plugins](https://chatgpt.com/plugins), the plus button › **Add custom MCP server**. Paste the address under **Connection**, keep OAuth, then **Create as a plugin**. In a new chat, type `@` and pick Markbase |
 | Claude Code | `claude mcp add --transport http markbase-docs https://markbase.so/mcp`, then `/mcp` to sign in |
 | Codex | `codex mcp add markbase-docs --url https://markbase.so/mcp`. It opens the sign-in in your browser |
 | Cursor | A server with `"url": "https://markbase.so/mcp"` in `~/.cursor/mcp.json` |
