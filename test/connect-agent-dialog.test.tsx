@@ -92,11 +92,14 @@ describe("ConnectAgentDialog", () => {
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith("claude mcp add --transport http markbase-docs http://localhost:3006/mcp");
   });
 
-  it("gives an address to copy and opens the agent's page", () => {
-    render(<ConnectAgentDialog option={local("chatgpt")} onClose={() => {}} />);
+  it("gives an address to copy, its steps in order, and copies it on the way to the agent's page", () => {
+    const option = local("chatgpt");
+    render(<ConnectAgentDialog option={option} onClose={() => {}} />);
     expect(dialog("chatgpt").textContent).toContain("http://localhost:3006/mcp");
-    expect(dialog("chatgpt").textContent).toContain("In ChatGPT Plugins, add a custom MCP server and paste it.");
+    const steps = screen.getAllByRole("listitem").map((li) => li.textContent);
+    expect(steps).toEqual(option.steps);
     fireEvent.click(screen.getByRole("button", { name: "Open ChatGPT" }));
+    expect(navigator.clipboard.writeText).toHaveBeenCalledWith("http://localhost:3006/mcp");
     expect(opened).toEqual(["https://chatgpt.com/plugins"]);
   });
 
@@ -113,8 +116,9 @@ describe("ConnectAgentDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "Open in Cursor" }));
     expect(openLink).toHaveBeenCalledWith(expect.stringMatching(/^cursor:\/\//));
     expect(dialog("cursor").textContent).not.toContain("mcpServers");
-    fireEvent.click(screen.getByRole("button", { name: "Set up by hand" }));
+    fireEvent.click(screen.getByRole("button", { name: "Didn't open? Set up by hand" }));
     expect(dialog("cursor").textContent).toContain("mcpServers");
+    expect(screen.getByRole("link", { name: /Don't have Cursor\? Get it/ })).toBeTruthy();
   });
 
   it("follows an app link itself without openLink, and closes on Escape", () => {
