@@ -19,6 +19,8 @@ let origin: string | null = "http://localhost:3006";
 vi.mock("../../src/ui/site-origin", () => ({ useSiteOrigin: () => origin }));
 let desktop = false;
 vi.mock("@markbase/shared/host", () => ({ isDesktopApp: () => desktop }));
+let phone = false;
+vi.mock("@markbase/ui/use-phone", () => ({ usePhone: () => phone }));
 const json = vi.fn(async (_path: string) => ({ webhooks: [] }));
 vi.mock("@markbase/shared/api-client", () => ({ api: { json: (path: string) => json(path) } }));
 
@@ -30,6 +32,7 @@ beforeEach(() => {
   agents = [];
   origin = "http://localhost:3006";
   desktop = false;
+  phone = false;
   json.mockClear();
 });
 
@@ -62,6 +65,16 @@ describe("ConnectionsTab's agents", () => {
     expect(row("chatgpt").textContent).toContain("Custom plugin");
     expect(row("chatgpt").textContent).toContain("Connected");
     expect(within(row("cursor")).getByRole("button", { name: "Connect Cursor" })).toBeTruthy();
+  });
+
+  it("leaves ChatGPT out on a phone, unless it is already connected", () => {
+    phone = true;
+    const { unmount } = render(<ConnectionsTab vaultId="v1" />);
+    expect(order()).toEqual(["agent-claude", "agent-claude-code", "agent-codex", "agent-cursor", "agent-vscode"]);
+    unmount();
+    agents = [{ agent: "chatgpt", last_used_at: null }];
+    render(<ConnectionsTab vaultId="v1" />);
+    expect(order()[0]).toBe("agent-chatgpt");
   });
 
   it("opens an agent's dialog from Connect, and closes it", () => {

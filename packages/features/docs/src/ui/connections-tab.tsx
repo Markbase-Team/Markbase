@@ -2,7 +2,8 @@
 
 import { useState, type ReactNode } from "react";
 import { Bot, Loader2 } from "lucide-react";
-import { connectOptions, type ConnectOption } from "@markbase/shared/connect-links";
+import { connectOptions, optionsFor, type ConnectOption } from "@markbase/shared/connect-links";
+import { usePhone } from "@markbase/ui/use-phone";
 import { WEBHOOK_SOURCES, type WebhookSource } from "@markbase/shared/docs";
 import { isDesktopApp } from "@markbase/shared/host";
 import { AgentLogo, hasAgentLogo } from "@markbase/ui/agent-logo";
@@ -64,6 +65,8 @@ function Lists({ vaultId }: { vaultId: string | null }) {
   const agents = useConnectedAgents();
   const origin = useSiteOrigin();
   const { links } = useDocsPorts();
+  // On a phone, the agents that can only be connected from a computer are left out.
+  const phone = usePhone();
   const [agentDialog, setAgentDialog] = useState<ConnectOption | null>(null);
   // Webhooks are what runbooks are built on, and wait for that flag.
   const webhooksOn = useFlag("runbooks");
@@ -75,7 +78,10 @@ function Lists({ vaultId }: { vaultId: string | null }) {
   }
 
   const used = new Map(agents.map((a) => [a.agent, a.last_used_at]));
-  const options = connectedFirst(connectOptions(`${origin}/mcp`), (o) => used.has(o.id));
+  const options = connectedFirst(
+    optionsFor(connectOptions(`${origin}/mcp`), { phone, connected: (id) => used.has(id) }),
+    (o) => used.has(o.id),
+  );
 
   function connect(source: WebhookSource, repository?: string): void {
     setDialog(source);

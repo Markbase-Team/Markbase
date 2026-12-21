@@ -16,6 +16,7 @@ copy drifts, and the bug it causes shows up somewhere else.
 |---|---|---|
 | Is this a page the desktop app renders? | `isDesktopApp()` — `@markbase/shared/host` | `/Electron\//.test(navigator.userAgent)`, reading `window.markbase` |
 | Is this web page / request inside the desktop app's window? | `isDesktopUserAgent(ua)` — `@markbase/shared/host` | matching the user agent yourself |
+| Is this a phone (not a narrow window)? | `usePhone()` — `@markbase/ui/use-phone`; from a user agent `isPhoneUserAgent(ua)` — `@markbase/shared/host` | matching `iPhone` / `Android` yourself, or `useIsMobile()` (that is the window's width) |
 | Can this host do X (pick a folder, run an agent)? | the port: `useDocsPorts().vaults !== null` | "is it the desktop?" |
 | Who is the caller (route handler)? | `callerFromHeaders(req.headers)` — `@markbase/shared/auth` | `req.headers.get("x-markbase-…")` |
 | Call the API from UI | `api` — `@markbase/shared/api-client` | bare `fetch("/api/…")` |
