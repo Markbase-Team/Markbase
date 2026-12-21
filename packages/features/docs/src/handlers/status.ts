@@ -1,5 +1,5 @@
 import { baselineOf, docStatus, inlineChanges, lineHistory, timelineOf, type ActorRef, type TimelineWithChanges } from "@markbase/shared/docs";
-import { addConfirmation, atLeast, closeUnchecked, githubRepositoryOf, listConfirmations, listDocEvents, ownerDisplayName, readDocCrdt, revisionsOf, textAndHistory, type Actor } from "../server";
+import { addConfirmation, atLeast, closeUnchecked, githubRepositoryOf, listConfirmations, listDocEvents, ownerDisplayName, readDocWithArchive, revisionsOf, textAndHistory, type Actor } from "../server";
 import { endpoint } from "./define";
 import { json } from "./respond";
 
@@ -46,7 +46,7 @@ export const docStatusEndpoint = endpoint({
   },
 }, async (_req, { id }, auth) => {
   const [{ markdown, versions }, confirmations] = await Promise.all([
-    readDocCrdt(id, auth.doc.content, textAndHistory),
+    readDocWithArchive(id, auth.doc.content, textAndHistory),
     listConfirmations(id),
   ]);
   const report = docStatus(markdown, versions, confirmations);
@@ -76,7 +76,7 @@ export const verifyDocEndpoint = endpoint({
   const by = actorRef(actor);
   if (!by || actor.kind === "guest") return json({ error: "Sign in to confirm a document." }, 403);
 
-  const { markdown, versions } = await readDocCrdt(id, auth.doc.content, textAndHistory);
+  const { markdown, versions } = await readDocWithArchive(id, auth.doc.content, textAndHistory);
   await addConfirmation({ docId: id, userId: actor.userId, actor: by, version: Math.max(versions.length - 1, 0) });
   // Confirmed text is not unchecked: say so now, the scan only looks at documents whose text changed.
   await closeUnchecked(auth.doc.vault_id, id, by);
@@ -104,7 +104,10 @@ export const docTimelineEndpoint = endpoint({
 }, async (req, { id }, auth) => {
   const asked = new URL(req.url).searchParams.get("since");
   const [{ markdown, versions, pending }, confirmations, external, repository] = await Promise.all([
-    readDocCrdt(id, auth.doc.content, (doc) => ({ ...textAndHistory(doc), pending: revisionsOf(doc) })),
+    readDocWithArchive(id, auth.doc.content, (doc, archived) => {
+      const read = textAndHistory(doc, archived);
+      return { ...read, pending: revisionsOf(doc, read.versions.map((v, index) => ({ ...v, index }))) };
+    }),
     listConfirmations(id),
     listDocEvents(id),
     githubRepositoryOf(auth.doc.vault_id),
@@ -148,12 +151,12 @@ export const lineHistoryEndpoint = endpoint({
   const unit = query.get("unit") ?? "";
   if ((since !== null && !/^\d+$/.test(since)) || !/^\d+$/.test(unit)) return json({ error: "Say unit, and since if you give it, as whole numbers." }, 400);
   const index = Number(unit);
-  const found = await readDocCrdt(id, auth.doc.content, (doc) => {
+  const found = await readDocWithArchive(id, auth.doc.content, (doc, archived) => {
     if (since !== null) {
-      const { markdown, versions } = textAndHistory(doc);
+      const { markdown, versions } = textAndHistory(doc, archived);
       return lineHistory({ versions: versions.map((v, i) => ({ ...v, index: i })), since: Number(since), markdown }, index);
     }
-    const { changes, history } = revisionsOf(doc);
+    const { changes, history } = revisionsOf(doc, textAndHistory(doc, archived).versions.map((v, i) => ({ ...v, index: i })));
     const changed = changes.units.find((u) => u.index === index);
     return changed ? { was: changed.was, history: history.get(index)! } : null;
   });

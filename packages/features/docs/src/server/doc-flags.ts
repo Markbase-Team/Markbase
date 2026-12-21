@@ -1,10 +1,22 @@
 import { askJson } from "@markbase/server/llm";
 import { supabase } from "@markbase/server/supabase";
-import { getMarkdown, listVersions, versionContents, type EvidenceRole, type FlagView, type ModelMessage, type VersionText } from "@markbase/shared/docs";
+import {
+  archivedCount,
+  getMarkdown,
+  listVersions,
+  versionContents,
+  wholeHistory,
+  type ArchivedVersion,
+  type EvidenceRole,
+  type FlagView,
+  type ModelMessage,
+  type VersionText,
+  type VersionWithText,
+} from "@markbase/shared/docs";
 import type { Json } from "@markbase/shared/json";
 import type * as Y from "yjs";
 import { listConfirmations } from "./confirmations";
-import { readDocCrdt } from "./doc-crdt";
+import { readDocWithArchive } from "./doc-crdt";
 import { getDocument } from "./documents";
 import { DEFAULT_LIMITS, ModelDown, scanVaults, type ScanDeps, type ScanReport, type ScannedDoc } from "./doc-flags-scan";
 import { docFlagsStore } from "./doc-flags-store";
@@ -14,20 +26,31 @@ import { docFlagsStore } from "./doc-flags-store";
 // are, and the two things a person can do to one (confirm the document, or
 // say a flag is not one). The rules are in doc-flags-scan.ts.
 
-/** The document's markdown and every version, oldest first, with who each credits. */
-export function textAndHistory(doc: Y.Doc): { markdown: string; versions: VersionText[] } {
-  const contents = versionContents(doc);
+/**
+ * The document's markdown and every version, oldest first, with who each
+ * credits: a version's place in the list is its index. `archived` is what the
+ * archive holds of it (version-archive.ts), every archived version from 0;
+ * readDocWithArchive reads it.
+ */
+export function textAndHistory(doc: Y.Doc, archived: readonly ArchivedVersion[] = []): { markdown: string; versions: VersionText[] } {
+  const all = archivedCount(doc) > 0 ? wholeHistory(archived, doc) : ownHistory(doc);
   return {
     markdown: getMarkdown(doc),
-    versions: listVersions(doc).map((v, i) => ({ at: v.at, content: contents[i], author: v.author, agents: v.agents, mixed: v.mixed })),
+    versions: all.map((v) => ({ at: v.at, content: v.content, author: v.author, agents: v.agents, mixed: v.mixed })),
   };
+}
+
+/** The versions the CRDT holds, with their text and their index in the whole history. */
+export function ownHistory(doc: Y.Doc): VersionWithText[] {
+  const contents = versionContents(doc);
+  return listVersions(doc).map((v, i) => ({ ...v, content: contents[i] }));
 }
 
 /** A document as the scan reads it: its live text and history, and who confirmed it. Null: deleted. */
 export async function readDocForScan(docId: string): Promise<ScannedDoc | null> {
   const row = await getDocument(docId);
   if (!row) return null;
-  const [{ markdown, versions }, confirmations] = await Promise.all([readDocCrdt(docId, row.content, textAndHistory), listConfirmations(docId)]);
+  const [{ markdown, versions }, confirmations] = await Promise.all([readDocWithArchive(docId, row.content, textAndHistory), listConfirmations(docId)]);
   return { id: docId, title: row.title, markdown, versions, confirmations: confirmations.map((c) => ({ by: c.by, at: c.at })) };
 }
 

@@ -24,6 +24,7 @@ vi.mock("../src/server/documents", async (importOriginal) => ({
 vi.mock("../src/server/doc-crdt", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/server/doc-crdt")>()),
   readDocCrdt: async (_id: string, _seed: string, fn: (d: YDoc) => unknown) => fn(doc),
+  readDocWithArchive: async (_id: string, _seed: string, fn: (d: YDoc, a: []) => unknown) => fn(doc, []),
 }));
 vi.mock("../src/server/confirmations", () => ({
   addConfirmation: async (input: { actor: string; version: number }) => {

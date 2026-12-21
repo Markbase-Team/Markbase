@@ -26,6 +26,7 @@ vi.mock("../src/server/doc-crdt", async (importOriginal) => {
   return {
     ...real,
     readDocCrdt: async (_id: string, _seed: string, fn: (d: YDoc) => unknown) => fn(doc),
+    readDocWithArchive: async (_id: string, _seed: string, fn: (d: YDoc, a: []) => unknown) => fn(doc, []),
     editDocCrdt: async (_id: string, _seed: string, by: { actor: Parameters<typeof real.versionCredit>[0] }, fn: (d: YDoc) => unknown) => {
       if (failWrite) throw new Error("store unreachable");
       const before = getMarkdown(doc);

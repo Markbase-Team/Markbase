@@ -41,6 +41,7 @@ vi.mock("../src/server/documents", async (importOriginal) => ({
 vi.mock("../src/server/doc-crdt", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/server/doc-crdt")>()),
   readDocCrdt: async <T,>(_id: string, _seed: string, fn: (d: YDoc) => T) => fn(doc),
+  readDocWithArchive: async <T,>(_id: string, _seed: string, fn: (d: YDoc, a: []) => T) => fn(doc, []),
 }));
 vi.mock("../src/server/confirmations", () => ({
   addConfirmation: async () => ({ by: "human:owner_1", at: "t" }),

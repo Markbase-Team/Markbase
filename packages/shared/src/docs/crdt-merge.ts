@@ -53,7 +53,8 @@ export function mergeSnapshot(existing: Uint8Array | null, incoming: Uint8Array)
   return { state, delta, changed: true };
 }
 
-function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
+/** Two encodings, byte for byte. */
+export function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
   return true;

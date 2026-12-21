@@ -31,7 +31,7 @@ export {
   type CrdtRequest,
   type ApiCrdtTransportOptions,
 } from "./crdt-api";
-export { mergeSnapshot, type MergedSnapshot } from "./crdt-merge";
+export { bytesEqual, mergeSnapshot, type MergedSnapshot } from "./crdt-merge";
 
 export { docSchema } from "./schema";
 export { docExtensions, Frontmatter, SelectAllShortcut } from "./extensions";
@@ -150,9 +150,23 @@ export {
   agentName,
   versionCreditText,
   versionContents,
+  archivedCount,
+  ArchivedVersionError,
   type VersionMeta,
   type VersionCredit,
+  type VersionEntry,
 } from "./versions";
+export {
+  archiveOldVersions,
+  wholeHistory,
+  versionText,
+  KEEP_VERSIONS,
+  ARCHIVE_AT,
+  KEEP_AT_MOST,
+  type ArchivedVersion,
+  type ArchivePolicy,
+  type VersionWithText,
+} from "./version-archive";
 export {
   addAgentReads,
   mergeAgentReads,
@@ -194,7 +208,7 @@ export {
   type MarkdownLens,
 } from "./media";
 export { chooseRevival, type RevivalCandidate, type Revival } from "./revive";
-export { pinnedVersion, pinVersion, pinText, publishedMarkdown, behindPublished } from "./publish-pin";
+export { pinnedText, pinnedVersion, pinVersion, pinText, publishedMarkdown, behindPublished } from "./publish-pin";
 export { readReview, type ReviewState } from "./review-state";
 export {
   pendingRevisions,

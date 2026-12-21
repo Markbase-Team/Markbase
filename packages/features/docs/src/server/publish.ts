@@ -3,7 +3,9 @@ import {
   behindPublished,
   acceptedMarkdown,
   checkpoint,
+  archivedCount,
   listVersions,
+  versionText,
   pinText,
   pinVersion,
   pinnedVersion,
@@ -12,6 +14,7 @@ import {
   type VersionMeta,
 } from "@markbase/shared/docs";
 import type { Actor } from "./auth";
+import { withVersion } from "./version-archive";
 import { editDocCrdt, readDocCrdt, versionCredit } from "./doc-crdt";
 import { getDocument, type DocumentRow } from "./documents";
 
@@ -54,11 +57,18 @@ async function pinPublished(
   by: Actor,
   version?: number
 ): Promise<number> {
+  if (version !== undefined) {
+    // An archived version is pinned with its text: the public page never reads the archive.
+    const pinned = await withVersion(docId, version, (archived) =>
+      editDocCrdt(docId, rowContent ?? "", { actor: by }, (y) => {
+        if (version < archivedCount(y)) pinText(y, version, versionText(archived, y, version));
+        else pinVersion(y, version);
+        return version;
+      }),
+    );
+    return pinned.result;
+  }
   const { result } = await editDocCrdt(docId, rowContent ?? "", { actor: by }, (y) => {
-    if (version !== undefined) {
-      pinVersion(y, version);
-      return version;
-    }
     // Recorded here rather than left to the seam, because the pin needs the
     // index of the version it records. The seam then has nothing new to add.
     checkpoint(y, { ...versionCredit(by), label: PUBLISHED_LABEL });
@@ -107,7 +117,7 @@ export interface PublishVersions {
   version: number | null;
   /** The document has changed since the pinned version. */
   behind: boolean;
-  /** Every version, oldest first. */
+  /** The versions to choose from, oldest first: the ones the CRDT holds, not the archived. */
   versions: VersionMeta[];
 }
 

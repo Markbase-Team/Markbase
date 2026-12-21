@@ -14,7 +14,7 @@ vi.mock("@markbase/shared/api-client", () => ({ api: { request: (path: string, i
 const success = vi.fn();
 vi.mock("sonner", () => ({ toast: { success: (m: string) => success(m), error: vi.fn() } }));
 
-const { PublishDialog, usePublish } = await import("../../src/ui/publish-button");
+const { PublishDialog, pickerLabel, usePublish } = await import("../../src/ui/publish-button");
 
 let writeText: ReturnType<typeof vi.fn>;
 beforeEach(() => {
@@ -22,6 +22,15 @@ beforeEach(() => {
   request.mockReset().mockImplementation(async (_path, init) => ({ ok: true, json: async () => (init?.method === "POST" ? PUBLISHED : { published: false, url: null }) }));
   writeText = vi.fn(async () => {});
   Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+});
+
+describe("pickerLabel", () => {
+  it("names a published version older than the list by its number", () => {
+    expect(pickerLabel(undefined, 3)).toBe("Version 4");
+    expect(pickerLabel(undefined, null)).toBe("Choose a version");
+    expect(pickerLabel(undefined, undefined)).toBe("Choose a version");
+    expect(pickerLabel({ index: 2, at: Date.UTC(2026, 11, 20, 9, 5) }, 2)).toMatch(/Dec 20/);
+  });
 });
 
 describe("usePublish", () => {

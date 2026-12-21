@@ -1,6 +1,6 @@
 import { answerFailure } from "@markbase/shared/failure";
-import { applyAnchoredEdit, restoreVersion } from "@markbase/shared/docs";
-import { editDocCrdt } from "../server";
+import { applyAnchoredEdit, setMarkdown, versionText } from "@markbase/shared/docs";
+import { editDocCrdt, withVersion } from "../server";
 import { endpoint } from "./define";
 import { json } from "./respond";
 
@@ -97,9 +97,12 @@ export const restoreDocEndpoint = endpoint({
   const version = body.version;
 
   try {
-    await editDocCrdt(id, auth.doc.content, { actor: auth.actor, label: `Restored version ${version + 1}` }, (doc) => {
-      restoreVersion(doc, version); // throws if the version index doesn't exist
-    });
+    // An old version may be in the archive (version-archive.ts).
+    await withVersion(id, version, (archived) =>
+      editDocCrdt(id, auth.doc.content, { actor: auth.actor, label: `Restored version ${version + 1}` }, (doc) => {
+        setMarkdown(doc, versionText(archived, doc, version)); // throws if the version index doesn't exist
+      }),
+    );
     return json({ ok: true });
   } catch (e) {
     return answerFailure("docs_restoreDoc", e, { expected: { matching: /no version/i, status: 422 } });

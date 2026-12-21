@@ -13,6 +13,7 @@
 
 import { useMemo, useEffect, useState } from "react";
 import {
+  archivedCount,
   getMarkdown,
   listVersions,
   timelineOf,
@@ -32,6 +33,11 @@ import { useDocsPorts } from "./ports";
 
 export interface DocVersions {
   versions: VersionMeta[];
+  /**
+   * How many of the oldest versions the server archived (version-archive.ts):
+   * they are not in this Y.Doc, so a version below it is read from the server.
+   */
+  archived: number;
   /** The markdown as of a version — reconstructed on demand, never up front. */
   contentAt: (index: number) => string | null;
   /** What changed in a version, as coloured segments. Reconstructs, so only on click. */
@@ -119,7 +125,8 @@ export function useDocVersions(docId: string, enabled: boolean): DocVersions {
     try {
       const contents = versionContents(doc);
       return timelineOf({
-        versions: versions.map((v) => ({ ...v, content: contents[v.index] })),
+        // In step with `versions`: position, not index, once old versions are archived.
+        versions: versions.map((v, i) => ({ ...v, content: contents[i] })),
         confirmations: [],
         external: [],
         markdown: getMarkdown(doc),
@@ -133,6 +140,7 @@ export function useDocVersions(docId: string, enabled: boolean): DocVersions {
 
   return {
     versions,
+    archived: doc ? archivedCount(doc) : 0,
     loading,
     timeline,
     contentAt: (index: number): string | null => {

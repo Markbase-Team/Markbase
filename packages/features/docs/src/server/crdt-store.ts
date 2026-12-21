@@ -1,8 +1,11 @@
+import * as Y from "yjs";
 import { supabase } from "@markbase/server/supabase";
+import { archiveBeforeSave } from "./version-archive";
 import {
   SupabaseDocPubSub,
   base64ToBytes,
   bytesToBase64,
+  bytesEqual,
   mergeSnapshot,
   retryingDb,
   type DbResult,
@@ -72,9 +75,18 @@ export async function saveCrdtSnapshot(docId: string, incoming: Uint8Array): Pro
     if (existing && !merged.changed) {
       return { version: existing.version, changed: false, delta: null, state: existing.state };
     }
+    // The oldest versions go to the archive on the way in (version-archive.ts).
+    // The delta is worked out again, so live peers drop them too.
+    const archived = await archiveBeforeSave(docId, merged.state);
+    // Re-encoded, what the merge added may turn out to be nothing.
+    if (existing && archived && bytesEqual(archived, existing.state)) {
+      return { version: existing.version, changed: false, delta: null, state: existing.state };
+    }
+    const state = archived ?? merged.state;
+    const delta = archived && existing ? Y.diffUpdate(archived, Y.encodeStateVectorFromUpdate(existing.state)) : (archived ?? merged.delta);
     const version = (existing?.version ?? 0) + 1;
     const row = {
-      state: bytesToBase64(merged.state),
+      state: bytesToBase64(state),
       version,
       updated_at: new Date().toISOString(),
     };
@@ -95,7 +107,7 @@ export async function saveCrdtSnapshot(docId: string, incoming: Uint8Array): Pro
           return { data: null, error: res.error, status: res.status } as DbResult<typeof LOST | null>;
         });
     if (outcome !== LOST) {
-      return { version, changed: true, delta: merged.delta, state: merged.state };
+      return { version, changed: true, delta, state };
     }
   }
   throw new Error(`saving the snapshot for ${docId}: lost the race ${SAVE_ATTEMPTS} times`);

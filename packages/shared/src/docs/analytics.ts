@@ -4,6 +4,15 @@ import { getMarkdown } from "./crdt";
 import { linesOf } from "./markdown";
 import { agentName, listVersions, versionContents, type VersionMeta } from "./versions";
 
+/** A version and its text, as line credit walks them. */
+type VersionAndText = VersionMeta & { content: string };
+
+/** The versions the CRDT holds, with their text. The server passes the whole history (version-archive.ts) instead. */
+function ownHistory(doc: Y.Doc): VersionAndText[] {
+  const contents = versionContents(doc);
+  return listVersions(doc).map((v, i) => ({ ...v, content: contents[i] }));
+}
+
 // A document's analytics: which agents read it, how often and on whose
 // behalf; and, line by line, who wrote what is in it now — a person, or an
 // agent, and whose agent.
@@ -217,17 +226,17 @@ export interface LineCredit {
  *
  * Walks the versions oldest to newest: a version's added lines are its
  * writer's, and anything changed since the last version is not recorded yet.
+ * `history` is every version from the first; without it, the ones the CRDT
+ * holds, which is all of them unless the server archived the oldest.
  * What it can say is bounded by what the versions say — a version is credited
  * to an agent only where the agent's hook reported the write.
  */
-export function lineCredit(doc: Y.Doc): LineCredit {
-  const versions = listVersions(doc);
-  const contents = versionContents(doc);
+export function lineCredit(doc: Y.Doc, history: readonly VersionAndText[] = ownHistory(doc)): LineCredit {
   let owners: LineWriter[] = [];
   let text = "";
-  for (let i = 0; i < versions.length; i++) {
-    owners = carry(owners, text, contents[i], writerOf(versions[i]));
-    text = contents[i];
+  for (const version of history) {
+    owners = carry(owners, text, version.content, writerOf(version));
+    text = version.content;
   }
   const now = getMarkdown(doc);
   owners = carry(owners, text, now, UNRECORDED);
@@ -309,11 +318,11 @@ export function readerText(read: AgentReadTally): string {
  * file with no server, a panel that cannot reach one) the document's own is
  * all there is.
  */
-export function docAnalytics(doc: Y.Doc, recorded: AgentReadTally[] = []): DocAnalyticsReport {
+export function docAnalytics(doc: Y.Doc, recorded: AgentReadTally[] = [], history?: readonly VersionAndText[]): DocAnalyticsReport {
   const reads = mergeAgentReads(recorded, listAgentReads(doc)).map((read) => ({ ...read, text: readerText(read) }));
   let credit: LineCredit;
   try {
-    credit = lineCredit(doc);
+    credit = lineCredit(doc, history);
   } catch {
     return { reads, credit: null };
   }

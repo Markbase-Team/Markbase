@@ -1,9 +1,11 @@
 import { answerFailure } from "@markbase/shared/failure";
 import {
+  archivedCount,
   diffSegments,
   docAnalytics,
   markdownToDoc,
-  versionContent,
+  versionText,
+  wholeHistory,
   type DocJSON,
 } from "@markbase/shared/docs";
 import { callerFromHeaders } from "@markbase/shared/auth";
@@ -16,7 +18,7 @@ import {
   type HookEventsAnswer,
   type HookEventsBody,
 } from "@markbase/shared/analytics/hook-events";
-import { readDocCrdt, recordHookEvent, recordedDocReads, searchDocuments } from "../server";
+import { readDocWithArchive, recordHookEvent, recordedDocReads, searchDocuments } from "../server";
 import { nudgeChannel } from "@markbase/server/nudges";
 import type { NudgeChannel } from "@markbase/shared/sync-nudges";
 import { requireDocCapability } from "./actor";
@@ -82,7 +84,11 @@ export const analyticsEndpoint = endpoint({
   // Reads come from the record (user analytics); line credit from the
   // document's own history. Asked for together.
   const recorded = await recordedDocReads(id);
-  return json(await readDocCrdt(id, auth.doc.content, (doc) => docAnalytics(doc, recorded)));
+  return json(
+    await readDocWithArchive(id, auth.doc.content, (doc, archived) =>
+      docAnalytics(doc, recorded, archivedCount(doc) > 0 ? wholeHistory(archived, doc) : undefined),
+    ),
+  );
 });
 
 // GET ?version=V — the document as of CRDT version index V, for previewing a
@@ -105,10 +111,11 @@ export const docAtEndpoint = endpoint({
     return json({ error: "version (>= 0) required" }, 400);
   }
   try {
-    const doc_json = await readDocCrdt(
+    const doc_json = await readDocWithArchive(
       id,
       auth.doc.content,
-      (doc) => markdownToDoc(versionContent(doc, version)).toJSON() as DocJSON
+      (doc, archived) => markdownToDoc(versionText(archived, doc, version)).toJSON() as DocJSON,
+      () => version + 1
     );
     return json({ doc_json, version });
   } catch (e) {
@@ -138,8 +145,11 @@ export const docDiffEndpoint = endpoint({
     return json({ error: "from and to (from <= to) required" }, 400);
   }
   try {
-    const segments = await readDocCrdt(id, auth.doc.content, (doc) =>
-      diffSegments(versionContent(doc, from), versionContent(doc, to))
+    const segments = await readDocWithArchive(
+      id,
+      auth.doc.content,
+      (doc, archived) => diffSegments(versionText(archived, doc, from), versionText(archived, doc, to)),
+      () => Math.max(from, to) + 1
     );
     return json({ segments });
   } catch (e) {
