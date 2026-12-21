@@ -176,7 +176,7 @@ const FAQ: { q: string; a: string; links?: { text: string; href: string }[] }[] 
   },
   {
     q: "Which agents can work on them?",
-    a: "Claude, ChatGPT, Claude Code, Codex, Cursor, VS Code, opencode, Pi and OpenClaw, over MCP. Add the address https://markbase.so/mcp to the agent and sign in in your browser; the dashboard has one-click buttons for the common ones. In ChatGPT, open Plugins, choose Add, then Add custom MCP server, and paste the address. Any other agent that speaks MCP connects the same way.",
+    a: "Claude, ChatGPT, Claude Code, Codex, Cursor, VS Code, opencode, Pi and OpenClaw, over MCP. Add the address https://markbase.so/mcp to the agent and sign in in your browser; the dashboard has one-click buttons for the common ones. In ChatGPT, open Plugins, choose the plus button, then Add custom MCP server, and paste the address. Any other agent that speaks MCP connects the same way.",
   },
   {
     q: "Can an agent rewrite my whole document?",
