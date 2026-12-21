@@ -2,14 +2,14 @@
 
 import type { ReactNode } from "react";
 import { Gift, X } from "lucide-react";
-import { formatFileAllowance, PARTNERS, type PartnerId } from "@markbase/shared/partners";
+import { formatRequestAllowance, PARTNERS, type PartnerId } from "@markbase/shared/partners";
 
 // The strip that tells someone a partner sent them and what they get. The same
 // strip shows on the partner's link page, on sign-up, and in the dashboard of
 // an account the partner sent; only the action beside it differs.
 
 export function partnerPerk(partner: PartnerId): string {
-  return `Sync up to ${formatFileAllowance(partner)} files free.`;
+  return `Get up to ${formatRequestAllowance(partner)} free requests.`;
 }
 
 export function PartnerBanner({

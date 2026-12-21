@@ -19,7 +19,7 @@ describe("the auth form", () => {
   it("shows the perk to a browser a partner's link brought", () => {
     window.history.replaceState(null, "", "/signup?utm_source=hirey");
     render(<AuthForm mode="signup" />);
-    expect(screen.getByRole("note").textContent).toBe("For Hirey members: Sync up to 5,000 files free.");
+    expect(screen.getByRole("note").textContent).toBe("For Hirey members: Get up to 5,000 free requests.");
   });
 
   it("shows nothing extra to anyone else", () => {

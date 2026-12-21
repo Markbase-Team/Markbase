@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 type Auth = { ok: true; ownerId: string } | { ok: false; error: string; status: number };
 let auth: Auth = { ok: true, ownerId: "u1" };
-const partnerFor = vi.fn(async (_id: string) => ({ partner: "hirey", fileAllowance: 5000 }));
+const partnerFor = vi.fn(async (_id: string) => ({ partner: "hirey", requestAllowance: 5000 }));
 const scopes: string[] = [];
 
 vi.mock("@/lib/agent-auth", async () => {
@@ -32,7 +32,7 @@ describe("GET /api/v1/me/partner", () => {
   it("answers the caller's partner", async () => {
     const res = await route.GET(new Request("http://x/api/v1/me/partner"));
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ partner: "hirey", fileAllowance: 5000 });
+    expect(await res.json()).toEqual({ partner: "hirey", requestAllowance: 5000 });
     expect(partnerFor).toHaveBeenCalledWith("u1");
     expect(scopes.at(-1)).toBe("read");
   });
