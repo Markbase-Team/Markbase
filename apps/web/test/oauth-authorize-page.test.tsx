@@ -31,6 +31,8 @@ describe("OAuthAuthorizePage", () => {
     vi.stubGlobal("gtag", gtag);
     render(await OAuthAuthorizePage({ searchParams: Promise.resolve({}) }));
     expect(screen.getByRole("heading").textContent).toBe("Connect Claude to Markbase");
+    expect(screen.getByText("Then, back in Claude, send this. Connect copies it for you.")).toBeTruthy();
+    expect(screen.getByText(/Write a PRD/)).toBeTruthy();
     const form = screen.getByRole("button", { name: "Connect" }).closest("form")!;
     form.addEventListener("submit", (e) => e.preventDefault());
     fireEvent.click(screen.getByRole("button", { name: "Connect" }));

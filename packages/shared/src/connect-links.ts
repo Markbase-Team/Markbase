@@ -7,6 +7,14 @@
 
 export const MCP_SERVER_NAME = "markbase-docs";
 
+/**
+ * What to send the agent once Markbase is added, so the first thing it does
+ * is real work in the person's vault. Shown after every connect, and copied
+ * when they press Connect on the sign-in page, the last Markbase page before
+ * they are back in their agent.
+ */
+export const FIRST_PROMPT = "Write a PRD for what I'm building and save it in my Markbase vault. Ask me up to 3 questions first.";
+
 export type ConnectKind = "link" | "command" | "paste" | "page";
 
 /** An agent Markbase can be added to. */
@@ -28,6 +36,16 @@ export interface ConnectOption {
   next: string;
   /** What to do in the app once the server is added, in order, when it takes more than a sign-in prompt. */
   steps?: string[];
+  /**
+   * A sentence to send the agent so it adds Markbase itself, for an agent that
+   * can run the command (Codex in its app or IDE, where there is no terminal).
+   */
+  ask?: string;
+  /**
+   * Opens the agent on a new chat with FIRST_PROMPT already typed, not sent:
+   * a web address (ChatGPT) or the app's own link (Codex).
+   */
+  promptLink?: string;
   /**
    * For a link: what to do when the app did not open. A page cannot tell
    * whether it did (the app is not installed, or the browser keeps app links
@@ -72,8 +90,32 @@ export function claudeCodeCommand(mcpUrl: string): string {
   return `claude mcp add --transport http ${MCP_SERVER_NAME} ${mcpUrl}`;
 }
 
+/** Codex adds the server and opens the sign-in in one command. */
 export function codexCommand(mcpUrl: string): string {
   return `codex mcp add ${MCP_SERVER_NAME} --url ${mcpUrl}`;
+}
+
+/** ChatGPT opens a new chat with `prompt` in the box, not sent (`?prompt=`; `?q=` would send it). */
+export function chatgptPromptLink(prompt: string): string {
+  return `https://chatgpt.com/?prompt=${encodeURIComponent(prompt)}`;
+}
+
+/** The Codex app opens a new thread with `prompt` in the composer, not sent. */
+export function codexPromptLink(prompt: string): string {
+  return `codex://new?prompt=${encodeURIComponent(prompt)}`;
+}
+
+/**
+ * Adds Markbase, signs in, then starts Codex on the first prompt: one line
+ * from install to a PRD in the vault.
+ */
+export function codexStartCommand(mcpUrl: string): string {
+  return `${codexCommand(mcpUrl)} && codex "${FIRST_PROMPT}"`;
+}
+
+/** Codex can run its own command: this asks it to. */
+export function codexAsk(mcpUrl: string): string {
+  return `Add Markbase: run ${codexCommand(mcpUrl)} and open the sign-in link it prints.`;
 }
 
 /** VS Code adds the server stopped: it is started, and signed in, from the Command Palette. */
@@ -130,7 +172,7 @@ export function chatgptSteps(mcpUrl: string): string[] {
   return [
     "In ChatGPT Plugins, choose Add, then Add custom MCP server.",
     `Name it Markbase, paste ${mcpUrl} as the URL, keep OAuth, and create it.`,
-    "Choose Connect and approve in Markbase, then ask ChatGPT to use Markbase.",
+    "Choose Connect and approve in Markbase. Then open ChatGPT with the prompt below.",
   ];
 }
 
@@ -147,6 +189,7 @@ export function connectOptions(mcpUrl: string): ConnectOption[] {
       after: "Address copied. In ChatGPT Plugins, choose Add custom MCP server and paste it.",
       next: "In ChatGPT Plugins, add a custom MCP server and paste it.",
       steps: chatgptSteps(mcpUrl),
+      promptLink: chatgptPromptLink(FIRST_PROMPT),
     },
     {
       id: "claude-code",
@@ -162,9 +205,11 @@ export function connectOptions(mcpUrl: string): ConnectOption[] {
       name: "Codex",
       caption: "CLI",
       kind: "command",
-      copy: codexCommand(mcpUrl),
-      after: `Command copied. Run it in your terminal, then: codex mcp login ${MCP_SERVER_NAME}`,
-      next: `Then run codex mcp login ${MCP_SERVER_NAME}.`,
+      copy: codexStartCommand(mcpUrl),
+      after: "Command copied. Run it in your terminal and approve the sign-in. Codex then starts on your PRD.",
+      next: "Run it in your terminal and approve the sign-in. Codex then starts on your PRD.",
+      ask: codexAsk(mcpUrl),
+      promptLink: codexPromptLink(FIRST_PROMPT),
     },
     {
       id: "cursor",

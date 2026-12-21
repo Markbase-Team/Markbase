@@ -1,5 +1,7 @@
 import { redirect } from "next/navigation";
 import { OAUTH_AUTHORIZE_PATH, checkAuthorize, type AuthorizeParams } from "@markbase/server/mcp-oauth";
+import { FIRST_PROMPT } from "@markbase/shared/connect-links";
+import { CopyField } from "@markbase/ui/copy-field";
 import { CapabilitySelect } from "@/components/capability-select";
 import { ConnectButton } from "@/components/connect-button";
 import { CONNECTOR_DEFAULT_CAPABILITY } from "@/lib/capabilities";
@@ -66,6 +68,13 @@ export default async function OAuthAuthorizePage({ searchParams }: { searchParam
                 Cancel
               </button>
             </form>
+            <div className="mt-8 text-left">
+              <CopyField
+                label={`Then, back in ${checked.client.name}, send this. Connect copies it for you.`}
+                value={FIRST_PROMPT}
+                copyLabel="Copy the prompt"
+              />
+            </div>
             <p className="mt-4 text-xs text-muted-foreground">
               Only connect an app you started this from. You can revoke it anytime in Settings, under API keys.
             </p>

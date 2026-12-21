@@ -41,6 +41,17 @@ describe("ConnectAgents", () => {
     errors.mockRestore();
   });
 
+  it("after Codex is picked: a request Codex can run itself, then the first prompt", async () => {
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: vi.fn(async () => {}) }, configurable: true });
+    render(<ConnectAgents mcpUrl="https://markbase.so/mcp" />);
+    expect(screen.queryByText(/send this in/)).toBeNull();
+    await act(async () => {
+      fireEvent.click(screen.getByText("Codex"));
+    });
+    expect(screen.getByText("No terminal? Send this to Codex instead")).toBeTruthy();
+    expect(screen.getByText("Once it's connected, send this in Codex")).toBeTruthy();
+  });
+
   it("leaves out app-link agents where there is no way to open them", () => {
     render(<ConnectAgents mcpUrl="https://markbase.so/mcp" appLinks={false} />);
     expect(screen.queryByText("Cursor")).toBeNull();

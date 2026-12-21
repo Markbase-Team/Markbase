@@ -86,7 +86,7 @@ The same thing by hand:
 | --- | --- |
 | Claude (desktop, web, mobile) | [Markbase in Claude's connectors directory](https://claude.ai/directory/markbase): choose **Connect**. On your own instance, **Settings › Connectors › Add custom connector**, and paste the address |
 | Claude Code | `claude mcp add --transport http markbase-docs https://markbase.so/mcp`, then `/mcp` to sign in |
-| Codex | `codex mcp add markbase-docs --url https://markbase.so/mcp`, then `codex mcp login markbase-docs` |
+| Codex | `codex mcp add markbase-docs --url https://markbase.so/mcp`. It opens the sign-in in your browser |
 | Cursor | A server with `"url": "https://markbase.so/mcp"` in `~/.cursor/mcp.json` |
 | VS Code | `code --add-mcp '{"name":"markbase-docs","type":"http","url":"https://markbase.so/mcp"}'`, then the steps below |
 | opencode | `opencode mcp add markbase-docs --url https://markbase.so/mcp`, then `opencode mcp auth markbase-docs` |

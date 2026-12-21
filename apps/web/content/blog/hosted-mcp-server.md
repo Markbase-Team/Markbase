@@ -34,10 +34,9 @@ Then run `/mcp` in Claude Code and choose **markbase-docs** to sign in.
 
 ```
 codex mcp add markbase-docs --url https://markbase.so/mcp
-codex mcp login markbase-docs
 ```
 
-The second command opens the browser to sign in.
+It adds the server and opens the browser to sign in. On an older Codex that does not, run `codex mcp login markbase-docs` after it.
 
 ## Cursor
 
