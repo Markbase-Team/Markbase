@@ -93,13 +93,18 @@ The same thing by hand:
 | Pi (1.0 or later) | A server with `"url": "https://markbase.so/mcp"` under `mcpServers` in `~/.pi/agent/mcp.json`, then `/mcp login markbase-docs` |
 | OpenClaw | `openclaw mcp add markbase-docs --url https://markbase.so/mcp --transport streamable-http`, then `openclaw mcp login markbase-docs` |
 
-VS Code adds the server without starting it. After adding it:
+VS Code opens Markbase's page with an **Install** button. After that:
 
-1. Open the Command Palette (⌘⇧P), run **MCP: List Servers**, pick
-   `markbase-docs`, and choose **Start Server**.
-2. When VS Code asks to let it sign in to markbase.so, click **Allow**. Then
-   approve in the browser tab that opens.
-3. In Copilot Chat, switch to **Agent** mode and ask "List my Markbase vaults".
+1. Click **Install**. When VS Code asks to sign in to markbase.so, click
+   **Allow**, then **Open**, and approve in Markbase.
+2. Chat needs a GitHub sign in (the free Copilot plan works). Sign in from the
+   Chat panel.
+3. In Chat, pick **Agent** and ask "Write a PRD for what I'm building and save
+   it in my Markbase vault".
+
+Added it with `code --add-mcp` instead? VS Code starts it the first time Chat
+uses a tool. If it does not, run **MCP: List Servers**, pick `markbase-docs`
+and choose **Start Server**.
 
 OpenClaw needs `--transport streamable-http`: without it, it assumes the older
 SSE transport, which Markbase does not serve.
