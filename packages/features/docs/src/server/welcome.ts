@@ -1,5 +1,7 @@
 import { markdownToDoc, docToMarkdown, deriveTitle } from "@markbase/shared/docs/markdown";
+import { getMarkdown, setMarkdown } from "@markbase/shared/docs";
 import { createDocument } from "./documents";
+import { editDocCrdt } from "./doc-crdt";
 import { createComment } from "./comments";
 import type { Actor } from "./auth";
 
@@ -68,6 +70,28 @@ An agent only ever sees documents you own or are shared on — never anyone else
 Done reading? **Delete this doc** anytime with the trash icon on the documents list — it won't come back.
 `;
 
+/**
+ * The edit an agent makes to the Welcome document right after it is made, so a
+ * new account meets track changes in use: the intro reworded and a paragraph
+ * added, both marked until the person accepts or rejects them. Each pair is a
+ * passage of WELCOME_MARKDOWN and what the agent puts there.
+ */
+export const WELCOME_AGENT_EDIT: { was: string; now: string }[] = [
+  {
+    was: "This is your first document — **Google Docs for markdown**, that your AI agents can read and write too. Edit it, or delete it — it's yours.",
+    now: "Your first document: **Google Docs for markdown** that your AI agents read and write too. It's yours to edit or delete.",
+  },
+  {
+    was: "## Try it\n",
+    now: "## Try it\n\n**An agent just made two edits here**: this paragraph and the one above. Click the label under each to **Accept** it, or **Reject** it to put the original back. Every edit an agent makes works this way.\n",
+  },
+];
+
+/** The Welcome document's text once the agent has made its edit. */
+export function welcomeAfterAgentEdit(markdown: string): string {
+  return WELCOME_AGENT_EDIT.reduce((text, { was, now }) => text.replace(was, now), markdown);
+}
+
 // Real comments seeded on the welcome doc — a new user sees the comment feature
 // in action, and each one explains a feature. { needle } is the bullet text the
 // comment anchors to.
@@ -135,8 +159,9 @@ export const WELCOME_DOC_PATH = "Welcome to Markbase.md";
  * Called when an account creates its FIRST vault — the one moment a new
  * account has somewhere for a document to live, and the moment it is looking
  * at an empty folder. Not on sign-in (there is no vault yet) and not for a
- * second vault (the person has seen it). The sample comments are seeded on it,
- * so the comment feature is met in use rather than described.
+ * second vault (the person has seen it). An agent's edit and the sample
+ * comments are seeded on it, so track changes and comments are met in use
+ * rather than described.
  */
 export async function seedWelcomeDoc(userId: string, vaultId: string): Promise<void> {
   const doc = markdownToDoc(WELCOME_MARKDOWN);
@@ -150,5 +175,10 @@ export async function seedWelcomeDoc(userId: string, vaultId: string): Promise<v
     vault_id: vaultId,
     path: WELCOME_DOC_PATH,
   });
-  await seedComments(doc, row.id, row.version, markbase(userId));
+  // Then the agent's edit, as a second version in its name: tracking is on for
+  // a new document, so it shows as revisions to accept or reject.
+  const { markdown } = await editDocCrdt(row.id, row.content, { actor: markbase(userId) }, (y) =>
+    setMarkdown(y, welcomeAfterAgentEdit(getMarkdown(y)))
+  );
+  await seedComments(markdownToDoc(markdown), row.id, row.version, markbase(userId));
 }
