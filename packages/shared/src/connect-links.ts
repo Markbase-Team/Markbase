@@ -17,8 +17,16 @@ export const FIRST_PROMPT = "Write a PRD for what I'm building and save it in my
 
 export type ConnectKind = "link" | "command" | "paste" | "page";
 
+/** The agents Markbase can be added to. */
+export const AGENT_IDS = ["claude", "chatgpt", "claude-code", "codex", "cursor", "vscode"] as const;
+
 /** An agent Markbase can be added to. */
-export type AgentId = "claude" | "chatgpt" | "claude-code" | "codex" | "cursor" | "vscode";
+export type AgentId = (typeof AGENT_IDS)[number];
+
+/** True for one of AGENT_IDS, as a path segment or a query value carries it. */
+export function isAgentId(v: string | null | undefined): v is AgentId {
+  return (AGENT_IDS as readonly string[]).includes(v ?? "");
+}
 
 export interface ConnectOption {
   id: AgentId;

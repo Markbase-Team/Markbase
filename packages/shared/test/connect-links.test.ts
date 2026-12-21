@@ -10,6 +10,8 @@ import {
   codexPromptLink,
   codexStartCommand,
   optionsFor,
+  isAgentId,
+  AGENT_IDS,
   FIRST_PROMPT,
   connectOptions,
   cursorConfigEntry,
@@ -60,6 +62,14 @@ describe("connect links", () => {
     expect(FIRST_PROMPT).toMatch(/Markbase vault/);
     const chatgpt = connectOptions(URL_).find((o) => o.id === "chatgpt")!;
     expect(chatgpt.steps?.at(-1)).toBe("Choose Connect and approve in Markbase. Then open ChatGPT with the prompt below.");
+  });
+
+  it("knows the agents by id", () => {
+    expect(AGENT_IDS).toEqual(connectOptions(URL_).map((o) => o.id).sort((a, b) => AGENT_IDS.indexOf(a) - AGENT_IDS.indexOf(b)));
+    expect(isAgentId("codex")).toBe(true);
+    expect(isAgentId("gemini")).toBe(false);
+    expect(isAgentId(null)).toBe(false);
+    expect(isAgentId(undefined)).toBe(false);
   });
 
   it("leaves ChatGPT out on a phone until it is in ChatGPT's directory, unless already connected", () => {

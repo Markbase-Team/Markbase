@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import "./setup";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CONNECTIONS_TAB, isSpecialTab, specialTitle } from "../../src/ui/special-tabs";
 
@@ -14,7 +14,10 @@ import { CONNECTIONS_TAB, isSpecialTab, specialTitle } from "../../src/ui/specia
 let flags: string[] = ["runbooks"];
 vi.mock("@markbase/ui/flags", () => ({ useFlag: (name: string) => flags.includes(name) }));
 let agents: { agent: string; last_used_at: string | null }[] | null = [];
-vi.mock("@markbase/ui/agents", () => ({ useConnectedAgents: () => agents }));
+const disconnectAgent = vi.fn(async (_agent: string) => {});
+vi.mock("@markbase/ui/agents", () => ({ useConnectedAgents: () => agents, disconnectAgent: (agent: string) => disconnectAgent(agent) }));
+const toasts = { success: vi.fn(), error: vi.fn() };
+vi.mock("sonner", () => ({ toast: toasts }));
 let origin: string | null = "http://localhost:3006";
 vi.mock("../../src/ui/site-origin", () => ({ useSiteOrigin: () => origin }));
 let desktop = false;
@@ -34,6 +37,10 @@ beforeEach(() => {
   desktop = false;
   phone = false;
   json.mockClear();
+  disconnectAgent.mockReset();
+  disconnectAgent.mockResolvedValue(undefined);
+  toasts.success.mockClear();
+  toasts.error.mockClear();
 });
 
 const row = (id: string) => screen.getByTestId(`agent-${id}`);
@@ -61,7 +68,8 @@ describe("ConnectionsTab's agents", () => {
     expect(order()).toEqual(["agent-chatgpt", "agent-codex", "agent-claude", "agent-claude-code", "agent-cursor", "agent-vscode"]);
     expect(row("codex").textContent).toContain("Used 2 hours ago");
     expect(row("codex").textContent).toContain("Connected");
-    expect(within(row("codex")).queryByRole("button")).toBeNull();
+    expect(within(row("codex")).queryByRole("button", { name: "Connect Codex" })).toBeNull();
+    expect(within(row("codex")).getByRole("button", { name: "Disconnect Codex" })).toBeTruthy();
     expect(row("chatgpt").textContent).toContain("Custom plugin");
     expect(row("chatgpt").textContent).toContain("Connected");
     expect(within(row("cursor")).getByRole("button", { name: "Connect Cursor" })).toBeTruthy();
@@ -75,6 +83,40 @@ describe("ConnectionsTab's agents", () => {
     agents = [{ agent: "chatgpt", last_used_at: null }];
     render(<ConnectionsTab vaultId="v1" />);
     expect(order()[0]).toBe("agent-chatgpt");
+  });
+
+  it("disconnects a connected agent after asking, and says so", async () => {
+    agents = [{ agent: "codex", last_used_at: null }];
+    render(<ConnectionsTab vaultId="v1" />);
+    expect(within(row("cursor")).queryByRole("button", { name: /Disconnect/ })).toBeNull();
+    fireEvent.click(within(row("codex")).getByRole("button", { name: "Disconnect Codex" }));
+    const ask = screen.getByTestId("disconnect-codex");
+    expect(ask.textContent).toContain("Disconnect Codex?");
+    fireEvent.click(within(ask).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByTestId("disconnect-codex")).toBeNull();
+    expect(disconnectAgent).not.toHaveBeenCalled();
+
+    fireEvent.click(within(row("codex")).getByRole("button", { name: "Disconnect Codex" }));
+    await act(async () => {
+      fireEvent.click(within(screen.getByTestId("disconnect-codex")).getByRole("button", { name: "Disconnect" }));
+    });
+    expect(disconnectAgent).toHaveBeenCalledWith("codex");
+    expect(toasts.success).toHaveBeenCalledWith("Codex disconnected.");
+    expect(screen.queryByTestId("disconnect-codex")).toBeNull();
+  });
+
+  it("keeps asking when the disconnect fails, and closes on Escape", async () => {
+    agents = [{ agent: "chatgpt", last_used_at: null }];
+    disconnectAgent.mockRejectedValue(new Error("offline"));
+    render(<ConnectionsTab vaultId="v1" />);
+    fireEvent.click(screen.getByRole("button", { name: "Disconnect ChatGPT" }));
+    await act(async () => {
+      fireEvent.click(within(screen.getByTestId("disconnect-chatgpt")).getByRole("button", { name: "Disconnect" }));
+    });
+    expect(toasts.error).toHaveBeenCalledWith("Couldn't disconnect ChatGPT. Try again.");
+    const ask = screen.getByTestId("disconnect-chatgpt");
+    fireEvent.keyDown(ask, { key: "Escape" });
+    expect(screen.queryByTestId("disconnect-chatgpt")).toBeNull();
   });
 
   it("opens an agent's dialog from Connect, and closes it", () => {
