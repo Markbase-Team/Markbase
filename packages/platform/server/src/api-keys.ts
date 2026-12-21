@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { supabase } from "./supabase";
 import { isProvider, type Provider } from "@markbase/shared/agent-sessions";
 import type { KeyCapability } from "@markbase/shared/auth";
-import { agentOfKey, type ConnectedAgent } from "@markbase/shared/connect-links";
+import { agentOfKey, type AgentId, type ConnectedAgent } from "@markbase/shared/connect-links";
 
 export type ApiScope = "read" | "write";
 
@@ -290,4 +290,25 @@ export async function connectedAgents(ownerId: string): Promise<ConnectedAgent[]
     latest.set(agent, seen && (!key.last_used_at || seen > key.last_used_at) ? seen : key.last_used_at);
   }
   return [...latest].map(([agent, last_used_at]) => ({ agent, last_used_at }));
+}
+
+/**
+ * Disconnect an agent from this account: delete every key that belongs to it
+ * (see agentOfKey), so each stops working at once. The desktop app's own key
+ * is never one. Answers how many were deleted.
+ */
+export async function disconnectAgent(ownerId: string, agent: AgentId): Promise<number> {
+  const { data, error } = await supabase
+    .from("api_keys")
+    .select("id, name, provider")
+    .eq("owner_id", ownerId)
+    .not("name", "like", `${DESKTOP_KEY_NAME}%`)
+    .returns<{ id: string; name: string; provider: string }[]>();
+  if (error) throw error;
+  const ids = (data ?? []).filter((key) => agentOfKey(key) === agent).map((key) => key.id);
+  if (ids.length === 0) return 0;
+  const { error: deleteError } = await supabase.from("api_keys").delete().eq("owner_id", ownerId).in("id", ids);
+  if (deleteError) throw deleteError;
+  forgetVerifiedKeys();
+  return ids.length;
 }

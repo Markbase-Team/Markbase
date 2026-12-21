@@ -92,6 +92,16 @@ export const ACCOUNT_ENDPOINTS: readonly DocEndpoint[] = [
     why: "Which agents the app's Connections tab shows as connected; nothing an agent acts on.",
   },
   {
+    id: "me_disconnectAgent",
+    method: "DELETE",
+    path: "/me/agents/:agent",
+    capability: null,
+    scope: "write",
+    summary: "Disconnect an agent from this account: every key it holds stops working",
+    humanOnly: true,
+    why: "Which agents reach the account is the person's call; the route refuses an agent's own key.",
+  },
+  {
     id: "me_setProfile",
     method: "PUT",
     path: "/me/profile",

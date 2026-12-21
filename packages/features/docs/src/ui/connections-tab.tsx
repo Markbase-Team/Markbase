@@ -12,6 +12,7 @@ import { ConnectAgentDialog } from "@markbase/ui/connect-agent-dialog";
 import { ConnectButton, Connected, ConnectionRow } from "@markbase/ui/connection-row";
 import { useFlag } from "@markbase/ui/flags";
 import { RelativeTime } from "@markbase/ui/relative-time";
+import { DisconnectAgent } from "./disconnect-agent";
 import { useDocsPorts } from "./ports";
 import { useSiteOrigin } from "./site-origin";
 import { useVaultConnections } from "./use-vault-connections";
@@ -101,7 +102,16 @@ function Lists({ vaultId }: { vaultId: string | null }) {
               mark={<AgentMark option={option} />}
               name={option.name}
               meta={connected && last ? <>Used <RelativeTime value={last} /></> : option.caption}
-              trailing={connected ? <Connected /> : <ConnectButton name={option.name} onClick={() => setAgentDialog(option)} />}
+              trailing={
+                connected ? (
+                  <span className="flex shrink-0 items-center gap-3">
+                    <Connected />
+                    <DisconnectAgent option={option} />
+                  </span>
+                ) : (
+                  <ConnectButton name={option.name} onClick={() => setAgentDialog(option)} />
+                )
+              }
             />
           );
         })}
