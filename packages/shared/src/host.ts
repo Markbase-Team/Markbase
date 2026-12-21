@@ -50,3 +50,14 @@ export function isDesktopUserAgent(ua: string | null | undefined): boolean {
   if (!ua) return false;
   return DESKTOP_UA.test(ua) || LEGACY_DESKTOP_UA.test(ua);
 }
+
+// A phone's browser: iPhone, Android's mobile browsers (Android tablets leave
+// out "Mobile"), and Windows Phone. An iPad asks for the desktop site and
+// names itself a Mac, so it counts as a computer, which it can act as.
+const PHONE_UA = /\biPhone\b|\biPod\b|\bAndroid\b.*\bMobile\b|\bWindows Phone\b/;
+
+/** True when a page or request comes from a phone's browser, whatever the window's width. */
+export function isPhoneUserAgent(ua: string | null | undefined): boolean {
+  if (!ua) return false;
+  return PHONE_UA.test(ua);
+}

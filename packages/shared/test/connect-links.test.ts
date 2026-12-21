@@ -9,6 +9,7 @@ import {
   codexCommand,
   codexPromptLink,
   codexStartCommand,
+  optionsFor,
   FIRST_PROMPT,
   connectOptions,
   cursorConfigEntry,
@@ -59,6 +60,15 @@ describe("connect links", () => {
     expect(FIRST_PROMPT).toMatch(/Markbase vault/);
     const chatgpt = connectOptions(URL_).find((o) => o.id === "chatgpt")!;
     expect(chatgpt.steps?.at(-1)).toBe("Choose Connect and approve in Markbase. Then open ChatGPT with the prompt below.");
+  });
+
+  it("leaves ChatGPT out on a phone until it is in ChatGPT's directory, unless already connected", () => {
+    const all = connectOptions(URL_);
+    expect(all.filter((o) => o.computerOnly).map((o) => o.id)).toEqual(["chatgpt"]);
+    expect(optionsFor(all, { phone: false })).toEqual(all);
+    expect(optionsFor(all, { phone: true }).map((o) => o.id)).not.toContain("chatgpt");
+    expect(optionsFor(all, { phone: true }).length).toBe(all.length - 1);
+    expect(optionsFor(all, { phone: true, connected: (id) => id === "chatgpt" })).toEqual(all);
   });
 
   it("opens ChatGPT and Codex on a new chat with the prompt typed, not sent", () => {

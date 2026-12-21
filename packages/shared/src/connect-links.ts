@@ -47,6 +47,11 @@ export interface ConnectOption {
    */
   promptLink?: string;
   /**
+   * Only offered on a computer. ChatGPT, until Markbase is in its directory:
+   * a custom MCP server cannot be added from ChatGPT on a phone.
+   */
+  computerOnly?: boolean;
+  /**
    * For a link: what to do when the app did not open. A page cannot tell
    * whether it did (the app is not installed, or the browser keeps app links
    * to itself, as some built-in browsers do), so this is shown every time.
@@ -194,6 +199,7 @@ export function connectOptions(mcpUrl: string): ConnectOption[] {
       next: "In ChatGPT Plugins, add a custom MCP server and paste it.",
       steps: chatgptSteps(mcpUrl),
       promptLink: chatgptPromptLink(FIRST_PROMPT),
+      computerOnly: true,
     },
     {
       id: "claude-code",
@@ -286,4 +292,12 @@ export function agentOfKey(key: { name: string; provider: string }): AgentId | n
   if (n.includes("codex")) return "codex";
   if (n.includes("cursor")) return "cursor";
   return null;
+}
+
+/**
+ * The options to offer on this screen: on a phone, none that only work on a
+ * computer, unless the agent is already connected (it still shows as such).
+ */
+export function optionsFor(options: ConnectOption[], { phone, connected = () => false }: { phone: boolean; connected?: (id: AgentId) => boolean }): ConnectOption[] {
+  return phone ? options.filter((o) => !o.computerOnly || connected(o.id)) : options;
 }

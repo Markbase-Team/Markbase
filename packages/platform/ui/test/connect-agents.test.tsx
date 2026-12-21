@@ -6,13 +6,18 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const success = vi.fn();
 const error = vi.fn();
 vi.mock("sonner", () => ({ toast: { success: (m: string) => success(m), error: (m: string) => error(m), message: vi.fn() } }));
+let phone = false;
+vi.mock("../src/use-phone", () => ({ usePhone: () => phone }));
 const { ConnectAgents } = await import("../src/connect-agents");
 
 // The two things onboarding asks of the shared connect buttons: leave out the
 // sign-in/MCP footer, and hand an agent's own app link to the host (the
 // desktop app) instead of navigating to it.
 
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  phone = false;
+});
 
 describe("ConnectAgents", () => {
   it("shows the footer with the MCP address by default, and leaves it out when asked", () => {
@@ -50,6 +55,13 @@ describe("ConnectAgents", () => {
     });
     expect(screen.getByText("No terminal? Send this to Codex instead")).toBeTruthy();
     expect(screen.getByText("Once it's connected, send this in Codex")).toBeTruthy();
+  });
+
+  it("leaves ChatGPT out on a phone", () => {
+    phone = true;
+    render(<ConnectAgents mcpUrl="https://markbase.so/mcp" />);
+    expect(screen.queryByText("ChatGPT")).toBeNull();
+    expect(screen.getByText("Codex")).toBeTruthy();
   });
 
   it("leaves out app-link agents where there is no way to open them", () => {

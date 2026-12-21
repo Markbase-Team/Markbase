@@ -3,9 +3,10 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { Check, Code, Copy, Download, ExternalLink, MessageSquare, Terminal } from "lucide-react";
-import { connectOptions, type ConnectOption } from "@markbase/shared/connect-links";
+import { connectOptions, optionsFor, type ConnectOption } from "@markbase/shared/connect-links";
 import { AgentLogo, hasAgentLogo } from "./agent-logo";
 import { copyText } from "./clipboard";
+import { usePhone } from "./use-phone";
 import { ConnectPrompts } from "./connect-prompts";
 
 const ICONS = { "Custom connector": MessageSquare, "Connectors directory": MessageSquare, CLI: Terminal, IDE: Code } as const;
@@ -45,6 +46,8 @@ export function ConnectAgents({
   // what was copied, and it is there to copy by hand when the browser would
   // not let the page use the clipboard.
   const [shown, setShown] = useState<ConnectOption | null>(null);
+  // On a phone, the agents that can only be connected from a computer are left out.
+  const phone = usePhone();
 
   async function act(option: ConnectOption) {
     onAction?.(option.id);
@@ -72,7 +75,7 @@ export function ConnectAgents({
   return (
     <div className="not-prose">
       <ul className="grid gap-3 sm:grid-cols-2">
-        {connectOptions(mcpUrl)
+        {optionsFor(connectOptions(mcpUrl), { phone })
           .filter((option) => appLinks || option.kind !== "link")
           .map((option) => {
           const Icon = iconFor(option);
