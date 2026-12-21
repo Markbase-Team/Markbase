@@ -67,6 +67,6 @@ export async function recordPartnerSignup(
 export async function partnerFor(userId: string, store: PartnerStore = tableStore): Promise<MePartner> {
   const { partner, error } = await store.partnerOf(userId);
   if (error) console.error("[partners] partner_signups:", error.message);
-  if (error || !isPartnerId(partner)) return { partner: null, fileAllowance: null };
-  return { partner, fileAllowance: PARTNERS[partner].fileAllowance };
+  if (error || !isPartnerId(partner)) return { partner: null, requestAllowance: null };
+  return { partner, requestAllowance: PARTNERS[partner].requestAllowance };
 }

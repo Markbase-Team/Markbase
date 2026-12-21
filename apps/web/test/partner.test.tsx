@@ -8,7 +8,7 @@ import type { MePartner } from "@markbase/shared/partners";
 // to a browser the link brought, and in the dashboard to an account the
 // partner sent, until it is dismissed.
 
-let me: MePartner = { partner: "hirey", fileAllowance: 5000 };
+let me: MePartner = { partner: "hirey", requestAllowance: 5000 };
 vi.mock("@markbase/ui/partner", () => ({ usePartner: () => me }));
 
 const { PartnerAuthBanner, PartnerLandingBanner, PartnerPerkBanner, PERK_DISMISSED_KEY, useArrivedPartner } = await import(
@@ -57,7 +57,7 @@ function clearCookie() {
 }
 
 beforeEach(() => {
-  me = { partner: "hirey", fileAllowance: 5000 };
+  me = { partner: "hirey", requestAllowance: 5000 };
   window.history.replaceState(null, "", "/");
   clearCookie();
   memory.clear();
@@ -99,11 +99,11 @@ describe("the landing and sign-in banners", () => {
   it("show the perk, the landing's with a way to sign up", () => {
     window.history.replaceState(null, "", "/?utm_source=hirey");
     render(<PartnerLandingBanner />);
-    expect(screen.getByRole("note").textContent).toContain("For Hirey members: Sync up to 5,000 files free.");
+    expect(screen.getByRole("note").textContent).toContain("For Hirey members: Get up to 5,000 free requests.");
     expect(screen.getByRole("link", { name: "Sign up" }).getAttribute("href")).toBe("/signup?utm_source=hirey");
     cleanup();
     render(<PartnerAuthBanner />);
-    expect(screen.getByRole("note").textContent).toBe("For Hirey members: Sync up to 5,000 files free.");
+    expect(screen.getByRole("note").textContent).toBe("For Hirey members: Get up to 5,000 free requests.");
   });
 
   it("show nothing to a browser no partner sent", () => {
@@ -130,7 +130,7 @@ describe("the dashboard banner", () => {
   });
 
   it("shows nothing to an account no partner sent", () => {
-    me = { partner: null, fileAllowance: null };
+    me = { partner: null, requestAllowance: null };
     render(<PartnerPerkBanner />);
     expect(screen.queryByRole("note")).toBeNull();
   });

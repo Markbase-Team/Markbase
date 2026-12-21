@@ -23,13 +23,13 @@ const { PartnerBanner, partnerPerk } = await import("../src/partner-banner");
 beforeEach(() => {
   asked.length = 0;
   peeked = undefined;
-  answer = Promise.resolve({ partner: "hirey", fileAllowance: 5000 });
+  answer = Promise.resolve({ partner: "hirey", requestAllowance: 5000 });
 });
 afterEach(() => cleanup());
 
 function Who() {
-  const { partner, fileAllowance } = usePartner();
-  return <p>{partner ? `${partner} ${fileAllowance}` : "none"}</p>;
+  const { partner, requestAllowance } = usePartner();
+  return <p>{partner ? `${partner} ${requestAllowance}` : "none"}</p>;
 }
 
 describe("usePartner", () => {
@@ -41,7 +41,7 @@ describe("usePartner", () => {
   });
 
   it("starts from an answer already asked for", () => {
-    peeked = { partner: "hirey", fileAllowance: 5000 };
+    peeked = { partner: "hirey", requestAllowance: 5000 };
     answer = new Promise(() => {});
     render(<Who />);
     expect(screen.getByText("hirey 5000")).toBeTruthy();
@@ -64,17 +64,17 @@ describe("usePartner", () => {
     answer = new Promise((r) => (land = r));
     const { unmount } = render(<Who />);
     unmount();
-    land({ partner: "hirey", fileAllowance: 5000 });
+    land({ partner: "hirey", requestAllowance: 5000 });
     await Promise.resolve();
   });
 });
 
 describe("PartnerBanner", () => {
   it("names the partner and the perk", () => {
-    expect(partnerPerk("hirey")).toBe("Sync up to 5,000 files free.");
+    expect(partnerPerk("hirey")).toBe("Get up to 5,000 free requests.");
     render(<PartnerBanner partner="hirey" action={<a href="/signup">Sign up</a>} className="rounded-lg" />);
     const note = screen.getByRole("note");
-    expect(note.textContent).toBe("For Hirey members: Sync up to 5,000 files free.Sign up");
+    expect(note.textContent).toBe("For Hirey members: Get up to 5,000 free requests.Sign up");
     expect(note.className).toContain("rounded-lg");
     expect(screen.queryByLabelText("Dismiss")).toBeNull();
   });

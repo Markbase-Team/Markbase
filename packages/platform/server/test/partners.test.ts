@@ -92,21 +92,21 @@ describe("recordPartnerSignup", () => {
 describe("partnerFor", () => {
   it("answers the partner and its allowance", async () => {
     row = { partner: "hirey" };
-    expect(await partnerFor("u1")).toEqual({ partner: "hirey", fileAllowance: 5000 });
+    expect(await partnerFor("u1")).toEqual({ partner: "hirey", requestAllowance: 5000 });
     expect(tables).toEqual(["partner_signups"]);
   });
 
   it("answers no partner for an account from none, or a partner the code dropped", async () => {
-    expect(await partnerFor("u1")).toEqual({ partner: null, fileAllowance: null });
+    expect(await partnerFor("u1")).toEqual({ partner: null, requestAllowance: null });
     row = { partner: "gone" };
-    expect(await partnerFor("u1")).toEqual({ partner: null, fileAllowance: null });
+    expect(await partnerFor("u1")).toEqual({ partner: null, requestAllowance: null });
   });
 
   it("answers no partner when the database does not answer", async () => {
     row = { partner: "hirey" };
     readError = { message: "down" };
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
-    expect(await partnerFor("u1")).toEqual({ partner: null, fileAllowance: null });
+    expect(await partnerFor("u1")).toEqual({ partner: null, requestAllowance: null });
     expect(log).toHaveBeenCalledWith("[partners] partner_signups:", "down");
   });
 });
