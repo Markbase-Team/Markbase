@@ -118,12 +118,16 @@ export function codexAsk(mcpUrl: string): string {
   return `Add Markbase: run ${codexCommand(mcpUrl)} and open the sign-in link it prints.`;
 }
 
-/** VS Code adds the server stopped: it is started, and signed in, from the Command Palette. */
+/**
+ * What VS Code (1.146) does after its install link: an Install button, a
+ * sign-in prompt right away, and Copilot Chat, which needs a GitHub sign-in
+ * of its own before any agent can run.
+ */
 export function vscodeSteps(mcpUrl: string): string[] {
   return [
-    `Open the Command Palette (⌘⇧P), run MCP: List Servers, pick ${MCP_SERVER_NAME}, and choose Start Server.`,
-    `When VS Code asks to let it sign in to ${new URL(mcpUrl).host}, click Allow. Then approve in the browser tab that opens.`,
-    "In Copilot Chat, switch to Agent mode and ask “List my Markbase vaults”.",
+    `Click Install. When VS Code asks to sign in to ${new URL(mcpUrl).host}, click Allow, then Open, and approve in Markbase.`,
+    "Chat needs a GitHub sign in (the free Copilot plan works). Sign in from the Chat panel.",
+    "In Chat, pick Agent and send the prompt below.",
   ];
 }
 
@@ -231,8 +235,8 @@ export function connectOptions(mcpUrl: string): ConnectOption[] {
       caption: "IDE",
       kind: "link",
       href: vscodeInstallLink(mcpUrl),
-      after: "Asked VS Code to add Markbase. VS Code should open and ask you to install it.",
-      next: `Install it, then start ${MCP_SERVER_NAME} from MCP: List Servers.`,
+      after: "Asked VS Code to add Markbase. VS Code should open with an Install button.",
+      next: "Click Install, then Allow and Open to sign in.",
       fallback: {
         text: vscodeAddCommand(mcpUrl),
         where: "VS Code did not open? Run this in a terminal instead.",

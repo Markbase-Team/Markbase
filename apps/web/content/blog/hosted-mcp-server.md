@@ -54,16 +54,16 @@ Cursor asks you to sign in the first time it uses the server.
 
 ## VS Code
 
-VS Code adds a server without starting it, so there is one more step than elsewhere. The command that adds it:
+The **VS Code** button in the dashboard opens Markbase's page in VS Code with an **Install** button. To do it from a terminal instead:
 
 ```
 code --add-mcp '{"name":"markbase-docs","type":"http","url":"https://markbase.so/mcp"}'
 ```
 
-1. Run the command above, or press the **VS Code** button in the dashboard.
-2. Open the Command Palette (⌘⇧P), run **MCP: List Servers**, pick **markbase-docs**, and choose **Start Server**.
-3. When VS Code asks to let it sign in to markbase.so, click **Allow**, then approve in the browser.
-4. In Copilot Chat, switch to **Agent** mode and ask "List my Markbase vaults".
+1. Click **Install**, or run the command above.
+2. When VS Code asks to sign in to markbase.so, click **Allow**, then **Open**, and approve in Markbase.
+3. Chat needs a GitHub sign in; the free Copilot plan works.
+4. In Chat, pick **Agent** and ask "List my Markbase vaults".
 
 ## opencode
 

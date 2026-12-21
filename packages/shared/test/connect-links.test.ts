@@ -93,12 +93,16 @@ describe("connect links", () => {
     }
   });
 
-  it("tells VS Code users how to start the server and sign in, on the instance's own host", () => {
-    const steps = connectOptions("https://docs.example.com/mcp").find((o) => o.id === "vscode")?.steps ?? [];
+  it("walks VS Code users through Install, the sign-in and Copilot, on the instance's own host", () => {
+    const vscode = connectOptions("https://docs.example.com/mcp").find((o) => o.id === "vscode")!;
+    const steps = vscode.steps ?? [];
     expect(steps).toHaveLength(3);
-    expect(steps[0]).toContain("MCP: List Servers");
-    expect(steps[1]).toContain("docs.example.com");
-    expect(steps[2]).toContain("Agent mode");
+    expect(steps[0]).toContain("Click Install");
+    expect(steps[0]).toContain("docs.example.com");
+    expect(steps[1]).toContain("GitHub");
+    expect(steps[2]).toContain("pick Agent");
+    // VS Code starts the server itself now: no step sends anyone to MCP: List Servers.
+    expect(JSON.stringify(vscode)).not.toMatch(/List Servers|Start Server/);
   });
 
   it("sends Claude to the directory listing on markbase.so, and to a custom connector elsewhere", () => {
