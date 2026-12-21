@@ -1,18 +1,16 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { act } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const success = vi.fn();
-const error = vi.fn();
-vi.mock("sonner", () => ({ toast: { success: (m: string) => success(m), error: (m: string) => error(m), message: vi.fn() } }));
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 let phone = false;
 vi.mock("../src/use-phone", () => ({ usePhone: () => phone }));
 const { ConnectAgents } = await import("../src/connect-agents");
 
-// The two things onboarding asks of the shared connect buttons: leave out the
-// sign-in/MCP footer, and hand an agent's own app link to the host (the
-// desktop app) instead of navigating to it.
+// The agent list onboarding shows: pressing an agent shows its steps
+// (ConnectAgentSteps) under the list; the footer can be left out, and an
+// agent's own app link goes to the host (the desktop app).
 
 afterEach(() => {
   cleanup();
@@ -28,22 +26,20 @@ describe("ConnectAgents", () => {
     expect(screen.queryByText(/as a remote/)).toBeNull();
   });
 
-  it("hands Cursor's install link to openLink when given one", () => {
+  it("picking an agent shows its steps under the list, the same as the Connections tab's dialog", async () => {
     const openLink = vi.fn();
     const onAction = vi.fn();
     render(<ConnectAgents mcpUrl="https://markbase.so/mcp" openLink={openLink} onAction={onAction} />);
+    expect(screen.queryByTestId("connect-steps-cursor")).toBeNull();
     fireEvent.click(screen.getByText("Cursor"));
     expect(onAction).toHaveBeenCalledWith("cursor");
+    expect(openLink).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: /Cursor/, pressed: true })).toBeTruthy();
+    fireEvent.click(within(screen.getByTestId("connect-steps-cursor")).getByRole("button", { name: "Open in Cursor" }));
     expect(openLink).toHaveBeenCalledWith(expect.stringMatching(/^cursor:\/\/anysphere\.cursor-deeplink\/mcp\/install\?/));
-  });
-
-  it("follows the link itself without openLink", () => {
-    // jsdom cannot navigate; it reports the attempt as an error on the window.
-    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
-    render(<ConnectAgents mcpUrl="https://markbase.so/mcp" />);
-    fireEvent.click(screen.getByText("VS Code"));
-    expect(errors.mock.calls.some((c) => String(c[0]).includes("navigation"))).toBe(true);
-    errors.mockRestore();
+    fireEvent.click(screen.getByText("Claude Code"));
+    expect(screen.queryByTestId("connect-steps-cursor")).toBeNull();
+    expect(screen.getByTestId("connect-steps-claude-code").textContent).toContain("claude mcp add --transport http markbase-docs https://markbase.so/mcp");
   });
 
   it("after Codex is picked: a request Codex can run itself, then the first prompt", async () => {
@@ -70,56 +66,5 @@ describe("ConnectAgents", () => {
     expect(screen.getByText("Claude Code")).toBeTruthy();
   });
 
-  it("copies Claude Code's command, and says it is shown below when the clipboard refuses", async () => {
-    const writeText = vi.fn(async () => {});
-    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
-    render(<ConnectAgents mcpUrl="https://markbase.so/mcp" appLinks={false} />);
-    await act(async () => {
-      fireEvent.click(screen.getAllByText("Claude Code")[0]);
-    });
-    expect(String(writeText.mock.calls[0][0])).toContain("https://markbase.so/mcp");
-    expect(success).toHaveBeenCalled();
-    writeText.mockRejectedValueOnce(new Error("denied"));
-    await act(async () => {
-      fireEvent.click(screen.getAllByText("Claude Code")[0]);
-    });
-    expect(error).toHaveBeenCalledWith("Couldn't copy it for you. It is shown under the buttons to copy by hand.");
-    // The connect buttons say it their own way; the clipboard's own toast stays out of it.
-    expect(error).toHaveBeenCalledTimes(1);
-  });
-
-  it("opens Claude's directory page without copying anything, on the hosted site", async () => {
-    const writeText = vi.fn(async () => {});
-    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
-    const open = vi.spyOn(window, "open").mockReturnValue(null);
-    render(<ConnectAgents mcpUrl="https://markbase.so/mcp" />);
-    await act(async () => {
-      fireEvent.click(screen.getAllByText("Claude")[0]);
-    });
-    expect(writeText).not.toHaveBeenCalled();
-    expect(open).toHaveBeenCalledWith(expect.stringContaining("claude"), "_blank", "noopener,noreferrer");
-    open.mockRestore();
-  });
-
-  it("copies an app link's way by hand, saying once when the clipboard refuses", async () => {
-    const writeText = vi.fn(async () => {});
-    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
-    success.mockReset();
-    error.mockReset();
-    render(<ConnectAgents mcpUrl="https://markbase.so/mcp" openLink={() => {}} />);
-    fireEvent.click(screen.getByText("Cursor"));
-    const copy = await screen.findByRole("button", { name: /^Copy$/ });
-    await act(async () => {
-      fireEvent.click(copy);
-    });
-    expect(writeText).toHaveBeenCalledTimes(1);
-    expect(success).toHaveBeenCalledWith("Copied.");
-    writeText.mockRejectedValueOnce(new Error("denied"));
-    await act(async () => {
-      fireEvent.click(copy);
-    });
-    expect(error).toHaveBeenCalledTimes(1);
-    expect(error).toHaveBeenCalledWith("Couldn't copy it for you. Select it above and copy it by hand.");
-  });
 });
 

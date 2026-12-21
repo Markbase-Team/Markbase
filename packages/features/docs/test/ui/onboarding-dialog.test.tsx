@@ -165,6 +165,7 @@ describe("OnboardingDialog", () => {
       ports: { links: { openExternal, siteOrigin: async () => "https://team.example.com/" } },
     });
     fireEvent.click(await screen.findByText("Cursor"));
+    fireEvent.click(screen.getByRole("button", { name: "Open in Cursor" }));
     expect(openExternal).toHaveBeenCalledWith(expect.stringMatching(/^cursor:\/\/anysphere\.cursor-deeplink\/mcp\/install\?/));
     const config = new URL(String(openExternal.mock.calls[0][0])).searchParams.get("config") ?? "";
     expect(atob(config)).toContain("https://team.example.com/mcp");
