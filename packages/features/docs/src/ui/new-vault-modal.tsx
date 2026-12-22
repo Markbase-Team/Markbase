@@ -1,7 +1,7 @@
 "use client";
 
 import { api } from "@markbase/shared/api-client";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { MAC_DOWNLOAD_URL } from "@markbase/shared/downloads";
 import { reportMacDownload } from "@markbase/shared/analytics/ga";
 import { FolderInput, Library, Loader2 } from "lucide-react";
@@ -20,6 +20,9 @@ import { Label } from "@markbase/ui/label";
 import { useDocsPorts } from "./ports";
 import { useEmbedMode } from "./embed-mode";
 import { sanitizePathSegment } from "@markbase/shared/shared-vault";
+import { type ImportedNote, type ImportSource } from "@markbase/shared/docs/import-notes";
+import { ICLOUD_NOTE, ImportSourcePicker, isICloudFolder, type VaultStart } from "./import-source";
+import { createNotes, notesFromPick, type ImportResult } from "./import-files";
 
 export type VaultMeta = { id: string; name: string };
 
@@ -80,6 +83,11 @@ export function NewVaultModal({
   );
 }
 
+/** "1 note", "12 notes". */
+function noteCount(n: number): string {
+  return `${n} note${n === 1 ? "" : "s"}`;
+}
+
 /** What the vault dialog says, for the standalone dialog and the onboarding step alike. */
 export function newVaultCopy(isDesktop: boolean, isFirstVault: boolean): { title: string; description: string } {
   // One line that says what to do (see the copy rule: short, no dashes).
@@ -132,11 +140,80 @@ export function NewVaultForm({
   // A folder picked BEFORE the vault exists. The mount API needs a vault id, which
   // only exists after Create — so the path is held here and handed over after.
   const [folder, setFolder] = useState<string | null>(null);
+  // Starting from notes made elsewhere. On the Mac an Obsidian vault is its
+  // folder (synced where it is); otherwise the picked notes are created here.
+  const [start, setStart] = useState<VaultStart>("empty");
+  const [notes, setNotes] = useState<ImportedNote[] | null>(null);
+  const [picked, setPicked] = useState<string | null>(null);
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  const [nameEdited, setNameEdited] = useState(false);
+  const folderInput = useRef<HTMLInputElement>(null);
+  const zipInput = useRef<HTMLInputElement>(null);
+  /** The Obsidian vault is this Mac's folder itself, not a copy. */
+  const syncsInPlace = isDesktop && start === "obsidian";
+
+  /** Name the vault after what was picked, unless the person named it. */
+  function nameAfter(picked: string) {
+    if (!nameEdited) setName(picked);
+  }
+
+  function chooseStart(next: VaultStart) {
+    setStart(next);
+    setNotes(null);
+    setPicked(null);
+    setError(null);
+    if (next === "empty") setFolder(null);
+  }
+
+  async function pickImport() {
+    setError(null);
+    if (start === "obsidian" && vaults) {
+      const chosen = await vaults.chooseFolder(name.trim(), isFirstVault);
+      if (chosen.refused) setError(chosen.refused);
+      if (!chosen.dir) return;
+      const folderName = chosen.dir.split("/").filter(Boolean).pop() ?? "Obsidian";
+      const check = await vaults.checkFolder(nameEdited ? name.trim() : folderName, chosen.dir);
+      if (check.refused) {
+        setError(check.refused);
+        return;
+      }
+      setFolder(chosen.dir);
+      nameAfter(folderName);
+      setPicked(`${noteCount(check.markdown ?? 0)} in ${folderName}`);
+      return;
+    }
+    (start === "notion" ? zipInput : folderInput).current?.click();
+  }
+
+  async function filesPicked(list: FileList | null, source: ImportSource) {
+    const files = list ? Array.from(list) : [];
+    if (files.length === 0) return;
+    try {
+      const found = await notesFromPick(files, source);
+      if (found.length === 0) {
+        setError("No markdown notes there. Pick another.");
+        return;
+      }
+      setNotes(found);
+      setError(null);
+      // A picked folder's files carry its name first: "Work/Home.md".
+      const folderName = source === "obsidian" ? files[0].webkitRelativePath.split("/")[0] || "Obsidian" : "Notion";
+      const from = source === "notion" ? "your Notion export" : folderName;
+      nameAfter(folderName);
+      setPicked(`${noteCount(found.length)} from ${from}`);
+    } catch {
+      setError("Couldn't read that. Pick another.");
+    }
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     const trimmed = name.trim();
     if (!trimmed || saving) return;
+    if (start !== "empty" && !picked) {
+      setError(start === "notion" ? "Choose the export zip first." : "Choose the vault folder first.");
+      return;
+    }
     setSaving(true);
     setError(null);
     // On desktop, settle the folder BEFORE the vault exists. The one picked,
@@ -173,13 +250,25 @@ export function NewVaultForm({
         setError(data.error ?? "Couldn't create the vault.");
         return;
       }
+      // The notes go in before onCreated: onboarding moves on from there, and
+      // the progress has to stay on screen until they are in.
+      let imported: ImportResult | null = null;
+      if (notes && !syncsInPlace) {
+        setProgress({ done: 0, total: notes.length });
+        imported = await createNotes(data.vault.id, notes, (done) => setProgress({ done, total: notes.length }));
+        setProgress(null);
+        if (imported.created < imported.total)
+          toast.error(`${imported.total - imported.created} of ${imported.total} notes couldn't be imported.`);
+      }
       onCreated(data.vault);
       if (vaults) {
         // On desktop, mount the new vault to a local folder now. Best effort: the
         // native picker owns its own errors/cancel, and the vault already exists in
         // the cloud regardless — it can be mounted later from the Vaults menu.
         try {
-          await vaults.mount(data.vault.id, data.vault.name, isFirstVault, dir);
+          // An Obsidian vault picked to import is uploaded however many notes
+          // it holds: choosing it was the yes.
+          await vaults.mount(data.vault.id, data.vault.name, isFirstVault, dir, syncsInPlace);
         } catch {
           // Mount is optional; never block the created vault on it.
         }
@@ -193,7 +282,7 @@ export function NewVaultForm({
         // Inside an AI app's card (./embed-mode) the vault is announced without
         // the desktop download: that is the app's business, not the card's.
         toast.success(
-          `"${data.vault.name}" is ready`,
+          imported ? `"${data.vault.name}" is ready with ${noteCount(imported.created)}` : `"${data.vault.name}" is ready`,
           !download
             ? undefined
             : {
@@ -240,19 +329,44 @@ export function NewVaultForm({
 
   return (
     <form onSubmit={submit} className="space-y-4 pt-1">
+      <ImportSourcePicker start={start} onStart={chooseStart} isDesktop={isDesktop} picked={picked} onPick={() => void pickImport()} />
+      <input
+        ref={(el) => {
+          folderInput.current = el;
+          el?.setAttribute("webkitdirectory", "");
+        }}
+        type="file"
+        multiple
+        hidden
+        data-testid="import-folder"
+        onChange={(e) => void filesPicked(e.currentTarget.files, "obsidian")}
+      />
+      <input
+        ref={zipInput}
+        type="file"
+        accept=".zip"
+        hidden
+        data-testid="import-zip"
+        onChange={(e) => void filesPicked(e.currentTarget.files, "notion")}
+      />
       <div className="space-y-1.5">
         <Label htmlFor="vault-name">Name</Label>
         <Input
           id="vault-name"
           value={name}
-          onChange={(e) => setName(e.target.value)}
+          onChange={(e) => {
+            setName(e.target.value);
+            setNameEdited(true);
+          }}
           onFocus={(e) => e.currentTarget.select()}
           placeholder="Work, Personal, Team wiki…"
           autoFocus
         />
       </div>
 
-      {isDesktop ? (
+      {syncsInPlace ? (
+        folder && isICloudFolder(folder) && <p className="text-xs text-muted-foreground">{ICLOUD_NOTE}</p>
+      ) : isDesktop ? (
         <div className="space-y-1.5">
           <Label>Local folder</Label>
           <button
@@ -290,7 +404,7 @@ export function NewVaultForm({
         )}
         <Button type="submit" disabled={saving || !name.trim()}>
           {saving && <Loader2 className="size-4 animate-spin" />}
-          Create vault
+          {progress ? `Importing ${progress.done} of ${progress.total}` : "Create vault"}
         </Button>
       </div>
     </form>

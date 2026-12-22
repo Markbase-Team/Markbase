@@ -3,11 +3,20 @@ import "./setup";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeVaultsPort, withPorts } from "./fakes";
+import { strToU8, zipSync } from "fflate";
+// jsdom's File cannot be read (no text() or arrayBuffer()); Node's can, as a browser's does.
+import { File as ReadableFile } from "node:buffer";
 
 const request = vi.fn();
-vi.mock("@markbase/shared/api-client", () => ({ api: { request: (...a: [string, RequestInit]) => request(...a) } }));
+const json = vi.fn();
+vi.mock("@markbase/shared/api-client", () => ({
+  api: { request: (...a: [string, RequestInit]) => request(...a), json: (...a: [string, RequestInit]) => json(...a) },
+}));
 const toastSuccess = vi.fn();
-vi.mock("sonner", () => ({ toast: { success: (...a: [string, object | undefined]) => toastSuccess(...a) } }));
+const toastError = vi.fn();
+vi.mock("sonner", () => ({
+  toast: { success: (...a: [string, object | undefined]) => toastSuccess(...a), error: (m: string) => toastError(m) },
+}));
 let embed = false;
 vi.mock("../../src/ui/embed-mode", () => ({ useEmbedMode: () => embed }));
 
@@ -19,7 +28,9 @@ function created(vault = { id: "v1", name: "Work" }) {
 
 beforeEach(() => {
   request.mockReset();
+  json.mockReset().mockResolvedValue({});
   toastSuccess.mockReset();
+  toastError.mockReset();
   embed = false;
 });
 
@@ -146,7 +157,7 @@ describe("NewVaultForm on desktop", () => {
     fireEvent.click(screen.getByText("Create vault"));
     await waitFor(() => expect(onDone).toHaveBeenCalled());
     expect(vaults.checkFolder).toHaveBeenCalledWith("Work", undefined);
-    expect(vaults.mount).toHaveBeenCalledWith("v1", "Work", true, "/Users/me/Markbase/Work");
+    expect(vaults.mount).toHaveBeenCalledWith("v1", "Work", true, "/Users/me/Markbase/Work", false);
     expect(toastSuccess).not.toHaveBeenCalled();
   });
 
@@ -177,7 +188,7 @@ describe("NewVaultForm on desktop", () => {
     request.mockResolvedValueOnce(created());
     fireEvent.click(screen.getByText("Create vault"));
     await waitFor(() => expect(onDone).toHaveBeenCalled());
-    expect(vaults.mount).toHaveBeenCalledWith("v1", "Work", true, "/elsewhere");
+    expect(vaults.mount).toHaveBeenCalledWith("v1", "Work", true, "/elsewhere", false);
   });
 
   it("the folder row picks a folder, says a refusal, and ignores a dismissal", async () => {
@@ -195,5 +206,151 @@ describe("NewVaultForm on desktop", () => {
     expect(screen.getByText("~/Markbase/<name>")).toBeTruthy();
     fireEvent.click(screen.getByText("Change"));
     await waitFor(() => expect(chooseFolder).toHaveBeenCalledTimes(3));
+  });
+});
+
+const NOTION_ID = "0123456789abcdef0123456789abcdef";
+
+/** A file as a folder pick gives it, with its path inside the folder. */
+function inFolder(path: string, text: string): ReadableFile {
+  const f = new ReadableFile([text], path.split("/").pop() ?? path);
+  Object.defineProperty(f, "webkitRelativePath", { value: path });
+  return f;
+}
+
+/** Hand the hidden input these files, as the browser's picker would. */
+function pick(testId: string, files: ReadableFile[]) {
+  const input = screen.getByTestId(testId) as HTMLInputElement;
+  Object.defineProperty(input, "files", { value: files, configurable: true });
+  fireEvent.change(input);
+}
+
+function notionZip(): ReadableFile {
+  return new ReadableFile([zipSync({ [`Wiki ${NOTION_ID}.md`]: strToU8("# Wiki") })], "export.zip");
+}
+
+describe("NewVaultForm: starting from notes made elsewhere, in a browser", () => {
+  function form(onDone = vi.fn()) {
+    render(withPorts({}, <NewVaultForm isFirstVault onCreated={vi.fn()} onDone={onDone} onCancel={() => {}} />));
+    return { onDone };
+  }
+
+  it("imports a Notion export: asks for the zip first, names the vault, creates its notes", async () => {
+    const { onDone } = form();
+    fireEvent.click(screen.getByRole("radio", { name: "Notion" }));
+    expect(screen.getByText(/choose Export, then Markdown & CSV/)).toBeTruthy();
+    fireEvent.click(screen.getByText("Create vault"));
+    expect(screen.getByText("Choose the export zip first.")).toBeTruthy();
+    const click = vi.spyOn(HTMLInputElement.prototype, "click").mockImplementation(() => {});
+    fireEvent.click(screen.getByText("Choose the export zip"));
+    expect(click).toHaveBeenCalled();
+    click.mockRestore();
+    pick("import-zip", [notionZip()]);
+    await screen.findByText("1 note from your Notion export");
+    expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("Notion");
+    // The button counts the notes in while they go.
+    let finish: (v: object) => void = () => {};
+    json.mockReturnValueOnce(new Promise<object>((r) => (finish = r)));
+    request.mockResolvedValueOnce(created({ id: "v1", name: "Notion" }));
+    fireEvent.click(screen.getByText("Create vault"));
+    await screen.findByText("Importing 0 of 1");
+    await act(async () => finish({}));
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(json).toHaveBeenCalledWith(
+      "/api/v1/docs",
+      expect.objectContaining({ body: JSON.stringify({ title: "Wiki", content: "# Wiki", path: "Wiki.md", vault_id: "v1" }) })
+    );
+    expect(toastSuccess.mock.calls[0][0]).toBe('"Notion" is ready with 1 note');
+    expect(toastError).not.toHaveBeenCalled();
+  });
+
+  it("imports an Obsidian folder, keeps a name the person typed, and says what failed", async () => {
+    form();
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Mine" } });
+    fireEvent.click(screen.getByRole("radio", { name: "Obsidian" }));
+    expect(screen.getByText("Pick your Obsidian vault folder. Its notes are copied in.")).toBeTruthy();
+    pick("import-folder", [inFolder("Work/Home.md", "# Home"), inFolder("Work/Plan.md", "# Plan")]);
+    await screen.findByText("2 notes from Work");
+    expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("Mine");
+    json.mockRejectedValueOnce(new Error("refused"));
+    request.mockResolvedValueOnce(created());
+    fireEvent.click(screen.getByText("Create vault"));
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith("1 of 2 notes couldn't be imported."));
+  });
+
+  it("says so when there is nothing to import, or it cannot be read; an empty pick does nothing", async () => {
+    form();
+    fireEvent.click(screen.getByRole("radio", { name: "Obsidian" }));
+    pick("import-folder", []);
+    pick("import-folder", [inFolder("Work/a.png", "x")]);
+    await screen.findByText("No markdown notes there. Pick another.");
+    fireEvent.click(screen.getByRole("radio", { name: "Notion" }));
+    pick("import-zip", [new ReadableFile(["not a zip"], "bad.zip")]);
+    await screen.findByText("Couldn't read that. Pick another.");
+    fireEvent.click(screen.getByRole("radio", { name: "Empty" }));
+    expect(screen.queryByText("Couldn't read that. Pick another.")).toBeNull();
+    expect(screen.queryByText(/Choose the/)).toBeNull();
+  });
+});
+
+describe("NewVaultForm: starting from notes made elsewhere, on the Mac", () => {
+  it("syncs an Obsidian vault where it is, names it after the folder, and notes iCloud", async () => {
+    const dir = "/Users/me/Library/Mobile Documents/iCloud~md~obsidian/Documents/Work";
+    const vaults = fakeVaultsPort({
+      chooseFolder: vi.fn(async () => ({ dir })),
+      checkFolder: vi.fn(async (_n: string, d?: string) => ({ dir: d, markdown: 120 })),
+    });
+    const onDone = vi.fn();
+    render(withPorts({ vaults }, <NewVaultForm isFirstVault onCreated={() => {}} onDone={onDone} onCancel={() => {}} />));
+    fireEvent.click(screen.getByRole("radio", { name: "Obsidian" }));
+    expect(screen.queryByText("Local folder")).toBeNull();
+    fireEvent.click(screen.getByText("Choose the vault folder"));
+    await screen.findByText("120 notes in Work");
+    expect(screen.getByText("This folder syncs with iCloud. Keep Markbase syncing it on one Mac only.")).toBeTruthy();
+    expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("Work");
+    request.mockResolvedValueOnce(created());
+    fireEvent.click(screen.getByText("Create vault"));
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(vaults.mount).toHaveBeenCalledWith("v1", "Work", true, dir, true);
+    expect(json).not.toHaveBeenCalled();
+  });
+
+  it("leaves a folder outside iCloud unremarked, and says why a folder is refused", async () => {
+    const chooseFolder = vi
+      .fn()
+      .mockResolvedValueOnce({ canceled: true })
+      .mockResolvedValueOnce({ refused: "That folder is another vault's." })
+      .mockResolvedValueOnce({ dir: "/Users/me/Taken" })
+      .mockResolvedValueOnce({ dir: "/" });
+    const vaults = fakeVaultsPort({
+      chooseFolder,
+      checkFolder: vi.fn(async (_n: string, d?: string) => (d === "/Users/me/Taken" ? { refused: "Taken." } : { dir: d })),
+    });
+    render(withPorts({ vaults }, <NewVaultForm isFirstVault={false} onCreated={() => {}} onDone={() => {}} onCancel={() => {}} />));
+    fireEvent.click(screen.getByRole("radio", { name: "Obsidian" }));
+    fireEvent.click(screen.getByText("Choose the vault folder"));
+    await waitFor(() => expect(chooseFolder).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByText("Choose the vault folder"));
+    await screen.findByText("That folder is another vault's.");
+    fireEvent.click(screen.getByText("Choose the vault folder"));
+    await screen.findByText("Taken.");
+    fireEvent.click(screen.getByText("Choose the vault folder"));
+    await screen.findByText("0 notes in Obsidian");
+    expect(screen.queryByText(/syncs with iCloud/)).toBeNull();
+  });
+
+  it("imports a Notion export into a new vault, then puts it on this Mac", async () => {
+    const vaults = fakeVaultsPort();
+    const onDone = vi.fn();
+    render(withPorts({ vaults }, <NewVaultForm isFirstVault onCreated={() => {}} onDone={onDone} onCancel={() => {}} />));
+    fireEvent.click(screen.getByRole("radio", { name: "Notion" }));
+    pick("import-zip", [notionZip()]);
+    await screen.findByText("1 note from your Notion export");
+    expect(screen.getByText("~/Markbase/Notion")).toBeTruthy();
+    request.mockResolvedValueOnce(created({ id: "v1", name: "Notion" }));
+    fireEvent.click(screen.getByText("Create vault"));
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(json).toHaveBeenCalledTimes(1);
+    expect(vaults.mount).toHaveBeenCalledWith("v1", "Notion", true, "/Users/me/Markbase/Notion", false);
   });
 });
