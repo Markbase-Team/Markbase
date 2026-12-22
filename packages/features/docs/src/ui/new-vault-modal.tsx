@@ -100,6 +100,7 @@ export function NewVaultForm({
   onDone,
   onCancel,
   cancelable = true,
+  offerDownload = true,
 }: {
   isFirstVault: boolean;
   /** The vault exists. Called before its folder is mounted, which is best effort. */
@@ -109,12 +110,15 @@ export function NewVaultForm({
   onCancel: () => void;
   /** False in onboarding, where the vault cannot be skipped: no Cancel button. */
   cancelable?: boolean;
+  /** False in onboarding: a new account is not sent off to download the Mac app. */
+  offerDownload?: boolean;
 }) {
   // Only a host with a vaults port can give the vault a folder — so "is this
   // the desktop" is "is there a vaults port". A browser creates the vault and
   // leaves the folder to the desktop app.
   // Inside an AI app's card (./embed-mode): no desktop download prompts.
   const embed = useEmbedMode();
+  const download = offerDownload && !embed;
   const { vaults } = useDocsPorts();
   const isDesktop = vaults !== null;
   // The first vault arrives named, so the folder row can show where it goes
@@ -190,7 +194,7 @@ export function NewVaultForm({
         // the desktop download: that is the app's business, not the card's.
         toast.success(
           `"${data.vault.name}" is ready`,
-          embed
+          !download
             ? undefined
             : {
                 action: {
@@ -269,7 +273,7 @@ export function NewVaultForm({
       ) : (
         // A browser has no folder to offer: the vault is made either way, and
         // the Mac app adds the folder. Just the download, never a gate.
-        !embed && <DownloadButton size="sm" className="flex w-fit" />
+        download && <DownloadButton size="sm" className="flex w-fit" />
       )}
 
       {error && (

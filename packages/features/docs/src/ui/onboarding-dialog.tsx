@@ -142,6 +142,7 @@ export function OnboardingDialog({
             onDone={() => {}}
             onCancel={() => {}}
             cancelable={false}
+            offerDownload={false}
           />
         )}
         {step === "mount" && (
