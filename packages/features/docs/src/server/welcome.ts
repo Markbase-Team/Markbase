@@ -10,6 +10,8 @@ import type { Actor } from "./auth";
  * agent on the new account — the way any agent is "someone's agent".
  */
 const markbase = (userId: string): Actor => ({ kind: "agent", userId, name: "Markbase" });
+/** The agent whose edit the Welcome document arrives with, shown as "Markbase's Claude". */
+const markbaseClaude = (userId: string): Actor => ({ kind: "agent", userId, name: "Claude", agent: { owner: "Markbase", tool: "claude" } });
 
 // The first document a new account sees: a copy of its own, in its first
 // vault (see seedWelcomeDoc). It is a normal document — fully editable and
@@ -177,7 +179,7 @@ export async function seedWelcomeDoc(userId: string, vaultId: string): Promise<v
   });
   // Then the agent's edit, as a second version in its name: tracking is on for
   // a new document, so it shows as revisions to accept or reject.
-  const { markdown } = await editDocCrdt(row.id, row.content, { actor: markbase(userId) }, (y) =>
+  const { markdown } = await editDocCrdt(row.id, row.content, { actor: markbaseClaude(userId) }, (y) =>
     setMarkdown(y, welcomeAfterAgentEdit(getMarkdown(y)))
   );
   await seedComments(markdownToDoc(markdown), row.id, row.version, markbase(userId));

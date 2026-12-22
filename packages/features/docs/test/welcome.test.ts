@@ -47,7 +47,7 @@ beforeEach(() => {
 });
 
 describe("the Welcome document", () => {
-  it("arrives with an agent's edit marked as two revisions, credited to the agent", async () => {
+  it("arrives with an agent's edit marked as two revisions, credited to Markbase's Claude", async () => {
     await seedWelcomeDoc("user_1", "vault_1");
     expect(created[0].path).toBe(WELCOME_DOC_PATH);
     const { revisions, tracking } = revisionsOf(doc);
@@ -57,7 +57,10 @@ describe("the Welcome document", () => {
     expect(revisions.find((r) => r.kind === "changed")?.was).toContain("This is your first document");
     expect(revisions.find((r) => r.kind === "changed")?.now).toContain("Your first document:");
     expect(revisions.find((r) => r.kind === "added")?.now).toContain("An agent just made two edits here");
-    expect(revisions.every((r) => r.by.some((a) => JSON.stringify(a).includes("Markbase")))).toBe(true);
+    expect(revisions.map((r) => r.by)).toEqual([
+      [{ name: "Markbase's Claude", agent: true }],
+      [{ name: "Markbase's Claude", agent: true }],
+    ]);
   });
 
   it("finds every passage the edit changes in the text as made, so none is silently skipped", async () => {
