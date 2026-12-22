@@ -38,6 +38,8 @@ describe("onboarding: create your first vault", () => {
     expect(html).not.toContain("on your Mac");
     expect(html).toContain("Give it a name.");
     expect(html).not.toContain("Local folder");
+    // Nor sends a new account off to download the Mac app.
+    expect(html).not.toContain("Download for Mac");
   });
 
   it("with a vaults port, asks where it lives and offers the folder", () => {

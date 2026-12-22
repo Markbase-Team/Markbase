@@ -94,6 +94,14 @@ describe("NewVaultForm in a browser", () => {
     await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith('"Work" is ready', undefined));
   });
 
+  it("in onboarding: no download, and a plain toast", async () => {
+    render(withPorts({}, <NewVaultForm isFirstVault onCreated={vi.fn()} onDone={vi.fn()} onCancel={() => {}} offerDownload={false} />));
+    expect(screen.queryByText(/Download for Mac/)).toBeNull();
+    request.mockResolvedValueOnce(created());
+    fireEvent.click(screen.getByText("Create vault"));
+    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith('"Work" is ready', undefined));
+  });
+
   it("does nothing without a name, and nothing twice while saving", async () => {
     form(vi.fn(), vi.fn(), false);
     const name = screen.getByLabelText("Name");
