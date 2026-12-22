@@ -13,9 +13,12 @@ A package with `.app.json` or hooks is refused.
 
 ## Before submitting
 
-1. **Verify the publisher.** In the OpenAI Platform dashboard, verify the
-   identity the app is published under (Markbase). A mismatched or unverified
-   publisher is a stated reason for rejection.
+1. **Verify the publisher.** The developer name must be an identity the
+   OpenAI organization has verified. 1.0.2 listed "Markbase" while only
+   Ruoxi Jia was verified (as an individual), and was rejected on 2026-12-21
+   under guideline 2.1. 1.0.3 lists Ruoxi Jia. Markbase belongs to the
+   company, so once its business verification is approved, a later version
+   can list the company's verified name instead.
 2. **Prove it works in ChatGPT.** Done on 2026-12-01 on a free ChatGPT
    account: Plugins, Add, Add custom MCP server, `https://markbase.so/mcp`,
    OAuth, Connect. Listing vaults drew the start card; "create a document"
