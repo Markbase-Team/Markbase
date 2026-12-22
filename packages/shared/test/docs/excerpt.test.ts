@@ -38,6 +38,10 @@ describe("docExcerpt", () => {
     );
   });
 
+  it("drops Obsidian embeds, as it drops images", () => {
+    expect(docExcerpt("# Trip\n\nThe diagram: ![[x.png|200]] and ![[Other note]] here.")).toBe("The diagram: and here.");
+  });
+
   it("is empty for an empty or title-only document", () => {
     expect(docExcerpt("")).toBe("");
     expect(docExcerpt("# Just a title\n\n")).toBe("");
