@@ -161,7 +161,8 @@ export type EmbedResolver = (docPath: string, target: string) => string | null;
  * match wins over one that differs only in case.
  */
 export function embedResolver(files: EmbedFiles): EmbedResolver {
-  const all = [...new Set(files.paths)].sort((a, b) => a.length - b.length || a.localeCompare(b));
+  // Code-unit order, not the locale's: the daemon and the server must pick the same file.
+  const all = [...new Set(files.paths)].sort((a, b) => a.length - b.length || (a < b ? -1 : 1));
   const exact = new Set(all);
   const folded = new Map<string, string>();
   for (const p of all) if (!folded.has(p.toLowerCase())) folded.set(p.toLowerCase(), p);

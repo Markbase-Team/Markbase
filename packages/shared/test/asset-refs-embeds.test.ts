@@ -44,6 +44,12 @@ describe("resolveEmbed", () => {
     expect(resolveEmbed("notes/a.md", "sub/photo.jpg", { paths: FILES })).toBe("notes/sub/Photo.JPG");
   });
 
+  it("settles a tie by name, and prefers the exact case", () => {
+    expect(resolveEmbed("a.md", "chart.png", { paths: ["y/chart.png", "x/chart.png"] })).toBe("x/chart.png");
+    expect(resolveEmbed("a.md", "a.png", { paths: ["A.png", "a.png"] })).toBe("a.png");
+    expect(resolveEmbed("a.md", "A.PNG", { paths: ["a.png", "A.png"] })).toBe("A.png");
+  });
+
   it("ignores a heading and a Windows separator, and refuses what is not there", () => {
     expect(resolveEmbed("a.md", "notes\\diagram.png#x", { paths: FILES })).toBe("notes/diagram.png");
     expect(resolveEmbed("a.md", "missing.png", { paths: FILES })).toBeNull();

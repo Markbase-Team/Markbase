@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { docToMarkdown, markdownToDoc } from "../../src/docs/markdown";
+import { docSchema } from "../../src/docs/schema";
 import { excerpt, markdownToHtml } from "../../src/docs/html";
 import {
   docAssetHref,
@@ -91,6 +92,11 @@ describe("the editor's markdown", () => {
     const bare = markdownToDoc("![[d.png]]").firstChild!.firstChild!;
     expect(bare.attrs).toMatchObject({ src: "d.png", alt: null, width: null, height: null, embed: "" });
     expect(markdownToDoc("![a](p.png)").firstChild!.firstChild!.attrs.embed).toBeNull();
+  });
+
+  it("writes an embed with no file yet as an empty one", () => {
+    const image = docSchema.nodes.image.create({ embed: "" });
+    expect(docToMarkdown(docSchema.node("doc", null, [docSchema.node("paragraph", null, [image])]))).toBe("![[]]");
   });
 
   it("leaves a note embed, and a script, as the text they are", () => {
