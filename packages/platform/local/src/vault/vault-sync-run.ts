@@ -1955,10 +1955,10 @@ export async function startVaultSync(opts: VaultSyncOptions): Promise<() => Prom
     // An Obsidian `![[diagram.png]]` names its file by name, not by path, so it
     // is resolved against the files in the folder, attachment folder first, the
     // way Obsidian resolves it.
-    const wanted = referencedAssets(
-      manager.refs().map((r) => ({ path: r.path, markdown: manager.markdownOf(r.path) ?? "" })),
-      { paths: disk.map((a) => a.path), attachmentFolder: obsidianAttachmentFolder(dir) }
-    );
+    const wanted = referencedAssets(manager.documents(), {
+      paths: disk.map((a) => a.path),
+      attachmentFolder: obsidianAttachmentFolder(dir),
+    });
     for (const path of plan.upload) {
       if (!wanted.has(path)) continue; // in the folder, but no document wants it
       const bytes = readAsset(dir, path);

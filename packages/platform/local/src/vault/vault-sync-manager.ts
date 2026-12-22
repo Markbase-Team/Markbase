@@ -321,6 +321,11 @@ export class VaultSyncManager {
     return [...this.byPath.entries()].map(([path, vs]) => ({ id: vs.docId, path }));
   }
 
+  /** Every tracked file with its markdown as the CRDT holds it now. */
+  documents(): Array<{ path: string; markdown: string }> {
+    return [...this.byPath.entries()].map(([path, vs]) => ({ path, markdown: vs.content() }));
+  }
+
   /** The document id bound to a path, if we track it. */
   docIdOf(path: string): string | null {
     return this.byPath.get(path)?.docId ?? null;
