@@ -41,6 +41,7 @@ vi.mock("../src/server/documents", async (importOriginal) => ({
 vi.mock("../src/server/doc-crdt", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/server/doc-crdt")>()),
   readDocCrdt: async <T,>(_id: string, _seed: string, fn: (d: YDoc) => T) => fn(doc),
+  readDocWithArchive: async <T,>(_id: string, _seed: string, fn: (d: YDoc, a: []) => T) => fn(doc, []),
 }));
 vi.mock("../src/server/confirmations", () => ({
   addConfirmation: async () => ({ by: "human:owner_1", at: "t" }),
@@ -122,7 +123,7 @@ describe("the scan's real parts", () => {
     const read = await readDocForScan("doc_1");
     expect(read).toMatchObject({ id: "doc_1", title: "Pricing", confirmations: [{ by: "human:owner_1", at: "2026-12-07T10:00:00.000Z" }] });
     expect(read?.markdown).toContain("Pro is $29 a month.");
-    expect(read?.versions.at(-1)).toMatchObject({ author: "Jessie", agents: ["claude"] });
+    expect(read?.changed).toMatchObject({ index: 0, author: "Jessie", agents: ["claude"] });
     expect(await readDocForScan("gone")).toBeNull();
   });
 

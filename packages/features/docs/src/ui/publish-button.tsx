@@ -185,6 +185,12 @@ function versionName(v: PublishVersion): string {
   return `Version ${v.index + 1} · ${when}`;
 }
 
+/** What the picker shows: the live version, by number when it is older than the list (archived). */
+export function pickerLabel(live: PublishVersion | undefined, pinned: number | null | undefined): string {
+  if (live) return versionName(live);
+  return typeof pinned === "number" ? `Version ${pinned + 1}` : "Choose a version";
+}
+
 /** Choose which version is public: a dropdown, newest first, with a check beside the live one. */
 function VersionPicker({ publish }: { publish: PublishControl }) {
   const { status, busy } = publish;
@@ -194,7 +200,7 @@ function VersionPicker({ publish }: { publish: PublishControl }) {
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button variant="outline" disabled={busy} className="h-8 min-w-0 flex-1 justify-between font-normal">
-          <span className="truncate">{live ? versionName(live) : "Choose a version"}</span>
+          <span className="truncate">{pickerLabel(live, status.version)}</span>
           <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
         </Button>
       </DropdownMenuTrigger>

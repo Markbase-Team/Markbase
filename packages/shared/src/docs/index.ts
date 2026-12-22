@@ -31,7 +31,7 @@ export {
   type CrdtRequest,
   type ApiCrdtTransportOptions,
 } from "./crdt-api";
-export { mergeSnapshot, type MergedSnapshot } from "./crdt-merge";
+export { bytesEqual, mergeSnapshot, type MergedSnapshot } from "./crdt-merge";
 
 export { docSchema } from "./schema";
 export { docExtensions, Frontmatter, SelectAllShortcut } from "./extensions";
@@ -150,9 +150,41 @@ export {
   agentName,
   versionCreditText,
   versionContents,
+  archivedCount,
+  keyframeOf,
+  ArchivedVersionError,
   type VersionMeta,
   type VersionCredit,
+  type VersionEntry,
 } from "./versions";
+export {
+  archiveOldVersions,
+  archiveRanges,
+  mergeRanges,
+  stepsBetween,
+  versionText,
+  versionsSince,
+  timelineVersion,
+  timelineWindow,
+  KEEP_VERSIONS,
+  ARCHIVE_AT,
+  KEEP_AT_MOST,
+  TIMELINE_VERSIONS,
+  type ArchivedVersion,
+  type ArchivePolicy,
+  type ArchiveRange,
+} from "./version-archive";
+export {
+  changesThrough,
+  currentTotals,
+  heldSteps,
+  historyTotals,
+  firstVersionOf,
+  lastMeaningfulChangeOf,
+  type CreditRun,
+  type HistoryTotals,
+  type VersionStep,
+} from "./history-totals";
 export {
   addAgentReads,
   mergeAgentReads,
@@ -197,7 +229,7 @@ export {
   type MarkdownLens,
 } from "./media";
 export { chooseRevival, type RevivalCandidate, type Revival } from "./revive";
-export { pinnedVersion, pinVersion, pinText, publishedMarkdown, behindPublished } from "./publish-pin";
+export { pinnedText, pinnedVersion, pinVersion, pinText, publishedMarkdown, behindPublished } from "./publish-pin";
 export { readReview, type ReviewState } from "./review-state";
 export {
   pendingRevisions,
@@ -217,6 +249,7 @@ export {
   DOC_STATUSES,
   AUDIENCES,
   docStatus,
+  asMeaningfulChange,
   readCoreFields,
   lastMeaningfulChange,
   meaningOf,
@@ -285,6 +318,7 @@ export {
   type TimelineWithChanges,
   type UnitChange,
   type UnitChangeKind,
+  type VersionWriterAt,
 } from "./inline-changes";
 export {
   VIEW_NAME_RE,

@@ -225,6 +225,27 @@ describe("timelineOf", () => {
     expect(t.changed_blocks).toEqual([2]);
   });
 
+  it("lists only the newest versions when told they are a window, and counts a check older than them as given", () => {
+    // Versions 1 to 3, with 1 only the text before the window: no event of its own, no creation.
+    const t = timelineOf({
+      versions: versions.slice(1),
+      anchored: true,
+      older: 2,
+      confirmations: [{ id: "c0", by: "human:u2", name: "Sam", at: "2026-11-20T10:00:00Z", version: 0 }],
+      external: [pr],
+      markdown: RUNBOOK_V4,
+      checkText: RUNBOOK_V1,
+      versionChangesSinceCheck: 5,
+    });
+    expect(t.events.map((e) => e.id)).toEqual(["confirmation:c0", "version:2:review_by", "github:e1", "version:3"]);
+    expect(t.older).toBe(2);
+    // The versions' own 5, and the PR by time.
+    expect(t.changes_since).toBe(6);
+    // Changed since version 0's text, which only checkText had.
+    expect(t.changed_blocks).toEqual([2, 3]);
+    expect(eventsOfVersions(versions.slice(1), true).some((e) => e.kind === "doc.created")).toBe(false);
+  });
+
   it("has no check and nothing changed since when nobody ever confirmed", () => {
     const t = timelineOf({ versions, confirmations: [], external: [], markdown: RUNBOOK_V4 });
     expect(t.last_check).toBeNull();

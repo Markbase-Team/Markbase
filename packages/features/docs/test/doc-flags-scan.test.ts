@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import type { Confirmation, ExtractedStatement, ModelMessage, Verdict, VersionText } from "@markbase/shared/docs";
+import { lastMeaningfulChange, type Confirmation, type ExtractedStatement, type ModelMessage, type Verdict, type VersionText } from "@markbase/shared/docs";
 import type { Json } from "@markbase/shared/json";
 import { DEFAULT_LIMITS, ModelDown, recordFlag, scanVault, scanVaults, type ScanDeps, type ScanLimits, type ScannedDoc } from "../src/server/doc-flags-scan";
 import { memoryDocFlagsStore } from "./helpers/memory-doc-flags-store";
@@ -57,7 +57,7 @@ const deps = (): ScanDeps => ({
   store: mem.store,
   async readDoc(id): Promise<ScannedDoc | null> {
     const d = docs.get(id);
-    return d ? { id, title: d.title, markdown: d.text, versions: d.versions, confirmations: d.confirmations } : null;
+    return d ? { id, title: d.title, markdown: d.text, changed: lastMeaningfulChange(d.versions), confirmations: d.confirmations } : null;
   },
   async ask(messages): Promise<Json | null> {
     if (down) throw new ModelDown(down);

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import "./ui/setup";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { DocEvent, Timeline } from "@markbase/shared/docs";
 import { DocTimeline, whenText } from "../src/ui/doc-timeline";
@@ -127,6 +127,22 @@ describe("DocTimeline", () => {
     expect(screen.getAllByRole("listitem")).toHaveLength(15);
     draw(timeline({ events: many.slice(0, 13), last_check: null, changes_since: 0 }));
     expect(screen.getByRole("button", { name: "Show 1 earlier change" })).not.toBeNull();
+  });
+
+  it("asks for older edits once every listed one is shown", () => {
+    const onOlder = vi.fn();
+    const many = Array.from({ length: 13 }, (_, i) => ev({ kind: "property.set", at: at(2026, 11, i + 1), fields: { key: "n", value: i } }));
+    draw(timeline({ events: many, last_check: null, changes_since: 0, older: 40 }), { onOlder });
+    expect(screen.queryByRole("button", { name: "Show older edits" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show 1 earlier change" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show older edits" }));
+    expect(onOlder).toHaveBeenCalledTimes(1);
+    cleanup();
+    draw(timeline({ older: 40 }), { onOlder, loadingOlder: true });
+    expect((screen.getByRole("button", { name: "Loading older edits…" }) as HTMLButtonElement).disabled).toBe(true);
+    cleanup();
+    draw(timeline({ older: 40 }));
+    expect(screen.queryByRole("button", { name: "Show older edits" })).toBeNull();
   });
 
   it("says when there is nothing, and while loading", () => {

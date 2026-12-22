@@ -127,7 +127,9 @@ export {
   requireDocCapability,
 } from "./docs-auth";
 export type { EditResult, Writer } from "./doc-crdt";
-export { readDocCrdt, editDocCrdt, versionCredit, indexPropertiesQuietly } from "./doc-crdt";
+export { readDocCrdt, readDocWithArchive, editDocCrdt, versionCredit, indexPropertiesQuietly } from "./doc-crdt";
+export { archivingOn, readArchive, withVersion, writeArchive } from "./version-archive";
+export { listedVersions, olderTimelineEvents, olderTimelineNeed, timelineAnswer, timelineNeed, versionsFrom, type TimelineAsk } from "./timeline";
 export { hookProvider, recordHookEvent, recordedDocReads } from "./doc-reads";
 export { nudgeAfterWrite, nudgeKindFor } from "./sync-nudges";
 export {
@@ -150,7 +152,7 @@ export { linkEvent, type DocLink } from "./resolve-events";
 export { indexDocProperties } from "./properties";
 export { queryDocuments } from "./query-documents";
 export { findSavedView, listSavedViews, saveView, type SavedView, type SavedViewEntry } from "./saved-views";
-export { closeUnchecked, dismissFlag, listDocFlags, listVaultFlags, readDocForScan, runDocFlagsScan, textAndHistory } from "./doc-flags";
+export { closeUnchecked, dismissFlag, listDocFlags, listVaultFlags, ownHistory, readDocForScan, runDocFlagsScan, textAndChange } from "./doc-flags";
 export { DEFAULT_LIMITS, ModelDown, recordFlag, scanVault, scanVaults, type ScanDeps, type ScanLimits, type ScanReport, type ScannedDoc, type VaultScanReport } from "./doc-flags-scan";
 export { anyWordQuery, docFlagsStore, type DocFlagsStore } from "./doc-flags-store";
 export { revisionsAnswer, revisionsOf, type RevisionsAnswer } from "./revisions";

@@ -27,7 +27,7 @@ export function fakeSupabase(results: Record<string, FakeResult | ((call: FakeCa
     const b: Record<string, unknown> = {
       then: (resolve: (v: FakeResult) => unknown, reject?: (e: unknown) => unknown) => Promise.resolve(answer()).then(resolve, reject),
     };
-    for (const op of ["select", "insert", "update", "upsert", "delete", "eq", "neq", "is", "in", "gt", "gte", "lte", "or", "textSearch", "order", "limit"]) {
+    for (const op of ["select", "insert", "update", "upsert", "delete", "eq", "neq", "is", "in", "gt", "gte", "lt", "lte", "or", "textSearch", "order", "limit", "range"]) {
       b[op] = (...args: unknown[]) => {
         call.ops.push({ op, args });
         return b;

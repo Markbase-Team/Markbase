@@ -18,6 +18,12 @@ describe("inlineChanges", () => {
     expect(inlineChanges({ versions: [], since: null, markdown: BASE }).created).toBeNull();
   });
 
+  it("says who made the document from version 0 when the versions read start later", () => {
+    const c = inlineChanges({ versions: [v(7, BASE, { author: "Sam" })], since: 7, markdown: BASE, first: { at: at(0), author: "Ada" } });
+    expect(c.created).toEqual({ actor: { name: "Ada", agent: false }, at: new Date(at(0)).toISOString() });
+    expect(inlineChanges({ versions: [v(7, BASE)], since: 7, markdown: BASE, first: null }).created).toBeNull();
+  });
+
   it("is nothing for a baseline the history does not have, or no change", () => {
     expect(inlineChanges({ versions: [v(0, BASE)], since: 7, markdown: BASE }).mode).toBe("none");
     const same = inlineChanges({ versions: [v(0, BASE)], since: 0, markdown: BASE });
