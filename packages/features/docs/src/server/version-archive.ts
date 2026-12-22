@@ -5,10 +5,13 @@ import {
   archiveOldVersions,
   archivedCount,
   ArchivedVersionError,
+  keyframeOf,
+  mergeRanges,
   restore,
   retryingDb,
   snapshot,
   type ArchivedVersion,
+  type ArchiveRange,
   type VersionEntry,
 } from "@markbase/shared/docs";
 
@@ -27,6 +30,7 @@ export function archivingOn(): boolean {
 interface Row {
   idx: number;
   entry: VersionEntry;
+  changes: number;
 }
 
 /** Write versions to the archive. Writing one again changes nothing: an index, once archived, holds the same entry. */
@@ -34,7 +38,7 @@ export async function writeArchive(docId: string, versions: readonly ArchivedVer
   if (versions.length === 0) return;
   await retryingDb(`archiving ${versions.length} versions of ${docId}`, async () => {
     const res = await db().upsert(
-      versions.map((v) => ({ doc_id: docId, idx: v.index, entry: v.entry })),
+      versions.map((v) => ({ doc_id: docId, idx: v.index, entry: v.entry, changes: v.changes })),
       { onConflict: "doc_id,idx", ignoreDuplicates: true },
     );
     return { data: null, error: res.error, status: res.status };
@@ -44,24 +48,28 @@ export async function writeArchive(docId: string, versions: readonly ArchivedVer
 /** Rows a page of the archive read asks for: PostgREST answers at most its max-rows, so read in pages. */
 const PAGE = 1000;
 
-/** The archived versions of a document below index `below`, oldest first. */
-export async function readArchive(docId: string, below: number): Promise<ArchivedVersion[]> {
+/** The archived versions of a document in `ranges` (archiveRanges says which a reader needs), oldest first. */
+export async function readArchive(docId: string, ranges: readonly ArchiveRange[]): Promise<ArchivedVersion[]> {
   const out: ArchivedVersion[] = [];
-  while (out.length < below) {
-    const from = out.length;
-    const rows = await retryingDb(`reading the archived versions of ${docId}`, async () => {
-      const res = await db()
-        .select("idx, entry")
-        .eq("doc_id", docId)
-        .gte("idx", from)
-        .lt("idx", below)
-        .order("idx", { ascending: true })
-        .range(0, PAGE - 1);
-      return { data: (res.data ?? null) as Row[] | null, error: res.error, status: res.status };
-    });
-    const page = rows ?? [];
-    for (const r of page) out.push({ index: r.idx, entry: r.entry });
-    if (page.length < PAGE) break;
+  for (const range of mergeRanges(ranges)) {
+    let from = range.from;
+    while (from < range.below) {
+      const start = from;
+      const rows = await retryingDb(`reading the archived versions of ${docId}`, async () => {
+        const res = await db()
+          .select("idx, entry, changes")
+          .eq("doc_id", docId)
+          .gte("idx", start)
+          .lt("idx", range.below)
+          .order("idx", { ascending: true })
+          .range(0, PAGE - 1);
+        return { data: (res.data ?? null) as Row[] | null, error: res.error, status: res.status };
+      });
+      const page = rows ?? [];
+      for (const r of page) out.push({ index: r.idx, entry: r.entry, changes: r.changes });
+      if (page.length < PAGE) break;
+      from = page[page.length - 1].idx + 1;
+    }
   }
   return out;
 }
@@ -69,14 +77,15 @@ export async function readArchive(docId: string, below: number): Promise<Archive
 /**
  * Run `run` for a version that may be archived: first with no archive read,
  * and, if that finds the version archived (ArchivedVersionError), again with
- * the archive read up to it. A version still in the CRDT costs no archive read.
+ * the archive's rows from its keyframe up to it: at most KEYFRAME_EVERY. A
+ * version still in the CRDT costs no archive read.
  */
 export async function withVersion<T>(docId: string, index: number, run: (archived: ArchivedVersion[]) => Promise<T>): Promise<T> {
   try {
     return await run([]);
   } catch (e) {
     if (!(e instanceof ArchivedVersionError)) throw e;
-    return run(await readArchive(docId, index + 1));
+    return run(await readArchive(docId, [{ from: keyframeOf(index), below: index + 1 }]));
   }
 }
 

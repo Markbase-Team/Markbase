@@ -1,11 +1,10 @@
 import { answerFailure } from "@markbase/shared/failure";
 import {
-  archivedCount,
+  archiveRanges,
   diffSegments,
   docAnalytics,
   markdownToDoc,
   versionText,
-  wholeHistory,
   type DocJSON,
 } from "@markbase/shared/docs";
 import { callerFromHeaders } from "@markbase/shared/auth";
@@ -18,7 +17,7 @@ import {
   type HookEventsAnswer,
   type HookEventsBody,
 } from "@markbase/shared/analytics/hook-events";
-import { readDocWithArchive, recordHookEvent, recordedDocReads, searchDocuments } from "../server";
+import { readDocCrdt, readDocWithArchive, recordHookEvent, recordedDocReads, searchDocuments } from "../server";
 import { nudgeChannel } from "@markbase/server/nudges";
 import type { NudgeChannel } from "@markbase/shared/sync-nudges";
 import { requireDocCapability } from "./actor";
@@ -85,9 +84,7 @@ export const analyticsEndpoint = endpoint({
   // document's own history. Asked for together.
   const recorded = await recordedDocReads(id);
   return json(
-    await readDocWithArchive(id, auth.doc.content, (doc, archived) =>
-      docAnalytics(doc, recorded, archivedCount(doc) > 0 ? wholeHistory(archived, doc) : undefined),
-    ),
+    await readDocCrdt(id, auth.doc.content, (doc) => docAnalytics(doc, recorded)),
   );
 });
 
@@ -115,7 +112,7 @@ export const docAtEndpoint = endpoint({
       id,
       auth.doc.content,
       (doc, archived) => markdownToDoc(versionText(archived, doc, version)).toJSON() as DocJSON,
-      () => version + 1
+      (doc) => archiveRanges(doc, { texts: [version] })
     );
     return json({ doc_json, version });
   } catch (e) {
@@ -149,7 +146,7 @@ export const docDiffEndpoint = endpoint({
       id,
       auth.doc.content,
       (doc, archived) => diffSegments(versionText(archived, doc, from), versionText(archived, doc, to)),
-      () => Math.max(from, to) + 1
+      (doc) => archiveRanges(doc, { texts: [from, to] })
     );
     return json({ segments });
   } catch (e) {

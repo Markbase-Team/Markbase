@@ -1,22 +1,20 @@
 import { askJson } from "@markbase/server/llm";
 import { supabase } from "@markbase/server/supabase";
 import {
-  archivedCount,
   getMarkdown,
+  lastMeaningfulChangeOf,
   listVersions,
   versionContents,
-  wholeHistory,
-  type ArchivedVersion,
   type EvidenceRole,
   type FlagView,
+  type MeaningfulChange,
   type ModelMessage,
-  type VersionText,
-  type VersionWithText,
+  type VersionMeta,
 } from "@markbase/shared/docs";
 import type { Json } from "@markbase/shared/json";
 import type * as Y from "yjs";
 import { listConfirmations } from "./confirmations";
-import { readDocWithArchive } from "./doc-crdt";
+import { readDocCrdt } from "./doc-crdt";
 import { getDocument } from "./documents";
 import { DEFAULT_LIMITS, ModelDown, scanVaults, type ScanDeps, type ScanReport, type ScannedDoc } from "./doc-flags-scan";
 import { docFlagsStore } from "./doc-flags-store";
@@ -27,21 +25,16 @@ import { docFlagsStore } from "./doc-flags-store";
 // say a flag is not one). The rules are in doc-flags-scan.ts.
 
 /**
- * The document's markdown and every version, oldest first, with who each
- * credits: a version's place in the list is its index. `archived` is what the
- * archive holds of it (version-archive.ts), every archived version from 0;
- * readDocWithArchive reads it.
+ * The document's markdown and the last version that changed what it says,
+ * from its CRDT alone: the versions the server archived count through the
+ * totals the CRDT keeps of them (history-totals.ts), so no archive read.
  */
-export function textAndHistory(doc: Y.Doc, archived: readonly ArchivedVersion[] = []): { markdown: string; versions: VersionText[] } {
-  const all = archivedCount(doc) > 0 ? wholeHistory(archived, doc) : ownHistory(doc);
-  return {
-    markdown: getMarkdown(doc),
-    versions: all.map((v) => ({ at: v.at, content: v.content, author: v.author, agents: v.agents, mixed: v.mixed })),
-  };
+export function textAndChange(doc: Y.Doc): { markdown: string; changed: MeaningfulChange | null } {
+  return { markdown: getMarkdown(doc), changed: lastMeaningfulChangeOf(doc) };
 }
 
 /** The versions the CRDT holds, with their text and their index in the whole history. */
-export function ownHistory(doc: Y.Doc): VersionWithText[] {
+export function ownHistory(doc: Y.Doc): (VersionMeta & { content: string })[] {
   const contents = versionContents(doc);
   return listVersions(doc).map((v, i) => ({ ...v, content: contents[i] }));
 }
@@ -50,8 +43,8 @@ export function ownHistory(doc: Y.Doc): VersionWithText[] {
 export async function readDocForScan(docId: string): Promise<ScannedDoc | null> {
   const row = await getDocument(docId);
   if (!row) return null;
-  const [{ markdown, versions }, confirmations] = await Promise.all([readDocWithArchive(docId, row.content, textAndHistory), listConfirmations(docId)]);
-  return { id: docId, title: row.title, markdown, versions, confirmations: confirmations.map((c) => ({ by: c.by, at: c.at })) };
+  const [{ markdown, changed }, confirmations] = await Promise.all([readDocCrdt(docId, row.content, textAndChange), listConfirmations(docId)]);
+  return { id: docId, title: row.title, markdown, changed, confirmations: confirmations.map((c) => ({ by: c.by, at: c.at })) };
 }
 
 /** How long one run works before it stops starting new things: under the route's 300 seconds. */

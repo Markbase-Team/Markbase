@@ -801,6 +801,8 @@ export function DocView({
                       onTracking={(on) => void changeView.setTracking(on)}
                       openVersion={previewIndex}
                       onOpenVersion={setPreviewIndex}
+                      onOlder={fromServer ? () => void timeline.loadOlder() : undefined}
+                      loadingOlder={timeline.loadingOlder}
                     />
                   ) : panelTab === "analytics" ? (
                     // The ACTIVE subtab's document: reads and line credit are per file.

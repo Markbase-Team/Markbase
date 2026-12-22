@@ -270,8 +270,8 @@ curl -s -X POST -H "$AUTH" -H "$CLIENT" "$BASE/docs/$ID/verify"
 `GET /docs/:id/timeline` · role: **viewer** · scope: read
 
 - **When:** To see what happened to a document before relying on it or changing it: every edit with its new text, every property change, who checked it and when, and the pull requests and incidents linked to it, with the tools' own times. changes_since counts what outdates the text since the last check; changed_blocks are the blocks of the text that changed since. changes says what changed in each block and who changed it: by default the pending revisions (track changes: every edit stays one until someone accepts or rejects it), or since version `since`, or since the last check with since=check.
-- **Input:** `?since=<version index> | check (optional)`
-- **Output:** { events: [{ id, kind, source, at, actor: { name, agent }, title?, ref?, url?, fields, link }], last_check: { id, by, name, at, version } | null, changes_since, changed_blocks: [number], changes: { mode, since, from, latest, created, units: [{ index, kind, was, authors, edits, churn }], removed: [{ before, texts, authors, at }], total }, review?: { tracking, base } }
+- **Input:** `?since=<version index> | check (optional); ?before=<version index> for the edits before the ones listed`
+- **Output:** { events: [{ id, kind, source, at, actor: { name, agent }, title?, ref?, url?, fields, link }], last_check: { id, by, name, at, version } | null, changes_since, changed_blocks: [number], changes: { mode, since, from, latest, created, units: [{ index, kind, was, authors, edits, churn }], removed: [{ before, texts, authors, at }], total }, review?: { tracking, base }, older? } — events list the newest 200 versions' edits; older, when set, is the version to ask ?before= with for the ones before. With ?before: { events, older? }
 
 ```bash
 curl -s -H "$AUTH" -H "$CLIENT" "$BASE/docs/$ID/timeline" | jq '{last_check, changes_since}'

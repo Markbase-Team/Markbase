@@ -151,6 +151,7 @@ export {
   versionCreditText,
   versionContents,
   archivedCount,
+  keyframeOf,
   ArchivedVersionError,
   type VersionMeta,
   type VersionCredit,
@@ -158,15 +159,32 @@ export {
 } from "./versions";
 export {
   archiveOldVersions,
-  wholeHistory,
+  archiveRanges,
+  mergeRanges,
+  stepsBetween,
   versionText,
+  versionsSince,
+  timelineVersion,
+  timelineWindow,
   KEEP_VERSIONS,
   ARCHIVE_AT,
   KEEP_AT_MOST,
+  TIMELINE_VERSIONS,
   type ArchivedVersion,
   type ArchivePolicy,
-  type VersionWithText,
+  type ArchiveRange,
 } from "./version-archive";
+export {
+  changesThrough,
+  currentTotals,
+  heldSteps,
+  historyTotals,
+  firstVersionOf,
+  lastMeaningfulChangeOf,
+  type CreditRun,
+  type HistoryTotals,
+  type VersionStep,
+} from "./history-totals";
 export {
   addAgentReads,
   mergeAgentReads,
@@ -228,6 +246,7 @@ export {
   DOC_STATUSES,
   AUDIENCES,
   docStatus,
+  asMeaningfulChange,
   readCoreFields,
   lastMeaningfulChange,
   meaningOf,
@@ -296,6 +315,7 @@ export {
   type TimelineWithChanges,
   type UnitChange,
   type UnitChangeKind,
+  type VersionWriterAt,
 } from "./inline-changes";
 export {
   VIEW_NAME_RE,

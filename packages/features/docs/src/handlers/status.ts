@@ -1,5 +1,24 @@
-import { baselineOf, docStatus, inlineChanges, lineHistory, timelineOf, type ActorRef, type TimelineWithChanges } from "@markbase/shared/docs";
-import { addConfirmation, atLeast, closeUnchecked, githubRepositoryOf, listConfirmations, listDocEvents, ownerDisplayName, readDocWithArchive, revisionsOf, textAndHistory, type Actor } from "../server";
+import { baselineOf, docStatus, firstVersionOf, getMarkdown, inlineChanges, lineHistory, readReview, versionCount, type ActorRef, type TimelineWithChanges } from "@markbase/shared/docs";
+import {
+  addConfirmation,
+  atLeast,
+  closeUnchecked,
+  githubRepositoryOf,
+  listConfirmations,
+  listDocEvents,
+  listedVersions,
+  olderTimelineEvents,
+  olderTimelineNeed,
+  ownerDisplayName,
+  readDocCrdt,
+  readDocWithArchive,
+  revisionsOf,
+  textAndChange,
+  timelineAnswer,
+  timelineNeed,
+  versionsFrom,
+  type Actor,
+} from "../server";
 import { endpoint } from "./define";
 import { json } from "./respond";
 
@@ -45,11 +64,11 @@ export const docStatusEndpoint = endpoint({
     example: `curl -s -H "$AUTH" -H "$CLIENT" "$BASE/docs/$ID/status" | jq '{trust, needs_review}'`,
   },
 }, async (_req, { id }, auth) => {
-  const [{ markdown, versions }, confirmations] = await Promise.all([
-    readDocWithArchive(id, auth.doc.content, textAndHistory),
+  const [{ markdown, changed }, confirmations] = await Promise.all([
+    readDocCrdt(id, auth.doc.content, textAndChange),
     listConfirmations(id),
   ]);
-  const report = docStatus(markdown, versions, confirmations);
+  const report = docStatus(markdown, changed, confirmations);
   const current_confirmations = await Promise.all(
     report.current_confirmations.map(async (c) => ({ ...c, name: await nameOf(c.by) })),
   );
@@ -76,11 +95,11 @@ export const verifyDocEndpoint = endpoint({
   const by = actorRef(actor);
   if (!by || actor.kind === "guest") return json({ error: "Sign in to confirm a document." }, 403);
 
-  const { markdown, versions } = await readDocWithArchive(id, auth.doc.content, textAndHistory);
-  await addConfirmation({ docId: id, userId: actor.userId, actor: by, version: Math.max(versions.length - 1, 0) });
+  const { markdown, changed, count } = await readDocCrdt(id, auth.doc.content, (doc) => ({ ...textAndChange(doc), count: versionCount(doc) }));
+  await addConfirmation({ docId: id, userId: actor.userId, actor: by, version: Math.max(count - 1, 0) });
   // Confirmed text is not unchecked: say so now, the scan only looks at documents whose text changed.
   await closeUnchecked(auth.doc.vault_id, id, by);
-  const report = docStatus(markdown, versions, await listConfirmations(id));
+  const report = docStatus(markdown, changed, await listConfirmations(id));
   const verified = report.current_confirmations.at(-1) ?? { by, at: new Date().toISOString() };
   return json({ verified, trust: report.trust });
 });
@@ -97,37 +116,49 @@ export const docTimelineEndpoint = endpoint({
   skill: {
     whenToUse:
       "To see what happened to a document before relying on it or changing it: every edit with its new text, every property change, who checked it and when, and the pull requests and incidents linked to it, with the tools' own times. changes_since counts what outdates the text since the last check; changed_blocks are the blocks of the text that changed since. changes says what changed in each block and who changed it: by default the pending revisions (track changes: every edit stays one until someone accepts or rejects it), or since version `since`, or since the last check with since=check.",
-    input: "?since=<version index> | check (optional)",
-    output: "{ events: [{ id, kind, source, at, actor: { name, agent }, title?, ref?, url?, fields, link }], last_check: { id, by, name, at, version } | null, changes_since, changed_blocks: [number], changes: { mode, since, from, latest, created, units: [{ index, kind, was, authors, edits, churn }], removed: [{ before, texts, authors, at }], total }, review?: { tracking, base } }",
+    input: "?since=<version index> | check (optional); ?before=<version index> for the edits before the ones listed",
+    output: "{ events: [{ id, kind, source, at, actor: { name, agent }, title?, ref?, url?, fields, link }], last_check: { id, by, name, at, version } | null, changes_since, changed_blocks: [number], changes: { mode, since, from, latest, created, units: [{ index, kind, was, authors, edits, churn }], removed: [{ before, texts, authors, at }], total }, review?: { tracking, base }, older? } — events list the newest 200 versions' edits; older, when set, is the version to ask ?before= with for the ones before. With ?before: { events, older? }",
     example: `curl -s -H "$AUTH" -H "$CLIENT" "$BASE/docs/$ID/timeline" | jq '{last_check, changes_since}'`,
   },
 }, async (req, { id }, auth) => {
-  const asked = new URL(req.url).searchParams.get("since");
-  const [{ markdown, versions, pending }, confirmations, external, repository] = await Promise.all([
-    readDocWithArchive(id, auth.doc.content, (doc, archived) => {
-      const read = textAndHistory(doc, archived);
-      return { ...read, pending: revisionsOf(doc, read.versions.map((v, index) => ({ ...v, index }))) };
-    }),
-    listConfirmations(id),
-    listDocEvents(id),
-    githubRepositoryOf(auth.doc.vault_id),
-  ]);
-  const named = await Promise.all(confirmations.map(async (c) => ({ ...c, name: await nameOf(c.by) })));
-  const indexed = versions.map((v, index) => ({ ...v, index }));
-  const timeline = timelineOf({ versions: indexed, confirmations: named, external, markdown, repository });
-  // The marks: what is not accepted yet (track changes), unless the reader
-  // asked from a version or the last check. Revisions are for those who can
-  // accept them; a viewer reads the text as it stands.
-  const since = asked === "check" ? "check" : asked !== null && /^\d+$/.test(asked) ? Number(asked) : null;
-  const reviewer = atLeast(auth.capability, "editor");
-  const review = reviewer ? { review: { tracking: pending.tracking, base: pending.base } } : {};
-  if (since === null) {
-    const changes = reviewer ? pending.changes : { ...pending.changes, mode: "none" as const, units: [], removed: [] };
-    return json({ ...timeline, changes, ...review } satisfies TimelineWithChanges);
+  const query = new URL(req.url).searchParams;
+  const asked = query.get("since");
+  const before = query.get("before");
+  if (before !== null) {
+    // A page of older edits: the versions before `before`.
+    if (!/^\d+$/.test(before)) return json({ error: "Say before as a whole number." }, 400);
+    const page = Number(before);
+    return json(await readDocWithArchive(id, auth.doc.content, (doc, archived) => olderTimelineEvents(doc, archived, page), (doc) => olderTimelineNeed(doc, page)));
   }
-  const baseline = baselineOf({ asked: since, check: timeline.last_check });
-  const answer: TimelineWithChanges = { ...timeline, changes: inlineChanges({ versions: indexed, ...baseline, markdown }), ...review };
-  return json(answer);
+  const [confirmations, external, repository] = await Promise.all([listConfirmations(id), listDocEvents(id), githubRepositoryOf(auth.doc.vault_id)]);
+  const named = await Promise.all(confirmations.map(async (c) => ({ ...c, name: await nameOf(c.by) })));
+  const last = named.at(-1) ?? null;
+  const since = asked === "check" ? "check" : asked !== null && /^\d+$/.test(asked) ? Number(asked) : null;
+  // The version the changes are counted from, when the reader asked from one or from the last check.
+  const sinceVersion = since === "check" ? (last?.version ?? null) : since;
+  const reviewer = atLeast(auth.capability, "editor");
+  return json(
+    await readDocWithArchive(
+      id,
+      auth.doc.content,
+      (doc, archived) => {
+        const { timeline, pending, listed, markdown } = timelineAnswer(doc, archived, { confirmations: named, external, repository });
+        // The marks: what is not accepted yet (track changes), unless the reader
+        // asked from a version or the last check. Revisions are for those who can
+        // accept them; a viewer reads the text as it stands.
+        const review = reviewer ? { review: { tracking: pending.tracking, base: pending.base } } : {};
+        if (since === null) {
+          const changes = reviewer ? pending.changes : { ...pending.changes, mode: "none" as const, units: [], removed: [] };
+          return { ...timeline, changes, ...review } satisfies TimelineWithChanges;
+        }
+        const baseline = baselineOf({ asked: since, check: timeline.last_check });
+        const versions = baseline.since === null ? listed : versionsFrom(doc, archived, baseline.since, listed);
+        const changes = inlineChanges({ versions, ...baseline, markdown, first: firstVersionOf(doc) });
+        return { ...timeline, changes, ...review } satisfies TimelineWithChanges;
+      },
+      (doc) => timelineNeed(doc, { checkVersion: last?.version ?? null, since: sinceVersion }),
+    ),
+  );
 });
 
 // GET — one changed line's history since a version, for the popover on its
@@ -151,14 +182,21 @@ export const lineHistoryEndpoint = endpoint({
   const unit = query.get("unit") ?? "";
   if ((since !== null && !/^\d+$/.test(since)) || !/^\d+$/.test(unit)) return json({ error: "Say unit, and since if you give it, as whole numbers." }, 400);
   const index = Number(unit);
-  const found = await readDocWithArchive(id, auth.doc.content, (doc, archived) => {
-    if (since !== null) {
-      const { markdown, versions } = textAndHistory(doc, archived);
-      return lineHistory({ versions: versions.map((v, i) => ({ ...v, index: i })), since: Number(since), markdown }, index);
-    }
-    const { changes, history } = revisionsOf(doc, textAndHistory(doc, archived).versions.map((v, i) => ({ ...v, index: i })));
-    const changed = changes.units.find((u) => u.index === index);
-    return changed ? { was: changed.was, history: history.get(index)! } : null;
-  });
+  const found = await readDocWithArchive(
+    id,
+    auth.doc.content,
+    (doc, archived) => {
+      const listed = listedVersions(doc, archived);
+      if (since !== null) {
+        const versions = versionsFrom(doc, archived, Number(since), listed);
+        return lineHistory({ versions, since: Number(since), markdown: getMarkdown(doc), first: firstVersionOf(doc) }, index);
+      }
+      const review = readReview(doc);
+      const { changes, history } = revisionsOf(doc, review ? versionsFrom(doc, archived, review.since, listed) : listed);
+      const changed = changes.units.find((u) => u.index === index);
+      return changed ? { was: changed.was, history: history.get(index)! } : null;
+    },
+    (doc) => timelineNeed(doc, { checkVersion: null, since: since === null ? null : Number(since) }),
+  );
   return found ? json(found) : json({ error: "That block has no changes since then." }, 404);
 });

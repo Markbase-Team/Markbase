@@ -1,7 +1,7 @@
 import type { Doc as YDoc } from "yjs";
 import {
-  archivedCount,
   type ArchivedVersion,
+  type ArchiveRange,
   checkpoint,
   createDoc,
   getMarkdown,
@@ -45,22 +45,23 @@ export async function readDocCrdt<T>(
 }
 
 /**
- * readDocCrdt for a reader of old versions: `fn` gets, with the doc, the
- * versions the archive holds of it (version-archive.ts) below `need(doc)`:
- * by default every archived one. Nothing is read from the archive when that
- * is none, so a document with all its history in its CRDT costs one read.
+ * readDocCrdt for a reader of old versions: `fn` gets, with the doc, the rows
+ * of the archive (version-archive.ts) that `need(doc)` names — archiveRanges
+ * says which a reader needs, each from a keyframe, so a reader reads the
+ * versions it uses and never the whole archive. Nothing is read when it names
+ * none, so a document with all its history in its CRDT costs one read.
  */
 export async function readDocWithArchive<T>(
   docId: string,
   seedMarkdown: string,
   fn: (doc: YDoc, archived: ArchivedVersion[]) => T,
-  need: (doc: YDoc) => number = archivedCount
+  need: (doc: YDoc) => ArchiveRange[]
 ): Promise<T> {
   const existing = await loadCrdtSnapshot(docId);
   const doc = existing ? restore(existing.state) : createDoc(seedMarkdown);
   try {
-    const below = Math.min(need(doc), archivedCount(doc));
-    return fn(doc, below > 0 ? await readArchive(docId, below) : []);
+    const ranges = need(doc);
+    return fn(doc, ranges.length > 0 ? await readArchive(docId, ranges) : []);
   } finally {
     doc.destroy();
   }

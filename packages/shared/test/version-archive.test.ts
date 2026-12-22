@@ -20,11 +20,26 @@ import {
   versionContents,
   versionCount,
   versionText,
-  wholeHistory,
+  archiveRanges,
+  changesThrough,
+  eventsOfVersions,
+  historyTotals,
+  firstVersionOf,
+  lastMeaningfulChange,
+  lastMeaningfulChangeOf,
+  mergeRanges,
+  stepsBetween,
+  timelineVersion,
+  timelineWindow,
+  versionsSince,
+  TIMELINE_VERSIONS,
   type ArchivedVersion,
+  type TimelineVersion,
 } from "../src/docs";
+import { carry, ownersOf, runsOf, setHistoryTotals, walkTotals, type LineWriter } from "../src/docs/history-totals";
+import { versionChangeCount } from "../src/docs/doc-events";
 import { pinnedText, pinText } from "../src/docs";
-import { setArchivedCount } from "../src/docs/versions";
+import { keyframeOf, setArchivedCount } from "../src/docs/versions";
 import { VersionTracker } from "../src/docs/version-tracker";
 
 /** The text of version `v`: thirty paragraphs, one of them changed per version, long enough to store as a patch. */
@@ -38,6 +53,30 @@ function docWith(n: number): Y.Doc {
   const doc = createDoc();
   for (let v = 0; v < n; v++) appendVersion(doc, textAt(v), { author: "Ada" });
   return doc;
+}
+
+/**
+ * A document with `n` versions by three writers, some of them only
+ * cosmetic, some setting a property: what line credit, status and the
+ * timeline's counts tell apart.
+ */
+function mixedDoc(n: number): Y.Doc {
+  const doc = createDoc();
+  for (let v = 0; v < n; v++) {
+    const who = v % 3 === 0 ? { author: "Ada" } : v % 3 === 1 ? { author: "Ada", agents: ["claude"] } : { author: "Bo" };
+    // Every seventh version only re-spaces the one before: not a meaningful change.
+    const body = v % 7 === 6 ? textAt(v - 1).replace("Paragraph 1 ", "Paragraph  1 ") : textAt(v);
+    const props = v % 11 === 10 ? `---\nstatus: draft${v}\n---\n\n` : "";
+    appendVersion(doc, props + body, who);
+  }
+  acceptRevisions(doc, "all");
+  return doc;
+}
+
+/** The versions of `doc` as the timeline reads them, every one. */
+function everyVersion(doc: Y.Doc): TimelineVersion[] {
+  const contents = versionContents(doc);
+  return listVersions(doc).map((v, i) => ({ index: v.index, at: v.at, content: contents[i], author: v.author, agents: v.agents, mixed: v.mixed }));
 }
 
 describe("archiveOldVersions", () => {
@@ -71,21 +110,68 @@ describe("archiveOldVersions", () => {
     expect(versionContent(doc, 131)).toBe(textAt(140));
   });
 
-  it("is the same document to every reader that reads the archive too", () => {
-    const doc = docWith(250);
-    acceptRevisions(doc, "all");
+  it("is the same document to every reader, with the totals the CRDT keeps", () => {
+    const doc = mixedDoc(250);
     const all = versionContents(doc);
     const credit = lineCredit(doc);
+    const changed = lastMeaningfulChangeOf(doc);
+    const versions = everyVersion(doc);
+    const first = listVersions(doc)[0];
     const archived = archiveOldVersions(doc);
     const kept = restore(snapshot(doc));
 
-    const history = wholeHistory(archived, kept);
-    expect(history.map((v) => v.content)).toEqual(all);
-    expect(history.map((v) => v.index)).toEqual(all.map((_, i) => i));
+    expect(archivedCount(kept)).toBe(200);
     expect(versionText(archived, kept, 3)).toBe(all[3]);
     expect(versionText(archived, kept, 249)).toBe(all[249]);
-    expect(lineCredit(kept, history)).toEqual(credit);
-    expect(docAnalytics(kept, [], history).credit?.lines).toBe(credit.lines);
+    // Line credit and status read the CRDT alone, and say what the whole history says.
+    expect(lineCredit(kept)).toEqual(credit);
+    expect(docAnalytics(kept, []).credit?.lines).toBe(credit.lines);
+    expect(lastMeaningfulChangeOf(kept)).toEqual(changed);
+    expect(lastMeaningfulChangeOf(kept)).toEqual(lastMeaningfulChange(versions));
+    // Each row counts the timeline's changes through it, as the timeline makes them.
+    const events = eventsOfVersions(versions).filter((e) => e.kind !== "doc.created");
+    for (const a of [archived[0], archived[57], archived[199]]) {
+      expect(a.changes).toBe(events.filter((e) => (e.fields.version as number) <= a.index).length);
+    }
+    expect(changesThrough(kept, 249)).toBe(events.length);
+    expect(changesThrough(kept, 199)).toBeNull();
+    expect(historyTotals(kept)!.created).toEqual(first);
+    expect(firstVersionOf(kept)).toEqual(first);
+  });
+
+  it("keeps the totals right across archives", () => {
+    const doc = mixedDoc(260);
+    const once = archiveOldVersions(doc);
+    for (let v = 260; v < 420; v++) appendVersion(doc, textAt(v), { author: v % 2 ? "Bo" : "Cy" });
+    acceptRevisions(doc, "all");
+    const credit = lineCredit(doc);
+    const changed = lastMeaningfulChangeOf(doc);
+    const counted = changesThrough(doc, once.length);
+    const twice = archiveOldVersions(doc);
+    expect(twice[0].index).toBe(once.length);
+    expect(twice[0].changes).toBe(counted);
+    expect(lineCredit(doc)).toEqual(credit);
+    expect(lastMeaningfulChangeOf(doc)).toEqual(changed);
+  });
+
+  it("says nothing of a document with no versions", () => {
+    const doc = createDoc("x");
+    expect(historyTotals(doc)).toBeNull();
+    expect(firstVersionOf(doc)).toBeNull();
+    expect(lastMeaningfulChangeOf(doc)).toBeNull();
+    expect(changesThrough(doc, 0)).toBe(0);
+    expect(lineCredit(doc).lines).toBe(1);
+  });
+
+  it("starts from the first version held when the archive kept no totals", () => {
+    const doc = mixedDoc(250);
+    archiveOldVersions(doc);
+    // Archived before totals were kept: as if the first version held made the document.
+    setHistoryTotals(doc, { ...historyTotals(doc)!, at: 1 });
+    const totals = historyTotals(doc)!;
+    expect(totals.at).toBe(200);
+    expect(totals.created.index).toBe(200);
+    expect(totals.changes).toBe(0);
   });
 
   it("shrinks what the CRDT carries", () => {
@@ -167,37 +253,116 @@ describe("reading the archive", () => {
     return { doc, archived: archiveOldVersions(doc), all };
   }
 
-  it("refuses an archive read that came back short or out of order", () => {
-    const { doc, archived } = archivedDoc();
-    expect(() => wholeHistory(archived.slice(1), doc)).toThrow("holds 79 of this document's 80");
-    const gap = [...archived.slice(0, 10), { ...archived[10], index: 11 }, ...archived.slice(11)];
-    expect(() => wholeHistory(gap, doc)).toThrow("archived versions");
-  });
-
-  it("orders the archive and ignores rows past what the CRDT says is archived", () => {
+  it("reads one archived version from its keyframe", () => {
     const { doc, archived, all } = archivedDoc();
-    const extra = { index: 80, entry: archived[0].entry };
-    const history = wholeHistory([extra, ...archived].reverse(), doc);
-    expect(history.map((v) => v.content)).toEqual(all);
-  });
-
-  it("reads one archived version from the archive up to it", () => {
-    const { doc, archived, all } = archivedDoc();
+    expect(keyframeOf(57)).toBe(40);
+    expect(archiveRanges(doc, { texts: [57] })).toEqual([{ from: 40, below: 58 }]);
+    expect(versionText(archived.slice(40, 58), doc, 57)).toBe(all[57]);
     expect(versionText(archived.slice(0, 11), doc, 10)).toBe(all[10]);
     expect(() => versionText([], doc, 10)).toThrow(ArchivedVersionError);
     expect(() => versionText(archived.slice(2), doc, 10)).toThrow(ArchivedVersionError);
     expect(() => versionText(archived, doc, -1)).toThrow("No version -1");
+    expect(() => versionText(archived, doc, 130)).toThrow("No version 130");
+    expect(versionText([], doc, 100)).toBe(all[100]);
   });
 
-  it("takes a document with nothing archived as a whole history of its own", () => {
-    const doc = docWith(3);
-    expect(wholeHistory([], doc).map((v) => v.content)).toEqual(versionContents(doc));
+  it("refuses an archive read that came back short or out of order", () => {
+    const { doc, archived } = archivedDoc();
+    const gap = [...archived.slice(0, 10), { ...archived[10], index: 11 }, ...archived.slice(11)];
+    expect(() => stepsBetween(gap, doc, 0, 20)).toThrow(ArchivedVersionError);
+    expect(() => stepsBetween(archived.slice(1), doc, 0, 3)).toThrow(ArchivedVersionError);
+    expect(() => stepsBetween(archived, doc, 5, 4)).toThrow("No versions 5 to 4");
+  });
+
+  it("orders the rows it is given and spans the archive and the CRDT", () => {
+    const { doc, archived, all } = archivedDoc();
+    const steps = stepsBetween([...archived].reverse(), doc, 75, 90);
+    expect(steps.map((s) => s.meta.index)).toEqual(Array.from({ length: 16 }, (_, i) => 75 + i));
+    expect(steps.map((s) => s.content)).toEqual(all.slice(75, 91));
+    expect(stepsBetween([], doc, 85, 86).map((s) => s.content)).toEqual(all.slice(85, 87));
+  });
+
+  it("refuses a keyframe that is not stored whole", () => {
+    const { doc, archived } = archivedDoc();
+    const broken = archived.map((a) => (a.index === 0 ? { ...a, entry: { ...a.entry, full: undefined, patch: "" } } : a));
+    expect(() => versionText(broken, doc, 3)).toThrow("Version 0 is not stored whole");
   });
 
   it("refuses a patch that no longer applies", () => {
     const { doc, archived } = archivedDoc();
     const broken = archived.map((a) => (a.index === 3 ? { ...a, entry: { ...a.entry, patch: "@@ -1,1 +1,1 @@\n-nothing like this\n+x\n" } } : a));
-    expect(() => wholeHistory(broken, doc)).toThrow("Version 3 could not be reconstructed");
+    expect(() => versionText(broken, doc, 3)).toThrow("Version 3 could not be reconstructed");
+  });
+
+  it("names the rows a reader needs, merged, and none the CRDT holds", () => {
+    const { doc } = archivedDoc();
+    expect(archiveRanges(doc, {})).toEqual([]);
+    expect(archiveRanges(doc, { texts: [100, -1] })).toEqual([]);
+    expect(archiveRanges(doc, { from: null })).toEqual([]);
+    expect(archiveRanges(doc, { from: 90 })).toEqual([]);
+    expect(archiveRanges(doc, { texts: [5, 21], from: 65 })).toEqual([
+      { from: 0, below: 6 },
+      { from: 20, below: 22 },
+      { from: 60, below: 80 },
+    ]);
+    expect(archiveRanges(doc, { from: -3, to: 30 })).toEqual([{ from: 0, below: 31 }]);
+    expect(mergeRanges([{ from: 10, below: 20 }, { from: 0, below: 10 }, { from: 15, below: 18 }])).toEqual([{ from: 0, below: 20 }]);
+  });
+
+  it("walks changes since an old version with nobody named for what came before the window", () => {
+    const doc = mixedDoc(250);
+    const all = everyVersion(doc);
+    const archived = archiveOldVersions(doc);
+    const window = timelineWindow(250);
+    expect(window).toBe(250 - TIMELINE_VERSIONS);
+
+    const near = versionsSince(archived, doc, 120, window);
+    expect(near.map((v) => v.index)).toEqual(all.slice(120).map((v) => v.index));
+    expect(near).toEqual(all.slice(120));
+
+    const far = versionsSince(archived, doc, 10, window);
+    expect(far.map((v) => v.index)).toEqual([10, ...all.slice(window - 1).map((v) => v.index)]);
+    expect(far[0]).toEqual(all[10]);
+    expect(far[1]).toEqual({ index: window - 1, at: all[window - 1].at, content: all[window - 1].content });
+    expect(far.slice(2)).toEqual(all.slice(window));
+  });
+
+  it("pages the timeline by TIMELINE_VERSIONS", () => {
+    expect(timelineWindow(50)).toBe(0);
+    expect(timelineWindow(450)).toBe(250);
+    expect(timelineWindow(450, 250)).toBe(50);
+    expect(timelineWindow(450, 900)).toBe(250);
+    expect(timelineVersion({ meta: { index: 3, at: 9, author: "Ada", added: 1, removed: 0, label: "x" }, content: "c" })).toEqual({
+      index: 3,
+      at: 9,
+      content: "c",
+      author: "Ada",
+      agents: undefined,
+      mixed: undefined,
+    });
+  });
+});
+
+describe("line credit runs", () => {
+  it("keeps owners as runs and back", () => {
+    const ada: LineWriter = { kind: "person", agents: [], person: "Ada" };
+    const bo: LineWriter = { kind: "person", agents: [], person: "Bo" };
+    const runs = runsOf([ada, ada, bo, ada]);
+    expect(runs).toEqual([{ lines: 2, writer: ada }, { lines: 1, writer: bo }, { lines: 1, writer: ada }]);
+    expect(ownersOf(runs)).toEqual([ada, ada, bo, ada]);
+  });
+
+  it("names nobody for a kept line it has no owner for, and walks nowhere with no steps", () => {
+    const ada: LineWriter = { kind: "person", agents: [], person: "Ada" };
+    expect(carry([], "a\nb", "a\nb\nc", ada)).toEqual([{ kind: "unrecorded", agents: [], person: null }, { kind: "unrecorded", agents: [], person: null }, ada]);
+    const totals = historyTotals(docWith(2))!;
+    expect(walkTotals(totals, [])).toEqual({ totals, changes: [totals.changes], owners: ownersOf(totals.credit) });
+  });
+
+  it("counts a version's timeline changes as the timeline makes them", () => {
+    expect(versionChangeCount("a", "a")).toBe(0);
+    expect(versionChangeCount("a", "b")).toBe(1);
+    expect(versionChangeCount("---\nx: 1\n---\n\na", "---\nx: 2\ny: 3\n---\n\n*a*")).toBe(2);
   });
 });
 

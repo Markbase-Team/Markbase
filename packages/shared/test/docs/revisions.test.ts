@@ -180,6 +180,9 @@ describe("pendingRevisions", () => {
     const none = pendingRevisions({ versions: [], review, markdown: "New.\n" });
     expect(none.revisions.map((r) => r.by)).toEqual([[someone], [someone]]);
     expect(none.changes.created).toBeNull();
+    // Version 0 named apart, when the versions read start later.
+    const later = pendingRevisions({ versions: [], review, markdown: "New.\n", first: { at: at(0), author: "Ada" } });
+    expect(later.changes.created?.actor).toEqual({ name: "Ada", agent: false });
   });
 
   it("dates a run of removed blocks by the latest removal in it", () => {

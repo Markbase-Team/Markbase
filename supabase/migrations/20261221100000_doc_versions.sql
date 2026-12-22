@@ -11,6 +11,13 @@
 -- the text or a patch from the version before. Rows are only ever added; an
 -- index once archived never changes.
 --
+-- No answer reads every row: a version's text is read from its keyframe (at
+-- most 20 rows), the timeline reads its newest 200 versions, and what the
+-- archived versions add to whole-history answers is kept as running totals
+-- in the CRDT. `changes` is one of those totals as of this version (the
+-- timeline's edits and property changes from version 1 on), so the timeline
+-- can count the changes since a check older than the versions it lists.
+--
 -- Written and read only by the web API with the secret key, so the public
 -- roles get nothing: no grants and no policies. Who may read a version is
 -- decided where a document's capability is, in the API.
@@ -19,6 +26,7 @@ create table docs.doc_versions (
   doc_id     uuid not null references docs.documents (id) on delete cascade,
   idx        integer not null check (idx >= 0),
   entry      jsonb not null,
+  changes    integer not null check (changes >= 0),
   created_at timestamptz not null default now(),
   primary key (doc_id, idx)
 );

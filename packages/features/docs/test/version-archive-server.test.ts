@@ -13,6 +13,7 @@ import {
   snapshot,
   versionContents,
   versionCount,
+  archiveRanges,
   type ArchivedVersion,
   type VersionEntry,
 } from "@markbase/shared/docs";
@@ -23,7 +24,7 @@ import { fakeSupabase, type FakeCall, type FakeResult } from "./helpers/fake-sup
 // docs.doc_versions, and the save that moves a document's oldest versions
 // there. The table is a map in memory; the CRDT row one value.
 
-const archive = new Map<number, VersionEntry>();
+const archive = new Map<number, { entry: VersionEntry; changes: number }>();
 let crdtRow: { state: string; version: number } | null = null;
 let failArchive: string | null = null;
 /** The archive read answers no rows at all, not an empty list. */
@@ -37,9 +38,9 @@ const fake = fakeSupabase({
   doc_versions: (call): FakeResult => {
     if (failArchive) return { data: null, error: { message: failArchive } };
     if (nullRows) return { data: null, error: null };
-    const upsert = opArgs(call, "upsert")[0] as { idx: number; entry: VersionEntry }[] | undefined;
+    const upsert = opArgs(call, "upsert")[0] as { idx: number; entry: VersionEntry; changes: number }[] | undefined;
     if (upsert) {
-      for (const r of upsert) if (!archive.has(r.idx)) archive.set(r.idx, r.entry);
+      for (const r of upsert) if (!archive.has(r.idx)) archive.set(r.idx, { entry: r.entry, changes: r.changes });
       return { data: null, error: null };
     }
     const from = opArgs(call, "gte")[1] as number;
@@ -49,7 +50,7 @@ const fake = fakeSupabase({
       .filter(([i]) => i >= from && i < below)
       .sort(([a], [b]) => a - b)
       .slice(start, end + 1)
-      .map(([idx, entry]) => ({ idx, entry }));
+      .map(([idx, row]) => ({ idx, ...row }));
     return { data: rows, error: null };
   },
   doc_crdt: (call): FakeResult => {
@@ -104,7 +105,8 @@ describe("archivingOn", () => {
 });
 
 describe("writeArchive and readArchive", () => {
-  const entry = (n: number): ArchivedVersion => ({ index: n, entry: { at: n, full: `v${n}`, added: 1, removed: 0 } });
+  const entry = (n: number): ArchivedVersion => ({ index: n, entry: { at: n, full: `v${n}`, added: 1, removed: 0 }, changes: n });
+  const below = (n: number) => [{ from: 0, below: n }];
 
   it("writes nothing for nothing", async () => {
     await writeArchive("doc_1", []);
@@ -113,34 +115,42 @@ describe("writeArchive and readArchive", () => {
 
   it("keeps the first entry an index was given", async () => {
     await writeArchive("doc_1", [entry(0), entry(1)]);
-    await writeArchive("doc_1", [{ index: 1, entry: { at: 9, full: "other", added: 0, removed: 0 } }]);
-    expect(await readArchive("doc_1", 2)).toEqual([entry(0), entry(1)]);
+    await writeArchive("doc_1", [{ index: 1, entry: { at: 9, full: "other", added: 0, removed: 0 }, changes: 7 }]);
+    expect(await readArchive("doc_1", below(2))).toEqual([entry(0), entry(1)]);
     expect(opArgs(fake.calls[0], "upsert")[1]).toEqual({ onConflict: "doc_id,idx", ignoreDuplicates: true });
   });
 
   it("reads in pages until it has every version below the bound", async () => {
     await writeArchive("doc_1", Array.from({ length: 2500 }, (_, i) => entry(i)));
     fake.calls.length = 0;
-    const read = await readArchive("doc_1", 2300);
+    const read = await readArchive("doc_1", below(2300));
     expect(read.map((r) => r.index)).toEqual(Array.from({ length: 2300 }, (_, i) => i));
     expect(fake.calls.map((c) => opArgs(c, "gte")[1])).toEqual([0, 1000, 2000]);
   });
 
+  it("reads only the ranges asked, each once", async () => {
+    await writeArchive("doc_1", Array.from({ length: 100 }, (_, i) => entry(i)));
+    fake.calls.length = 0;
+    const read = await readArchive("doc_1", [{ from: 60, below: 63 }, { from: 5, below: 7 }, { from: 61, below: 65 }]);
+    expect(read.map((r) => r.index)).toEqual([5, 6, 60, 61, 62, 63, 64]);
+    expect(fake.calls.map((c) => [opArgs(c, "gte")[1], opArgs(c, "lt")[1]])).toEqual([[5, 7], [60, 65]]);
+  });
+
   it("stops at a short page", async () => {
     await writeArchive("doc_1", [entry(0)]);
-    expect(await readArchive("doc_1", 5)).toEqual([entry(0)]);
-    expect(await readArchive("doc_1", 0)).toEqual([]);
+    expect(await readArchive("doc_1", below(5))).toEqual([entry(0)]);
+    expect(await readArchive("doc_1", [])).toEqual([]);
   });
 
   it("takes no rows as none", async () => {
     nullRows = true;
-    expect(await readArchive("doc_1", 3)).toEqual([]);
+    expect(await readArchive("doc_1", below(3))).toEqual([]);
   });
 
   it("says which document's archive failed", async () => {
     failArchive = "permission denied";
     await expect(writeArchive("doc_1", [entry(0)])).rejects.toThrow("archiving 1 versions of doc_1: permission denied");
-    await expect(readArchive("doc_1", 1)).rejects.toThrow("reading the archived versions of doc_1: permission denied");
+    await expect(readArchive("doc_1", below(1))).rejects.toThrow("reading the archived versions of doc_1: permission denied");
     // Each call waits out the retry back-off first.
   }, 15_000);
 });
@@ -235,27 +245,37 @@ describe("readDocWithArchive", () => {
     await saveCrdtSnapshot("doc_1", snapshot(doc));
 
     fake.calls.length = 0;
-    const whole = await readDocWithArchive("doc_1", "", (_d, archived) => archived.length);
-    expect(whole).toBe(80);
-    const some = await readDocWithArchive("doc_1", "", (_d, archived) => archived.length, () => 4);
-    expect(some).toBe(4);
-    const first = await readDocWithArchive("doc_1", "", (d, archived) => versionContents(d)[0] === all[80] && archived.length);
-    expect(first).toBe(80);
+    const none = await readDocWithArchive("doc_1", "", (_d, archived) => archived.length, () => []);
+    expect(none).toBe(0);
+    expect(fake.calls.every((c) => c.table === "doc_crdt")).toBe(true);
+    // One version's text: its keyframe up to it.
+    const one = await readDocWithArchive("doc_1", "", (_d, archived) => archived.map((a) => a.index), (d) => archiveRanges(d, { texts: [45] }));
+    expect(one).toEqual(Array.from({ length: 6 }, (_, i) => 40 + i));
+    const first = await readDocWithArchive("doc_1", "", (d) => versionContents(d)[0] === all[80], () => []);
+    expect(first).toBe(true);
   });
 
   it("reads no archive for a document without one, nor for a seed", async () => {
     await saveCrdtSnapshot("doc_1", snapshot(docWith(10)));
     fake.calls.length = 0;
-    expect(await readDocWithArchive("doc_1", "", (_d, archived) => archived.length)).toBe(0);
+    expect(await readDocWithArchive("doc_1", "", (_d, archived) => archived.length, (d) => archiveRanges(d, { from: 0 }))).toBe(0);
     expect(fake.calls.every((c) => c.table === "doc_crdt")).toBe(true);
     crdtRow = null;
-    expect(await readDocWithArchive("doc_2", "# Seed\n", (d) => versionCount(d))).toBe(0);
+    expect(await readDocWithArchive("doc_2", "# Seed\n", (d) => versionCount(d), () => [])).toBe(0);
   });
 });
 
 describe("withVersion", () => {
-  it("reads the archive only when the version turns out archived", async () => {
-    await writeArchive("doc_1", [{ index: 0, entry: { at: 0, full: "v0", added: 1, removed: 0 } }]);
+  it("reads the archive only when the version turns out archived, from its keyframe", async () => {
+    await writeArchive("doc_1", Array.from({ length: 30 }, (_, i) => ({ index: i, entry: { at: i, full: `v${i}`, added: 1, removed: 0 }, changes: 0 })));
+    fake.calls.length = 0;
+    const read = await withVersion("doc_1", 25, async (archived) => {
+      if (archived.length === 0) throw new ArchivedVersionError(25);
+      return archived.map((a) => a.index);
+    });
+    expect(read).toEqual([20, 21, 22, 23, 24, 25]);
+    archive.clear();
+    await writeArchive("doc_1", [{ index: 0, entry: { at: 0, full: "v0", added: 1, removed: 0 }, changes: 0 }]);
     const seen: number[] = [];
     const result = await withVersion("doc_1", 0, async (archived) => {
       seen.push(archived.length);

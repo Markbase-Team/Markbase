@@ -230,19 +230,25 @@ export function trustOf(current: readonly Confirmation[]): Trust {
   return current.length ? "agent_confirmed" : "unverified";
 }
 
+/** A version as the last meaningful change, without what it does not need. */
+export function asMeaningfulChange(v: VersionWriter & { index: number; at: number }): MeaningfulChange {
+  const { index, at, author, agents, mixed } = v;
+  return { index, at, author, agents, mixed };
+}
+
 /**
  * Everything Markbase works out about a document from its current markdown,
- * its history (oldest first; empty when there is none) and the confirmations
- * the server recorded (oldest first).
+ * its last meaningful change (lastMeaningfulChange, or the server's running
+ * totals; null with no history) and the confirmations the server recorded
+ * (oldest first).
  */
 export function docStatus(
   markdown: string,
-  versions: readonly VersionText[],
+  changed: MeaningfulChange | null,
   confirmations: readonly Confirmation[],
   now: number = Date.now(),
 ): DocStatusReport {
   const { fields, warnings } = readCoreFields(splitFrontmatter(markdown).frontmatter);
-  const changed = lastMeaningfulChange(versions);
   // A confirmation counts only for the text it saw: one made before the last
   // meaningful change was of different words.
   const current = confirmations.filter((c) => changed === null || Date.parse(c.at) >= changed.at);

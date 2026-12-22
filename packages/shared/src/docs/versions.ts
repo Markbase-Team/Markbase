@@ -87,13 +87,23 @@ function log(doc: Y.Doc): Y.Array<VersionEntry> {
  * start at this index; an index below it is a version the archive holds.
  */
 export function archivedCount(doc: Y.Doc): number {
-  const n = doc.getMap<number>(HISTORY_KEY).get(ARCHIVED_FIELD);
+  const n = historyMap(doc).get(ARCHIVED_FIELD);
   return typeof n === "number" && Number.isInteger(n) && n > 0 ? n : 0;
 }
 
 /** Record that the oldest `n` versions in all are in the archive. Only the archiving step calls this. */
 export function setArchivedCount(doc: Y.Doc, n: number): void {
-  doc.getMap<number>(HISTORY_KEY).set(ARCHIVED_FIELD, n);
+  historyMap(doc).set(ARCHIVED_FIELD, n);
+}
+
+/** The CRDT's record of what was archived: the count, and the running totals of the archived versions (history-totals.ts). */
+export function historyMap<T>(doc: Y.Doc): Y.Map<T> {
+  return doc.getMap<T>(HISTORY_KEY);
+}
+
+/** Where a version's text is rebuilt from: the nearest version at or before it stored whole. Every KEYFRAME_EVERY-th version is. */
+export function keyframeOf(index: number): number {
+  return index - (index % KEYFRAME_EVERY);
 }
 
 /** The versions the CRDT holds, oldest first: the ones from archivedCount on. */

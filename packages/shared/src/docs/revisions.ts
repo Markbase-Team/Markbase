@@ -19,6 +19,7 @@ import { getMarkdown, setMarkdown } from "./crdt";
 import { unitLineRanges, withFrontmatterOf, type LineRange } from "./markdown";
 import { versionActor, type EventActor, type TimelineVersion } from "./doc-events";
 import {
+  createdOf,
   isChurn,
   modeOf,
   plainTouch,
@@ -32,6 +33,7 @@ import {
   type Unit,
   type UnitChange,
   type UnitChangeKind,
+  type VersionWriterAt,
 } from "./inline-changes";
 import { readReview, writeReview, type ReviewState } from "./review-state";
 import { versionCount } from "./versions";
@@ -215,13 +217,18 @@ export function withoutRoundTrips(touches: readonly KeyedTouch[]): KeyedTouch[] 
   return kept;
 }
 
-type RevisionsInput = { versions: readonly TimelineVersion[]; review: ReviewState | null; markdown: string };
+type RevisionsInput = {
+  versions: readonly TimelineVersion[];
+  review: ReviewState | null;
+  markdown: string;
+  /** Version 0, when `versions` do not start there (the server reads only the recent ones). */
+  first?: VersionWriterAt | null;
+};
 
 /** What is not accepted yet, and who did it. A document with no review state has none. */
 export function pendingRevisions(input: RevisionsInput): PendingRevisions {
   const { versions, review, markdown } = input;
-  const first = versions[0];
-  const created = first ? { actor: versionActor(first), at: new Date(first.at).toISOString() } : null;
+  const created = createdOf(input.first === undefined ? versions[0] : input.first);
   const latest = versions.at(-1)?.index ?? null;
   const current = blocksOf(markdown);
   const history = new Map<number, ChangeTouch[]>();
