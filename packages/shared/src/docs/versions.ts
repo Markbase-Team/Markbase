@@ -30,6 +30,9 @@ import { getMarkdown, setMarkdown } from "./crdt";
 import { noteVersion } from "./review-state";
 
 const VERSIONS_KEY = "versions";
+/** Where the CRDT says how many of its oldest versions were moved to the server's archive. */
+const HISTORY_KEY = "history";
+const ARCHIVED_FIELD = "archived";
 
 /**
  * Store the whole markdown every this many versions.
@@ -40,8 +43,8 @@ const VERSIONS_KEY = "versions";
  */
 export const KEYFRAME_EVERY = 20;
 
-/** One version, as stored. Exactly one of `full`/`patch` is set. */
-interface VersionEntry {
+/** One version, as stored. Exactly one of `full`/`patch` is set. The archive keeps it as is. */
+export interface VersionEntry {
   at: number;
   label?: string;
   author?: string;
@@ -78,72 +81,139 @@ function log(doc: Y.Doc): Y.Array<VersionEntry> {
   return doc.getArray<VersionEntry>(VERSIONS_KEY);
 }
 
-export function versionCount(doc: Y.Doc): number {
-  return log(doc).length;
+/**
+ * How many of the document's oldest versions are no longer in its CRDT: the
+ * server moved them to its archive (version-archive.ts). The versions here
+ * start at this index; an index below it is a version the archive holds.
+ */
+export function archivedCount(doc: Y.Doc): number {
+  const n = historyMap(doc).get(ARCHIVED_FIELD);
+  return typeof n === "number" && Number.isInteger(n) && n > 0 ? n : 0;
 }
 
-/** Every version's metadata, oldest first. */
+/** Record that the oldest `n` versions in all are in the archive. Only the archiving step calls this. */
+export function setArchivedCount(doc: Y.Doc, n: number): void {
+  historyMap(doc).set(ARCHIVED_FIELD, n);
+}
+
+/** The CRDT's record of what was archived: the count, and the running totals of the archived versions (history-totals.ts). */
+export function historyMap<T>(doc: Y.Doc): Y.Map<T> {
+  return doc.getMap<T>(HISTORY_KEY);
+}
+
+/** Where a version's text is rebuilt from: the nearest version at or before it stored whole. Every KEYFRAME_EVERY-th version is. */
+export function keyframeOf(index: number): number {
+  return index - (index % KEYFRAME_EVERY);
+}
+
+/** The versions the CRDT holds, oldest first: the ones from archivedCount on. */
+export function storedVersions(doc: Y.Doc): VersionEntry[] {
+  return log(doc).toArray();
+}
+
+/** Remove the CRDT's oldest `n` versions. Only the archiving step calls this, after they are in the archive. */
+export function dropStoredVersions(doc: Y.Doc, n: number): void {
+  log(doc).delete(0, n);
+}
+
+/** A version asked for by index that the archive holds, not the CRDT: the server reads it from there. */
+export class ArchivedVersionError extends Error {
+  constructor(readonly index: number) {
+    super(`Version ${index} is archived`);
+  }
+}
+
+/** How many versions the document has had, archived ones included. The next version's index. */
+export function versionCount(doc: Y.Doc): number {
+  return archivedCount(doc) + log(doc).length;
+}
+
+/** A stored version's metadata, at its index in the whole history. */
+export function versionMeta(e: VersionEntry, index: number): VersionMeta {
+  return {
+    index,
+    at: e.at,
+    ...(e.label === undefined ? {} : { label: e.label }),
+    ...(e.author === undefined ? {} : { author: e.author }),
+    ...(e.agents === undefined ? {} : { agents: e.agents }),
+    ...(e.mixed === undefined ? {} : { mixed: e.mixed }),
+    added: e.added,
+    removed: e.removed,
+  };
+}
+
+/** The metadata of every version the CRDT holds, oldest first, each at its index in the whole history. */
 export function listVersions(doc: Y.Doc): VersionMeta[] {
+  const base = archivedCount(doc);
   return log(doc)
     .toArray()
-    .map((e, index) => ({
-      index,
-      at: e.at,
-      ...(e.label === undefined ? {} : { label: e.label }),
-      ...(e.author === undefined ? {} : { author: e.author }),
-      ...(e.agents === undefined ? {} : { agents: e.agents }),
-      ...(e.mixed === undefined ? {} : { mixed: e.mixed }),
-      added: e.added,
-      removed: e.removed,
-    }));
+    .map((e, i) => versionMeta(e, base + i));
 }
 
 /**
  * The markdown as of version `index`: walk back to the nearest keyframe, then
- * replay the patches forward.
+ * replay the patches forward. The CRDT's oldest version is always a keyframe:
+ * archiving cuts only at one.
+ *
+ * Throws ArchivedVersionError for a version the archive holds.
  */
 export function versionContent(doc: Y.Doc, index: number): string {
+  const base = archivedCount(doc);
   const entries = log(doc).toArray();
-  if (index < 0 || index >= entries.length) throw new Error(`No version ${index}`);
+  if (index < 0 || index >= base + entries.length) throw new Error(`No version ${index}`);
+  if (index < base) throw new ArchivedVersionError(index);
+  return contentAt(entries, index - base, base);
+}
 
-  let start = index;
+/** The text of `entries[at]`, from the nearest keyframe at or before it. `base` names versions in errors. */
+function contentAt(entries: readonly VersionEntry[], at: number, base: number): string {
+  let start = at;
   while (start > 0 && entries[start].full === undefined) start--;
 
   let content = entries[start].full ?? "";
-  for (let i = start + 1; i <= index; i++) {
+  for (let i = start + 1; i <= at; i++) {
+    // Past the nearest keyframe every entry is a patch; one with neither was
+    // written wrong, and changes nothing.
     const patch = entries[i].patch;
-    if (patch === undefined) {
-      content = entries[i].full ?? content;
-      continue;
-    }
+    if (patch === undefined) continue;
     const next = applyPatch(content, patch);
     // `false` means the patch didn't apply — impossible unless an entry was
     // corrupted, and silently returning the wrong text would be worse than saying so.
-    if (next === false) throw new Error(`Version ${i} could not be reconstructed`);
+    if (next === false) throw new Error(`Version ${base + i} could not be reconstructed`);
     content = next;
   }
   return content;
 }
 
 /**
- * The markdown of every version, oldest first — each built from the one
- * before it, where `versionContent` would walk back to a keyframe for every
- * index asked. For a reader that needs them all (line credit).
+ * The markdown of each of `entries`, in order, each built from the one before
+ * it. `entries` must start at a keyframe (version 0, or the first version the
+ * CRDT or an archive read holds); `base` is its index, for errors.
  */
-export function versionContents(doc: Y.Doc): string[] {
+export function contentsOf(entries: readonly VersionEntry[], base = 0): string[] {
   const contents: string[] = [];
   let content = "";
-  for (const entry of log(doc).toArray()) {
+  for (const entry of entries) {
     if (entry.patch === undefined) {
       content = entry.full ?? content;
     } else {
       const next = applyPatch(content, entry.patch);
-      if (next === false) throw new Error(`Version ${contents.length} could not be reconstructed`);
+      if (next === false) throw new Error(`Version ${base + contents.length} could not be reconstructed`);
       content = next;
     }
     contents.push(content);
   }
   return contents;
+}
+
+/**
+ * The markdown of every version the CRDT holds, oldest first — in step with
+ * listVersions, each built from the one before it, where `versionContent`
+ * would walk back to a keyframe for every index asked. For a reader that
+ * needs them all (line credit).
+ */
+export function versionContents(doc: Y.Doc): string[] {
+  return contentsOf(log(doc).toArray(), archivedCount(doc));
 }
 
 /** Who and what a version is credited to, and when. */
@@ -190,7 +260,9 @@ export function appendVersion(
   meta: VersionCredit = {}
 ): boolean {
   const entries = log(doc);
-  const count = entries.length;
+  // The index in the whole history: keyframes stay every KEYFRAME_EVERY of it,
+  // so the archive can cut at one whatever was archived before.
+  const count = versionCount(doc);
   const previous = count === 0 ? "" : versionContent(doc, count - 1);
   if (count > 0 && previous === markdown) return false;
 

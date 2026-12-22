@@ -12,7 +12,8 @@
 //
 // In the CRDT rather than a column for the reason the versions are: it travels
 // with the document, and it can only ever point at a version that is there.
-// Version indices are stable — the log is append-only.
+// Version indices are stable — the log is append-only, and archiving old
+// versions (version-archive.ts) writes a pinned one's text into the pin first.
 
 import * as Y from "yjs";
 import { getMarkdown } from "./crdt";
@@ -52,6 +53,12 @@ export function pinText(doc: Y.Doc, index: number, text: string): void {
   doc.getMap<number | string>(PUBLISH_KEY).set(TEXT_FIELD, text);
 }
 
+/** The text published with the pin, when it was written into it; null when the pin names a version only. */
+export function pinnedText(doc: Y.Doc): string | null {
+  const text = doc.getMap<number | string>(PUBLISH_KEY).get(TEXT_FIELD);
+  return typeof text === "string" ? text : null;
+}
+
 /**
  * What the public page shows: the pinned version, or — for a document
  * published before pins existed — the text as it stands.
@@ -59,8 +66,7 @@ export function pinText(doc: Y.Doc, index: number, text: string): void {
 export function publishedMarkdown(doc: Y.Doc): string {
   const pin = pinnedVersion(doc);
   if (pin === null) return getMarkdown(doc);
-  const text = doc.getMap<number | string>(PUBLISH_KEY).get(TEXT_FIELD);
-  return typeof text === "string" ? text : versionContent(doc, pin);
+  return pinnedText(doc) ?? versionContent(doc, pin);
 }
 
 /** Has the document moved on since the version that is published? */

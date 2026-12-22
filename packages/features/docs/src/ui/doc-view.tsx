@@ -25,8 +25,8 @@ import {
   type DocEditorHandle,
   type SearchStatus,
 } from "./doc-editor";
-import { VersionPreview } from "./version-preview";
 import { useDocVersions } from "./use-doc-versions";
+import { CrdtVersionPreview } from "./crdt-version-preview";
 import { CommentsPanel } from "./comments-panel";
 import { DocAnalytics } from "./doc-analytics";
 import { DocFlagsPanel } from "./doc-flags-panel";
@@ -801,6 +801,8 @@ export function DocView({
                       onTracking={(on) => void changeView.setTracking(on)}
                       openVersion={previewIndex}
                       onOpenVersion={setPreviewIndex}
+                      onOlder={fromServer ? () => void timeline.loadOlder() : undefined}
+                      loadingOlder={timeline.loadingOlder}
                     />
                   ) : panelTab === "analytics" ? (
                     // The ACTIVE subtab's document: reads and line credit are per file.
@@ -822,38 +824,6 @@ export function DocView({
         </div>
       </div>
     </main>
-  );
-}
-
-/**
- * A past version in the main area, in place of the editor — the same shape the
- * /steps history had, now fed by the CRDT. Restore writes to this panel's own
- * Y.Doc, which is the SAME document, so it reaches the live editor through the
- * CRDT with no callback and no refetch.
- */
-function CrdtVersionPreview({
-  docId,
-  index,
-  canRestore,
-  onBack,
-}: {
-  docId: string;
-  index: number;
-  canRestore: boolean;
-  onBack: () => void;
-}) {
-  const { diffAt, docJsonAt, restore } = useDocVersions(docId, true);
-  return (
-    <VersionPreview
-      title={"Version " + (index + 1)}
-      diff={diffAt(index)}
-      docJson={docJsonAt(index)}
-      canRestore={canRestore}
-      onBack={onBack}
-      onRestore={async () => {
-        if (restore(index)) onBack(); // back to the editor, now showing it
-      }}
-    />
   );
 }
 

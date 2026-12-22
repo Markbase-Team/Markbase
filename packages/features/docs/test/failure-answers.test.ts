@@ -54,6 +54,7 @@ vi.mock("../src/server", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/server")>()),
   editDocCrdt: (id: string) => seams.editDocCrdt(id),
   readDocCrdt: (id: string) => seams.readDocCrdt(id),
+  readDocWithArchive: (id: string) => seams.readDocCrdt(id),
   publishDocument: (id: string) => seams.publishDocument(id),
   deleteVault: (id: string, owner: string) => seams.deleteVault(id, owner),
   convertFolderToVault: (input: object) => seams.convertFolderToVault(input),

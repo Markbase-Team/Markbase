@@ -1,5 +1,7 @@
 import type { Doc as YDoc } from "yjs";
 import {
+  type ArchivedVersion,
+  type ArchiveRange,
   checkpoint,
   createDoc,
   getMarkdown,
@@ -12,6 +14,7 @@ import type { Actor } from "./auth";
 import { mirrorDocContent } from "./documents";
 import { indexDocProperties } from "./properties";
 import { broadcastCrdt, loadCrdtSnapshot, saveCrdtSnapshot } from "./crdt-store";
+import { readArchive } from "./version-archive";
 
 // The external agent HTTP API edits the SAME CRDT Y.Doc the browser editor and
 // the vault daemon sync — so agent edits and human edits converge (roadmap F1).
@@ -36,6 +39,29 @@ export async function readDocCrdt<T>(
   const doc = existing ? restore(existing.state) : createDoc(seedMarkdown);
   try {
     return fn(doc);
+  } finally {
+    doc.destroy();
+  }
+}
+
+/**
+ * readDocCrdt for a reader of old versions: `fn` gets, with the doc, the rows
+ * of the archive (version-archive.ts) that `need(doc)` names — archiveRanges
+ * says which a reader needs, each from a keyframe, so a reader reads the
+ * versions it uses and never the whole archive. Nothing is read when it names
+ * none, so a document with all its history in its CRDT costs one read.
+ */
+export async function readDocWithArchive<T>(
+  docId: string,
+  seedMarkdown: string,
+  fn: (doc: YDoc, archived: ArchivedVersion[]) => T,
+  need: (doc: YDoc) => ArchiveRange[]
+): Promise<T> {
+  const existing = await loadCrdtSnapshot(docId);
+  const doc = existing ? restore(existing.state) : createDoc(seedMarkdown);
+  try {
+    const ranges = need(doc);
+    return fn(doc, ranges.length > 0 ? await readArchive(docId, ranges) : []);
   } finally {
     doc.destroy();
   }

@@ -111,7 +111,7 @@ describe("docStatus", () => {
   const body = "# Runbook\n\nRestart the worker.";
 
   it("is unverified with no confirmations", () => {
-    expect(docStatus(body, [{ at: T("2026-11-01T00:00:00Z"), content: body }], []).trust).toBe("unverified");
+    expect(docStatus(body, lastMeaningfulChange([{ at: T("2026-11-01T00:00:00Z"), content: body }]), []).trust).toBe("unverified");
   });
 
   it("counts only confirmations made since the last meaningful change", () => {
@@ -119,7 +119,7 @@ describe("docStatus", () => {
       { at: T("2026-11-01T00:00:00Z"), content: "# Runbook\n\nRestart the server." },
       { at: T("2026-11-20T00:00:00Z"), content: body },
     ];
-    const report = docStatus(body, versions, [
+    const report = docStatus(body, lastMeaningfulChange(versions), [
       { by: "human:jessie", at: "2026-11-10T00:00:00Z" },
       { by: "agent:claude", at: "2026-11-21T00:00:00Z" },
     ]);
@@ -129,7 +129,7 @@ describe("docStatus", () => {
   });
 
   it("is human_confirmed when a person confirmed the current text", () => {
-    const report = docStatus(body, [{ at: T("2026-11-20T00:00:00Z"), content: body }], [
+    const report = docStatus(body, lastMeaningfulChange([{ at: T("2026-11-20T00:00:00Z"), content: body }]), [
       { by: "agent:claude", at: "2026-11-21T00:00:00Z" },
       { by: "human:jessie", at: "2026-11-22T00:00:00Z" },
     ]);
@@ -138,12 +138,12 @@ describe("docStatus", () => {
 
   it("ignores a confirmation typed into front matter", () => {
     const md = `---\nverified:\n  - { by: human:jessie, at: 2026-11-22T00:00:00Z }\n---\n\n${body}`;
-    expect(docStatus(md, [{ at: T("2026-11-20T00:00:00Z"), content: md }], []).trust).toBe("unverified");
+    expect(docStatus(md, lastMeaningfulChange([{ at: T("2026-11-20T00:00:00Z"), content: md }]), []).trust).toBe("unverified");
   });
 
   it("needs review from review_by on", () => {
     const md = `---\nreview_by: 2026-12-01\n---\n\n${body}`;
-    expect(docStatus(md, [], [], T("2026-11-30T23:59:59Z")).needs_review).toBe(false);
-    expect(docStatus(md, [], [], T("2026-12-01T00:00:00Z")).needs_review).toBe(true);
+    expect(docStatus(md, null, [], T("2026-11-30T23:59:59Z")).needs_review).toBe(false);
+    expect(docStatus(md, null, [], T("2026-12-01T00:00:00Z")).needs_review).toBe(true);
   });
 });

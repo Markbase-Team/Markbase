@@ -150,8 +150,16 @@ export interface TimelineVersion extends VersionText {
 }
 
 export interface TimelineInput {
-  /** Oldest first, every version with its text. */
+  /** Oldest first, the versions to list, with their text: every one, or the newest (`anchored`). */
   versions: readonly TimelineVersion[];
+  /** `versions[0]` is only the text before the first one listed, not the version that made the document. */
+  anchored?: boolean;
+  /** Versions before this one are not listed (the server reads the newest): absent when all are. */
+  older?: number;
+  /** The text the last check saw, when its version is not in `versions`. */
+  checkText?: string;
+  /** Changes the versions made after the last check, when its version is not in `versions`. */
+  versionChangesSinceCheck?: number;
   /** Oldest first. */
   confirmations: readonly TimelineConfirmation[];
   external: readonly StoredDocEvent[];
@@ -170,6 +178,8 @@ export interface Timeline {
   changes_since: number;
   /** Indexes of the document's change units (blocks, or items of a top-level list) that are new or changed since the last check. */
   changed_blocks: number[];
+  /** Versions before this one are not listed: ask with `before` for the page before. Absent when every version is. */
+  older?: number;
 }
 
 /** The kinds that count as a change to what the document says or depends on. */
@@ -281,6 +291,15 @@ function propertyChanges(before: string, after: string): { key: string; value: J
   return out;
 }
 
+/**
+ * How many change events one version makes on the timeline, from the text
+ * before it: one per property it set or removed, and one when it changed what
+ * the text says. As eventsOfVersions counts them, without making them.
+ */
+export function versionChangeCount(before: string, after: string): number {
+  return propertyChanges(before, after).length + (meaningOf(before) !== meaningOf(after) ? 1 : 0);
+}
+
 /** The node types whose items are units of their own, so one changed step is one mark. */
 const LIST_TYPES: ReadonlySet<string> = new Set(["bulletList", "orderedList", "taskList"]);
 
@@ -340,12 +359,14 @@ export function changedBlocks(before: string, after: string): number[] {
 }
 
 /** The events the history gives: one creation, then an edit and/or property changes per version. */
-export function eventsOfVersions(versions: readonly TimelineVersion[]): DocEvent[] {
+export function eventsOfVersions(versions: readonly TimelineVersion[], anchored = false): DocEvent[] {
   const out: DocEvent[] = [];
   versions.forEach((v, i) => {
     const at = new Date(v.at).toISOString();
     const actor = versionActor(v);
     if (i === 0) {
+      // The text before the first version listed: no event of its own.
+      if (anchored) return;
       out.push({ id: `version:${v.index}`, kind: "doc.created", source: "markbase", at, actor, fields: { version: v.index }, link: { reason: "self" } });
       return;
     }
@@ -419,7 +440,7 @@ function eventOfStored(e: StoredDocEvent, repository: string | null | undefined)
 /** The whole timeline of a document, oldest first, with what changed since it was last checked. */
 export function timelineOf(input: TimelineInput): Timeline {
   const events = [
-    ...eventsOfVersions(input.versions),
+    ...eventsOfVersions(input.versions, input.anchored),
     ...input.confirmations.map(eventOfConfirmation),
     ...input.external.map((e) => eventOfStored(e, input.repository)),
   ].sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || a.id.localeCompare(b.id));
@@ -427,10 +448,15 @@ export function timelineOf(input: TimelineInput): Timeline {
   const last = input.confirmations.at(-1) ?? null;
   const last_check = last ? { ...last, name: confirmationActor(last).name } : null;
   const since = last ? Date.parse(last.at) : -Infinity;
-  const changes_since = last ? events.filter((e) => CHANGE_KINDS.has(e.kind) && Date.parse(e.at) > since).length : 0;
-  const baseline = last ? input.versions.find((v) => v.index === last.version)?.content : undefined;
+  const counted = input.versionChangesSinceCheck;
+  // The versions' own changes are counted for the timeline when the check is
+  // older than the versions listed; the rest (code changes) by time, as listed.
+  const changes_since = last
+    ? events.filter((e) => CHANGE_KINDS.has(e.kind) && Date.parse(e.at) > since && (counted === undefined || !e.id.startsWith("version:"))).length + (counted ?? 0)
+    : 0;
+  const baseline = last ? (input.versions.find((v) => v.index === last.version)?.content ?? input.checkText) : undefined;
   const changed_blocks = baseline === undefined ? [] : changedBlocks(baseline, input.markdown);
-  return { events, last_check, changes_since, changed_blocks };
+  return { events, last_check, changes_since, changed_blocks, ...(input.older ? { older: input.older } : {}) };
 }
 
 /** The parts of a one-line entry: who (bold), what they did, a chip for the linked thing, the rest. */

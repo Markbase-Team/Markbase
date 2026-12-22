@@ -162,6 +162,8 @@ export function DocTimeline({
   onTracking,
   openVersion = null,
   onOpenVersion,
+  onOlder,
+  loadingOlder = false,
   now = new Date(),
 }: {
   timeline: Timeline | null;
@@ -180,6 +182,9 @@ export function DocTimeline({
   openVersion?: number | null;
   /** Open a version in the main area; null goes back to the document. */
   onOpenVersion?: (index: number | null) => void;
+  /** List the edits before the ones listed, when the server left some out (`timeline.older`). */
+  onOlder?: () => void;
+  loadingOlder?: boolean;
   /** For a fixed "today" in tests. */
   now?: Date;
 }) {
@@ -199,6 +204,11 @@ export function DocTimeline({
         {hidden > 0 && (
           <button type="button" onClick={() => setAll(true)} className="pb-3 text-xs text-muted-foreground hover:text-foreground">
             Show {hidden} earlier {hidden === 1 ? "change" : "changes"}
+          </button>
+        )}
+        {hidden === 0 && timeline.older !== undefined && onOlder && (
+          <button type="button" onClick={onOlder} disabled={loadingOlder} className="pb-3 text-xs text-muted-foreground hover:text-foreground disabled:opacity-60">
+            {loadingOlder ? "Loading older edits…" : "Show older edits"}
           </button>
         )}
         {events.length === 0 ? (

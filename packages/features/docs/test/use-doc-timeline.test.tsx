@@ -74,6 +74,69 @@ describe("useDocTimeline", () => {
     expect(result.current.error).toBeNull();
   });
 
+  it("adds older edits a page at a time, before the ones listed, until there are none", async () => {
+    const e = (id: string) => ({ id, kind: "doc.edited", source: "markbase", at: "2026-12-01T00:00:00Z", actor: { name: "Ada", agent: false }, fields: {}, link: { reason: "self" } }) as Timeline["events"][number];
+    const first: Timeline = { ...TL(0), events: [e("v3")], older: 3 };
+    fetchMock
+      .mockResolvedValueOnce(answer(first))
+      .mockResolvedValueOnce(answer({ events: [e("v2")], older: 2 }))
+      .mockResolvedValueOnce(answer({ events: [e("v1")] }));
+    const { result } = renderHook(() => useDocTimeline("d1"));
+    await settle();
+    await act(async () => {
+      await result.current.loadOlder();
+    });
+    expect(fetchMock).toHaveBeenLastCalledWith("/api/v1/docs/d1/timeline?before=3");
+    expect(result.current.timeline?.events.map((x) => x.id)).toEqual(["v2", "v3"]);
+    expect(result.current.timeline?.older).toBe(2);
+    await act(async () => {
+      await result.current.loadOlder();
+    });
+    expect(fetchMock).toHaveBeenLastCalledWith("/api/v1/docs/d1/timeline?before=2");
+    expect(result.current.timeline?.events.map((x) => x.id)).toEqual(["v1", "v2", "v3"]);
+    expect(result.current.timeline?.older).toBeUndefined();
+    // Nothing older: nothing asked.
+    await act(async () => {
+      await result.current.loadOlder();
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(result.current.loadingOlder).toBe(false);
+  });
+
+  it("says when older edits could not be loaded, and starts over on a new answer", async () => {
+    const first: Timeline = { ...TL(0), older: 3 };
+    fetchMock.mockResolvedValueOnce(answer(first)).mockResolvedValueOnce(answer(null, false)).mockRejectedValueOnce(new Error("offline"));
+    const { result } = renderHook(() => useDocTimeline("d1"));
+    await settle();
+    await act(async () => {
+      await result.current.loadOlder();
+    });
+    expect(result.current.error).toBe("Couldn't load older edits.");
+    await act(async () => {
+      await result.current.loadOlder();
+    });
+    expect(result.current.error).toBe("Couldn't reach Markbase to load older edits.");
+    expect(result.current.timeline).toEqual(first);
+    // A page loaded, then the document changes: the new answer stands alone.
+    fetchMock.mockResolvedValueOnce(answer({ events: [], older: 1 })).mockResolvedValueOnce(answer(TL(5)));
+    await act(async () => {
+      await result.current.loadOlder();
+    });
+    expect(result.current.timeline?.older).toBe(1);
+    act(() => setLive({ tick: 1 }));
+    await settle();
+    expect(result.current.timeline).toEqual(TL(5));
+  });
+
+  it("asks for nothing older before there is an answer", async () => {
+    fetchMock.mockReturnValueOnce(new Promise(() => {}));
+    const { result } = renderHook(() => useDocTimeline("d1"));
+    await act(async () => {
+      await result.current.loadOlder();
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it("asks for the timeline again when told to", async () => {
     fetchMock.mockResolvedValueOnce(answer(TL(3))).mockResolvedValueOnce(answer(TL(0)));
     const { result } = renderHook(() => useDocTimeline("d1"));

@@ -7,7 +7,7 @@ import {
   extractionPrompt,
   factKeyOf,
   judgePrompt,
-  lastMeaningfulChange,
+  type MeaningfulChange,
   meaningOf,
   parseStatements,
   parseVerdicts,
@@ -20,7 +20,6 @@ import {
   type FlagPlan,
   type ModelMessage,
   type SignalSource,
-  type VersionText,
 } from "@markbase/shared/docs";
 import type { Json } from "@markbase/shared/json";
 import type { DocFlagsStore, NewStatement, StoredStatement, StoredFlag, StoredSignal } from "./doc-flags-store";
@@ -41,8 +40,8 @@ export interface ScannedDoc {
   id: string;
   title: string;
   markdown: string;
-  /** Oldest first; empty when the document has no history. */
-  versions: VersionText[];
+  /** The last version that changed what it says; null when it has no history. */
+  changed: MeaningfulChange | null;
   /** Oldest first. */
   confirmations: Confirmation[];
 }
@@ -171,8 +170,8 @@ async function letGo(store: DocFlagsStore, flag: StoredFlag, docId: string, now:
 
 /** The unchecked flag: on while nobody has confirmed the current text, off once a person or an agent has. */
 async function checkUnchecked(deps: ScanDeps, vaultId: string, doc: ScannedDoc, now: string): Promise<void> {
-  const report = docStatus(doc.markdown, doc.versions, doc.confirmations, deps.now());
-  const plan = uncheckedPlan(doc.id, report.last_meaningful_change, lastMeaningfulChange(doc.versions));
+  const report = docStatus(doc.markdown, doc.changed, doc.confirmations, deps.now());
+  const plan = uncheckedPlan(doc.id, report.last_meaningful_change, doc.changed);
   if (report.trust === "unverified") {
     await recordFlag(deps.store, vaultId, plan, now);
     return;
@@ -225,7 +224,7 @@ async function scanDoc(deps: ScanDeps, signal: StoredSignal, docId: string, limi
     if (answer === null) throw new Error("The model did not answer when asked for the document's statements.");
     extracted.push(...parseStatements(answer));
   }
-  const status = docStatus(doc.markdown, doc.versions, doc.confirmations, deps.now());
+  const status = docStatus(doc.markdown, doc.changed, doc.confirmations, deps.now());
   const asOf = status.last_meaningful_change ?? signal.at;
   const rows: NewStatement[] = parseStatements({ statements: extracted }).map((c) => ({
     vault_id: signal.vault_id,
@@ -246,7 +245,7 @@ async function scanDoc(deps: ScanDeps, signal: StoredSignal, docId: string, limi
   const about = async (id: string) => {
     if (!titles.has(id)) {
       const other = await deps.readDoc(id);
-      titles.set(id, { title: other?.title ?? "", deprecated: other ? docStatus(other.markdown, [], [], deps.now()).fields.status === "deprecated" : false });
+      titles.set(id, { title: other?.title ?? "", deprecated: other ? docStatus(other.markdown, null, [], deps.now()).fields.status === "deprecated" : false });
     }
     return titles.get(id)!;
   };

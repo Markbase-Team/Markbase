@@ -163,7 +163,22 @@ export function baselineOf(input: {
   return check ? { since: check.version, from: { kind: "check", name: check.name } } : { since: null, from: null };
 }
 
-type ChangesInput = { versions: readonly TimelineVersion[]; since: number | null; from?: ChangesFrom | null; markdown: string };
+type ChangesInput = {
+  versions: readonly TimelineVersion[];
+  since: number | null;
+  from?: ChangesFrom | null;
+  markdown: string;
+  /** Version 0, when `versions` do not start there (the server reads only the recent ones). */
+  first?: VersionWriterAt | null;
+};
+
+/** A version's writer and time: enough to say who made the document. */
+export type VersionWriterAt = { at: number; author?: string; agents?: string[]; mixed?: boolean };
+
+/** Who made the document and when, from version 0. */
+export function createdOf(first: VersionWriterAt | null | undefined): { actor: EventActor; at: string } | null {
+  return first ? { actor: versionActor(first), at: new Date(first.at).toISOString() } : null;
+}
 
 /** What changed in each unit since `since`, and who changed it. A unit's history is left out: lineHistory gives it. */
 export function inlineChanges(input: ChangesInput): InlineChanges {
@@ -207,8 +222,7 @@ export function isChurn(authors: readonly EventActor[], edits: number): boolean 
 function tracked(input: ChangesInput): { changes: InlineChanges; touches: Map<number, KeyedTouch[]> } {
   const { versions, since, markdown } = input;
   const from = input.from ?? null;
-  const first = versions[0];
-  const created = first ? { actor: versionActor(first), at: new Date(first.at).toISOString() } : null;
+  const created = createdOf(input.first === undefined ? versions[0] : input.first);
   const latest = versions.at(-1)?.index ?? null;
   const current = unitsOf(markdown);
   const empty: InlineChanges = { mode: "none", since, from, latest, created, units: [], removed: [], total: current.length };

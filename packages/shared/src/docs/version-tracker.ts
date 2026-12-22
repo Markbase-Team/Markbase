@@ -36,8 +36,9 @@ export class VersionTracker {
   ) {
     try {
       const already = versionCount(doc);
-      if (already > 0) {
-        this.lastAt = listVersions(doc)[already - 1].at;
+      const last = listVersions(doc).at(-1);
+      if (last) {
+        this.lastAt = last.at;
         this.lastContent = versionContent(doc, already - 1);
       }
     } catch {

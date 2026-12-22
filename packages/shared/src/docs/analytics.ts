@@ -1,8 +1,10 @@
 import * as Y from "yjs";
-import { diffArrays } from "diff";
 import { getMarkdown } from "./crdt";
 import { linesOf } from "./markdown";
-import { agentName, listVersions, versionContents, type VersionMeta } from "./versions";
+import { agentName } from "./versions";
+import { carry, currentTotals, sameWriter, UNRECORDED, type LineWriter } from "./history-totals";
+
+export type { LineWriter } from "./history-totals";
 
 // A document's analytics: which agents read it, how often and on whose
 // behalf; and, line by line, who wrote what is in it now — a person, or an
@@ -109,37 +111,6 @@ export function watchAgentReads(doc: Y.Doc, onChange: () => void): () => void {
   return () => map.unobserve(onChange);
 }
 
-/** Who wrote a line. */
-export interface LineWriter {
-  /**
-   * "agent": an agent wrote it. "person": a person did. "mixed": the version
-   * it came in held both a person's edits and an agent's, so it is one or the
-   * other. "unrecorded": it is newer than the last version, or older than the
-   * first.
-   */
-  kind: "agent" | "person" | "mixed" | "unrecorded";
-  /** The agents, as their hooks named them. Empty unless agent or mixed. */
-  agents: string[];
-  /** The person: the writer, or for an agent the person whose agent it is. */
-  person: string | null;
-}
-
-function sameWriter(a: LineWriter, b: LineWriter): boolean {
-  return a.kind === b.kind && a.person === b.person && a.agents.join("\n") === b.agents.join("\n");
-}
-
-const UNRECORDED: LineWriter = { kind: "unrecorded", agents: [], person: null };
-
-function writerOf(version: VersionMeta): LineWriter {
-  const agents = version.agents ?? [];
-  const person = version.author ?? null;
-  // No person and no agent named: the edit came in as a file changed on disk
-  // with no hook to say who, which is how agents edit a vault. Credited to an
-  // agent rather than to an anonymous "someone".
-  if (agents.length === 0 && person === null) return { kind: "agent", agents: [], person: null };
-  if (agents.length === 0) return { kind: "person", agents: [], person };
-  return { kind: version.mixed ? "mixed" : "agent", agents, person };
-}
 
 /** A writer in words: "Jessie's Claude", "Jessie", "Jessie + Cursor". */
 export function writerText(writer: LineWriter): string {
@@ -150,41 +121,6 @@ export function writerText(writer: LineWriter): string {
   return "Not recorded yet";
 }
 
-/**
- * A line as it counts for credit: without its spacing, and with a table's
- * rule (`| --- | :---: |`) reduced to its shortest spelling. An editor that
- * saves a document re-spaces its tables and re-draws their rules; a line that
- * changed only that way was not rewritten, and keeps its writer.
- */
-function essence(line: string): string {
-  return line.replace(/\s+/g, "").replace(/-{3,}/g, "---");
-}
-
-/**
- * Carry line credit across one edit: lines the edit kept keep their writer,
- * lines it added belong to `writer`.
- */
-function carry(owners: LineWriter[], before: string, after: string, writer: LineWriter): LineWriter[] {
-  const next: LineWriter[] = [];
-  let at = 0;
-  // Compared line by line, by what each says (essence): a last line that only
-  // gained a newline, or a table an editor re-spaced, was not rewritten.
-  const parts = diffArrays(linesOf(before), linesOf(after), {
-    comparator: (a, b) => essence(a) === essence(b),
-  });
-  for (const part of parts) {
-    const count = part.value.length;
-    if (part.removed) {
-      at += count;
-    } else if (part.added) {
-      for (let i = 0; i < count; i++) next.push(writer);
-    } else {
-      for (let i = 0; i < count; i++) next.push(owners[at + i] ?? UNRECORDED);
-      at += count;
-    }
-  }
-  return next;
-}
 
 /** A run of consecutive lines by one writer. */
 export interface CreditedRange {
@@ -217,20 +153,15 @@ export interface LineCredit {
  *
  * Walks the versions oldest to newest: a version's added lines are its
  * writer's, and anything changed since the last version is not recorded yet.
+ * The versions the server archived count through the totals the CRDT keeps of
+ * them (history-totals.ts), so this reads only the versions the CRDT holds.
  * What it can say is bounded by what the versions say — a version is credited
  * to an agent only where the agent's hook reported the write.
  */
 export function lineCredit(doc: Y.Doc): LineCredit {
-  const versions = listVersions(doc);
-  const contents = versionContents(doc);
-  let owners: LineWriter[] = [];
-  let text = "";
-  for (let i = 0; i < versions.length; i++) {
-    owners = carry(owners, text, contents[i], writerOf(versions[i]));
-    text = contents[i];
-  }
+  const held = currentTotals(doc);
   const now = getMarkdown(doc);
-  owners = carry(owners, text, now, UNRECORDED);
+  const owners = carry(held?.owners ?? [], held?.latest ?? "", now, UNRECORDED);
 
   const lines = linesOf(now);
   const ranges: CreditedRange[] = [];
