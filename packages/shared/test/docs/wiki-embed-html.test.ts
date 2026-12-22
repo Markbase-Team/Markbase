@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+/// <reference lib="dom" />
 import { describe, expect, it } from "vitest";
 import { DOMParser as PMDOMParser, DOMSerializer } from "@tiptap/pm/model";
 import { docToMarkdown, markdownToDoc } from "../../src/docs/markdown";
