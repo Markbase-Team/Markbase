@@ -62,6 +62,16 @@ describe("VideoEmbed", () => {
     expect(videos(e)[0].getAttribute("aria-label")).toBe("x");
   });
 
+  it("plays an Obsidian embed at its size, and drops the size it loses", () => {
+    const e = mount("![[clip.mp4|640x360]]\n");
+    const video = videos(e)[0];
+    expect(video.getAttribute("width")).toBe("640");
+    expect(video.getAttribute("height")).toBe("360");
+    e.view.dispatch(e.state.tr.setNodeMarkup(1, undefined, { src: "clip.mp4", embed: "" }));
+    expect(video.hasAttribute("width")).toBe(false);
+    expect(video.hasAttribute("height")).toBe(false);
+  });
+
   it("draws an image afresh when the target stops being a video", () => {
     const e = mount("![clip](assets/clip.mp4)\n");
     e.view.dispatch(e.state.tr.setNodeMarkup(1, undefined, { src: "assets/d.png", alt: "d" }));

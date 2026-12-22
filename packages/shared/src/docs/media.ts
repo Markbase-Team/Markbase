@@ -21,8 +21,67 @@ export interface ImageRef {
   target: string;
   /** Index of the leading `!`. */
   start: number;
-  /** Index just past the closing `)`. */
+  /** Index just past the closing `)` (or `]]`). */
   end: number;
+  /**
+   * Obsidian's `![[target|…]]`: what follows the `|`, "" when nothing does.
+   * Null for `![alt](target)`. Kept as written so the embed is written back
+   * exactly, and the file stays valid in Obsidian.
+   */
+  embed: string | null;
+}
+
+// ![[target]] and ![[target|300]]: Obsidian's embed. The target is a vault
+// file named the way Obsidian names it (a bare file name, or a partial path),
+// never URL-encoded, so it may hold spaces. `[`, `]` and `|` cannot appear in it.
+const WIKI_EMBED_SOURCE = String.raw`!\[\[([^\[\]|\n]+?)(?:\|([^\[\]\n]*))?\]\]`;
+const WIKI_EMBED_RE = new RegExp(WIKI_EMBED_SOURCE, "g");
+const WIKI_EMBED_AT = new RegExp(WIKI_EMBED_SOURCE, "y");
+
+/** Does this target name an image? By its extension, as Obsidian decides it. */
+export function isImageTarget(target: string): boolean {
+  return /\.(?:png|jpe?g|gif|webp|svg|avif|bmp)$/i.test(stripHash(stripQuery(target)));
+}
+
+/**
+ * Is `![[target]]` drawn as a picture? An image or a video file. `![[Other note]]`
+ * embeds a note, and a PDF or a sound is not drawn here: those stay as written.
+ * A URL counts too, because the editor's lens swaps a vault file for its URL on
+ * the way in (Obsidian itself has no URL embeds, so the text never holds one),
+ * and so does a published page's link to the file (`docAssetHref`).
+ */
+export function isEmbedTarget(target: string): boolean {
+  const file = docAssetTargetOf(target) ?? target;
+  return isExternalRef(target) || isImageTarget(file) || isVideoTarget(file);
+}
+
+/** One `![[target|…]]` at exactly `pos` in `src`, or null. */
+export function wikiEmbedAt(
+  src: string,
+  pos: number
+): { target: string; embed: string; end: number } | null {
+  WIKI_EMBED_AT.lastIndex = pos;
+  const m = WIKI_EMBED_AT.exec(src);
+  if (!m) return null;
+  const target = m[1].trim();
+  if (!isEmbedTarget(target)) return null;
+  return { target, embed: m[2] ?? "", end: pos + m[0].length };
+}
+
+/**
+ * What follows the `|` of an embed, read the way Obsidian reads it: a trailing
+ * `300` or `300x200` is the size in pixels, and anything before it is the alt text.
+ */
+export function embedSize(embed: string): { alt: string | null; width: number | null; height: number | null } {
+  const parts = embed.split("|");
+  const size = /^\s*(\d+)(?:x(\d+))?\s*$/.exec(parts[parts.length - 1]);
+  if (size) parts.pop();
+  const alt = parts.join("|").trim();
+  return {
+    alt: alt || null,
+    width: size ? Number(size[1]) : null,
+    height: size?.[2] ? Number(size[2]) : null,
+  };
 }
 
 // ![alt](target "optional title")
@@ -69,9 +128,15 @@ export function imageRefs(markdown: string): ImageRef[] {
   for (const m of markdown.matchAll(IMAGE_RE)) {
     if (inRanges(m.index, skip)) continue;
     // m[2] = a <…>-wrapped target, m[3] = a bare one. `??` keeps an empty <> target.
-    out.push({ alt: m[1], target: m[2] ?? m[3], start: m.index, end: m.index + m[0].length });
+    out.push({ alt: m[1], target: m[2] ?? m[3], start: m.index, end: m.index + m[0].length, embed: null });
   }
-  return out;
+  for (const m of markdown.matchAll(WIKI_EMBED_RE)) {
+    if (inRanges(m.index, skip)) continue;
+    const e = wikiEmbedAt(markdown, m.index);
+    if (!e) continue;
+    out.push({ alt: embedSize(e.embed).alt ?? "", target: e.target, start: m.index, end: e.end, embed: e.embed });
+  }
+  return out.sort((a, b) => a.start - b.start);
 }
 
 /**
@@ -99,6 +164,11 @@ export function rewriteImageRefs(
     const r = refs[i];
     const next = map(r.target);
     if (next === null || next === r.target) continue;
+    if (r.embed !== null) {
+      // Only the target moves: the size and alt after `|` stay as written.
+      out = out.slice(0, r.start) + `![[${next}${r.embed ? `|${r.embed}` : ""}]]` + out.slice(r.end);
+      continue;
+    }
     // Keep the alt and the title; only the target moves.
     const original = markdown.slice(r.start, r.end);
     const title = /\s+"[^"]*"(?=\s*\)$)/.exec(original)?.[0] ?? "";
@@ -204,7 +274,14 @@ export type VideoPlayerAttr = [name: string, value: string | true];
  * until someone presses play. The alt text is the player's label (a video has
  * no alt), and a markdown title its tooltip.
  */
-export function videoPlayerAttrs(video: { src: string; alt?: string | null; title?: string | null }): VideoPlayerAttr[] {
+export function videoPlayerAttrs(video: {
+  src: string;
+  alt?: string | null;
+  title?: string | null;
+  /** From an embed's size, `![[clip.mp4|400]]`. */
+  width?: number | null;
+  height?: number | null;
+}): VideoPlayerAttr[] {
   const attrs: VideoPlayerAttr[] = [
     ["class", "doc-video"],
     ["src", video.src],
@@ -214,6 +291,8 @@ export function videoPlayerAttrs(video: { src: string; alt?: string | null; titl
   ];
   if (video.alt) attrs.push(["aria-label", video.alt]);
   if (video.title) attrs.push(["title", video.title]);
+  if (video.width) attrs.push(["width", String(video.width)]);
+  if (video.height) attrs.push(["height", String(video.height)]);
   return attrs;
 }
 

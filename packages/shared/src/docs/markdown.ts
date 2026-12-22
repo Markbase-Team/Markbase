@@ -16,6 +16,7 @@ import {
 } from "prosemirror-markdown";
 import { docSchema } from "./schema";
 import { MENTION_HREF_PREFIX } from "./extensions";
+import { WIKI_EMBED_TOKEN, wikiEmbedPlugin, type WikiEmbedMeta } from "./wiki-embed";
 import type { DocJSON, JSONValue } from "./types";
 
 // A leading YAML frontmatter block: --- ... --- at the very top.
@@ -109,6 +110,12 @@ const serializer = new MarkdownSerializer(
     tableHeader() {},
     tableCell() {},
     image(state, node) {
+      // Obsidian's `![[target|…]]` goes back as it came, `|…` and all.
+      if (typeof node.attrs.embed === "string") {
+        const embed = node.attrs.embed ? `|${node.attrs.embed}` : "";
+        state.write(`![[${String(node.attrs.src ?? "")}${embed}]]`);
+        return;
+      }
       const alt = state.esc(String(node.attrs.alt ?? ""));
       const src = String(node.attrs.src ?? "");
       const title = node.attrs.title
@@ -167,7 +174,8 @@ const serializer = new MarkdownSerializer(
 
 const md = MarkdownIt("commonmark", { html: false })
   .enable(["table", "strikethrough"])
-  .use(markdownItMark);
+  .use(markdownItMark)
+  .use(wikiEmbedPlugin);
 
 /**
  * Allow `file:` links; keep refusing the ones that can execute.
@@ -238,6 +246,18 @@ const parser = new MarkdownParser(docSchema, md, {
       src: tok.attrGet("src"),
       title: tok.attrGet("title") || null,
       alt: (tok.children?.[0] && tok.children[0].content) || null,
+    }),
+  },
+  // `![[diagram.png|300]]`: the same image node, marked with its `|…` so it is
+  // written back as an embed.
+  [WIKI_EMBED_TOKEN]: {
+    node: "image",
+    getAttrs: (tok) => ({
+      src: tok.attrGet("src"),
+      alt: tok.content || null,
+      width: Number(tok.attrGet("width")) || null,
+      height: Number(tok.attrGet("height")) || null,
+      embed: (tok.meta as WikiEmbedMeta).embed,
     }),
   },
   hardbreak: { node: "hardBreak" },

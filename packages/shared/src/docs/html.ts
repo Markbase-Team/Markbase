@@ -1,13 +1,14 @@
 import MarkdownIt from "markdown-it";
 import markdownItMark from "markdown-it-mark";
 import { isVideoSrc, videoPlayerAttrs } from "./media";
+import { WIKI_EMBED_TOKEN, wikiEmbedPlugin } from "./wiki-embed";
 
 // Lightweight markdown → HTML for the public published page. No tiptap here, so
 // server pages can import it cheaply. html:false blocks raw embedded HTML; the
 // default preset gives GFM tables + strikethrough; linkify auto-links URLs.
-const md = MarkdownIt({ html: false, linkify: true, typographer: true }).use(
-  markdownItMark
-);
+const md = MarkdownIt({ html: false, linkify: true, typographer: true })
+  .use(markdownItMark)
+  .use(wikiEmbedPlugin);
 
 // A ```mermaid fence becomes a placeholder carrying its source, for the client to
 // draw. It cannot be drawn here: mermaid measures text to lay a diagram out, so
@@ -45,6 +46,23 @@ md.renderer.rules.image = (tokens, idx, options, env, self) => {
   return `<video ${attrs}></video>`;
 };
 
+// Obsidian's `![[diagram.png|300]]`: a picture (or a player) at its size.
+md.renderer.rules[WIKI_EMBED_TOKEN] = (tokens, idx) => {
+  const token = tokens[idx];
+  const esc = md.utils.escapeHtml;
+  const src = token.attrGet("src") as string;
+  const width = Number(token.attrGet("width")) || null;
+  const height = Number(token.attrGet("height")) || null;
+  const video = isVideoSrc(src);
+  const attrs: Array<[string, string | true]> = video
+    ? videoPlayerAttrs({ src, alt: token.content, width, height })
+    : [["src", src], ["alt", token.content]];
+  if (!video && width) attrs.push(["width", String(width)]);
+  if (!video && height) attrs.push(["height", String(height)]);
+  const html = attrs.map(([name, value]) => (value === true ? name : `${name}="${esc(value)}"`)).join(" ");
+  return video ? `<video ${html}></video>` : `<img ${html}>`;
+};
+
 export function markdownToHtml(markdown: string): string {
   return md.render(markdown ?? "");
 }
@@ -54,6 +72,7 @@ export function excerpt(markdown: string, max = 155): string {
   const text = (markdown ?? "")
     .replace(/```[\s\S]*?```/g, "") // fenced code
     .replace(/!\[[^\]]*\]\([^)]*\)/g, "") // images
+    .replace(/!\[\[[^\]\n]*\]\]/g, "") // Obsidian embeds
     .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1") // links → their text
     .replace(/[#>*_`~]+/g, " ") // md punctuation
     .replace(/\s+/g, " ")

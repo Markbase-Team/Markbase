@@ -213,7 +213,24 @@ export const docExtensions: Extensions = [
   // can't place markdown-it's inline image token inside a `inline*` paragraph, so
   // ProseMirror dropped the paragraph's whole content — the image AND the text
   // around it. Inline matches markdown and round-trips (roadmap B0 / BUG-1).
-  Image.configure({ inline: true }),
+  //
+  // `embed` marks an image written as Obsidian's `![[diagram.png|300]]`: what
+  // follows the `|` as written ("" for none), so the serializer writes the
+  // embed back rather than turning it into `![](…)`. Null for every other image,
+  // so stored documents without it read exactly as before.
+  Image.extend({
+    addAttributes() {
+      return {
+        ...this.parent?.(),
+        embed: {
+          default: null,
+          parseHTML: (el) => el.getAttribute("data-embed"),
+          renderHTML: (attrs: { embed?: string | null }) =>
+            typeof attrs.embed === "string" ? { "data-embed": attrs.embed } : {},
+        },
+      };
+    },
+  }).configure({ inline: true }),
   Table.configure({ resizable: false }),
   TableRow,
   TableHeader,
