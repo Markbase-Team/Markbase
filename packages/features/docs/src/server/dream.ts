@@ -221,6 +221,8 @@ async function savePages(vaultId: string, pages: readonly ZerothPage[], leaveOut
       content: body ?? `This page moved to [[${into!.slug}]].`,
       path: posix.join(file ? posix.dirname(file.path ?? "") : DREAM_FOLDER, `${page.slug}.md`),
       ...(page.status === "live" && base != null ? { base } : {}),
+      // A person who edited the page during the run may have kept lines the run took out.
+      clean: (text, old) => withoutDocuments(text, leaveOut, notes || old),
     });
   }
 }

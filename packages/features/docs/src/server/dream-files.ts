@@ -35,6 +35,11 @@ export interface DreamPage {
   path: string;
   /** The file's text the dream worked from. Given one, what a person changed since is kept. */
   base?: string;
+  /**
+   * Takes out what the page may not say any more, whosever text it is in.
+   * `old`: the text is from before the run. Null when nothing else is left.
+   */
+  clean?: (text: string, old: boolean) => string | null;
 }
 
 /** Rows read at a time: they carry their text. */
@@ -194,7 +199,8 @@ export async function saveDreamPage(vaultId: string, page: DreamPage): Promise<S
   const next = (now: string) => {
     if (page.base === undefined) return page.content;
     const merged = threeWayMerge(page.base, now, page.content);
-    return merged.conflict ? now : merged.text;
+    const text = merged.conflict ? now : merged.text;
+    return page.clean ? (page.clean(text, merged.conflict) ?? page.content) : text;
   };
   const edited = await readDocCrdt(file.id, file.content, (doc) => next(getMarkdown(doc)) !== getMarkdown(doc));
   if (edited) {
