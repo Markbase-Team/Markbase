@@ -848,7 +848,8 @@ const ONE_DEFINITION: { what: string; home: string; copy: RegExp }[] = [
   {
     what: "a vault's dream, and what it has read",
     home: "packages/features/docs/src/server/dream.ts",
-    copy: /["'](?:dreams|dream_texts|finish_dream)["']/,
+    // "dreams" alone is also a folder of the API's routes.
+    copy: /["'`](?:dream_texts|finish_dream)["'`]|\bfrom\(\s*["'`]dreams["'`]|["'`]docs\.dreams["'`]/,
   },
   {
     what: "which agents each of an account's computers has",
