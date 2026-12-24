@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import "./ui/setup";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { markdownToDoc, type DocJSON, type UnitChange } from "@markbase/shared/docs";
+import { markdownToDoc, type DocConflict, type DocJSON, type UnitChange } from "@markbase/shared/docs";
 import type { InlineChangesView } from "../src/ui/use-inline-changes";
 
 // The editor with its revisions (track changes): marked in the text, with the
@@ -70,5 +70,17 @@ describe("DocEditor with its revisions", () => {
     rerender(<DocEditor docId="d1" initialDoc={doc} seedMarkdown={MD} editable changes={{ view: view([]) }} />);
     expect(await marked()).toEqual([]);
     expect(screen.queryByTestId("changes-bar")).toBeNull();
+  });
+});
+
+describe("DocEditor with its conflicts", () => {
+  it("marks them, and opens the other document at its passage", async () => {
+    const open = vi.fn();
+    const conflict: DocConflict = { id: "f1", quote: "Then **wait**.", reason: "", other: { id: "d2", title: "Runbook", quote: "Do *not* wait." }, newer: null, choices: [] };
+    render(<DocEditor docId="d1" initialDoc={doc} seedMarkdown={MD} editable onOpenWikiLink={open} conflicts={{ conflicts: [conflict], choose: async () => {} }} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Conflicts with Runbook" }));
+    expect(document.querySelector(".doc-conflict")!.textContent).toBe("Then wait.");
+    fireEvent.click(await screen.findByRole("button", { name: "Runbook" }));
+    expect(open).toHaveBeenCalledWith("d2", "current", "Do not wait.");
   });
 });

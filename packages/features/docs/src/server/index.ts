@@ -158,4 +158,5 @@ export { ownHistory, textAndChange } from "./doc-history";
 export { deleteDreamPage, docDreamOf, editAsDream, saveDreamPage, type DreamEdit, type DreamPage, type SavedDreamPage } from "./dream-files";
 export { revisionsAnswer, revisionsOf, type RevisionsAnswer } from "./revisions";
 export { checkDream, startDream } from "./dream";
+export { conflictsOf, openConflict, settleConflict, type ConflictOf, type ConflictSide } from "./conflicts";
 export { zerothConfigured } from "./zeroth";

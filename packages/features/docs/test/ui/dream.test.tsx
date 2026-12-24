@@ -76,6 +76,13 @@ describe("the Dream window", () => {
     expect(onClose).toHaveBeenCalled();
   });
 
+  it("says how far comparing the documents is", () => {
+    const at = (stage: "dream" | "lint" | "check", done: number) => dreamLine({ available: true, state: "running", startedAt: null, progress: { stage, done, total: 3 } });
+    expect(at("check", 1)).toBe("Compared 1 of 3 changed documents");
+    expect(at("check", 3)).toBe("Saving what it found");
+    expect(at("lint", 1)).toBe("Tidying the dream files");
+  });
+
   it("asks again after a failed ask, and says why a start failed", async () => {
     json.mockRejectedValueOnce(new Error("Offline"));
     request.mockRejectedValue(new Error("Offline"));

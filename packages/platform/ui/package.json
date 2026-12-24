@@ -19,6 +19,7 @@
     "./page-header": "./src/page-header.tsx",
     "./partner": "./src/partner.ts",
     "./page-host": "./src/page-host.ts",
+    "./popover": "./src/popover.tsx",
     "./prompt-dialog": "./src/prompt-dialog.tsx",
     "./sidebar-slot": "./src/sidebar-slot.ts",
     "./tab-bar": "./src/tab-bar.tsx",

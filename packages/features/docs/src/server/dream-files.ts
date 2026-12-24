@@ -20,8 +20,8 @@ import { getVault } from "./vaults";
 //   passage, as a tracked change a person can accept or reject (editAsDream). It cannot be renamed,
 //   moved, emptied or deleted, because none of those can be rejected.
 //
-// editAsDream is the one door to people's documents. Without its caller the
-// dream only reads them.
+// editAsDream is the one door to people's documents. conflicts.ts goes through
+// it to correct a passage another document has overtaken.
 
 /** One page as the dream wrote it. */
 export interface DreamPage {
@@ -104,6 +104,15 @@ export async function movedOutOfKnowledge(vaultId: string, docIds: string[]): Pr
   return rows.filter((d) => d.vault_id !== vaultId || !inKnowledge(places.get(d.id)!.path)).map((d) => d.id);
 }
 
+/** Of these documents, the ones the vault's dream reads now. */
+export async function stillInKnowledge(vaultId: string, docIds: string[]): Promise<string[]> {
+  const { data, error } = await supabase.schema("docs").from("documents").select("id, path, tab_group_id, position, created_at").eq("vault_id", vaultId).in("id", docIds).eq("is_dream", false).is("deleted_at", null);
+  if (error) throw error;
+  if (data.length === 0) return [];
+  const places = await placesInDatabase(data as Placed[]);
+  return data.map((d) => d.id as string).filter((id) => inKnowledge(places.get(id)!.path));
+}
+
 /** The dream's file for a page, a trashed one included. */
 async function fileOf(vaultId: string, pageId: string): Promise<(DocumentRow & { deleted_at: string | null }) | null> {
   const { data, error } = await supabase
@@ -182,12 +191,12 @@ class Refused extends Error {
   }
 }
 
-/** Change a passage of a person's document. It takes effect at once and stays a revision until someone accepts or rejects it. */
-export async function editAsDream(vaultId: string, docId: string, edit: AnchoredEdit): Promise<DreamEdit> {
+/** Change a passage of a person's document. It takes effect at once and stays a revision until someone accepts or rejects it. `label` names the version in its history. */
+export async function editAsDream(vaultId: string, docId: string, edit: AnchoredEdit, label?: string): Promise<DreamEdit> {
   const row = await getDocument(docId);
   if (!row || row.vault_id !== vaultId || row.is_dream || !inKnowledge((await placesInDatabase([row])).get(docId)!.path)) return "not_found";
   try {
-    await editDocCrdt(docId, row.content, { actor: dream(row.owner_id) }, (doc) => {
+    await editDocCrdt(docId, row.content, { actor: dream(row.owner_id), ...(label && { label }) }, (doc) => {
       // A document's first version is never a revision, so the text as it was must be one before the dream's.
       if (versionCount(doc) === 0) checkpoint(doc, {});
       if (!revisionsOf(doc).tracking) throw new Refused("not_tracked");

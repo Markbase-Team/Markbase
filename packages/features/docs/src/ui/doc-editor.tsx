@@ -39,6 +39,7 @@ import {
   SelectAllShortcut,
   docSchema,
   docToMarkdown,
+  quoteAsRead,
   resolveQuoteToRange,
   isMediaFileType,
   commentHighlightRanges,
@@ -63,6 +64,8 @@ import {
   clearSearch as clearDocSearch,
 } from "./doc-search-highlight";
 import { DocInlineChanges, setChangeMarks } from "./doc-inline-changes";
+import { DocConflicts, setConflictMarks } from "./doc-conflicts";
+import type { ConflictsView } from "./use-conflicts";
 import { ChangesBar } from "./changes-bar";
 import type { InlineChangesView } from "./use-inline-changes";
 import { SlashCommand } from "./slash-command";
@@ -224,6 +227,8 @@ export const DocEditor = forwardRef<
      * last checked it for the bar's "since" choice. Null: nothing to mark.
      */
     changes?: { view: InlineChangesView } | null;
+    /** The passages another document contradicts (useConflicts), marked until a person says which stands. */
+    conflicts?: ConflictsView | null;
   }
 >(function DocEditor(
   {
@@ -238,6 +243,7 @@ export const DocEditor = forwardRef<
     onTitleChange,
     onOpenWikiLink,
     changes = null,
+    conflicts = null,
   },
   ref
 ) {
@@ -308,6 +314,8 @@ export const DocEditor = forwardRef<
       DocSearchHighlight,
       // What changed since the reader's baseline, marked in the text.
       DocInlineChanges,
+      // Where another document says otherwise.
+      DocConflicts,
       // ⌘Z/⌘⇧Z → the bound doc's Y.UndoManager (PM history is off).
       YUndo.configure({ getManager: getUndoManager }),
       // `[[wiki-link]]` → ⌘/Ctrl+click opens the referenced doc.
@@ -481,6 +489,16 @@ export const DocEditor = forwardRef<
   useEffect(() => {
     if (editor) setChangeMarks(editor, marks);
   }, [editor, marks]);
+
+  const contradicted = conflicts?.conflicts;
+  const chooseConflict = conflicts?.choose;
+  useEffect(() => {
+    if (!editor || !contradicted || !chooseConflict) return;
+    setConflictMarks(editor, contradicted, {
+      choose: chooseConflict,
+      open: (c) => onOpenWikiLinkRef.current?.(c.other.id, "current", quoteAsRead(c.other.quote)),
+    });
+  }, [editor, contradicted, chooseConflict, onOpenWikiLinkRef]);
 
   useImperativeHandle(
     ref,

@@ -60,7 +60,7 @@ export {
   type AssetUploadResult,
 } from "./asset-upload";
 export { applySteps } from "./steps";
-export { resolveQuoteToRange, docText, posToTextOffset, textOffsetToPos } from "./anchors";
+export { quoteAsRead, quoteRangeIn, resolveQuoteToRange, docText, posToTextOffset, textOffsetToPos } from "./anchors";
 export { mapPositionThroughEdit, mapSelectionThroughEdit } from "./selection";
 export {
   anchoredEditToSteps,
@@ -355,5 +355,5 @@ export {
   type ViewRow,
   type ViewSpec,
 } from "./views";
-export type { DocDream, DreamStatus, VaultDream } from "./dream";
+export type { ConflictChoice, DocConflict, DocDream, DreamStatus, VaultDream } from "./dream";
 export { DREAM_FOLDER, inDreamFolder, inKnowledge, inPrivate, intoPrivate, KNOWLEDGE, knowledgeOnceVault, outOfPrivate, PRIVATE_FOLDER } from "./knowledge";
