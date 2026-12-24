@@ -453,7 +453,8 @@ a[href^="agent:"] {
   z-index: 30;
   top: calc(100% + 4px);
   left: 0;
-  width: 340px;
+  width: max-content;
+  max-width: 340px;
   max-height: 320px;
   overflow-y: auto;
   padding: 8px 10px;
@@ -470,14 +471,13 @@ a[href^="agent:"] {
   margin: 0 0 6px;
   color: #9a3412;
 }
-.ProseMirror .doc-change-side + .doc-change-side {
-  margin-top: 8px;
+.ProseMirror .doc-change-pop-what {
+  margin: 0 0 8px;
 }
-.ProseMirror .doc-change-side-label {
-  font-weight: 600;
-  color: var(--muted-foreground, #6b7280);
+.ProseMirror .doc-change-pop-what .doc-change-ins {
+  text-decoration: none;
 }
-.ProseMirror .doc-change-side-text,
+.ProseMirror .doc-change-pop-what,
 .ProseMirror .doc-change-history-text {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -485,7 +485,7 @@ a[href^="agent:"] {
 .ProseMirror .doc-change-pop-foot {
   display: flex;
   align-items: center;
-  margin-top: 8px;
+  gap: 16px;
 }
 .ProseMirror .doc-change-pop-foot .doc-change-review {
   margin: 0;
