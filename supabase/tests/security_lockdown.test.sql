@@ -23,7 +23,8 @@ from unnest(array[
   'public.subscribers', 'public.term_messages', 'public.terms',
   'public.today_todos', 'public.vault_secrets', 'public.work_logs',
   'docs.app_config', 'docs.assets', 'docs.comments', 'docs.documents',
-  'docs.links', 'docs.members', 'docs.vaults', 'docs.doc_versions', 'docs.dreams', 'docs.dream_texts'
+  'docs.links', 'docs.members', 'docs.vaults', 'docs.doc_versions', 'docs.dreams', 'docs.dream_texts',
+  'docs.vault_members', 'docs.vault_invites', 'docs.doc_access'
 ]) as t
 cross join unnest(array['anon', 'authenticated']) as r
 cross join unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE']) as p;
@@ -34,7 +35,7 @@ select is(c.relrowsecurity, true, format('RLS is on for %s', t))
 from unnest(array[
   'public.subscribers', 'docs.app_config',
   'public.skills', 'public.vault_secrets', 'docs.documents', 'docs.members',
-  'docs.doc_versions', 'docs.dreams', 'docs.dream_texts'
+  'docs.doc_versions', 'docs.dreams', 'docs.dream_texts', 'docs.vault_members', 'docs.vault_invites'
 ]) as t
 join pg_class c on c.oid = t::regclass;
 
@@ -115,7 +116,11 @@ from unnest(array[
   -- stage 2: the change feed is the API's, and the topic parser is the
   -- capability function's own business
   'docs.crdt_changes(uuid, timestamptz, uuid, boolean)',
-  'docs.crdt_topic_doc(text)'
+  'docs.crdt_topic_doc(text)',
+  -- team vaults: who is in a vault is the API's to say
+  'docs.shared_in_team(text, boolean)', 'docs.make_team_vault(uuid, uuid, jsonb)',
+  'docs.make_personal_vault(uuid, uuid)', 'docs.accept_vault_invite(text, uuid, text)',
+  'docs.remove_vault_member(uuid, uuid, uuid)'
 ]) as f
 cross join unnest(array['anon', 'authenticated']) as r;
 
@@ -133,6 +138,12 @@ select is(has_function_privilege('anon', 'docs.crdt_topic_capability(text)', 'EX
 -- this test either way; service_role is the role that matters.
 select is(has_function_privilege('service_role', 'docs.crdt_changes(uuid, timestamptz, uuid, boolean)', 'EXECUTE'), true,
   'service_role can call crdt_changes (the API serves the change feed with it)');
+select is(has_function_privilege('service_role', f, 'EXECUTE'), true, format('service_role can call %s', f))
+from unnest(array[
+  'docs.shared_in_team(text, boolean)', 'docs.make_team_vault(uuid, uuid, jsonb)',
+  'docs.make_personal_vault(uuid, uuid)', 'docs.accept_vault_invite(text, uuid, text)',
+  'docs.remove_vault_member(uuid, uuid, uuid)'
+]) as f;
 
 -- The worker's own functions keep working until stage 2 moves them.
 select is(has_function_privilege('anon', f, 'EXECUTE'), true, format('anon can still call %s', f))
