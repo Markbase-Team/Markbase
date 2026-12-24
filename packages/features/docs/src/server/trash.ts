@@ -3,8 +3,10 @@ import { collapseToPrimary } from "@markbase/shared/docs/tab-group";
 import { supabase } from "@markbase/server/supabase";
 import { getTrashedDocument, type DocumentRow } from "./documents";
 import { docDreamOf, trashedDocuments } from "./dream-files";
+import { teamDocs } from "./members";
 
-// A vault's trash. Deleting a document keeps its row, so its text, comments,
+// A person's trash in a vault: the documents that are theirs. In a team's vault
+// nobody sees what someone else deleted, which may have been private. Deleting a document keeps its row, so its text, comments,
 // history and links are all still there, and restoring it brings them back.
 //
 // The dream's files are left out: the dream removes one when what it quoted
@@ -15,27 +17,32 @@ const db = () => supabase.schema("docs").from("documents");
 /** The most rows one look at the trash reads, newest first. */
 const NEWEST = 200;
 
-/** What a vault's trash holds, newest first. The tabs deleted with their document are one entry. */
-export async function trashOf(vaultId: string): Promise<VaultTrash> {
-  const rows = await trashedDocuments(vaultId, NEWEST);
+/** What a person's trash in a vault holds, newest first. The tabs deleted with their document are one entry. */
+export async function trashOf(vaultId: string, userId: string): Promise<VaultTrash> {
+  const rows = await trashedDocuments(vaultId, userId, NEWEST);
   // The tabs that went in one go: the same document at the same moment.
   const entries = collapseToPrimary(rows.map((r) => ({ ...r, group: r.tab_group_id, tab_group_id: `${r.deleted_at} ${r.tab_group_id}` })));
-  const documents = await liveDocuments([...new Set(entries.map((e) => e.group))]);
+  const documents = await liveDocuments(userId, [...new Set(entries.map((e) => e.group))]);
   return {
     docs: entries.map((e): TrashedDoc => ({ id: e.id, title: e.title, path: e.path, deleted_at: e.deleted_at, tab_of: documents.get(e.group) ?? null })),
     more: rows.length === NEWEST,
   };
 }
 
-/** The titles of the documents among these that are not in the trash themselves: a deleted tab goes back into its document. */
-async function liveDocuments(groups: string[]): Promise<Map<string, string>> {
-  const rows: Pick<DocumentRow, "id" | "title" | "tab_group_id" | "position" | "created_at">[] = [];
+/**
+ * The titles of the documents among these that are not in the trash themselves:
+ * a deleted tab goes back into its document. Only the ones the person can open.
+ */
+async function liveDocuments(userId: string, groups: string[]): Promise<Map<string, string>> {
+  const rows: Pick<DocumentRow, "id" | "owner_id" | "title" | "tab_group_id" | "position" | "created_at">[] = [];
   for (let i = 0; i < groups.length; i += 50) {
-    const { data, error } = await db().select("id, title, tab_group_id, position, created_at").in("tab_group_id", groups.slice(i, i + 50)).is("deleted_at", null);
+    const { data, error } = await db().select("id, owner_id, title, tab_group_id, position, created_at").in("tab_group_id", groups.slice(i, i + 50)).is("deleted_at", null);
     if (error) throw error;
     rows.push(...data);
   }
-  return new Map(collapseToPrimary(rows).map((r) => [r.tab_group_id, r.title]));
+  const documents = collapseToPrimary(rows);
+  const team = await teamDocs(userId, documents);
+  return new Map(documents.filter((d) => d.owner_id === userId || team.has(d.id)).map((d) => [d.tab_group_id, d.title]));
 }
 
 /**

@@ -9,9 +9,12 @@ import {
   githubRepositoryOf,
   knownInVault,
   listDocumentsForUser,
+  listTeamVaultsOfOthers,
   listVaultsForUser,
   renameVault,
+  roleInVault,
   userCanSeeVault,
+  type VaultRole,
   type VaultRow,
 } from "../server";
 import { endpoint } from "./define";
@@ -38,11 +41,20 @@ export async function ownVault(id: string, userId: string): Promise<{ vault: Vau
   return { vault };
 }
 
+/** The vault, if the caller is in it, with what they are there. The same two refusals. */
+export async function vaultIn(id: string, userId: string): Promise<{ vault: VaultRow; role: VaultRole } | { error: Response }> {
+  const vault = await getVault(id);
+  if (!vault) return { error: json({ error: "Vault not found" }, 404) };
+  const role = await roleInVault(vault, userId);
+  return role ? { vault, role } : { error: json({ error: "You're not in this vault." }, 403) };
+}
+
 // A vault is a named collection of documents that syncs to one local folder, so
 // Work and Personal can be kept apart. The vault→folder mapping is NOT here: a
 // local path is per-machine, so the CLI/desktop hold it.
 
-// GET — the caller's vaults, oldest first (the first is default).
+// GET — the caller's vaults, oldest first (the first is default), then the
+// team vaults of others they are in.
 // Vaults: named collections of documents, each synced to one local folder.
 export const listVaultsEndpoint = endpoint({
   id: "docs_listVaults",
@@ -54,7 +66,7 @@ export const listVaultsEndpoint = endpoint({
   skill: {
     whenToUse: "To see which vaults exist before listing, searching or creating documents in one.",
     input: "(nothing)",
-    output: "{ vaults: [{ id, name, created_at }] }",
+    output: "{ vaults: [{ id, name, kind: personal | team, role: owner | member, created_at }] }",
     example: `curl -s -H "$AUTH" -H "$CLIENT" "$BASE/vaults" | jq '.vaults'`,
   },
 }, async (_req, _params, a) => {
@@ -62,7 +74,8 @@ export const listVaultsEndpoint = endpoint({
   // turns into the "create your first vault" onboarding. (A document created
   // without a vault_id still resolves a default in POST /docs, so the
   // invariant that every document lives in a vault holds.)
-  return json({ vaults: await listVaultsForUser(a.actor.userId) });
+  const [own, others] = await Promise.all([listVaultsForUser(a.actor.userId), listTeamVaultsOfOthers(a.actor.userId)]);
+  return json({ vaults: [...own.map((v) => ({ ...v, role: "owner" })), ...others.map((v) => ({ ...v, role: "member" }))] });
 });
 
 // POST — create a vault. { name }
@@ -105,7 +118,7 @@ export const createVaultEndpoint = endpoint({
 });
 
 /**
- * GET — does this vault still exist, and is it yours?
+ * GET — does this vault still exist, and are you in it?
  *
  * Exists so a client can ASK about one vault rather than infer from a list.
  * The desktop app unmounts a vault it believes was deleted in the cloud, and
@@ -115,7 +128,7 @@ export const createVaultEndpoint = endpoint({
  * unmounted for five days with nobody able to say why.
  *
  * A 404 here is an answer about THAT vault: it is gone. A 403 is a different
- * answer: it exists and is not the caller's (see ownVault) — a daemon holding
+ * answer: it exists and the caller is not in it (see ownVault) — a daemon holding
  * its folder must not sync it, and must not retire it either. Anything else
  * — 200, a timeout, a 500 — is not an answer, and the caller is expected to
  * do nothing.
@@ -128,9 +141,9 @@ export const readVaultEndpoint = endpoint({
   scope: "read",
   summary: "One of your vaults (404: gone; 403: somebody else's)",
 }, async (_req, { id }, a) => {
-  const own = await ownVault(id, a.actor.userId);
-  if ("error" in own) return own.error;
-  return json({ vault: own.vault });
+  const found = await vaultIn(id, a.actor.userId);
+  if ("error" in found) return found.error;
+  return json({ vault: { ...found.vault, role: found.role } });
 });
 
 // GET — what the vault's connections have brought in, for offering under a
@@ -245,8 +258,8 @@ export const convertFolderToVaultEndpoint = endpoint({
   if (!name) return json({ error: "name is required" }, 400);
   // Out of Private and into a vault whose dream would read it.
   if (viaMcp(req)) {
-    const documents = await listDocumentsForUser(a.actor.userId, fromVaultId);
-    if (documents.some((d) => knowledgeOnceVault(d.path, folder))) return json({ error: PERSON_MOVES }, 403);
+    const [from, documents] = await Promise.all([getVault(fromVaultId), listDocumentsForUser(a.actor.userId, fromVaultId)]);
+    if (documents.some((d) => knowledgeOnceVault(d.path, folder, from?.kind ?? "personal"))) return json({ error: PERSON_MOVES }, 403);
   }
 
   try {

@@ -159,7 +159,7 @@ describe("publishedTabText", () => {
     const { publishedTabText } = await import("../src/server/publish");
     rows.push(row({ path: "post.md", vault_id: "v1" }));
     crdt.set("d1", crdtOf("![a](assets/a.png)\n"));
-    expect(await publishedTabText("d1")).toEqual({ markdown: expect.stringContaining("assets/a.png"), path: "post.md", vaultId: "v1", shown: null });
+    expect(await publishedTabText("d1")).toEqual({ markdown: expect.stringContaining("assets/a.png"), path: "post.md", vaultId: "v1", ownerId: expect.any(String), shown: null });
   });
 
   it("is the text of a tab whose sibling is the published one", async () => {

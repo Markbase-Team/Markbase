@@ -21,10 +21,18 @@ import { useDocsPorts } from "./ports";
 import { useEmbedMode } from "./embed-mode";
 import { sanitizePathSegment } from "@markbase/shared/shared-vault";
 import { type ImportedNote, type ImportSource } from "@markbase/shared/docs/import-notes";
+import type { VaultKind } from "@markbase/shared/docs";
 import { ICLOUD_NOTE, ImportSourcePicker, isICloudFolder, type VaultStart } from "./import-source";
 import { createNotes, notesFromPick, type ImportResult } from "./import-files";
 
-export type VaultMeta = { id: string; name: string };
+export type VaultMeta = {
+  id: string;
+  name: string;
+  /** Whose it is. Not known for one read from this machine's own list, until the server's arrives. */
+  kind?: VaultKind;
+  /** What the person is in it. A vault from this machine's own list is theirs until the server says otherwise. */
+  role?: "owner" | "member";
+};
 
 /**
  * Create a vault. A vault is a cloud row (name + owner); its LOCAL folder is

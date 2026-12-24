@@ -1,3 +1,5 @@
+import type { VaultKind } from "./knowledge";
+
 // What the app is told about the dream: Zeroth reading a vault's
 // Knowledge and keeping files of its own about what is in it. The server answers these
 // (@markbase/docs handlers/dream.ts), the app shows them.
@@ -11,8 +13,8 @@ export type DreamStatus =
 /** A vault's dream. Not available: this instance has no Zeroth. */
 export type VaultDream = { available: false } | ({ available: true } & DreamStatus);
 
-/** One document's part in the dream: written by it, or read by it when `path` is in Knowledge. `id` is the document to move, which is not the one asked about when that is a second tab. */
-export type DocDream = { available: false } | { available: true; written: boolean; id: string; path: string };
+/** One document's part in the dream: written by it, or read by it when `path` is in Knowledge. `id` is the document to move, which is not the one asked about when that is a second tab. `mine`: the reader wrote it, and nobody else can make it private. */
+export type DocDream = { available: false } | { available: true; written: boolean; id: string; path: string; kind: VaultKind; mine: boolean };
 
 /** Which side of a conflict stands: this document's words, the other's, or both, because they do not contradict each other. */
 export type ConflictChoice = "this" | "other" | "both";

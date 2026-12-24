@@ -1,4 +1,5 @@
 import { supabase } from "@markbase/server/supabase";
+import type { VaultKind } from "@markbase/shared/docs";
 import { rebaseToVaultRoot, filesUnder, normalizePath } from "@markbase/shared/folders";
 
 // Data layer for docs.vaults.
@@ -17,11 +18,15 @@ export interface VaultRow {
   id: string;
   name: string;
   owner_id: string;
+  kind: VaultKind;
   created_at: string;
   updated_at: string;
 }
 
-/** The user's vaults, oldest first — the first is their default. */
+/** What a person is in a vault they can open: its owner, or in the team whose it is. */
+export type VaultRole = "owner" | "member";
+
+/** The vaults that are the user's own, oldest first — the first is their default. */
 export async function listVaultsForUser(userId: string): Promise<VaultRow[]> {
   const { data, error } = await db()
     .from("vaults")
@@ -38,14 +43,41 @@ export async function getVault(id: string): Promise<VaultRow | null> {
   return (data as VaultRow | null) ?? null;
 }
 
+/** What `userId` is in this vault, or null when they are not in it. */
+export async function roleInVault(vault: VaultRow, userId: string): Promise<VaultRole | null> {
+  if (vault.owner_id === userId) return "owner";
+  if (vault.kind !== "team") return null;
+  const { data, error } = await db().from("vault_members").select("user_id").eq("vault_id", vault.id).eq("user_id", userId).maybeSingle();
+  if (error) throw error;
+  return data ? "member" : null;
+}
+
+/** The team vaults of other people that the user is in, oldest first. */
+export async function listTeamVaultsOfOthers(userId: string): Promise<VaultRow[]> {
+  const { data, error } = await db().from("vault_members").select("vault_id").eq("user_id", userId);
+  if (error) throw error;
+  if (data.length === 0) return [];
+  const vaults = await db().from("vaults").select("*").in("id", data.map((r) => r.vault_id as string)).eq("kind", "team").neq("owner_id", userId).order("created_at", { ascending: true });
+  if (vaults.error) throw vaults.error;
+  return vaults.data as VaultRow[];
+}
+
+/**
+ * May `userId` put things in this vault: is it theirs, or their team's? What
+ * they put there is theirs alone until it is in Knowledge.
+ */
+export async function isInVault(vaultId: string, userId: string): Promise<boolean> {
+  const vault = await getVault(vaultId);
+  return vault !== null && (await roleInVault(vault, userId)) !== null;
+}
+
 /**
  * Does `userId` own vault `vaultId`? A vault that does not exist is not theirs
  * either — the two are deliberately one answer, so a caller probing ids learns
  * nothing about vaults that are not its own.
  *
- * A vault has no members: documents do. So "may write into this vault" means
- * "owns it", and every endpoint that takes a vault_id — creating a document,
- * listing or storing its media — asks this before touching the vault.
+ * Every endpoint that takes a vault_id asks this, or isInVault where anyone in
+ * the team may, before touching the vault.
  *
  * Incident, 2026-10-30: a desktop app signed into a second account kept the
  * first account's vault folders mounted, listed them under the new key (zero
@@ -61,12 +93,12 @@ export async function userOwnsVault(vaultId: string, userId: string): Promise<bo
 
 /**
  * May `userId` read what a vault's connections have brought in (the paths and
- * services its events name)? Its owner may; so may anyone who holds a
+ * services its events name)? Whoever is in it may; so may anyone who holds a
  * membership on a document in it, since that is whose `covers` and `service`
  * the offers are for. Nothing a stranger probing ids can tell from the answer.
  */
 export async function userCanSeeVault(vaultId: string, userId: string): Promise<boolean> {
-  if (await userOwnsVault(vaultId, userId)) return true;
+  if (await isInVault(vaultId, userId)) return true;
   const { data: memberships, error } = await db().from("members").select("doc_id").eq("user_id", userId);
   if (error) throw error;
   const docIds = (memberships ?? []).map((m) => m.doc_id as string);

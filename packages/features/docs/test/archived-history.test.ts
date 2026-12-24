@@ -84,7 +84,7 @@ vi.mock("../src/server/crdt-store", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/server/crdt-store")>()),
   broadcastCrdt: async () => {},
 }));
-vi.mock("../src/server/members", () => ({ getMemberCapability: async () => null }));
+vi.mock("../src/server/members", () => ({ getDocAccess: async () => null, teamDocs: async () => new Set() }));
 vi.mock("../src/server/links", () => ({ getLinkByToken: async () => null }));
 vi.mock("../src/server/owner-name", () => ({ ownerDisplayName: async () => "Jessie" }));
 vi.mock("../src/server/confirmations", () => ({ listConfirmations: async () => confirmations }));

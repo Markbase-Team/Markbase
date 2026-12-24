@@ -21,12 +21,12 @@ vi.mock("../src/server/zeroth", async (importOriginal) => ({
 vi.mock("../src/server/dream", () => ({ startDream: (v: object) => startDream(v), checkDream: (id: string) => checkDream(id) }));
 vi.mock("../src/server/dream-files", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/server/dream-files")>()),
-  docDreamOf: async () => ({ written: false, id: "doc_1", path: "Diary.md" }),
+  docDreamOf: async () => ({ written: false, id: "doc_1", path: "Diary.md", kind: "personal", author: "owner_1" }),
 }));
 vi.mock("../src/server/vaults", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/server/vaults")>()),
   getVault: async (id: string) => (id === "vault_1" ? VAULT : null),
-  userOwnsVault: async () => true,
+  isInVault: async () => true, roleInVault: async (v: { owner_id: string }, userId: string) => (v.owner_id === userId ? "owner" : null), listTeamVaultsOfOthers: async () => [], userOwnsVault: async () => true,
   convertFolderToVault: () => convertFolderToVault(),
 }));
 vi.mock("../src/server/documents", async (importOriginal) => ({
@@ -36,7 +36,7 @@ vi.mock("../src/server/documents", async (importOriginal) => ({
   createDocument: async () => ({ ...ROW, id: "doc_3" }),
   listDocumentsForUser: async () => [{ path: "Private/work/a.md" }, { path: "home/b.md" }, { path: null }],
 }));
-vi.mock("../src/server/members", () => ({ getMemberCapability: async () => "editor", setMemberPath: async () => true, removeMember: async () => true }));
+vi.mock("../src/server/members", () => ({ getDocAccess: async () => ({ capability: "editor", team: false }), teamDocs: async () => new Set(), setMemberPath: async () => true, removeMember: async () => true }));
 vi.mock("../src/server/links", () => ({ getLinkByToken: async () => null }));
 vi.mock("../src/server/owner-name", () => ({ ownerDisplayName: async () => "Jessie" }));
 vi.mock("@markbase/server/db/agent-sessions", async (importOriginal) => ({
@@ -111,7 +111,7 @@ describe("a vault's dream", () => {
 
 describe("a document's part in the dream", () => {
   it("is where it is", async () => {
-    expect((await call(docDreamEndpoint, PERSON, "doc_1")).body).toEqual({ available: true, written: false, id: "doc_1", path: "Diary.md" });
+    expect((await call(docDreamEndpoint, PERSON, "doc_1")).body).toEqual({ available: true, written: false, id: "doc_1", path: "Diary.md", kind: "personal", mine: true });
     configured = false;
     expect((await call(docDreamEndpoint, PERSON, "doc_1")).body).toEqual({ available: false });
   });
