@@ -56,6 +56,7 @@ copy drifts, and the bug it causes shows up somewhere else.
 | Run a vault's dream, or ask how it is going | `startDream(vault)`, `checkDream(vaultId)` (it saves a run that has ended); is there a Zeroth at all: `zerothConfigured()` — `@markbase/docs/server` | calling Zeroth, or reading `ZEROTH_URL`, `docs.dreams` or `docs.dream_texts`, yourself |
 | Which passages of a document another document contradicts, and saying which stands | `useConflicts(docId, enabled)` (`use-conflicts.ts` in `packages/features/docs/src/ui`), drawn by `DocConflicts`; on the server `conflictsOf(docId)`, `settleConflict(...)` — `@markbase/docs/server`, and check that the caller can open the other document too | reading `docs.dream_findings`, showing a conflict as a comment |
 | Find a passage of markdown in the open editor | `quoteRangeIn(doc, quoteAsRead(markdown))` — `@markbase/shared/docs` | stripping the markdown yourself |
+| What is in a vault's trash, and taking a document out of it | `trashOf(vaultId)`, `restoreFromTrash(docId, ownerId)` — `@markbase/docs/server`; the window is `TrashDialog` (`trash-dialog.tsx` in `packages/features/docs/src/ui`) | clearing `deleted_at` yourself |
 | A small panel opened from a button | `Popover` — `@markbase/ui/popover` | an absolutely positioned box |
 
 Before writing a helper, search for one (`git grep`) and add a row here when

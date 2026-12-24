@@ -86,6 +86,22 @@ export async function documentsToDream(vaultId: string): Promise<DocumentRow[]> 
   return found.filter((row) => inKnowledge(places.get(row.id)!.path));
 }
 
+/** A vault's deleted documents that a person made, newest first. */
+export async function trashedDocuments(vaultId: string, limit: number): Promise<(Placed & Pick<DocumentRow, "title"> & { deleted_at: string })[]> {
+  const { data, error } = await supabase
+    .schema("docs")
+    .from("documents")
+    .select("id, title, path, tab_group_id, position, created_at, deleted_at")
+    .eq("vault_id", vaultId)
+    .eq("is_dream", false)
+    .not("deleted_at", "is", null)
+    .order("deleted_at", { ascending: false })
+    .order("id")
+    .limit(limit);
+  if (error) throw error;
+  return data;
+}
+
 /** Whether the dream wrote a document, and where it is, which says whether the dream reads it. */
 export async function docDreamOf(docId: string): Promise<{ written: boolean; id: string; path: string }> {
   const { data, error } = await supabase.schema("docs").from("documents").select("*").eq("id", docId).single();

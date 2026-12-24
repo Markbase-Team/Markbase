@@ -130,6 +130,8 @@ Each endpoint lists the **minimum role** it needs. Roles are ranked `owner > edi
 | `POST   $BASE/docs/:id/revisions/accept` | editor | Accept revisions: keep the text, drop the mark |
 | `POST   $BASE/docs/:id/revisions/reject` | editor | Reject revisions: put the accepted text back |
 | `PUT    $BASE/docs/:id/tracking` | editor | Turn track changes on or off |
+| `GET    $BASE/vaults/:id/trash` | owner | The documents in a vault's trash, newest first |
+| `POST   $BASE/docs/:id/untrash` | owner | Take a deleted document out of the trash |
 | `GET    $BASE/me` | signed-in | Whose key this is: the owner's id and name, and the connection |
 | `GET    $BASE/me/profile` | signed-in | The account's display name and sign-in name |
 
@@ -387,6 +389,26 @@ curl -s -X POST -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' \
 
 ```bash
 curl -s -X PUT -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' -d '{"on":false}' "$BASE/docs/$ID/tracking"
+```
+
+### The documents in a vault's trash, newest first
+`GET /vaults/:id/trash` · role: **owner** · scope: read
+
+- **When:** When the person wants a deleted document back, or asks what was deleted. Restore one with docs_untrashDoc.
+- **Output:** { docs: [{ id, title, path, deleted_at, tab_of }], more }
+
+```bash
+curl -s -H "$AUTH" -H "$CLIENT" "$BASE/vaults/$VAULT/trash" | jq '.docs'
+```
+
+### Take a deleted document out of the trash
+`POST /docs/:id/untrash` · role: **owner** · scope: write
+
+- **When:** To undo deleting a document. It comes back where it was, with its text, comments, history and sharing. docs_listTrash gives the ids.
+- **Output:** { ok, url }
+
+```bash
+curl -s -X POST -H "$AUTH" -H "$CLIENT" "$BASE/docs/$ID/untrash"
 ```
 
 ## Capabilities

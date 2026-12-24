@@ -469,7 +469,7 @@ export function VaultTree({
         ? `Delete the folder "${name}"?`
         : `Delete "${name}" and the ${victims.length} document${victims.length === 1 ? "" : "s"} in it?\n\n` +
             victims.map((d) => `  • ${d.title || "Untitled"}`).join("\n") +
-            `\n\nThis can't be undone.`
+            `\n\nYou can restore ${victims.length === 1 ? "it" : "them"} from Trash, in the vault's menu.`
     );
     if (!ok) return;
     setBusy(true);
@@ -492,7 +492,7 @@ export function VaultTree({
 
   async function remove(id: string) {
     if (deleting) return;
-    if (!confirm("Delete this document? This can't be undone.")) return;
+    if (!confirm("Delete this document? You can restore it from Trash, in the vault's menu.")) return;
     setDeleting(id);
     try {
       const res = await api.request(`/api/v1/docs/${id}`, { method: "DELETE" });
