@@ -1,5 +1,9 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { createDoc, getMarkdown, setMarkdown } from "../../src/docs/crdt";
+import { mergeSnapshot } from "../../src/docs/crdt-merge";
+import { restore, snapshot } from "../../src/docs/sync";
+import { VersionTracker } from "../../src/docs/version-tracker";
+import { checkpoint, listVersions, versionContent, versionCount } from "../../src/docs/versions";
 import { SyncSession, type DocStore, type DocPubSub } from "../../src/docs/transport";
 
 // In-memory store + pub/sub so the sync lifecycle is testable without Supabase.
@@ -122,5 +126,68 @@ describe("SyncSession: whose images a save carries", () => {
     expect(told).toEqual([["b.png"], ["b.png"]]);
     a.close();
     theirs.close();
+  });
+});
+
+// On 2026-12-24 a browser tab lost its channel, went on showing the text of an
+// hour before, and recorded that text as a version when its person typed: the
+// history read as if they had deleted an agent's lines.
+describe("SyncSession: a client that missed edits", () => {
+  /** A cloud that merges what it is sent, and a bus whose connection can drop. */
+  async function behind() {
+    let state = snapshot(createDoc("# Doc\n\n- one\n\n- two\n"));
+    let joined = (): void => {};
+    let reachable = true;
+    const store: DocStore = {
+      load: async () => {
+        if (!reachable) throw new Error("offline");
+        return state;
+      },
+      save: async (_id, s) => void (state = mergeSnapshot(state, s).state),
+    };
+    const bus: DocPubSub = {
+      publish: () => {},
+      subscribe: (_id, _onUpdate, onJoined) => {
+        joined = onJoined ?? joined;
+        return () => {};
+      },
+    };
+    const session = await SyncSession.open("d", createDoc(), store, bus);
+    const agent = restore(state);
+    setMarkdown(agent, getMarkdown(agent).replace("- one", "- one, by an agent"));
+    checkpoint(agent, { agents: ["claude"] });
+    state = mergeSnapshot(state, snapshot(agent)).state;
+    return { session, rejoin: () => joined(), offline: () => void (reachable = false) };
+  }
+
+  it("fetches them when its channel is joined again", async () => {
+    const { session, rejoin } = await behind();
+    expect(getMarkdown(session.doc)).not.toContain("by an agent");
+    rejoin();
+    await vi.waitFor(() => expect(getMarkdown(session.doc)).toContain("by an agent"));
+    session.close();
+  });
+
+  it("records what was typed on top of them, and still as its own", async () => {
+    const { session } = await behind();
+    const versions = new VersionTracker(session.doc, "editor");
+    setMarkdown(session.doc, getMarkdown(session.doc).replace("- two", "- two, typed"), "editor");
+    expect(await session.catchUp()).toBe(true);
+    const later = Date.now() + 10 * 60_000;
+    expect(versions.due(later)).toBe(true);
+    expect(versions.record({ author: "Jessie" }, later)).toBe(true);
+    const last = versionCount(session.doc) - 1;
+    expect(versionContent(session.doc, last)).toBe("# Doc\n\n- one, by an agent\n\n- two, typed\n");
+    expect(listVersions(session.doc)[last]).toMatchObject({ author: "Jessie", added: 2, removed: 0 });
+    session.close();
+  });
+
+  it("says so when it cannot ask", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { session, offline } = await behind();
+    offline();
+    expect(await session.catchUp()).toBe(false);
+    session.close();
+    warn.mockRestore();
   });
 });

@@ -89,17 +89,16 @@ export class SupabaseDocPubSub implements DocPubSub {
     private readonly legacyRelay: boolean = LEGACY_PUBLIC_RELAY
   ) {}
 
+  private open(docId: string, which: "live" | "legacy"): RealtimeChannel {
+    return which === "live"
+      ? this.client.channel(docTopic(docId), { config: { broadcast: { self: false }, private: true } })
+      : this.client.channel(legacyDocTopic(docId), { config: { broadcast: { self: false } } });
+  }
+
   private ensure(docId: string): DocChannels {
     let chs = this.channels.get(docId);
     if (!chs) {
-      chs = {
-        live: this.client.channel(docTopic(docId), {
-          config: { broadcast: { self: false }, private: true },
-        }),
-        legacy: this.legacyRelay
-          ? this.client.channel(legacyDocTopic(docId), { config: { broadcast: { self: false } } })
-          : null,
-      };
+      chs = { live: this.open(docId, "live"), legacy: this.legacyRelay ? this.open(docId, "legacy") : null };
       this.channels.set(docId, chs);
     }
     return chs;
@@ -125,23 +124,55 @@ export class SupabaseDocPubSub implements DocPubSub {
     await Promise.all(targets.map((ch) => sendOn(ch, docId, payload)));
   }
 
-  subscribe(docId: string, onUpdate: (update: Uint8Array) => void): () => void {
+  subscribe(docId: string, onUpdate: (update: Uint8Array) => void, onJoined?: () => void): () => void {
     const chs = this.ensure(docId);
+    let stopped = false;
+    const timers = new Set<ReturnType<typeof setTimeout>>();
     const deliver = (msg: { payload: { u: string } }): void =>
       onUpdate(base64ToBytes(msg.payload.u));
-    for (const ch of chs.legacy ? [chs.live, chs.legacy] : [chs.live]) {
+
+    const listen = (which: "live" | "legacy", closes: number): void => {
+      const ch = chs[which];
+      if (!ch) return;
       ch.on("broadcast", { event: UPDATE_EVENT }, deliver);
-      ch.subscribe();
-    }
+      ch.subscribe((status) => {
+        if (stopped || chs[which] !== ch) return;
+        if (status === "SUBSCRIBED") {
+          closes = 0;
+          // Said for the live channel alone: the legacy one carries the same.
+          if (which === "live") onJoined?.();
+          return;
+        }
+        // realtime-js joins again by itself after an error or a lost socket.
+        // A channel the SERVER closed (its token ran out in a background tab)
+        // is dropped for good, so it needs a new one.
+        if (status !== "CLOSED") return;
+        const timer = setTimeout(() => {
+          timers.delete(timer);
+          chs[which] = this.open(docId, which);
+          listen(which, closes + 1);
+        }, rejoinDelay(closes));
+        timers.add(timer);
+      });
+    };
+    listen("live", 0);
+    listen("legacy", 0);
+
     return () => {
-      const c = this.channels.get(docId);
-      if (!c) return;
+      stopped = true;
+      for (const t of timers) clearTimeout(t);
+      if (this.channels.get(docId) !== chs) return;
       this.channels.delete(docId);
-      for (const ch of c.legacy ? [c.live, c.legacy] : [c.live]) {
+      for (const ch of chs.legacy ? [chs.live, chs.legacy] : [chs.live]) {
         void this.client.removeChannel(ch).catch(() => {});
       }
     };
   }
+}
+
+/** How long to wait before opening a channel again the server has closed `closes` times running. */
+function rejoinDelay(closes: number): number {
+  return Math.min(1_000 * 2 ** closes, 30_000);
 }
 
 async function sendOn(

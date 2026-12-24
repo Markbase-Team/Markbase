@@ -183,14 +183,14 @@ function unwatch(docId: string, wc: WebContents): void {
  *
  * They apply it as an ordinary Yjs update, which is a MERGE, not a replacement —
  * so a renderer that was served a stale cache catches up without losing anything
- * typed in the meantime.
+ * typed in the meantime. `except` is a window that is handed the snapshot another way.
  */
-function fanOut(docId: string, snapshot: Uint8Array): void {
+function fanOut(docId: string, snapshot: Uint8Array, except?: WebContents): void {
   const w = watchers.get(docId);
   if (!w) return;
   for (const wc of w.renderers) {
     if (wc.isDestroyed()) w.renderers.delete(wc);
-    else wc.send(`crdt:update:${docId}`, Buffer.from(snapshot));
+    else if (wc !== except) wc.send(`crdt:update:${docId}`, Buffer.from(snapshot));
   }
 }
 
@@ -271,6 +271,20 @@ export async function crdtLoad(docId: string, wc: WebContents): Promise<Uint8Arr
  */
 export function crdtHas(docId: string): boolean {
   return existsSync(snapshotPath(docId));
+}
+
+/**
+ * `DocStore.loadNewer`: ask the cloud now for what this process has not passed
+ * on yet. The window asking gets it as the answer, and every other window with
+ * the document open is told as usual.
+ */
+export async function crdtLoadNewer(docId: string, asking: WebContents): Promise<Uint8Array | null> {
+  const newer = (await cloud().store.loadNewer?.(docId)) ?? null;
+  if (newer) {
+    writeCached(docId, newer);
+    fanOut(docId, newer, asking);
+  }
+  return newer;
 }
 
 /** `DocStore.save`: cache it, then persist to the cloud. */

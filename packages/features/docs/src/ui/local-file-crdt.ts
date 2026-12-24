@@ -132,6 +132,11 @@ export class LocalFileSession {
     for (const l of this.listeners) l();
   }
 
+  /** The file is watched, so there is never anything to fetch. */
+  catchUp(): Promise<boolean> {
+    return Promise.resolve(true);
+  }
+
   private edited(): void {
     this.edits++;
     if (!this.state.dirty) {

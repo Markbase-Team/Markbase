@@ -244,6 +244,11 @@ export class CrdtChangesFeed {
 
 const CHANGES_PATH = "/api/v1/docs/crdt/changes";
 
+/** Where a document's snapshot is; with `after`, only if it is newer than that version. */
+function snapshotPath(docId: string, after?: number): string {
+  return `/api/v1/docs/${docId}/crdt${after === undefined ? "" : `?after=${after}`}`;
+}
+
 /**
  * The store and the pub/sub, sharing what they know: a save learns the new
  * version, and the poller skips a change it already holds.
@@ -278,6 +283,7 @@ export class ApiCrdtTransport {
     this.store = {
       load: (docId) => this.load(docId),
       save: (docId, snapshot, images) => this.save(docId, snapshot, images),
+      loadNewer: (docId) => this.loadNewer(docId),
     };
     this.pubsub = {
       publish: () => {
@@ -348,7 +354,23 @@ export class ApiCrdtTransport {
         ),
       this.opts.onRetry
     );
+    // One past what this client holds is its own save and nothing else. Further
+    // than that, the save was merged with someone's edit this client has not
+    // seen: noting the version would make the poll skip that edit.
+    if (body.version === (this.versions.get(docId) ?? 0) + 1) this.note(docId, body.version);
+  }
+
+  /** The snapshot when it is newer than the one this client holds. */
+  private async loadNewer(docId: string): Promise<Uint8Array | null> {
+    const held = this.versions.get(docId);
+    const body = await retryingDb(
+      `loading what is new in ${docId}`,
+      async () => asDbResult<CrdtSnapshotResponse>(await this.request(snapshotPath(docId, held))),
+      this.opts.onRetry
+    );
+    if (body.unchanged || !body.state) return null;
     this.note(docId, body.version);
+    return base64ToBytes(body.state);
   }
 
   private note(docId: string, version: number): void {
@@ -467,11 +489,7 @@ export class ApiCrdtTransport {
 
   /** Fetch a document's snapshot and hand it to its subscribers as an update. */
   private async fetchAndDeliver(docId: string, after?: number): Promise<void> {
-    const path =
-      after === undefined
-        ? `/api/v1/docs/${docId}/crdt`
-        : `/api/v1/docs/${docId}/crdt?after=${after}`;
-    const res = await asDbResult<CrdtSnapshotResponse>(await this.request(path));
+    const res = await asDbResult<CrdtSnapshotResponse>(await this.request(snapshotPath(docId, after)));
     if (res.error) throw new Error(res.error.message);
     const body = res.data;
     if (body.unchanged || !body.state) return;

@@ -23,6 +23,12 @@ export interface DocStore {
   load(docId: string): Promise<Uint8Array | null>;
   /** `images` are the names (`refNames`) of the images added here since the last save, and not only heard of from others. */
   save(docId: string, snapshot: Uint8Array, images?: string[]): Promise<void>;
+  /**
+   * The snapshot if it is newer than what this client has been given, null when
+   * there is nothing newer. A store that cannot tell leaves it out, and a
+   * session catching up loads the whole document. Rejects when it cannot ask.
+   */
+  loadNewer?(docId: string): Promise<Uint8Array | null>;
 }
 
 /** A pub/sub channel carrying binary Yjs updates, keyed by document id. */
@@ -37,11 +43,23 @@ export interface DocPubSub {
    * sync, and is logged, not thrown.
    */
   publish(docId: string, update: Uint8Array): void | Promise<void>;
-  subscribe(docId: string, onUpdate: (update: Uint8Array) => void): () => void;
+  /**
+   * `onJoined` is called each time the channel is joined, the first time and
+   * after every lost connection: what was sent in between never arrives, so
+   * the subscriber has to ask for it. A channel that misses nothing (a poll
+   * with a cursor) never calls it.
+   */
+  subscribe(docId: string, onUpdate: (update: Uint8Array) => void, onJoined?: () => void): () => void;
 }
 
 const REMOTE: Origin = "remote";
 const PERSIST: Origin = "persist";
+/**
+ * What `catchUp` fetched. Other people's text like REMOTE, but apart from it:
+ * hearing it late says nothing about whose turn it is to record a version
+ * (version-tracker.ts).
+ */
+export const CATCH_UP_ORIGIN: Origin = "catch-up";
 
 /**
  * How long to wait for typing to pause before writing the snapshot, and the
@@ -60,9 +78,12 @@ const SAVE_QUIET_MS = 800;
 const SAVE_MAX_WAIT_MS = 5_000;
 
 export class SyncSession {
+  private closed = false;
+
   private constructor(
     readonly docId: string,
     readonly doc: Y.Doc,
+    private readonly store: DocStore,
     private readonly unsubscribe: () => void,
     /** Write any snapshot still waiting on the debounce below. */
     private readonly flushSave: () => void
@@ -90,9 +111,12 @@ export class SyncSession {
     if (persisted) Y.applyUpdate(doc, persisted, PERSIST);
     else await store.save(docId, snapshot(doc));
 
-    const unsubscribe = pubsub.subscribe(docId, (update) => {
-      Y.applyUpdate(doc, update, REMOTE);
-    });
+    let session: SyncSession | null = null;
+    const unsubscribe = pubsub.subscribe(
+      docId,
+      (update) => Y.applyUpdate(doc, update, REMOTE),
+      () => void session?.catchUp()
+    );
 
     // The snapshot is taken when the save FIRES, not when it is scheduled, so a
     // deferred write still carries everything typed since.
@@ -110,7 +134,7 @@ export class SyncSession {
       if (before) for (const n of namesAdded(before, names())) added.add(n);
       before = null;
     };
-    const heard = (origin: Origin) => origin === REMOTE || origin === PERSIST;
+    const heard = (origin: Origin) => origin === REMOTE || origin === PERSIST || origin === CATCH_UP_ORIGIN;
     doc.on("beforeTransaction", (tr: Y.Transaction) => {
       if (heard(tr.origin as Origin)) endRun();
       else before ??= names();
@@ -152,7 +176,27 @@ export class SyncSession {
       scheduleSave(); // durable, shortly: it is the whole document
     });
 
-    return new SyncSession(docId, doc, unsubscribe, flushSave);
+    session = new SyncSession(docId, doc, store, unsubscribe, flushSave);
+    return session;
+  }
+
+  /**
+   * Fetch what this replica has missed: after a lost connection, and before
+   * anything that speaks for the whole document, such as recording a version.
+   * True when it now holds everything saved; false when the store could not
+   * be asked, and it may be behind.
+   */
+  async catchUp(): Promise<boolean> {
+    if (this.closed) return false;
+    try {
+      const newer = await (this.store.loadNewer ? this.store.loadNewer(this.docId) : this.store.load(this.docId));
+      if (this.closed) return false;
+      if (newer) Y.applyUpdate(this.doc, newer, CATCH_UP_ORIGIN);
+      return true;
+    } catch (e) {
+      console.warn(`[crdt] ${this.docId} may be behind: ${e instanceof Error ? e.message : String(e)}`);
+      return false;
+    }
   }
 
   /**
@@ -168,6 +212,7 @@ export class SyncSession {
 
   /** Stop syncing. Anything the debounce was holding is written first. */
   close(): void {
+    this.closed = true;
     this.flushSave();
     this.unsubscribe();
   }

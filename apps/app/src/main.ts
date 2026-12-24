@@ -136,6 +136,7 @@ import {
   configureCrdtHost,
   crdtHas,
   crdtLoad,
+  crdtLoadNewer,
   crdtSave,
   crdtRelease,
   crdtReleaseAll,
@@ -3839,6 +3840,10 @@ app.whenReady().then(async () => {
       return bytes ? Buffer.from(bytes) : null;
     }
   );
+  ipcMain.handle("crdt:loadNewer", async (e, arg: { docId: string }) => {
+    const bytes = await crdtLoadNewer(arg.docId, e.sender);
+    return bytes ? Buffer.from(bytes) : null;
+  });
   ipcMain.handle("crdt:has", (_e, arg: { docId: string }): boolean => crdtHas(arg.docId));
   ipcMain.handle(
     "crdt:save",

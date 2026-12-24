@@ -16,7 +16,7 @@
 
 import * as Y from "yjs";
 import { VaultDoc, LOCAL_ORIGIN, type ApplyResult } from "./vault";
-import { SyncSession, type DocStore, type DocPubSub } from "./transport";
+import { CATCH_UP_ORIGIN, SyncSession, type DocStore, type DocPubSub } from "./transport";
 import { VersionTracker } from "./version-tracker";
 import { addAgentReads, type AgentReadTally } from "./analytics";
 import { getMarkdown, setMarkdown, type Origin } from "./crdt";
@@ -31,7 +31,7 @@ import type { VaultSyncFs, VaultBaseStore } from "../storage";
 const DISCARD_ORIGIN = "vault:discard";
 
 /** The origins a cloud update arrives under (SyncSession's words for them). */
-const CLOUD_ORIGINS = new Set<Origin>(["remote", "persist"]);
+const CLOUD_ORIGINS = new Set<Origin>(["remote", "persist", CATCH_UP_ORIGIN]);
 
 export interface VaultSyncOpenOptions {
   /**
