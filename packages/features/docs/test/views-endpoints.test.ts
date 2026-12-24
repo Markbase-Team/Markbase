@@ -135,7 +135,7 @@ describe("docs_setProperty", () => {
   it("changes that one line, in the caller's name, and nothing when unchanged", async () => {
     docs.set("todo", createDoc(TODO));
     const r = await call(H.setPropertyEndpoint, PERSON, { id: "todo", body: { key: "done", value: true } });
-    expect(r.body).toEqual({ key: "done", value: true, changed: true });
+    expect(r.body).toEqual({ key: "done", value: true, changed: true, url: expect.stringContaining("/dashboard/documents/") });
     expect(getMarkdown(docs.get("todo")!)).toBe(TODO.replace("done: false", "done: true"));
     expect(edits).toEqual([{ id: "todo", label: "Set done" }]);
     expect((await call(H.setPropertyEndpoint, PERSON, { id: "todo", body: { key: "done", value: true } })).body.changed).toBe(false);
@@ -166,7 +166,7 @@ describe("docs_updateWhere", () => {
       },
     });
     expect(r.status).toBe(200);
-    expect(r.body.updated).toEqual([{ id: "billing", title: "billing" }]);
+    expect(r.body.updated).toEqual([{ id: "billing", title: "billing", url: expect.stringContaining("/dashboard/documents/billing") }]);
     expect(getMarkdown(docs.get("billing")!)).toBe("---\ncovers: [src/billing/**]\nowner: human:owner_1\nneeds_review: true\nreview_commit: abc123\n---\n\n# Billing\n");
     expect(getMarkdown(docs.get("auth")!)).not.toContain("needs_review");
     expect(edits).toEqual([{ id: "billing", label: "Set needs_review, review_commit (view affected)" }]);

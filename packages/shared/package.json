@@ -13,6 +13,7 @@
     "./browser": "./src/browser.ts",
     "./caller": "./src/caller.ts",
     "./connect-links": "./src/connect-links.ts",
+    "./document-url": "./src/document-url.ts",
     "./downloads": "./src/downloads.ts",
     "./host": "./src/host.ts",
     "./embed-cookies": "./src/embed-cookies.ts",

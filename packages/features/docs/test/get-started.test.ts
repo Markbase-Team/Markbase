@@ -64,6 +64,7 @@ describe("GET /docs/start", () => {
       {
         id: "doc_1",
         title: "Welcome to Markbase 👋",
+        url: "https://markbase.so/dashboard/documents/doc_1?vault=vault_a",
         excerpt: "This is your first document.",
         vault_id: "vault_a",
         updated_at: "2026-11-21T00:00:00Z",

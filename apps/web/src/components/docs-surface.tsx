@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { useSearchParams } from "next/navigation";
+import { documentIdFromPath, documentPath } from "@markbase/shared/document-url";
 import { EMBED_READY_MESSAGE } from "@markbase/shared/embed-cookies";
 import { DocsShell, EmbedModeProvider, browserDocsPorts, type DocsRouting } from "@markbase/docs/ui";
 
@@ -23,18 +24,7 @@ import { DocsShell, EmbedModeProvider, browserDocsPorts, type DocsRouting } from
  * Declared here instead, it never crosses the boundary: the layout passes only
  * strings, and the routing object is created on the client where it is used.
  */
-const routing: DocsRouting = {
-  docUrl(docId, vault) {
-    const q = vault ? `?vault=${encodeURIComponent(vault)}` : "";
-    return docId ? `/dashboard/documents/${docId}${q}` : `/dashboard/documents${q}`;
-  },
-  idFromPath(path) {
-    const parts = path.split("/").filter(Boolean);
-    return parts[0] === "dashboard" && parts[1] === "documents" && parts[2]
-      ? parts[2]
-      : null;
-  },
-};
+const routing: DocsRouting = { docUrl: documentPath, idFromPath: documentIdFromPath };
 
 export function DocsSurface({
   userId,

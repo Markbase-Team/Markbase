@@ -1,3 +1,4 @@
+import { documentPath } from "@markbase/shared/document-url";
 import { notFound, redirect } from "next/navigation";
 import { emptyDocJson } from "@markbase/shared/docs";
 import { getCurrentUser } from "@/lib/supabase/server";
@@ -69,7 +70,7 @@ export default async function ShareLinkPage({
       userId: user.id,
       capability: link.capability,
     });
-    redirect(`/dashboard/documents/${doc.id}`);
+    redirect(documentPath(doc.id));
   }
 
   return (

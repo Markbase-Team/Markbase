@@ -68,6 +68,12 @@ exactly; re-read the doc and copy it verbatim. `409 conflict` → someone edited
 concurrently; re-read and re-apply. If you have a real question for the human,
 **leave a comment** instead of guessing.
 
+## Linking to a document
+
+Every document an endpoint returns carries `url`, the link a person opens it
+with. Give the person that link as it is; never build one from an id. It opens
+for people who already have access. To let someone else in, create a share link.
+
 {{ENDPOINTS}}
 
 ## Capabilities
