@@ -160,8 +160,12 @@ export async function startDream(vault: VaultRow): Promise<boolean> {
   return true;
 }
 
-/** A line the check adds under another: it tells what both documents say, and cites one. The next check adds it again. */
-const CHECK_NOTE = /^\s*(?:[-*]\s)?\s*(?:Disputed, ask a person|Out of date|Changes on \d{4}-\d{2}-\d{2}): /;
+/**
+ * A line the check adds beside another: it tells what both documents say, and
+ * cites one. The next check adds it again. In both of Zeroth's wordings,
+ * "Out of date: …" and "The line below is out of date: …".
+ */
+const CHECK_NOTE = /^\s*(?:[-*]\s)?\s*(?:the line below (?:is )?)?(?:disputed, ask a person|out of date|changes on \d{4}-\d{2}-\d{2}): /i;
 
 /** A page's text without what these documents said, or null when nothing else was on it. Every line of a page cites its document. */
 export function withoutDocuments(body: string, docIds: readonly string[]): string | null {

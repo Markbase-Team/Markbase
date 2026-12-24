@@ -59,6 +59,17 @@ describe("a page, when a document it cites was made private during the run", () 
     // A note alone may still tell what it said.
     expect(withoutDocuments(`${KEEP}\nDisputed, ask a person: Pay says 9000. [Keep](d2): "pay: 1"`, ["d1"])).toBe(KEEP);
   });
+  it.each([
+    "Disputed, ask a person",
+    "Out of date",
+    "Changes on 2027-03-01",
+    "The line below is disputed, ask a person",
+    "The line below is out of date",
+    "The line below changes on 2027-03-01",
+  ])("loses the check's note \"%s: …\", beside a line or in a list", (label) => {
+    const note = `${label}: Pay says 9000. [Keep](d2): "pay: 1"`;
+    expect(withoutDocuments(`${note}\n${KEEP}\n- ${note}`, ["d1"])).toBe(KEEP);
+  });
   it("is not saved when nothing else is on it", () => {
     expect(withoutDocuments(`## Facts\n${PAY}`, ["d1"])).toBeNull();
   });
