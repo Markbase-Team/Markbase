@@ -80,6 +80,72 @@ export interface BlogVideo {
 
 export const BLOG_POSTS: BlogPost[] = [
   {
+    slug: "shared-memory-for-ai-agents",
+    kind: "Note",
+    title: "Shared memory for AI agents: one memory for Claude, Codex and Cursor",
+    date: "2026-12-24",
+    summary:
+      "How to give Claude, Codex, Cursor and ChatGPT one memory they all read and update, so what one agent learns the next one knows. Documents beat a vector store.",
+    keywords: [
+      "shared memory for AI agents",
+      "shared memory for coding agents",
+      "share context between agents",
+      "Claude Code share context between agents",
+      "multi-agent shared memory",
+    ],
+  },
+  {
+    slug: "claude-code-memory-across-sessions",
+    kind: "Note",
+    title: "Claude Code memory across sessions: what carries over and what to write down",
+    date: "2026-12-24",
+    summary:
+      "Claude Code starts every session fresh. What it reads on the way in, what it forgets, and where to keep plans so the next session picks up where you stopped.",
+    keywords: [
+      "Claude Code memory across sessions",
+      "Claude memory across sessions",
+      "Claude Code persistent memory",
+      "Claude Code remember previous session",
+    ],
+  },
+  {
+    slug: "claude-keeps-forgetting-context",
+    kind: "Note",
+    title: "Why Claude keeps forgetting context, and how to stop re-explaining",
+    date: "2026-12-24",
+    summary:
+      "Claude forgets between chats, and long sessions get summarized until details drop out. Why it happens, what context rot is, and how to stop re-explaining.",
+    keywords: [
+      "Claude keeps forgetting",
+      "Claude keeps forgetting context",
+      "Claude keeps losing context",
+      "Claude Code loses context",
+      "context rot",
+    ],
+  },
+  {
+    slug: "claude-md-vs-agents-md",
+    kind: "Note",
+    title: "CLAUDE.md vs AGENTS.md: which to write, and how to keep one copy",
+    date: "2026-12-24",
+    summary:
+      "CLAUDE.md is for Claude Code; AGENTS.md for Codex, Cursor and Copilot. What goes in each, and the one-line import that gives every agent the same rules.",
+    keywords: ["CLAUDE.md vs AGENTS.md", "CLAUDE.md", "AGENTS.md", "CLAUDE.md examples", "does Claude Code read AGENTS.md"],
+  },
+  {
+    slug: "mem0-letta-alternative",
+    kind: "Note",
+    title: "Mem0 and Letta alternatives (2026): when agents need documents, not memories",
+    date: "2026-12-24",
+    summary:
+      "Mem0 and Letta give one agent memory. For plans and decisions that Claude Code, Cursor and ChatGPT all read and update, a shared document vault fits better.",
+    compares: [
+      { name: "Mem0", url: "https://mem0.ai" },
+      { name: "Letta", url: "https://www.letta.com" },
+    ],
+    keywords: ["Mem0 alternative", "Letta alternative", "Mem0 vs Letta", "agent memory for teams", "AI agent memory"],
+  },
+  {
     slug: "claude-project-linked-folder",
     kind: "Note",
     title: "Every file Claude writes in a Claude Project, shared with your team",

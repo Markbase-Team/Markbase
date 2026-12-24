@@ -97,7 +97,7 @@ Both are open source. OpenKnowledge is GPL-3.0 and has no hosted service, so eve
 
 ## Related comparisons
 
-Markbase against the tools people weigh it with: [Markbase vs Notion](/blog/markbase-vs-notion), for a folder of files against a workspace of blocks, and [Markbase vs Obsidian](/blog/markbase-vs-obsidian), for the personal vault that becomes a team's. For keeping a vault in a repository, see [Docs next to code](/docs/docs-next-to-code), and for how agents work in it, [Agents](/docs/agents).
+Markbase against the tools people weigh it with: [Markbase vs Notion](/blog/markbase-vs-notion), for a folder of files against a workspace of blocks, and [Markbase vs Obsidian](/blog/markbase-vs-obsidian), for the personal vault that becomes a team's. For keeping a vault in a repository, see [Docs next to code](/docs/docs-next-to-code), and for how agents work in it, [Agents](/docs/agents). And for agent memory tools, see [Mem0 and Letta alternatives](/blog/mem0-letta-alternative).
 
 ## Where this comes from
 

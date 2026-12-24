@@ -127,6 +127,7 @@ describe("the comparison posts", () => {
 
   it("each have a table, a FAQ with answers, the products they compare and keywords", () => {
     expect(comparisons.map((p) => p.slug)).toEqual([
+      "mem0-letta-alternative",
       "markbase-vs-notion",
       "markbase-vs-obsidian",
       "markbase-vs-openknowledge",
