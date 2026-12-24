@@ -98,6 +98,12 @@ describe("the Connections tab", () => {
     expect(window.location.search).toBe("?vault=v2");
   });
 
+  it("has a Webhooks tab beside it, for the vault the URL names", async () => {
+    const { findByRole, getByRole } = render(shell("vault=v2", "webhooks"));
+    expect(await findByRole("heading", { name: "Webhooks" })).toBeTruthy();
+    expect(getByRole("button", { name: "Close Webhooks" })).toBeTruthy();
+  });
+
   it("opens from a link that names no vault, in the vault already open", async () => {
     const { findByRole } = render(shell("vault=v2"));
     // The vault is open, its tabs restored.

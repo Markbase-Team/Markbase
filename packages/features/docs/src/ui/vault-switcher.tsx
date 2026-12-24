@@ -12,11 +12,11 @@ import {
   FolderMinus,
   HardDrive,
   Pencil,
-  Plug,
   Plus,
   Settings,
   Trash2,
   Users,
+  Webhook,
   Library,
   MoonStar,
 } from "lucide-react";
@@ -39,6 +39,7 @@ import { DreamDialog } from "./dream-dialog";
 import { TrashDialog } from "./trash-dialog";
 import { useHasDream } from "./use-has-dream";
 import { MountVaultDialog } from "./mount-vault-form";
+import { useFlag } from "@markbase/ui/flags";
 import { useNavigation } from "@markbase/ui/navigation";
 import type {} from "./routes";
 
@@ -289,7 +290,7 @@ export function VaultSwitcher({
                         <DropdownMenuSeparator />
                       </>
                     ))}
-                  <ConnectionsItem vaultId={v.id} later={later} />
+                  <WebhooksItem vaultId={v.id} later={later} />
                   <DreamItem vaultId={v.id} onOpen={() => later(() => setDreaming(v))} />
                   <DropdownMenuItem onSelect={() => later(() => setTrash(v))}>
                     <ArchiveRestore className="size-4" />
@@ -353,13 +354,14 @@ export function VaultSwitcher({
   );
 }
 
-/** The vault's Connections, on the page of that name. Rendered only while its flag is on. */
-function ConnectionsItem({ vaultId, later }: { vaultId: string; later: (fn: () => void) => void }) {
+/** The vault's webhooks, on the page of that name. Only while the flag they wait for is on. */
+function WebhooksItem({ vaultId, later }: { vaultId: string; later: (fn: () => void) => void }) {
   const nav = useNavigation();
+  if (!useFlag("runbooks")) return null;
   return (
-    <DropdownMenuItem onSelect={() => later(() => nav.push(nav.routes.connections(vaultId)))}>
-      <Plug className="size-4" />
-      Connections
+    <DropdownMenuItem onSelect={() => later(() => nav.push(nav.routes.webhooks(vaultId)))}>
+      <Webhook className="size-4" />
+      Webhooks
     </DropdownMenuItem>
   );
 }

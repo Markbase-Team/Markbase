@@ -12,8 +12,8 @@ import { isJsonObject, type Json, type JsonObject } from "@markbase/shared/json"
 // Only the tool's own timestamps are used (a PR's commit time, an alert
 // group's created_at and resolved_at), never the time the delivery arrived.
 
-// The sources themselves are vocabulary the browser needs too (the Connections
-// section names them), so they live in @markbase/shared/docs and pass through here.
+// The sources themselves are vocabulary the browser needs too (the Webhooks
+// tab names them), so they live in @markbase/shared/docs and pass through here.
 export { isWebhookSource, WEBHOOK_SOURCES, type WebhookSource };
 
 /** An event as a delivery describes it, before it is linked to any document. */

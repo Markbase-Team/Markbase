@@ -348,7 +348,7 @@ curl -s -X POST -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' -d '
 ### Create a webhook: GitHub or Grafana OnCall send events to a vault's timelines
 `POST /docs/webhooks` · role: **signed-in** · scope: write
 
-- **When:** To put merged pull requests or incidents on the timelines of the documents they are about. Gives the URL and secret to paste into the tool; the secret is shown once, and asking again makes a new one. A person does the same under the vault's settings, Connections.
+- **When:** To put merged pull requests or incidents on the timelines of the documents they are about. Gives the URL and secret to paste into the tool; the secret is shown once, and asking again makes a new one. A person does the same under the vault's settings, Webhooks.
 - **Input:** `{ vault_id, source: github | grafana, repository? }`
 - **Output:** { id, source, vault_id, repository, url, secret, created, how }
 

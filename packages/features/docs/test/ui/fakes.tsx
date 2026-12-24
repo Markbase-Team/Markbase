@@ -63,7 +63,7 @@ export function fakeNavigation(search = "", over: Partial<Navigation> = {}): Nav
     searchParams: new URLSearchParams(search),
     push: vi.fn(),
     refresh: () => {},
-    routes: { connections: (vaultId?: string) => `/connections${vaultId ? `?vault=${vaultId}` : ""}` },
+    routes: { webhooks: (vaultId: string) => `/webhooks?vault=${vaultId}` },
     Link: FakeLink,
     ...over,
   };

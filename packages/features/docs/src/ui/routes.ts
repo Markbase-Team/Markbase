@@ -5,8 +5,8 @@
  */
 declare module "@markbase/ui/navigation" {
   interface ShellRoutes {
-    /** The Connections tab: one vault's GitHub and Grafana OnCall, or the vault the person is in. */
-    connections(vaultId?: string): string;
+    /** The Webhooks tab: one vault's GitHub and Grafana OnCall. */
+    webhooks(vaultId: string): string;
   }
 }
 

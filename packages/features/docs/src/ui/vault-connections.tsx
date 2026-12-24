@@ -16,7 +16,7 @@ import {
 
 // A vault's webhooks: GitHub and Grafana OnCall, so merged pull requests and
 // incidents land on the timelines of the documents they are about. The
-// Connections tab lists them; this is what each is, the menu on a connected
+// Webhooks tab lists them; this is what each is, the menu on a connected
 // one (Copy URL, Rotate secret), and the dialog Connect opens: the repository
 // to name for GitHub, then the URL and the secret, shown once, with the tool's
 // own setup steps. A rotation lands in the same dialog. Nothing here calls
