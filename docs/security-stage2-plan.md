@@ -4,9 +4,13 @@
 > item that blocks release outright. This document holds the detail: which
 > grants remain, the CRDT options, and the rollout order.
 
-Status: draft · updated 2026-09-23 · **not started, and it is the launch
-blocker.** Stage 1 is applied (`20260916162448`), but two later migrations walked
-part of it back: `20260916173202_public_key_grants` and
+Status: **done, 2026-12-24.** Both halves shipped, both switches went off, and
+`20261224200000_public_key_grants_gone` removes the grants, the switches and
+the relay to the public `crdt:<docId>` channel. The rest of this document is
+the record of how it got there.
+
+As it stood on 2026-09-23: stage 1 is applied (`20260916162448`), but two later
+migrations walked part of it back: `20260916173202_public_key_grants` and
 `20260920050654_worker_agent_session_insert`.
 
 Read `dbd0a36` before concluding the direction reversed. Stage 1 revoked INSERT
