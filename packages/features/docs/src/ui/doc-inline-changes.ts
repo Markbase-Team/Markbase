@@ -4,7 +4,7 @@ import type { EditorState, Transaction } from "@tiptap/pm/state";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { relativeTime } from "@markbase/ui/relative-time";
-import { diffTokens, forEachChangeUnit, unitText, unitWords, type ChangeTouch, type DiffSegment, type EventActor, type RemovedRun, type TextRun, type UnitChange } from "@markbase/shared/docs";
+import { diffTokens, forEachChangeUnit, unitText, unitWords, type ChangeTouch, type EventActor, type RemovedRun, type TextRun, type UnitChange } from "@markbase/shared/docs";
 
 // The revisions (track changes: what nobody accepted yet), marked in the text
 // itself and never written into the document: ProseMirror decorations only.
@@ -17,10 +17,12 @@ import { diffTokens, forEachChangeUnit, unitText, unitWords, type ChangeTouch, t
 //   removed  one collapsed red line, "2 lines removed by Codex", that opens
 //            to the text that was there
 //
-// Every changed line has a small chip after its last word. It opens to what
-// the line said before and says now, with one Accept and one Reject for that
-// line alone. The versions in between stay behind "History", asked for when
-// it is opened, not before: most are never opened.
+// Every changed line has a small chip after its last word. It opens to one
+// Accept and one Reject for that line alone. The text already shows what
+// changed, so the panel does not say it again; only what the text leaves out
+// is there (a line mostly rewritten: the old words struck, then the new). The
+// versions in between stay behind "History", asked for when it is opened, not
+// before: most are never opened.
 //
 // Changes next to each other by the same people are a run. A line above the
 // run says who and how many, with Accept all and Reject all for the run, and
@@ -122,33 +124,21 @@ function uniqueByName(actors: readonly EventActor[]): EventActor[] {
   return actors.filter((a) => (seen.has(a.name) ? false : (seen.add(a.name), true)));
 }
 
-/** One side of a change: its label, and its words with the ones only it has marked. */
-function side(label: string, text: string, only?: { cls: string; segments: { value: string; mine: boolean }[] }): HTMLElement {
-  const row = el("div", "doc-change-side");
-  row.appendChild(el("span", "doc-change-side-label", label));
-  const words = el("div", "doc-change-side-text", only ? undefined : text || "(empty)");
-  for (const s of only?.segments ?? []) words.appendChild(s.mine ? el("span", only!.cls, s.value) : document.createTextNode(s.value));
-  row.appendChild(words);
-  return row;
-}
-
-/** What the line said before, and what it says now. */
-function beforeAndAfter(u: UnitChange, now: string): HTMLElement[] {
-  if (u.was === null) return [side("New line", now)];
-  if (u.kind === "format") return [side("Same words, new formatting", now)];
+/** What a line's marks in the text leave out, for its panel; null when they show the change whole. */
+function notInText(u: UnitChange, now: string): HTMLElement | null {
+  if (u.kind === "format") return el("p", "doc-change-pop-what", "Same words, new formatting.");
+  if (u.kind !== "changed" || u.was === null) return null;
   const segments = diffTokens(u.was, now);
-  // Mostly rewritten, or one side empty: marking nearly every word says nothing.
-  if (!now || !u.was || mostlyGone(u.was, segments)) return [side("Before", u.was), side("After", now)];
-  // Each side from a diff that ends in it: words both have are spaced as the text diffed to spaces them.
-  const marked = (cls: string, diff: DiffSegment[]) => ({ cls, segments: diff.filter((s) => !s.removed).map((s) => ({ value: s.value, mine: !!s.added })) });
-  return [
-    side("Before", u.was, marked("doc-change-del", diffTokens(now, u.was))),
-    side("After", now, marked("doc-change-ins", segments)),
-  ];
+  if (isRewritten(u.was, now, segments)) {
+    const line = el("p", "doc-change-pop-what");
+    line.append(el("del", "doc-change-del", u.was), " ", el("ins", "doc-change-ins", now));
+    return line;
+  }
+  return segments.some((s) => s.added || s.removed) ? null : el("p", "doc-change-pop-what", "Only the spacing changed.");
 }
 
 /** The link that opens a line's versions under it, asked for the first time, and again after one that failed. */
-function historyToggle(index: number, load: LoadHistory): { button: HTMLButtonElement; list: HTMLElement } {
+function historyToggle(index: number, load: LoadHistory, resized: () => void): { button: HTMLButtonElement; list: HTMLElement } {
   const button = el("button", "doc-change-history-toggle", "History");
   button.type = "button";
   button.setAttribute("aria-expanded", "false");
@@ -159,11 +149,13 @@ function historyToggle(index: number, load: LoadHistory): { button: HTMLButtonEl
     e.preventDefault();
     list.hidden = !list.hidden;
     button.setAttribute("aria-expanded", String(!list.hidden));
+    resized();
     if (list.hidden || asked) return;
     asked = true;
     list.replaceChildren();
     void showHistory(list, () => load(index)).then((came) => {
       asked = came;
+      resized();
     });
   });
   return { button, list };
@@ -179,7 +171,7 @@ function keepInside(details: HTMLElement, pop: HTMLElement): void {
   if (over > 0) pop.style.left = `${-Math.min(over, box.left - text.left)}px`;
 }
 
-/** One changed line's chip: before and after, Accept and Reject, and its history behind a link. */
+/** One changed line's chip: Accept and Reject, and its history behind a link. */
 function chip(u: UnitChange, now: string, inRun: boolean, load?: LoadHistory, review?: Review): HTMLElement {
   const details = el("details", u.churn ? "doc-change-chip doc-change-chip--churn" : "doc-change-chip");
   details.contentEditable = "false";
@@ -191,12 +183,13 @@ function chip(u: UnitChange, now: string, inRun: boolean, load?: LoadHistory, re
   details.appendChild(summary);
   const pop = el("div", "doc-change-pop");
   if (u.churn) pop.appendChild(el("p", "doc-change-pop-note", "Changed back and forth by several authors. Worth a look."));
-  pop.append(...beforeAndAfter(u, now));
+  const what = notInText(u, now);
+  if (what) pop.appendChild(what);
   const foot = el("div", "doc-change-pop-foot");
   if (review) foot.appendChild(reviewButtons([`u${u.index}`], review));
   pop.appendChild(foot);
   if (load) {
-    const { button, list } = historyToggle(u.index, load);
+    const { button, list } = historyToggle(u.index, load, () => keepInside(details, pop));
     foot.appendChild(button);
     pop.appendChild(list);
   }
@@ -261,10 +254,10 @@ function textRuns(node: PMNode, unitPos: number): TextRun[] {
   return unitWords(node).runs.map((r) => ({ ...r, pos: unitPos + 1 + r.pos }));
 }
 
-/** Whether most of the old words are gone: rewritten, not reworded. */
-function mostlyGone(was: string, segments: readonly { value: string; removed?: boolean }[]): boolean {
+/** Whether most of the old words are gone: rewritten, not reworded. An emptied line is not: the text shows what was there. */
+function isRewritten(was: string, now: string, segments: readonly { value: string; removed?: boolean }[]): boolean {
   const gone = segments.filter((s) => s.removed).reduce((n, s) => n + s.value.length, 0);
-  return was.length > 0 && gone / was.length > INLINE_LIMIT;
+  return now !== "" && was.length > 0 && gone / was.length > INLINE_LIMIT;
 }
 
 function posAt(runs: readonly TextRun[], offset: number, fallback: number): number {
@@ -276,8 +269,8 @@ function posAt(runs: readonly TextRun[], offset: number, fallback: number): numb
 function wordMarks(was: string, node: PMNode, unitPos: number, key: string): Decoration[] {
   const now = unitText(node);
   const segments = diffTokens(was, now);
-  // Emptied, it shows what was there; rewritten, its chip alone says enough.
-  if (now && mostlyGone(was, segments)) return [];
+  // Struck and green word by word reads worse than none: its chip has the two whole.
+  if (isRewritten(was, now, segments)) return [];
   const runs = textRuns(node, unitPos);
   const out: Decoration[] = [];
   let offset = 0;

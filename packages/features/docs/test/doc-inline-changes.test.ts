@@ -73,14 +73,17 @@ describe("DocInlineChanges", () => {
     ]);
     expect(chips[3].classList.contains("doc-change-chip--churn")).toBe(true);
     expect(chips[3].querySelector(".doc-change-pop-note")?.textContent).toContain("back and forth");
-    // Before and after at once; the versions only behind History, asked for once.
-    const sides = (c: Element) => [...c.querySelectorAll(".doc-change-side")].map((x) => [...x.children].map((n) => n.textContent));
-    expect(chips.map(sides)).toEqual([
-      [["New line", "API"]],
-      [["Before", "Something else entirely here"], ["After", "Charges go to POST /v2/checkout now."]],
-      [["Same words, new formatting", "one"]],
-      [["Before", "two more"], ["After", "two"]],
+    // The panel says only what the text leaves out: a rewritten line, old then new, and new formatting.
+    expect(chips.map((c) => c.querySelector(".doc-change-pop-what")?.textContent ?? null)).toEqual([
+      null,
+      "Something else entirely here Charges go to POST /v2/checkout now.",
+      "Same words, new formatting.",
+      null,
     ]);
+    const rewritten = chips[1].querySelector(".doc-change-pop-what")!;
+    expect(rewritten.querySelector("del")?.textContent).toBe("Something else entirely here");
+    expect(rewritten.querySelector("ins")?.textContent).toBe("Charges go to POST /v2/checkout now.");
+    // The versions only behind History, asked for once.
     const who = () => [...chips[3].querySelectorAll(".doc-change-history-row")].map((r) => r.querySelector(".doc-change-history-who")?.textContent ?? r.textContent);
     const toggle = chips[3].querySelector(".doc-change-history-toggle") as HTMLButtonElement;
     const list = chips[3].querySelector(".doc-change-history") as HTMLElement;
@@ -116,7 +119,6 @@ describe("DocInlineChanges", () => {
     expect(q(ed, ".doc-change-history-wait")).toHaveLength(0);
     setChangeMarks(ed, { units: [unit({ index: 1, was: "Old", edits: 2 })], removed: [] });
     expect(q(ed, ".doc-change-history-toggle")).toHaveLength(0);
-    expect(q(ed, ".doc-change-side")).toHaveLength(2);
     ed.destroy();
   });
 
@@ -154,14 +156,16 @@ describe("DocInlineChanges", () => {
     ed.destroy();
   });
 
-  it("marks only the words that differ in before and after, a nested line on its own", () => {
+  it("shows a reworded line once, in the text, a nested line on its own", () => {
     const ed = editor("- Dream release\n  - Conflicts feature\n  - Tracked changes now\n");
     setChangeMarks(ed, { units: [unit({ index: 0, was: "Dream release\nConflicts feature\nTracked edits now" })], removed: [] });
-    const [before, after] = q(ed, ".doc-change-side-text");
-    expect(before.textContent).toBe("Dream release\nConflicts feature\nTracked edits now");
-    expect([...before.querySelectorAll(".doc-change-del")].map((n) => n.textContent)).toEqual(["edits "]);
-    expect(after.textContent).toBe("Dream release\nConflicts feature\nTracked changes now");
-    expect([...after.querySelectorAll(".doc-change-ins")].map((n) => n.textContent)).toEqual(["changes "]);
+    expect(q(ed, ".doc-change-del").map((n) => n.textContent)).toEqual(["edits "]);
+    expect(q(ed, ".doc-change-ins").map((n) => n.textContent)).toEqual(["changes "]);
+    expect(q(ed, ".doc-change-pop-what")).toHaveLength(0);
+    // No word differs, so no word is marked: the panel says why the line is.
+    setChangeMarks(ed, { units: [unit({ index: 0, was: "Dream release Conflicts feature\nTracked changes now" })], removed: [] });
+    expect(q(ed, ".doc-change-del, .doc-change-ins")).toHaveLength(0);
+    expect(q(ed, ".doc-change-pop-what").map((n) => n.textContent)).toEqual(["Only the spacing changed."]);
     ed.destroy();
   });
 
@@ -175,7 +179,7 @@ describe("DocInlineChanges", () => {
     setChangeMarks(ed, { ...marks });
     const [again] = q(ed, ".doc-change-chip");
     expect(again).not.toBe(first);
-    expect(again.querySelectorAll(".doc-change-side-text")[1].textContent).toMatch(/^Hi /);
+    expect(again.querySelector(".doc-change-pop-what ins")?.textContent).toMatch(/^Hi /);
     ed.destroy();
   });
 
