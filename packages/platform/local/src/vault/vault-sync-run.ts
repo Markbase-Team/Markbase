@@ -53,6 +53,7 @@ import {
   mimeForPath,
   readAsset,
   isAssetPath,
+  obsidianAttachmentFolder,
   type AssetHashMemo,
 } from "./vault-assets";
 import { VaultSyncManager, type VaultDocRef, type AdoptFile } from "./vault-sync-manager";
@@ -1920,10 +1921,8 @@ export async function startVaultSync(opts: VaultSyncOptions): Promise<() => Prom
     // such rows and the daemon was writing editor.md fonts into the user's
     // dependency tree when I caught it.
     const mine = cloudAssets.filter((a) => !foreignVault(a.path) && !ignore.ignores(a.path));
-    const plan = planAssetSync(
-      mine,
-      listDiskAssets(dir, assetHashes, ignore).filter((a) => !foreignVault(a.path))
-    );
+    const disk = listDiskAssets(dir, assetHashes, ignore).filter((a) => !foreignVault(a.path));
+    const plan = planAssetSync(mine, disk);
 
     // Signed URLs only for what's about to be fetched, and only when something is.
     let signed: CloudAssetList["assets"] = [];
@@ -1955,9 +1954,14 @@ export async function startVaultSync(opts: VaultSyncOptions): Promise<() => Prom
     // markdown states which files it needs; nothing else has to be guessed.
     // Computed from the CRDTs in memory (2 ms), so it reflects an edit that
     // arrived from the cloud and has not reached disk yet.
-    const wanted = referencedAssets(
-      manager.refs().map((r) => ({ path: r.path, markdown: manager.markdownOf(r.path) ?? "" }))
-    );
+    //
+    // An Obsidian `![[diagram.png]]` names its file by name, not by path, so it
+    // is resolved against the files in the folder, attachment folder first, the
+    // way Obsidian resolves it.
+    const wanted = referencedAssets(manager.documents(), {
+      paths: disk.map((a) => a.path),
+      attachmentFolder: obsidianAttachmentFolder(dir),
+    });
     for (const path of plan.upload) {
       if (!wanted.has(path)) continue; // in the folder, but no document wants it
       const bytes = readAsset(dir, path);

@@ -1,5 +1,5 @@
-import { refsIn, resolveRef } from "@markbase/shared/asset-refs";
-import { imageRefs, isExternalRef } from "@markbase/shared/docs";
+import { embedResolver, refsIn, resolveRef, type EmbedResolver } from "@markbase/shared/asset-refs";
+import { imageRefs, isExternalRef, type ImageRef } from "@markbase/shared/docs";
 import type { AssetRow } from "./assets";
 
 // Which vault files a document shows, and which image in its text names each.
@@ -21,14 +21,25 @@ export interface DocAsset {
 const ROOT_DOC = "untitled.md";
 
 /**
- * The file one image target names.
+ * The file one image names.
  *
  * Relative to the document's folder first, as Obsidian and the daemon read it.
  * Then from the vault root: the editor files a pasted image under the root's
  * `assets/` and writes that path, whatever folder the document is in.
+ *
+ * An Obsidian `![[diagram.png]]` names a file by its name, resolved as the
+ * daemon resolves it (`embedResolver`) against the files the vault holds. The
+ * vault's attachment-folder setting stays on the person's disk, so it plays no
+ * part here: the files the vault holds are the ones the daemon chose to upload.
  */
-function fileFor(docPath: string, target: string, byPath: Map<string, AssetRow>): AssetRow | null {
+function fileFor(
+  docPath: string,
+  { target, embed }: ImageRef,
+  byPath: Map<string, AssetRow>,
+  resolveEmbed: EmbedResolver
+): AssetRow | null {
   if (isExternalRef(target)) return null;
+  if (embed !== null) return byPath.get(resolveEmbed(docPath, target) ?? "") ?? null;
   for (const from of [docPath, ROOT_DOC]) {
     const path = resolveRef(from, target);
     const row = path ? byPath.get(path) : undefined;
@@ -45,8 +56,10 @@ export function docAssets(docPath: string | null, markdown: string, vaultAssets:
   // Every file the text references, `<img src>` included: what the daemon fetches.
   for (const p of refsIn(path, markdown)) if (byPath.has(p)) targets.set(p, []);
   // The targets a reader's editor sees, so it can show each one.
-  for (const { target } of imageRefs(markdown)) {
-    const row = fileFor(path, target, byPath);
+  const resolveEmbed = embedResolver({ paths: byPath.keys() });
+  for (const ref of imageRefs(markdown)) {
+    const { target } = ref;
+    const row = fileFor(path, ref, byPath, resolveEmbed);
     if (!row) continue;
     const named = targets.get(row.path) ?? [];
     if (!named.includes(target)) named.push(target);

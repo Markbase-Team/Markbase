@@ -21,6 +21,8 @@
 // assets may this person fetch — and the answer has to be the one the daemon
 // computes, or an image the daemon wants is one the API withholds.
 
+import { imageRefs } from "./docs/media";
+
 /**
  * Markdown image syntax and inline HTML. Both are common in real notes — Obsidian
  * writes the first, anything pasted from a webpage brings the second.
@@ -107,9 +109,114 @@ export function refsIn(docPath: string, markdown: string): string[] {
   return out;
 }
 
-/** What a document set references, deduplicated. */
-export function referencedAssets(docs: Iterable<{ path: string; markdown: string }>): Set<string> {
+/** The folder a document is in, "" at the vault root. */
+function dirOf(docPath: string): string {
+  return docPath.includes("/") ? docPath.slice(0, docPath.lastIndexOf("/")) : "";
+}
+
+function join(dir: string, name: string): string {
+  return normalizePosix(dir ? `${dir}/${name}` : name);
+}
+
+/**
+ * The folder Obsidian files a document's attachments in, from the vault's
+ * `attachmentFolderPath` (`.obsidian/app.json`): `/` the vault root, `./` the
+ * document's own folder, `./img` a folder beside it, `img` that folder at the root.
+ */
+export function attachmentDir(docPath: string, setting: string): string {
+  const s = setting.trim();
+  if (s === "./" || s === ".") return dirOf(docPath);
+  if (s.startsWith("./")) return join(dirOf(docPath), s.slice(2));
+  return normalizePosix(s);
+}
+
+/** Where to look for the files an embed may name. */
+export interface EmbedFiles {
+  /** Every vault-relative file path there is to find. */
+  paths: Iterable<string>;
+  /** The vault's `attachmentFolderPath`, when it has one. */
+  attachmentFolder?: string | null;
+}
+
+/** Resolves an embed's target in one document: see `embedResolver`. */
+export type EmbedResolver = (docPath: string, target: string) => string | null;
+
+/**
+ * Resolves Obsidian's `![[target]]` to the file it names, the way Obsidian
+ * resolves it, or null when no file matches. Indexes `files` once, for every
+ * embed of every document a caller has.
+ *
+ * Unlike `![](path)`, an embed is not a path relative to the document: Obsidian
+ * writes the shortest name that is unique in the vault, usually the bare file
+ * name. So it can only be resolved against the files there are:
+ *
+ *   1. a bare name in the vault's attachment folder;
+ *   2. as written, from the document's folder and then from the vault root
+ *      (a full or relative path, or a bare name beside the document);
+ *   3. any file whose path the name ends, anywhere in the vault: `diagram.png`
+ *      or a partial path like `attachments/diagram.png`. Shortest path first,
+ *      then by name, so two readers with the same files pick the same one.
+ *
+ * Names compare ignoring case, as Obsidian's do; at steps 1 and 2 an exact
+ * match wins over one that differs only in case.
+ */
+export function embedResolver(files: EmbedFiles): EmbedResolver {
+  // Code-unit order, not the locale's: the daemon and the server must pick the same file.
+  const all = [...new Set(files.paths)].sort((a, b) => a.length - b.length || (a < b ? -1 : 1));
+  const exact = new Set(all);
+  const folded = new Map<string, string>();
+  for (const p of all) if (!folded.has(p.toLowerCase())) folded.set(p.toLowerCase(), p);
+  const find = (candidate: string): string | null => {
+    if (candidate === ".." || candidate.startsWith("../")) return null; // out of the vault
+    return exact.has(candidate) ? candidate : (folded.get(candidate.toLowerCase()) ?? null);
+  };
+
+  return (docPath, target) => {
+    const ref = normalizePosix(target.split("#")[0].trim().split("\\").join("/"));
+    if (!ref) return null;
+    const tries = [join(dirOf(docPath), ref), ref];
+    if (!ref.includes("/") && files.attachmentFolder) {
+      tries.unshift(join(attachmentDir(docPath, files.attachmentFolder), ref));
+    }
+    for (const t of tries) {
+      const hit = find(t);
+      if (hit) return hit;
+    }
+    const tail = `/${ref.toLowerCase()}`;
+    return all.find((p) => `/${p.toLowerCase()}`.endsWith(tail)) ?? null;
+  };
+}
+
+/** The file one `![[target]]` in the document at `docPath` names, or null. */
+export function resolveEmbed(docPath: string, target: string, files: EmbedFiles): string | null {
+  return embedResolver(files)(docPath, target);
+}
+
+/** Every vault file the given markdown's `![[…]]` embeds name. */
+export function embedRefsIn(docPath: string, markdown: string, resolve: EmbedResolver): string[] {
+  const out: string[] = [];
+  for (const r of imageRefs(markdown)) {
+    if (r.embed === null) continue;
+    const resolved = resolve(docPath, r.target);
+    if (resolved) out.push(resolved);
+  }
+  return out;
+}
+
+/**
+ * What a document set references, deduplicated. Given the vault's files, its
+ * `![[…]]` embeds too: those name a file by its name, so they resolve only
+ * against what is there.
+ */
+export function referencedAssets(
+  docs: Iterable<{ path: string; markdown: string }>,
+  files?: EmbedFiles
+): Set<string> {
   const out = new Set<string>();
-  for (const d of docs) for (const ref of refsIn(d.path, d.markdown)) out.add(ref);
+  const resolve = files ? embedResolver(files) : null;
+  for (const d of docs) {
+    for (const ref of refsIn(d.path, d.markdown)) out.add(ref);
+    if (resolve) for (const ref of embedRefsIn(d.path, d.markdown, resolve)) out.add(ref);
+  }
   return out;
 }

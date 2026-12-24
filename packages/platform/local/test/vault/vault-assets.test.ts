@@ -1,5 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { planAssetSync, mimeForPath, isAssetPath } from "../../src/vault/vault-assets";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { planAssetSync, mimeForPath, isAssetPath, obsidianAttachmentFolder } from "../../src/vault/vault-assets";
 
 // Media on disk (roadmap A6, daemon half).
 //
@@ -117,5 +120,29 @@ describe("isAssetPath", () => {
 
   it("leaves documents and other files alone", () => {
     for (const p of ["notes/a.md", "src/x.ts", "a.mp4.txt", "mp4"]) expect(isAssetPath(p), p).toBe(false);
+  });
+});
+
+describe("obsidianAttachmentFolder", () => {
+  const vault = (app: string | null): string => {
+    const root = mkdtempSync(join(tmpdir(), "obsidian-app-"));
+    if (app !== null) {
+      mkdirSync(join(root, ".obsidian"));
+      writeFileSync(join(root, ".obsidian", "app.json"), app);
+    }
+    return root;
+  };
+
+  it("reads the setting Obsidian keeps in .obsidian/app.json", () => {
+    expect(obsidianAttachmentFolder(vault('{"attachmentFolderPath":"attachments"}'))).toBe("attachments");
+    expect(obsidianAttachmentFolder(vault('{"attachmentFolderPath":"./"}'))).toBe("./");
+  });
+
+  it("is null for a folder that is not an Obsidian vault, has no setting, or a broken file", () => {
+    expect(obsidianAttachmentFolder(vault(null))).toBeNull();
+    expect(obsidianAttachmentFolder(vault("{}"))).toBeNull();
+    expect(obsidianAttachmentFolder(vault('{"attachmentFolderPath":"  "}'))).toBeNull();
+    expect(obsidianAttachmentFolder(vault('{"attachmentFolderPath":3}'))).toBeNull();
+    expect(obsidianAttachmentFolder(vault("{not json"))).toBeNull();
   });
 });
