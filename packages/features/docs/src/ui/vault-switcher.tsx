@@ -4,6 +4,7 @@ import { api } from "@markbase/shared/api-client";
 import { useState } from "react";
 import { usePrompt } from "@markbase/ui/prompt-dialog";
 import {
+  ArchiveRestore,
   Check,
   ChevronsUpDown,
   Cloud,
@@ -35,6 +36,7 @@ import { cn } from "@markbase/ui/utils";
 import { SHARED_SCOPE, isSharedScope } from "./scope";
 import type { VaultMeta } from "./new-vault-modal";
 import { DreamDialog } from "./dream-dialog";
+import { TrashDialog } from "./trash-dialog";
 import { useHasDream } from "./use-has-dream";
 import { MountVaultDialog } from "./mount-vault-form";
 import { useNavigation } from "@markbase/ui/navigation";
@@ -56,7 +58,7 @@ export function VaultSwitcher({
   onRenamed,
   onDeleted,
   onUnmounted,
-  onDreamed,
+  onFilesChanged,
 }: {
   vaults: VaultMeta[];
   focusedVaultId: string | null;
@@ -66,8 +68,8 @@ export function VaultSwitcher({
   onDeleted: (id: string) => void;
   /** A vault was deliberately unmounted here, so it leaves the app. */
   onUnmounted: (id: string) => void;
-  /** A dream ended, so a vault's files may have changed. */
-  onDreamed: () => void;
+  /** A dream ended or a document was restored, so a vault's files may have changed. */
+  onFilesChanged: () => void;
 }) {
   const ask = usePrompt();
   const [open, setOpen] = useState(false);
@@ -81,6 +83,7 @@ export function VaultSwitcher({
   const canUnmount = vaultsPort !== null;
   const [mounting, setMounting] = useState<string | null>(null);
   const [dreaming, setDreaming] = useState<VaultMeta | null>(null);
+  const [trash, setTrash] = useState<VaultMeta | null>(null);
   const sharedFocused = isSharedScope(focusedVaultId);
   const focused = sharedFocused
     ? null
@@ -288,6 +291,10 @@ export function VaultSwitcher({
                     ))}
                   <ConnectionsItem vaultId={v.id} later={later} />
                   <DreamItem vaultId={v.id} onOpen={() => later(() => setDreaming(v))} />
+                  <DropdownMenuItem onSelect={() => later(() => setTrash(v))}>
+                    <ArchiveRestore className="size-4" />
+                    Trash
+                  </DropdownMenuItem>
                   <DropdownMenuItem onSelect={() => later(() => rename(v))}>
                     <Pencil className="size-4" />
                     Rename
@@ -328,7 +335,8 @@ export function VaultSwitcher({
           </button>
         </DropdownMenuContent>
       </DropdownMenu>
-      {dreaming && <DreamDialog vault={dreaming} onClose={() => setDreaming(null)} onFiles={onDreamed} />}
+      {dreaming && <DreamDialog vault={dreaming} onClose={() => setDreaming(null)} onFiles={onFilesChanged} />}
+      {trash && <TrashDialog vault={trash} onClose={() => setTrash(null)} onRestored={onFilesChanged} />}
       {(() => {
         const v = vaults.find((x) => x.id === mounting);
         return (

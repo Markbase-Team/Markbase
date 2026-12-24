@@ -355,5 +355,6 @@ export {
   type ViewRow,
   type ViewSpec,
 } from "./views";
+export type { TrashedDoc, VaultTrash } from "./trash";
 export type { ConflictChoice, DocConflict, DocDream, DreamStatus, VaultDream } from "./dream";
 export { DREAM_FOLDER, inDreamFolder, inKnowledge, inPrivate, intoPrivate, KNOWLEDGE, knowledgeOnceVault, outOfPrivate, PRIVATE_FOLDER } from "./knowledge";

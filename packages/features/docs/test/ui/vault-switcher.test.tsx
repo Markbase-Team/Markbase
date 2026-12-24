@@ -12,7 +12,7 @@ import { fakeNavigation, fakeVaultsPort, withNavigation, withPorts } from "./fak
 
 /** Whether this instance has a dream. */
 let dreams = false;
-vi.mock("@markbase/shared/api-client", () => ({ api: { request: vi.fn(async () => Response.json({ available: dreams, state: "never" })), json: vi.fn(async (path: string) => (path.endsWith("/dream") ? { available: dreams, state: "never" } : { webhooks: [] })) } }));
+vi.mock("@markbase/shared/api-client", () => ({ api: { request: vi.fn(async () => Response.json({ available: dreams, state: "never" })), json: vi.fn(async (path: string) => (path.endsWith("/dream") ? { available: dreams, state: "never" } : path.endsWith("/trash") ? { docs: [], more: false } : { webhooks: [] })) } }));
 
 
 function switcher() {
@@ -26,7 +26,7 @@ function switcher() {
         onRenamed={() => {}}
         onDeleted={() => {}}
         onUnmounted={() => {}}
-        onDreamed={() => {}}
+        onFilesChanged={() => {}}
       />
     </PromptProvider>
   );
@@ -42,6 +42,21 @@ async function openSettings() {
   fireEvent.keyDown(settings, { key: "ArrowRight" });
   await screen.findByText("Rename");
 }
+
+describe("VaultSwitcher's Trash", () => {
+  it("opens the vault's trash", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    render(withNavigation(fakeNavigation(), switcher()));
+    await openSettings();
+    fireEvent.click(screen.getByText("Trash"));
+    await act(async () => {
+      vi.runAllTimers();
+    });
+    fireEvent.keyDown(screen.getByTestId("trash-dialog"), { key: "Escape" });
+    expect(screen.queryByTestId("trash-dialog")).toBeNull();
+    vi.useRealTimers();
+  });
+});
 
 describe("VaultSwitcher's Connections", () => {
   it("takes the vault to its Connections page", async () => {
@@ -103,7 +118,7 @@ describe("VaultSwitcher's Mount", () => {
             onRenamed={() => {}}
             onDeleted={() => {}}
             onUnmounted={() => {}}
-            onDreamed={() => {}}
+            onFilesChanged={() => {}}
           />
         </PromptProvider>
       ))
@@ -146,7 +161,7 @@ describe("VaultSwitcher's Mount", () => {
             onRenamed={() => {}}
             onDeleted={() => {}}
             onUnmounted={() => {}}
-            onDreamed={() => {}}
+            onFilesChanged={() => {}}
           />
         </PromptProvider>
       ))

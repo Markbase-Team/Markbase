@@ -1164,5 +1164,35 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "summary": "Say which side of a conflict stands",
     "humanOnly": true,
     "why": "Which document is right is a person's to say."
+  },
+  {
+    "id": "docs_listTrash",
+    "method": "GET",
+    "path": "/vaults/:id/trash",
+    "capability": null,
+    "connectionAccess": "owner",
+    "scope": "read",
+    "summary": "The documents in a vault's trash, newest first",
+    "skill": {
+      "whenToUse": "When the person wants a deleted document back, or asks what was deleted. Restore one with docs_untrashDoc.",
+      "input": "",
+      "output": "{ docs: [{ id, title, path, deleted_at, tab_of }], more }",
+      "example": "curl -s -H \"$AUTH\" -H \"$CLIENT\" \"$BASE/vaults/$VAULT/trash\" | jq '.docs'"
+    }
+  },
+  {
+    "id": "docs_untrashDoc",
+    "method": "POST",
+    "path": "/docs/:id/untrash",
+    "capability": null,
+    "connectionAccess": "owner",
+    "scope": "write",
+    "summary": "Take a deleted document out of the trash",
+    "skill": {
+      "whenToUse": "To undo deleting a document. It comes back where it was, with its text, comments, history and sharing. docs_listTrash gives the ids.",
+      "input": "",
+      "output": "{ ok, url }",
+      "example": "curl -s -X POST -H \"$AUTH\" -H \"$CLIENT\" \"$BASE/docs/$ID/untrash\""
+    }
   }
 ];

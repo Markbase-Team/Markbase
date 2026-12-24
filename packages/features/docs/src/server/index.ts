@@ -157,6 +157,7 @@ export { findSavedView, listSavedViews, saveView, type SavedView, type SavedView
 export { ownHistory, textAndChange } from "./doc-history";
 export { deleteDreamPage, docDreamOf, editAsDream, saveDreamPage, type DreamEdit, type DreamPage, type SavedDreamPage } from "./dream-files";
 export { revisionsAnswer, revisionsOf, unconfirmedOf, type RevisionsAnswer, type Unconfirmed } from "./revisions";
+export { restoreFromTrash, trashOf } from "./trash";
 export { checkDream, startDream } from "./dream";
 export { conflictsOf, openConflict, settleConflict, type ConflictOf, type ConflictSide } from "./conflicts";
 export { zerothConfigured } from "./zeroth";
