@@ -3,11 +3,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Loader2, MoonStar } from "lucide-react";
 import { api } from "@markbase/shared/api-client";
-import { inKnowledge, inPrivate, KNOWLEDGE, PRIVATE_FOLDER, type VaultDream } from "@markbase/shared/docs";
+import { inKnowledge, isPrivate, KNOWLEDGE, PRIVATE_FOLDER, type VaultDream, type VaultKind } from "@markbase/shared/docs";
 import { Button } from "@markbase/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@markbase/ui/dialog";
 import { RelativeTime } from "@markbase/ui/relative-time";
 import { fetchDocList } from "./doc-list-fetch";
+import type { VaultMeta } from "./new-vault-modal";
 import { vaultDreamPath } from "./use-has-dream";
 
 // A vault's dream: start one, and see how it is going. A run takes minutes to
@@ -32,7 +33,7 @@ export function dreamLine(dream: Extract<VaultDream, { available: true }>): stri
  * dream was, and nobody put them where a dream reads, so the first time it
  * says how many it will read, and how to keep one out.
  */
-function FirstDream({ vaultId }: { vaultId: string }) {
+function FirstDream({ vaultId, kind }: { vaultId: string; kind: VaultKind }) {
   const [paths, setPaths] = useState<(string | null)[] | null>(null);
   useEffect(() => {
     let live = true;
@@ -49,18 +50,18 @@ function FirstDream({ vaultId }: { vaultId: string }) {
     <ul className="list-disc space-y-1.5 pl-5 text-sm" data-testid="first-dream">
       <li>
         It reads everything in {KNOWLEDGE}
-        {paths && <>: {files(paths.filter(inKnowledge).length)}</>}. New files go there too.
+        {paths && <>: {files(paths.filter((p) => inKnowledge(p, kind)).length)}</>}. {kind === "team" ? "Everyone in the vault can read what it writes." : "New files go there too."}
       </li>
       <li>
         It never reads {PRIVATE_FOLDER}
-        {paths && <>: {files(paths.filter(inPrivate).length)}</>}.
+        {paths && <>: {files(paths.filter((p) => isPrivate(p, kind)).length)}{kind === "team" && " of yours"}</>}.
       </li>
       <li>To keep a file out, move it to {PRIVATE_FOLDER} before you start.</li>
     </ul>
   );
 }
 
-export function DreamDialog({ vault, onClose, onFiles }: { vault: { id: string; name: string }; onClose: () => void; /** A run ended: the vault's files may have changed. */ onFiles: () => void }) {
+export function DreamDialog({ vault, onClose, onFiles }: { vault: VaultMeta; onClose: () => void; /** A run ended: the vault's files may have changed. */ onFiles: () => void }) {
   const url = vaultDreamPath(vault.id);
   const [dream, setDream] = useState<VaultDream | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -127,7 +128,7 @@ export function DreamDialog({ vault, onClose, onFiles }: { vault: { id: string; 
           <>
             <div className="text-sm" role="status">
               {!dream && !error && <Loader2 className="size-4 animate-spin text-muted-foreground" aria-label="Loading" />}
-              {dream && (first ? <FirstDream vaultId={vault.id} /> : <p>{dreamLine(dream)}</p>)}
+              {dream && (first ? <FirstDream vaultId={vault.id} kind={vault.kind ?? "personal"} /> : <p>{dreamLine(dream)}</p>)}
               {dream?.state === "idle" && dream.finishedAt && (
                 <p className="text-muted-foreground">
                   Last run <RelativeTime value={dream.finishedAt} />
@@ -136,7 +137,7 @@ export function DreamDialog({ vault, onClose, onFiles }: { vault: { id: string; 
               {running && <p className="text-muted-foreground">You can close this window. The dream goes on.</p>}
               {(refused ?? error) && <p className="text-destructive">{refused ?? error}</p>}
             </div>
-            <div className="flex gap-2">
+            {vault.role === "member" ? <p className="text-sm text-muted-foreground">The vault&rsquo;s owner starts its dreams.</p> : <div className="flex gap-2">
               {first && (
                 <Button variant="outline" size="cta" className="flex-1" onClick={onClose}>
                   Not yet
@@ -146,7 +147,7 @@ export function DreamDialog({ vault, onClose, onFiles }: { vault: { id: string; 
                 {(running || starting) && <Loader2 className="animate-spin" />}
                 {running ? "Dreaming" : first ? "Start the first dream" : "Dream now"}
               </Button>
-            </div>
+            </div>}
           </>
         )}
       </DialogContent>

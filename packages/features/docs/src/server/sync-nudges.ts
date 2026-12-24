@@ -4,6 +4,7 @@ import type { NudgeKind } from "@markbase/shared/sync-nudges";
 import { sendNudges } from "@markbase/server/nudges";
 import { getDocument } from "./documents";
 import { listMembers } from "./members";
+import { listVaultPeople } from "./vault-team";
 
 // Which accounts' syncs to nudge after a write, and with what kind of change.
 // Called for every endpoint call the server answers (the web app observes
@@ -47,10 +48,15 @@ export function nudgeKindFor(call: Pick<EndpointCall, "def" | "status">): NudgeK
   return CONTENT_WRITES.has(def.id) ? "content" : "structure";
 }
 
-/** Everyone who has a document: its owner and its members. Empty when it is gone. */
+/**
+ * Everyone who has a document: its owner, its members, and in a team's vault
+ * the team, who may just have lost it to its author's Private folder. Empty
+ * when it is gone.
+ */
 async function docAccounts(docId: string): Promise<string[]> {
   const [doc, members] = await Promise.all([getDocument(docId), listMembers(docId)]);
-  return [...(doc ? [doc.owner_id] : []), ...members.map((m) => m.user_id)];
+  const team = doc?.vault_id ? await listVaultPeople(doc.vault_id) : [];
+  return [...new Set([...(doc ? [doc.owner_id] : []), ...members.map((m) => m.user_id), ...team])];
 }
 
 /**

@@ -160,7 +160,13 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
         "name": "vault_id",
         "type": "string",
         "required": false,
-        "description": "One of your own vaults to create it in; omitted, your default vault. Someone else's vault is refused (403)."
+        "description": "One of your vaults to create it in; omitted, your default vault. In a team's vault, give a path under Knowledge/ to share it with the team; anywhere else only you can open it. A vault you are not in is refused (403)."
+      },
+      {
+        "name": "path",
+        "type": "string",
+        "required": false,
+        "description": "Where to file it in the vault, e.g. Knowledge/Plan.md."
       }
     ],
     "summary": "Create a document",
@@ -472,7 +478,7 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "skill": {
       "whenToUse": "To see which vaults exist before listing, searching or creating documents in one.",
       "input": "(nothing)",
-      "output": "{ vaults: [{ id, name, created_at }] }",
+      "output": "{ vaults: [{ id, name, kind: personal | team, role: owner | member, created_at }] }",
       "example": "curl -s -H \"$AUTH\" -H \"$CLIENT\" \"$BASE/vaults\" | jq '.vaults'"
     }
   },
@@ -669,6 +675,11 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
         "name": "path",
         "type": "string",
         "description": "Where to file it in the vault. Left out, a free name under assets/."
+      },
+      {
+        "name": "doc_id",
+        "type": "string",
+        "description": "The document it is being put in."
       },
       {
         "name": "content_type",
@@ -1172,7 +1183,7 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "capability": null,
     "connectionAccess": "owner",
     "scope": "read",
-    "summary": "The documents in a vault's trash, newest first",
+    "summary": "Your documents in a vault's trash, newest first",
     "skill": {
       "whenToUse": "When the person wants a deleted document back, or asks what was deleted. Restore one with docs_untrashDoc.",
       "input": "",

@@ -387,7 +387,16 @@ export function DocsShell({
           // on purpose leaves the app, and stays gone across reloads because
           // the record is in the registry rather than in this component.
           const drop = await hidden;
-          if (!cancelled) setVaults((d.vaults ?? []).filter((v) => !drop.has(v.id)));
+          if (cancelled) return;
+          const mine = d.vaults ?? [];
+          setVaults(mine.filter((v) => !drop.has(v.id)));
+          // An address can name a vault this person is not in: a team's they
+          // were taken out of, or the vault of someone who sent them the link.
+          // Its list is empty for them, so let go of it and keep the document.
+          const named = new URLSearchParams(window.location.search).get("vault");
+          if (named && !isSharedScope(named) && !mine.some((v) => v.id === named)) {
+            writeUrl(docUrl(idFromPath(window.location.pathname), null), "replace");
+          }
         })
         .catch(async () => {
           // A failed request is not an empty account. Swallowing it here used to
@@ -412,7 +421,7 @@ export function DocsShell({
     return () => {
       cancelled = true;
     };
-  }, [vaultsNonce, ports.vaults]);
+  }, [vaultsNonce, ports.vaults, docUrl, writeUrl]);
 
   const retryVaults = useCallback(() => {
     setVaultsError(false);

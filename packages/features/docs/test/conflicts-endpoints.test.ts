@@ -16,7 +16,7 @@ vi.mock("../src/server/documents", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/server/documents")>()),
   getDocument: async (id: string) => ({ ...ROW, id, tab_group_id: id, title: id === "doc_2" ? "Launch plan" : "Pricing" }),
 }));
-vi.mock("../src/server/members", () => ({ getMemberCapability: async (doc: string) => ROLES[doc] ?? null }));
+vi.mock("../src/server/members", () => ({ getDocAccess: async (doc: string) => (ROLES[doc] ? { capability: ROLES[doc], team: false } : null) }));
 vi.mock("../src/server/links", () => ({ getLinkByToken: async () => ({ doc_id: "doc_1", mode: "guest", capability: "editor" }) }));
 vi.mock("../src/server/owner-name", () => ({ ownerDisplayName: async () => "Jessie" }));
 

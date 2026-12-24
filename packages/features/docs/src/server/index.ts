@@ -41,6 +41,10 @@ export {
   getVault,
   userOwnsVault,
   userCanSeeVault,
+  roleInVault,
+  isInVault,
+  listTeamVaultsOfOthers,
+  type VaultRole,
   createVault,
   renameVault,
   deleteVault,
@@ -48,6 +52,22 @@ export {
   convertFolderToVault,
   type VaultRow,
 } from "./vaults";
+export {
+  acceptVaultInvite,
+  describeVaultPeople,
+  inviteAddress,
+  inviteToVault,
+  listVaultInvites,
+  makePersonalVault,
+  makeTeamVault,
+  readVaultInvite,
+  removeFromVault,
+  withdrawVaultInvite,
+  type SharedChoice,
+  type VaultInvite,
+  type VaultPerson,
+} from "./vault-team";
+export { assetsForDocument, docAssetsForTeam, assetsForPerson } from "./vault-team-images";
 export { seedWelcomeDoc, WELCOME_DOC_PATH } from "./welcome";
 export { createVaultForAccount, ensureFirstVault, DEFAULT_VAULT_NAME } from "./first-vault";
 export {
@@ -73,7 +93,8 @@ export { publishedTabText } from "./publish";
 export { docAssets, docAssetFor, type DocAsset } from "./doc-assets";
 export { shownTo } from "./doc-images";
 export {
-  getMemberCapability,
+  getDocAccess,
+  teamDocs,
   getMembership,
   listMembershipsForUser,
   setMemberPath,
@@ -156,7 +177,7 @@ export { indexDocProperties } from "./properties";
 export { queryDocuments } from "./query-documents";
 export { findSavedView, listSavedViews, saveView, type SavedView, type SavedViewEntry } from "./saved-views";
 export { ownHistory, textAndChange } from "./doc-history";
-export { deleteDreamPage, docDreamOf, editAsDream, saveDreamPage, type DreamEdit, type DreamPage, type SavedDreamPage } from "./dream-files";
+export { deleteDreamPage, docDreamOf, hiddenFromTeam, editAsDream, saveDreamPage, type DreamEdit, type DreamPage, type SavedDreamPage } from "./dream-files";
 export { revisionsAnswer, revisionsOf, unconfirmedOf, type RevisionsAnswer, type Unconfirmed } from "./revisions";
 export { restoreFromTrash, trashOf } from "./trash";
 export { checkDream, startDream } from "./dream";

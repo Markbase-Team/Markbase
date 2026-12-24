@@ -1,12 +1,12 @@
 import { answerFailure } from "@markbase/shared/failure";
-import { KNOWLEDGE, PRIVATE_FOLDER, type DocDream, type VaultDream } from "@markbase/shared/docs";
+import { accountOf, KNOWLEDGE, PRIVATE_FOLDER, type DocDream, type VaultDream } from "@markbase/shared/docs";
 import { checkDream, docDreamOf, startDream, zerothConfigured } from "../server";
 import { endpoint } from "./define";
 import { json } from "./respond";
-import { ownVault } from "./vaults";
+import { ownVault, vaultIn } from "./vaults";
 
-// The dream, as the app's screens ask for it: a vault's owner starts one and
-// sees how it is going. Not offered to agents: a dream costs money, and which
+// The dream, as the app's screens ask for it: a vault's owner starts one, and
+// whoever is in the vault sees how it is going. Not offered to agents: a dream costs money, and which
 // documents it reads is where a person put them (all but the Private folder).
 
 // GET — how the vault's dream is going. Saves the pages of a run that has ended.
@@ -20,8 +20,8 @@ export const vaultDreamEndpoint = endpoint({
   humanOnly: true,
   why: "Progress for the app's Dream window; an agent reads the files the dream leaves.",
 }, async (_req, { id }, a) => {
-  const own = await ownVault(id, a.actor.userId);
-  if ("error" in own) return own.error;
+  const found = await vaultIn(id, a.actor.userId);
+  if ("error" in found) return found.error;
   if (!zerothConfigured()) return json({ available: false } satisfies VaultDream);
   try {
     return json({ available: true, ...(await checkDream(id)) } satisfies VaultDream);
@@ -63,7 +63,9 @@ export const docDreamEndpoint = endpoint({
   summary: "Whether the dream wrote this document, or reads it",
   humanOnly: true,
   why: "What the app shows under a document; an agent sees where a document is in the list.",
-}, async (_req, { id }) => {
-  if (!zerothConfigured()) return json({ available: false } satisfies DocDream);
-  return json({ available: true, ...(await docDreamOf(id)) } satisfies DocDream);
+}, async (_req, { id }, auth) => {
+  const { author, ...dream } = await docDreamOf(id);
+  // With no dream, where a document is still says whether its team can open it.
+  if (!zerothConfigured() && dream.kind !== "team") return json({ available: false } satisfies DocDream);
+  return json({ available: true, ...dream, mine: author === accountOf(auth.actor) } satisfies DocDream);
 });

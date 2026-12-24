@@ -48,7 +48,7 @@ const assetsTable = {
 vi.mock("@markbase/server/supabase", () => ({
   supabase: { schema: () => ({ from: () => assetsTable }), storage: { from: () => storage } },
 }));
-vi.mock("../src/server/vaults", () => ({ userOwnsVault: async (id: string, user: string) => id === "v1" && user === "u1" }));
+vi.mock("../src/server/vaults", () => ({ isInVault: async (id: string, user: string) => id === "v1" && user === "u1", roleInVault: async (v: { owner_id: string }, userId: string) => (v.owner_id === userId ? "owner" : null), listTeamVaultsOfOthers: async () => [], userOwnsVault: async (id: string, user: string) => id === "v1" && user === "u1" }));
 
 const { startAssetUploadEndpoint, finishAssetUploadEndpoint, uploadAssetEndpoint } = await import("../src/handlers/assets");
 

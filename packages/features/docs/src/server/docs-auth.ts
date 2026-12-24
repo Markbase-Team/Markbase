@@ -10,7 +10,7 @@ import {
   capabilityFor,
   getDocument,
   getLinkByToken,
-  getMemberCapability,
+  getDocAccess,
   type Actor,
   type Capability,
   type DocumentRow,
@@ -134,7 +134,14 @@ export async function resolveActor(creds: Credentials): Promise<ResolvedActor> {
 }
 
 export type DocAuth =
-  | { ok: true; actor: Actor; doc: DocumentRow; capability: Capability }
+  | {
+      ok: true;
+      actor: Actor;
+      doc: DocumentRow;
+      capability: Capability;
+      /** They have it because they are in its vault's team. */
+      team: boolean;
+    }
   | { ok: false; status: number; error: string };
 
 // Enforce a route by its registry id — the endpoint's required capability
@@ -181,15 +188,15 @@ export async function requireDocCapability(
   const actorRes = await resolveActor(creds);
   if (actorRes.ok) {
     const account = accountOf(actorRes.actor);
-    const [doc, memberCapability] = await Promise.all([
+    const [doc, access] = await Promise.all([
       loadDoc(),
-      account ? getMemberCapability(docId, account) : Promise.resolve(null),
+      account ? getDocAccess(docId, account) : Promise.resolve(null),
     ]);
     if (!doc) return { ok: false, status: 404, error: "Document not found." };
     const capability = capabilityFor({
       ownerId: doc.owner_id,
       actor: actorRes.actor,
-      memberCapability,
+      memberCapability: access?.capability ?? null,
       guestCapability: null,
     });
     if (capability === null || !atLeast(capability, need)) {
@@ -197,7 +204,7 @@ export async function requireDocCapability(
         ? { ok: false, status: 403, error: "Insufficient permission." }
         : { ok: false, status: 404, error: "Document not found." };
     }
-    return { ok: true, actor: actorRes.actor, doc, capability };
+    return { ok: true, actor: actorRes.actor, doc, capability, team: access?.team ?? false };
   }
 
   // 2. Anonymous guest via a share token, so guests hit the same endpoints as
@@ -218,7 +225,7 @@ export async function requireDocCapability(
       if (capability === null || !atLeast(capability, need)) {
         return { ok: false, status: 403, error: "Insufficient permission." };
       }
-      return { ok: true, actor, doc, capability };
+      return { ok: true, actor, doc, capability, team: false };
     }
   }
 

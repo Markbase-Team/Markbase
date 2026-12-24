@@ -27,7 +27,10 @@ vi.mock("../src/server/documents", () => ({
 vi.mock("../src/server/vaults", () => ({
   getVault: (id: string) => getVault(id),
   ensureDefaultVault: (u: string) => ensureDefaultVault(u),
-  userOwnsVault: async (id: string, userId: string) => {
+  isInVault: async (id: string, userId: string) => {
+    const v = (await getVault(id)) as { owner_id: string } | null;
+    return v !== null && v.owner_id === userId;
+  }, roleInVault: async (v: { owner_id: string }, userId: string) => (v.owner_id === userId ? "owner" : null), listTeamVaultsOfOthers: async () => [], userOwnsVault: async (id: string, userId: string) => {
     const v = (await getVault(id)) as { owner_id: string } | null;
     return v !== null && v.owner_id === userId;
   },
@@ -36,7 +39,7 @@ vi.mock("../src/server/revive-doc", () => ({
   reviveForFile: (input: { vaultId: string; path: string; content: string }) => reviveForFile(input),
 }));
 vi.mock("../src/server/members", () => ({
-  getMemberCapability: async () => null,
+  getDocAccess: async () => null, teamDocs: async () => new Set(),
   setMemberPath: async () => true,
   removeMember: async () => true,
 }));
@@ -166,7 +169,7 @@ describe("POST /docs by the vault's owner", () => {
       doc: { id: "doc_old", owner_id: "owner_1", vault_id: "vault_a", url: "https://markbase.so/dashboard/documents/doc_old?vault=vault_a" },
       revived: "content",
     });
-    expect(reviveForFile).toHaveBeenCalledWith({ vaultId: "vault_a", path: "notes.md", content: "# Notes\n" });
+    expect(reviveForFile).toHaveBeenCalledWith({ vaultId: "vault_a", ownerId: "owner_1", path: "notes.md", content: "# Notes\n" });
     expect(createDocument).not.toHaveBeenCalled();
   });
 
