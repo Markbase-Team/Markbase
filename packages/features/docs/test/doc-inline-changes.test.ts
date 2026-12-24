@@ -214,7 +214,9 @@ describe("DocInlineChanges", () => {
     const ed = editor("Text.\n\n- \n");
     setChangeMarks(ed, { units: [unit({ index: 1, was: "Old item", edits: 1 })], removed: [] });
     expect(inText(ed, ".doc-change-del").map((n) => n.textContent)).toEqual(["Old item"]);
-    expect(q(ed, ".doc-change-chip")).toHaveLength(1);
+    // Both on the bullet's own line, which reads as removed.
+    expect(q(ed, "li > p > .doc-change-del, li > p > .doc-change-chip")).toHaveLength(2);
+    expect(q(ed, ".doc-change-chip summary > span:last-child").map((n) => n.textContent)).toEqual(["Jessie's Claude · removed"]);
     // A change nobody is credited with is marked in no color of anyone's.
     setChangeMarks(ed, { units: [unit({ index: 0, kind: "added", authors: [], edits: 1 })], removed: [{ before: 1, texts: ["x"], authors: [], at: "" }] });
     expect(q(ed, ".doc-change--added")).toHaveLength(1);
@@ -304,9 +306,11 @@ describe("chip words and colors", () => {
   });
 
   it("says what happened to a line, with the name unless the run above has it", () => {
-    expect(chipLabel(unit({ index: 0, edits: 4 }))).toBe("Jessie's Claude · changed");
-    expect(chipLabel(unit({ index: 0, kind: "added" }), true)).toBe("Added");
-    expect(chipLabel(unit({ index: 0, kind: "format" }), true)).toBe("Formatting");
+    expect(chipLabel(unit({ index: 0, edits: 4 }), "Now")).toBe("Jessie's Claude · changed");
+    expect(chipLabel(unit({ index: 0, kind: "added" }), "Now", true)).toBe("Added");
+    expect(chipLabel(unit({ index: 0, kind: "format" }), "Now", true)).toBe("Formatting");
+    expect(chipLabel(unit({ index: 0, was: "Gone" }), "", true)).toBe("Removed");
+    expect(chipLabel(unit({ index: 0, kind: "added" }), "", true)).toBe("Added");
   });
 
   it("makes runs of neighbors by the same people, removed lines between them too, never a churned line", () => {

@@ -114,8 +114,9 @@ function avatars(authors: readonly EventActor[]): HTMLElement {
 const KIND_WORDS = { added: "added", changed: "changed", format: "formatting" } as const;
 
 /** The words on a line's chip. In a run the line above it has the name already. */
-export function chipLabel(u: UnitChange, inRun = false): string {
-  const what = KIND_WORDS[u.kind];
+export function chipLabel(u: UnitChange, now: string, inRun = false): string {
+  // Its words are gone and the line is still there, an empty bullet: to the reader, removed.
+  const what = u.was && !now ? "removed" : KIND_WORDS[u.kind];
   return inRun ? what[0].toUpperCase() + what.slice(1) : `${namesOf(u.authors)} · ${what}`;
 }
 
@@ -179,7 +180,7 @@ function chip(u: UnitChange, now: string, inRun: boolean, load?: LoadHistory, re
   details.setAttribute("name", "doc-change-chip");
   const summary = el("summary", inRun ? "doc-change-chip-plain" : "");
   if (!inRun) summary.appendChild(avatars(u.authors));
-  summary.appendChild(el("span", "", chipLabel(u, inRun)));
+  summary.appendChild(el("span", "", chipLabel(u, now, inRun)));
   details.appendChild(summary);
   const pop = el("div", "doc-change-pop");
   if (u.churn) pop.appendChild(el("p", "doc-change-pop-note", "Changed back and forth by several authors. Worth a look."));
@@ -260,6 +261,22 @@ function isRewritten(was: string, now: string, segments: readonly { value: strin
   return now !== "" && was.length > 0 && gone / was.length > INLINE_LIMIT;
 }
 
+/** Where a unit's words start, or would: inside its first line, not before it, so a mark there is on the line. */
+function startOfWords(node: PMNode, unitPos: number): number {
+  let start = unitPos + 1;
+  if (node.isTextblock) return start;
+  let found = false;
+  node.descendants((child, pos) => {
+    if (found) return false;
+    if (child.isTextblock) {
+      start = unitPos + 1 + pos + 1;
+      found = true;
+    }
+    return !found;
+  });
+  return start;
+}
+
 function posAt(runs: readonly TextRun[], offset: number, fallback: number): number {
   const run = runs.find((r) => offset <= r.start + r.len) ?? runs.at(-1);
   return run ? run.pos + Math.min(Math.max(offset - run.start, 0), run.len) : fallback;
@@ -278,7 +295,7 @@ function wordMarks(was: string, node: PMNode, unitPos: number, key: string): Dec
     if (s.removed) {
       const del = el("del", "doc-change-del", s.value);
       del.contentEditable = "false";
-      out.push(Decoration.widget(posAt(runs, offset, unitPos + 1), del, { side: -1, key: `${key}:del:${i}:${s.value}`, ignoreSelection: true }));
+      out.push(Decoration.widget(posAt(runs, offset, startOfWords(node, unitPos)), del, { side: -1, key: `${key}:del:${i}:${s.value}`, ignoreSelection: true }));
       return;
     }
     const end = offset + s.value.length;
@@ -355,7 +372,7 @@ function decorate(doc: PMNode, { marks, now }: Marked): DecorationSet {
     if (change.kind === "changed" && change.was !== null) decos.push(...wordMarks(change.was, node, unit.pos, id));
     // After the last word, inside its line: at the unit's own end a list item's chip would drop to a line of its own.
     const last = textRuns(node, unit.pos).at(-1);
-    const end = last ? last.pos + last.len : unit.pos + node.nodeSize - 1;
+    const end = last ? last.pos + last.len : startOfWords(node, unit.pos);
     const text = now.get(index) ?? "";
     // Drawn again when what it shows is not what it showed: Accept must be for the words on the panel.
     const key = `chip:${JSON.stringify([index, change.kind, change.edits, change.authors.map((a) => a.name), change.was, text, inRun.has(id)])}`;
