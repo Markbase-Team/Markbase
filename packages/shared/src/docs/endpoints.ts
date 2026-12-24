@@ -31,8 +31,19 @@ export type {
  * the document the path names.
  */
 export interface DocEndpoint extends EndpointDef {
-  /** Minimum per-doc capability. null = account-level (auth + scope only). */
+  /** Minimum per-doc capability. null = account-level (no document to hold a role on). */
   capability: Capability | null;
+  /**
+   * Account-level endpoints only: the least access a connection (an API key)
+   * must have been given to call this. A person signed in is never limited by
+   * it. Left out, a connection of any access may call it.
+   */
+  connectionAccess?: Capability;
+}
+
+/** What an agent must hold to call an endpoint, as the skill and the CLI say it. */
+export function roleNeeded(e: DocEndpoint): Capability | "signed-in" {
+  return e.capability ?? e.connectionAccess ?? "signed-in";
 }
 
 // The documents endpoints. Each is written once, beside the code that answers

@@ -1,4 +1,4 @@
-import { AGENT_ENDPOINTS, type DocEndpoint } from "./endpoints";
+import { AGENT_ENDPOINTS, roleNeeded, type DocEndpoint } from "./endpoints";
 
 // Render the endpoint registry into the markdown block the agent skill embeds.
 // This is what keeps skills/markbase/SKILL.md exactly in step with the real
@@ -9,10 +9,6 @@ const BASE = "$BASE";
 
 function methodPath(e: DocEndpoint): string {
   return `${e.method.padEnd(6)} ${BASE}${e.path}`;
-}
-
-function roleLabel(e: DocEndpoint): string {
-  return e.capability ?? "signed-in";
 }
 
 export function renderEndpointsDoc(): string {
@@ -31,7 +27,7 @@ export function renderEndpointsDoc(): string {
   lines.push("| Method & path | Role | Purpose |");
   lines.push("| --- | --- | --- |");
   for (const e of AGENT_ENDPOINTS) {
-    lines.push(`| \`${methodPath(e)}\` | ${roleLabel(e)} | ${e.summary} |`);
+    lines.push(`| \`${methodPath(e)}\` | ${roleNeeded(e)} | ${e.summary} |`);
   }
   lines.push("");
 
@@ -42,7 +38,7 @@ export function renderEndpointsDoc(): string {
     lines.push("");
     lines.push(`### ${e.summary}`);
     lines.push(
-      `\`${e.method} ${e.path}\` · role: **${roleLabel(e)}** · scope: ${e.scope}`
+      `\`${e.method} ${e.path}\` · role: **${roleNeeded(e)}** · scope: ${e.scope}`
     );
     lines.push("");
     lines.push(`- **When:** ${e.skill.whenToUse}`);

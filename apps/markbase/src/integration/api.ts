@@ -1,4 +1,4 @@
-import { AGENT_ENDPOINTS, docEndpoint, type DocEndpoint } from "@markbase/shared/docs/endpoints";
+import { AGENT_ENDPOINTS, docEndpoint, roleNeeded, type DocEndpoint } from "@markbase/shared/docs/endpoints";
 import type { Json } from "@markbase/shared/endpoint-tools";
 import { callEndpoint, pathParams } from "./call";
 
@@ -11,7 +11,7 @@ import { callEndpoint, pathParams } from "./call";
 //   markbase api reorderTabs id=<docId> order:='["id1","id2"]'
 
 function line(e: DocEndpoint): string {
-  const role = e.capability ?? "signed-in";
+  const role = roleNeeded(e);
   return `  ${e.id.padEnd(16)} ${e.method.padEnd(6)} ${e.path.padEnd(26)} ${role}`;
 }
 
@@ -25,7 +25,7 @@ function printList(): void {
 
 function printEndpoint(e: DocEndpoint): void {
   console.log(`${e.method} ${e.path}`);
-  console.log(`  role:   ${e.capability ?? "signed-in"} · scope: ${e.scope}`);
+  console.log(`  role:   ${roleNeeded(e)} · scope: ${e.scope}`);
   console.log(`  ${e.summary}`);
   const pp = pathParams(e.path);
   if (pp.length) console.log(`  path:   ${pp.map((p) => `${p}=…`).join(" ")}`);

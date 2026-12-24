@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { CALLER_HEADER, serializeCaller, type Caller } from "@markbase/shared/auth";
+import { CALLER_HEADER, serializeCaller, type Caller, type KeyCapability } from "@markbase/shared/auth";
 
 // One vault, asked about by id. The two refusals are different answers and
 // stay different: 404 is "there is no such vault" and 403 is "there is, and it
@@ -16,6 +16,7 @@ const createVault = vi.fn();
 const seedWelcomeDoc = vi.fn();
 const hasAgentConnection = vi.fn();
 const userCanSeeVault = vi.fn();
+const convertFolderToVault = vi.fn();
 const knownInVault = vi.fn();
 const githubRepositoryOf = vi.fn();
 
@@ -25,7 +26,7 @@ vi.mock("../src/server/vaults", () => ({
   deleteVault: (id: string, owner: string) => deleteVault(id, owner),
   listVaultsForUser: (u: string) => listVaultsForUser(u),
   createVault: (input: { name: string; owner_id: string }) => createVault(input),
-  convertFolderToVault: async () => null,
+  convertFolderToVault: (input: { fromVaultId: string }) => convertFolderToVault(input),
   ensureDefaultVault: async () => null,
   userOwnsVault: async (id: string, userId: string) => {
     const v = (await getVault(id)) as { owner_id: string } | null;
@@ -55,7 +56,7 @@ vi.mock("@markbase/server/db/agent-sessions", async (importOriginal) => ({
   claimAgentSession: async () => null,
 }));
 
-const { createVaultEndpoint, readVaultEndpoint, renameVaultEndpoint, deleteVaultEndpoint, vaultKnownEndpoint } = await import(
+const { createVaultEndpoint, readVaultEndpoint, renameVaultEndpoint, deleteVaultEndpoint, convertFolderToVaultEndpoint, vaultKnownEndpoint } = await import(
   "../src/handlers/vaults"
 );
 // The tests below call an endpoint the way a route does: its `handle`, with the
@@ -90,6 +91,7 @@ beforeEach(() => {
   listVaultsForUser.mockReset().mockResolvedValue([]);
   createVault.mockReset().mockImplementation(async (input) => ({ id: "vault_new", ...input }));
   seedWelcomeDoc.mockReset().mockResolvedValue(undefined);
+  convertFolderToVault.mockReset().mockResolvedValue({ vault: { id: "vault_new" }, moved: 1 });
   hasAgentConnection.mockReset().mockResolvedValue(false);
   userCanSeeVault.mockReset().mockImplementation(async (id: string, userId: string) => id === "vault_a" && userId === "owner_1");
   knownInVault.mockReset().mockResolvedValue({ paths: ["src/api/errors.ts"], services: ["api"] });
@@ -289,5 +291,50 @@ describe("PATCH and DELETE /vaults/:id", () => {
     expect(renameVault).toHaveBeenCalledWith("vault_a", "Renamed");
     expect((await vaultHandler.DELETE(req(OWNER, "DELETE"), "vault_a")).status).toBe(200);
     expect(deleteVault).toHaveBeenCalledWith("vault_a", "owner_1");
+  });
+});
+
+// A connection's access is the most it may do, on its owner's own vaults too.
+// No document is named here, so the per-document check never applied it, and a
+// view-only key could delete a whole vault.
+describe("a connection's access on the vault endpoints", () => {
+  const key = (capability: KeyCapability | null): Caller => ({
+    via: "api_key",
+    ownerId: "owner_1",
+    key: { id: "key_1", provider: "claude_code", capability },
+  });
+  const remove = (c: Caller) => vaultHandler.DELETE(req(c, "DELETE"), "vault_a");
+  const rename = (c: Caller) => vaultHandler.PATCH(req(c, "PATCH", JSON.stringify({ name: "Renamed" })), "vault_a");
+  const create = (c: Caller) => vaultsHandler.POST(postVault(c, "New"));
+  const convert = (c: Caller) =>
+    convertFolderToVaultEndpoint.handle(req(c, "POST", JSON.stringify({ fromVaultId: "vault_a", folder: "Notes", name: "Notes" })), {});
+
+  it.each(["viewer", "commenter", "editor"] as const)("%s may not delete a vault", async (access) => {
+    const res = await remove(key(access));
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toContain(`${access} access, and this needs owner`);
+    expect(deleteVault).not.toHaveBeenCalled();
+  });
+
+  it.each(["viewer", "commenter"] as const)("%s may not rename, create or convert one", async (access) => {
+    for (const call of [rename, create, convert]) expect((await call(key(access))).status).toBe(403);
+    expect(renameVault).not.toHaveBeenCalled();
+    expect(createVault).not.toHaveBeenCalled();
+    expect(convertFolderToVault).not.toHaveBeenCalled();
+  });
+
+  it("editor may rename, create and convert", async () => {
+    expect((await rename(key("editor"))).status).toBe(200);
+    expect((await create(key("editor"))).status).toBe(201);
+    expect((await convert(key("editor"))).status).toBe(201);
+  });
+
+  it.each(["owner", null] as const)("%s (full access) may delete", async (access) => {
+    expect((await remove(key(access))).status).toBe(200);
+    expect(deleteVault).toHaveBeenCalledWith("vault_a", "owner_1");
+  });
+
+  it("viewer still reads a vault", async () => {
+    expect((await vaultHandler.GET(req(key("viewer")), "vault_a")).status).toBe(200);
   });
 });

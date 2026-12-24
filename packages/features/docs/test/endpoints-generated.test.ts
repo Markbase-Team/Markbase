@@ -46,4 +46,10 @@ describe("a defined endpoint", () => {
       if (e.def.capability !== null) expect(e.def.path, e.def.id).toContain(":id");
     }
   });
+
+  it("that deletes needs owner, from a connection too, whether or not it names a document", () => {
+    for (const e of definedEndpoints()) {
+      if (e.def.destructive) expect(e.def.capability ?? e.def.connectionAccess, e.def.id).toBe("owner");
+    }
+  });
 });

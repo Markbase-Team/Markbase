@@ -5,7 +5,7 @@ import {
   type RouteParams,
 } from "@markbase/shared/endpoint";
 import type { DocEndpoint } from "@markbase/shared/docs/endpoints";
-import type { Capability, DocAuth, SignedInActor } from "../server";
+import { atLeast, type Capability, type DocAuth, type SignedInActor } from "../server";
 import { accountActor, requireDocCapability } from "./actor";
 import { json } from "./respond";
 
@@ -18,7 +18,9 @@ import { json } from "./respond";
 //   - `capability` is a role: the caller must hold it on the document the
 //     path's `:id` names, and the code is handed who they are and the document.
 //   - `capability` is null: the caller must be signed in, and the code is
-//     handed their user id.
+//     handed their user id. `connectionAccess` adds the least access an API
+//     key must have been given: with no document, nothing else applies its
+//     ceiling.
 //
 // `endpoint(def, run)` picks the check from `def.capability`, so the rule an
 // endpoint advertises is the rule it enforces. The route files and the plain
@@ -37,8 +39,8 @@ export interface AccountCaller {
 }
 
 /** An endpoint about one document: `capability` is what the caller must hold on it. */
-export type DocEndpointDef = DocEndpoint & { capability: Capability };
-/** An endpoint about the account: it needs a signed-in caller and nothing more. */
+export type DocEndpointDef = DocEndpoint & { capability: Capability; connectionAccess?: undefined };
+/** An endpoint about the account: a signed-in caller, whose connection has `connectionAccess` when that is set. */
 export type AccountEndpointDef = DocEndpoint & { capability: null };
 
 const docsEndpoints = endpointSet<DocEndpoint>("docs");
@@ -51,11 +53,19 @@ function roleOnDoc(need: Capability): Access<AllowedOnDoc> {
   };
 }
 
-/** The caller is signed in to an account. */
-const account: Access<AccountCaller> = async (req) => {
-  const a = await accountActor(req);
-  return "error" in a ? { ok: false, response: a.error } : { ok: true, ctx: a };
-};
+/** The caller is signed in to an account and, when it is a connection, was given at least `need`. */
+function accountWith(need: Capability | undefined): Access<AccountCaller> {
+  return async (req) => {
+    const a = await accountActor(req);
+    if ("error" in a) return { ok: false, response: a.error };
+    const given = a.actor.capabilityCap;
+    if (need && given && !atLeast(given, need)) {
+      const error = `This connection has ${given} access, and this needs ${need}. Its access can be changed under API keys in Markbase.`;
+      return { ok: false, response: json({ error }, 403) };
+    }
+    return { ok: true, ctx: a };
+  };
+}
 
 /**
  * Define a documents endpoint. The access check comes from `def.capability`
@@ -78,7 +88,7 @@ export function endpoint(
   if (def.capability === null) {
     return docsEndpoints.define(
       def,
-      account,
+      accountWith(def.connectionAccess),
       run as (req: Request, params: RouteParams, caller: AccountCaller) => Promise<Response>
     );
   }
