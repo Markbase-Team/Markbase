@@ -274,7 +274,8 @@ export async function checkDream(vaultId: string): Promise<DreamStatus> {
     await db().from("dreams").update({ saving_at: null }).eq("vault_id", vaultId).eq("saving_at", claim);
   }
   // The computers that keep this vault in a folder have files to fetch.
-  await sendNudges([(await getVault(vaultId))?.owner_id ?? "", ...(await listVaultPeople(vaultId))], "structure");
+  const people = [(await getVault(vaultId))?.owner_id ?? "", ...(await listVaultPeople(vaultId))];
+  for (const kind of ["content", "structure"] as const) await sendNudges(people, kind);
   const ended = (await dreamOf(vaultId))!;
   return { state: "idle", agent, finishedAt: ended.finished_at, error: ended.error };
 }

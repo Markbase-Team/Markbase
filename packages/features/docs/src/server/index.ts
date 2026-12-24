@@ -155,7 +155,7 @@ export { readDocCrdt, readDocWithArchive, editDocCrdt, versionCredit, indexPrope
 export { archivingOn, readArchive, withVersion, writeArchive } from "./version-archive";
 export { listedVersions, olderTimelineEvents, olderTimelineNeed, timelineAnswer, timelineNeed, versionsFrom, type TimelineAsk } from "./timeline";
 export { hookProvider, recordHookEvent, recordedDocReads } from "./doc-reads";
-export { nudgeAfterWrite, nudgeKindFor } from "./sync-nudges";
+export { nudgeAfterWrite, nudgeKindsFor } from "./sync-nudges";
 export {
   loadCrdtSnapshot,
   saveCrdtSnapshot,

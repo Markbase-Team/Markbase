@@ -19,7 +19,7 @@ vi.mock("../src/server/members", () => ({
   listMembers: async (id: string) => (id === "d1" ? [{ user_id: "member" }] : []),
 }));
 
-const { nudgeAfterWrite, nudgeKindFor } = await import("../src/server/sync-nudges");
+const { nudgeAfterWrite, nudgeDocText, nudgeKindsFor } = await import("../src/server/sync-nudges");
 
 const def = (id: string, path: string, scope: "read" | "write" = "write"): EndpointDef => ({
   id,
@@ -40,19 +40,21 @@ beforeEach(() => {
   nudged.length = 0;
 });
 
-describe("nudgeKindFor", () => {
+describe("nudgeKindsFor", () => {
   it("calls a change to a document's text content, and the rest of what a sync keeps structure", () => {
-    expect(nudgeKindFor(call(def("docs_writeCrdt", "/docs/:id/crdt")))).toBe("content");
-    expect(nudgeKindFor(call(def("docs_editDoc", "/docs/:id/edits")))).toBe("content");
-    expect(nudgeKindFor(call(def("docs_renameDoc", "/docs/:id")))).toBe("structure");
-    expect(nudgeKindFor(call(def("docs_createVault", "/vaults")))).toBe("structure");
+    expect(nudgeKindsFor(call(def("docs_writeCrdt", "/docs/:id/crdt")))).toEqual(["content"]);
+    expect(nudgeKindsFor(call(def("docs_editDoc", "/docs/:id/edits")))).toEqual(["content"]);
+    for (const id of ["docs_acceptRevisions", "docs_rejectRevisions", "docs_setTracking", "docs_setProperty"]) expect(nudgeKindsFor(call(def(id, "/docs/:id/x")))).toEqual(["content"]);
+    expect(nudgeKindsFor(call(def("docs_renameDoc", "/docs/:id")))).toEqual(["content", "structure"]);
+    expect(nudgeKindsFor(call(def("docs_deleteDoc", "/docs/:id")))).toEqual(["structure"]);
+    expect(nudgeKindsFor(call(def("docs_createVault", "/vaults")))).toEqual(["structure"]);
   });
 
   it("nudges for nothing a sync does not keep, nothing read and nothing that failed", () => {
-    expect(nudgeKindFor(call(def("docs_addComment", "/docs/:id/comments")))).toBeNull();
-    expect(nudgeKindFor(call(def("docs_reportVaultHookEvents", "/vaults/hook-events")))).toBeNull();
-    expect(nudgeKindFor(call(def("docs_readDoc", "/docs/:id", "read")))).toBeNull();
-    expect(nudgeKindFor(call(def("docs_renameDoc", "/docs/:id"), 403))).toBeNull();
+    expect(nudgeKindsFor(call(def("docs_addComment", "/docs/:id/comments")))).toEqual([]);
+    expect(nudgeKindsFor(call(def("docs_reportVaultHookEvents", "/vaults/hook-events")))).toEqual([]);
+    expect(nudgeKindsFor(call(def("docs_readDoc", "/docs/:id", "read")))).toEqual([]);
+    expect(nudgeKindsFor(call(def("docs_renameDoc", "/docs/:id"), 403))).toEqual([]);
   });
 });
 
@@ -77,4 +79,9 @@ describe("nudgeAfterWrite", () => {
     await nudgeAfterWrite(call(def("docs_readDoc", "/docs/:id", "read"), 200, { id: "d1" }));
     expect(nudged).toEqual([]);
   });
+});
+
+it("nudges everyone who has a document whose text changed some other way", async () => {
+  await nudgeDocText("d1");
+  expect(nudged).toEqual([{ accounts: ["owner", "member"], kind: "content" }]);
 });

@@ -22,7 +22,14 @@ const CONTENT_WRITES: ReadonlySet<string> = new Set([
   "docs_writeCrdt",
   "docs_editDoc",
   "docs_restoreDoc",
+  "docs_acceptRevisions",
+  "docs_rejectRevisions",
+  "docs_setTracking",
+  "docs_setProperty",
 ]);
+
+/** Writes that may change both: a rename can rewrite the heading, a saved view is made or written again. */
+const BOTH_WRITES: ReadonlySet<string> = new Set(["docs_renameDoc", "docs_saveView", "docs_updateWhere"]);
 
 /**
  * Writes that change nothing a sync keeps: a comment, a share link, a
@@ -37,17 +44,20 @@ const NOT_KEPT: ReadonlySet<string> = new Set([
   "docs_publish",
   "docs_unpublish",
   "docs_reportVaultHookEvents",
+  // The text it changes is often another document's, so settling nudges for itself (nudgeDocText).
+  "docs_settleConflict",
   "docs_startDream",
   "docs_takeDreamWork",
   "docs_answerDreamWork",
 ]);
 
-/** The nudge a call calls for, or null when it changed nothing a sync keeps. */
-export function nudgeKindFor(call: Pick<EndpointCall, "def" | "status">): NudgeKind | null {
+/** The nudges a call calls for: none when it changed nothing a sync keeps. */
+export function nudgeKindsFor(call: Pick<EndpointCall, "def" | "status">): NudgeKind[] {
   const { def, status } = call;
-  if (def.scope !== "write" || status < 200 || status >= 300) return null;
-  if (NOT_KEPT.has(def.id)) return null;
-  return CONTENT_WRITES.has(def.id) ? "content" : "structure";
+  if (def.scope !== "write" || status < 200 || status >= 300) return [];
+  if (NOT_KEPT.has(def.id)) return [];
+  if (BOTH_WRITES.has(def.id)) return ["content", "structure"];
+  return [CONTENT_WRITES.has(def.id) ? "content" : "structure"];
 }
 
 /**
@@ -62,18 +72,31 @@ async function docAccounts(docId: string): Promise<string[]> {
 }
 
 /**
+ * Nudge everyone who has a document that its text changed, for a change that
+ * is not the write of a call about that document: the dream's correction, a
+ * conflict settled from the other side. Never throws.
+ */
+export async function nudgeDocText(docId: string): Promise<void> {
+  try {
+    await sendNudges(await docAccounts(docId), "content");
+  } catch (err) {
+    console.warn(`[nudges] ${docId}: ${err instanceof Error ? err.message : String(err)}`);
+  }
+}
+
+/**
  * Nudge the syncs a call's write concerns. Never throws; a nudge that does not
  * go out waits for the safety poll.
  */
 export async function nudgeAfterWrite(call: EndpointCall): Promise<void> {
-  const kind = nudgeKindFor(call);
-  if (!kind) return;
+  const kinds = nudgeKindsFor(call);
+  if (kinds.length === 0) return;
   const caller = callerFromHeaders(call.req.headers);
   if (!caller) return;
   try {
     const onDoc = call.def.path.startsWith("/docs/:id") ? call.params.id : undefined;
     const accounts = onDoc ? [caller.ownerId, ...(await docAccounts(onDoc))] : [caller.ownerId];
-    await sendNudges(accounts, kind);
+    for (const kind of kinds) await sendNudges(accounts, kind);
   } catch (err) {
     console.warn(`[nudges] ${call.def.id}: ${err instanceof Error ? err.message : String(err)}`);
   }
