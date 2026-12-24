@@ -9,9 +9,13 @@
 -- An agent's id (AGENT_IDS in @markbase/shared/connect-links). Null: the server's own model.
 alter table docs.dreams add column agent text;
 
--- What the computer that uses this key can run, as it last said: a list of
--- { agent, version, problem }. Null until it has said anything.
+-- What the computer that uses this key can run, as it last said: when it said
+-- so, and a list of { agent, version, problem }. Null until it has said anything.
 alter table public.api_keys add column local_agents jsonb;
 
 comment on column public.api_keys.local_agents is
-  'Agents the computer using this key can run, as its worker last reported: [{agent, version, problem}].';
+  'Agents the computer using this key can run, as it last reported: {at, agents: [{agent, version, problem}]}.';
+
+-- Off for everyone until it has been tried.
+insert into public.feature_flags (name, description)
+values ('local-agents', 'The dream can run on an agent on its owner''s computer (Claude Code, Codex, Cursor)');
