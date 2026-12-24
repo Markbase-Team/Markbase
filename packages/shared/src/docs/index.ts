@@ -352,3 +352,5 @@ export {
   type ViewRow,
   type ViewSpec,
 } from "./views";
+export type { DocDream, DreamStatus, VaultDream } from "./dream";
+export { inKnowledge, intoKnowledge, KNOWLEDGE_FOLDER, knowledgeOnceVault, outOfKnowledge } from "./knowledge";

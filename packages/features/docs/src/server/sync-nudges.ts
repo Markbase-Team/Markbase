@@ -36,6 +36,7 @@ const NOT_KEPT: ReadonlySet<string> = new Set([
   "docs_publish",
   "docs_unpublish",
   "docs_reportVaultHookEvents",
+  "docs_startDream",
 ]);
 
 /** The nudge a call calls for, or null when it changed nothing a sync keeps. */

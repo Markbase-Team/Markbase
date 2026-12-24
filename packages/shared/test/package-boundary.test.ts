@@ -820,6 +820,11 @@ const ONE_DEFINITION: { what: string; home: string; copy: RegExp }[] = [
     copy: /["'](?:is_dream|dream_page_id)["']|\.is_dream\b/,
   },
   {
+    what: "which folder the dream reads",
+    home: "packages/shared/src/docs/knowledge.ts",
+    copy: /["'`]Knowledge(?:\/[^"'`]*)?["'`]|\bdream_excluded\b/,
+  },
+  {
     what: "the one caller of Zeroth",
     home: "packages/features/docs/src/server/zeroth.ts",
     copy: /\bZEROTH_(?:URL|API_KEY)\b/,

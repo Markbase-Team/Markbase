@@ -1,3 +1,4 @@
+import { knowledgeOnceVault } from "@markbase/shared/docs";
 import { answerFailure } from "@markbase/shared/failure";
 import { hasAgentConnection } from "@markbase/server/api-keys";
 import {
@@ -7,12 +8,14 @@ import {
   getVault,
   githubRepositoryOf,
   knownInVault,
+  listDocumentsForUser,
   listVaultsForUser,
   renameVault,
   userCanSeeVault,
   type VaultRow,
 } from "../server";
 import { endpoint } from "./define";
+import { PERSON_MOVES, viaMcp } from "./documents";
 import { json } from "./respond";
 
 /**
@@ -28,7 +31,7 @@ import { json } from "./respond";
  * a 122-bit id nobody can enumerate — which is a fair price for a daemon that
  * knows which of the two it is looking at (incident of 2026-10-30).
  */
-async function ownVault(id: string, userId: string): Promise<{ vault: VaultRow } | { error: Response }> {
+export async function ownVault(id: string, userId: string): Promise<{ vault: VaultRow } | { error: Response }> {
   const vault = await getVault(id);
   if (!vault) return { error: json({ error: "Vault not found" }, 404) };
   if (vault.owner_id !== userId) return { error: json({ error: "You don't own this vault." }, 403) };
@@ -240,6 +243,11 @@ export const convertFolderToVaultEndpoint = endpoint({
   if (!fromVaultId) return json({ error: "fromVaultId is required" }, 400);
   if (!folder) return json({ error: "folder is required" }, 400);
   if (!name) return json({ error: "name is required" }, 400);
+  // A folder with a Knowledge folder in it: the new vault's dream would read that one.
+  if (viaMcp(req)) {
+    const documents = await listDocumentsForUser(a.actor.userId, fromVaultId);
+    if (documents.some((d) => knowledgeOnceVault(d.path, folder))) return json({ error: PERSON_MOVES }, 403);
+  }
 
   try {
     const { vault, moved } = await convertFolderToVault({

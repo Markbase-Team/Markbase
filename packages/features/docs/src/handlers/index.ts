@@ -12,3 +12,4 @@ export * from "./status";
 export * from "./views";
 export * from "./webhooks";
 export * from "./revisions";
+export * from "./dream";

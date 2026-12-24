@@ -14,7 +14,7 @@ vi.mock("@markbase/shared/api-client", () => ({ api: { request: (path: string, i
 const success = vi.fn();
 vi.mock("sonner", () => ({ toast: { success: (m: string) => success(m), error: vi.fn() } }));
 
-const { PublishDialog, pickerLabel, usePublish } = await import("../../src/ui/publish-button");
+const { PublishDialog, pickerLabel, publishLabel, usePublish } = await import("../../src/ui/publish-button");
 
 let writeText: ReturnType<typeof vi.fn>;
 beforeEach(() => {
@@ -22,6 +22,14 @@ beforeEach(() => {
   request.mockReset().mockImplementation(async (_path, init) => ({ ok: true, json: async () => (init?.method === "POST" ? PUBLISHED : { published: false, url: null }) }));
   writeText = vi.fn(async () => {});
   Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+});
+
+describe("publishLabel", () => {
+  it("says the web, which Knowledge is not", () => {
+    expect(publishLabel({ published: false, url: null })).toBe("Publish to web");
+    expect(publishLabel({ ...PUBLISHED, behind: true })).toBe("Publish to web");
+    expect(publishLabel(PUBLISHED)).toBe("Published to web");
+  });
 });
 
 describe("pickerLabel", () => {

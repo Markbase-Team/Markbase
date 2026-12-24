@@ -1113,5 +1113,36 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
       "output": "{ revisions, tracking, base }",
       "example": "curl -s -X PUT -H \"$AUTH\" -H \"$CLIENT\" -H 'content-type: application/json' -d '{\"on\":false}' \"$BASE/docs/$ID/tracking\""
     }
+  },
+  {
+    "id": "docs_vaultDream",
+    "method": "GET",
+    "path": "/vaults/:id/dream",
+    "capability": null,
+    "scope": "read",
+    "summary": "How a vault's dream is going",
+    "humanOnly": true,
+    "why": "Progress for the app's Dream window; an agent reads the files the dream leaves."
+  },
+  {
+    "id": "docs_startDream",
+    "method": "POST",
+    "path": "/vaults/:id/dream",
+    "capability": null,
+    "connectionAccess": "owner",
+    "scope": "write",
+    "summary": "Start a vault's dream",
+    "humanOnly": true,
+    "why": "A dream costs money, so a person starts it."
+  },
+  {
+    "id": "docs_docDream",
+    "method": "GET",
+    "path": "/docs/:id/dream",
+    "capability": "owner",
+    "scope": "read",
+    "summary": "Whether the dream wrote this document, or reads it",
+    "humanOnly": true,
+    "why": "What the app shows under a document; an agent sees where a document is in the list."
   }
 ];

@@ -182,7 +182,7 @@ describe.skipIf(!URL || !KEY)("dream files (live)", () => {
       revisions_base: string;
     }
     const read = async (id: string) => (await (await call(H.readDocEndpoint, "GET", person(), id)).json()) as Answer;
-    const policy = (content = TEXT) => create(person(), { title: "Pricing", content });
+    const policy = (content = TEXT) => create(person(), { title: "Pricing", content, path: "Knowledge/Pricing.md" });
 
     it("changes the passage at once, as the dream's revision, and a person can reject it", async () => {
       const id = await policy();
@@ -204,7 +204,7 @@ describe.skipIf(!URL || !KEY)("dream files (live)", () => {
     });
 
     it("is a revision even on a document nothing has recorded a version of", async () => {
-      const { data, error } = await documents().insert({ title: "Old", content: TEXT, owner_id: owner, vault_id: vault }).select("id").single();
+      const { data, error } = await documents().insert({ title: "Old", content: TEXT, owner_id: owner, vault_id: vault, path: "Knowledge/Old.md" }).select("id").single();
       if (error) throw error;
       expect(await S.editAsDream(vault, data.id, change)).toBe("edited");
       expect((await read(data.id)).revisions).toHaveLength(1);
@@ -223,13 +223,14 @@ describe.skipIf(!URL || !KEY)("dream files (live)", () => {
       expect([same.doc.content, same.revisions]).toEqual([TEXT, []]);
     });
 
-    it("finds only people's documents in the vault it was given", async () => {
-      const elsewhere = await create(person(), { title: "Elsewhere", content: TEXT, vault_id: otherVault });
-      const saved = await S.saveDreamPage(vault, { id: "e-1", title: "Own", content: TEXT, path: "Dream/Own.md" });
+    it("finds only people's documents in the Knowledge folder of the vault it was given", async () => {
+      const elsewhere = await create(person(), { title: "Elsewhere", content: TEXT, vault_id: otherVault, path: "Knowledge/Elsewhere.md" });
+      const personal = await create(person(), { title: "Personal", content: TEXT, path: "Personal.md" });
+      const saved = await S.saveDreamPage(vault, { id: "e-1", title: "Own", content: TEXT, path: "Knowledge/Own.md" });
       if (saved.outcome === "trashed") throw new Error("The file is in the trash.");
       const trashed = await policy();
       await call(H.deleteDocEndpoint, "DELETE", person(), trashed);
-      for (const id of [elsewhere, saved.docId, trashed]) expect(await S.editAsDream(vault, id, change)).toBe("not_found");
+      for (const id of [elsewhere, personal, saved.docId, trashed]) expect(await S.editAsDream(vault, id, change)).toBe("not_found");
     });
   });
 });

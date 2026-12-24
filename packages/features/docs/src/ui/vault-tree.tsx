@@ -1,7 +1,7 @@
 "use client";
 
 import { api } from "@markbase/shared/api-client";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { readLocalJson, removeLocal, writeLocalJson } from "./local-store";
 import { usePrompt } from "@markbase/ui/prompt-dialog";
 import { useNavigation } from "@markbase/ui/navigation";
@@ -10,6 +10,7 @@ import { LocalDate } from "./local-date";
 import { RelativeTime } from "@markbase/ui/relative-time";
 import { useIsActiveDoc } from "./active-doc";
 import {
+  BookOpen,
   ChevronRight,
   ChevronsDownUp,
   ChevronsUpDown,
@@ -20,7 +21,9 @@ import {
 import { buildFolderTree, filePathIn, filesUnder, moveFolder, renameFolder, type FolderNode, type Move } from "@markbase/shared/folders";
 import { nextPollDelay } from "@markbase/shared/poll-backoff";
 import { intentFromClick, type OpenIntent } from "@markbase/shared/docs/workspace-tabs";
+import { KNOWLEDGE_FOLDER } from "@markbase/shared/docs/knowledge";
 import { isSharedScope, SHARED_SCOPE } from "./scope";
+import { useHasDream } from "./use-has-dream";
 import { readLocalVaultDocs, type VaultIndexEntry } from "./vault-index-client";
 import { useDocsPorts, type VaultsPort } from "./ports";
 import { useMountedVaults } from "./use-mounted-vaults";
@@ -99,6 +102,11 @@ function writeCollapsed(vaultId: string | null, collapsed: Set<string>): void {
 /** Every folder path in the tree, root excluded (it is not a row). */
 function allFolderPaths(node: FolderNode): string[] {
   return node.folders.flatMap((f) => [f.path, ...allFolderPaths(f)]);
+}
+
+/** Tells a row whether its document is the open one, without re-rendering the tree. */
+function IfActive({ docId, children }: { docId: string; children: (active: boolean) => ReactNode }) {
+  return children(useIsActiveDoc(docId));
 }
 
 /** First retry after the list request fails; later ones back off from here. */
@@ -271,6 +279,7 @@ export function VaultTree({
     writeCollapsed(vaultId, collapsed);
   }, [vaultId, collapsed]);
 
+  const hasDream = useHasDream(vaultId);
   // The same folder engine the vault uses, so the web tree and the folders on
   // disk are always the same shape. Two docs can share a path (e.g. two untitled
   // ones), so a path maps to a list.
@@ -283,8 +292,11 @@ export function VaultTree({
       else byPath.set(p, [d]);
     }
     const ps = [...byPath.keys()];
-    return { root: buildFolderTree(ps), docsByPath: byPath, paths: ps };
-  }, [docs]);
+    const tree = buildFolderTree(ps, hasDream ? [KNOWLEDGE_FOLDER] : []);
+    // What the dream reads goes first, and is there to drop on while it is empty.
+    if (hasDream) tree.folders.sort((a, b) => Number(b.path === KNOWLEDGE_FOLDER) - Number(a.path === KNOWLEDGE_FOLDER));
+    return { root: tree, docsByPath: byPath, paths: ps };
+  }, [docs, hasDream]);
 
   /**
    * Apply the moves the folder engine computed: every affected document's path is
@@ -447,13 +459,17 @@ export function VaultTree({
     }
   }
 
-  function DocRow({ doc, depth }: { doc: DocMeta; depth: number }) {
+  // Called, not rendered as components: a component made in here is a new one on
+  // every render, so its rows were taken out of the page and put back each time
+  // a drag moved over them, and the browser never delivered the drop.
+  function docRow(doc: DocMeta, depth: number) {
     const p = pathOf(doc);
-    const active = useIsActiveDoc(doc.id);
     // Past where a folder's chevron (size-4) + gap sits, so a root doc's title
     // lines up with folder names instead of hugging the edge.
     const indent = (dense ? 8 : 16) + depth * (dense ? 14 : 20) + 24;
     return (
+      <IfActive key={doc.id} docId={doc.id}>
+      {(active) => (
       <li
         className={cn(
           "group flex items-center",
@@ -550,14 +566,18 @@ export function VaultTree({
           </button>
         )}
       </li>
+      )}
+      </IfActive>
     );
   }
 
-  function Nodes({ node, depth }: { node: FolderNode; depth: number }) {
+  function nodes(node: FolderNode, depth: number): ReactNode {
     return (
       <>
         {node.folders.map((f) => {
           const open = !collapsed.has(f.path);
+          // Renamed or moved it would stop being what the dream reads.
+          const knowledge = hasDream && f.path === KNOWLEDGE_FOLDER;
           return (
             <li key={f.path} className="list-none">
               <div
@@ -565,9 +585,9 @@ export function VaultTree({
                   "group flex items-center",
                   dropTarget === f.path ? "bg-primary/30" : "hover:bg-muted"
                 )}
-                draggable={!readOnly}
+                draggable={!readOnly && !knowledge}
                 onDragStart={(e) => {
-                  if (readOnly) return;
+                  if (readOnly || knowledge) return;
                   e.stopPropagation();
                   setDrag({ kind: "folder", path: f.path });
                 }}
@@ -605,9 +625,11 @@ export function VaultTree({
                       open && "rotate-90"
                     )}
                   />
-                  <span className="min-w-0 flex-1 truncate">{f.name}</span>
+                  {knowledge && <BookOpen className="size-4 shrink-0" />}
+                  <span className={cn("min-w-0 truncate", !knowledge && "flex-1")}>{f.name}</span>
+                  {knowledge && <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground/70">Read by dream</span>}
                 </button>
-                {!readOnly && (
+                {!readOnly && !knowledge && (
                   <>
                     <button
                       type="button"
@@ -637,14 +659,14 @@ export function VaultTree({
               </div>
               {open && (
                 <ul>
-                  <Nodes node={f} depth={depth + 1} />
+                  {nodes(f, depth + 1)}
                 </ul>
               )}
             </li>
           );
         })}
         {node.files.flatMap((p) =>
-          (docsByPath.get(p) ?? []).map((d) => <DocRow key={d.id} doc={d} depth={depth} />)
+          (docsByPath.get(p) ?? []).map((d) => docRow(d, depth))
         )}
       </>
     );
@@ -745,7 +767,7 @@ export function VaultTree({
             onDropOn("");
           }}
         >
-          <Nodes node={root} depth={0} />
+          {nodes(root, 0)}
           {/* Still arriving — under what is already here, so the list reads as
               growing rather than as finished-but-short. */}
           {syncing && (
