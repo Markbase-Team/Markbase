@@ -18,6 +18,7 @@ import { DocMarkdownEditor } from "./doc-markdown-editor";
 import type { Capability } from "@markbase/docs/server";
 import { cn } from "@markbase/ui/utils";
 import type { OpenIntent } from "@markbase/shared/docs/workspace-tabs";
+import type { OpenWikiLink } from "./wiki-link";
 import { flagFixPrompt, type FlagEvidenceView, type FlagView } from "@markbase/shared/docs";
 import {
   DocEditor,
@@ -125,7 +126,7 @@ export function DocView({
   /** Publish state, already in the workspace payload — saves the button a request. */
   publish?: { published: boolean; url: string | null };
   /** Follow a `[[wiki-link]]` to another doc in the vault — here, or in a new tab. */
-  onOpenWikiLink?: (target: string, intent: OpenIntent) => void;
+  onOpenWikiLink?: OpenWikiLink;
   /** Open a document by id, in this tab: a flag's quote from another document. */
   onOpenDoc?: (docId: string, title: string) => void;
   /** The workspace draws one agent panel beside every document, so with the

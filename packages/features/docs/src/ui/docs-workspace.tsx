@@ -24,6 +24,7 @@ import {
   type OpenIntent,
 } from "@markbase/shared/docs/workspace-tabs";
 import { DocView } from "./doc-view";
+import type { OpenWikiLink } from "./wiki-link";
 import { ShareDialog } from "./share-dialog";
 import { DocClientProvider } from "./doc-client";
 import { DocNoAccess } from "./[id]/no-access";
@@ -111,7 +112,7 @@ export function DocsWorkspace({
   /** The kinds of flag on each flagged document, for a mark on its tab. */
   flagMarks?: ReadonlyMap<string, FlagKind[]>;
   /** Follow a `[[wiki-link]]`: resolve to a vault doc and open it — here, or in a new tab. */
-  onOpenWikiLink?: (target: string, intent: OpenIntent) => void;
+  onOpenWikiLink?: OpenWikiLink;
   /** Open a document by id in the current tab: a flag's quote from another document. */
   onOpenDoc?: (docId: string, title: string) => void;
 }) {
@@ -436,7 +437,7 @@ const DocViewSlot = memo(function DocViewSlot({
   onPanelOverlayChange: (overlay: boolean) => void;
   onOpenShare: () => void;
   isDesktop: boolean;
-  onOpenWikiLink?: (target: string, intent: OpenIntent) => void;
+  onOpenWikiLink?: OpenWikiLink;
   onOpenDoc?: (docId: string, title: string) => void;
   /** Close the tab this document is in — the way out of a notice. */
   onCloseTab: () => void;

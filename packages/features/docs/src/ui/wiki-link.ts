@@ -18,6 +18,12 @@ import type { Node as PMNode } from "@tiptap/pm/model";
 // `[[name|alias]]` and `[[name#heading]]` are accepted — the target is the part
 // before the first `|` or `#`.
 
+/**
+ * Open what a link names in the vault. `quote`, when the link is a citation,
+ * is the passage to show once the document is open.
+ */
+export type OpenWikiLink = (target: string, intent: OpenIntent, quote?: string) => void;
+
 export interface WikiLinkOptions {
   onNavigate: (target: string, intent: OpenIntent) => void;
 }

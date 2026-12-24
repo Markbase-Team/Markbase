@@ -167,6 +167,44 @@ a[href^="agent:"] {
   }
 }
 
+/* Citations `[title](doc): "quote"` (agent memory cites every line this way).
+   The link reads as a small source chip and the quote hides behind it, shown as
+   the chip's tooltip, until the caret is on the citation. Plain markdown
+   underneath: only drawn this way. */
+.ProseMirror .citation-chip {
+  display: inline-block;
+  max-width: 16rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: baseline;
+  padding: 0 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--muted);
+  color: var(--muted-foreground);
+  font-size: 0.75em;
+  line-height: 1.5;
+  text-decoration: none;
+  cursor: pointer;
+}
+.ProseMirror .citation-chip a,
+.ProseMirror a .citation-chip {
+  color: inherit;
+  text-decoration: none;
+}
+.ProseMirror .citation-chip:hover {
+  background: #e5ff6e;
+  border-color: #e5ff6e;
+  color: #18181b;
+}
+.ProseMirror .citation-chip.citation-open {
+  max-width: none;
+}
+.ProseMirror .citation-quote {
+  display: none;
+}
+
 /* GFM task lists */
 .ProseMirror ul[data-type="taskList"] {
   list-style: none;

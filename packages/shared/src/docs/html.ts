@@ -1,6 +1,8 @@
 import MarkdownIt from "markdown-it";
 import markdownItMark from "markdown-it-mark";
+import type Token from "markdown-it/lib/token.mjs";
 import { isVideoSrc, videoPlayerAttrs } from "./media";
+import { citationQuotesAt, citationTitle, isCitationTarget } from "./citations";
 
 // Lightweight markdown → HTML for the public published page. No tiptap here, so
 // server pages can import it cheaply. html:false blocks raw embedded HTML; the
@@ -44,6 +46,53 @@ md.renderer.rules.image = (tokens, idx, options, env, self) => {
     .join(" ");
   return `<video ${attrs}></video>`;
 };
+
+// A citation, `[GPU machines](infra/gpus.md): "eval host: H200"`, drawn as the
+// editor draws it: the link a chip (class `citation-chip`, styled by tiptap.css) with the quote as its
+// title, the quote itself wrapped to be hidden. Run before typographer, so the
+// quotes are still straight when they are found.
+const visible = (t: Token) => (t.type === "text" || t.type === "text_special" || t.type === "code_inline" ? t.content : t.type === "softbreak" ? "\n" : "");
+md.core.ruler.after("linkify", "citation", (state) => {
+  for (const block of state.tokens) {
+    const kids = block.type === "inline" ? block.children : null;
+    if (!kids) continue;
+    for (let i = 0; i < kids.length; i++) {
+      // markdown-it sets href on every link_open.
+      if (kids[i].type !== "link_open" || !isCitationTarget(kids[i].attrGet("href") as string)) continue;
+      let close = i + 1;
+      while (close < kids.length && kids[close].type !== "link_close") close++;
+      // What follows the link, as it reads, and where each token starts in it.
+      let after = "";
+      const starts: number[] = [];
+      for (let k = close + 1; k < kids.length; k++) {
+        starts.push(after.length);
+        after += visible(kids[k]);
+      }
+      const found = citationQuotesAt(after);
+      if (!found) continue;
+      // The token the last quote ends in, and how far into it.
+      let last = 0;
+      while (last + 1 < starts.length && starts[last + 1] < found.length) last++;
+      const end = close + 1 + last;
+      const cut = found.length - starts[last];
+      // A quote that closes inside code is not one this page can cut out.
+      if (cut < kids[end].content.length && kids[end].type !== "text") continue;
+      if (cut < kids[end].content.length) {
+        const rest = new state.Token("text", "", 0);
+        rest.content = kids[end].content.slice(cut);
+        kids[end].content = kids[end].content.slice(0, cut);
+        kids.splice(end + 1, 0, rest);
+      }
+      const open = new state.Token("citation_quote_open", "span", 1);
+      open.attrSet("class", "citation-quote");
+      kids.splice(end + 1, 0, new state.Token("citation_quote_close", "span", -1));
+      kids.splice(close + 1, 0, open);
+      kids[i].attrJoin("class", "citation-chip");
+      kids[i].attrSet("title", citationTitle(found.quotes));
+      i = end + 2;
+    }
+  }
+});
 
 export function markdownToHtml(markdown: string): string {
   return md.render(markdown ?? "");
