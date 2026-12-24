@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { attachmentDir, embedResolver, embedRefsIn, referencedAssets, resolveEmbed } from "../src/asset-refs";
+import { attachmentDir, embedPathBeside, embedResolver, embedRefsIn, referencedAssets, resolveEmbed } from "../src/asset-refs";
 
 // Obsidian's `![[diagram.png]]` names a file by its name, not its path, so it is
 // resolved against the files the vault holds, the way Obsidian resolves it. The
@@ -70,5 +70,18 @@ describe("embedRefsIn / referencedAssets", () => {
       "notes/pic.png",
       "attachments/diagram.png",
     ]);
+  });
+});
+
+describe("embedPathBeside", () => {
+  it("is the target as written, in the document's folder", () => {
+    expect(embedPathBeside("Ada/Trip.md", "beach.png")).toBe("Ada/beach.png");
+    expect(embedPathBeside("Trip.md", "photos\\beach.png#x")).toBe("photos/beach.png");
+  });
+
+  it("is null outside the folder, or for no name at all", () => {
+    expect(embedPathBeside("Trip.md", "../beach.png")).toBeNull();
+    expect(embedPathBeside("Trip.md", "..")).toBeNull();
+    expect(embedPathBeside("Trip.md", "#x")).toBeNull();
   });
 });

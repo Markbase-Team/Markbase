@@ -14,7 +14,7 @@
 import { watchVault, type VaultWatcher } from "./fs-watcher";
 export type { VaultWatcher } from "./fs-watcher";
 import { basename, join, relative, sep } from "node:path";
-import { deriveTitle, docAssetsPath, uploadAssetFile, type DocStore, type DocPubSub } from "@markbase/shared/docs";
+import { deriveTitle, docAssetsPath, imageRefs, uploadAssetFile, type DocStore, type DocPubSub } from "@markbase/shared/docs";
 import type { VaultFs } from "@markbase/shared/storage";
 import { normalizePath, folderOf } from "@markbase/shared/folders";
 import { nextPollDelay } from "@markbase/shared/poll-backoff";
@@ -44,7 +44,7 @@ import { readVaultIndex, writeVaultIndex, type VaultIndexEntry } from "./vault-i
 import { acquireVaultLock } from "./vault-lock";
 import { planReconcile } from "@markbase/shared/vault-reconcile";
 import { isSharedVault } from "@markbase/shared/shared-vault";
-import { rawRefsIn, resolveRef } from "@markbase/shared/asset-refs";
+import { embedPathBeside, rawRefsIn, resolveRef } from "@markbase/shared/asset-refs";
 import {
   planAssetSync,
   listDiskAssets,
@@ -1804,7 +1804,8 @@ export async function startVaultSync(opts: VaultSyncOptions): Promise<() => Prom
    * uploaded: an image added beside a shared document here has no vault of ours
    * to go to, and a viewer could not send one anyway. Nothing is ever deleted.
    */
-  const sharedAssetLists = new Map<string, { etag: string | null; assets: Array<{ path: string; sha256: string }> }>();
+  type SharedAsset = { path: string; sha256: string; targets?: string[] };
+  const sharedAssetLists = new Map<string, { etag: string | null; assets: SharedAsset[] }>();
   const reconcileSharedAssets = async (): Promise<boolean> => {
     if (stopped) return true;
     const onDisk = new Map(listDiskAssets(dir, assetHashes, ignore).map((a) => [a.path, a.sha256]));
@@ -1822,7 +1823,10 @@ export async function startVaultSync(opts: VaultSyncOptions): Promise<() => Prom
         const local = resolveRef(r.path, raw);
         if (cloud && local && !ignore.ignores(local)) pairs.push({ cloud, local });
       }
-      if (pairs.length === 0) continue;
+      // An Obsidian `![[x.png]]` names its file by name, so where it lives in
+      // the owner's vault is the API's to say, by the target it answers with.
+      const embeds = imageRefs(markdown).filter((i) => i.embed !== null).map((i) => i.target);
+      if (pairs.length === 0 && embeds.length === 0) continue;
       const cached = sharedAssetLists.get(r.id);
       const headers: Record<string, string> = syncHeaders(apiKey);
       if (cached?.etag) headers["If-None-Match"] = cached.etag;
@@ -1831,7 +1835,7 @@ export async function startVaultSync(opts: VaultSyncOptions): Promise<() => Prom
         const res = await fetchWithTimeout(`${appUrl}${docAssetsPath(r.id)}&urls=0`, { headers });
         if (res.status !== 304) {
           if (!res.ok) throw new Error(`couldn't list media (${res.status})`);
-          const body = (await res.json()) as { assets?: Array<{ path: string; sha256: string }> };
+          const body = (await res.json()) as { assets?: SharedAsset[] };
           listed = { etag: res.headers.get("etag"), assets: body.assets ?? [] };
           sharedAssetLists.set(r.id, listed);
         }
@@ -1841,6 +1845,11 @@ export async function startVaultSync(opts: VaultSyncOptions): Promise<() => Prom
         continue;
       }
       if (!listed) continue;
+      for (const target of embeds) {
+        const cloud = listed.assets.find((a) => a.targets?.includes(target))?.path;
+        const local = embedPathBeside(r.path, target);
+        if (cloud && local && !ignore.ignores(local)) pairs.push({ cloud, local });
+      }
       const missing = pairs.filter((p) => {
         const cloud = listed?.assets.find((a) => a.path === p.cloud);
         return cloud !== undefined && onDisk.get(p.local) !== cloud.sha256;

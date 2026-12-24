@@ -150,7 +150,7 @@ class FakeApp {
   readonly docDeletes: string[] = [];
   readonly assetLists: string[] = [];
   /** doc id → the media its markdown references, as the API would answer. */
-  assets = new Map<string, Array<{ path: string; sha256: string; bytes: Buffer }>>();
+  assets = new Map<string, Array<{ path: string; sha256: string; bytes: Buffer; targets?: string[] }>>();
   onLeave: (id: string) => void = () => {};
   onFile: (id: string, path: string | null) => void = () => {};
   private server?: Server;
@@ -206,7 +206,7 @@ class FakeApp {
           }
           res.writeHead(200, { "content-type": "application/json", etag }).end(
             JSON.stringify({
-              assets: list.map((a) => ({ path: a.path, sha256: a.sha256, url: urls ? `${this.url}/blob/${a.sha256}` : null })),
+              assets: list.map((a) => ({ path: a.path, sha256: a.sha256, targets: a.targets, url: urls ? `${this.url}/blob/${a.sha256}` : null })),
             })
           );
           return;
@@ -566,6 +566,24 @@ describe("a shared document's media", () => {
     await settle();
     expect(v.app.assetLists.length).toBeGreaterThan(before);
     expect(v.app.assetLists.every((d) => d === id)).toBe(true);
+  });
+
+  it("fetches what an Obsidian embed names beside the document, wherever its owner keeps it", async () => {
+    const v = await sharedVault();
+    const id = v.cloud.share("Ada", "Trip", "# Trip\n\n![[beach.png|300]]\n\n![[gone.png]]\n\n![[../../out.png]]\n", "viewer");
+    const bytes = Buffer.from("beach-bytes");
+    const { createHash } = await import("node:crypto");
+    const sha256 = createHash("sha256").update(bytes).digest("hex");
+    v.app.assets.set(id, [
+      { path: "photos/2026/beach.png", sha256, bytes, targets: ["beach.png"] },
+      { path: "out.png", sha256, bytes, targets: ["../../out.png"] },
+    ]);
+    await v.start();
+    await waitFor(() => existsSync(join(v.dir, "Ada/beach.png")));
+    expect(readFileSync(join(v.dir, "Ada/beach.png"))).toEqual(bytes);
+    // Never outside the folder.
+    await settle();
+    expect(existsSync(join(v.dir, "../out.png"))).toBe(false);
   });
 });
 

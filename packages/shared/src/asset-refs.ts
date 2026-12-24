@@ -192,6 +192,17 @@ export function resolveEmbed(docPath: string, target: string, files: EmbedFiles)
   return embedResolver(files)(docPath, target);
 }
 
+/**
+ * Where to write the file an embed names in a folder that does not have it yet:
+ * the target as written, beside the document, which is where `embedResolver`
+ * looks before the rest of the vault. Null when that is outside the folder. For a shared document's
+ * copy, whose picture lives somewhere else in its owner's vault.
+ */
+export function embedPathBeside(docPath: string, target: string): string | null {
+  const path = join(dirOf(docPath), target.split("#")[0].trim().split("\\").join("/"));
+  return !path || path === ".." || path.startsWith("../") ? null : path;
+}
+
 /** Every vault file the given markdown's `![[…]]` embeds name. */
 export function embedRefsIn(docPath: string, markdown: string, resolve: EmbedResolver): string[] {
   const out: string[] = [];
