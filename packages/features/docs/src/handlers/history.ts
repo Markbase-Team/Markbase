@@ -22,6 +22,7 @@ import { nudgeChannel } from "@markbase/server/nudges";
 import type { NudgeChannel } from "@markbase/shared/sync-nudges";
 import { requireDocCapability } from "./actor";
 import { endpoint } from "./define";
+import { docLink } from "./doc-link";
 import { json } from "./respond";
 
 // The read-only half of the docs API: search, the two version views and the
@@ -46,7 +47,7 @@ export const searchDocsEndpoint = endpoint({
     whenToUse:
       "When the person refers to earlier work, a project, a plan or a decision (\"the dark mode PRD\", \"what we decided on pricing\"), before answering from memory or asking them to paste it. Finds a document by what it says rather than listing them all and reading each.",
     input: "?q=<words> · ?vault=<id> · ?scope=shared",
-    output: "{ hits: [{ id, title, snippet }] }",
+    output: "{ hits: [{ id, title, url, snippet }] }",
     example: `curl -s -H "$AUTH" -H "$CLIENT" "$BASE/docs/search?q=roadmap" | jq '.hits'`,
   },
 }, async (req, _params, a) => {
@@ -58,7 +59,10 @@ export const searchDocsEndpoint = endpoint({
     vaultId: shared ? undefined : (params.get("vault") ?? undefined),
     shared,
   });
-  return json({ hits });
+  // A search looks in one place or the other, so every hit has the same owner:
+  // the caller, or (shared) somebody else.
+  const { userId } = a.actor;
+  return json({ hits: hits.map((h) => ({ ...h, url: docLink(req, shared ? null : userId, { ...h, owner_id: userId }) })) });
 });
 
 // GET — the document's analytics from its CRDT: which agents read it and for

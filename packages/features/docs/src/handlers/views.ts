@@ -1,4 +1,5 @@
 import {
+  accountOf,
   getMarkdown,
   parseViewSpec,
   requiredProperties,
@@ -8,6 +9,7 @@ import {
   withFrontmatterField,
   type JSONValue,
   type ViewContext,
+  type ViewRow,
   type ViewSpec,
 } from "@markbase/shared/docs";
 import {
@@ -23,6 +25,7 @@ import {
 } from "../server";
 import { requireDocCapability } from "./actor";
 import { endpoint } from "./define";
+import { docLink } from "./doc-link";
 import { json } from "./respond";
 
 // Properties, views and updates by view: the general tools doc types are
@@ -101,7 +104,7 @@ async function viewFor(
 
 async function evaluate(actor: SignedInActor, spec: ViewSpec, vaultId: string | null, ctx: Omit<ViewContext, "me">) {
   const candidates = await queryDocuments({ userId: actor.userId, contains: requiredProperties(spec), limit: MAX_CANDIDATES, vaultId });
-  return { result: runView(spec, candidates, { ...ctx, me: meOf(actor) }), truncated: candidates.length >= MAX_CANDIDATES };
+  return { result: runView(spec, candidates, { ...ctx, me: meOf(actor) }), truncated: candidates.length >= MAX_CANDIDATES, candidates };
 }
 
 const SPEC_HELP =
@@ -182,7 +185,7 @@ export const queryViewEndpoint = endpoint({
     whenToUse:
       "To find documents by their front matter rather than their words: a saved view by name, or a retrieval of your own. The answer is always current.",
     input: "?view=today&tz=America/Los_Angeles · ?view=affected-by-commit&params={\"files\":[…]} · ?spec={…}",
-    output: "{ name, title, today, time_zone, rows: [{ id, title, path, vault_id, updated_at, fields }], groups?, truncated }",
+    output: "{ name, title, today, time_zone, rows: [{ id, title, url, path, vault_id, updated_at, fields }], groups?, truncated }",
     example: `curl -s -G -H "$AUTH" -H "$CLIENT" "$BASE/docs/views/query" --data-urlencode 'view=needs-review' | jq '.rows[].title'`,
   },
 }, async (req, _params, a) => {
@@ -191,12 +194,19 @@ export const queryViewEndpoint = endpoint({
   if ("error" in view) return json({ error: view.error, ...(view.vaults ? { vaults: view.vaults } : {}) }, view.status);
   const params = paramsOf(q.get("params"));
   if ("error" in params) return json({ error: params.error }, 400);
-  const { result, truncated } = await evaluate(a.actor, view.spec, view.vaultId, {
+  const { result, truncated, candidates } = await evaluate(a.actor, view.spec, view.vaultId, {
     now: new Date(),
     timeZone: timeZoneOrNull(q.get("tz")) ?? "UTC",
     params,
   });
-  return json({ ...result, truncated });
+  const urls = new Map(candidates.map((d) => [d.id, docLink(req, a.actor.userId, d)]));
+  const linked = (rows: ViewRow[]) => rows.map((r) => ({ ...r, url: urls.get(r.id) }));
+  return json({
+    ...result,
+    rows: linked(result.rows),
+    ...(result.groups ? { groups: result.groups.map((g) => ({ ...g, rows: linked(g.rows) })) } : {}),
+    truncated,
+  });
 });
 
 /** A front matter key a person or agent may set. */
@@ -239,7 +249,7 @@ export const setPropertyEndpoint = endpoint({
     whenToUse:
       "To change one field of a document's front matter without touching the rest: mark a todo done, move a due date, clear needs_review after a review.",
     input: "{ key: string, value: JSON }",
-    output: "{ key, value, changed }",
+    output: "{ key, value, changed, url }",
     example: `curl -s -X POST -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' -d '{"key":"done","value":true}' "$BASE/docs/$ID/properties"`,
   },
 }, async (req, { id }, auth) => {
@@ -255,7 +265,7 @@ export const setPropertyEndpoint = endpoint({
   if (!("value" in body)) return json({ error: "value is required (null to empty it)" }, 400);
   const value = body.value as JSONValue;
   const changed = await setFields(id, auth.doc.content, auth.actor, { [body.key]: value }, `Set ${body.key}`);
-  return json({ key: body.key, value, changed });
+  return json({ key: body.key, value, changed, url: docLink(req, accountOf(auth.actor), auth.doc) });
 });
 
 // POST { view | spec, params?, set } — set properties on every document a view finds.
@@ -278,7 +288,7 @@ export const updateWhereEndpoint = endpoint({
     whenToUse:
       "To act on a retrieval: after a commit, flag the documents it affects for review (view affected-by-commit, set needs_review). Each change is a front matter edit in your name; documents you can't edit are skipped and listed.",
     input: '{ view | spec, params?, set: { field: value } }',
-    output: "{ matched, updated: [{ id, title }], unchanged: [id], skipped: [{ id, reason }], truncated }",
+    output: "{ matched, updated: [{ id, title, url }], unchanged: [id], skipped: [{ id, reason }], truncated }",
     example: `curl -s -X POST -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' -d '{"view":"affected-by-commit","params":{"files":["src/billing/pay.ts"],"sha":"abc123"},"set":{"needs_review":true,"review_commit":"$params.sha"}}' "$BASE/docs/views/update"`,
   },
 }, async (req, _params, a) => {
@@ -301,7 +311,7 @@ export const updateWhereEndpoint = endpoint({
   const set = resolveValues(body.set as Record<string, JSONValue>, { ...ctx, me: meOf(a.actor) });
   const label = `Set ${Object.keys(set).join(", ")} (view ${view.spec.name})`;
 
-  const updated: { id: string; title: string }[] = [];
+  const updated: { id: string; title: string; url: string }[] = [];
   const unchanged: string[] = [];
   const skipped: { id: string; reason: string }[] = [];
   for (const row of result.rows.slice(0, MAX_UPDATES)) {
@@ -311,7 +321,7 @@ export const updateWhereEndpoint = endpoint({
       skipped.push({ id: row.id, reason: auth.error });
       continue;
     }
-    if (await setFields(row.id, auth.doc.content, auth.actor, set, label)) updated.push({ id: row.id, title: row.title });
+    if (await setFields(row.id, auth.doc.content, auth.actor, set, label)) updated.push({ id: row.id, title: row.title, url: docLink(req, a.actor.userId, auth.doc) });
     else unchanged.push(row.id);
   }
   for (const row of result.rows.slice(MAX_UPDATES)) skipped.push({ id: row.id, reason: `more than ${MAX_UPDATES} documents; run it again` });

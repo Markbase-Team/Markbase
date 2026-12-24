@@ -536,6 +536,17 @@ describe("route ownership", () => {
   it("no feature package spells out a shell URL", () => {
     expect(featuresSpellingOutUrls()).toEqual([]);
   });
+
+  // A document's address is built in one place (document-url.ts). The link an
+  // agent is given and the page the shells route to are then the same.
+  it("nothing builds a document's path by hand", () => {
+    const APPS = join(REPO, "apps");
+    const byHand = [join(APPS, "web/src"), join(APPS, "app/src"), join(APPS, "markbase/src"), join(PKGS, "shared/src"), join(PKGS, "platform/server/src")]
+      .flatMap((d) => sourceFiles(d))
+      .filter((f) => /\/dashboard\/documents\/\$\{/.test(readFileSync(f, "utf8")))
+      .map((f) => f.slice(REPO.length + 1));
+    expect(byHand).toEqual([]);
+  });
 });
 
 describe("the three folders", () => {

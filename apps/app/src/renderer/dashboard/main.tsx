@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { ReportAppOpen } from "@markbase/ui/report-app-open";
 import { FileText, Loader2 } from "lucide-react";
 import { api, isCredentialRefused } from "@markbase/shared/api-client";
+import { DOCUMENTS_PATH as DOCUMENTS, documentIdFromPath, documentPath } from "@markbase/shared/document-url";
 import { DocsShell, type DocsPorts, type DocsRouting } from "@markbase/docs/ui";
 import { Button } from "@markbase/ui/button";
 import { ComingSoonBadge } from "@markbase/ui/coming-soon";
@@ -32,10 +33,10 @@ import "./dashboard.css";
 // Where this shell puts documents. The same scheme as the website, and not by
 // accident: main.ts serves this page at every /dashboard path, so a document URL
 // means the same thing in both, and a vault file handed to the app opens as
-// `/dashboard/documents/<id>` here exactly as it does there. Each shell spells
-// its own — the feature package is forbidden from knowing this (see the route
-// ownership test in @markbase/shared).
-const DOCUMENTS = "/dashboard/documents";
+// `/dashboard/documents/<id>` here exactly as it does there. Both shells
+// take it from @markbase/shared/document-url, as does the link the API gives an
+// agent; the feature package is handed it and is forbidden from knowing it (see
+// the route ownership test in @markbase/shared).
 
 // This window's slice of the bridge: the API, sign-in, and what the documents
 // surface asks its host for — vaults, the agent, snapshots on disk, the Tabs
@@ -43,18 +44,7 @@ const DOCUMENTS = "/dashboard/documents";
 const bridge = shell("dashboard");
 const ports: DocsPorts = desktopDocsPorts(bridge);
 
-const routing: DocsRouting = {
-  docUrl(docId, vault) {
-    const q = vault ? `?vault=${encodeURIComponent(vault)}` : "";
-    return docId ? `${DOCUMENTS}/${docId}${q}` : `${DOCUMENTS}${q}`;
-  },
-  idFromPath(path) {
-    const parts = path.split("/").filter(Boolean);
-    return parts[0] === "dashboard" && parts[1] === "documents" && parts[2]
-      ? parts[2]
-      : null;
-  },
-};
+const routing: DocsRouting = { docUrl: documentPath, idFromPath: documentIdFromPath };
 
 /** What /api/v1/me says about the key this app holds. */
 interface Me {

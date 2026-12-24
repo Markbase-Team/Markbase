@@ -37,7 +37,7 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "skill": {
       "whenToUse": "When the person refers to earlier work, a project, a plan or a decision (\"the dark mode PRD\", \"what we decided on pricing\"), before answering from memory or asking them to paste it. Finds a document by what it says rather than listing them all and reading each.",
       "input": "?q=<words> · ?vault=<id> · ?scope=shared",
-      "output": "{ hits: [{ id, title, snippet }] }",
+      "output": "{ hits: [{ id, title, url, snippet }] }",
       "example": "curl -s -H \"$AUTH\" -H \"$CLIENT\" \"$BASE/docs/search?q=roadmap\" | jq '.hits'"
     }
   },
@@ -135,7 +135,7 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "skill": {
       "whenToUse": "To find a document or see what you can access, and when the person mentions their notes, docs or workspace without naming one. `?scope=shared` lists what others shared with you, with your capability on each.",
       "input": "?scope=shared · ?vault=<id> · (nothing: your own documents)",
-      "output": "{ docs: [{ id, title, excerpt, version, updated_at, capability? }] }",
+      "output": "{ docs: [{ id, title, url, excerpt, version, updated_at, capability? }] }",
       "example": "curl -s -H \"$AUTH\" -H \"$CLIENT\" \"$BASE/docs\" | jq '.docs'"
     }
   },
@@ -167,7 +167,7 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "skill": {
       "whenToUse": "To start a new document, and to keep what the person will come back to: a plan, a spec, a PRD, meeting notes or a decision worked out in the conversation (offer first unless they asked you to save it). Seed the first version with `content` markdown; edit it afterwards with /edits.",
       "input": "{ title?: string, content?: markdown }",
-      "output": "{ doc: { id, title, version, … } }",
+      "output": "{ doc: { id, title, url, version, … } }",
       "example": "curl -s -X POST -H \"$AUTH\" -H \"$CLIENT\" -H 'content-type: application/json' \\\n  -d '{\"title\":\"My doc\",\"content\":\"# My doc\\n\"}' \"$BASE/docs\""
     }
   },
@@ -181,7 +181,7 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "skill": {
       "whenToUse": "Always read before you edit — you quote from the current text. Every edit, yours included, takes effect at once and stays a revision until someone accepts or rejects it: `revisions` says what changed, when and by whom; `content` is the text as it stands.",
       "input": "",
-      "output": "{ doc: { id, title, content: markdown, version }, revisions: [{ id, kind: added | changed | format | removed, was, now, at, by: [{ name, agent }], edits }], tracking, revisions_base, capability }",
+      "output": "{ doc: { id, title, url, content: markdown, version }, revisions: [{ id, kind: added | changed | format | removed, was, now, at, by: [{ name, agent }], edits }], tracking, revisions_base, capability }",
       "example": "curl -s -H \"$AUTH\" -H \"$CLIENT\" \"$BASE/docs/$ID\" | jq -r '.doc.content'"
     }
   },
@@ -261,7 +261,7 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "skill": {
       "whenToUse": "Every change to an existing document. `quote` matches the rendered text (no markdown syntax — `ready`, not `**ready**`); `insert` is markdown whose structure is preserved (inline marks merge; headings/lists become real blocks). To add, quote an anchor line and repeat it at the start of `insert`.",
       "input": "{ quote: string (rendered text), insert: markdown }",
-      "output": "{ ok: true }  ·  422 if the quote didn’t match",
+      "output": "{ ok: true, url }  ·  422 if the quote didn’t match",
       "example": "curl -s -X POST -H \"$AUTH\" -H \"$CLIENT\" -H 'content-type: application/json' \\\n  -d '{\"quote\":\"Status: draft\",\"insert\":\"Status: **ready**\"}' \"$BASE/docs/$ID/edits\""
     }
   },
@@ -283,7 +283,7 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "skill": {
       "whenToUse": "To undo back to a known-good version; history is preserved.",
       "input": "{ version: number }",
-      "output": "{ ok: true }  ·  422 if that version doesn’t exist",
+      "output": "{ ok: true, url }  ·  422 if that version doesn’t exist",
       "example": "curl -s -X POST -H \"$AUTH\" -H \"$CLIENT\" -H 'content-type: application/json' \\\n  -d '{\"version\":N}' \"$BASE/docs/$ID/restore\""
     }
   },
@@ -578,7 +578,7 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "skill": {
       "whenToUse": "When the person has just connected Markbase, asks what they can do with it, or is unsure where to begin. Offer what it suggests.",
       "input": "(nothing)",
-      "output": "{ vaults: [{ id, name }], documents: [{ id, title, excerpt, vault_id, updated_at }], suggestions: [{ title, description, prompt }] }",
+      "output": "{ vaults: [{ id, name }], documents: [{ id, title, url, excerpt, vault_id, updated_at }], suggestions: [{ title, description, prompt }] }",
       "example": "curl -s -H \"$AUTH\" -H \"$CLIENT\" \"$BASE/docs/start\" | jq '.suggestions'"
     }
   },
@@ -886,7 +886,7 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "skill": {
       "whenToUse": "To find documents by their front matter rather than their words: a saved view by name, or a retrieval of your own. The answer is always current.",
       "input": "?view=today&tz=America/Los_Angeles · ?view=affected-by-commit&params={\"files\":[…]} · ?spec={…}",
-      "output": "{ name, title, today, time_zone, rows: [{ id, title, path, vault_id, updated_at, fields }], groups?, truncated }",
+      "output": "{ name, title, today, time_zone, rows: [{ id, title, url, path, vault_id, updated_at, fields }], groups?, truncated }",
       "example": "curl -s -G -H \"$AUTH\" -H \"$CLIENT\" \"$BASE/docs/views/query\" --data-urlencode 'view=needs-review' | jq '.rows[].title'"
     }
   },
@@ -914,7 +914,7 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "skill": {
       "whenToUse": "To change one field of a document's front matter without touching the rest: mark a todo done, move a due date, clear needs_review after a review.",
       "input": "{ key: string, value: JSON }",
-      "output": "{ key, value, changed }",
+      "output": "{ key, value, changed, url }",
       "example": "curl -s -X POST -H \"$AUTH\" -H \"$CLIENT\" -H 'content-type: application/json' -d '{\"key\":\"done\",\"value\":true}' \"$BASE/docs/$ID/properties\""
     }
   },
@@ -961,7 +961,7 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "skill": {
       "whenToUse": "To act on a retrieval: after a commit, flag the documents it affects for review (view affected-by-commit, set needs_review). Each change is a front matter edit in your name; documents you can't edit are skipped and listed.",
       "input": "{ view | spec, params?, set: { field: value } }",
-      "output": "{ matched, updated: [{ id, title }], unchanged: [id], skipped: [{ id, reason }], truncated }",
+      "output": "{ matched, updated: [{ id, title, url }], unchanged: [id], skipped: [{ id, reason }], truncated }",
       "example": "curl -s -X POST -H \"$AUTH\" -H \"$CLIENT\" -H 'content-type: application/json' -d '{\"view\":\"affected-by-commit\",\"params\":{\"files\":[\"src/billing/pay.ts\"],\"sha\":\"abc123\"},\"set\":{\"needs_review\":true,\"review_commit\":\"$params.sha\"}}' \"$BASE/docs/views/update\""
     }
   },

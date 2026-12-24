@@ -68,6 +68,12 @@ exactly; re-read the doc and copy it verbatim. `409 conflict` → someone edited
 concurrently; re-read and re-apply. If you have a real question for the human,
 **leave a comment** instead of guessing.
 
+## Linking to a document
+
+Every document an endpoint returns carries `url`, the link a person opens it
+with. Give the person that link as it is; never build one from an id. It opens
+for people who already have access. To let someone else in, create a share link.
+
 ## Endpoints
 
 Each endpoint lists the **minimum role** it needs. Roles are ranked `owner > editor > commenter > viewer`, so any role at or above the one shown is allowed (an owner can do everything an editor can). `signed-in` = any authenticated caller with the right scope.
@@ -126,7 +132,7 @@ Each endpoint lists the **minimum role** it needs. Roles are ranked `owner > edi
 
 - **When:** When the person refers to earlier work, a project, a plan or a decision ("the dark mode PRD", "what we decided on pricing"), before answering from memory or asking them to paste it. Finds a document by what it says rather than listing them all and reading each.
 - **Input:** `?q=<words> · ?vault=<id> · ?scope=shared`
-- **Output:** { hits: [{ id, title, snippet }] }
+- **Output:** { hits: [{ id, title, url, snippet }] }
 
 ```bash
 curl -s -H "$AUTH" -H "$CLIENT" "$BASE/docs/search?q=roadmap" | jq '.hits'
@@ -147,7 +153,7 @@ curl -s -H "$AUTH" -H "$CLIENT" "$BASE/docs/$ID/analytics" | jq '.credit.shares'
 
 - **When:** To find a document or see what you can access, and when the person mentions their notes, docs or workspace without naming one. `?scope=shared` lists what others shared with you, with your capability on each.
 - **Input:** `?scope=shared · ?vault=<id> · (nothing: your own documents)`
-- **Output:** { docs: [{ id, title, excerpt, version, updated_at, capability? }] }
+- **Output:** { docs: [{ id, title, url, excerpt, version, updated_at, capability? }] }
 
 ```bash
 curl -s -H "$AUTH" -H "$CLIENT" "$BASE/docs" | jq '.docs'
@@ -158,7 +164,7 @@ curl -s -H "$AUTH" -H "$CLIENT" "$BASE/docs" | jq '.docs'
 
 - **When:** To start a new document, and to keep what the person will come back to: a plan, a spec, a PRD, meeting notes or a decision worked out in the conversation (offer first unless they asked you to save it). Seed the first version with `content` markdown; edit it afterwards with /edits.
 - **Input:** `{ title?: string, content?: markdown }`
-- **Output:** { doc: { id, title, version, … } }
+- **Output:** { doc: { id, title, url, version, … } }
 
 ```bash
 curl -s -X POST -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' \
@@ -169,7 +175,7 @@ curl -s -X POST -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' \
 `GET /docs/:id` · role: **viewer** · scope: read
 
 - **When:** Always read before you edit — you quote from the current text. Every edit, yours included, takes effect at once and stays a revision until someone accepts or rejects it: `revisions` says what changed, when and by whom; `content` is the text as it stands.
-- **Output:** { doc: { id, title, content: markdown, version }, revisions: [{ id, kind: added | changed | format | removed, was, now, at, by: [{ name, agent }], edits }], tracking, revisions_base, capability }
+- **Output:** { doc: { id, title, url, content: markdown, version }, revisions: [{ id, kind: added | changed | format | removed, was, now, at, by: [{ name, agent }], edits }], tracking, revisions_base, capability }
 
 ```bash
 curl -s -H "$AUTH" -H "$CLIENT" "$BASE/docs/$ID" | jq -r '.doc.content'
@@ -180,7 +186,7 @@ curl -s -H "$AUTH" -H "$CLIENT" "$BASE/docs/$ID" | jq -r '.doc.content'
 
 - **When:** Every change to an existing document. `quote` matches the rendered text (no markdown syntax — `ready`, not `**ready**`); `insert` is markdown whose structure is preserved (inline marks merge; headings/lists become real blocks). To add, quote an anchor line and repeat it at the start of `insert`.
 - **Input:** `{ quote: string (rendered text), insert: markdown }`
-- **Output:** { ok: true }  ·  422 if the quote didn’t match
+- **Output:** { ok: true, url }  ·  422 if the quote didn’t match
 
 ```bash
 curl -s -X POST -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' \
@@ -192,7 +198,7 @@ curl -s -X POST -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' \
 
 - **When:** To undo back to a known-good version; history is preserved.
 - **Input:** `{ version: number }`
-- **Output:** { ok: true }  ·  422 if that version doesn’t exist
+- **Output:** { ok: true, url }  ·  422 if that version doesn’t exist
 
 ```bash
 curl -s -X POST -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' \
@@ -237,7 +243,7 @@ curl -s -H "$AUTH" -H "$CLIENT" "$BASE/vaults/$VAULT/known" | jq '.services'
 
 - **When:** When the person has just connected Markbase, asks what they can do with it, or is unsure where to begin. Offer what it suggests.
 - **Input:** `(nothing)`
-- **Output:** { vaults: [{ id, name }], documents: [{ id, title, excerpt, vault_id, updated_at }], suggestions: [{ title, description, prompt }] }
+- **Output:** { vaults: [{ id, name }], documents: [{ id, title, url, excerpt, vault_id, updated_at }], suggestions: [{ title, description, prompt }] }
 
 ```bash
 curl -s -H "$AUTH" -H "$CLIENT" "$BASE/docs/start" | jq '.suggestions'
@@ -301,7 +307,7 @@ curl -s -H "$AUTH" -H "$CLIENT" "$BASE/docs/views" | jq '.views[].name'
 
 - **When:** To find documents by their front matter rather than their words: a saved view by name, or a retrieval of your own. The answer is always current.
 - **Input:** `?view=today&tz=America/Los_Angeles · ?view=affected-by-commit&params={"files":[…]} · ?spec={…}`
-- **Output:** { name, title, today, time_zone, rows: [{ id, title, path, vault_id, updated_at, fields }], groups?, truncated }
+- **Output:** { name, title, today, time_zone, rows: [{ id, title, url, path, vault_id, updated_at, fields }], groups?, truncated }
 
 ```bash
 curl -s -G -H "$AUTH" -H "$CLIENT" "$BASE/docs/views/query" --data-urlencode 'view=needs-review' | jq '.rows[].title'
@@ -312,7 +318,7 @@ curl -s -G -H "$AUTH" -H "$CLIENT" "$BASE/docs/views/query" --data-urlencode 'vi
 
 - **When:** To change one field of a document's front matter without touching the rest: mark a todo done, move a due date, clear needs_review after a review.
 - **Input:** `{ key: string, value: JSON }`
-- **Output:** { key, value, changed }
+- **Output:** { key, value, changed, url }
 
 ```bash
 curl -s -X POST -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' -d '{"key":"done","value":true}' "$BASE/docs/$ID/properties"
@@ -323,7 +329,7 @@ curl -s -X POST -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' -d '
 
 - **When:** To act on a retrieval: after a commit, flag the documents it affects for review (view affected-by-commit, set needs_review). Each change is a front matter edit in your name; documents you can't edit are skipped and listed.
 - **Input:** `{ view | spec, params?, set: { field: value } }`
-- **Output:** { matched, updated: [{ id, title }], unchanged: [id], skipped: [{ id, reason }], truncated }
+- **Output:** { matched, updated: [{ id, title, url }], unchanged: [id], skipped: [{ id, reason }], truncated }
 
 ```bash
 curl -s -X POST -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' -d '{"view":"affected-by-commit","params":{"files":["src/billing/pay.ts"],"sha":"abc123"},"set":{"needs_review":true,"review_commit":"$params.sha"}}' "$BASE/docs/views/update"

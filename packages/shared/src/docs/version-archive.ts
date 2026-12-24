@@ -101,10 +101,10 @@ export function archiveOldVersions(doc: Y.Doc, policy: ArchivePolicy = {}): Arch
 
   // What the versions going add to the totals, walked from the first one to
   // the first one kept: the totals are as of that one.
-  const contents = contentsOf(entries.slice(0, cut + 1), base);
+  const contents = contentsOf(entries.slice(0, cut + 1));
   const steps = contents.map((content, i) => ({ meta: versionMeta(entries[i], base + i), content }));
   const { totals, changes } = walkTotals(historyTotals(doc)!, steps);
-  const archived = entries.slice(0, cut).map((entry, i) => ({ index: base + i, entry, changes: changes[i] }));
+  const archived = entries.slice(0, cut).map((entry, i) => ({ index: base + i, entry: wholeAtKeyframe(entry, base + i, contents[i]), changes: changes[i] }));
   doc.transact(() => {
     const pin = pinnedVersion(doc);
     if (pin !== null && pin < base + cut && pinnedText(doc) === null) pinText(doc, pin, contents[pin - base]);
@@ -113,6 +113,16 @@ export function archiveOldVersions(doc: Y.Doc, policy: ArchivePolicy = {}): Arch
     setHistoryTotals(doc, totals);
   });
   return archived;
+}
+
+/**
+ * A reader of the archive starts at a keyframe, so what goes there is stored
+ * whole. Two versions written at once can leave a patch at that index.
+ */
+function wholeAtKeyframe(entry: VersionEntry, index: number, content: string): VersionEntry {
+  if (entry.full !== undefined || keyframeOf(index) !== index) return entry;
+  const { patch: _patch, ...rest } = entry;
+  return { ...rest, full: content };
 }
 
 /** Archive rows a reader needs: from `from` up to, not including, `below`. */
@@ -164,7 +174,7 @@ export function stepsBetween(archived: readonly ArchivedVersion[], doc: Y.Doc, f
   // A keyframe stored whole is where a text is rebuilt from; one that is not is a broken archive.
   if (rows[0].entry.full === undefined) throw new Error(`Version ${start} is not stored whole`);
   const entries = to >= base ? [...rows.map((r) => r.entry), ...storedVersions(doc).slice(0, to - base + 1)] : rows.map((r) => r.entry);
-  const contents = contentsOf(entries, start);
+  const contents = contentsOf(entries);
   return entries
     .map((e, i) => ({ meta: versionMeta(e, start + i), content: contents[i] }))
     .slice(from - start);

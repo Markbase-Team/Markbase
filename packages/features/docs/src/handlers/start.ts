@@ -2,6 +2,7 @@ import { docExcerpt } from "@markbase/shared/docs/excerpt";
 import { GET_STARTED_TOOL, startSuggestions } from "@markbase/shared/docs/onboarding";
 import { listDocumentsForUser, listVaultsForUser } from "../server";
 import { endpoint } from "./define";
+import { docLink } from "./doc-link";
 import { json } from "./respond";
 
 /** How many of the newest documents the answer carries. */
@@ -23,10 +24,10 @@ export const getStartedEndpoint = endpoint({
     whenToUse:
       "When the person has just connected Markbase, asks what they can do with it, or is unsure where to begin. Offer what it suggests.",
     input: "(nothing)",
-    output: "{ vaults: [{ id, name }], documents: [{ id, title, excerpt, vault_id, updated_at }], suggestions: [{ title, description, prompt }] }",
+    output: "{ vaults: [{ id, name }], documents: [{ id, title, url, excerpt, vault_id, updated_at }], suggestions: [{ title, description, prompt }] }",
     example: `curl -s -H "$AUTH" -H "$CLIENT" "$BASE/docs/start" | jq '.suggestions'`,
   },
-}, async (_req, _params, a) => {
+}, async (req, _params, a) => {
   const [vaults, docs] = await Promise.all([
     listVaultsForUser(a.actor.userId),
     listDocumentsForUser(a.actor.userId),
@@ -37,6 +38,7 @@ export const getStartedEndpoint = endpoint({
     documents: newest.map((d) => ({
       id: d.id,
       title: d.title,
+      url: docLink(req, a.actor.userId, d),
       excerpt: docExcerpt(d.content_head),
       vault_id: d.vault_id,
       updated_at: d.updated_at,

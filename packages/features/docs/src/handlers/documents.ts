@@ -41,6 +41,7 @@ import {
 import { normalizePath } from "@markbase/shared/folders";
 import { sharedDocPath } from "@markbase/shared/shared-vault";
 import { endpoint } from "./define";
+import { docLink } from "./doc-link";
 import { json } from "./respond";
 
 /**
@@ -52,11 +53,12 @@ import { json } from "./respond";
  * `owner_path`: it is what their markdown's relative image links resolve
  * against, and it is nothing a member's folder should be shaped by.
  */
-async function sharedListEntry(d: SharedDocumentListRow, withContent: boolean) {
+async function sharedListEntry(req: Request, userId: string, d: SharedDocumentListRow, withContent: boolean) {
   const ownerName = await ownerDisplayName(d.owner_id);
   return {
     id: d.id,
     title: d.title,
+    url: docLink(req, userId, d),
     excerpt: docExcerpt(d.content_head),
     ...(withContent ? { content: d.content } : {}),
     path: d.member_path ?? sharedDocPath(ownerName, d.title),
@@ -89,7 +91,7 @@ export const listDocsEndpoint = endpoint({
     whenToUse:
       "To find a document or see what you can access, and when the person mentions their notes, docs or workspace without naming one. `?scope=shared` lists what others shared with you, with your capability on each.",
     input: "?scope=shared · ?vault=<id> · (nothing: your own documents)",
-    output: '{ docs: [{ id, title, excerpt, version, updated_at, capability? }] }',
+    output: '{ docs: [{ id, title, url, excerpt, version, updated_at, capability? }] }',
     example: `curl -s -H "$AUTH" -H "$CLIENT" "$BASE/docs" | jq '.docs'`,
   },
 }, async (req, _params, a) => {
@@ -109,13 +111,14 @@ export const listDocsEndpoint = endpoint({
   const withContent = params.get("content") === "1";
   if (scope === "shared") {
     const shared = await listSharedDocumentsForUser(a.actor.userId, withContent);
-    return json({ docs: await Promise.all(shared.map((d) => sharedListEntry(d, withContent))) });
+    return json({ docs: await Promise.all(shared.map((d) => sharedListEntry(req, a.actor.userId, d, withContent))) });
   }
   const docs = await listDocumentsForUser(a.actor.userId, vaultId, withContent);
   return json({
     docs: docs.map((d) => ({
       id: d.id,
       title: d.title,
+      url: docLink(req, a.actor.userId, d),
       // Always sent: a line of prose from the kilobyte of content the
       // list already selects, and the sidebar is this endpoint's main reader.
       excerpt: docExcerpt(d.content_head),
@@ -153,7 +156,7 @@ export const createDocEndpoint = endpoint({
     whenToUse:
       "To start a new document, and to keep what the person will come back to: a plan, a spec, a PRD, meeting notes or a decision worked out in the conversation (offer first unless they asked you to save it). Seed the first version with `content` markdown; edit it afterwards with /edits.",
     input: '{ title?: string, content?: markdown }',
-    output: '{ doc: { id, title, version, … } }',
+    output: '{ doc: { id, title, url, version, … } }',
     example: `curl -s -X POST -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' \\
   -d '{"title":"My doc","content":"# My doc\\n"}' "$BASE/docs"`,
   },
@@ -201,7 +204,7 @@ export const createDocEndpoint = endpoint({
       path: body.path,
       content: body.content ?? "",
     });
-    if (revived) return json({ doc: viaMcp(req) ? forAgent(revived.doc) : revived.doc, revived: revived.by }, 200);
+    if (revived) return json({ doc: { ...(viaMcp(req) ? forAgent(revived.doc) : revived.doc), url: docLink(req, a.actor.userId, revived.doc) }, revived: revived.by }, 200);
   }
 
   const doc = body.content?.trim() ? markdownToDoc(body.content) : emptyDoc();
@@ -228,7 +231,7 @@ export const createDocEndpoint = endpoint({
   await indexPropertiesQuietly(created.id, created.content);
   // An agent's app cuts a long answer short (see forAgent): the text is what
   // it created, and the editor's copies are not worth losing the card over.
-  return json({ doc: viaMcp(req) ? forAgent(created) : created }, 201);
+  return json({ doc: { ...(viaMcp(req) ? forAgent(created) : created), url: docLink(req, a.actor.userId, created) } }, 201);
 });
 
 // GET — the document: its markdown and the editor's first frame (doc_json),
@@ -244,7 +247,7 @@ export const readDocEndpoint = endpoint({
     whenToUse:
       "Always read before you edit — you quote from the current text. Every edit, yours included, takes effect at once and stays a revision until someone accepts or rejects it: `revisions` says what changed, when and by whom; `content` is the text as it stands.",
     input: "",
-    output: '{ doc: { id, title, content: markdown, version }, revisions: [{ id, kind: added | changed | format | removed, was, now, at, by: [{ name, agent }], edits }], tracking, revisions_base, capability }',
+    output: '{ doc: { id, title, url, content: markdown, version }, revisions: [{ id, kind: added | changed | format | removed, was, now, at, by: [{ name, agent }], edits }], tracking, revisions_base, capability }',
     example: `curl -s -H "$AUTH" -H "$CLIENT" "$BASE/docs/$ID" | jq -r '.doc.content'`,
   },
 }, async (req, { id }, auth) => {
@@ -285,11 +288,12 @@ export const readDocEndpoint = endpoint({
   ]);
   const review = derived.review ? { revisions: derived.review.revisions, tracking: derived.review.tracking, revisions_base: derived.review.base } : {};
 
+  const url = docLink(req, accountOf(auth.actor), auth.doc);
   if (viaMcp(req)) {
-    return json({ doc: forAgent({ ...auth.doc, content: derived.content }), ...review, capability: auth.capability, tabs });
+    return json({ doc: { ...forAgent({ ...auth.doc, content: derived.content }), url }, ...review, capability: auth.capability, tabs });
   }
   return json({
-    doc: { ...auth.doc, content: derived.content, doc_json: derived.doc_json },
+    doc: { ...auth.doc, url, content: derived.content, doc_json: derived.doc_json },
     ...review,
     capability: auth.capability,
     tabs,
@@ -394,7 +398,7 @@ export const renameDocEndpoint = endpoint({
     const next = typeof body.path === "string" ? body.path.trim() : null;
     await setDocumentPath(id, next && next.length > 0 ? next : null);
   }
-  return json({ ok: true });
+  return json({ ok: true, url: docLink(req, accountOf(auth.actor), auth.doc) });
 });
 
 // DELETE — owner only. Deletes the whole logical document (every tab in its
