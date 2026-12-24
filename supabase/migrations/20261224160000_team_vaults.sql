@@ -54,12 +54,14 @@ returns boolean language sql immutable set search_path = '' as $$
       or (is_dream and lower(coalesce(path, '')) not like 'private/%');
 $$;
 
--- Who may open a document besides its author, and what they may do. A person
--- can have more than one row for a document: the highest counts.
+-- Who may open a document besides its author, and what they may do: because it
+-- was shared with them by itself ('share'), or because they are in the team
+-- whose vault it is in ('team'). A person can have a row for each: the highest
+-- counts.
 create view docs.doc_access with (security_invoker = true) as
-  select m.doc_id, m.user_id, m.capability from docs.members m
+  select m.doc_id, m.user_id, m.capability, 'share'::text as through from docs.members m
   union all
-  select d.id, p.user_id, p.capability
+  select d.id, p.user_id, p.capability, 'team'::text
   from (
     select vm.vault_id, vm.user_id, 'editor'::text as capability from docs.vault_members vm
     union all
@@ -80,8 +82,21 @@ create view docs.doc_access with (security_invoker = true) as
 revoke all on table docs.doc_access from public, anon, authenticated;
 grant select on table docs.doc_access to service_role;
 
+-- The documents a person can open. In one vault, that is their own and what is
+-- its team's: one shared with them by itself is in "Shared with me" instead,
+-- because it can be in its author's Private folder.
+create function docs.visible_documents(me uuid, vault uuid default null)
+returns setof docs.documents language sql stable security invoker set search_path = '' as $$
+  select d.* from docs.documents d
+   where d.owner_id = me and (vault is null or d.vault_id = vault)
+  union all
+  select d.* from docs.documents d
+   where d.owner_id <> me and (vault is null or d.vault_id = vault)
+     and d.id in (select a.doc_id from docs.doc_access a where a.user_id = me and (vault is null or a.through = 'team'));
+$$;
+
 -- ---------------------------------------------------------------------------
--- The three functions that asked docs.members, unchanged but for that.
+-- The three functions that asked docs.members.
 
 create or replace function docs.crdt_topic_capability(topic text)
 returns text
@@ -123,12 +138,16 @@ as $$
     and case
       when p_shared then
         d.owner_id <> p_user
-        and exists (select 1 from docs.members m where m.doc_id = d.id and m.user_id = p_user)
+        and exists (select 1 from docs.doc_access a where a.doc_id = d.id and a.user_id = p_user and a.through = 'share')
+        and not exists (select 1 from docs.doc_access a where a.doc_id = d.id and a.user_id = p_user and a.through = 'team')
       else
         (p_vault is null or d.vault_id = p_vault)
         and (
           d.owner_id = p_user
-          or exists (select 1 from docs.doc_access a where a.doc_id = d.id and a.user_id = p_user)
+          or exists (
+            select 1 from docs.doc_access a
+            where a.doc_id = d.id and a.user_id = p_user and (p_vault is null or a.through = 'team')
+          )
         )
     end
   order by c.updated_at
@@ -255,24 +274,15 @@ begin
 end;
 $$;
 
--- Take a person out of a vault. What they shared stays with the team, as the
--- owner's. What was private goes with them, to a vault of their own, and is
--- private there.
-create function docs.remove_vault_member(vault uuid, member uuid, their_vault uuid)
+-- A person's private files in a vault go home: to their own oldest vault, made
+-- if they have none, and are private there.
+create function docs.send_private_home(vault uuid, member uuid)
 returns void language plpgsql security invoker set search_path = '' as $$
 declare
-  keeper uuid;
+  home uuid;
+  gone uuid[];
 begin
-  select v.owner_id into keeper from docs.vaults v where v.id = vault for update;
-  if not exists (select 1 from docs.vaults v where v.id = their_vault and v.owner_id = member) then
-    raise exception 'Not a vault of theirs' using errcode = 'P0002';
-  end if;
-  delete from docs.vault_members m where m.vault_id = vault and m.user_id = member;
-  if not found then
-    return;
-  end if;
-  with placed as (
-    select d.id, docs.shared_in_team(place.path, place.is_dream) as shared
+  select array_agg(d.id) into gone
     from docs.documents d
     cross join lateral (
       select t.path, t.is_dream from docs.documents t
@@ -280,24 +290,58 @@ begin
       order by t.deleted_at is not null, t.created_at, t.position, t.id
       limit 1
     ) place
-    where d.vault_id = vault and d.owner_id = member
-  )
+   where d.vault_id = vault and d.owner_id = member and not docs.shared_in_team(place.path, place.is_dream);
+  if gone is null then
+    return;
+  end if;
+  select v.id into home from docs.vaults v where v.owner_id = member and v.id <> vault order by v.created_at, v.id limit 1;
+  if home is null then
+    insert into docs.vaults (name, owner_id) values ('My Vault', member) returning id into home;
+  end if;
   update docs.documents d
-     set owner_id = case when p.shared then keeper else d.owner_id end,
-         vault_id = case when p.shared then d.vault_id else their_vault end,
+     set vault_id = home,
          path = case
-           when p.shared or lower(coalesce(d.path, '')) like 'private/%' then d.path
+           when lower(coalesce(d.path, '')) like 'private/%' then d.path
            else 'Private/' || coalesce(d.path, coalesce(nullif(btrim(regexp_replace(d.title, '[/\\:*?"<>|]+', '-', 'g')), ''), 'untitled') || '.md')
          end
-    from placed p where p.id = d.id;
+   where d.id = any (gone);
 end;
 $$;
 
+-- Take a person out of a vault. What they shared stays with the team, as the
+-- owner's. What was private goes with them.
+create function docs.remove_vault_member(vault uuid, member uuid)
+returns void language plpgsql security invoker set search_path = '' as $$
+declare
+  keeper uuid;
+begin
+  select v.owner_id into keeper from docs.vaults v where v.id = vault for update;
+  delete from docs.vault_members m where m.vault_id = vault and m.user_id = member;
+  if not found then
+    return;
+  end if;
+  perform docs.send_private_home(vault, member);
+  update docs.documents d set owner_id = keeper where d.vault_id = vault and d.owner_id = member;
+end;
+$$;
+
+-- A vault that is deleted takes the documents in it along. Not the ones its owner could not even open.
+create function docs.vault_deleted() returns trigger language plpgsql security invoker set search_path = '' as $$
+begin
+  perform docs.send_private_home(old.id, m.user_id) from docs.vault_members m where m.vault_id = old.id;
+  return old;
+end;
+$$;
+create trigger vault_deleted before delete on docs.vaults
+  for each row when (old.kind = 'team') execute function docs.vault_deleted();
+
 revoke all on function
   docs.shared_in_team(text, boolean), docs.make_team_vault(uuid, uuid, jsonb), docs.make_personal_vault(uuid, uuid),
-  docs.accept_vault_invite(text, uuid, text), docs.remove_vault_member(uuid, uuid, uuid)
+  docs.accept_vault_invite(text, uuid, text), docs.remove_vault_member(uuid, uuid),
+  docs.visible_documents(uuid, uuid), docs.send_private_home(uuid, uuid), docs.vault_deleted()
   from public, anon, authenticated;
 grant execute on function
   docs.shared_in_team(text, boolean), docs.make_team_vault(uuid, uuid, jsonb), docs.make_personal_vault(uuid, uuid),
-  docs.accept_vault_invite(text, uuid, text), docs.remove_vault_member(uuid, uuid, uuid)
+  docs.accept_vault_invite(text, uuid, text), docs.remove_vault_member(uuid, uuid),
+  docs.visible_documents(uuid, uuid), docs.send_private_home(uuid, uuid), docs.vault_deleted()
   to service_role;

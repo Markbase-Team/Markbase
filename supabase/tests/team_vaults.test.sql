@@ -114,6 +114,14 @@ select is(pg_temp.listed('a2'), array['Page', 'Plan', 'Plan tab', 'Tim lower', '
 select is(pg_temp.listed('a3'), array['Diary'], 'views: only the one document shared with them');
 select is('Tim private' = any (pg_temp.listed('a1')), false, 'views: the owner does not see a teammate''s private file');
 
+create function pg_temp.opens(who text, vault uuid) returns text[] language sql as $$
+  select coalesce(array_agg(title order by title), '{}') from docs.visible_documents(('00000000-0000-0000-0000-0000000000' || who)::uuid, vault);
+$$;
+select is(pg_temp.opens('a2', null), pg_temp.listed('a2'), 'the list: the same documents');
+select is(pg_temp.opens('a2', '00000000-0000-0000-0000-0000000000f1'), pg_temp.listed('a2'), 'the list of the vault: the same documents');
+select is(pg_temp.opens('a3', null), array['Diary'], 'the list: what was shared by itself');
+select is(pg_temp.opens('a3', '00000000-0000-0000-0000-0000000000f1'), '{}', 'which is not in the list of a vault someone is not in');
+
 insert into docs.doc_crdt (doc_id, state, version, updated_at)
   select id, '', 1, now() from docs.documents where vault_id = '00000000-0000-0000-0000-0000000000f1';
 create function pg_temp.fed(who text) returns text[] language sql as $$
@@ -141,21 +149,29 @@ select is(docs.accept_vault_invite('good', '00000000-0000-0000-0000-0000000000a3
 -- 6. Leaving, and going back to personal.
 select throws_ok($$ select docs.make_personal_vault('00000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-0000000000a1') $$,
   '23503', null, 'a vault with someone else in it stays a team''s');
-select throws_ok($$ select docs.remove_vault_member('00000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-0000000000a2', '00000000-0000-0000-0000-0000000000f3') $$,
-  'P0002', null, 'a person''s private files go to no one else''s vault');
-select docs.remove_vault_member('00000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-0000000000a2', '00000000-0000-0000-0000-0000000000f2');
+select docs.remove_vault_member('00000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-0000000000a2');
 select is(pg_temp.may('a2'), array['Plan viewer'], 'someone who left keeps only what was shared with them by itself');
 select is((select owner_id from docs.documents where title = 'Tim shared'), '00000000-0000-0000-0000-0000000000a1'::uuid, 'what they shared stays, as the owner''s');
 select is((select array_agg(path order by path collate "C") from docs.documents where vault_id = '00000000-0000-0000-0000-0000000000f2'),
   array['Private//Knowledge/Tim odd.md', 'Private/Tim note.md', 'Private/Tim private.md', 'Private/knowledge/Tim lower.md'], 'what was private goes with them, private');
 select is((select count(*)::int from docs.documents where owner_id = '00000000-0000-0000-0000-0000000000a2' and vault_id = '00000000-0000-0000-0000-0000000000f1'), 0, 'and nothing of theirs is left behind');
-select docs.remove_vault_member('00000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-0000000000a2', '00000000-0000-0000-0000-0000000000f2');
+select docs.remove_vault_member('00000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-0000000000a2');
 
 delete from docs.vault_members;
 select docs.make_personal_vault('00000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-0000000000a1');
 select is(pg_temp.at('Rates') || ', ' || pg_temp.at('Loose') || ', ' || pg_temp.at('Diary') || ', ' || pg_temp.at('Plan') || ', ' || pg_temp.at('Page'),
   'Private/Company/Rates.md, Private/Loose.md, Private/Diary.md, Knowledge/Plan.md, dream/Page.md', 'going back, what was private stays out of the dream');
 select is((select count(*)::int from docs.vault_invites where vault_id = '00000000-0000-0000-0000-0000000000f1' and accepted_at is null), 0, 'and no invite is left waiting');
+
+-- ---------------------------------------------------------------------------
+-- 7. Deleting a team vault leaves a member's private files.
+select docs.make_team_vault('00000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-0000000000a1', '[]');
+insert into docs.vault_members (vault_id, user_id) values ('00000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-0000000000a3');
+select pg_temp.doc('Uma shared', 'Knowledge/Uma shared.md', 'a3');
+select pg_temp.doc('Uma private', 'Uma private.md', 'a3');
+delete from docs.vaults where id = '00000000-0000-0000-0000-0000000000f1';
+select is((select array_agg(d.title || ' in ' || v.name || ' at ' || d.path) from docs.documents d join docs.vaults v on v.id = d.vault_id where d.owner_id = '00000000-0000-0000-0000-0000000000a3'),
+  array['Uma private in My Vault at Private/Uma private.md'], 'a member keeps their private file, in a vault made for it');
 
 select * from finish();
 rollback;

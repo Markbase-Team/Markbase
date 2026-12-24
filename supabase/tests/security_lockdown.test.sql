@@ -120,7 +120,8 @@ from unnest(array[
   -- team vaults: who is in a vault is the API's to say
   'docs.shared_in_team(text, boolean)', 'docs.make_team_vault(uuid, uuid, jsonb)',
   'docs.make_personal_vault(uuid, uuid)', 'docs.accept_vault_invite(text, uuid, text)',
-  'docs.remove_vault_member(uuid, uuid, uuid)'
+  'docs.remove_vault_member(uuid, uuid)', 'docs.visible_documents(uuid, uuid)',
+  'docs.send_private_home(uuid, uuid)', 'docs.vault_deleted()'
 ]) as f
 cross join unnest(array['anon', 'authenticated']) as r;
 
@@ -142,7 +143,8 @@ select is(has_function_privilege('service_role', f, 'EXECUTE'), true, format('se
 from unnest(array[
   'docs.shared_in_team(text, boolean)', 'docs.make_team_vault(uuid, uuid, jsonb)',
   'docs.make_personal_vault(uuid, uuid)', 'docs.accept_vault_invite(text, uuid, text)',
-  'docs.remove_vault_member(uuid, uuid, uuid)'
+  'docs.remove_vault_member(uuid, uuid)', 'docs.visible_documents(uuid, uuid)',
+  'docs.send_private_home(uuid, uuid)', 'docs.vault_deleted()'
 ]) as f;
 
 -- The worker's own functions keep working until stage 2 moves them.
