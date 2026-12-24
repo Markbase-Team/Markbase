@@ -5,6 +5,7 @@ import type { Actor } from "./auth";
 import { editDocCrdt, readDocCrdt } from "./doc-crdt";
 import { createDocument, deleteDocument, getDocument, pathFollowingTitle, renameDocument, setDocumentPath, type DocumentRow } from "./documents";
 import { revisionsOf } from "./revisions";
+import { nudgeDocText } from "./sync-nudges";
 import { getVault } from "./vaults";
 
 // The only ways a result of the dream is written to a vault.
@@ -249,6 +250,7 @@ export async function editAsDream(vaultId: string, docId: string, edit: Anchored
       if (withFrontmatterOf(after, before) !== after) throw new Refused("not_tracked");
       if (!splitFrontmatter(after).body.trim()) throw new Refused("empties");
     });
+    await nudgeDocText(docId);
     return "edited";
   } catch (e) {
     if (e instanceof Refused) return e.outcome;

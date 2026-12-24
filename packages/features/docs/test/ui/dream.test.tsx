@@ -101,6 +101,21 @@ describe("the Dream window", () => {
     expect(json).toHaveBeenCalledTimes(3);
   });
 
+  it("counts the files there are now, not the ones in a list read before", async () => {
+    json.mockResolvedValueOnce({ available: true, state: "never" });
+    request.mockResolvedValueOnce(Response.json({ docs: [] }));
+    await fetchDocList("/api/v1/docs?vault=v1");
+    await open();
+    expect(screen.getByTestId("first-dream").textContent).toMatch(/everything in Knowledge: 2 files/);
+  });
+
+  it("goes on asking however often it fails the same way", async () => {
+    json.mockResolvedValueOnce(running(0, 3)).mockRejectedValue(new Error("Offline"));
+    await open();
+    for (let i = 0; i < 5; i++) await tick(3000);
+    expect(json).toHaveBeenCalledTimes(6);
+  });
+
   it("says when there is no dream here, and drops an answer that comes after it closed", async () => {
     json.mockResolvedValueOnce({ available: false });
     const first = await open();

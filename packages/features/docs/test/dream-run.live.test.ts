@@ -95,6 +95,50 @@ describe.skipIf(!URL || !KEY || !ZEROTH_URL)("a vault's dream (live)", () => {
     expect(await files()).toEqual(made);
   }, 60_000);
 
+  it("says nothing of a document made private while the run went on", async () => {
+    const { vault, write, dream, finish, files } = await setup();
+    const pay = await write("Pay", "- people/pay: CANARY\n- money/pay: CANARY");
+    await write("Keep", "- people/office: Riga");
+    expect(await S.startDream(vault)).toBe(true);
+    await S.setDocumentPath(pay, "Private/Pay.md");
+    await finish();
+    const made = await files();
+    expect([...made.keys()]).toEqual(["dream/people.md"]);
+    expect(made.get("dream/people.md")!.text).toContain("office is Riga");
+    expect(made.get("dream/people.md")!.text).not.toContain("CANARY");
+    // The next run forgets it, and what the others said stays.
+    await dream();
+    expect((await files()).get("dream/people.md")!.text).toContain("office is Riga");
+  }, 60_000);
+
+  it.each(["its first dream", "a later dream"])("makes a page again that was left out of %s", async (first) => {
+    const { vault, write, dream, finish, files } = await setup();
+    const pay = await write("Pay", "- people/pay: 9000\n- office/rent: 10");
+    await write("Keep", "- office/city: Riga");
+    // With a page from an earlier run its file goes to the trash; without one it was never made.
+    if (first === "a later dream") await dream();
+    const hide = async () => {
+      expect(await S.startDream(vault)).toBe(true);
+      await S.setDocumentPath(pay, "Private/Pay.md");
+      await finish();
+      expect([...(await files()).keys()]).toEqual(["dream/office.md"]);
+      expect((await files()).get("dream/office.md")!.text).not.toContain("rent");
+    };
+    await hide();
+    // Back in Knowledge: everything it said is there again.
+    await S.setDocumentPath(pay, "Knowledge/Pay.md");
+    await dream();
+    expect((await files()).get("dream/people.md")!.text).toContain("pay is 9000");
+    expect((await files()).get("dream/office.md")!.text).toContain("rent is 10");
+    // Left private, and another document needs a page of that name.
+    await hide();
+    await write("Team", "- people/lead: Sam");
+    await dream();
+    const people = (await files()).get("dream/people.md")!.text;
+    expect(people).toContain("lead is Sam");
+    expect(people).not.toContain("9000");
+  }, 60_000);
+
   it("follows a changed document, and reads only what people have accepted", async () => {
     const { write, dream, files } = await setup();
     const id = await write("Fleet", "- gpu-fleet/eval host: H200");
