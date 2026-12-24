@@ -7,13 +7,14 @@ import { usePrompt } from "@markbase/ui/prompt-dialog";
 import { useNavigation } from "@markbase/ui/navigation";
 import { cn } from "@markbase/ui/utils";
 import { LocalDate } from "./local-date";
-import { RelativeTime } from "@markbase/ui/relative-time";
 import { useIsActiveDoc } from "./active-doc";
 import {
   ChevronRight,
   ChevronsDownUp,
   ChevronsUpDown,
   FileText,
+  Folder,
+  FolderOpen,
   Loader2,
   Pencil,
   Trash2,
@@ -43,7 +44,7 @@ export type DocMeta = {
   version: number;
   updated_at: string;
   /**
-   * The opening prose, shown under the title in the sidebar. Absent for an
+   * The opening prose, shown when the pointer rests on the document in the sidebar. Absent for an
    * empty document, and from a local index written before it was recorded —
    * the network's list fills it in.
    */
@@ -126,6 +127,9 @@ const SECTION_PATHS = [KNOWLEDGE.path, DREAM.path, PERSONAL.path];
 function takesDrop(target: string, dragged: string): boolean {
   return !inDreamFolder(target) || inDreamFolder(dragged);
 }
+
+/** A sidebar row's rename and delete: no room taken from the name until the row is under the pointer or the keyboard is on it. */
+const ROW_ACTION = "hidden p-1 group-hover:block group-has-[:focus-visible]:block";
 
 /** Tells a row whether its document is the open one, without re-rendering the tree. */
 function IfActive({ docId, children }: { docId: string; children: (active: boolean) => ReactNode }) {
@@ -492,9 +496,9 @@ export function VaultTree({
   // a drag moved over them, and the browser never delivered the drop.
   function docRow(doc: DocMeta, depth: number) {
     const p = pathOf(doc);
-    // Past where a folder's chevron (size-4) + gap sits, so a root doc's title
-    // lines up with folder names instead of hugging the edge.
-    const indent = (dense ? 8 : 16) + depth * (dense ? 14 : 20) + 24;
+    // In the sidebar the file's icon sits where a folder's does. On a page there is
+    // no icon, so the title starts past the folder's (size-4) and its gap.
+    const indent = dense ? 6 + depth * 14 : 40 + depth * 20;
     return (
       <IfActive key={doc.id} docId={doc.id}>
       {(active) => (
@@ -502,10 +506,9 @@ export function VaultTree({
         className={cn(
           "group flex items-center",
           // The open document wears the brand lime, faintly: "you are here"
-          // without competing with the title. In the sidebar the tint and the
-          // hairline both span the whole row.
+          // without competing with the title.
           active ? "bg-primary/35 dark:bg-primary/15" : "hover:bg-muted",
-          dense && "border-b border-border/60",
+          dense && "mx-1 rounded-md",
           drag?.path === p && "opacity-50"
         )}
         aria-current={active ? "page" : undefined}
@@ -518,6 +521,7 @@ export function VaultTree({
       >
         <button
           type="button"
+          title={dense ? doc.excerpt : undefined}
           onClick={(e) => onOpenDoc(doc.id, doc.title, intentFromClick(e))}
           // Middle-click opens a new tab. It never fires `click`, and its default
           // on mousedown is autoscroll — hence both.
@@ -531,28 +535,16 @@ export function VaultTree({
           }}
           className={cn(
             "flex min-w-0 flex-1 text-left",
-            dense ? "pr-2" : "items-center py-3 pr-4 text-muted-foreground"
+            dense ? "items-center gap-2 py-1 pr-1.5 text-sm" : "items-center py-3 pr-4 text-muted-foreground"
           )}
           style={{ paddingLeft: `${indent}px` }}
         >
-          {/* Under a heading there is no chevron column to line up with, so the gutter says what the row is. */}
-          {hasDream && <FileText className={cn("-ml-6 mr-2 size-4 shrink-0 text-muted-foreground/70", dense && "mt-2.5")} aria-hidden />}
           {dense ? (
-            // The preview: what the document is called, how it opens, and when
-            // it last changed — enough to pick one without opening any.
-            <span className="flex min-w-0 flex-1 flex-col gap-0.5 py-2">
-              <span className="truncate text-sm font-semibold text-foreground">
-                {doc.title || "Untitled"}
-              </span>
-              {doc.excerpt && (
-                <span className="line-clamp-2 text-xs leading-snug text-muted-foreground">
-                  {doc.excerpt}
-                </span>
-              )}
-              <span className="text-[11px] text-muted-foreground/70">
-                <RelativeTime value={doc.updated_at} />
-              </span>
-            </span>
+            // One line, so many fit. How it opens is a hover away.
+            <>
+              <FileText className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+              <span className="min-w-0 flex-1 truncate text-foreground/90">{doc.title || "Untitled"}</span>
+            </>
           ) : (
             <>
               <span className="min-w-0 flex-1 truncate">{doc.title || "Untitled"}</span>
@@ -569,11 +561,11 @@ export function VaultTree({
             aria-label={`Rename document ${doc.title || "Untitled"}`}
             title="Rename document"
             className={cn(
-              "shrink-0 rounded-md p-2 text-muted-foreground opacity-0 transition group-hover:opacity-100 hover:text-foreground",
-              dense ? "p-1" : ""
+              "shrink-0 rounded text-muted-foreground transition hover:text-foreground",
+              dense ? ROW_ACTION : "p-2 opacity-0 group-hover:opacity-100"
             )}
           >
-            <Pencil className="size-4" />
+            <Pencil className={dense ? "size-3.5" : "size-4"} />
           </button>
         )}
         {!readOnly && (
@@ -584,14 +576,14 @@ export function VaultTree({
             aria-label="Delete document"
             title="Delete document"
             className={cn(
-              "shrink-0 rounded-md p-2 text-muted-foreground opacity-0 transition group-hover:opacity-100 hover:text-destructive disabled:opacity-100",
-              dense ? "mr-1 p-1" : "mr-2"
+              "shrink-0 rounded text-muted-foreground transition hover:text-destructive",
+              dense ? cn(ROW_ACTION, "mr-1 disabled:block") : "mr-2 p-2 opacity-0 group-hover:opacity-100 disabled:opacity-100"
             )}
           >
             {deleting === doc.id ? (
-              <Loader2 className="size-4 animate-spin" />
+              <Loader2 className={cn("animate-spin", dense ? "size-3.5" : "size-4")} />
             ) : (
-              <Trash2 className="size-4" />
+              <Trash2 className={dense ? "size-3.5" : "size-4"} />
             )}
           </button>
         )}
@@ -606,11 +598,13 @@ export function VaultTree({
       <>
         {node.folders.map((f) => {
           const open = !collapsed.has(f.path);
+          const FolderIcon = open ? FolderOpen : Folder;
           return (
             <li key={f.path} className="list-none">
               <div
                 className={cn(
                   "group flex items-center",
+                  dense && "mx-1 rounded-md",
                   dropTarget === f.path ? "bg-primary/30" : "hover:bg-muted"
                 )}
                 draggable={!readOnly}
@@ -640,14 +634,17 @@ export function VaultTree({
                   onClick={() => toggle(f.path)}
                   aria-expanded={open}
                   className={cn(
-                    "flex min-w-0 flex-1 items-center gap-2 text-left text-muted-foreground",
-                    dense ? "py-1 pr-1 text-sm" : "py-2 pr-2"
+                    "flex min-w-0 flex-1 items-center gap-2 text-left",
+                    dense ? "py-1 pr-1.5 text-sm text-foreground/90" : "py-2 pr-2 text-muted-foreground"
                   )}
-                  style={{ paddingLeft: `${(dense ? 8 : 16) + depth * (dense ? 14 : 20)}px` }}
+                  style={{ paddingLeft: `${dense ? 6 + depth * 14 : 16 + depth * 20}px` }}
                 >
+                  {/* In the sidebar a folder, which turns into the arrow under the pointer. */}
+                  {dense && <FolderIcon className="size-4 shrink-0 text-muted-foreground group-hover:hidden" aria-hidden />}
                   <ChevronRight
                     className={cn(
                       "size-4 shrink-0 text-muted-foreground transition-transform",
+                      dense && "hidden group-hover:block",
                       open && "rotate-90"
                     )}
                   />
@@ -660,9 +657,12 @@ export function VaultTree({
                       onClick={() => void rename(f.path)}
                       aria-label={`Rename folder ${f.name}`}
                       title="Rename folder"
-                      className="shrink-0 rounded-md p-2 text-muted-foreground opacity-0 transition group-hover:opacity-100 hover:text-foreground"
+                      className={cn(
+                        "shrink-0 rounded text-muted-foreground transition hover:text-foreground",
+                        dense ? ROW_ACTION : "p-2 opacity-0 group-hover:opacity-100"
+                      )}
                     >
-                      <Pencil className="size-4" />
+                      <Pencil className={dense ? "size-3.5" : "size-4"} />
                     </button>
                     <button
                       type="button"
@@ -672,11 +672,11 @@ export function VaultTree({
                       title="Delete folder and its documents"
                       data-testid={"delete-folder-" + f.path}
                       className={cn(
-                        "shrink-0 rounded-md p-2 text-muted-foreground opacity-0 transition group-hover:opacity-100 hover:text-red-600 disabled:opacity-40",
-                        dense ? "mr-1 p-1" : "mr-2"
+                        "shrink-0 rounded text-muted-foreground transition hover:text-destructive disabled:opacity-40",
+                        dense ? cn(ROW_ACTION, "mr-1") : "mr-2 p-2 opacity-0 group-hover:opacity-100"
                       )}
                     >
-                      <Trash2 className="size-4" />
+                      <Trash2 className={dense ? "size-3.5" : "size-4"} />
                     </button>
                   </>
                 )}
@@ -725,7 +725,7 @@ export function VaultTree({
           aria-expanded={open}
           title={about}
           data-testid={`section-${name.toLowerCase()}`}
-          className="group/section mx-1 flex w-[calc(100%-0.5rem)] items-center gap-1 rounded-md px-1.5 py-1 text-left text-xs font-medium text-muted-foreground/80 hover:bg-muted"
+          className="group/section mx-1 mb-0.5 flex w-[calc(100%-0.5rem)] items-center gap-1 rounded-md px-1.5 py-1 text-left text-xs font-medium text-muted-foreground/80 hover:bg-muted"
         >
           <span className="min-w-0 truncate">{name}</span>
           <ChevronRight
