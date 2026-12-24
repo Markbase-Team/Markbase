@@ -1,4 +1,4 @@
-import { embedResolver, refsIn, resolveRef, type EmbedResolver } from "@markbase/shared/asset-refs";
+import { embedResolver, rawRefsIn, refName, resolveRef, type EmbedResolver } from "@markbase/shared/asset-refs";
 import { imageRefs, isExternalRef, type ImageRef } from "@markbase/shared/docs";
 import type { AssetRow } from "./assets";
 
@@ -48,17 +48,26 @@ function fileFor(
   return null;
 }
 
-/** The vault files `markdown` shows, in the vault's own order, each with its targets. */
-export function docAssets(docPath: string | null, markdown: string, vaultAssets: AssetRow[]): DocAsset[] {
+/**
+ * The vault files `markdown` shows, in the vault's own order, each with its
+ * targets. `shown` are the names a reader who does not own the document may
+ * follow (`shownTo`, doc-images.ts); null is all of them.
+ */
+export function docAssets(docPath: string | null, markdown: string, vaultAssets: AssetRow[], shown: ReadonlySet<string> | null): DocAsset[] {
+  const may = (target: string, embed: boolean) => shown === null || shown.has(refName(target, embed) ?? "");
   const path = docPath ?? ROOT_DOC;
   const byPath = new Map(vaultAssets.map((a) => [a.path, a]));
   const targets = new Map<string, string[]>();
   // Every file the text references, `<img src>` included: what the daemon fetches.
-  for (const p of refsIn(path, markdown)) if (byPath.has(p)) targets.set(p, []);
+  for (const raw of rawRefsIn(markdown)) {
+    const p = resolveRef(path, raw);
+    if (p && byPath.has(p) && may(raw, false)) targets.set(p, []);
+  }
   // The targets a reader's editor sees, so it can show each one.
   const resolveEmbed = embedResolver({ paths: byPath.keys() });
   for (const ref of imageRefs(markdown)) {
     const { target } = ref;
+    if (!may(target, ref.embed !== null)) continue;
     const row = fileFor(path, ref, byPath, resolveEmbed);
     if (!row) continue;
     const named = targets.get(row.path) ?? [];

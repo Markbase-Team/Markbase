@@ -70,7 +70,7 @@ const fake = fakeSupabase({
     }
     return { data: crdtRow ? [crdtRow] : [], error: null };
   },
-  documents: { data: [], error: null },
+  documents: (call): FakeResult => ({ data: opArgs(call, "select")[0] === "owner_id, shown_images, content" ? { ...ROW, shown_images: null } : [], error: null }),
   document_properties: { data: [], error: null },
 });
 

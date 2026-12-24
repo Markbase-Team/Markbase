@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { normalizePath } from "@markbase/shared/folders";
-import { assetPathFor, getMarkdown } from "@markbase/shared/docs";
+import { accountOf, assetPathFor, getMarkdown } from "@markbase/shared/docs";
 import { isJsonObject, type Json } from "@markbase/shared/json";
 import {
   docAssetFor,
@@ -11,6 +11,7 @@ import {
   type DocAsset,
   finishAssetUpload,
   putAsset,
+  shownTo,
   signAssetUrl,
   startAssetUpload,
   userOwnsVault,
@@ -62,7 +63,8 @@ function listTag(assets: DocAsset[], withUrls: boolean): string {
  *
  * Anyone who may read the document sees the files its text shows, out of its
  * vault: a member or a guest gets exactly what the document asks for, never the
- * rest of the owner's vault. The text is the live one (the CRDT), not the row's
+ * rest of the owner's vault, and of what it asks for, what its owner put there
+ * (doc-images.ts). The text is the live one (the CRDT), not the row's
  * `content` mirror, which the editor does not keep in step, so an image typed a
  * moment ago is there. A reader who may not read the document still sees the
  * files a published page shows, from the text that page shows.
@@ -79,12 +81,12 @@ async function docReader(
       readDocCrdt(doc.id, doc.content, getMarkdown),
       listAssets(doc.vault_id),
     ]);
-    return { assets: docAssets(doc.path, markdown, vault), isPublic: false };
+    return { assets: docAssets(doc.path, markdown, vault, shownTo(accountOf(auth.actor), doc)), isPublic: false };
   }
   const published = await publishedTabText(docId);
   if (!published) return { error: json({ error: auth.error }, auth.status) };
   return {
-    assets: published.vaultId ? docAssets(published.path, published.markdown, await listAssets(published.vaultId)) : [],
+    assets: published.vaultId ? docAssets(published.path, published.markdown, await listAssets(published.vaultId), published.shown) : [],
     isPublic: true,
   };
 }
