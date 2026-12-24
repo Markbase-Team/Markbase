@@ -273,6 +273,36 @@ describe.skipIf(!URL || !KEY || !ZEROTH_URL)("a vault's dream (live)", () => {
     expect(text).not.toMatch(/9000|CANARY/);
   }, 60_000);
 
+  describe.each(["before the run", "during it"])("a dream page a person edits while the run goes on, its document made private %s", (when) => {
+    it.each<[string, (text: string) => string, string]>([
+      ["at the end", (t) => `${t.trimEnd()}\n\nAsk Kim.`, "Ask Kim."],
+      ["on the private line", (t) => t.replace("CANARY.", "CANARY, says Kim."), ""],
+      ["beside it", (t) => t.replace(/^(.*pay is CANARY.*)$/m, "$1\n- Ask Kim."), "Ask Kim."],
+      ["in a note", (t) => t.replace("the line below.", "the line below. Ask Sam."), ""],
+    ])("%s", async (_where, change, kept) => {
+      const { vault, write, text, dream, finish, files } = await setup();
+      const pay = await write("Pay", "- people/pay: CANARY");
+      await write("Other", "- people/office: Riga");
+      await dream();
+      const { id, text: first } = (await files()).get("dream/people.md")!;
+      await setMarkdown(id, `Disputed, ask a person: the line below. One says CANARY. [Other](x): "8000"\n\n${first}`);
+      if (when === "before the run") await S.setDocumentPath(pay, "Private/Pay.md");
+      expect(await S.startDream(vault)).toBe(true);
+      if (when === "during it") await S.setDocumentPath(pay, "Private/Pay.md");
+      const before = await text(id);
+      expect(change(before)).not.toBe(before);
+      await setMarkdown(id, change(before));
+      await finish();
+      for (const again of [false, true]) {
+        if (again) await dream();
+        const now = await text(id);
+        expect(now).toContain("office is Riga");
+        expect(now).toContain(kept);
+        expect(now).not.toContain("CANARY");
+      }
+    }, 60_000);
+  });
+
   it("takes up a run whose start it never heard back about", async () => {
     const { vault, write, finish, files } = await setup();
     await write("Fleet", "- gpu-fleet/eval host: H200");
