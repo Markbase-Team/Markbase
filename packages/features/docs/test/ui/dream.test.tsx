@@ -5,17 +5,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DocDream, VaultDream } from "@markbase/shared/docs";
 
 // The Dream window follows a run while it is open and tells the shell when it
-// ends; the line under a document's properties moves it in and out of Knowledge.
+// ends; the button in a document's header moves it into and out of Knowledge.
 
 const json = vi.fn<(path: string, init?: RequestInit) => Promise<VaultDream>>();
 vi.mock("@markbase/shared/api-client", () => ({ api: { json: (path: string, init?: RequestInit) => json(path, init), request: (path: string) => request(path) } }));
 /** The document list. */
 const request = vi.fn<(path: string) => Promise<Response>>();
+const failed = vi.fn();
+vi.mock("sonner", () => ({ toast: { error: (m: string) => failed(m) } }));
 const docFetch = vi.fn<(path: string, init?: RequestInit) => Promise<Response>>();
 vi.mock("../../src/ui/doc-client", () => ({ useDocFetch: () => docFetch }));
 
 const { DreamDialog, dreamLine } = await import("../../src/ui/dream-dialog");
-const { KnowledgeSwitch } = await import("../../src/ui/knowledge-switch");
+const { KnowledgeButton } = await import("../../src/ui/knowledge-button");
 const { fetchDocList, invalidateDocLists } = await import("../../src/ui/doc-list-fetch");
 
 const running = (done: number, total: number): VaultDream => ({ available: true, state: "running", startedAt: null, progress: { stage: "dream", done, total } });
@@ -113,7 +115,7 @@ describe("the Dream window", () => {
 describe("a document's place in Knowledge", () => {
   const answer = (d: DocDream, status = 200) => Response.json(d, { status });
   const at = (path: string, written = false) => answer({ available: true, written, path });
-  const show = () => render(<KnowledgeSwitch docId="d1" vaultId="v1" />);
+  const show = () => render(<KnowledgeButton docId="d1" vaultId="v1" />);
   const LIST = "/api/v1/docs?vault=v1";
   beforeEach(() => {
     docFetch.mockReset();
@@ -124,16 +126,17 @@ describe("a document's place in Knowledge", () => {
   it("moves the document in with its folders, and back out to where it was", async () => {
     docFetch.mockResolvedValueOnce(at("notes/Fleet.md"));
     show();
-    expect(await screen.findByText(/Personal\./)).toBeTruthy();
+    expect((await screen.findByTestId("knowledge-button")).title).toMatch(/^Personal\./);
     docFetch.mockResolvedValueOnce(Response.json({ ok: true }));
-    fireEvent.click(screen.getByText("Move to Knowledge"));
-    expect(await screen.findByText(/The dream reads this/)).toBeTruthy();
+    fireEvent.click(screen.getByText("Move into Knowledge"));
+    expect(await screen.findByText("Move out of Knowledge")).toBeTruthy();
+    expect(screen.getByTestId("knowledge-button").title).toMatch(/^The dream reads this\./);
     expect(docFetch).toHaveBeenCalledWith("/api/v1/docs/d1", expect.objectContaining({ method: "PATCH", body: '{"path":"Knowledge/notes/Fleet.md"}' }));
     expect(request).toHaveBeenCalledWith(LIST);
     docFetch.mockResolvedValueOnce(Response.json({ ok: true }));
     request.mockRejectedValueOnce(new Error("offline"));
     fireEvent.click(screen.getByText("Move out of Knowledge"));
-    expect(await screen.findByText(/Personal\./)).toBeTruthy();
+    expect(await screen.findByText("Move into Knowledge")).toBeTruthy();
     expect(docFetch).toHaveBeenCalledWith("/api/v1/docs/d1", expect.objectContaining({ body: '{"path":"notes/Fleet.md"}' }));
   });
 
@@ -141,7 +144,7 @@ describe("a document's place in Knowledge", () => {
     await fetchDocList(LIST);
     docFetch.mockResolvedValueOnce(at("Fleet.md"));
     show();
-    await screen.findByText("Move to Knowledge");
+    await screen.findByText("Move into Knowledge");
     docFetch.mockResolvedValueOnce(at("Knowledge/Fleet.md"));
     act(() => invalidateDocLists());
     expect(await screen.findByText("Move out of Knowledge")).toBeTruthy();
@@ -150,23 +153,23 @@ describe("a document's place in Knowledge", () => {
   it("stays as it was when the move is not saved", async () => {
     docFetch.mockResolvedValueOnce(at("Fleet.md"));
     show();
-    const button = (await screen.findByText("Move to Knowledge")) as HTMLButtonElement;
+    const button = (await screen.findByTestId("knowledge-button")) as HTMLButtonElement;
     docFetch.mockRejectedValueOnce(new Error("offline"));
     fireEvent.click(button);
-    expect(await screen.findByText(/move it\. Try again/)).toBeTruthy();
+    await waitFor(() => expect(failed).toHaveBeenCalledWith("Couldn't move it. Try again."));
     await waitFor(() => expect(button.disabled).toBe(false));
     docFetch.mockResolvedValueOnce(Response.json({}, { status: 500 }));
     fireEvent.click(button);
     await waitFor(() => expect(docFetch).toHaveBeenCalledTimes(3));
     await waitFor(() => expect(button.disabled).toBe(false));
-    expect(screen.getByText("Move to Knowledge")).toBeTruthy();
+    expect(screen.getByText("Move into Knowledge")).toBeTruthy();
   });
 
   it("says a file is the dream's own", async () => {
     docFetch.mockResolvedValueOnce(at("dream/fleet.md", true));
     show();
-    expect(await screen.findByText(/Written by the dream/)).toBeTruthy();
-    expect(screen.queryByTestId("knowledge-switch")).toBeNull();
+    expect(await screen.findByText("Written by dream")).toBeTruthy();
+    expect(screen.queryByTestId("knowledge-button")).toBeNull();
   });
 
   it("shows nothing where there is no dream, or no answer", async () => {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Bot, ChevronDown, Download, Globe, MoreHorizontal, Share2, ToggleLeft, ToggleRight } from "lucide-react";
+import { Bot, ChevronDown, Download, Globe, MoreHorizontal, Share2 } from "lucide-react";
 import { docJsonToMarkdown, combineTabMarkdown, docFileSlug, getMarkdown } from "@markbase/shared/docs";
 import {
   DropdownMenu,
@@ -12,34 +12,27 @@ import {
 } from "@markbase/ui/dropdown-menu";
 import { cn } from "@markbase/ui/utils";
 import { ComingSoonBadge } from "@markbase/ui/coming-soon";
-import { DownloadDocButton, downloadMarkdown } from "./download-doc";
+import { downloadMarkdown } from "./download-doc";
 import { useEmbedMode } from "./embed-mode";
 import { AGENTS, useAgentLauncher } from "./agent-launcher";
-import { PublishButton, PublishDialog, publishLabel, usePublish } from "./publish-button";
+import { PublishDialog, publishLabel, usePublish } from "./publish-button";
 import { useDocFetch } from "./doc-client";
 import { docCrdtPool } from "./doc-crdt-pool";
 import { useDocsPorts } from "./ports";
 import type { TabDoc } from "./doc-view";
-import { TrackingSwitch, trackingLabel } from "./tracking-switch";
+import { KnowledgeButton } from "./knowledge-button";
 
 /**
- * The active document's actions — Share, Publish, Download — plus a
+ * The active document's actions: a button that moves it into or out of
+ * Knowledge, and a "…" menu with Share, Publish to web and Download, plus a
  * read-only/review hint. Lives over the content's top-right on the dashboard, or
  * inline on the guest page. The agent menu lives separately in the top-strip
  * header (see AgentMenu). Must render inside a DocClientProvider so the download
- * carries the right auth.
+ * carries the right auth. Track changes is switched in the Timeline panel and
+ * the bar under the text, not here.
  *
- * Two renderings of one set of actions, and CSS picks which shows: the row of
- * labelled buttons, or — when the document column is narrower than 32rem — a
- * single "…" menu holding the same actions. DocView makes the column a
- * container; with the comments/history panel open on a small window it can be
- * ~350px, less than the view switcher plus three buttons, and the buttons used
- * to run out of the column and under the panel's heading. Outside a container
- * (the guest and file pages) the query is never true and the row shows. What
- * has state is shared: publish status and its dialog live here, above both, so
- * the rendering the user cannot see is still right when it becomes the one
- * they can — and because a menu item unmounts with its menu when chosen, the
- * dialog could not live inside it anyway.
+ * Publish status and its dialog live here, above the menu: a menu item unmounts
+ * with its menu when chosen, so the dialog could not live inside it.
  */
 export function DocActionSet({
   isOwner,
@@ -51,12 +44,11 @@ export function DocActionSet({
   onOpenShare,
   isDesktop = false,
   publish: publishInitial = { published: false, url: null },
-  tracking = null,
-  onTracking,
+  vaultId = null,
 }: {
   isOwner: boolean;
   docId: string;
-  /** Publish state from the workspace payload. Only the owner's button uses it. */
+  /** Publish state from the workspace payload. Only the owner's menu uses it. */
   publish?: { published: boolean; url: string | null };
   tabDocs: TabDoc[];
   title: string;
@@ -66,9 +58,8 @@ export function DocActionSet({
   /** On desktop the file already lives on disk (the vault syncs it), so the
    *  browser download is redundant and hidden. */
   isDesktop?: boolean;
-  /** Track changes, for someone who can edit: on or off. Null: no switch. */
-  tracking?: boolean | null;
-  onTracking?: (on: boolean) => void;
+  /** The document's vault, whose Knowledge folder it can go into. Null: no button. */
+  vaultId?: string | null;
 }) {
   // Keyed by document id by the caller (DocView), so a new document starts
   // from its own payload rather than the previous one's toggled state.
@@ -81,73 +72,47 @@ export function DocActionSet({
   // on to save a file (Chrome refuses it whatever the card's sandbox allows).
   const embed = useEmbedMode();
   const showDownload = !isDesktop && !embed;
-  const tracks = tracking !== null && onTracking ? { on: tracking, set: onTracking } : null;
-  const anything = isOwner || showDownload || hint !== null || tracks !== null;
 
   return (
     <>
-      <div className="flex items-center gap-1.5 @max-[32rem]:hidden">
+      <div className="flex items-center gap-1.5">
         {hint && <span className="mr-1 text-xs text-muted-foreground">{hint}</span>}
-        {tracks && <TrackingSwitch on={tracks.on} onChange={tracks.set} className="px-2 py-1" />}
-        {isOwner && (
-          <button
-            type="button"
-            onClick={onOpenShare}
-            className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
-          >
-            <Share2 className="size-3.5" />
-            Share
-          </button>
+        {isOwner && vaultId && <KnowledgeButton docId={docId} vaultId={vaultId} />}
+        {(isOwner || showDownload) && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                aria-label="Document actions"
+                title="Document actions"
+                className="inline-flex items-center rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              >
+                <MoreHorizontal className="size-4" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="min-w-44">
+              {isOwner && (
+                <DropdownMenuItem onSelect={onOpenShare}>
+                  <Share2 className="size-4" />
+                  Share
+                </DropdownMenuItem>
+              )}
+              {isOwner && (
+                <DropdownMenuItem onSelect={() => setPublishOpen(true)}>
+                  <Globe className="size-4" />
+                  {publishLabel(publish.status)}
+                </DropdownMenuItem>
+              )}
+              {showDownload && (
+                <DropdownMenuItem onSelect={() => void downloadMarkdown(filename, collect)}>
+                  <Download className="size-4" />
+                  Download
+                </DropdownMenuItem>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
         )}
-        {isOwner && <PublishButton publish={publish} onClick={() => setPublishOpen(true)} />}
-        {showDownload && <DownloadDocButton filename={filename} getMarkdown={collect} />}
       </div>
-
-      {anything && (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <button
-              type="button"
-              aria-label="Document actions"
-              title="Document actions"
-              className="hidden items-center rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground @max-[32rem]:inline-flex"
-            >
-              <MoreHorizontal className="size-4" />
-            </button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="min-w-44">
-            {hint && (
-              <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
-                {hint}
-              </DropdownMenuLabel>
-            )}
-            {tracks && (
-              <DropdownMenuItem onSelect={() => tracks.set(!tracks.on)}>
-                {tracks.on ? <ToggleRight className="size-4" /> : <ToggleLeft className="size-4" />}
-                {trackingLabel(tracks.on)}
-              </DropdownMenuItem>
-            )}
-            {isOwner && (
-              <DropdownMenuItem onSelect={onOpenShare}>
-                <Share2 className="size-4" />
-                Share
-              </DropdownMenuItem>
-            )}
-            {isOwner && (
-              <DropdownMenuItem onSelect={() => setPublishOpen(true)}>
-                <Globe className="size-4" />
-                {publishLabel(publish.status)}
-              </DropdownMenuItem>
-            )}
-            {showDownload && (
-              <DropdownMenuItem onSelect={() => void downloadMarkdown(filename, collect)}>
-                <Download className="size-4" />
-                Download
-              </DropdownMenuItem>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      )}
 
       {isOwner && (
         <PublishDialog open={publishOpen} onOpenChange={setPublishOpen} publish={publish} />

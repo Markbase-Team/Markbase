@@ -521,7 +521,7 @@ export function DocView({
                 document, with the ways out. Nothing in a browser. */}
             <LocalForkBanner docId={docId} />
             {/* The doc's header row: the Preview/Markdown switcher centered, the
-                actions (Share / Publish / Download) right-aligned. In flow at the
+                actions (Knowledge, and the "…" menu) right-aligned. In flow at the
                 top of the document column, not floating over the content. Equal
                 flex-1 rails on each side keep the switcher centered regardless of
                 how wide the actions are.
@@ -529,9 +529,7 @@ export function DocView({
                 The column is a container (@container above) so the action set
                 can answer to ITS width, not the viewport's: with the
                 comments/history panel open on a small window the column can be
-                ~350px, less than the switcher plus three labelled buttons, and
-                the buttons used to run out of the column and under the panel's
-                heading. Under 32rem the set collapses to one "…" menu. */}
+                ~350px. Under 32rem the Knowledge button is its icon alone. */}
             {chromeInHeader && onOpenShare && (
               <div className="mx-auto flex w-full max-w-3xl shrink-0 items-center px-2 pt-2 pb-1">
                 {/* Left rail. Normally empty — it exists to keep the view switcher
@@ -557,8 +555,7 @@ export function DocView({
                     onOpenShare={onOpenShare}
                     isDesktop={isDesktop}
                     publish={publish}
-                    tracking={changes ? changeView.tracking : null}
-                    onTracking={(on) => void changeView.setTracking(on)}
+                    vaultId={vaultId}
                   />
                 </div>
               </div>
@@ -618,7 +615,6 @@ export function DocView({
                         initialDoc={t.doc_json}
                         seedMarkdown={t.seedMarkdown}
                         editable={editable}
-                        isOwner={capability === "owner"}
                         changes={t.id === activeTabId ? changes : null}
                         author={userName}
                         onSelectionChange={(sel) => onTabSelection(t.id, sel)}
