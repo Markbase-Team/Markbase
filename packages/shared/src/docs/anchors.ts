@@ -1,4 +1,5 @@
 import { Node } from "prosemirror-model";
+import { markdownToDoc } from "./markdown";
 import { docSchema } from "./schema";
 import type { Anchor, DocJSON } from "./types";
 
@@ -41,8 +42,12 @@ export function resolveQuoteToRange(
   docJson: DocJSON,
   quote: string
 ): Anchor | null {
+  return quote ? quoteRangeIn(Node.fromJSON(docSchema, docJson), quote) : null;
+}
+
+/** The same, in a document already open: the editor's own, on every change. */
+export function quoteRangeIn(doc: Node, quote: string): Anchor | null {
   if (!quote) return null;
-  const doc = Node.fromJSON(docSchema, docJson);
   const chars = charPositions(doc);
   const fullText = chars.map((c) => c.ch).join("");
   const index = fullText.indexOf(quote);
@@ -61,6 +66,11 @@ export function resolveQuoteToRange(
  */
 export function docText(doc: Node): string {
   return charPositions(doc).map((c) => c.ch).join("");
+}
+
+/** What a passage of markdown reads as in the editor, to find it there: "**15%** off" is "15% off". */
+export function quoteAsRead(markdown: string): string {
+  return docText(markdownToDoc(markdown)).trim();
 }
 
 /**

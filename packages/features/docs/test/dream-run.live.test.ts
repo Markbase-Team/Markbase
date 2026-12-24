@@ -193,4 +193,28 @@ describe.skipIf(!URL || !KEY || !ZEROTH_URL)("a vault's dream (live)", () => {
     const { data } = await admin.schema("docs").from("dream_texts").select("read, sent").eq("vault_id", vault.id);
     expect(data).toEqual([{ read: "- gpu-fleet/eval host: H200", sent: null }]);
   }, 60_000);
+
+  it("corrects what another document overtook, once, however many windows ask", async () => {
+    const { vault, write, text, finish, files } = await setup();
+    const old = await write("Plan", "The trial is 30 days.\n\n- gpu-fleet/count: 4");
+    await write("Decisions", "The trial is 14 days as decided on 12 December.");
+    const [a, b] = [await write("A", "The discount is 20%."), await write("B", "The discount is 15%.")];
+    await S.startDream(vault);
+    await Promise.all([finish(), finish(), finish()]);
+    expect(await text(old)).toContain("The trial is 14 days");
+    expect(await S.readDocCrdt(old, "", (doc) => S.revisionsOf(doc).revisions.length)).toBe(1);
+    expect(await S.conflictsOf(a)).toMatchObject([{ other: { docId: b } }]);
+    expect([...(await files()).keys()]).toEqual(["dream/gpu-fleet.md"]);
+
+    // A call that never finished saving is taken over once it is stale.
+    await S.startDream(vault);
+    const savingAt = (minutesAgo: number) => admin.schema("docs").from("dreams").update({ saving_at: new Date(Date.now() - minutesAgo * 60_000).toISOString() }).eq("vault_id", vault.id);
+    await savingAt(1);
+    await new Promise((r) => setTimeout(r, 4000));
+    expect(await S.checkDream(vault.id)).toMatchObject({ state: "running" });
+    await savingAt(11);
+    expect(await finish()).toMatchObject({ state: "idle", error: null });
+    const { data } = await admin.schema("docs").from("dreams").select("saving_at").eq("vault_id", vault.id).single();
+    expect(data).toEqual({ saving_at: null });
+  }, 60_000);
 });

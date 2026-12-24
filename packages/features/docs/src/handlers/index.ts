@@ -13,3 +13,4 @@ export * from "./views";
 export * from "./webhooks";
 export * from "./revisions";
 export * from "./dream";
+export * from "./conflicts";

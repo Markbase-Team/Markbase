@@ -311,6 +311,48 @@ a[href^="agent:"] {
    block that only changed shows its words that way and nothing more. A chip
    names who, and a collapsed red line stands where text was removed.
    Decorations only. */
+/* A passage another document contradicts (doc-conflicts.tsx). */
+.ProseMirror .doc-conflict {
+  background: color-mix(in srgb, #8b5cf6 14%, transparent);
+  border-bottom: 2px dashed #8b5cf6;
+  border-radius: 2px;
+}
+.ProseMirror .doc-conflict-host {
+  user-select: none;
+}
+.ProseMirror .doc-conflict-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 240px;
+  margin-left: 6px;
+  padding: 1px 8px 1px 6px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, #8b5cf6 45%, transparent);
+  color: #6d28d9;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.5;
+  vertical-align: baseline;
+  cursor: pointer;
+}
+.ProseMirror .doc-conflict-chip:hover,
+.ProseMirror .doc-conflict-chip[data-state="open"] {
+  background: color-mix(in srgb, #8b5cf6 14%, transparent);
+}
+.ProseMirror .doc-conflict-chip > svg {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+}
+.ProseMirror .doc-conflict-chip > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dark .ProseMirror .doc-conflict-chip {
+  color: #c4b5fd;
+}
 .ProseMirror .doc-change--added {
   background-color: #e8f8ec;
   border-radius: 4px;
