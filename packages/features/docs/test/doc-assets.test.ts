@@ -37,6 +37,18 @@ describe("docAssets", () => {
     ]);
   });
 
+  it("resolves an Obsidian embed by name, keyed by the target as written", () => {
+    const vault = [...VAULT, row("attachments/diagram.png"), row("attachments/clip.mp4")];
+    const md = "![[diagram.png|300]]\n![[attachments/clip.mp4]]\n![[local.png]]\n![[gone.png]]\n![[Some note]]";
+    const out = docAssets("notes/post.md", md, vault);
+    expect(out.map((a) => [a.row.path, a.targets])).toEqual([
+      ["notes/assets/local.png", ["local.png"]],
+      ["attachments/diagram.png", ["diagram.png"]],
+      ["attachments/clip.mp4", ["attachments/clip.mp4"]],
+    ]);
+    expect(docAssetFor(out, "diagram.png")?.path).toBe("attachments/diagram.png");
+  });
+
   it("reads a document with no path from the vault root", () => {
     expect(docAssets(null, "![a](assets/root.gif)", VAULT).map((a) => a.row.path)).toEqual(["assets/root.gif"]);
   });

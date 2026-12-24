@@ -30,7 +30,7 @@ describe("imageRefs", () => {
     const md = "# Doc\n\n![a diagram](assets/diagram.png)\n";
     const refs = imageRefs(md);
     expect(refs).toEqual<ImageRef[]>([
-      { alt: "a diagram", target: "assets/diagram.png", start: 7, end: 39 },
+      { alt: "a diagram", target: "assets/diagram.png", start: 7, end: 39, embed: null },
     ]);
     // the span covers exactly the whole reference — rewriting depends on it
     expect(md.slice(refs[0].start, refs[0].end)).toBe("![a diagram](assets/diagram.png)");

@@ -214,3 +214,21 @@ export function readAsset(root: string, path: string): Uint8Array | null {
   const abs = join(root, path);
   return existsSync(abs) ? new Uint8Array(readFileSync(abs)) : null;
 }
+
+/**
+ * The vault's Obsidian attachment folder (`attachmentFolderPath` in
+ * `.obsidian/app.json`), or null when it is not an Obsidian vault, has not set
+ * one, or the file does not parse. Where Obsidian looks first for the file a
+ * bare `![[diagram.png]]` names (`embedResolver`).
+ */
+export function obsidianAttachmentFolder(root: string): string | null {
+  try {
+    const app = JSON.parse(readFileSync(join(root, ".obsidian", "app.json"), "utf8")) as {
+      attachmentFolderPath?: string | number | boolean | null;
+    };
+    const folder = app.attachmentFolderPath;
+    return typeof folder === "string" && folder.trim() ? folder : null;
+  } catch {
+    return null;
+  }
+}

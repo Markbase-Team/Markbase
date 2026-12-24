@@ -40,14 +40,20 @@ export class VideoView implements NodeView {
 
   /** The attributes `videoPlayerAttrs` gives this node, each set only when it changed (a new `src` reloads). */
   private sync(): void {
-    const { src, alt, title } = this.node.attrs as { src: string; alt: string | null; title: string | null };
-    const want = new Map(videoPlayerAttrs({ src, alt, title }));
+    const { src, alt, title, width, height } = this.node.attrs as {
+      src: string;
+      alt: string | null;
+      title: string | null;
+      width: number | null;
+      height: number | null;
+    };
+    const want = new Map(videoPlayerAttrs({ src, alt, title, width, height }));
     for (const [name, value] of want) {
       const text = value === true ? "" : value;
       if (this.dom.getAttribute(name) !== text) this.dom.setAttribute(name, text);
     }
     // The optional ones, gone when the node no longer has them.
-    for (const name of ["aria-label", "title"]) if (!want.has(name)) this.dom.removeAttribute(name);
+    for (const name of ["aria-label", "title", "width", "height"]) if (!want.has(name)) this.dom.removeAttribute(name);
   }
 
   /** False when it stops being a video: ProseMirror then draws it afresh, as an image. */

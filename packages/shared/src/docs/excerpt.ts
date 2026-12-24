@@ -43,6 +43,8 @@ function stripMarkdown(markdown: string): string {
       .replace(/^\s{0,3}(```|~~~).*$/gm, "")
       // Images contribute nothing a line of text can show.
       .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
+      // So do Obsidian's embeds, `![[diagram.png|300]]` (a note's too).
+      .replace(/!\[\[[^\]\n]*\]\]/g, "")
       // Links keep their text; wiki links keep their target (it is the text).
       .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
       .replace(/\[\[([^\]|]*)(?:\|([^\]]*))?\]\]/g, (_m, target: string, label?: string) => label ?? target)
