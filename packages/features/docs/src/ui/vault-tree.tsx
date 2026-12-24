@@ -9,6 +9,7 @@ import { cn } from "@markbase/ui/utils";
 import { LocalDate } from "./local-date";
 import { useIsActiveDoc } from "./active-doc";
 import {
+  Bot,
   ChevronRight,
   ChevronsDownUp,
   ChevronsUpDown,
@@ -18,6 +19,8 @@ import {
   Loader2,
   Pencil,
   Trash2,
+  User,
+  type LucideIcon,
 } from "lucide-react";
 import { buildFolderTree, filePathIn, filesUnder, folderOf, moveFolder, renameFolder, type FolderNode, type Move } from "@markbase/shared/folders";
 import { nextPollDelay } from "@markbase/shared/poll-backoff";
@@ -115,13 +118,13 @@ const PRIVATE = "/private";
 /**
  * The parts a vault with a dream is split into. A section is a heading, not a
  * folder: always there, and never renamed, moved or deleted. Folders and
- * documents go under it.
+ * documents go under it. Its icon says whose writing it is.
  */
-type Section = { path: string; name: string; about: string; empty: string };
-const KNOWLEDGE: Section = { path: KNOWLEDGE_FOLDER, name: KNOWLEDGE_FOLDER, about: "Read by dream", empty: "Drop files here for dream to read" };
-const DREAM: Section = { path: DREAM_FOLDER, name: "Dream", about: "Written by dream", empty: "Nothing written yet" };
-const PERSONAL: Section = { path: PRIVATE, name: "Private", about: "Not read by dream", empty: "No private files" };
-const SECTION_PATHS = [KNOWLEDGE.path, DREAM.path, PERSONAL.path];
+type Section = { path: string; name: string; icon: LucideIcon; about: string; empty: string };
+const KNOWLEDGE: Section = { path: KNOWLEDGE_FOLDER, name: KNOWLEDGE_FOLDER, icon: User, about: "Read by dream", empty: "Drop files here for dream to read" };
+const DREAM: Section = { path: DREAM_FOLDER, name: "Dream", icon: Bot, about: "Written by dream", empty: "Nothing written yet" };
+const PERSONAL: Section = { path: PRIVATE, name: "Private", icon: User, about: "Not read by dream", empty: "No private files" };
+const SECTION_PATHS = [DREAM.path, KNOWLEDGE.path, PERSONAL.path];
 
 /** Only the dream writes in its section, so all that can be dropped there is what is in it already. */
 function takesDrop(target: string, dragged: string): boolean {
@@ -322,7 +325,7 @@ export function VaultTree({
     const tree = buildFolderTree(ps, hasDream ? [KNOWLEDGE_FOLDER, DREAM_FOLDER] : []);
     const parts: { section: Section; node: FolderNode }[] = [];
     if (hasDream) {
-      for (const section of [KNOWLEDGE, DREAM]) parts.push(...tree.folders.filter((f) => f.path === section.path).map((node) => ({ section, node })));
+      for (const section of [DREAM, KNOWLEDGE]) parts.push(...tree.folders.filter((f) => f.path === section.path).map((node) => ({ section, node })));
       parts.push({ section: PERSONAL, node: { ...tree, folders: tree.folders.filter((f) => !SECTION_PATHS.includes(f.path)) } });
     }
     return { root: tree, sections: parts, docsByPath: byPath, paths: ps };
@@ -705,7 +708,7 @@ export function VaultTree({
   }
 
   /** A heading, and what is under it. All of it takes a drop, not the heading alone. */
-  function sectionRows({ path, name, about, empty }: Section, node: FolderNode) {
+  function sectionRows({ path, name, icon: Icon, about, empty }: Section, node: FolderNode) {
     const open = !collapsed.has(path);
     return (
       <li
@@ -727,6 +730,7 @@ export function VaultTree({
           data-testid={`section-${name.toLowerCase()}`}
           className="group/section mx-1 mb-0.5 flex w-[calc(100%-0.5rem)] items-center gap-1 rounded-md px-1.5 py-1 text-left text-xs font-medium text-muted-foreground/80 hover:bg-muted"
         >
+          <Icon className="mr-0.5 size-3.5 shrink-0" aria-hidden />
           <span className="min-w-0 truncate">{name}</span>
           <ChevronRight
             className={cn(

@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { DocMeta } from "../../src/ui/vault-tree";
 import { fakeNavigation, withNavigation } from "./fakes";
 
-// The tree of a vault with a dream: three sections, Knowledge, Dream and
+// The tree of a vault with a dream: three sections, Dream, Knowledge and
 // Private, always there, and none of them a folder to rename, move or delete.
 // A vault without a dream has none of them.
 
@@ -47,7 +47,9 @@ describe("the sections of the tree", () => {
     await show();
     await screen.findByText("Drop files here for dream to read");
     expect(screen.getByText("Nothing written yet")).toBeTruthy();
-    expect(sections()).toEqual(["Knowledge", "Dream", "Private"]);
+    expect(sections()).toEqual(["Dream", "Knowledge", "Private"]);
+    // Who writes there: the dream, or people.
+    expect(screen.getAllByTestId(/^section-/).map((b) => b.querySelector("svg")!.classList.contains("lucide-bot"))).toEqual([true, false, false]);
     // Renamed, moved or deleted, a section would stop being what it is.
     expect(screen.getAllByLabelText(/^(Rename|Delete) folder/).map((b) => b.getAttribute("aria-label"))).toEqual(["Rename folder Apps", "Delete folder Apps"]);
     for (const heading of screen.getAllByTestId(/^section-/)) expect(heading.closest("[draggable=true]")).toBeNull();
@@ -66,7 +68,7 @@ describe("the sections of the tree", () => {
     docs = [];
     render(withNavigation(fakeNavigation(), <PromptProvider><VaultTree vaultId="v1" variant="sidebar" onOpenDoc={() => {}} /></PromptProvider>));
     await screen.findByText("No private files");
-    expect(sections()).toEqual(["Knowledge", "Dream", "Private"]);
+    expect(sections()).toEqual(["Dream", "Knowledge", "Private"]);
   });
 
   it("fold away one by one, and collapsing the folders leaves them as they are", async () => {
