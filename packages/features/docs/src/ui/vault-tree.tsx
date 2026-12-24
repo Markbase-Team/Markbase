@@ -15,13 +15,14 @@ import {
   ChevronsDownUp,
   ChevronsUpDown,
   Loader2,
+  Lock,
   Pencil,
   Trash2,
 } from "lucide-react";
-import { buildFolderTree, filePathIn, filesUnder, moveFolder, renameFolder, type FolderNode, type Move } from "@markbase/shared/folders";
+import { buildFolderTree, filePathIn, filesUnder, folderOf, moveFolder, renameFolder, type FolderNode, type Move } from "@markbase/shared/folders";
 import { nextPollDelay } from "@markbase/shared/poll-backoff";
 import { intentFromClick, type OpenIntent } from "@markbase/shared/docs/workspace-tabs";
-import { KNOWLEDGE_FOLDER } from "@markbase/shared/docs/knowledge";
+import { DREAM_FOLDER, inKnowledge, KNOWLEDGE_FOLDER, outOfKnowledge } from "@markbase/shared/docs/knowledge";
 import { isSharedScope, SHARED_SCOPE } from "./scope";
 import { useHasDream } from "./use-has-dream";
 import { readLocalVaultDocs, type VaultIndexEntry } from "./vault-index-client";
@@ -103,6 +104,14 @@ function writeCollapsed(vaultId: string | null, collapsed: Set<string>): void {
 function allFolderPaths(node: FolderNode): string[] {
   return node.folders.flatMap((f) => [f.path, ...allFolderPaths(f)]);
 }
+
+/**
+ * The Private section's key among the folders: what is shut, what is being
+ * dropped on. It is no folder. It is everything outside Knowledge, shown under
+ * one heading, so no document's path has it in it, and no real folder can be
+ * called this.
+ */
+const PRIVATE = "/private";
 
 /** Tells a row whether its document is the open one, without re-rendering the tree. */
 function IfActive({ docId, children }: { docId: string; children: (active: boolean) => ReactNode }) {
@@ -283,7 +292,7 @@ export function VaultTree({
   // The same folder engine the vault uses, so the web tree and the folders on
   // disk are always the same shape. Two docs can share a path (e.g. two untitled
   // ones), so a path maps to a list.
-  const { root, docsByPath, paths } = useMemo(() => {
+  const { root, personal, docsByPath, paths } = useMemo(() => {
     const byPath = new Map<string, DocMeta[]>();
     for (const d of docs) {
       const p = pathOf(d);
@@ -293,9 +302,15 @@ export function VaultTree({
     }
     const ps = [...byPath.keys()];
     const tree = buildFolderTree(ps, hasDream ? [KNOWLEDGE_FOLDER] : []);
-    // What the dream reads goes first, and is there to drop on while it is empty.
-    if (hasDream) tree.folders.sort((a, b) => Number(b.path === KNOWLEDGE_FOLDER) - Number(a.path === KNOWLEDGE_FOLDER));
-    return { root: tree, docsByPath: byPath, paths: ps };
+    if (!hasDream) return { root: tree, personal: null, docsByPath: byPath, paths: ps };
+    // What the dream reads, there to drop on while it is empty; what it wrote; and the rest, which is private.
+    const shared = [KNOWLEDGE_FOLDER, DREAM_FOLDER];
+    return {
+      root: { ...tree, files: [], folders: shared.flatMap((path) => tree.folders.filter((f) => f.path === path)) },
+      personal: { ...tree, folders: tree.folders.filter((f) => !shared.includes(f.path)) },
+      docsByPath: byPath,
+      paths: ps,
+    };
   }, [docs, hasDream]);
 
   /**
@@ -344,6 +359,8 @@ export function VaultTree({
     setDrag(null);
     setDropTarget(null);
     if (!d) return;
+    // Out of Knowledge, back to the folder it came from. What is private already goes to the top.
+    if (targetFolder === PRIVATE) targetFolder = inKnowledge(d.path) ? folderOf(outOfKnowledge(d.path)) : "";
     try {
       if (d.kind === "doc") {
         const filename = d.path.slice(d.path.lastIndexOf("/") + 1);
@@ -672,6 +689,42 @@ export function VaultTree({
     );
   }
 
+  /** Everything the dream does not read, under one heading. */
+  function privateSection(node: FolderNode) {
+    const open = !collapsed.has(PRIVATE);
+    return (
+      <li className="list-none">
+        <div
+          className={cn("flex items-center", dropTarget === PRIVATE ? "bg-primary/30" : "hover:bg-muted")}
+          onDragOver={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setDropTarget(PRIVATE);
+          }}
+          onDragLeave={() => setDropTarget((t) => (t === PRIVATE ? null : t))}
+          onDrop={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            onDropOn(PRIVATE);
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => toggle(PRIVATE)}
+            aria-expanded={open}
+            className={cn("flex min-w-0 flex-1 items-center gap-2 text-left text-muted-foreground", dense ? "py-1 pr-1 pl-2 text-sm" : "py-2 pr-2 pl-4")}
+          >
+            <ChevronRight className={cn("size-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-90")} />
+            <Lock className="size-4 shrink-0" />
+            <span className="min-w-0 truncate">Private</span>
+            <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground/70">Not read by dream</span>
+          </button>
+        </div>
+        {open && <ul>{nodes(node, 1)}</ul>}
+      </li>
+    );
+  }
+
   function toggle(path: string) {
     setCollapsed((prev) => {
       const next = new Set(prev);
@@ -681,7 +734,7 @@ export function VaultTree({
     });
   }
 
-  const folderPaths = allFolderPaths(root);
+  const folderPaths = [...allFolderPaths(root), ...(personal ? allFolderPaths(personal) : [])];
   const anyOpen = folderPaths.some((path) => !collapsed.has(path));
 
   return (
@@ -768,6 +821,7 @@ export function VaultTree({
           }}
         >
           {nodes(root, 0)}
+          {personal && privateSection(personal)}
           {/* Still arriving — under what is already here, so the list reads as
               growing rather than as finished-but-short. */}
           {syncing && (

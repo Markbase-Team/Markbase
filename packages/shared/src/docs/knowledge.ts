@@ -9,6 +9,9 @@ import { filePathIn, folderOf, normalizePath } from "../folders";
 /** At the vault's root. */
 export const KNOWLEDGE_FOLDER = "Knowledge";
 
+/** Where the dream puts a new file of its own. A person may move it from there. */
+export const DREAM_FOLDER = "dream";
+
 /** Is a document at this path in the vault's Knowledge folder? */
 export function inKnowledge(path: string | null | undefined): boolean {
   return normalizePath(path ?? "").startsWith(`${KNOWLEDGE_FOLDER}/`);
