@@ -356,4 +356,4 @@ export {
   type ViewSpec,
 } from "./views";
 export type { DocDream, DreamStatus, VaultDream } from "./dream";
-export { DREAM_FOLDER, inDreamFolder, inKnowledge, intoKnowledge, KNOWLEDGE_FOLDER, knowledgeOnceVault, outOfKnowledge } from "./knowledge";
+export { DREAM_FOLDER, inDreamFolder, inKnowledge, inPrivate, intoPrivate, KNOWLEDGE, knowledgeOnceVault, outOfPrivate, PRIVATE_FOLDER } from "./knowledge";

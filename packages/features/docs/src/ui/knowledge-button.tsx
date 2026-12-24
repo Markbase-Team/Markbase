@@ -1,15 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BookPlus, BookX, MoonStar } from "lucide-react";
+import { BookPlus, Lock, MoonStar } from "lucide-react";
 import { toast } from "sonner";
-import { inKnowledge, intoKnowledge, KNOWLEDGE_FOLDER, outOfKnowledge, type DocDream } from "@markbase/shared/docs";
+import { inKnowledge, intoPrivate, KNOWLEDGE, outOfPrivate, PRIVATE_FOLDER, type DocDream } from "@markbase/shared/docs";
 import { Button } from "@markbase/ui/button";
 import { useDocFetch } from "./doc-client";
 import { invalidateDocLists, peekDocList, refreshDocList, subscribeDocLists } from "./doc-list-fetch";
 
-// In a document's header: the button that moves it into the vault's Knowledge
-// folder, which the dream reads, or back out. The same move as dragging it in
+// In a document's header: the button that moves it into the vault's Private
+// folder, which the dream does not read, or back to Knowledge. The same move as dragging it in
 // the tree. A file the dream wrote says so instead. For the document's owner,
 // and only where there is a dream.
 
@@ -52,7 +52,7 @@ export function KnowledgeButton({ docId, vaultId }: { docId: string; vaultId: st
   if (answer.written) {
     return (
       <span
-        title={`Written by the dream from this vault's ${KNOWLEDGE_FOLDER} folder. It keeps your edits.`}
+        title={`Written by the dream from this vault's ${KNOWLEDGE}. It keeps your edits.`}
         className="inline-flex items-center gap-1.5 whitespace-nowrap px-2 py-1 text-xs text-muted-foreground"
         data-testid="dream-written"
       >
@@ -62,16 +62,16 @@ export function KnowledgeButton({ docId, vaultId }: { docId: string; vaultId: st
     );
   }
 
-  const { path } = answer;
-  const shared = inKnowledge(path);
-  const label = shared ? `Move out of ${KNOWLEDGE_FOLDER}` : `Move into ${KNOWLEDGE_FOLDER}`;
+  const { id, path } = answer;
+  const read = inKnowledge(path);
+  const label = `Move to ${read ? PRIVATE_FOLDER : KNOWLEDGE}`;
   async function move() {
     setBusy(true);
-    const to = shared ? outOfKnowledge(path) : intoKnowledge(path);
+    const to = read ? intoPrivate(path) : outOfPrivate(path);
     try {
-      const res = await docFetch(`/api/v1/docs/${docId}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ path: to }) });
+      const res = await docFetch(`/api/v1/docs/${id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ path: to }) });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      setAnswer({ available: true, written: false, path: to });
+      setAnswer({ available: true, written: false, id, path: to });
       invalidateDocLists();
       // The tree shows whatever this brings. One that fails is asked for again there.
       void refreshDocList(listUrl).catch(() => {});
@@ -87,11 +87,11 @@ export function KnowledgeButton({ docId, vaultId }: { docId: string; vaultId: st
       variant="outline"
       onClick={() => void move()}
       disabled={busy}
-      title={shared ? "The dream reads this. Moved out, the next dream removes what it quoted from it." : "Personal. Moved in, the dream may quote it in its files."}
+      title={read ? "The dream reads this. Made private, the next dream removes what it quoted from it." : "Not read by the dream. Moved back, the dream may quote it in its files."}
       className="h-7 gap-1.5 px-2.5 text-xs"
       data-testid="knowledge-button"
     >
-      {shared ? <BookX className="size-3.5" /> : <BookPlus className="size-3.5" />}
+      {read ? <Lock className="size-3.5" /> : <BookPlus className="size-3.5" />}
       <span className="@max-[32rem]:sr-only">{label}</span>
     </Button>
   );

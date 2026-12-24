@@ -45,8 +45,7 @@ const patches = () => request.mock.calls.filter(([, init]) => init?.method === "
 describe("the sections of the tree", () => {
   it("are all there while empty, are not folders, and take a document dropped on them", async () => {
     await show();
-    await screen.findByText("Drop files here for dream to read");
-    expect(screen.getByText("Nothing written yet")).toBeTruthy();
+    await screen.findByText("Nothing written yet");
     expect(sections()).toEqual(["Dream", "Knowledge", "Private"]);
     // Who writes there: the dream, or people.
     expect(screen.getAllByTestId(/^section-/).map((b) => b.querySelector("svg")!.classList.contains("lucide-bot"))).toEqual([true, false, false]);
@@ -55,19 +54,25 @@ describe("the sections of the tree", () => {
     for (const heading of screen.getAllByTestId(/^section-/)) expect(heading.closest("[draggable=true]")).toBeNull();
 
     // The rows stay the same elements through a drag, or the browser drops on nothing.
-    const [row, folder] = [screen.getByText("Fleet").closest("li")!, screen.getByText("Knowledge").closest("li")!];
+    const [row, folder] = [screen.getByText("Fleet").closest("li")!, screen.getByText("Private").closest("li")!];
     fireEvent.dragStart(row);
     fireEvent.dragOver(folder);
     expect([row.isConnected, folder.isConnected]).toEqual([true, true]);
     fireEvent.drop(folder);
-    await waitFor(() => expect(request).toHaveBeenCalledWith("/api/v1/docs/d1", expect.objectContaining({ method: "PATCH", body: '{"path":"Knowledge/Fleet.md"}' })));
+    await waitFor(() => expect(request).toHaveBeenCalledWith("/api/v1/docs/d1", expect.objectContaining({ method: "PATCH", body: '{"path":"Private/Fleet.md"}' })));
     await act(async () => {});
   });
 
-  it("are there in an empty vault", async () => {
+  it("are there in an empty vault, with Private shut until it is opened or has a file", async () => {
     docs = [];
     render(withNavigation(fakeNavigation(), <PromptProvider><VaultTree vaultId="v1" variant="sidebar" onOpenDoc={() => {}} /></PromptProvider>));
-    await screen.findByText("No private files");
+    await screen.findByText("New files go here");
+    const hint = "Drop files here to keep them from dream";
+    expect(screen.queryByText(hint)).toBeNull();
+    fireEvent.click(screen.getByText("Private"));
+    expect(screen.getByText(hint)).toBeTruthy();
+    fireEvent.click(screen.getByText("Private"));
+    expect(screen.queryByText(hint)).toBeNull();
     expect(sections()).toEqual(["Dream", "Knowledge", "Private"]);
   });
 
@@ -84,7 +89,7 @@ describe("the sections of the tree", () => {
     expect(screen.queryByText("gpu fleet")).toBeNull();
     fireEvent.click(screen.getByText("Dream"));
     expect(screen.getByText("gpu fleet")).toBeTruthy();
-    fireEvent.click(screen.getByText("Private"));
+    fireEvent.click(screen.getByText("Knowledge"));
     expect(screen.queryByText("Fleet")).toBeNull();
     expect(screen.queryByText("Apps")).toBeNull();
   });
@@ -113,17 +118,21 @@ describe("the sections of the tree", () => {
     await act(async () => {});
   });
 
-  it("take a drop anywhere in them, and below them all is Private", async () => {
+  it("take a drop anywhere in them, and below them all is Knowledge", async () => {
     docs = [
       ...DOCS,
-      { id: "d3", title: "Plan", path: "Knowledge/Plan.md", version: 1, updated_at: "2026-12-24T00:00:00Z" },
-      { id: "d4", title: "Rota", path: "Knowledge/ops/Rota.md", version: 1, updated_at: "2026-12-24T00:00:00Z" },
+      { id: "d3", title: "Diary", path: "Private/Diary.md", version: 1, updated_at: "2026-12-24T00:00:00Z" },
+      { id: "d4", title: "Rota", path: "private/ops/Rota.md", version: 1, updated_at: "2026-12-24T00:00:00Z" },
     ];
     await show();
     const list = (await screen.findByText("Knowledge")).closest("ul")!;
-    fireEvent.dragStart(screen.getByText("Fleet").closest("li")!);
-    fireEvent.drop(screen.getByText("Plan").closest("li")!);
-    await waitFor(() => expect(patches()).toEqual([["/api/v1/docs/d1", '{"path":"Knowledge/Fleet.md"}']]));
+    // A file is private from the start of being there, however the folder is spelled.
+    const heading = screen.getByText("Private").closest("li")!;
+    expect(["Diary", "ops", "Rota"].every((name) => heading.contains(screen.getByText(name)))).toBe(true);
+    expect(sections()).toEqual(["Dream", "Knowledge", "Private"]);
+    fireEvent.dragStart(screen.getByText("Deploys").closest("li")!);
+    fireEvent.drop(screen.getByText("Diary").closest("li")!);
+    await waitFor(() => expect(patches()).toEqual([["/api/v1/docs/d2", '{"path":"Private/Apps/Deploys.md"}']]));
     await act(async () => {});
     fireEvent.dragStart(screen.getByText("Rota").closest("li")!);
     fireEvent.drop(list);
@@ -131,14 +140,14 @@ describe("the sections of the tree", () => {
     await act(async () => {});
   });
 
-  it("put what is dropped on Private back where it was before Knowledge", async () => {
+  it("put what is dropped on Knowledge back where it was before Private", async () => {
     docs = [
       ...DOCS,
-      { id: "d3", title: "Rota", path: "Knowledge/ops/Rota.md", version: 1, updated_at: "2026-12-24T00:00:00Z" },
-      { id: "d4", title: "Plan", path: "Knowledge/Plan.md", version: 1, updated_at: "2026-12-24T00:00:00Z" },
+      { id: "d3", title: "Rota", path: "Private/ops/Rota.md", version: 1, updated_at: "2026-12-24T00:00:00Z" },
+      { id: "d4", title: "Plan", path: "Private/Plan.md", version: 1, updated_at: "2026-12-24T00:00:00Z" },
     ];
     await show();
-    const heading = (await screen.findByText("Private")).closest("li")!;
+    const heading = (await screen.findByText("Knowledge")).closest("li")!;
     fireEvent.dragStart(screen.getByText("Plan").closest("li")!);
     fireEvent.dragOver(heading);
     expect(heading.className).toContain("bg-primary/10");
@@ -151,7 +160,7 @@ describe("the sections of the tree", () => {
     fireEvent.drop(heading);
     await waitFor(() => expect(patches()[1]).toEqual(["/api/v1/docs/d3", '{"path":"ops/Rota.md"}']));
     await act(async () => {});
-    // Private already: to the top.
+    // There already: to the top.
     fireEvent.dragStart(screen.getByText("Deploys").closest("li")!);
     fireEvent.drop(heading);
     await waitFor(() => expect(patches()[2]).toEqual(["/api/v1/docs/d2", '{"path":"Deploys.md"}']));

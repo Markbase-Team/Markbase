@@ -1,5 +1,5 @@
 import { answerFailure } from "@markbase/shared/failure";
-import { KNOWLEDGE_FOLDER, type DocDream, type VaultDream } from "@markbase/shared/docs";
+import { KNOWLEDGE, PRIVATE_FOLDER, type DocDream, type VaultDream } from "@markbase/shared/docs";
 import { checkDream, docDreamOf, startDream, zerothConfigured } from "../server";
 import { endpoint } from "./define";
 import { json } from "./respond";
@@ -7,7 +7,7 @@ import { ownVault } from "./vaults";
 
 // The dream, as the app's screens ask for it: a vault's owner starts one and
 // sees how it is going. Not offered to agents: a dream costs money, and which
-// documents it reads is where a person put them (the Knowledge folder).
+// documents it reads is where a person put them (all but the Private folder).
 
 // GET — how the vault's dream is going. Saves the pages of a run that has ended.
 export const vaultDreamEndpoint = endpoint({
@@ -46,7 +46,7 @@ export const startDreamEndpoint = endpoint({
   if ("error" in own) return own.error;
   if (!zerothConfigured()) return json({ error: "This instance has no dream set up." }, 404);
   try {
-    if (!(await startDream(own.vault))) return json({ error: `Move a document into ${KNOWLEDGE_FOLDER} first. That is what the dream reads.` }, 409);
+    if (!(await startDream(own.vault))) return json({ error: `There is nothing in ${KNOWLEDGE} to read. Write something, or move a document out of ${PRIVATE_FOLDER}, first.` }, 409);
     return json({ available: true, ...(await checkDream(id)) } satisfies VaultDream, 202);
   } catch (e) {
     return answerFailure("docs_startDream", e, { kind: "upstream" });

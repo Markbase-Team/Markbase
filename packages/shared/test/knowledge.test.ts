@@ -1,24 +1,28 @@
 import { describe, expect, it } from "vitest";
-import { inDreamFolder, inKnowledge, intoKnowledge, knowledgeOnceVault, outOfKnowledge } from "../src/docs/knowledge";
+import { inDreamFolder, inKnowledge, inPrivate, intoPrivate, knowledgeOnceVault, outOfPrivate } from "../src/docs/knowledge";
 
-describe("the Knowledge folder", () => {
-  it("is the one at the vault's root, by that name", () => {
-    for (const path of ["Knowledge/a.md", "Knowledge/x/a.md", "/Knowledge/a.md", "./Knowledge//a.md"]) expect(inKnowledge(path)).toBe(true);
-    for (const path of [null, undefined, "", "a.md", "Knowledge.md", "Knowledge", "Knowledge base/a.md", "knowledge/a.md", "notes/Knowledge/a.md"]) expect(inKnowledge(path)).toBe(false);
+describe("a vault's Knowledge", () => {
+  it("is every document but the ones in Private and the dream's own", () => {
+    for (const path of [null, undefined, "", "a.md", "notes/a.md", "Knowledge/a.md", "Private.md", "Private notes/a.md", "notes/Private/a.md", "dreams/a.md"]) expect([path, inKnowledge(path), inPrivate(path)]).toEqual([path, true, false]);
+    for (const path of ["Private/a.md", "Private/x/a.md", "/Private/a.md", "./Private//a.md", "private/a.md", "PRIVATE/a.md"]) expect([path, inKnowledge(path), inPrivate(path)]).toEqual([path, false, true]);
+    expect([inKnowledge("dream/a.md"), inPrivate("dream/a.md")]).toEqual([false, false]);
   });
 
-  it("takes a document in with its folders and gives it back where it was", () => {
-    expect(intoKnowledge("notes/a.md")).toBe("Knowledge/notes/a.md");
-    expect(outOfKnowledge("Knowledge/notes/a.md")).toBe("notes/a.md");
-    expect(intoKnowledge("Knowledge/a.md")).toBe("Knowledge/a.md");
-    expect(outOfKnowledge("notes/a.md")).toBe("notes/a.md");
+  it("gives a document up to Private with its folders and takes it back where it was", () => {
+    expect(intoPrivate("notes/a.md")).toBe("Private/notes/a.md");
+    expect(outOfPrivate("Private/notes/a.md")).toBe("notes/a.md");
+    expect(outOfPrivate("private/a.md")).toBe("a.md");
+    expect(intoPrivate("Private/a.md")).toBe("Private/a.md");
+    expect(outOfPrivate("notes/a.md")).toBe("notes/a.md");
   });
 
-  it("knows what a folder made a vault would hold", () => {
-    expect(knowledgeOnceVault("work/Knowledge/a.md", "/work/")).toBe(true);
+  it("knows which documents a folder made a vault would show to the dream", () => {
+    expect(knowledgeOnceVault("Private/a.md", "Private")).toBe(true);
+    expect(knowledgeOnceVault("Private/work/a.md", "/Private/work/")).toBe(true);
+    expect(knowledgeOnceVault("Private/work/Private/a.md", "Private/work")).toBe(false);
     expect(knowledgeOnceVault("work/a.md", "work")).toBe(false);
-    expect(knowledgeOnceVault("Knowledge/a.md", "Knowledge")).toBe(false);
-    expect(knowledgeOnceVault("Knowledge/a.md", "")).toBe(false);
+    expect(knowledgeOnceVault("work/Private/a.md", "work")).toBe(false);
+    expect(knowledgeOnceVault("Private/a.md", "")).toBe(false);
     expect(knowledgeOnceVault(null, "work")).toBe(false);
   });
 

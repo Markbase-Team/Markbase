@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DocDream, VaultDream } from "@markbase/shared/docs";
 
 // The Dream window follows a run while it is open and tells the shell when it
-// ends; the button in a document's header moves it into and out of Knowledge.
+// ends; the button in a document's header moves it into and out of Private.
 
 const json = vi.fn<(path: string, init?: RequestInit) => Promise<VaultDream>>();
 vi.mock("@markbase/shared/api-client", () => ({ api: { json: (path: string, init?: RequestInit) => json(path, init), request: (path: string) => request(path) } }));
@@ -31,11 +31,13 @@ describe("the Dream window", () => {
     await tick(0);
     return view;
   };
-  const button = () => screen.getByRole("button", { name: /Dream/ }) as HTMLButtonElement;
+  const button = () => screen.getByRole("button", { name: /dream/i }) as HTMLButtonElement;
 
   beforeEach(() => {
     vi.useFakeTimers();
     json.mockReset();
+    request.mockReset().mockImplementation(async () => Response.json({ docs: [{ path: "a.md" }, { path: null }, { path: "Private/b.md" }, { path: "dream/c.md" }] }));
+    invalidateDocLists();
     onFiles.mockReset();
     onClose.mockReset();
   });
@@ -44,7 +46,11 @@ describe("the Dream window", () => {
   it("starts a dream, follows it, and says when its files are there", async () => {
     json.mockResolvedValueOnce({ available: true, state: "never" });
     await open();
-    expect(screen.getByText("This vault has not been dreamt yet.")).toBeTruthy();
+    // Before anything is read: how much would be, and how to keep a file out.
+    expect(request).toHaveBeenCalledWith("/api/v1/docs?vault=v1");
+    expect(screen.getByTestId("first-dream").textContent).toMatch(/everything in Knowledge: 2 files.*never reads Private: 1 file\./);
+    fireEvent.click(screen.getByText("Not yet"));
+    expect(onClose).toHaveBeenCalledTimes(1);
     await tick(10_000);
     expect(json).toHaveBeenCalledTimes(1);
 
@@ -72,11 +78,14 @@ describe("the Dream window", () => {
 
   it("asks again after a failed ask, and says why a start failed", async () => {
     json.mockRejectedValueOnce(new Error("Offline"));
+    request.mockRejectedValue(new Error("Offline"));
     await open();
     expect(screen.getByText("Offline")).toBeTruthy();
     json.mockResolvedValueOnce({ available: true, state: "never" });
     await tick(3000);
     expect(screen.queryByText("Offline")).toBeNull();
+    // The list did not come either: the words without the numbers.
+    expect(screen.getByTestId("first-dream").textContent).toMatch(/everything in Knowledge\. .*never reads Private\./);
     json.mockRejectedValueOnce(new Error(""));
     fireEvent.click(button());
     await tick(0);
@@ -106,15 +115,16 @@ describe("the Dream window", () => {
   it("puts each state in a line", () => {
     const line = (d: VaultDream) => (d.available ? dreamLine(d) : null);
     expect(line({ available: true, state: "idle", finishedAt: null, error: "Two documents could not be read." })).toBe("Two documents could not be read.");
+    expect(line({ available: true, state: "never" })).toBe("Nothing has been read yet.");
     expect(line({ available: true, state: "idle", finishedAt: null, error: null })).toMatch(/up to date/);
     expect(line({ available: true, state: "running", startedAt: null, progress: null })).toBe("Getting ready");
     expect(line(running(3, 3))).toBe("Tidying the dream files");
   });
 });
 
-describe("a document's place in Knowledge", () => {
+describe("a document's place in Private", () => {
   const answer = (d: DocDream, status = 200) => Response.json(d, { status });
-  const at = (path: string, written = false) => answer({ available: true, written, path });
+  const at = (path: string, written = false) => answer({ available: true, written, id: "d1", path });
   const show = () => render(<KnowledgeButton docId="d1" vaultId="v1" />);
   const LIST = "/api/v1/docs?vault=v1";
   beforeEach(() => {
@@ -126,17 +136,17 @@ describe("a document's place in Knowledge", () => {
   it("moves the document in with its folders, and back out to where it was", async () => {
     docFetch.mockResolvedValueOnce(at("notes/Fleet.md"));
     show();
-    expect((await screen.findByTestId("knowledge-button")).title).toMatch(/^Personal\./);
+    expect((await screen.findByTestId("knowledge-button")).title).toMatch(/^The dream reads this\./);
     docFetch.mockResolvedValueOnce(Response.json({ ok: true }));
-    fireEvent.click(screen.getByText("Move into Knowledge"));
-    expect(await screen.findByText("Move out of Knowledge")).toBeTruthy();
-    expect(screen.getByTestId("knowledge-button").title).toMatch(/^The dream reads this\./);
-    expect(docFetch).toHaveBeenCalledWith("/api/v1/docs/d1", expect.objectContaining({ method: "PATCH", body: '{"path":"Knowledge/notes/Fleet.md"}' }));
+    fireEvent.click(screen.getByText("Move to Private"));
+    expect(await screen.findByText("Move to Knowledge")).toBeTruthy();
+    expect(screen.getByTestId("knowledge-button").title).toMatch(/^Not read by the dream\./);
+    expect(docFetch).toHaveBeenCalledWith("/api/v1/docs/d1", expect.objectContaining({ method: "PATCH", body: '{"path":"Private/notes/Fleet.md"}' }));
     expect(request).toHaveBeenCalledWith(LIST);
     docFetch.mockResolvedValueOnce(Response.json({ ok: true }));
     request.mockRejectedValueOnce(new Error("offline"));
-    fireEvent.click(screen.getByText("Move out of Knowledge"));
-    expect(await screen.findByText("Move into Knowledge")).toBeTruthy();
+    fireEvent.click(screen.getByText("Move to Knowledge"));
+    expect(await screen.findByText("Move to Private")).toBeTruthy();
     expect(docFetch).toHaveBeenCalledWith("/api/v1/docs/d1", expect.objectContaining({ body: '{"path":"notes/Fleet.md"}' }));
   });
 
@@ -144,10 +154,10 @@ describe("a document's place in Knowledge", () => {
     await fetchDocList(LIST);
     docFetch.mockResolvedValueOnce(at("Fleet.md"));
     show();
-    await screen.findByText("Move into Knowledge");
-    docFetch.mockResolvedValueOnce(at("Knowledge/Fleet.md"));
+    await screen.findByText("Move to Private");
+    docFetch.mockResolvedValueOnce(at("Private/Fleet.md"));
     act(() => invalidateDocLists());
-    expect(await screen.findByText("Move out of Knowledge")).toBeTruthy();
+    expect(await screen.findByText("Move to Knowledge")).toBeTruthy();
   });
 
   it("stays as it was when the move is not saved", async () => {
@@ -162,7 +172,16 @@ describe("a document's place in Knowledge", () => {
     fireEvent.click(button);
     await waitFor(() => expect(docFetch).toHaveBeenCalledTimes(3));
     await waitFor(() => expect(button.disabled).toBe(false));
-    expect(screen.getByText("Move into Knowledge")).toBeTruthy();
+    expect(screen.getByText("Move to Private")).toBeTruthy();
+  });
+
+  it("moves the document, when what is open is its second tab", async () => {
+    docFetch.mockResolvedValueOnce(answer({ available: true, written: false, id: "d0", path: "Fleet.md" }));
+    show();
+    docFetch.mockResolvedValueOnce(Response.json({ ok: true }));
+    fireEvent.click(await screen.findByText("Move to Private"));
+    await screen.findByText("Move to Knowledge");
+    expect(docFetch).toHaveBeenLastCalledWith("/api/v1/docs/d0", expect.objectContaining({ method: "PATCH" }));
   });
 
   it("says a file is the dream's own", async () => {

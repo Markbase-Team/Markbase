@@ -820,9 +820,9 @@ const ONE_DEFINITION: { what: string; home: string; copy: RegExp }[] = [
     copy: /["'](?:is_dream|dream_page_id)["']|\.is_dream\b/,
   },
   {
-    what: "which folder the dream reads",
+    what: "which folder the dream does not read",
     home: "packages/shared/src/docs/knowledge.ts",
-    copy: /["'`]Knowledge(?:\/[^"'`]*)?["'`]|\bdream_excluded\b/,
+    copy: /["'`](?:Knowledge|Private)(?:\/[^"'`]*)?["'`]|\bdream_excluded\b/,
   },
   {
     what: "the one caller of Zeroth",
