@@ -193,11 +193,11 @@ describe("pendingRevisions", () => {
     expect(revisions(doc)).toMatchObject([{ id: "r1", was: "B.\n\nC.", at: new Date(at(2)).toISOString(), by: [{ name: "Sam" }, { name: "Ana" }] }]);
   });
 
-  it("has none for a document with no review state, and says a rewrite is one", () => {
+  it("has none for a document with no review state, and marks a text rewritten whole like any other", () => {
     const p = pendingRevisions({ versions: [], review: null, markdown: BASE });
     expect(p).toMatchObject({ tracking: true, revisions: [], changes: { mode: "none", since: null, latest: null } });
     const doc = docWith(LONG, [["Nothing alike.\n\nAt all.\n\nHere.\n\nOr there.\n", { author: "Sam" }]]);
-    expect(pending(doc).changes.mode).toBe("rewrite");
+    expect(pending(doc).changes.mode).toBe("inline");
   });
 
   it("gives a removed run's whole markdown, and a loose list item without its trailing blank", () => {

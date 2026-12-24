@@ -2,12 +2,12 @@
 
 // The line under the text that says what the marks in it are: how many
 // revisions, by whom, with Accept all and Reject all, Show or Hide, and the
-// switch for track changes. A document mostly rewritten gets a banner
-// instead, since marking every line would mark nothing.
+// switch for track changes. The marks show however much of the document
+// changed: each is waiting for someone to accept or reject it.
 
 import { Check, Eye, EyeOff, X } from "lucide-react";
 import { changeAuthors, type EventActor } from "@markbase/shared/docs";
-import { authorColor, initialOf, namesOf } from "./doc-inline-changes";
+import { authorColor, initialOf } from "./doc-inline-changes";
 import type { InlineChangesView } from "./use-inline-changes";
 import { TrackingSwitch } from "./tracking-switch";
 
@@ -49,7 +49,6 @@ export function ChangesBar({ view }: { view: InlineChangesView }) {
   if (count === 0 && view.tracking !== false) return null;
   // A run of removed lines is one revision (one id to accept or reject), so it counts once per author here too.
   const authors = changeAuthors({ units: changes.units, removed: changes.removed.map((r) => ({ ...r, texts: r.texts.slice(0, 1) })) });
-  const rewrite = changes.mode === "rewrite";
 
   let summary: React.ReactNode;
   let actions: React.ReactNode = null;
@@ -65,30 +64,19 @@ export function ChangesBar({ view }: { view: InlineChangesView }) {
   } else {
     summary = (
       <>
-        <span className="font-medium text-foreground">
-          {rewrite ? `Rewritten by ${namesOf(authors.map((a) => a.actor))}` : count === 1 ? "1 revision" : `${count} revisions`}
-        </span>
-        {!rewrite &&
-          authors.map(({ actor, count: n }) => (
-            <span key={actor.name} className="inline-flex items-center gap-1">
-              <Avatar actor={actor} /> {actor.name} {n}
-            </span>
-          ))}
-        {rewrite && <span>{count} of {changes.total} blocks</span>}
+        <span className="font-medium text-foreground">{count === 1 ? "1 revision" : `${count} revisions`}</span>
+        {authors.map(({ actor, count: n }) => (
+          <span key={actor.name} className="inline-flex items-center gap-1">
+            <Avatar actor={actor} /> {actor.name} {n}
+          </span>
+        ))}
       </>
     );
     actions = (
       <>
-        {rewrite ? (
-          <BarButton onClick={() => view.setShowRewrite(!view.showRewrite)}>
-            {view.showRewrite ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
-            {view.showRewrite ? "Hide marks" : "Show marks"}
-          </BarButton>
-        ) : (
-          <BarButton onClick={() => view.setShown(false)}>
-            <EyeOff className="size-3.5" /> Hide
-          </BarButton>
-        )}
+        <BarButton onClick={() => view.setShown(false)}>
+          <EyeOff className="size-3.5" /> Hide
+        </BarButton>
         {canReview && (
           <>
             <BarButton onClick={() => void view.review("reject", "all")} disabled={busy}>

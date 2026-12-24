@@ -30,8 +30,6 @@ function view(units: UnitChange[]): InlineChangesView {
     marks: units.length ? { units, removed: [] } : null,
     shown: true,
     setShown: () => {},
-    showRewrite: false,
-    setShowRewrite: () => {},
     tracking: true,
     busy: false,
     error: null,
