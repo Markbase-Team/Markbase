@@ -95,12 +95,12 @@ Each endpoint lists the **minimum role** it needs. Roles are ranked `owner > edi
 | `POST   $BASE/docs/:id/publish` | owner | Publish a document to the web (anyone with the URL can read it) |
 | `DELETE $BASE/docs/:id/publish` | owner | Take a published document offline |
 | `GET    $BASE/vaults` | signed-in | List your vaults |
-| `POST   $BASE/vaults` | signed-in | Create a vault |
+| `POST   $BASE/vaults` | editor | Create a vault |
 | `GET    $BASE/vaults/:id` | signed-in | One of your vaults (404: gone; 403: somebody else's) |
 | `GET    $BASE/vaults/:id/known` | signed-in | What a vault's connections have seen: its repository, the paths changes touched, the services incidents named |
-| `PATCH  $BASE/vaults/:id` | signed-in | Rename a vault |
-| `DELETE $BASE/vaults/:id` | signed-in | Delete a vault and every document in it |
-| `POST   $BASE/vaults/convert` | signed-in | Make a folder inside a vault a vault of its own |
+| `PATCH  $BASE/vaults/:id` | editor | Rename a vault |
+| `DELETE $BASE/vaults/:id` | owner | Delete a vault and every document in it |
+| `POST   $BASE/vaults/convert` | editor | Make a folder inside a vault a vault of its own |
 | `GET    $BASE/docs/start` | signed-in | Where to begin: your vaults, newest documents and things to try |
 | `GET    $BASE/assets` | signed-in | List the images and files in a vault, or the ones a document links to |
 | `GET    $BASE/docs/:id/status` | viewer | Status (core fields, warnings, trust, whether a review is due) |

@@ -56,6 +56,7 @@ What each part does:
 | `id` | The tool name, the skill heading's key and the `markbase api` command. Unique, `docs_` then a verb and a noun. |
 | `method`, `path` | The route. `:name` segments are path parameters and arrive in the second argument. |
 | `capability` | The access rule. `viewer`, `commenter`, `editor` or `owner` means "this role on the document `:id` names". `null` means account-level: any signed-in caller. |
+| `connectionAccess` | Account-level endpoints only. The least access an API key must have been given: `editor` to change something, `owner` to delete it. Left out, a view-only key may call it. |
 | `scope` | What an API key must be allowed to do. `read` for `GET`, `write` otherwise. |
 | `params` | Query parameters (`GET`, `DELETE`) or JSON body fields (`POST`, `PUT`, `PATCH`). They become the tool's input schema. |
 | `summary` | One line. It is the tool's description. |
@@ -72,7 +73,8 @@ What each part does:
   (who is asking, person or agent) and `auth.capability` (what they hold).
 - **`null`:** the caller must be signed in. Your code receives `{ actor }`,
   with `actor.userId` the account to scope by (a `string` here: a guest never
-  gets in). Anything narrower is yours to check, for example that a vault is
+  gets in). A key given less than `connectionAccess` is refused with 403; a
+  person signed in is not limited by it. Anything narrower is yours to check, for example that a vault is
   the caller's (`ownVault` in `handlers/vaults.ts`).
 
 Do not call `requireDocCapability` or `accountActor` yourself. If the rule

@@ -481,6 +481,7 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "method": "POST",
     "path": "/vaults",
     "capability": null,
+    "connectionAccess": "editor",
     "scope": "write",
     "params": [
       {
@@ -518,6 +519,7 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "method": "PATCH",
     "path": "/vaults/:id",
     "capability": null,
+    "connectionAccess": "editor",
     "scope": "write",
     "params": [
       {
@@ -533,6 +535,7 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "method": "DELETE",
     "path": "/vaults/:id",
     "capability": null,
+    "connectionAccess": "owner",
     "scope": "write",
     "summary": "Delete a vault and every document in it",
     "destructive": true
@@ -542,6 +545,7 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "method": "POST",
     "path": "/vaults/convert",
     "capability": null,
+    "connectionAccess": "editor",
     "scope": "write",
     "params": [
       {
