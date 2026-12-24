@@ -6,6 +6,7 @@ import { foldEdit, noteVersion, readReview, writeReview } from "../../src/docs/r
 import {
   acceptRevisions,
   acceptedMarkdown,
+  applyAcceptedEdit,
   ensureReview,
   pendingRevisions,
   rejectRevisions,
@@ -52,7 +53,7 @@ function docWith(text: string, edits: [string, { author?: string; agents?: strin
 
 const BASE = "# Plan\n\nOne.\n\nTwo.\n\n- a\n- b\n";
 /** Long enough that three revisions are not a rewrite. */
-const LONG = BASE + "\nThree.\n\nFour.\n\nFive.\n\nSix.\n";
+const LONG = BASE + "\nThree.\n\nThree more.\n\nFive.\n\nSix.\n";
 
 describe("the review state", () => {
   it("starts with the document as made, which is not a revision", () => {
@@ -349,5 +350,28 @@ describe("ensureReview, setTracking and acceptedMarkdown", () => {
     expect(acceptedMarkdown(doc)).toBe(BASE.replace("# Plan", "# Plan v2"));
     setTracking(doc, true);
     expect(readReview(doc)?.tracking).toBe(true);
+  });
+});
+
+describe("applyAcceptedEdit", () => {
+  const PLAN = "# Plan\n\nOne costs 5. Two is free.\n\nThree.\n";
+
+  it("accepts the edit it makes, and nothing else that waits, in the same paragraph too", () => {
+    const doc = docWith(PLAN, [[PLAN.replace("free", "paid").replace("Three", "Three more"), { author: "Sam" }]]);
+    applyAcceptedEdit(doc, { quote: "costs 5", insert: "costs 9" });
+    checkpoint(doc, { author: "Ana" });
+    expect(getMarkdown(doc)).toBe("# Plan\n\nOne costs 9. Two is paid.\n\nThree more.\n");
+    expect(acceptedMarkdown(doc)).toBe(PLAN.replace("costs 5", "costs 9"));
+    expect(revisions(doc).map((r) => r.now)).toEqual(["One costs 9. Two is paid.", "Three more."]);
+  });
+
+  it("leaves the edit to be looked at when its passage was not accepted itself, or is said twice", () => {
+    const changed = docWith(PLAN, [[PLAN.replace("costs 5", "costs 7"), { author: "Sam" }]]);
+    applyAcceptedEdit(changed, { quote: "costs 7", insert: "costs 9" });
+    expect(acceptedMarkdown(changed)).toBe(PLAN);
+    const twice = createDoc("Five.\n\nFive.\n");
+    applyAcceptedEdit(twice, { quote: "Five.", insert: "Six." });
+    expect([getMarkdown(twice), acceptedMarkdown(twice)]).toEqual(["Six.\n\nFive.\n", "Five.\n\nFive.\n"]);
+    expect(() => applyAcceptedEdit(twice, { quote: "Nine.", insert: "Ten." })).toThrow();
   });
 });
