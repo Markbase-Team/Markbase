@@ -221,8 +221,8 @@ export async function openConflict(docId: string, id: string): Promise<ConflictO
 /**
  * Settle a conflict the way a person chose. Keeping a side writes what it
  * says into the other document, as that person's edit, and already accepted:
- * they just chose it, and the next dream reads accepted text. False when the text
- * moved on in the meantime: nothing was changed.
+ * they just chose it, so no dream should call it "not accepted yet". False when
+ * the text moved on in the meantime: nothing was changed.
  */
 export async function settleConflict(conflict: ConflictOf, choice: ConflictChoice, by: Extract<Actor, { userId: string }>): Promise<boolean> {
   if (choice !== "both") {

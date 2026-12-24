@@ -94,7 +94,11 @@ async function sendEdits(vaultId: string, projectId: string, leftOut: readonly s
   return texts;
 }
 
-/** What each document says, in the words people have accepted, with what it said when it was last read. */
+/**
+ * What each document says now, with what it said when it was last read. Changes
+ * nobody has accepted count, and what it says without them goes along, so the
+ * dream can say what rests on one.
+ */
 async function documentsFor(vaultId: string): Promise<ZerothDocument[]> {
   const documents: ZerothDocument[] = [];
   await inChunks(await documentsToDream(vaultId), async (rows) => {
@@ -103,9 +107,9 @@ async function documentsFor(vaultId: string): Promise<ZerothDocument[]> {
     const read = new Map((data as { doc_id: string; read: string | null }[]).map((r) => [r.doc_id, r.read]));
     const found = await Promise.all(
       rows.map(async (row): Promise<ZerothDocument> => {
-        const text = await readDocCrdt(row.id, row.content, acceptedMarkdown);
+        const { text, acceptedText } = await readDocCrdt(row.id, row.content, (doc) => ({ text: getMarkdown(doc), acceptedText: acceptedMarkdown(doc) }));
         const previousText = read.get(row.id);
-        return { id: row.id, title: row.title.trim().slice(0, 200) || "Untitled", text, updatedAt: row.updated_at, ...(previousText && previousText !== text ? { previousText } : {}) };
+        return { id: row.id, title: row.title.trim().slice(0, 200) || "Untitled", text, updatedAt: row.updated_at, ...(acceptedText !== text ? { acceptedText } : {}), ...(previousText && previousText !== text ? { previousText } : {}) };
       }),
     );
     documents.push(...found.filter((d) => d.text.trim()));
@@ -161,11 +165,12 @@ export async function startDream(vault: VaultRow): Promise<boolean> {
 }
 
 /**
- * A line the check adds beside another: it tells what both documents say, and
- * cites one. The next check adds it again. In both of Zeroth's wordings,
- * "Out of date: …" and "The line below is out of date: …".
+ * A line the check adds above others: what another document says of the same
+ * thing, or that nobody has accepted it yet. The next check adds it again. In
+ * both of Zeroth's wordings, "Out of date: …" and "The line below is out of
+ * date: …".
  */
-const CHECK_NOTE = /^\s*(?:[-*]\s)?\s*(?:the line below (?:is )?)?(?:disputed, ask a person|out of date|changes on \d{4}-\d{2}-\d{2}): /i;
+const CHECK_NOTE = /^\s*(?:[-*]\s)?\s*(?:the line below (?:is )?)?(?:disputed, ask a person|out of date|changes on \d{4}-\d{2}-\d{2}|not accepted yet): /i;
 
 /** A page's text without what these documents said, or null when nothing else was on it. Every line of a page cites its document. */
 export function withoutDocuments(body: string, docIds: readonly string[]): string | null {

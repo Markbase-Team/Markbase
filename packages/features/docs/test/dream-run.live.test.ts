@@ -139,7 +139,7 @@ describe.skipIf(!URL || !KEY || !ZEROTH_URL)("a vault's dream (live)", () => {
     expect(people).not.toContain("9000");
   }, 60_000);
 
-  it("follows a changed document, and reads only what people have accepted", async () => {
+  it("follows a changed document, and says what nobody has accepted yet", async () => {
     const { write, dream, files } = await setup();
     const id = await write("Fleet", "- gpu-fleet/eval host: H200");
     await dream();
@@ -147,7 +147,9 @@ describe.skipIf(!URL || !KEY || !ZEROTH_URL)("a vault's dream (live)", () => {
 
     await setMarkdown(id, "- gpu-fleet/eval host: B300");
     await dream();
-    expect((await files()).get("dream/gpu-fleet.md")).toEqual(first);
+    const waiting = (await files()).get("dream/gpu-fleet.md")!;
+    expect(waiting.id).toBe(first.id);
+    expect(waiting.text).toMatch(/Not accepted yet: the line below\.\n+.*eval host is B300/);
 
     const { acceptRevisions } = await import("@markbase/shared/docs");
     await S.editDocCrdt(id, "", { actor: me }, (doc) => acceptRevisions(doc, "all"));
@@ -155,6 +157,17 @@ describe.skipIf(!URL || !KEY || !ZEROTH_URL)("a vault's dream (live)", () => {
     const now = (await files()).get("dream/gpu-fleet.md")!;
     expect(now.id).toBe(first.id);
     expect(now.text).toContain("eval host is B300");
+    expect(now.text).not.toContain("Not accepted yet");
+  }, 60_000);
+
+  it("corrects no document because of a change nobody has accepted: a person chooses", async () => {
+    const { write, text, dream } = await setup();
+    const plan = await write("Plan", "The trial is 30 days.");
+    const decisions = await write("Decisions", "Nothing yet.");
+    await setMarkdown(decisions, "The trial is 14 days as decided on 12 December.");
+    await dream();
+    expect(await text(plan)).toBe("The trial is 30 days.");
+    expect(await S.conflictsOf(plan)).toMatchObject([{ newer: null, reason: expect.stringContaining("What Decisions says is not accepted yet."), other: { docId: decisions } }]);
   }, 60_000);
 
   it("keeps a person's edits to a dream file, made before a run or during it", async () => {
