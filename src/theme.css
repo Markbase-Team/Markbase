@@ -142,3 +142,15 @@
     @apply font-sans;
   }
 }
+
+/* The guided tour's pointer (tour-pointer.tsx): the cursor leans towards what
+ * to click, and a ring leaves it, together. */
+@keyframes tour-nudge {
+  0%, 60%, 100% { transform: translate(3px, 3px); }
+  30% { transform: translate(-1px, -1px); }
+}
+@keyframes tour-ripple {
+  0%, 25% { opacity: 0; inset: 0; }
+  30% { opacity: 1; }
+  90%, 100% { opacity: 0; inset: -14px; }
+}
