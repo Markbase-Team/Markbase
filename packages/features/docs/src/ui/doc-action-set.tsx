@@ -15,7 +15,7 @@ import { ComingSoonBadge } from "@markbase/ui/coming-soon";
 import { DownloadDocButton, downloadMarkdown } from "./download-doc";
 import { useEmbedMode } from "./embed-mode";
 import { AGENTS, useAgentLauncher } from "./agent-launcher";
-import { hasUnpublishedChanges, PublishButton, PublishDialog, usePublish } from "./publish-button";
+import { PublishButton, PublishDialog, publishLabel, usePublish } from "./publish-button";
 import { useDocFetch } from "./doc-client";
 import { docCrdtPool } from "./doc-crdt-pool";
 import { useDocsPorts } from "./ports";
@@ -136,7 +136,7 @@ export function DocActionSet({
             {isOwner && (
               <DropdownMenuItem onSelect={() => setPublishOpen(true)}>
                 <Globe className="size-4" />
-                {hasUnpublishedChanges(publish.status) ? "Publish" : "Published"}
+                {publishLabel(publish.status)}
               </DropdownMenuItem>
             )}
             {showDownload && (

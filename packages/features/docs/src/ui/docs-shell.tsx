@@ -883,6 +883,10 @@ export function DocsShell({
    * The registry's tombstone is what keeps it hidden on the next load; this only
    * makes it go immediately, rather than at the next reload.
    */
+  const onDreamed = useCallback(() => {
+    invalidateDocLists();
+    setTreeVersion((v) => v + 1);
+  }, []);
   const onUnmountedVault = useCallback(
     (id: string) => {
       const next = vaults.filter((v) => v.id !== id);
@@ -999,6 +1003,7 @@ export function DocsShell({
               onRenamed={onRenamedVault}
               onDeleted={onDeletedVault}
               onUnmounted={onUnmountedVault}
+              onDreamed={onDreamed}
             />
           </div>
         )}

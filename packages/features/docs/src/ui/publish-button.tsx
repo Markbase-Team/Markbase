@@ -152,7 +152,12 @@ export function hasUnpublishedChanges(status: PublishStatus): boolean {
   return !status.published || status.behind === true;
 }
 
-/** The "Publish" button for the doc header — lime whenever there is something to publish. */
+/** What the button and the menu call it: "to web", since Knowledge is the other place a document can go. */
+export function publishLabel(status: PublishStatus): string {
+  return hasUnpublishedChanges(status) ? "Publish to web" : "Published to web";
+}
+
+/** The "Publish to web" button for the doc header — lime whenever there is something to publish. */
 export function PublishButton({
   publish,
   onClick,
@@ -170,7 +175,7 @@ export function PublishButton({
       className="h-7 gap-1.5 px-2.5 text-xs"
     >
       <Globe className="size-3.5" />
-      {pending ? "Publish" : "Published"}
+      {publishLabel(publish.status)}
     </Button>
   );
 }

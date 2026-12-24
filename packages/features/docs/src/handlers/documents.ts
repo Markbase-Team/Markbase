@@ -1,4 +1,6 @@
 import {
+  inKnowledge,
+  KNOWLEDGE_FOLDER,
   derivedDoc,
   docExcerpt,
   docToMarkdown,
@@ -188,6 +190,8 @@ export const createDocEndpoint = endpoint({
     return json({ error: "You don't own that vault." }, 403);
   }
 
+  if (viaMcp(req) && inKnowledge(body.path)) return json({ error: PERSON_MOVES }, 403);
+
   // A file appearing in a vault is not always a new document. It can be one
   // that left and came back — a git branch switch is the ordinary case —
   // and creating it afresh would strand its comments, its share links and
@@ -308,7 +312,7 @@ export const readDocEndpoint = endpoint({
  * (Not an x-markbase-* header: the gate strips that namespace, which is its
  * own, before a handler sees the request.)
  */
-function viaMcp(req: Request): boolean {
+export function viaMcp(req: Request): boolean {
   return req.headers.get("x-mcp-request") === "1" || req.headers.has("x-mcp-client");
 }
 
@@ -326,6 +330,13 @@ function forAgent(doc: DocumentRow): DocumentRow {
   const { content_head: _head, ...row } = stored;
   return row;
 }
+
+/**
+ * What an agent's tool is told when it would put a document where the dream
+ * reads it. Moving out is anyone's: it only keeps more private. The sync
+ * daemon carries a move made on disk, whoever made it.
+ */
+export const PERSON_MOVES = `Only a person can move a document into ${KNOWLEDGE_FOLDER}. Ask them to do it in Markbase.`;
 
 // PATCH — rename (editors+).
 export const renameDocEndpoint = endpoint({
@@ -355,6 +366,7 @@ export const renameDocEndpoint = endpoint({
   if (!hasTitle && !hasPath) {
     return json({ error: "title or path is required" }, 400);
   }
+  if (viaMcp(req) && inKnowledge(body.path) && !inKnowledge(auth.doc.path)) return json({ error: PERSON_MOVES }, 403);
 
   if (hasTitle) {
     const title = (body.title as string).trim();

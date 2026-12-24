@@ -33,7 +33,7 @@ vi.mock("../../src/ui/active-doc", () => ({ useIsActiveDoc: (id: string) => id =
 vi.mock("@markbase/ui/navigation", () => ({ useNavigation: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }) }));
 vi.mock("@markbase/ui/prompt-dialog", () => ({ usePrompt: () => vi.fn(async () => null) }));
 // --- fork banner ------------------------------------------------------------
-vi.mock("@markbase/shared/api-client", () => ({ api: { json: async () => ({ vaults: [{ id: "v1", name: "Work" }] }), request: vi.fn() } }));
+vi.mock("@markbase/shared/api-client", () => ({ api: { json: async () => ({ vaults: [{ id: "v1", name: "Work" }] }), request: vi.fn(async () => Response.json({ available: false })) } }));
 
 const { CrdtComments } = await import("../../src/ui/crdt-comments");
 const { LocalForkBanner } = await import("../../src/ui/local-fork-banner");
@@ -140,7 +140,6 @@ describe("VaultTree", () => {
     render(withPorts({ vaults: fakeVaultsPort() }, <VaultTree vaultId="v1" onOpenDoc={() => {}} />));
     const open = (await screen.findByText("Runbook")).closest("li")!;
     expect(classOf(open)).toContain("bg-primary/35");
-    // The rows are remounted on each render: ask for them again after each drag.
     fireEvent.dragOver(screen.getByText("ops").closest("div")!);
     expect(classOf(screen.getByText("ops").closest("div"))).toContain("bg-primary/30");
     fireEvent.dragOver(screen.getByText("Runbook").closest("ul")!);

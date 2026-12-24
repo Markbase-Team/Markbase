@@ -1,16 +1,16 @@
 import { posix } from "node:path";
 import { supabase } from "@markbase/server/supabase";
-import { acceptedMarkdown, getMarkdown } from "@markbase/shared/docs";
+import { acceptedMarkdown, getMarkdown, type DreamStatus } from "@markbase/shared/docs";
 import { readDocCrdt } from "./doc-crdt";
-import { deleteDreamPage, documentsToDream, dreamFiles, keptFromDream, saveDreamPage } from "./dream-files";
+import { deleteDreamPage, documentsToDream, dreamFiles, movedOutOfKnowledge, saveDreamPage } from "./dream-files";
 import type { VaultRow } from "./vaults";
-import { zeroth, ZerothError, type ZerothDocument, type ZerothPage, type ZerothRun } from "./zeroth";
+import { zeroth, ZerothError, type ZerothDocument, type ZerothPage } from "./zeroth";
 
 // A vault's dream, from Markbase's side.
 //
 // A run takes minutes to hours, so it is two steps, each short enough for one
 // request. startDream sends Zeroth what people did to the dream's files since
-// the last run, then the vault's documents. checkDream asks how the run is
+// the last run, then what is in the vault's Knowledge folder. checkDream asks how the run is
 // going and, once it has ended, saves its pages as the vault's dream files.
 // Both can be called again after a failure: nothing is lost or made twice.
 
@@ -31,11 +31,6 @@ interface DreamRow {
   started_at: string | null;
   finished_at: string | null;
 }
-
-export type DreamStatus =
-  | { state: "never" }
-  | { state: "running"; startedAt: string | null; progress: ZerothRun["progress"] }
-  | { state: "idle"; finishedAt: string | null; error: string | null };
 
 async function dreamOf(vaultId: string): Promise<DreamRow | null> {
   const { data, error } = await db().from("dreams").select("*").eq("vault_id", vaultId).maybeSingle();
@@ -96,7 +91,7 @@ async function documentsFor(vaultId: string): Promise<ZerothDocument[]> {
   return documents;
 }
 
-/** Documents the dream has read that a person has since kept out of it: what it quoted from them must go. */
+/** Documents the dream has read that a person has since moved out of Knowledge: what it quoted from them must go. */
 async function documentsToForget(vaultId: string): Promise<string[]> {
   const read: string[] = [];
   for (let from = 0; ; from += PAGE) {
@@ -106,11 +101,11 @@ async function documentsToForget(vaultId: string): Promise<string[]> {
     if (data.length < PAGE) break;
   }
   const forget: string[] = [];
-  await inChunks(read, async (ids) => void forget.push(...(await keptFromDream(ids))));
+  await inChunks(read, async (ids) => void forget.push(...(await movedOutOfKnowledge(vaultId, ids))));
   return forget;
 }
 
-/** Start a run for a vault. False when there is nothing in it to read. A run in progress is left to go on. */
+/** Start a run for a vault. False when there is nothing in Knowledge to read. A run in progress is left to go on. */
 export async function startDream(vault: VaultRow): Promise<boolean> {
   const dream = await projectOf(vault);
   if (dream.run_id) return true;

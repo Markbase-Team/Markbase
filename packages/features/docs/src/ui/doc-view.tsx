@@ -618,6 +618,7 @@ export function DocView({
                         initialDoc={t.doc_json}
                         seedMarkdown={t.seedMarkdown}
                         editable={editable}
+                        isOwner={capability === "owner"}
                         changes={t.id === activeTabId ? changes : null}
                         author={userName}
                         onSelectionChange={(sel) => onTabSelection(t.id, sel)}

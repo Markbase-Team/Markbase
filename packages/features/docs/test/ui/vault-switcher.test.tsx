@@ -3,13 +3,16 @@ import "./setup";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { PromptProvider } from "@markbase/ui/prompt-dialog";
 import { describe, expect, it, vi } from "vitest";
+import { invalidateCache } from "@markbase/ui/app-cache";
 import { VaultSwitcher } from "../../src/ui/vault-switcher";
 import { fakeNavigation, fakeVaultsPort, withNavigation, withPorts } from "./fakes";
 
 // The switcher's "Mount to local folder" opens the in-window vault picker for
 // that vault — no native dialog — and the row turns local once it is mounted.
 
-vi.mock("@markbase/shared/api-client", () => ({ api: { request: vi.fn(), json: vi.fn(async () => ({ webhooks: [] })) } }));
+/** Whether this instance has a dream. */
+let dreams = false;
+vi.mock("@markbase/shared/api-client", () => ({ api: { request: vi.fn(async () => Response.json({ available: dreams, state: "never" })), json: vi.fn(async (path: string) => (path.endsWith("/dream") ? { available: dreams, state: "never" } : { webhooks: [] })) } }));
 
 
 function switcher() {
@@ -23,6 +26,7 @@ function switcher() {
         onRenamed={() => {}}
         onDeleted={() => {}}
         onUnmounted={() => {}}
+        onDreamed={() => {}}
       />
     </PromptProvider>
   );
@@ -54,6 +58,31 @@ describe("VaultSwitcher's Connections", () => {
   });
 });
 
+describe("VaultSwitcher's Dream", () => {
+  it("is not in the menu where there is no dream", async () => {
+    render(withNavigation(fakeNavigation(), switcher()));
+    await openSettings();
+    await act(async () => {});
+    expect(screen.queryByText("Dream")).toBeNull();
+  });
+
+  it("opens the vault's Dream window", async () => {
+    dreams = true;
+    invalidateCache();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    render(withNavigation(fakeNavigation(), switcher()));
+    await openSettings();
+    fireEvent.click(await screen.findByText("Dream"));
+    await act(async () => {
+      vi.runAllTimers();
+    });
+    expect(await screen.findByText("This vault has not been dreamt yet.")).toBeTruthy();
+    vi.useRealTimers();
+    dreams = false;
+    invalidateCache();
+  });
+});
+
 describe("VaultSwitcher's Mount", () => {
   it("opens the vault picker for the vault, and refreshes the rows after a mount", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -74,6 +103,7 @@ describe("VaultSwitcher's Mount", () => {
             onRenamed={() => {}}
             onDeleted={() => {}}
             onUnmounted={() => {}}
+            onDreamed={() => {}}
           />
         </PromptProvider>
       ))
@@ -116,6 +146,7 @@ describe("VaultSwitcher's Mount", () => {
             onRenamed={() => {}}
             onDeleted={() => {}}
             onUnmounted={() => {}}
+            onDreamed={() => {}}
           />
         </PromptProvider>
       ))

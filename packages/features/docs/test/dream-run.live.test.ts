@@ -43,7 +43,8 @@ describe.skipIf(!URL || !KEY || !ZEROTH_URL)("a vault's dream (live)", () => {
   /** A new vault, and what a person and the dream do in it. */
   async function setup() {
     const vault: VaultRow = await S.createVault({ name: `Dream ${run}`, owner_id: owner });
-    const write = async (title: string, content: string) => (await S.createDocument({ title, content, owner_id: owner, by: me, vault_id: vault.id })).id;
+    /** A document in Knowledge, unless `folder` says where. */
+    const write = async (title: string, content: string, folder = "Knowledge") => (await S.createDocument({ title, content, owner_id: owner, by: me, vault_id: vault.id, path: `${folder}/${title}.md` })).id;
     const text = async (id: string) => S.readDocCrdt(id, "", getMarkdown);
     const finish = async () => {
       for (;;) {
@@ -146,10 +147,10 @@ describe.skipIf(!URL || !KEY || !ZEROTH_URL)("a vault's dream (live)", () => {
     expect(data!.content).not.toContain("Monday");
   }, 60_000);
 
-  it("leaves out a document a person keeps from the dream, and a dream file stays in the folder they moved it to", async () => {
+  it("reads only the Knowledge folder, and a dream file stays in the folder they moved it to", async () => {
     const { write, dream, files } = await setup();
-    const secret = await write("Private", "- diary/mood: blue");
-    await documents().update({ dream_excluded: true }).eq("id", secret);
+    await write("Private", "- diary/mood: blue", "Personal");
+    await write("Near", "- diary/sleep: bad", "Personal/Knowledge");
     await write("Fleet", "- gpu-fleet/eval host: H200");
     await dream();
     const [[, file]] = [...(await files())];
@@ -158,23 +159,23 @@ describe.skipIf(!URL || !KEY || !ZEROTH_URL)("a vault's dream (live)", () => {
     await dream();
     const made = await files();
     expect([...made.keys()]).toEqual(["infra/notes/gpu-fleet.md"]);
-    expect(JSON.stringify([...made.values()])).not.toContain("blue");
+    expect(JSON.stringify([...made.values()])).not.toMatch(/blue|bad/);
   }, 60_000);
 
-  it("removes what it quoted from a document a person keeps from it afterwards", async () => {
+  it("removes what it quoted from a document a person moves out of Knowledge", async () => {
     const { write, dream, files } = await setup();
     const secret = await write("Private", "- diary/mood: blue\n- gpu-fleet/owner: Sam");
     await write("Fleet", "- gpu-fleet/eval host: H200");
     await dream();
     expect([...(await files()).keys()]).toEqual(["dream/diary.md", "dream/gpu-fleet.md"]);
-    await documents().update({ dream_excluded: true }).eq("id", secret);
+    await S.setDocumentPath(secret, "Private.md");
     expect(await dream()).toMatchObject({ error: null });
     const made = await files();
     expect([...made.keys()]).toEqual(["dream/gpu-fleet.md"]);
     expect(made.get("dream/gpu-fleet.md")!.text).toContain("eval host is H200");
     expect(made.get("dream/gpu-fleet.md")!.text).not.toMatch(/Sam|Private/);
-    // Let back in, it is read again.
-    await documents().update({ dream_excluded: false }).eq("id", secret);
+    // Moved back in, it is read again.
+    await S.setDocumentPath(secret, "Knowledge/Private.md");
     await dream();
     expect((await files()).get("dream/gpu-fleet.md")!.text).toContain("owner is Sam");
   }, 60_000);

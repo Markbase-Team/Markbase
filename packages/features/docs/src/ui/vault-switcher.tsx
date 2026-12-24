@@ -17,6 +17,7 @@ import {
   Trash2,
   Users,
   Library,
+  MoonStar,
 } from "lucide-react";
 import { useMountedVaults } from "./use-mounted-vaults";
 import { useDocsPorts } from "./ports";
@@ -33,6 +34,8 @@ import {
 import { cn } from "@markbase/ui/utils";
 import { SHARED_SCOPE, isSharedScope } from "./scope";
 import type { VaultMeta } from "./new-vault-modal";
+import { DreamDialog } from "./dream-dialog";
+import { useHasDream } from "./use-has-dream";
 import { MountVaultDialog } from "./mount-vault-form";
 import { useNavigation } from "@markbase/ui/navigation";
 import type {} from "./routes";
@@ -53,6 +56,7 @@ export function VaultSwitcher({
   onRenamed,
   onDeleted,
   onUnmounted,
+  onDreamed,
 }: {
   vaults: VaultMeta[];
   focusedVaultId: string | null;
@@ -62,6 +66,8 @@ export function VaultSwitcher({
   onDeleted: (id: string) => void;
   /** A vault was deliberately unmounted here, so it leaves the app. */
   onUnmounted: (id: string) => void;
+  /** A dream ended, so a vault's files may have changed. */
+  onDreamed: () => void;
 }) {
   const ask = usePrompt();
   const [open, setOpen] = useState(false);
@@ -74,6 +80,7 @@ export function VaultSwitcher({
   const { vaults: vaultsPort } = useDocsPorts();
   const canUnmount = vaultsPort !== null;
   const [mounting, setMounting] = useState<string | null>(null);
+  const [dreaming, setDreaming] = useState<VaultMeta | null>(null);
   const sharedFocused = isSharedScope(focusedVaultId);
   const focused = sharedFocused
     ? null
@@ -280,6 +287,7 @@ export function VaultSwitcher({
                       </>
                     ))}
                   <ConnectionsItem vaultId={v.id} later={later} />
+                  <DreamItem vaultId={v.id} onOpen={() => later(() => setDreaming(v))} />
                   <DropdownMenuItem onSelect={() => later(() => rename(v))}>
                     <Pencil className="size-4" />
                     Rename
@@ -320,6 +328,7 @@ export function VaultSwitcher({
           </button>
         </DropdownMenuContent>
       </DropdownMenu>
+      {dreaming && <DreamDialog vault={dreaming} onClose={() => setDreaming(null)} onFiles={onDreamed} />}
       {(() => {
         const v = vaults.find((x) => x.id === mounting);
         return (
@@ -343,6 +352,17 @@ function ConnectionsItem({ vaultId, later }: { vaultId: string; later: (fn: () =
     <DropdownMenuItem onSelect={() => later(() => nav.push(nav.routes.connections(vaultId)))}>
       <Plug className="size-4" />
       Connections
+    </DropdownMenuItem>
+  );
+}
+
+/** The vault's dream. Nothing until the server says there is one here. */
+function DreamItem({ vaultId, onOpen }: { vaultId: string; onOpen: () => void }) {
+  if (!useHasDream(vaultId)) return null;
+  return (
+    <DropdownMenuItem onSelect={onOpen}>
+      <MoonStar className="size-4" />
+      Dream
     </DropdownMenuItem>
   );
 }
