@@ -12,6 +12,8 @@ import { fakeNavigation, fakeVaultsPort, withNavigation, withPorts } from "./fak
 
 /** Whether this instance has a dream. */
 let dreams = false;
+let flags: string[] = [];
+vi.mock("@markbase/ui/flags", () => ({ useFlag: (name: string) => flags.includes(name) }));
 vi.mock("@markbase/shared/api-client", () => ({ api: { request: vi.fn(async () => Response.json({ available: dreams, state: "never" })), json: vi.fn(async (path: string) => (path.endsWith("/dream") ? { available: dreams, state: "never" } : path.endsWith("/trash") ? { docs: [], more: false } : { webhooks: [] })) } }));
 
 
@@ -58,17 +60,26 @@ describe("VaultSwitcher's Trash", () => {
   });
 });
 
-describe("VaultSwitcher's Connections", () => {
-  it("takes the vault to its Connections page", async () => {
+describe("VaultSwitcher's Webhooks", () => {
+  it("is not in the menu while its flag is off", async () => {
+    render(withNavigation(fakeNavigation(), switcher()));
+    await openSettings();
+    expect(screen.queryByText("Webhooks")).toBeNull();
+    expect(screen.queryByText("Connections")).toBeNull();
+  });
+
+  it("takes the vault to its Webhooks page", async () => {
+    flags = ["runbooks"];
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const nav = fakeNavigation();
     render(withNavigation(nav, switcher()));
     await openSettings();
-    fireEvent.click(screen.getByText("Connections"));
+    fireEvent.click(screen.getByText("Webhooks"));
     await act(async () => {
       vi.runAllTimers();
     });
-    expect(nav.push).toHaveBeenCalledWith("/connections?vault=v1");
+    expect(nav.push).toHaveBeenCalledWith("/webhooks?vault=v1");
+    flags = [];
     vi.useRealTimers();
   });
 });

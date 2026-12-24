@@ -72,15 +72,13 @@ describe("the main window at /dashboard/documents/connections", () => {
 });
 
 describe("DesktopNavigation", () => {
-  it("names the Connections route the docs feature asks for", async () => {
+  it("names the Webhooks route the docs feature asks for", async () => {
     const { DesktopNavigation } = await import("../src/renderer/dashboard/desktop-navigation");
     const { useNavigation } = await import("@markbase/ui/navigation");
     function Routes() {
       const { routes } = useNavigation();
       return (
-        <p>
-          {routes.connections()} {routes.connections("v 1")}
-        </p>
+        <p>{routes.webhooks("v 1")}</p>
       );
     }
     render(
@@ -88,6 +86,6 @@ describe("DesktopNavigation", () => {
         <Routes />
       </DesktopNavigation>
     );
-    expect(screen.getByText("/dashboard/documents/connections /dashboard/documents/connections?vault=v%201")).toBeTruthy();
+    expect(screen.getByText("/dashboard/documents/webhooks?vault=v%201")).toBeTruthy();
   });
 });

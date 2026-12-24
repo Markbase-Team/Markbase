@@ -54,7 +54,7 @@ export const createWebhookEndpoint = endpoint({
   openWorld: true,
   skill: {
     whenToUse:
-      "To put merged pull requests or incidents on the timelines of the documents they are about. Gives the URL and secret to paste into the tool; the secret is shown once, and asking again makes a new one. A person does the same under the vault's settings, Connections.",
+      "To put merged pull requests or incidents on the timelines of the documents they are about. Gives the URL and secret to paste into the tool; the secret is shown once, and asking again makes a new one. A person does the same under the vault's settings, Webhooks.",
     input: "{ vault_id, source: github | grafana, repository? }",
     output: "{ id, source, vault_id, repository, url, secret, created, how }",
     example: `curl -s -X POST -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' -d '{"vault_id":"'$VAULT'","source":"github","repository":"acme/api"}' "$BASE/docs/webhooks"`,

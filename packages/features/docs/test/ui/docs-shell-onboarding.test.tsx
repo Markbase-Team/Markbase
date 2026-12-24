@@ -65,7 +65,7 @@ const navigation: Navigation = {
   searchParams: new URLSearchParams(""),
   push: () => {},
   refresh: () => {},
-  routes: { connections: () => "/dashboard/documents/connections" },
+  routes: { webhooks: () => "/dashboard/documents/webhooks" },
   Link,
 };
 

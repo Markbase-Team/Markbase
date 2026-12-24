@@ -6,7 +6,7 @@ import type { WebhookConnection } from "@markbase/shared/docs";
 import { fakeNavigation, withNavigation } from "./fakes";
 
 // Under the Properties: a document naming files or a service, in a vault with
-// no tool to bring their events, is told so with the way to Connections. The
+// no tool to bring their events, is told so with the way to Webhooks. The
 // flag and the vault's connections are faked.
 
 let runbooks = true;
@@ -40,10 +40,10 @@ describe("missingTools", () => {
 });
 
 describe("ConnectHint", () => {
-  it("links to the vault's Connections for each tool it lacks", async () => {
+  it("links to the vault's Webhooks for each tool it lacks", async () => {
     hint("v1", { covers: ["src/a.ts"], service: "api" });
     const github = await screen.findByRole("link", { name: "Connect GitHub" });
-    expect(github.getAttribute("href")).toBe("/connections?vault=v1");
+    expect(github.getAttribute("href")).toBe("/webhooks?vault=v1");
     expect(screen.getByRole("link", { name: "Connect Grafana OnCall" })).toBeTruthy();
     expect(screen.getByTestId("connect-hint").textContent).toContain("to see this service's incidents.");
     expect(json).toHaveBeenCalledWith("/api/v1/docs/webhooks?vault=v1");

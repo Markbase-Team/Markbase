@@ -6,10 +6,13 @@
 // sit in the tab strip, survive a reload and step Back like a document does.
 // The ids cannot collide with a document's, which is always a UUID.
 
-/** The vault's Connections: its GitHub and Grafana OnCall webhooks. */
+/** The agents connected to the account. */
 export const CONNECTIONS_TAB = "connections";
 
-const TITLES: Record<string, string> = { [CONNECTIONS_TAB]: "Connections" };
+/** The vault's webhooks: its GitHub and Grafana OnCall. */
+export const WEBHOOKS_TAB = "webhooks";
+
+const TITLES: Record<string, string> = { [CONNECTIONS_TAB]: "Connections", [WEBHOOKS_TAB]: "Webhooks" };
 
 /** Whether a tab id names one of these views rather than a document. */
 export function isSpecialTab(id: string | null | undefined): id is string {

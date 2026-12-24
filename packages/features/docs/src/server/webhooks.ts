@@ -9,7 +9,7 @@ import type { WebhookSource } from "./webhook-sources";
 // delivery with the secret, and only the secret itself can check that.
 //
 // A GitHub webhook also carries the repository it is for ("owner/name"), as
-// the owner typed it in the Connections section: the timeline links a PR or a
+// the owner typed it in the Webhooks tab: the timeline links a PR or a
 // commit with it when the event came without a URL, and the Properties panel
 // knows the vault has code to offer paths from.
 

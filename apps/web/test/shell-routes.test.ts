@@ -5,9 +5,8 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@/generated/feature-slots", () => ({}));
 const { shellRoutes } = await import("../src/lib/shell-routes");
 
-describe("shellRoutes.connections", () => {
-  it("is the Connections tab of the documents surface, for one vault or the one the person is in", () => {
-    expect(shellRoutes.connections()).toBe("/dashboard/documents/connections");
-    expect(shellRoutes.connections("v 1")).toBe("/dashboard/documents/connections?vault=v%201");
+describe("shellRoutes.webhooks", () => {
+  it("is the Webhooks tab of the documents surface, for one vault", () => {
+    expect(shellRoutes.webhooks("v 1")).toBe("/dashboard/documents/webhooks?vault=v%201");
   });
 });

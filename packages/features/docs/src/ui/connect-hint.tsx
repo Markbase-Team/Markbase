@@ -9,7 +9,7 @@ import { useVaultConnections } from "./use-vault-connections";
 
 // Under the Properties: a document that names a service or the files it covers
 // is waiting for events its vault has no connection to bring. Said where the
-// property is set, with the way to the Connections page, because that is when
+// property is set, with the way to the Webhooks page, because that is when
 // connecting the tool is worth doing. Only the vault's owner can read its
 // connections, so only the owner sees this.
 
@@ -52,7 +52,7 @@ function Hints({ vaultId, data }: { vaultId: string; data: Record<string, JSONVa
         <p key={n.source} className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <Plug className="size-3.5 shrink-0" />
           <span>
-            <Link href={routes.connections(vaultId)} className="font-medium text-foreground underline underline-offset-2">
+            <Link href={routes.webhooks(vaultId)} className="font-medium text-foreground underline underline-offset-2">
               Connect {n.tool}
             </Link>{" "}
             {n.then}

@@ -4,7 +4,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { NewWebhookSecret as FreshSecret, WebhookConnection as Connection } from "@markbase/shared/docs";
 
-// A vault's webhooks, as the Connections tab shows them under its agents while
+// A vault's webhooks, as the Webhooks tab shows them while
 // the `runbooks` flag is on: connected first, each line saying the repository
 // and the last delivery; a ⋯ menu to copy the URL or rotate the secret (after
 // the warning); and Connect, which opens a dialog that asks GitHub for its
@@ -15,12 +15,10 @@ const json = vi.fn<(path: string, init?: RequestInit) => Promise<FreshSecret | {
 vi.mock("@markbase/shared/api-client", () => ({ api: { json: (path: string, init?: RequestInit) => json(path, init) } }));
 let flags = ["runbooks"];
 vi.mock("@markbase/ui/flags", () => ({ useFlag: (name: string) => flags.includes(name) }));
-vi.mock("@markbase/ui/agents", () => ({ useConnectedAgents: () => [] }));
-vi.mock("../../src/ui/site-origin", () => ({ useSiteOrigin: () => "https://markbase.so" }));
 const toast = { success: vi.fn(), error: vi.fn() };
 vi.mock("sonner", () => ({ toast: { success: (m: string) => toast.success(m), error: (m: string) => toast.error(m) } }));
 
-const { ConnectionsTab } = await import("../../src/ui/connections-tab");
+const { WebhooksTab } = await import("../../src/ui/webhooks-tab");
 
 const GITHUB: Connection = { id: "w1", source: "github", vault_id: "v1", repository: "acme/api", url: "https://markbase.so/api/v1/webhooks/github/w1", created_at: "2026-11-30T00:00:00Z", last_received_at: null };
 const GRAFANA: Connection = { ...GITHUB, id: "w2", source: "grafana", repository: null, url: "https://markbase.so/api/v1/webhooks/grafana/w2", last_received_at: new Date(Date.now() - 5 * 60_000).toISOString() };
@@ -54,13 +52,14 @@ async function menu(name: string) {
   await screen.findByRole("menu");
 }
 
-describe("the Connections tab's webhooks", () => {
+describe("the Webhooks tab", () => {
   it("asks for the vault's webhooks and offers Connect on each", async () => {
-    render(<ConnectionsTab vaultId="v1" />);
+    render(<WebhooksTab vaultId="v1" />);
     expect(screen.getByLabelText("Loading webhooks")).toBeTruthy();
     await waitFor(() => expect(sources()).toEqual(["connection-github", "connection-grafana"]));
     expect(json).toHaveBeenCalledWith("/api/v1/docs/webhooks?vault=v1", { cache: "no-store" });
-    expect(screen.getByRole("heading", { name: /Webhooks/ }).textContent).toContain("This vault");
+    expect(screen.getByRole("heading", { name: "Webhooks" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: /Tools/ }).textContent).toContain("This vault");
     expect(text(row("github"))).toContain("Pull requests and commits");
     expect(text(row("grafana"))).toContain("Incidents");
     expect(within(row("grafana")).getByRole("button", { name: "Connect Grafana OnCall" })).toBeTruthy();
@@ -68,22 +67,22 @@ describe("the Connections tab's webhooks", () => {
 
   it("lists connected ones first, saying the repository and the last delivery", async () => {
     listed = [GRAFANA, { ...GITHUB, last_received_at: GRAFANA.last_received_at }];
-    const { unmount } = render(<ConnectionsTab vaultId="v1" />);
+    const { unmount } = render(<WebhooksTab vaultId="v1" />);
     await waitFor(() => expect(text(row("github"))).toContain("acme/api · 5 minutes ago"));
     expect(text(row("grafana"))).toContain("Delivered 5 minutes ago");
     unmount();
     listed = [{ ...GRAFANA, last_received_at: null }];
-    const second = render(<ConnectionsTab vaultId="v1" />);
+    const second = render(<WebhooksTab vaultId="v1" />);
     await waitFor(() => expect(sources()).toEqual(["connection-grafana", "connection-github"]));
     expect(text(row("grafana"))).toContain("No deliveries yet");
     second.unmount();
     listed = [GITHUB];
-    render(<ConnectionsTab vaultId="v1" />);
+    render(<WebhooksTab vaultId="v1" />);
     await waitFor(() => expect(text(row("github"))).toContain("acme/api · no deliveries yet"));
   });
 
   it("connects GitHub with its repository, then shows the URL and the secret once", async () => {
-    render(<ConnectionsTab vaultId="v1" />);
+    render(<WebhooksTab vaultId="v1" />);
     fireEvent.click(await screen.findByRole("button", { name: "Connect GitHub" }));
     const dialog = screen.getByTestId("dialog-github");
     const connect = within(dialog).getByRole("button", { name: "Connect" }) as HTMLButtonElement;
@@ -103,7 +102,7 @@ describe("the Connections tab's webhooks", () => {
   });
 
   it("connects Grafana OnCall with nothing to fill in", async () => {
-    render(<ConnectionsTab vaultId="v1" />);
+    render(<WebhooksTab vaultId="v1" />);
     fireEvent.click(await screen.findByRole("button", { name: "Connect Grafana OnCall" }));
     expect(within(screen.getByTestId("dialog-grafana")).queryByPlaceholderText("owner/name")).toBeNull();
     fireEvent.click(within(screen.getByTestId("dialog-grafana")).getByRole("button", { name: "Connect" }));
@@ -113,7 +112,7 @@ describe("the Connections tab's webhooks", () => {
 
   it("copies a connected webhook's URL from its menu", async () => {
     listed = [GITHUB];
-    render(<ConnectionsTab vaultId="v1" />);
+    render(<WebhooksTab vaultId="v1" />);
     await screen.findByRole("button", { name: "GitHub options" });
     await menu("GitHub");
     fireEvent.click(screen.getByRole("menuitem", { name: "Copy URL" }));
@@ -123,7 +122,7 @@ describe("the Connections tab's webhooks", () => {
 
   it("rotates a secret only after the warning is accepted, and shows the new one", async () => {
     listed = [GRAFANA];
-    render(<ConnectionsTab vaultId="v1" />);
+    render(<WebhooksTab vaultId="v1" />);
     await screen.findByRole("button", { name: "Grafana OnCall options" });
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     await menu("Grafana OnCall");
@@ -149,7 +148,7 @@ describe("the Connections tab's webhooks", () => {
 
   it("says what went wrong when the list or a connect fails", async () => {
     json.mockRejectedValueOnce(new Error("HTTP 500"));
-    render(<ConnectionsTab vaultId="v1" />);
+    render(<WebhooksTab vaultId="v1" />);
     expect(await screen.findByText("HTTP 500")).toBeTruthy();
     expect(text(row("github"))).not.toContain("acme/api");
     fireEvent.click(screen.getByRole("button", { name: "Connect Grafana OnCall" }));
@@ -162,23 +161,24 @@ describe("the Connections tab's webhooks", () => {
   it("drops an answer that arrives after the vault changed", async () => {
     let answer: (v: { webhooks: Connection[] }) => void = () => {};
     json.mockImplementationOnce(() => new Promise((r) => (answer = r)));
-    const { rerender } = render(<ConnectionsTab vaultId="v1" />);
-    rerender(<ConnectionsTab vaultId="v2" />);
+    const { rerender } = render(<WebhooksTab vaultId="v1" />);
+    rerender(<WebhooksTab vaultId="v2" />);
     await act(async () => answer({ webhooks: [GITHUB] }));
     await waitFor(() => expect(sources()).toEqual(["connection-github", "connection-grafana"]));
     expect(text(row("github"))).not.toContain("acme/api");
     expect(json).toHaveBeenLastCalledWith("/api/v1/docs/webhooks?vault=v2", { cache: "no-store" });
   });
 
-  it("is not shown, nor asked for, while the runbooks flag is off, or in the shared view", async () => {
+  it("says webhooks are not available, and asks for none, while the runbooks flag is off, or in the shared view", async () => {
     flags = [];
-    const { unmount } = render(<ConnectionsTab vaultId="v1" />);
-    expect(screen.queryByRole("heading", { name: /Webhooks/ })).toBeNull();
-    expect(screen.getByTestId("agent-claude")).toBeTruthy();
+    const { unmount } = render(<WebhooksTab vaultId="v1" />);
+    expect(screen.getByText("Webhooks are not available here.")).toBeTruthy();
+    expect(screen.queryByTestId("connection-github")).toBeNull();
     unmount();
     flags = ["runbooks"];
-    render(<ConnectionsTab vaultId={null} />);
-    expect(screen.queryByRole("heading", { name: /Webhooks/ })).toBeNull();
+    render(<WebhooksTab vaultId={null} />);
+    expect(screen.getByText("Webhooks are not available here.")).toBeTruthy();
+    expect(screen.queryByTestId("connection-github")).toBeNull();
     expect(json).not.toHaveBeenCalled();
   });
 });
