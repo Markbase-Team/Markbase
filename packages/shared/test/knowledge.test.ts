@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { inKnowledge, intoKnowledge, knowledgeOnceVault, outOfKnowledge } from "../src/docs/knowledge";
+import { inDreamFolder, inKnowledge, intoKnowledge, knowledgeOnceVault, outOfKnowledge } from "../src/docs/knowledge";
 
 describe("the Knowledge folder", () => {
   it("is the one at the vault's root, by that name", () => {
@@ -20,5 +20,10 @@ describe("the Knowledge folder", () => {
     expect(knowledgeOnceVault("Knowledge/a.md", "Knowledge")).toBe(false);
     expect(knowledgeOnceVault("Knowledge/a.md", "")).toBe(false);
     expect(knowledgeOnceVault(null, "work")).toBe(false);
+  });
+
+  it("knows the dream's folder from one that starts the same", () => {
+    expect(["dream", "dream/a.md", "dream/ops/a.md"].every(inDreamFolder)).toBe(true);
+    expect(["", "dreams/a.md", "Knowledge/dream/a.md", "a.md"].some(inDreamFolder)).toBe(false);
   });
 });

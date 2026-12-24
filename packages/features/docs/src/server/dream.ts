@@ -1,6 +1,6 @@
 import { posix } from "node:path";
 import { supabase } from "@markbase/server/supabase";
-import { acceptedMarkdown, getMarkdown, type DreamStatus } from "@markbase/shared/docs";
+import { acceptedMarkdown, DREAM_FOLDER, getMarkdown, type DreamStatus } from "@markbase/shared/docs";
 import { readDocCrdt } from "./doc-crdt";
 import { deleteDreamPage, documentsToDream, dreamFiles, movedOutOfKnowledge, saveDreamPage } from "./dream-files";
 import type { VaultRow } from "./vaults";
@@ -16,8 +16,6 @@ import { zeroth, ZerothError, type ZerothDocument, type ZerothPage } from "./zer
 
 const db = () => supabase.schema("docs");
 
-/** The folder a new dream file goes in. A person may move it from there. */
-const FOLDER = "dream";
 /** Rows of text written, and documents opened, at a time. */
 const CHUNK = 50;
 /** Ids read at a time. */
@@ -160,7 +158,7 @@ async function savePages(vaultId: string, pages: readonly ZerothPage[]): Promise
       id: page.id,
       title: page.title,
       content: page.status === "live" ? page.body : `This page moved to [[${into!.slug}]].`,
-      path: posix.join(file ? posix.dirname(file.path ?? "") : FOLDER, `${page.slug}.md`),
+      path: posix.join(file ? posix.dirname(file.path ?? "") : DREAM_FOLDER, `${page.slug}.md`),
       ...(page.status === "live" && base != null ? { base } : {}),
     });
   }

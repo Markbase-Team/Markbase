@@ -1,14 +1,10 @@
 "use client";
 
-import { useState } from "react";
-import { Download } from "lucide-react";
-import { cn } from "@markbase/ui/utils";
-
 /**
  * Save `getMarkdown()`'s text as `<filename>.md` through the browser's own
  * download. The caller supplies `getMarkdown` (sync or async) so each surface
  * produces the file body its own way — e.g. the workspace fetches the latest
- * content per tab. The button below and the header's overflow menu both use it.
+ * content per tab. The header's menu uses it.
  */
 export async function downloadMarkdown(
   filename: string,
@@ -26,46 +22,4 @@ export async function downloadMarkdown(
   a.click();
   a.remove();
   URL.revokeObjectURL(url);
-}
-
-// A "Download .md" control that triggers a client-side file download.
-export function DownloadDocButton({
-  filename,
-  getMarkdown,
-  className,
-  label = "Download",
-}: {
-  filename: string;
-  getMarkdown: () => string | Promise<string>;
-  className?: string;
-  label?: string;
-}) {
-  const [busy, setBusy] = useState(false);
-
-  async function onClick() {
-    if (busy) return;
-    setBusy(true);
-    try {
-      await downloadMarkdown(filename, getMarkdown);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={busy}
-      aria-label="Download as Markdown"
-      title="Download as Markdown"
-      className={cn(
-        "inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50",
-        className
-      )}
-    >
-      <Download className="size-3.5" />
-      {label}
-    </button>
-  );
 }

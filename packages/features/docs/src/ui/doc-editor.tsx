@@ -68,7 +68,6 @@ import type { InlineChangesView } from "./use-inline-changes";
 import { SlashCommand } from "./slash-command";
 import { MentionCommand } from "./mention-command";
 import { useAgentSessions } from "@markbase/ui/use-agent-sessions";
-import { KnowledgeSwitch } from "./knowledge-switch";
 import { PropertiesPanel } from "./properties-panel";
 import "./tiptap.css";
 import { useLatest } from "@markbase/ui/latest-ref";
@@ -203,8 +202,6 @@ export const DocEditor = forwardRef<
      */
     seedMarkdown: string;
     editable: boolean;
-    /** The reader owns the document, so whether it goes into Knowledge is theirs to say. */
-    isOwner?: boolean;
     /**
      * Who to credit for versions this editor records. Omitted, the history entry
      * says nothing about who wrote it — which is what it did before, and why a
@@ -235,7 +232,6 @@ export const DocEditor = forwardRef<
     initialDoc,
     seedMarkdown,
     editable,
-    isOwner = false,
     author,
     stacked,
     onSelectionChange,
@@ -622,7 +618,6 @@ export const DocEditor = forwardRef<
         </BubbleMenu>
       )}
       {editor && <PropertiesPanel editor={editor} editable={editable} docId={docId} vaultId={vaultId} />}
-      {isOwner && vaultId && <KnowledgeSwitch key={docId} docId={docId} vaultId={vaultId} />}
       {editor && editable && (
         <DragHandle
           editor={editor}

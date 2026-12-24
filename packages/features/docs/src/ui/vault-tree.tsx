@@ -1,27 +1,31 @@
 "use client";
 
 import { api } from "@markbase/shared/api-client";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { readLocalJson, removeLocal, writeLocalJson } from "./local-store";
 import { usePrompt } from "@markbase/ui/prompt-dialog";
 import { useNavigation } from "@markbase/ui/navigation";
 import { cn } from "@markbase/ui/utils";
 import { LocalDate } from "./local-date";
-import { RelativeTime } from "@markbase/ui/relative-time";
 import { useIsActiveDoc } from "./active-doc";
 import {
-  BookOpen,
+  Bot,
   ChevronRight,
   ChevronsDownUp,
   ChevronsUpDown,
+  FileText,
+  Folder,
+  FolderOpen,
   Loader2,
   Pencil,
   Trash2,
+  User,
+  type LucideIcon,
 } from "lucide-react";
-import { buildFolderTree, filePathIn, filesUnder, moveFolder, renameFolder, type FolderNode, type Move } from "@markbase/shared/folders";
+import { buildFolderTree, filePathIn, filesUnder, folderOf, moveFolder, renameFolder, type FolderNode, type Move } from "@markbase/shared/folders";
 import { nextPollDelay } from "@markbase/shared/poll-backoff";
 import { intentFromClick, type OpenIntent } from "@markbase/shared/docs/workspace-tabs";
-import { KNOWLEDGE_FOLDER } from "@markbase/shared/docs/knowledge";
+import { DREAM_FOLDER, inDreamFolder, inKnowledge, KNOWLEDGE_FOLDER, outOfKnowledge } from "@markbase/shared/docs/knowledge";
 import { isSharedScope, SHARED_SCOPE } from "./scope";
 import { useHasDream } from "./use-has-dream";
 import { readLocalVaultDocs, type VaultIndexEntry } from "./vault-index-client";
@@ -43,7 +47,7 @@ export type DocMeta = {
   version: number;
   updated_at: string;
   /**
-   * The opening prose, shown under the title in the sidebar. Absent for an
+   * The opening prose, shown when the pointer rests on the document in the sidebar. Absent for an
    * empty document, and from a local index written before it was recorded —
    * the network's list fills it in.
    */
@@ -103,6 +107,32 @@ function writeCollapsed(vaultId: string | null, collapsed: Set<string>): void {
 function allFolderPaths(node: FolderNode): string[] {
   return node.folders.flatMap((f) => [f.path, ...allFolderPaths(f)]);
 }
+
+/**
+ * The Private section's key among the folders: what is shut, what is being
+ * dropped on. It is everything outside Knowledge and Dream, so no document's
+ * path has it in it, and no real folder can be called this.
+ */
+const PRIVATE = "/private";
+
+/**
+ * The parts a vault with a dream is split into. A section is a heading, not a
+ * folder: always there, and never renamed, moved or deleted. Folders and
+ * documents go under it. Its icon says whose writing it is.
+ */
+type Section = { path: string; name: string; icon: LucideIcon; about: string; empty: string };
+const KNOWLEDGE: Section = { path: KNOWLEDGE_FOLDER, name: KNOWLEDGE_FOLDER, icon: User, about: "Read by dream", empty: "Drop files here for dream to read" };
+const DREAM: Section = { path: DREAM_FOLDER, name: "Dream", icon: Bot, about: "Written by dream", empty: "Nothing written yet" };
+const PERSONAL: Section = { path: PRIVATE, name: "Private", icon: User, about: "Not read by dream", empty: "No private files" };
+const SECTION_PATHS = [DREAM.path, KNOWLEDGE.path, PERSONAL.path];
+
+/** Only the dream writes in its section, so all that can be dropped there is what is in it already. */
+function takesDrop(target: string, dragged: string): boolean {
+  return !inDreamFolder(target) || inDreamFolder(dragged);
+}
+
+/** A sidebar row's rename and delete: no room taken from the name until the row is under the pointer or the keyboard is on it. */
+const ROW_ACTION = "hidden p-1 group-hover:block group-has-[:focus-visible]:block";
 
 /** Tells a row whether its document is the open one, without re-rendering the tree. */
 function IfActive({ docId, children }: { docId: string; children: (active: boolean) => ReactNode }) {
@@ -283,7 +313,7 @@ export function VaultTree({
   // The same folder engine the vault uses, so the web tree and the folders on
   // disk are always the same shape. Two docs can share a path (e.g. two untitled
   // ones), so a path maps to a list.
-  const { root, docsByPath, paths } = useMemo(() => {
+  const { root, sections, docsByPath, paths } = useMemo(() => {
     const byPath = new Map<string, DocMeta[]>();
     for (const d of docs) {
       const p = pathOf(d);
@@ -292,10 +322,13 @@ export function VaultTree({
       else byPath.set(p, [d]);
     }
     const ps = [...byPath.keys()];
-    const tree = buildFolderTree(ps, hasDream ? [KNOWLEDGE_FOLDER] : []);
-    // What the dream reads goes first, and is there to drop on while it is empty.
-    if (hasDream) tree.folders.sort((a, b) => Number(b.path === KNOWLEDGE_FOLDER) - Number(a.path === KNOWLEDGE_FOLDER));
-    return { root: tree, docsByPath: byPath, paths: ps };
+    const tree = buildFolderTree(ps, hasDream ? [KNOWLEDGE_FOLDER, DREAM_FOLDER] : []);
+    const parts: { section: Section; node: FolderNode }[] = [];
+    if (hasDream) {
+      for (const section of [DREAM, KNOWLEDGE]) parts.push(...tree.folders.filter((f) => f.path === section.path).map((node) => ({ section, node })));
+      parts.push({ section: PERSONAL, node: { ...tree, folders: tree.folders.filter((f) => !SECTION_PATHS.includes(f.path)) } });
+    }
+    return { root: tree, sections: parts, docsByPath: byPath, paths: ps };
   }, [docs, hasDream]);
 
   /**
@@ -343,7 +376,9 @@ export function VaultTree({
     const d = drag;
     setDrag(null);
     setDropTarget(null);
-    if (!d) return;
+    if (!d || (hasDream && !takesDrop(targetFolder, d.path))) return;
+    // Out of Knowledge, back to the folder it came from. What is private already goes to the top.
+    if (targetFolder === PRIVATE) targetFolder = inKnowledge(d.path) ? folderOf(outOfKnowledge(d.path)) : "";
     try {
       if (d.kind === "doc") {
         const filename = d.path.slice(d.path.lastIndexOf("/") + 1);
@@ -464,9 +499,9 @@ export function VaultTree({
   // a drag moved over them, and the browser never delivered the drop.
   function docRow(doc: DocMeta, depth: number) {
     const p = pathOf(doc);
-    // Past where a folder's chevron (size-4) + gap sits, so a root doc's title
-    // lines up with folder names instead of hugging the edge.
-    const indent = (dense ? 8 : 16) + depth * (dense ? 14 : 20) + 24;
+    // In the sidebar the file's icon sits where a folder's does. On a page there is
+    // no icon, so the title starts past the folder's (size-4) and its gap.
+    const indent = dense ? 6 + depth * 14 : 40 + depth * 20;
     return (
       <IfActive key={doc.id} docId={doc.id}>
       {(active) => (
@@ -474,10 +509,9 @@ export function VaultTree({
         className={cn(
           "group flex items-center",
           // The open document wears the brand lime, faintly: "you are here"
-          // without competing with the title. In the sidebar the tint and the
-          // hairline both span the whole row.
+          // without competing with the title.
           active ? "bg-primary/35 dark:bg-primary/15" : "hover:bg-muted",
-          dense && "border-b border-border/60",
+          dense && "mx-1 rounded-md",
           drag?.path === p && "opacity-50"
         )}
         aria-current={active ? "page" : undefined}
@@ -490,6 +524,7 @@ export function VaultTree({
       >
         <button
           type="button"
+          title={dense ? doc.excerpt : undefined}
           onClick={(e) => onOpenDoc(doc.id, doc.title, intentFromClick(e))}
           // Middle-click opens a new tab. It never fires `click`, and its default
           // on mousedown is autoscroll — hence both.
@@ -503,26 +538,16 @@ export function VaultTree({
           }}
           className={cn(
             "flex min-w-0 flex-1 text-left",
-            dense ? "pr-2" : "items-center py-3 pr-4 text-muted-foreground"
+            dense ? "items-center gap-2 py-1 pr-1.5 text-sm" : "items-center py-3 pr-4 text-muted-foreground"
           )}
           style={{ paddingLeft: `${indent}px` }}
         >
           {dense ? (
-            // The preview: what the document is called, how it opens, and when
-            // it last changed — enough to pick one without opening any.
-            <span className="flex min-w-0 flex-1 flex-col gap-0.5 py-2">
-              <span className="truncate text-sm font-semibold text-foreground">
-                {doc.title || "Untitled"}
-              </span>
-              {doc.excerpt && (
-                <span className="line-clamp-2 text-xs leading-snug text-muted-foreground">
-                  {doc.excerpt}
-                </span>
-              )}
-              <span className="text-[11px] text-muted-foreground/70">
-                <RelativeTime value={doc.updated_at} />
-              </span>
-            </span>
+            // One line, so many fit. How it opens is a hover away.
+            <>
+              <FileText className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+              <span className="min-w-0 flex-1 truncate text-foreground/90">{doc.title || "Untitled"}</span>
+            </>
           ) : (
             <>
               <span className="min-w-0 flex-1 truncate">{doc.title || "Untitled"}</span>
@@ -539,11 +564,11 @@ export function VaultTree({
             aria-label={`Rename document ${doc.title || "Untitled"}`}
             title="Rename document"
             className={cn(
-              "shrink-0 rounded-md p-2 text-muted-foreground opacity-0 transition group-hover:opacity-100 hover:text-foreground",
-              dense ? "p-1" : ""
+              "shrink-0 rounded text-muted-foreground transition hover:text-foreground",
+              dense ? ROW_ACTION : "p-2 opacity-0 group-hover:opacity-100"
             )}
           >
-            <Pencil className="size-4" />
+            <Pencil className={dense ? "size-3.5" : "size-4"} />
           </button>
         )}
         {!readOnly && (
@@ -554,14 +579,14 @@ export function VaultTree({
             aria-label="Delete document"
             title="Delete document"
             className={cn(
-              "shrink-0 rounded-md p-2 text-muted-foreground opacity-0 transition group-hover:opacity-100 hover:text-destructive disabled:opacity-100",
-              dense ? "mr-1 p-1" : "mr-2"
+              "shrink-0 rounded text-muted-foreground transition hover:text-destructive",
+              dense ? cn(ROW_ACTION, "mr-1 disabled:block") : "mr-2 p-2 opacity-0 group-hover:opacity-100 disabled:opacity-100"
             )}
           >
             {deleting === doc.id ? (
-              <Loader2 className="size-4 animate-spin" />
+              <Loader2 className={cn("animate-spin", dense ? "size-3.5" : "size-4")} />
             ) : (
-              <Trash2 className="size-4" />
+              <Trash2 className={dense ? "size-3.5" : "size-4"} />
             )}
           </button>
         )}
@@ -576,18 +601,18 @@ export function VaultTree({
       <>
         {node.folders.map((f) => {
           const open = !collapsed.has(f.path);
-          // Renamed or moved it would stop being what the dream reads.
-          const knowledge = hasDream && f.path === KNOWLEDGE_FOLDER;
+          const FolderIcon = open ? FolderOpen : Folder;
           return (
             <li key={f.path} className="list-none">
               <div
                 className={cn(
                   "group flex items-center",
+                  dense && "mx-1 rounded-md",
                   dropTarget === f.path ? "bg-primary/30" : "hover:bg-muted"
                 )}
-                draggable={!readOnly && !knowledge}
+                draggable={!readOnly}
                 onDragStart={(e) => {
-                  if (readOnly || knowledge) return;
+                  if (readOnly) return;
                   e.stopPropagation();
                   setDrag({ kind: "folder", path: f.path });
                 }}
@@ -597,9 +622,7 @@ export function VaultTree({
                 }}
                 onDragOver={(e) => {
                   if (readOnly) return;
-                  e.preventDefault();
-                  e.stopPropagation();
-                  setDropTarget(f.path);
+                  dragOver(e, f.path);
                 }}
                 onDragLeave={() => setDropTarget((t) => (t === f.path ? null : t))}
                 onDrop={(e) => {
@@ -614,31 +637,35 @@ export function VaultTree({
                   onClick={() => toggle(f.path)}
                   aria-expanded={open}
                   className={cn(
-                    "flex min-w-0 flex-1 items-center gap-2 text-left text-muted-foreground",
-                    dense ? "py-1 pr-1 text-sm" : "py-2 pr-2"
+                    "flex min-w-0 flex-1 items-center gap-2 text-left",
+                    dense ? "py-1 pr-1.5 text-sm text-foreground/90" : "py-2 pr-2 text-muted-foreground"
                   )}
-                  style={{ paddingLeft: `${(dense ? 8 : 16) + depth * (dense ? 14 : 20)}px` }}
+                  style={{ paddingLeft: `${dense ? 6 + depth * 14 : 16 + depth * 20}px` }}
                 >
+                  {/* In the sidebar a folder, which turns into the arrow under the pointer. */}
+                  {dense && <FolderIcon className="size-4 shrink-0 text-muted-foreground group-hover:hidden" aria-hidden />}
                   <ChevronRight
                     className={cn(
                       "size-4 shrink-0 text-muted-foreground transition-transform",
+                      dense && "hidden group-hover:block",
                       open && "rotate-90"
                     )}
                   />
-                  {knowledge && <BookOpen className="size-4 shrink-0" />}
-                  <span className={cn("min-w-0 truncate", !knowledge && "flex-1")}>{f.name}</span>
-                  {knowledge && <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground/70">Read by dream</span>}
+                  <span className="min-w-0 flex-1 truncate">{f.name}</span>
                 </button>
-                {!readOnly && !knowledge && (
+                {!readOnly && (
                   <>
                     <button
                       type="button"
                       onClick={() => void rename(f.path)}
                       aria-label={`Rename folder ${f.name}`}
                       title="Rename folder"
-                      className="shrink-0 rounded-md p-2 text-muted-foreground opacity-0 transition group-hover:opacity-100 hover:text-foreground"
+                      className={cn(
+                        "shrink-0 rounded text-muted-foreground transition hover:text-foreground",
+                        dense ? ROW_ACTION : "p-2 opacity-0 group-hover:opacity-100"
+                      )}
                     >
-                      <Pencil className="size-4" />
+                      <Pencil className={dense ? "size-3.5" : "size-4"} />
                     </button>
                     <button
                       type="button"
@@ -648,11 +675,11 @@ export function VaultTree({
                       title="Delete folder and its documents"
                       data-testid={"delete-folder-" + f.path}
                       className={cn(
-                        "shrink-0 rounded-md p-2 text-muted-foreground opacity-0 transition group-hover:opacity-100 hover:text-red-600 disabled:opacity-40",
-                        dense ? "mr-1 p-1" : "mr-2"
+                        "shrink-0 rounded text-muted-foreground transition hover:text-destructive disabled:opacity-40",
+                        dense ? cn(ROW_ACTION, "mr-1") : "mr-2 p-2 opacity-0 group-hover:opacity-100"
                       )}
                     >
-                      <Trash2 className="size-4" />
+                      <Trash2 className={dense ? "size-3.5" : "size-4"} />
                     </button>
                   </>
                 )}
@@ -672,6 +699,56 @@ export function VaultTree({
     );
   }
 
+  /** Something is held over `target`. Where it cannot go, the browser's "no" cursor says so. */
+  function dragOver(e: DragEvent, target: string) {
+    e.stopPropagation();
+    if (drag && hasDream && !takesDrop(target, drag.path)) return setDropTarget(null);
+    e.preventDefault();
+    setDropTarget(target);
+  }
+
+  /** A heading, and what is under it. All of it takes a drop, not the heading alone. */
+  function sectionRows({ path, name, icon: Icon, about, empty }: Section, node: FolderNode) {
+    const open = !collapsed.has(path);
+    return (
+      <li
+        key={path}
+        className={cn("list-none pb-4", dropTarget === path && "bg-primary/10")}
+        onDragOver={(e) => dragOver(e, path)}
+        onDragLeave={() => setDropTarget((t) => (t === path ? null : t))}
+        onDrop={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          onDropOn(path);
+        }}
+      >
+        <button
+          type="button"
+          onClick={() => toggle(path)}
+          aria-expanded={open}
+          title={about}
+          data-testid={`section-${name.toLowerCase()}`}
+          className="group/section mx-1 mb-0.5 flex w-[calc(100%-0.5rem)] items-center gap-1 rounded-md px-1.5 py-1 text-left text-xs font-medium text-muted-foreground/80 hover:bg-muted"
+        >
+          <Icon className="mr-0.5 size-3.5 shrink-0" aria-hidden />
+          <span className="min-w-0 truncate">{name}</span>
+          <ChevronRight
+            className={cn(
+              "size-3 shrink-0 transition",
+              open && "rotate-90 opacity-0 group-hover/section:opacity-100 group-focus-visible/section:opacity-100"
+            )}
+          />
+        </button>
+        {open &&
+          (node.folders.length + node.files.length > 0 ? (
+            <ul>{nodes(node, 0)}</ul>
+          ) : (
+            <p className="px-2.5 py-1 text-xs text-muted-foreground/60">{empty}</p>
+          ))}
+      </li>
+    );
+  }
+
   function toggle(path: string) {
     setCollapsed((prev) => {
       const next = new Set(prev);
@@ -681,7 +758,8 @@ export function VaultTree({
     });
   }
 
-  const folderPaths = allFolderPaths(root);
+  // The sections are not folders: "collapse all" leaves them as they are.
+  const folderPaths = allFolderPaths(root).filter((path) => !sections.some((s) => s.section.path === path));
   const anyOpen = folderPaths.some((path) => !collapsed.has(path));
 
   return (
@@ -693,7 +771,9 @@ export function VaultTree({
         <div className={cn("flex justify-end", dense ? "px-2 pb-1" : "")}>
           <button
             type="button"
-            onClick={() => setCollapsed(anyOpen ? new Set(folderPaths) : new Set())}
+            onClick={() =>
+              setCollapsed((prev) => new Set([...SECTION_PATHS.filter((p) => hasDream && prev.has(p)), ...(anyOpen ? folderPaths : [])]))
+            }
             aria-label={anyOpen ? "Collapse all folders" : "Expand all folders"}
             title={anyOpen ? "Collapse all folders" : "Expand all folders"}
             className="grid size-6 place-items-center rounded text-muted-foreground transition hover:bg-muted hover:text-foreground"
@@ -741,7 +821,7 @@ export function VaultTree({
             Try again
           </button>
         </div>
-      ) : docs.length === 0 ? (
+      ) : docs.length === 0 && sections.length === 0 ? (
         <p className={cn("text-sm text-muted-foreground", dense && "px-2")}>
           {readOnly
             ? "Nothing shared with you yet."
@@ -750,7 +830,7 @@ export function VaultTree({
               : "No documents yet. Create one to start."}
         </p>
       ) : (
-        // Dropping on the list background moves the item to the vault root.
+        // Dropping on the list background moves the item to the vault root, which is Private where there are sections.
         <ul
           className={cn(
             dense ? "min-h-0 flex-1 overflow-y-auto" : "divide-y rounded-lg border",
@@ -764,10 +844,10 @@ export function VaultTree({
           onDragLeave={() => setDropTarget((t) => (t === "" ? null : t))}
           onDrop={(e) => {
             e.preventDefault();
-            onDropOn("");
+            onDropOn(hasDream ? PRIVATE : "");
           }}
         >
-          {nodes(root, 0)}
+          {sections.length > 0 ? sections.map((s) => sectionRows(s.section, s.node)) : nodes(root, 0)}
           {/* Still arriving — under what is already here, so the list reads as
               growing rather than as finished-but-short. */}
           {syncing && (

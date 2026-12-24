@@ -23,18 +23,16 @@ import { copyText } from "@markbase/ui/clipboard";
 import { CopyButton } from "@markbase/ui/copy-button";
 
 // Publishing a document to the web, in three parts the header composes: the
-// state (`usePublish`), the "Publish" button that opens the dialog, and the
-// dialog itself. They are separate because the header shows the button only
-// when there is room — in a narrow document column the same action is an item
-// in an overflow menu — and the state and the dialog must not live inside
-// either trigger: a menu item unmounts with its menu the moment it is chosen.
+// state (`usePublish`), what the menu item that opens the dialog says, and the
+// dialog itself. They are separate because the state and the dialog must not
+// live inside the menu: an item unmounts with its menu the moment it is chosen.
 //
 // What is published is a VERSION, not the live text: the public page keeps
 // showing the version that was chosen while the document goes on being
-// edited. So the button is lime whenever there is something to publish —
-// nothing public yet, or the document has moved on since the published
-// version — and the dialog offers the versions to choose from, with a check
-// beside the one that is live.
+// edited. So the item says "Publish to web" whenever there is something to
+// publish (nothing public yet, or the document has moved on since the
+// published version) and the dialog offers the versions to choose from, with a
+// check beside the one that is live.
 
 /** One version in the dialog's list. Mirrors the docs logic's VersionMeta. */
 export interface PublishVersion {
@@ -152,32 +150,9 @@ export function hasUnpublishedChanges(status: PublishStatus): boolean {
   return !status.published || status.behind === true;
 }
 
-/** What the button and the menu call it: "to web", since Knowledge is the other place a document can go. */
+/** What the menu calls it: "to web", since Knowledge is the other place a document can go. */
 export function publishLabel(status: PublishStatus): string {
   return hasUnpublishedChanges(status) ? "Publish to web" : "Published to web";
-}
-
-/** The "Publish to web" button for the doc header — lime whenever there is something to publish. */
-export function PublishButton({
-  publish,
-  onClick,
-}: {
-  publish: PublishControl;
-  /** Opens the PublishDialog the caller renders. */
-  onClick: () => void;
-}) {
-  const pending = hasUnpublishedChanges(publish.status);
-  return (
-    <Button
-      size="sm"
-      variant={pending ? "default" : "outline"}
-      onClick={onClick}
-      className="h-7 gap-1.5 px-2.5 text-xs"
-    >
-      <Globe className="size-3.5" />
-      {publishLabel(publish.status)}
-    </Button>
-  );
 }
 
 function versionName(v: PublishVersion): string {

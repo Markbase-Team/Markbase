@@ -1,13 +1,13 @@
 "use client";
 
-// The one switch for track changes: in the document's toolbar, in the bar
-// under the text and at the top of the Timeline panel. Each place passes its
+// The one switch for track changes: in the bar under the text and at
+// the top of the Timeline panel. Each place passes its
 // own spacing; what it says and does is the same everywhere.
 
 import { ToggleLeft, ToggleRight } from "lucide-react";
 import { cn } from "@markbase/ui/utils";
 
-/** What the switch says, wherever it is drawn: the toolbar's menu too. */
+/** What the switch says, wherever it is drawn. */
 export function trackingLabel(on: boolean): string {
   return on ? "Track changes on" : "Track changes off";
 }
