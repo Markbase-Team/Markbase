@@ -70,6 +70,8 @@ export class SyncNudges {
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private listening = false;
   private stopped = false;
+  /** Counts starts, so one that was overtaken by a restart does not connect. */
+  private turn = 0;
 
   constructor(private readonly opts: SyncNudgesOptions) {}
 
@@ -102,13 +104,14 @@ export class SyncNudges {
       this.opts.log?.("no WebSocket in this Node.js; syncing by polling");
       return;
     }
+    const turn = ++this.turn;
     let channel: NudgeChannel | null = null;
     try {
       channel = await (this.opts.fetchChannel ?? this.defaultFetchChannel)();
     } catch (e) {
       this.opts.log?.(`couldn't ask where to listen: ${e instanceof Error ? e.message : String(e)}`);
     }
-    if (this.stopped) return;
+    if (this.stopped || turn !== this.turn) return;
     if (!channel) {
       this.retryLater();
       return;
@@ -118,6 +121,16 @@ export class SyncNudges {
       (kind) => this.heard(kind),
       (listening) => this.setListening(listening)
     );
+  }
+
+  /** Listen again from the start: a new sign-in may be another account's, with its own topic. */
+  restart(): Promise<void> {
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    this.retryTimer = null;
+    this.disconnect?.();
+    this.disconnect = null;
+    this.setListening(false);
+    return this.start();
   }
 
   stop(): void {

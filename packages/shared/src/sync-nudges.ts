@@ -27,9 +27,10 @@ export const NUDGE_EVENT = "changed";
  * What changed. "content": a document's text, which the change feed reports.
  * "structure": anything else a sync keeps — a document made, renamed, moved
  * or deleted, a vault, a membership, an attachment — which a reconcile pass
- * picks up.
+ * picks up. "agents": nothing a sync keeps, but something for the computer's
+ * agents: a dream was started on one, or someone is about to pick one.
  */
-export const NUDGE_KINDS = ["content", "structure"] as const;
+export const NUDGE_KINDS = ["content", "structure", "agents"] as const;
 export type NudgeKind = (typeof NUDGE_KINDS)[number];
 
 export function isNudgeKind(value: string | null | undefined): value is NudgeKind {

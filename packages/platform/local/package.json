@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./app-cli": "./src/app-cli.ts",
+    "./agents": "./src/agents/index.ts",
     "./audit-hooks": "./src/audit-hooks.ts",
     "./claude-code": "./src/claude-code.ts",
     "./detect-claude": "./src/detect-claude.ts",

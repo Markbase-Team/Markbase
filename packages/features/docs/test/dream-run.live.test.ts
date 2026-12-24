@@ -54,7 +54,7 @@ describe.skipIf(!URL || !KEY || !ZEROTH_URL)("a vault's dream (live)", () => {
       }
     };
     const dream = async () => {
-      expect(await S.startDream(vault)).toBe(true);
+      expect(await S.startDream(vault, null)).toBe(true);
       return finish();
     };
     /** The dream's files by path, trashed ones left out. */
@@ -79,7 +79,7 @@ describe.skipIf(!URL || !KEY || !ZEROTH_URL)("a vault's dream (live)", () => {
   it("makes dream files that cite their documents, and leaves every human document as it was", async () => {
     const { vault, write, dream, files, humans } = await setup();
     expect(await S.checkDream(vault.id)).toEqual({ state: "never" });
-    expect(await S.startDream(vault)).toBe(false);
+    expect(await S.startDream(vault, null)).toBe(false);
     const fleet = await write("Fleet", "- gpu-fleet/eval host: H200\n- k3s/api bind: public");
     await write("Empty", "");
     const before = await humans();
@@ -93,6 +93,50 @@ describe.skipIf(!URL || !KEY || !ZEROTH_URL)("a vault's dream (live)", () => {
     // Run again with nothing changed: the same files, untouched.
     await dream();
     expect(await files()).toEqual(made);
+  }, 60_000);
+
+  it("says nothing of a document made private while the run went on", async () => {
+    const { vault, write, dream, finish, files } = await setup();
+    const pay = await write("Pay", "- people/pay: CANARY\n- money/pay: CANARY");
+    await write("Keep", "- people/office: Riga");
+    expect(await S.startDream(vault, null)).toBe(true);
+    await S.setDocumentPath(pay, "Private/Pay.md");
+    await finish();
+    const made = await files();
+    expect([...made.keys()]).toEqual(["dream/people.md"]);
+    expect(made.get("dream/people.md")!.text).toContain("office is Riga");
+    expect(made.get("dream/people.md")!.text).not.toContain("CANARY");
+    // The next run forgets it, and what the others said stays.
+    await dream();
+    expect((await files()).get("dream/people.md")!.text).toContain("office is Riga");
+  }, 60_000);
+
+  it.each(["its first dream", "a later dream"])("makes a page again that was left out of %s", async (first) => {
+    const { vault, write, dream, finish, files } = await setup();
+    const pay = await write("Pay", "- people/pay: 9000\n- office/rent: 10");
+    await write("Keep", "- office/city: Riga");
+    // With a page from an earlier run its file goes to the trash; without one it was never made.
+    if (first === "a later dream") await dream();
+    const hide = async () => {
+      expect(await S.startDream(vault, null)).toBe(true);
+      await S.setDocumentPath(pay, "Private/Pay.md");
+      await finish();
+      expect([...(await files()).keys()]).toEqual(["dream/office.md"]);
+      expect((await files()).get("dream/office.md")!.text).not.toContain("rent");
+    };
+    await hide();
+    // Back in Knowledge: everything it said is there again.
+    await S.setDocumentPath(pay, "Knowledge/Pay.md");
+    await dream();
+    expect((await files()).get("dream/people.md")!.text).toContain("pay is 9000");
+    expect((await files()).get("dream/office.md")!.text).toContain("rent is 10");
+    // Left private, and another document needs a page of that name.
+    await hide();
+    await write("Team", "- people/lead: Sam");
+    await dream();
+    const people = (await files()).get("dream/people.md")!.text;
+    expect(people).toContain("lead is Sam");
+    expect(people).not.toContain("9000");
   }, 60_000);
 
   it("follows a changed document, and reads only what people have accepted", async () => {
@@ -120,7 +164,7 @@ describe.skipIf(!URL || !KEY || !ZEROTH_URL)("a vault's dream (live)", () => {
     const file = (await files()).get("dream/gpu-fleet.md")!;
     await setMarkdown(file.id, `Ask Sam first.\n\n${file.text}`);
     await write("More", "- gpu-fleet/count: 4");
-    expect(await S.startDream(vault)).toBe(true);
+    expect(await S.startDream(vault, null)).toBe(true);
     const during = (await files()).get("dream/gpu-fleet.md")!.text;
     await setMarkdown(file.id, during.replace("Ask Sam first.", "Ask Sam or Kim first."));
     await finish();
@@ -185,9 +229,9 @@ describe.skipIf(!URL || !KEY || !ZEROTH_URL)("a vault's dream (live)", () => {
   it("takes up a run whose start it never heard back about", async () => {
     const { vault, write, finish, files } = await setup();
     await write("Fleet", "- gpu-fleet/eval host: H200");
-    await S.startDream(vault);
+    await S.startDream(vault, null);
     await admin.schema("docs").from("dreams").update({ run_id: null }).eq("vault_id", vault.id);
-    expect(await S.startDream(vault)).toBe(true);
+    expect(await S.startDream(vault, null)).toBe(true);
     expect(await finish()).toMatchObject({ error: null });
     expect([...(await files()).keys()]).toEqual(["dream/gpu-fleet.md"]);
     const { data } = await admin.schema("docs").from("dream_texts").select("read, sent").eq("vault_id", vault.id);
@@ -199,7 +243,7 @@ describe.skipIf(!URL || !KEY || !ZEROTH_URL)("a vault's dream (live)", () => {
     const old = await write("Plan", "The trial is 30 days.\n\n- gpu-fleet/count: 4");
     await write("Decisions", "The trial is 14 days as decided on 12 December.");
     const [a, b] = [await write("A", "The discount is 20%."), await write("B", "The discount is 15%.")];
-    await S.startDream(vault);
+    await S.startDream(vault, null);
     await Promise.all([finish(), finish(), finish()]);
     expect(await text(old)).toContain("The trial is 14 days");
     expect(await S.readDocCrdt(old, "", (doc) => S.revisionsOf(doc).revisions.length)).toBe(1);
@@ -207,7 +251,7 @@ describe.skipIf(!URL || !KEY || !ZEROTH_URL)("a vault's dream (live)", () => {
     expect([...(await files()).keys()]).toEqual(["dream/gpu-fleet.md"]);
 
     // A call that never finished saving is taken over once it is stale.
-    await S.startDream(vault);
+    await S.startDream(vault, null);
     const savingAt = (minutesAgo: number) => admin.schema("docs").from("dreams").update({ saving_at: new Date(Date.now() - minutesAgo * 60_000).toISOString() }).eq("vault_id", vault.id);
     await savingAt(1);
     await new Promise((r) => setTimeout(r, 4000));

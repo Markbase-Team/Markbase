@@ -6,6 +6,7 @@
 import { existsSync, readdirSync } from "node:fs";
 import { syncHeaders } from "@markbase/local/vault/sync-headers";
 import { SyncNudges } from "@markbase/local/vault/sync-nudges";
+import { startDreamHelper } from "@markbase/local/agents";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
@@ -156,6 +157,8 @@ export async function startVaultSyncDaemons(): Promise<VaultSyncHandle | null> {
     log: (m) => console.log(`[vault-sync] ${m}`),
   });
   void nudges.start();
+  // Dreams this account runs on an agent of this computer.
+  const dreams = startDreamHelper({ appUrl: cfg.appUrl, apiKey: () => cfg.apiKey, nudges, log: (m) => console.log(m) });
 
   /** Start one folder syncing. The supervisor calls this; so does the fallback. */
   const startOne = async (t: { vaultId?: string; name: string; dir: string }) => {
@@ -250,6 +253,7 @@ export async function startVaultSyncDaemons(): Promise<VaultSyncHandle | null> {
 
   return {
     stop: async () => {
+      dreams.stop();
       await supervisor.stop();
       if (stopLegacy) await stopLegacy();
       nudges.stop();

@@ -71,6 +71,8 @@ const GUARDED: ReadonlyArray<{ prefix: string; identity: Identity }> = [
   // account-level, so nobody anonymous has business there.
   { prefix: "/api/v1/docs", identity: "optional" },
   { prefix: "/api/v1/vaults", identity: "required" },
+  // The questions of a dream that an agent on its owner's computer answers.
+  { prefix: "/api/v1/dreams", identity: "required" },
   // Assets are mostly account-level too, but `GET ?doc=` is the one route to
   // a document's images: a guest on a share link must see them, and so must
   // anyone reading a published page. The handler decides who sees which file

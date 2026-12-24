@@ -5,6 +5,7 @@ import type { Actor } from "./auth";
 import { editDocCrdt, readDocCrdt } from "./doc-crdt";
 import { getDocument, type DocumentRow } from "./documents";
 import { editAsDream, stillInKnowledge } from "./dream-files";
+import { nudgeDocText } from "./sync-nudges";
 import type { ZerothCheck, ZerothDisagreement } from "./zeroth";
 
 // What becomes of each place a dream found two documents disagree.
@@ -234,6 +235,7 @@ export async function settleConflict(conflict: ConflictOf, choice: ConflictChoic
       return true;
     });
     if (!result) return false;
+    await nudgeDocText(row.id);
   }
   const { error } = await db().update({ state: "settled", settled_by: by.userId }).eq("vault_id", conflict.vaultId).eq("finding_id", conflict.id).eq("state", "open");
   if (error) throw error;

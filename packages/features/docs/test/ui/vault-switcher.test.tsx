@@ -14,7 +14,7 @@ import { fakeNavigation, fakeVaultsPort, withNavigation, withPorts } from "./fak
 let dreams = false;
 let flags: string[] = [];
 vi.mock("@markbase/ui/flags", () => ({ useFlag: (name: string) => flags.includes(name) }));
-vi.mock("@markbase/shared/api-client", () => ({ api: { request: vi.fn(async () => Response.json({ available: dreams, state: "never" })), json: vi.fn(async (path: string) => (path.endsWith("/dream") ? { available: dreams, state: "never" } : path.endsWith("/trash") ? { docs: [], more: false } : { webhooks: [] })) } }));
+vi.mock("@markbase/shared/api-client", () => ({ api: { request: vi.fn(async () => Response.json({ available: dreams, state: "never" })), json: vi.fn(async (path: string) => (/\/dream(\?|$)/.test(path) ? { available: dreams, state: "never" } : path.endsWith("/trash") ? { docs: [], more: false } : { webhooks: [] })) } }));
 
 
 function switcher() {

@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { supabase } from "./supabase";
 import { isProvider, type Provider } from "@markbase/shared/agent-sessions";
 import type { KeyCapability } from "@markbase/shared/auth";
+import { COMPUTER_ON_MS, type LocalAgent } from "@markbase/shared/agents";
 import { agentOfKey, type AgentId, type ConnectedAgent } from "@markbase/shared/connect-links";
 
 export type ApiScope = "read" | "write";
@@ -265,6 +266,28 @@ export async function hasClaudeCode(ownerId: string): Promise<boolean> {
     .limit(1);
   if (error) throw error;
   return (data?.length ?? 0) > 0;
+}
+
+/** Write down which agents the computer using this key has. */
+export async function saveLocalAgents(keyId: string, ownerId: string, agents: LocalAgent[]): Promise<void> {
+  const { error } = await supabase
+    .from("api_keys")
+    .update({ local_agents: { at: new Date().toISOString(), agents } })
+    .eq("id", keyId)
+    .eq("owner_id", ownerId);
+  if (error) throw error;
+}
+
+/** The agents on each of the account's computers that is on, as it last said. */
+export async function computersOf(ownerId: string): Promise<LocalAgent[][]> {
+  const { data, error } = await supabase
+    .from("api_keys")
+    .select("local_agents")
+    .eq("owner_id", ownerId)
+    .not("local_agents", "is", null)
+    .returns<{ local_agents: { at: string; agents: LocalAgent[] } }[]>();
+  if (error) throw error;
+  return data.filter((key) => Date.now() - Date.parse(key.local_agents.at) < COMPUTER_ON_MS).map((key) => key.local_agents.agents);
 }
 
 /**

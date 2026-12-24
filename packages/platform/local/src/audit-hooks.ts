@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { accessSync, constants, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { AGENT_NAMES, type AgentId } from "@markbase/shared/agents";
 import { appCliShimTarget } from "./app-cli";
 import { isJsonObject, type Json, type JsonObject } from "./json";
 import type { McpInstallResult } from "./mcp-install";
@@ -25,13 +26,10 @@ import type { McpInstallResult } from "./mcp-install";
 // cannot be read as JSON, or cannot be written, is left exactly as it was.
 
 /** The agents that take hooks: the MCP targets minus Claude Desktop, which has no file tools. */
-export type HookAgent = "claude-code" | "codex" | "cursor";
+const HOOK_AGENT_IDS = ["claude-code", "codex", "cursor"] as const satisfies readonly AgentId[];
+export type HookAgent = (typeof HOOK_AGENT_IDS)[number];
 
-export const HOOK_AGENTS: { target: HookAgent; name: string }[] = [
-  { target: "claude-code", name: "Claude Code" },
-  { target: "codex", name: "Codex" },
-  { target: "cursor", name: "Cursor" },
-];
+export const HOOK_AGENTS: { target: HookAgent; name: string }[] = HOOK_AGENT_IDS.map((target) => ({ target, name: AGENT_NAMES[target] }));
 
 export interface AuditHookResult {
   target: HookAgent;

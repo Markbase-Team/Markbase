@@ -1232,6 +1232,28 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "why": "A dream costs money, so a person starts it."
   },
   {
+    "id": "docs_takeDreamWork",
+    "method": "POST",
+    "path": "/dreams/work",
+    "capability": null,
+    "connectionAccess": "owner",
+    "scope": "write",
+    "summary": "Take the questions of a dream that runs on this computer's agent",
+    "humanOnly": true,
+    "why": "The desktop app and `markbase start` ask for this on their own; it is not something an agent decides to do."
+  },
+  {
+    "id": "docs_answerDreamWork",
+    "method": "POST",
+    "path": "/dreams/work/:id",
+    "capability": null,
+    "connectionAccess": "owner",
+    "scope": "write",
+    "summary": "Answer a question of a dream",
+    "humanOnly": true,
+    "why": "The desktop app and `markbase start` send this on their own; it is not something an agent decides to do."
+  },
+  {
     "id": "docs_docDream",
     "method": "GET",
     "path": "/docs/:id/dream",

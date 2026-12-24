@@ -1,3 +1,4 @@
+import type { DreamReply } from "@markbase/shared/agents";
 import type { JsonObject } from "@markbase/shared/json";
 import { fetchWithTimeout, TRANSFER_TIMEOUT_MS } from "@markbase/shared/timeout-fetch";
 
@@ -51,6 +52,16 @@ export type ZerothPage =
   | { id: string; status: "live"; slug: string; title: string; body: string }
   | { id: string; status: "merged" | "deleted"; slug: string; title: string; mergedInto: string | null };
 
+/** A question a run waits on, when its caller answers them. `context` is what several questions share. */
+export interface ZerothRequest {
+  id: string;
+  task: "extract" | "judge";
+  system: string;
+  context?: string;
+  prompt: string;
+  schema: JsonObject;
+}
+
 /** Zeroth answered with an error. */
 export class ZerothError extends Error {
   readonly status: number;
@@ -82,8 +93,11 @@ async function call<T>(method: string, path: string, body?: object): Promise<T> 
 export const zeroth = {
   createProject: (name: string) => call<{ id: string }>("POST", "", { name }),
   deleteProject: (project: string) => call<void>("DELETE", `/${project}`),
-  /** `forget`: documents to leave no trace of in the pages. */
-  startRun: (project: string, documents: ZerothDocument[], forget: string[]) => call<ZerothRun>("POST", `/${project}/runs`, { documents, forget, check: true }),
+  /** `forget`: documents to leave no trace of in the pages. `ownModel`: the run's questions wait for `requests`, and Zeroth's model is not used. */
+  startRun: (project: string, documents: ZerothDocument[], forget: string[], ownModel: boolean) => call<ZerothRun>("POST", `/${project}/runs`, { documents, forget, check: true, ...(ownModel && { model: "caller" }) }),
+  /** Keep the questions being answered, and take more. Not active: no run waits for answers. */
+  requests: (project: string, holding: string[], take: number) => call<{ active: boolean; requests: ZerothRequest[] }>("POST", `/${project}/requests`, { holding, take }),
+  answer: (project: string, id: string, reply: DreamReply) => call<void>("POST", `/${project}/requests/${id}`, reply),
   run: (project: string, id: string) => call<ZerothRun>("GET", `/${project}/runs/${id}`),
   pages: async (project: string) => (await call<{ pages: ZerothPage[] }>("GET", `/${project}/pages`)).pages,
   editPage: (project: string, id: string, edit: { title: string; body: string }) => call<ZerothPage>("PATCH", `/${project}/pages/${id}`, edit),
