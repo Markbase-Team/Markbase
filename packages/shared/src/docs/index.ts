@@ -9,9 +9,7 @@
 // server's.
 export {
   SupabaseDocPubSub,
-  LEGACY_PUBLIC_RELAY,
   docTopic,
-  legacyDocTopic,
   bytesToBase64,
   base64ToBytes,
 } from "./crdt-supabase";

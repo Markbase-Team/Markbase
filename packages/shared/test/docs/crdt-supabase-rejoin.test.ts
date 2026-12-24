@@ -33,7 +33,7 @@ function setup() {
     // As realtime-js does: leaving a channel closes it, and says so.
     removeChannel: async (ch: FakeChannel) => ch.status("CLOSED"),
   };
-  return { opened, pubsub: new SupabaseDocPubSub(client as unknown as SupabaseClient, false) };
+  return { opened, pubsub: new SupabaseDocPubSub(client as unknown as SupabaseClient) };
 }
 
 describe("SupabaseDocPubSub: a channel that is lost", () => {
