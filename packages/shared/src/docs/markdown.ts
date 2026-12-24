@@ -433,6 +433,16 @@ export function emptyDoc(): Node {
 }
 
 /**
+ * The empty document as plain JSON: the editor's first frame, before the CRDT
+ * replaces it. `emptyDoc().toJSON()` is not plain: ProseMirror hands out its
+ * own `attrs` objects, which have no prototype, and React refuses to pass such
+ * an object from a server page to a client component, so the page answers 500.
+ */
+export function emptyDocJson(): DocJSON {
+  return JSON.parse(JSON.stringify(emptyDoc())) as DocJSON;
+}
+
+/**
  * The document's title, or null when it has none yet (callers fall back to the
  * filename).
  *

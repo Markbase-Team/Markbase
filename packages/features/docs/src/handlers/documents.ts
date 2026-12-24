@@ -3,9 +3,9 @@ import {
   docExcerpt,
   docToMarkdown,
   emptyDoc,
+  emptyDocJson,
   getMarkdown,
   markdownToDoc,
-  type DocJSON,
   retitleLeadingH1,
   setMarkdown,
   accountOf,
@@ -277,7 +277,7 @@ export const readDocEndpoint = endpoint({
         }))
       : Promise.resolve({
           content: auth.doc.content,
-          doc_json: emptyDoc().toJSON() as DocJSON,
+          doc_json: emptyDocJson(),
           review: null,
         }),
   ]);

@@ -1,5 +1,5 @@
 import { notFound, redirect } from "next/navigation";
-import { emptyDoc, type DocJSON } from "@markbase/shared/docs";
+import { emptyDocJson } from "@markbase/shared/docs";
 import { getCurrentUser } from "@/lib/supabase/server";
 import {
   getDocument,
@@ -83,7 +83,7 @@ export default async function ShareLinkPage({
           title: doc.title,
           // The first frame only, as in the signed-in editor (`?derive=0`):
           // the CRDT replaces it on bind.
-          doc_json: emptyDoc().toJSON() as DocJSON,
+          doc_json: emptyDocJson(),
           version: doc.version,
           // Seed only — used if this doc has no cloud CRDT yet, in which case
           // the row's markdown is the truth. Otherwise the CRDT wins on bind.

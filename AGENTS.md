@@ -32,6 +32,7 @@ copy drifts, and the bug it causes shows up somewhere else.
 | Tell the error tracker about a failure | nothing: `answerFailure` and `logFailure` already do, through the reporter `apps/web/src/instrumentation.ts` sets from `SENTRY_DSN` (`setFailureReporter`) | posting to Sentry, or reading `SENTRY_DSN`, anywhere else |
 | Is this JSON value an object? | `isJsonObject(v)` — `@markbase/shared/json` | a local `isRecord` / `isObject` |
 | Check a secret a caller presents (invite code, webhook secret, signature) | `secretsMatch(given, expected)` — `@markbase/server/secrets` | `timingSafeEqual` by hand |
+| An empty document as JSON (the editor's first frame) | `emptyDocJson()` — `@markbase/shared/docs` | `emptyDoc().toJSON()`, which a server page cannot pass to a client component |
 | The lines of a text | `linesOf(text)` — `@markbase/shared/docs` | `split("\n")` with a trailing-newline fixup |
 | Name an agent as its owner's ("Jessie's Claude") | `agentLabel(owner, provider)` — `@markbase/shared/attribution` | building the string; `agentName` (`@markbase/shared/docs`) is the tool's name alone |
 | A document's front-matter fields (`covers`, `status`, …) | `readCoreFields(properties)` — `@markbase/shared/docs` | parsing `covers` yourself |
