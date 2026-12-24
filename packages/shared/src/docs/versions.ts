@@ -162,11 +162,11 @@ export function versionContent(doc: Y.Doc, index: number): string {
   const entries = log(doc).toArray();
   if (index < 0 || index >= base + entries.length) throw new Error(`No version ${index}`);
   if (index < base) throw new ArchivedVersionError(index);
-  return contentAt(entries, index - base, base);
+  return contentAt(entries, index - base);
 }
 
-/** The text of `entries[at]`, from the nearest keyframe at or before it. `base` names versions in errors. */
-function contentAt(entries: readonly VersionEntry[], at: number, base: number): string {
+/** The text of `entries[at]`, from the nearest keyframe at or before it. */
+function contentAt(entries: readonly VersionEntry[], at: number): string {
   let start = at;
   while (start > 0 && entries[start].full === undefined) start--;
 
@@ -177,31 +177,45 @@ function contentAt(entries: readonly VersionEntry[], at: number, base: number): 
     const patch = entries[i].patch;
     if (patch === undefined) continue;
     const next = applyPatch(content, patch);
-    // `false` means the patch didn't apply — impossible unless an entry was
-    // corrupted, and silently returning the wrong text would be worse than saying so.
-    if (next === false) throw new Error(`Version ${base + i} could not be reconstructed`);
+    // Written at the same moment as another version: the text it was made
+    // from may be before the keyframe.
+    if (next === false) return contentsOf(entries.slice(0, at + 1))[at];
     content = next;
   }
   return content;
 }
 
 /**
- * The markdown of each of `entries`, in order, each built from the one before
- * it. `entries` must start at a keyframe (version 0, or the first version the
- * CRDT or an archive read holds); `base` is its index, for errors.
+ * The text a patch makes, given the texts of the versions before it.
+ *
+ * Normally it applies to the last of them. Two writers who record a version at
+ * the same moment (two agents editing, two devices offline) each make their
+ * patch from the version both had, and the merge puts one after the other. The
+ * second then may not apply to the first's text, but does to the one it was
+ * made from, and gives what its writer had. The next version is made from
+ * that, so the versions after it read as they were written.
+ *
+ * A patch that applies to none of them changes nothing. It must not throw:
+ * every read of the document and every new version goes through here, so one
+ * bad entry would leave a document nobody can open or save.
  */
-export function contentsOf(entries: readonly VersionEntry[], base = 0): string[] {
+function patched(before: readonly string[], patch: string): string {
+  for (let i = before.length - 1; i >= 0; i--) {
+    const next = applyPatch(before[i], patch);
+    if (next !== false) return next;
+  }
+  return before.at(-1) ?? "";
+}
+
+/**
+ * The markdown of each of `entries`, in order, each built from the one before
+ * it (see `patched` for two written at once). `entries` must start at a
+ * keyframe: version 0, or the first version the CRDT or an archive read holds.
+ */
+export function contentsOf(entries: readonly VersionEntry[]): string[] {
   const contents: string[] = [];
-  let content = "";
   for (const entry of entries) {
-    if (entry.patch === undefined) {
-      content = entry.full ?? content;
-    } else {
-      const next = applyPatch(content, entry.patch);
-      if (next === false) throw new Error(`Version ${base + contents.length} could not be reconstructed`);
-      content = next;
-    }
-    contents.push(content);
+    contents.push(entry.patch === undefined ? (entry.full ?? contents.at(-1) ?? "") : patched(contents, entry.patch));
   }
   return contents;
 }
@@ -213,7 +227,7 @@ export function contentsOf(entries: readonly VersionEntry[], base = 0): string[]
  * needs them all (line credit).
  */
 export function versionContents(doc: Y.Doc): string[] {
-  return contentsOf(log(doc).toArray(), archivedCount(doc));
+  return contentsOf(log(doc).toArray());
 }
 
 /** Who and what a version is credited to, and when. */
