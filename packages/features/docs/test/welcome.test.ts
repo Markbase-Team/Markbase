@@ -1,31 +1,33 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { checkpoint, createDoc, getMarkdown } from "@markbase/shared/docs";
-import { FIRST_PROMPT } from "@markbase/shared/connect-links";
+import { TOUR_DOC_PATH, TOUR_LINK_LINE, TOUR_OUTDATED_LINE, checkpoint, createDoc, getMarkdown } from "@markbase/shared/docs";
 import type { Doc as YDoc } from "yjs";
 
-// A new account's Welcome document meets track changes in use: it is made,
-// then an agent edits it, and the edit shows as two revisions to accept or
-// reject. The store is faked with one in-memory Y.Doc that records a version
-// when the text changes, as the real one does; the revisions are worked out
-// by the real code.
+// A new account's first documents: one an agent has edited, with the edits to
+// accept or reject, a comment and a conflict with the other. The store is faked
+// with in-memory Y.Docs that record a version when the text changes, as the
+// real one does; the revisions are worked out by the real code.
 
-let doc: YDoc;
-const created: { content: string; path: string | null | undefined }[] = [];
-const comments: { quotedText: string; anchorFrom: number }[] = [];
+const docs = new Map<string, YDoc>();
+const created: { id: string; content: string; path: string | null | undefined }[] = [];
+const comments: { doc: { id: string }; quotedText: string; author: { name: string } }[] = [];
+const conflicts: { vaultId: string; sides: { docId: string; quote: string; correction: string }[] }[] = [];
 
 vi.mock("../src/server/documents", () => ({
   createDocument: async (input: { content: string; path?: string | null; by: { name: string } }) => {
-    created.push({ content: input.content, path: input.path });
-    doc = createDoc(input.content);
+    const id = `doc_${created.length + 1}`;
+    created.push({ id, content: input.content, path: input.path });
+    const doc = createDoc(input.content);
     checkpoint(doc, { agents: [input.by.name], label: "Created" });
-    return { id: "doc_1", version: 1, content: input.content };
+    docs.set(id, doc);
+    return { id, version: 1, content: input.content };
   },
 }));
 vi.mock("../src/server/doc-crdt", async (importOriginal) => {
   const real = await importOriginal<typeof import("../src/server/doc-crdt")>();
   return {
     ...real,
-    editDocCrdt: async (_id: string, _seed: string, by: { actor: Parameters<typeof real.versionCredit>[0] }, fn: (d: YDoc) => void) => {
+    editDocCrdt: async (id: string, _seed: string, by: { actor: Parameters<typeof real.versionCredit>[0] }, fn: (d: YDoc) => void) => {
+      const doc = docs.get(id)!;
       const before = getMarkdown(doc);
       fn(doc);
       if (getMarkdown(doc) !== before) checkpoint(doc, real.versionCredit(by.actor));
@@ -33,57 +35,55 @@ vi.mock("../src/server/doc-crdt", async (importOriginal) => {
     },
   };
 });
-vi.mock("../src/server/comments", () => ({
-  createComment: async (c: { quotedText: string; anchorFrom: number }) => {
-    comments.push(c);
-  },
+vi.mock("../src/server/comments", () => ({ createComment: async (c: (typeof comments)[number]) => void comments.push(c) }));
+vi.mock("../src/server/conflicts", () => ({
+  openConflictBetween: async (vaultId: string, found: { sides: (typeof conflicts)[number]["sides"] }) => void conflicts.push({ vaultId, sides: found.sides }),
 }));
 
-const { seedWelcomeDoc, welcomeAfterAgentEdit, WELCOME_AGENT_EDIT, WELCOME_DOC_PATH } = await import("../src/server/welcome");
+const { seedWelcomeDoc, welcomeAfterAgentEdit, WELCOME_AGENT_EDIT } = await import("../src/server/welcome");
 const { revisionsOf } = await import("../src/server/revisions");
 
-beforeEach(() => {
-  created.length = 0;
-  comments.length = 0;
+beforeEach(async () => {
+  docs.clear();
+  for (const list of [created, comments, conflicts]) list.length = 0;
+  await seedWelcomeDoc("user_1", "vault_1");
 });
+const tour = () => created.find((d) => d.path === TOUR_DOC_PATH)!;
 
-describe("the Welcome document", () => {
-  it("arrives with an agent's edit marked as two revisions, credited to Markbase's Claude", async () => {
-    await seedWelcomeDoc("user_1", "vault_1");
-    expect(created[0].path).toBe(WELCOME_DOC_PATH);
-    const { revisions, tracking } = revisionsOf(doc);
+describe("a new account's first documents", () => {
+  it("arrive with an agent's edits to accept or reject, credited to Markbase's Claude", () => {
+    const { revisions, tracking } = revisionsOf(docs.get(tour().id)!);
     expect(tracking).toBe(true);
-    expect(revisions).toHaveLength(2);
-    expect(revisions.map((r) => r.kind).sort()).toEqual(["added", "changed"]);
-    expect(revisions.find((r) => r.kind === "changed")?.was).toContain("This is your first document");
-    expect(revisions.find((r) => r.kind === "changed")?.now).toContain("Your first document:");
-    expect(revisions.find((r) => r.kind === "added")?.now).toContain("An agent just made two edits here");
-    expect(revisions.map((r) => r.by)).toEqual([
-      [{ name: "Markbase's Claude", agent: true }],
-      [{ name: "Markbase's Claude", agent: true }],
-    ]);
+    expect(revisions).toHaveLength(WELCOME_AGENT_EDIT.length);
+    expect(revisions.map((r) => r.kind).sort()).toEqual(["changed", "changed", "removed", "removed"]);
+    // The two the tour points at, by the line they are on.
+    expect(revisions.find((r) => r.now?.startsWith(TOUR_LINK_LINE))?.now).toContain("[[Beta FAQ]]");
+    expect(revisions.find((r) => r.now?.startsWith(TOUR_OUTDATED_LINE))?.was).toContain("50");
+    for (const r of revisions) expect(r.by).toEqual([{ name: "Markbase's Claude", agent: true }]);
   });
 
-  it("finds every passage the edit changes in the text as made, so none is silently skipped", async () => {
-    await seedWelcomeDoc("user_1", "vault_1");
+  it("hold every passage the edit changes, so none is silently skipped", () => {
     for (const { was, now } of WELCOME_AGENT_EDIT) {
-      expect(created[0].content).toContain(was);
-      expect(welcomeAfterAgentEdit(created[0].content)).toContain(now);
+      expect(tour().content).toContain(was);
+      expect(welcomeAfterAgentEdit(tour().content)).toContain(now);
     }
   });
 
-  it("anchors the sample comment in the edited text", async () => {
-    await seedWelcomeDoc("user_1", "vault_1");
-    expect(comments).toHaveLength(1);
-    const text = getMarkdown(doc);
-    expect(text).toContain("**Comments.**");
-    expect(comments[0].anchorFrom).toBeGreaterThan(0);
+  it("have the document the link names, which says the number the agent wrote", () => {
+    const faq = created.find((d) => d.path === "Beta FAQ.md")!;
+    expect(faq.content).toContain(`${TOUR_OUTDATED_LINE} 80 people`);
   });
 
-  it("sends the person to Connections with the same first prompt, not to the command line", async () => {
-    await seedWelcomeDoc("user_1", "vault_1");
-    expect(created[0].content).toContain("Open **Connections** in the sidebar");
-    expect(created[0].content).toContain(`> ${FIRST_PROMPT}`);
-    expect(created[0].content).not.toMatch(/npx|install-service|worker/i);
+  it("have a comment, and a conflict, on words that are still there after the edit", () => {
+    const text = getMarkdown(docs.get(tour().id)!);
+    expect(comments).toHaveLength(1);
+    expect(comments[0].doc.id).toBe(tour().id);
+    expect(text).toContain(comments[0].quotedText);
+    expect(conflicts).toHaveLength(1);
+    expect(conflicts[0].vaultId).toBe("vault_1");
+    const [here, there] = conflicts[0].sides;
+    expect(getMarkdown(docs.get(here.docId)!)).toContain(here.quote);
+    expect(getMarkdown(docs.get(there.docId)!)).toContain(there.quote);
+    expect([here.correction, there.correction]).toEqual([there.quote, here.quote]);
   });
 });

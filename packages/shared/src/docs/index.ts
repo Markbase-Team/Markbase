@@ -359,3 +359,4 @@ export {
 export type { TrashedDoc, VaultTrash } from "./trash";
 export type { ConflictChoice, DocConflict, DocDream, DreamStatus, VaultDream } from "./dream";
 export { DREAM_FOLDER, inDreamFolder, inKnowledge, inPrivate, intoKnowledge, intoPrivate, isPrivate, KNOWLEDGE, knowledgeOnceVault, PRIVATE_FOLDER, type VaultKind } from "./knowledge";
+export { TOUR_DOC_PATH, TOUR_FAQ_TITLE, TOUR_LINK_LINE, TOUR_OUTDATED_LINE } from "./tour";

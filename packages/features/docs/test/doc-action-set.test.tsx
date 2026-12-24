@@ -48,6 +48,7 @@ describe("DocActionSet", () => {
     show();
     fireEvent.click(within(await openMenu()).getByText("Share"));
     expect(onOpenShare).toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
     fireEvent.click(within(await openMenu()).getByText("Download"));
     await waitFor(() => expect(download).toHaveBeenCalledWith("doc"));
     fireEvent.click(within(await openMenu()).getByText("Publish to web"));

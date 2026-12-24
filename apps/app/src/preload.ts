@@ -419,6 +419,15 @@ const agent: AgentBridge = {
    * `{ ready: false }` — don't open the panel, the user is being asked to sign in.
    */
   ensureReady: () => ipcRenderer.invoke("claude-auth:ensure"),
+  // The onboarding's connect step signs in inside the page. Only what that
+  // takes: signing out stays with the sign-in window.
+  signIn: {
+    status: claude.authStatus,
+    start: claude.loginStart,
+    submitCode: claude.loginCode,
+    cancel: claude.loginCancel,
+    onEvent: claude.onLogin,
+  },
   /**
    * Open a local coding agent (claude-code / codex / cursor / claude-desktop) in
    * the vault's mounted folder. CLI agents open in a terminal; editor apps via

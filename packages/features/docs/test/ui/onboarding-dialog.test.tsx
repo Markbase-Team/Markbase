@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 import "./setup";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { OnboardingStep } from "../../src/ui/onboarding-dialog";
-import { fakeDefaultOpenerPort, fakeVaultsPort, withPorts } from "./fakes";
+import type { AgentPort } from "../../src/ui/ports";
+import { MAC_DOWNLOAD_URL } from "@markbase/shared/downloads";
+import { fakeDefaultOpenerPort, fakeSignIn, fakeVaultsPort, withPorts } from "./fakes";
 
 const track = vi.fn();
 vi.mock("../../src/funnels", () => ({ docsFunnel: { track: (...a: [string, string, object?]) => track(...a) } }));
@@ -99,7 +101,7 @@ describe("OnboardingDialog", () => {
   it("the connect step, alone: no step number, one show event, the page's address", async () => {
     const { view } = dialog(["connect"]);
     expect(screen.queryByText(/Step \d/)).toBeNull();
-    expect(screen.getByText("Let your agent read and edit your documents.")).toBeTruthy();
+    expect(screen.getByText("It edits your documents the same way, and you accept or reject.")).toBeTruthy();
     expect(await screen.findByText("Cursor")).toBeTruthy();
     // No sign-in / MCP address footer in onboarding.
     expect(screen.queryByText(/remote MCP server/)).toBeNull();
@@ -140,7 +142,47 @@ describe("OnboardingDialog", () => {
     expect(track.mock.calls.filter((c) => c[0] === "connect_modal.show")).toHaveLength(1);
   });
 
-  it("the connect step cannot be skipped: Continue opens once an agent is pressed", async () => {
+  it("on the website the sign-in is there, locked, with the app's download, and connecting can wait", () => {
+    const { onNext } = dialog(["connect"]);
+    const local = within(screen.getByTestId("local-agents"));
+    expect(local.getByText("Mac app only")).toBeTruthy();
+    for (const name of [/Claude/, /Codex/]) expect((local.getByRole("button", { name }) as HTMLButtonElement).disabled).toBe(true);
+    expect(local.getByRole("link", { name: "Download the Mac app" }).getAttribute("href")).toBe(MAC_DOWNLOAD_URL);
+    fireEvent.click(screen.getByText("Later"));
+    expect(onNext).toHaveBeenCalledTimes(1);
+    expect(track).toHaveBeenLastCalledWith("connect_modal.later", "web");
+  });
+
+  it("on the Mac: signs in to Claude here, code and all; Codex is coming soon", async () => {
+    const signIn = fakeSignIn();
+    const { onNext } = dialog(["connect"], 0, { isDesktop: true, ports: { agent: { signIn } as unknown as AgentPort } });
+    const local = within(screen.getByTestId("local-agents"));
+    expect(local.queryByText("Mac app only")).toBeNull();
+    expect((local.getByRole("button", { name: /Codex/ }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(local.getByRole("button", { name: /Claude/ }));
+    fireEvent.click(await screen.findByText("Sign in with a Claude plan"));
+    expect(signIn.start).toHaveBeenCalledWith("subscription");
+    // One that fails says why, and can be tried again.
+    act(() => signIn.emit({ type: "done", ok: false, error: "That code has expired." }));
+    expect(screen.getByRole("alert").textContent).toBe("That code has expired.");
+    fireEvent.click(screen.getByText("Use Anthropic Console (API billing)"));
+    expect(signIn.start).toHaveBeenLastCalledWith("console");
+    act(() => signIn.emit({ type: "needs-code" }));
+    fireEvent.change(screen.getByLabelText("Code from your browser"), { target: { value: "abc" } });
+    fireEvent.click(screen.getByText("Finish"));
+    expect(signIn.submitCode).toHaveBeenCalledWith("abc");
+    expect(onNext).not.toHaveBeenCalled();
+    act(() => signIn.emit({ type: "done", ok: true }));
+    expect(onNext).toHaveBeenCalledTimes(1);
+  });
+
+  it("goes straight on when this Mac is signed in already", async () => {
+    const { onNext } = dialog(["connect"], 0, { isDesktop: true, ports: { agent: { signIn: fakeSignIn(true) } as unknown as AgentPort } });
+    fireEvent.click(within(screen.getByTestId("local-agents")).getByRole("button", { name: /Claude/ }));
+    await waitFor(() => expect(onNext).toHaveBeenCalledTimes(1));
+  });
+
+  it("the connect step has no X: Continue opens once an agent is pressed", async () => {
     const openExternal = vi.fn();
     const { onNext } = dialog(["connect", "opener"], 0, {
       isDesktop: true,

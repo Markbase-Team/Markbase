@@ -46,7 +46,7 @@ const thread = (over: Partial<CommentView> = {}): CommentView => ({
   parentId: null,
   body: "Which dashboard?",
   authorName: "Sam",
-  authorId: "u2",
+  authorId: "u2", agent: false,
   at: Date.parse("2026-11-30T10:00:00Z"),
   resolved: false,
   quote: "Check the error-rate dashboard.",

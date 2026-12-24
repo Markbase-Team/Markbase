@@ -74,6 +74,19 @@ Negative: an address that was added and then withdrawn (the chip's X) is
 refused at sign-up; a rotated link (**New link**) refuses the old code with
 "That invite link is not valid any more".
 
+## B2. A new account on the website
+
+Needs an account that has never signed in, in a browser.
+
+1. Sign in. Expect no question about a vault: "My Vault" is made, and "What
+   you can do with Markbase" opens in it with the pointer on the first edit.
+2. Follow the pointer through its ten steps. Each ends when its control is
+   used, and the edits, the conflict and the panels are real.
+3. The last click opens "Do this with your own agent": the MCP agents on the
+   left, the Mac's sign-in locked on the right. **Later** closes it.
+4. Repeat with another account: **Skip tour** goes to that same step, and a
+   reload in the middle of the tour carries on where it was.
+
 ## C. A new account creating vaults
 
 Signed in as the invited account (desktop app, on the instance):

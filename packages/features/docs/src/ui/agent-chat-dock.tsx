@@ -49,6 +49,8 @@ import {
   setCurrentSession,
   subscribeCurrentSession,
 } from "./agent-session-store";
+import { Button } from "@markbase/ui/button";
+import { MAC_DOWNLOAD_URL } from "@markbase/shared/downloads";
 import { isDesktopApp } from "@markbase/shared/host";
 import { useStickToBottom } from "./stick-to-bottom";
 import { useDocsPorts } from "./ports";
@@ -561,6 +563,13 @@ export function AgentChatDock({
             <p className="mt-8 text-center text-sm text-muted-foreground">
               {desktopReady ? theme.greeting : "Native agent chat runs in the Markbase desktop app."}
             </p>
+          )}
+          {!desktopReady && (
+            <div className="flex justify-center font-sans">
+              <Button asChild variant="accent">
+                <a href={MAC_DOWNLOAD_URL}>Download the Mac app</a>
+              </Button>
+            </div>
           )}
           {turns.map((turn, i) => (
             <TurnView

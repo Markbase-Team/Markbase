@@ -223,6 +223,24 @@ export interface AgentSessionsPort {
   transcript(vaultId: string, sessionId: string): Promise<ChatTurn[] | null>;
 }
 
+/** How a sign-in to Claude is going. */
+export type AgentSignInEvent =
+  | { type: "url"; url: string }
+  /** The browser has a code for the person to bring back. */
+  | { type: "needs-code" }
+  | { type: "output"; text: string }
+  | { type: "done"; ok: boolean; error?: string };
+
+/** Signing in to Claude from the page, for the onboarding's connect step. One sign-in runs at a time. */
+export interface AgentSignInPort {
+  status(): Promise<{ loggedIn: boolean; error?: string }>;
+  /** Opens the browser. "subscription" bills a Claude plan, "console" the API. */
+  start(mode: "subscription" | "console"): void;
+  submitCode(code: string): void;
+  cancel(): void;
+  onEvent(cb: (event: AgentSignInEvent) => void): () => void;
+}
+
 /**
  * A coding agent on this machine. Null in a browser: the Claude tab then says
  * the chat needs the desktop app, and the external agents are not offered.
@@ -234,6 +252,8 @@ export interface AgentPort {
    * shut, the user is being asked to connect.
    */
   ensureReady(): Promise<{ ready: boolean; error?: string }>;
+  /** The same sign-in, in the page instead of the host's own window. */
+  signIn: AgentSignInPort;
   /** Open an external agent app (Codex, Cursor, …) in the vault's folder. */
   open(agentId: string, vaultId: string, docId?: string): Promise<Outcome>;
   chat: AgentChatPort;

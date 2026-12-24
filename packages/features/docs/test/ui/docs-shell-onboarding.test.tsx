@@ -1,17 +1,25 @@
 // @vitest-environment jsdom
 import "./setup";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import type { AnchorHTMLAttributes, ReactNode } from "react";
-import { NavigationProvider, type Navigation } from "@markbase/ui/navigation";
 import { PromptProvider } from "@markbase/ui/prompt-dialog";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { TOUR_DOC_PATH } from "@markbase/shared/docs";
 import { browserDocsPorts } from "../../src/ui/ports";
+import { LiveNavigation } from "./fakes";
 
 // The documents shell with the onboarding in it, against a fake API: a new
-// account gets "Create your first vault" then "Connect an agent" in one
-// modal, and the modal carries on when the empty state becomes the full one.
+// account's vault is made for it, the tour opens its first document, and the
+// connect step follows, carrying on when the empty state becomes the full one.
 
 vi.mock("../../src/funnels", () => ({ docsFunnel: { track: () => {} } }));
+
+// The editor itself needs a Supabase project; what is in the document is not asked here.
+vi.mock("../../src/ui/docs-workspace", () => ({ DocsWorkspace: () => null }));
+vi.mock("../../src/ui/onboarding-tour", () => ({
+  OnboardingTour: ({ docTitle, onDoc, onDone }: { docTitle: string; onDoc: boolean; onDone: () => void }) => (
+    <button type="button" onClick={onDone}>{`tour of ${docTitle}, ${onDoc ? "open" : "not open"}`}</button>
+  ),
+}));
 
 const { DocsShell } = await import("../../src/ui/docs-shell");
 const { resetOnboardingForTests } = await import("../../src/ui/onboarding-flow");
@@ -21,15 +29,13 @@ let vaultsList: { id: string; name: string }[] = [];
 const posts: string[] = [];
 
 const routes: Record<string, Handler> = {
-  "/api/v1/vaults": (_u, init) => {
-    if (init?.method === "POST") {
-      posts.push("/api/v1/vaults");
-      const vault = { id: "v1", name: "First Vault" };
-      vaultsList = [vault];
-      return { vault };
-    }
-    return { vaults: vaultsList };
+  "/api/v1/vaults": () => ({ vaults: vaultsList }),
+  "/api/v1/me/first-vault": () => {
+    posts.push("/api/v1/me/first-vault");
+    vaultsList = [{ id: "v1", name: "My Vault" }];
+    return { vault: vaultsList[0] };
   },
+  "/api/v1/docs": (url) => ({ docs: url.searchParams.get("vault") === "v1" ? [{ id: "d1", title: "What you can do with Markbase", path: TOUR_DOC_PATH, vault_id: "v1" }] : [] }),
   "/api/v1/me/profile": () => ({ connect_modal_seen: false }),
   "/api/v1/me/connect-modal": () => {
     posts.push("/api/v1/me/connect-modal");
@@ -52,46 +58,27 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-function Link({ href, children, ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & { href: string; children: ReactNode }) {
-  return (
-    <a href={href} {...rest}>
-      {children}
-    </a>
-  );
-}
-
-const navigation: Navigation = {
-  pathname: "/dashboard/documents",
-  searchParams: new URLSearchParams(""),
-  push: () => {},
-  refresh: () => {},
-  routes: { webhooks: () => "/dashboard/documents/webhooks" },
-  Link,
-};
-
 describe("DocsShell onboarding", () => {
-  it("a new account: create the first vault, then connect, in one modal", async () => {
+  it("a new account: a vault made for it, the tour in its first document, then connect", async () => {
+    window.history.replaceState(null, "", "/dashboard/documents");
     render(
-      <NavigationProvider value={navigation}>
+      <LiveNavigation>
         <PromptProvider>
           <DocsShell
             userId="u1"
             userName="Ada"
-            routing={{ docUrl: (doc, vault) => `/dashboard/documents${doc ? `/${doc}` : ""}${vault ? `?vault=${vault}` : ""}`, idFromPath: () => null }}
+            routing={{ docUrl: (doc, vault) => `/dashboard/documents${doc ? `/${doc}` : ""}${vault ? `?vault=${vault}` : ""}`, idFromPath: (path) => path.split("/")[3] ?? null }}
             ports={browserDocsPorts}
           >
             <div />
           </DocsShell>
         </PromptProvider>
-      </NavigationProvider>
+      </LiveNavigation>
     );
-    expect(await screen.findByText("Step 1 of 2")).toBeTruthy();
-    const modal = within(screen.getByRole("dialog"));
-    expect(modal.getByText("Create your first vault")).toBeTruthy();
-    fireEvent.click(modal.getByText("Create vault"));
-    expect(await screen.findByText("Step 2 of 2")).toBeTruthy();
-    expect(within(screen.getByRole("dialog")).getByText("Connect an agent")).toBeTruthy();
-    await waitFor(() => expect(posts).toEqual(["/api/v1/vaults", "/api/v1/me/connect-modal"]));
+    expect(screen.queryByText("Create your first vault")).toBeNull();
+    fireEvent.click(await screen.findByText("tour of What you can do with Markbase, open"));
+    expect(within(await screen.findByRole("dialog")).getByText("Do this with your own agent")).toBeTruthy();
+    await waitFor(() => expect(posts).toEqual(["/api/v1/me/first-vault", "/api/v1/me/connect-modal"]));
     await act(async () => {});
   });
 });

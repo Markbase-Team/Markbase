@@ -4,10 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import { Bot, FileText, HardDrive, Library } from "lucide-react";
 import { docsFunnel } from "../funnels";
 import { Button } from "@markbase/ui/button";
-import { ConnectAgents } from "@markbase/ui/connect-agents";
+import { cn } from "@markbase/ui/utils";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@markbase/ui/dialog";
 import { useDocsPorts } from "./ports";
-import { useSiteOrigin } from "./site-origin";
+import { ConnectStep } from "./connect-step";
 import { NewVaultForm, newVaultCopy, type VaultMeta } from "./new-vault-modal";
 import { MOUNT_VAULT_COPY, MountVaultForm } from "./mount-vault-form";
 
@@ -17,9 +17,12 @@ import { MOUNT_VAULT_COPY, MountVaultForm } from "./mount-vault-form";
  *   1. A vault — "create" for an account with none; "mount", on a Mac that has
  *      no vault as files yet, to pick one of the account's cloud vaults and a
  *      folder for it.
- *   2. "connect" — Connect an agent, shown once to each account (remembered per
+ *      On the website a new account's vault is made for it ("vault", no dialog).
+ *   2. "tour" — what an agent does, tried on the account's first document
+ *      (onboarding-tour.tsx). It happens in the page, so this modal is closed.
+ *   3. "connect" — Connect an agent, shown once to each account (remembered per
  *      account: GET /api/v1/me/profile's connect_modal_seen).
- *   3. "opener" — on the desktop, opening markdown files with the app: an
+ *   4. "opener" — on the desktop, opening markdown files with the app: an
  *      offer to become the Mac's default for .md, or, where it already is,
  *      a word that double-clicking one opens it here. Once per machine.
  *
@@ -28,16 +31,21 @@ import { MOUNT_VAULT_COPY, MountVaultForm } from "./mount-vault-form";
  * vault lands. Every question is asked here, in the window: the desktop app
  * shows no native dialog for any of it.
  *
- * No step can be skipped: there is no X, no "Not now", and Escape or a click
- * outside does nothing. Each step ends only by doing it. A desktop signup on
- * 2026-12-08 pressed "Not now" on the first step, which ended the whole
- * onboarding, and was left on an empty screen with no vault and no document.
+ * There is no X, and Escape or a click outside does nothing. A vault cannot be
+ * put off: a desktop signup on 2026-12-08 pressed "Not now" on that step, which
+ * ended the whole onboarding, and was left on an empty screen with no vault and
+ * no document. Connecting an agent can ("Later"): it was the step most new
+ * accounts stopped at, with documents behind it they could have been using. It
+ * is one click away after that, in the agent menu (see requestConnect).
  *
  * The connect step reports what happens to it (shown, an agent pressed) as
  * funnel events, since neither leaves a row of its own: a person who copies a
  * command and never runs it ends with no key.
  */
-export type OnboardingStep = "create" | "mount" | "connect" | "opener";
+export type OnboardingStep = "vault" | "create" | "mount" | "tour" | "connect" | "opener";
+
+/** The steps that are not in the modal: the page does them, or the person does them in the page. */
+const OUTSIDE: ReadonlySet<OnboardingStep> = new Set(["vault", "tour"]);
 
 export function OnboardingDialog({
   steps,
@@ -65,13 +73,15 @@ export function OnboardingDialog({
   openerStatus?: "ask" | "already";
 }) {
   const step = steps?.[index] ?? null;
-  const open = step !== null;
+  const open = step !== null && !OUTSIDE.has(step);
+  // "Step 2 of 3" counts what is asked in this modal.
+  const inModal = (steps ?? []).filter((s) => !OUTSIDE.has(s));
   // The create step's copy asks "where it lives on your Mac" only where the
   // form below can offer a folder — the same test the form makes (a vaults
   // port), so the title and the form never disagree.
   const { vaults } = useDocsPorts();
   const surface = isDesktop ? "desktop" : "web";
-  const numbered = (steps?.length ?? 0) > 1;
+  const numbered = inModal.length > 1;
 
   // connect_modal.show once per time the connect step comes up. React runs an
   // effect twice on mount in development, and a count that doubles there is a
@@ -100,8 +110,8 @@ export function OnboardingDialog({
       case "connect":
         return {
           icon: <Bot className="size-5" />,
-          title: "Connect an agent",
-          description: "Let your agent read and edit your documents.",
+          title: "Do this with your own agent",
+          description: "It edits your documents the same way, and you accept or reject.",
         };
       case "opener":
         return { icon: <FileText className="size-5" />, ...OPENER_COPY[openerStatus] };
@@ -113,12 +123,12 @@ export function OnboardingDialog({
   return (
     // Radix asks to close on Escape and on a click outside; the answer is no.
     <Dialog open={open} onOpenChange={() => {}}>
-      <DialogContent>
+      <DialogContent className={cn(step === "connect" && "sm:max-w-3xl")}>
         {header && (
           <DialogHeader showCloseButton={false}>
             {numbered && (
               <p className="text-xs font-medium text-muted-foreground">
-                Step {index + 1} of {steps?.length}
+                Step {step ? inModal.indexOf(step) + 1 : 0} of {inModal.length}
               </p>
             )}
             <DialogTitle className="flex items-center gap-2">
@@ -156,7 +166,7 @@ export function OnboardingDialog({
             cancelable={false}
           />
         )}
-        {step === "connect" && <ConnectStep surface={surface} isDesktop={isDesktop} onDone={onNext} />}
+        {step === "connect" && <ConnectStep surface={surface} onDone={onNext} />}
         {step === "opener" && <OpenerStep status={openerStatus} onDone={onNext} />}
       </DialogContent>
     </Dialog>
@@ -217,45 +227,5 @@ function OpenerStep({ status, onDone }: { status: "ask" | "already"; onDone: () 
         Set as default
       </Button>
     </div>
-  );
-}
-
-function ConnectStep({
-  surface,
-  isDesktop,
-  onDone,
-}: {
-  surface: "web" | "desktop";
-  isDesktop: boolean;
-  onDone: () => void;
-}) {
-  const origin = useSiteOrigin();
-  const { links } = useDocsPorts();
-  // Continue opens once an agent is pressed. The page cannot see the agent
-  // connect (that happens in the agent's own app), so pressing one is the step.
-  const [picked, setPicked] = useState(false);
-  return (
-    <>
-      {/* The address is the instance's own: the hosted MCP server is served by
-          the Markbase these vaults live on — not markbase://app on desktop. */}
-      {origin && (
-        <ConnectAgents
-          mcpUrl={`${origin}/mcp`}
-          footer={false}
-          // On desktop the page cannot follow cursor:// or vscode: itself; the
-          // app hands those install links to macOS.
-          openLink={isDesktop ? links.openExternal : undefined}
-          onAction={(agent) => {
-            setPicked(true);
-            docsFunnel.track("connect_modal.click", surface, { agent });
-          }}
-        />
-      )}
-      <div className="flex justify-end">
-        <Button type="button" disabled={!picked} onClick={onDone}>
-          Continue
-        </Button>
-      </div>
-    </>
   );
 }
