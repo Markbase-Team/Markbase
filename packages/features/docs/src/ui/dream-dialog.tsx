@@ -22,8 +22,9 @@ export function dreamLine(dream: Extract<VaultDream, { available: true }>): stri
   if (dream.state === "never") return "Nothing has been read yet.";
   if (dream.state === "idle") return dream.error ?? "The dream files are up to date with the last run.";
   const p = dream.progress;
-  if (!p || p.stage !== "dream") return "Getting ready";
-  return p.done < p.total ? `Read ${p.done} of ${p.total} changed documents` : "Tidying the dream files";
+  if (!p) return "Getting ready";
+  if (p.stage === "check") return p.done < p.total ? `Compared ${p.done} of ${p.total} changed documents` : "Saving what it found";
+  return p.stage === "dream" && p.done < p.total ? `Read ${p.done} of ${p.total} changed documents` : "Tidying the dream files";
 }
 
 /**
@@ -117,7 +118,7 @@ export function DreamDialog({ vault, onClose, onFiles }: { vault: { id: string; 
             Dream
           </DialogTitle>
           <DialogDescription>
-            Reads {KNOWLEDGE} in {vault.name} and keeps short pages about it in the dream folder, each line with its source. {PRIVATE_FOLDER} is not read, and your documents are not changed.
+            Reads {KNOWLEDGE} in {vault.name} and keeps short pages about it in the dream folder, each line with its source. {PRIVATE_FOLDER} is not read. Outdated text in your documents is corrected as a tracked change you can reject.
           </DialogDescription>
         </DialogHeader>
         {dream?.available === false ? (

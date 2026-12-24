@@ -53,6 +53,10 @@ delete from docs.vault_members;
 -- 2. Making it a team's: only what was chosen is shared.
 select throws_ok($$ select docs.make_team_vault('00000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-0000000000a2', '[]') $$,
   'P0002', null, 'only its owner can make a vault a team''s');
+update docs.dreams set run_id = '00000000-0000-0000-0000-0000000000c2' where vault_id = '00000000-0000-0000-0000-0000000000f1';
+select throws_ok($$ select docs.make_team_vault('00000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-0000000000a1', '[]') $$,
+  '55006', null, 'not while its dream runs: the pages it is saving can quote anything');
+update docs.dreams set run_id = null where vault_id = '00000000-0000-0000-0000-0000000000f1';
 select is(
   docs.make_team_vault('00000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-0000000000a1', jsonb_build_array(
     jsonb_build_object('id', pg_temp.id('Plan'), 'from', 'Plan.md', 'to', 'Knowledge/Plan.md'),
@@ -81,6 +85,7 @@ select pg_temp.doc('Tim odd', '/Knowledge/Tim odd.md', 'a2');
 select pg_temp.doc('Tim shared', 'Knowledge/Tim shared.md', 'a2');
 select pg_temp.doc('Page', 'dream/Page.md', 'a1', 'p3');
 select pg_temp.doc('Page kept', 'Private/Page kept.md', 'a1', 'p4');
+select pg_temp.doc('Page kept oddly', './/private//Page kept oddly.md', 'a1', 'p5');
 select is(pg_temp.may('a1'), array['Tim shared owner'], 'the owner can open what a teammate shared, and none of their private files');
 select is(pg_temp.may('a2'), array['Page editor', 'Plan editor'], 'a teammate can open the dream''s pages, but not one its owner made private');
 insert into docs.documents (title, owner_id, vault_id, tab_group_id, position, created_at)
@@ -89,6 +94,9 @@ insert into docs.documents (title, owner_id, vault_id, tab_group_id, position, c
 select is(pg_temp.may('a2'), array['Page editor', 'Plan editor', 'Plan tab editor'], 'a second tab is where its document is');
 update docs.documents set path = 'Private/Plan.md' where title = 'Plan';
 select is(pg_temp.may('a2'), array['Page editor'], 'made private, a document and its tabs are closed at once');
+update docs.documents set path = 'Knowledge/Plan.md', vault_id = '00000000-0000-0000-0000-0000000000f3' where title = 'Plan';
+select is(pg_temp.may('a2'), array['Page editor'], 'a tab left behind when its document went to another vault is private');
+update docs.documents set vault_id = '00000000-0000-0000-0000-0000000000f1' where title = 'Plan';
 update docs.documents set path = 'Knowledge/Plan.md' where title = 'Plan';
 insert into docs.members (doc_id, user_id, capability) values
   (pg_temp.id('Diary'), '00000000-0000-0000-0000-0000000000a3', 'viewer'),
@@ -149,7 +157,28 @@ select is(docs.accept_vault_invite('good', '00000000-0000-0000-0000-0000000000a3
 -- 6. Leaving, and going back to personal.
 select throws_ok($$ select docs.make_personal_vault('00000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-0000000000a1') $$,
   '23503', null, 'a vault with someone else in it stays a team''s');
+insert into docs.vault_invites (vault_id, email, token, invited_by) values ('00000000-0000-0000-0000-0000000000f1', 'tim@test.local', 'tim-1', '00000000-0000-0000-0000-0000000000a1');
+select docs.accept_vault_invite('tim-1', '00000000-0000-0000-0000-0000000000a2', 'tim@test.local');
+insert into docs.vault_invites (vault_id, email, token, invited_by) values
+  ('00000000-0000-0000-0000-0000000000f1', 'tim@test.local', 'tim-2', '00000000-0000-0000-0000-0000000000a1'),
+  ('00000000-0000-0000-0000-0000000000f1', 'vic@test.local', 'vic', '00000000-0000-0000-0000-0000000000a1');
+insert into docs.links (doc_id, token, mode, capability, created_by) values
+  (pg_temp.id('Tim shared'), 'tims', 'member', 'editor', '00000000-0000-0000-0000-0000000000a2'),
+  (pg_temp.id('Tim shared'), 'olgas', 'guest', 'viewer', '00000000-0000-0000-0000-0000000000a1'),
+  (pg_temp.id('Tim private'), 'tims own', 'guest', 'viewer', '00000000-0000-0000-0000-0000000000a2');
+insert into docs.members (doc_id, user_id, capability) values (pg_temp.id('Tim shared'), '00000000-0000-0000-0000-0000000000a2', 'editor');
+insert into docs.assets (vault_id, owner_id, path, sha256, size_bytes) values
+  ('00000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-0000000000a2', 'assets/tim.png', 'tim', 1),
+  ('00000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-0000000000a2', 'assets/image.png', 'tim image', 1),
+  ('00000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-0000000000a1', 'assets/olga.png', 'olga', 1),
+  ('00000000-0000-0000-0000-0000000000f2', '00000000-0000-0000-0000-0000000000a2', 'assets/image.png', 'another image', 1);
 select docs.remove_vault_member('00000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-0000000000a2');
+select is((select array_agg(token order by token) from docs.links where revoked_at is null), array['olgas', 'tims own'], 'a link they made to what stays is closed, not the owner''s, nor one to what they take along');
+select is((select array_agg(token order by token) from docs.vault_invites where vault_id = '00000000-0000-0000-0000-0000000000f1' and accepted_at is null), array['late', 'vic'], 'an invite still waiting for them is gone');
+select is(docs.accept_vault_invite('tim-2', '00000000-0000-0000-0000-0000000000a2', 'tim@test.local'), null, 'so it does not let them back in');
+select is((select array_agg(path || ' ' || sha256 || ' ' || coalesce(stored_in::text, 'here') order by path collate "C") from docs.assets where vault_id = '00000000-0000-0000-0000-0000000000f2'),
+  array['Private/assets/image.png tim image 00000000-0000-0000-0000-0000000000f1', 'assets/image.png another image here', 'assets/tim.png tim 00000000-0000-0000-0000-0000000000f1'],
+  'their images go along, over nothing that is there, and nobody else''s do');
 select is(pg_temp.may('a2'), array['Plan viewer'], 'someone who left keeps only what was shared with them by itself');
 select is((select owner_id from docs.documents where title = 'Tim shared'), '00000000-0000-0000-0000-0000000000a1'::uuid, 'what they shared stays, as the owner''s');
 select is((select array_agg(path order by path collate "C") from docs.documents where vault_id = '00000000-0000-0000-0000-0000000000f2'),
@@ -169,9 +198,11 @@ select docs.make_team_vault('00000000-0000-0000-0000-0000000000f1', '00000000-00
 insert into docs.vault_members (vault_id, user_id) values ('00000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-0000000000a3');
 select pg_temp.doc('Uma shared', 'Knowledge/Uma shared.md', 'a3');
 select pg_temp.doc('Uma private', 'Uma private.md', 'a3');
+insert into docs.assets (vault_id, owner_id, path, sha256, size_bytes) values ('00000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-0000000000a3', 'assets/uma.png', 'uma', 1);
 delete from docs.vaults where id = '00000000-0000-0000-0000-0000000000f1';
 select is((select array_agg(d.title || ' in ' || v.name || ' at ' || d.path) from docs.documents d join docs.vaults v on v.id = d.vault_id where d.owner_id = '00000000-0000-0000-0000-0000000000a3'),
   array['Uma private in My Vault at Private/Uma private.md'], 'a member keeps their private file, in a vault made for it');
+select is((select array_agg(path || ' ' || stored_in) from docs.assets where owner_id = '00000000-0000-0000-0000-0000000000a3'), array['assets/uma.png 00000000-0000-0000-0000-0000000000f1'], 'and its images');
 
 select * from finish();
 rollback;

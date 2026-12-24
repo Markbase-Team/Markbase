@@ -35,23 +35,31 @@ create table docs.vault_invites (
   invited_by  uuid not null references auth.users (id) on delete cascade,
   created_at  timestamptz not null default now(),
   expires_at  timestamptz not null default now() + interval '14 days',
-  accepted_at timestamptz
+  accepted_at timestamptz,
+  accepted_by uuid references auth.users (id) on delete set null
 );
 create unique index vault_invites_waiting on docs.vault_invites (vault_id, email) where accepted_at is null;
 create index vault_invites_invited_by on docs.vault_invites (invited_by);
+create index vault_invites_accepted_by on docs.vault_invites (accepted_by);
 
 alter table docs.vault_members enable row level security;
 alter table docs.vault_invites enable row level security;
 revoke all on table docs.vault_members, docs.vault_invites from public, anon, authenticated;
 grant all on table docs.vault_members, docs.vault_invites to service_role;
 
+-- An image's bytes are stored under the vault it was uploaded to. When its
+-- owner takes it along to another vault they stay there, and this says where.
+-- Null: under the image's own vault, as every one is today.
+alter table docs.assets add column stored_in uuid;
+
 -- Is a document at this path everyone's in a team vault? The same rule as
 -- inKnowledge() in packages/shared/src/docs/knowledge.ts, for a team. A path
--- that is not written the way the API writes it is private.
+-- that is not written the way the API writes it is private, and a page of the
+-- dream's in Private is, however that is written.
 create function docs.shared_in_team(path text, is_dream boolean)
 returns boolean language sql immutable set search_path = '' as $$
   select coalesce(path, '') like 'Knowledge/%'
-      or (is_dream and lower(coalesce(path, '')) not like 'private/%');
+      or (is_dream and lower(regexp_replace(replace(coalesce(path, ''), '\', '/'), '^(\.?/)+', '')) not like 'private/%');
 $$;
 
 -- Who may open a document besides its author, and what they may do: because it
@@ -70,10 +78,11 @@ create view docs.doc_access with (security_invoker = true) as
   join docs.vaults v on v.id = p.vault_id and v.kind = 'team'
   join docs.documents d on d.vault_id = v.id and d.owner_id <> p.user_id
   -- A second tab has no path of its own. It is where its document is: the tab
-  -- made first (packages/shared/src/docs/tab-group.ts).
+  -- made first (packages/shared/src/docs/tab-group.ts). One left behind when
+  -- its document went to another vault is nowhere, so private.
   cross join lateral (
     select t.path, t.is_dream from docs.documents t
-    where t.tab_group_id = d.tab_group_id
+    where t.tab_group_id = d.tab_group_id and t.vault_id = d.vault_id
     order by t.deleted_at is not null, t.created_at, t.position, t.id
     limit 1
   ) place
@@ -200,6 +209,11 @@ begin
     raise exception 'Not a personal vault of theirs' using errcode = 'P0002';
   end if;
 
+  -- A run's pages may be being saved right now, and quote anything.
+  if exists (select 1 from docs.dreams r where r.vault_id = vault and r.run_id is not null) then
+    raise exception 'Its dream is running' using errcode = '55006';
+  end if;
+
   update docs.documents d
      set is_dream = false, dream_page_id = null,
          path = 'Private/Old dream pages/' || regexp_replace(coalesce(d.path, d.id || '.md'), '^(dream|Knowledge|[Pp]rivate)/', '')
@@ -261,7 +275,7 @@ begin
   if joined is null then
     return null;
   end if;
-  update docs.vault_invites i set accepted_at = now()
+  update docs.vault_invites i set accepted_at = now(), accepted_by = member
    where i.token = invite and i.accepted_at is null and i.expires_at > now()
      and i.email = lower(btrim(member_email));
   if not found then
@@ -275,7 +289,9 @@ end;
 $$;
 
 -- A person's private files in a vault go home: to their own oldest vault, made
--- if they have none, and are private there.
+-- if they have none, and are private there. The images they uploaded go along,
+-- at the same path, or in Private when something else is at it. The vault keeps
+-- its own row of each, for the documents they shared.
 create function docs.send_private_home(vault uuid, member uuid)
 returns void language plpgsql security invoker set search_path = '' as $$
 declare
@@ -286,7 +302,7 @@ begin
     from docs.documents d
     cross join lateral (
       select t.path, t.is_dream from docs.documents t
-      where t.tab_group_id = d.tab_group_id
+      where t.tab_group_id = d.tab_group_id and t.vault_id = d.vault_id
       order by t.deleted_at is not null, t.created_at, t.position, t.id
       limit 1
     ) place
@@ -305,11 +321,21 @@ begin
            else 'Private/' || coalesce(d.path, coalesce(nullif(btrim(regexp_replace(d.title, '[/\\:*?"<>|]+', '-', 'g')), ''), 'untitled') || '.md')
          end
    where d.id = any (gone);
+
+  insert into docs.assets (vault_id, path, sha256, size_bytes, content_type, owner_id, stored_in)
+  select home,
+         case when exists (select 1 from docs.assets h where h.vault_id = home and h.path = a.path and h.sha256 <> a.sha256) then 'Private/' || a.path else a.path end,
+         a.sha256, a.size_bytes, a.content_type, member, coalesce(a.stored_in, a.vault_id)
+    from docs.assets a
+   where a.vault_id = vault and a.owner_id = member
+  on conflict (vault_id, path) do nothing;
 end;
 $$;
 
 -- Take a person out of a vault. What they shared stays with the team, as the
--- owner's. What was private goes with them.
+-- owner's. What was private goes with them. The ways back in close: the share
+-- links they made to what stays, a share of it they gave themselves, and an
+-- invite still waiting at an address they came in by.
 create function docs.remove_vault_member(vault uuid, member uuid)
 returns void language plpgsql security invoker set search_path = '' as $$
 declare
@@ -320,7 +346,16 @@ begin
   if not found then
     return;
   end if;
+  delete from docs.vault_invites i
+   where i.vault_id = vault and i.accepted_at is null
+     and i.email in (select u.email from docs.vault_invites u where u.vault_id = vault and u.accepted_by = member);
   perform docs.send_private_home(vault, member);
+  update docs.links l set revoked_at = now()
+    from docs.documents d
+   where d.id = l.doc_id and d.vault_id = vault and l.revoked_at is null
+     and (l.created_by = member or (l.created_by is null and d.owner_id = member));
+  delete from docs.members m using docs.documents d
+   where d.id = m.doc_id and d.vault_id = vault and d.owner_id = member and m.user_id = member;
   update docs.documents d set owner_id = keeper where d.vault_id = vault and d.owner_id = member;
 end;
 $$;

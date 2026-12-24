@@ -13,3 +13,23 @@ export type VaultDream = { available: false } | ({ available: true } & DreamStat
 
 /** One document's part in the dream: written by it, or read by it when `path` is in Knowledge. `id` is the document to move, which is not the one asked about when that is a second tab. */
 export type DocDream = { available: false } | { available: true; written: boolean; id: string; path: string };
+
+/** Which side of a conflict stands: this document's words, the other's, or both, because they do not contradict each other. */
+export type ConflictChoice = "this" | "other" | "both";
+
+/**
+ * A passage of a document that another document contradicts, as the first
+ * one's page marks it. A person who can open only one of the two is not told.
+ */
+export interface DocConflict {
+  id: string;
+  /** This document's passage, in markdown, word for word. */
+  quote: string;
+  /** Why the two disagree, in a sentence. */
+  reason: string;
+  other: { id: string; title: string; quote: string };
+  /** The side written later as a decision, when one plainly replaces the other. */
+  newer: "this" | "other" | null;
+  /** What this person can choose here. Keeping a side changes the other's text, so it takes edit access there and words to put in. */
+  choices: ConflictChoice[];
+}

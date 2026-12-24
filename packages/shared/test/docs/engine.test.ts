@@ -4,7 +4,7 @@ import { ReplaceStep } from "prosemirror-transform";
 import { docSchema } from "../../src/docs/schema";
 import { markdownToDoc, docToMarkdown } from "../../src/docs/markdown";
 import { applySteps } from "../../src/docs/steps";
-import { resolveQuoteToRange } from "../../src/docs/anchors";
+import { quoteAsRead, quoteRangeIn, resolveQuoteToRange } from "../../src/docs/anchors";
 
 const SAMPLE = `# Install
 
@@ -68,5 +68,17 @@ describe("apply steps (client/server parity)", () => {
     const doc = markdownToDoc("short");
     const badStep = replaceWithText(999, 1000, "x");
     expect(() => applySteps(doc.toJSON(), [badStep.toJSON()])).toThrow();
+  });
+});
+
+describe("a passage of markdown, in the open editor", () => {
+  it("is found by what it reads as, not how it is written", () => {
+    const doc = markdownToDoc("# T\n\n- The **annual** plan: [15%](x.md)\n\nMore.");
+    const quote = quoteAsRead("- The **annual** plan: [15%](x.md)");
+    expect(quote).toBe("The annual plan: 15%");
+    const at = quoteRangeIn(doc, quote)!;
+    expect(doc.textBetween(at.from, at.to)).toBe(quote);
+    expect(quoteRangeIn(doc, "")).toBeNull();
+    expect(quoteRangeIn(doc, "gone")).toBeNull();
   });
 });

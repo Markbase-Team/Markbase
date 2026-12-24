@@ -19,7 +19,32 @@ export interface ZerothRun {
   status: "queued" | "running" | "completed" | "failed";
   progress: { stage: "dream" | "lint" | "check"; done: number; total: number } | null;
   error: string | null;
-  result: { dream: { failed: { docId: string; error: string }[] } } | null;
+  result: { dream: { failed: { docId: string; error: string }[] }; check: ZerothCheck | null } | null;
+}
+
+/** One side of a disagreement: its exact words, and what they should say if the other side stands. */
+export interface ZerothSide {
+  docId: string;
+  title: string;
+  role: "side" | "outdated" | "cause";
+  anchor: { exact: string };
+  correction?: string;
+}
+
+export interface ZerothDisagreement {
+  /** The same two passages always have the same id. */
+  id: string;
+  kind: "conflict" | "outdated";
+  how: string;
+  /** Always two, in different documents. */
+  sides: ZerothSide[];
+}
+
+/** Every place two documents disagree. What a document that was not checked (`failed`, `waiting`) disagrees with is not in it. */
+export interface ZerothCheck {
+  disagreements: ZerothDisagreement[];
+  failed: { docId: string; error: string }[];
+  waiting: string[];
 }
 
 export type ZerothPage =
@@ -57,7 +82,7 @@ async function call<T>(method: string, path: string, body?: object): Promise<T> 
 export const zeroth = {
   createProject: (name: string) => call<{ id: string }>("POST", "", { name }),
   /** `forget`: documents to leave no trace of in the pages. */
-  startRun: (project: string, documents: ZerothDocument[], forget: string[]) => call<ZerothRun>("POST", `/${project}/runs`, { documents, forget }),
+  startRun: (project: string, documents: ZerothDocument[], forget: string[]) => call<ZerothRun>("POST", `/${project}/runs`, { documents, forget, check: true }),
   run: (project: string, id: string) => call<ZerothRun>("GET", `/${project}/runs/${id}`),
   pages: async (project: string) => (await call<{ pages: ZerothPage[] }>("GET", `/${project}/pages`)).pages,
   editPage: (project: string, id: string, edit: { title: string; body: string }) => call<ZerothPage>("PATCH", `/${project}/pages/${id}`, edit),

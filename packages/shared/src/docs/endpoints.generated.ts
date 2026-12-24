@@ -1144,5 +1144,25 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "summary": "Whether the dream wrote this document, or reads it",
     "humanOnly": true,
     "why": "What the app shows under a document; an agent sees where a document is in the list."
+  },
+  {
+    "id": "docs_conflicts",
+    "method": "GET",
+    "path": "/docs/:id/conflicts",
+    "capability": "viewer",
+    "scope": "read",
+    "summary": "Where another document contradicts this one",
+    "humanOnly": true,
+    "why": "What the editor marks in the text, for a person to choose from."
+  },
+  {
+    "id": "docs_settleConflict",
+    "method": "POST",
+    "path": "/docs/:id/conflicts",
+    "capability": "editor",
+    "scope": "write",
+    "summary": "Say which side of a conflict stands",
+    "humanOnly": true,
+    "why": "Which document is right is a person's to say."
   }
 ];

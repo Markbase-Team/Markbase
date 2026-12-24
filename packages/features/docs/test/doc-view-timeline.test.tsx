@@ -61,6 +61,8 @@ vi.mock("../src/ui/use-cached-copy", () => ({ useCachedCopy: () => ({ kind: "liv
 const LOCAL = { events: [], last_check: null, changes_since: 0, changed_blocks: [] };
 const useDocVersions = vi.fn((_id: string, _enabled: boolean) => ({ versions: [], diffAt: () => null, docJsonAt: () => null, contentAt: () => null, restore: () => false, loading: false, timeline: LOCAL }));
 vi.mock("../src/ui/use-doc-versions", () => ({ useDocVersions: (id: string, enabled: boolean) => useDocVersions(id, enabled) }));
+const useConflicts = vi.fn((_id: string, _enabled: boolean) => ({ conflicts: [], choose: async () => {} }));
+vi.mock("../src/ui/use-conflicts", () => ({ useConflicts: (id: string, enabled: boolean) => useConflicts(id, enabled) }));
 vi.mock("../src/ui/doc-list-fetch", () => ({ invalidateDocLists: () => {} }));
 vi.mock("../src/ui/doc-crdt-pool", () => ({ docCrdtPool: () => ({ join: () => null, release: () => {}, acquire: async () => ({}) }) }));
 const PORTS: { links: { open: () => void }; agent: { ensureReady: () => Promise<{ ready: boolean }> } | null; crdt: null; localFile: null; vaults: null } = { links: { open: () => {} }, agent: null, crdt: null, localFile: null, vaults: null };

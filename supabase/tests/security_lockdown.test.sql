@@ -23,7 +23,7 @@ from unnest(array[
   'public.subscribers', 'public.term_messages', 'public.terms',
   'public.today_todos', 'public.vault_secrets', 'public.work_logs',
   'docs.app_config', 'docs.assets', 'docs.comments', 'docs.documents',
-  'docs.links', 'docs.members', 'docs.vaults', 'docs.doc_versions', 'docs.dreams', 'docs.dream_texts',
+  'docs.links', 'docs.members', 'docs.vaults', 'docs.doc_versions', 'docs.dreams', 'docs.dream_texts', 'docs.dream_findings',
   'docs.vault_members', 'docs.vault_invites', 'docs.doc_access'
 ]) as t
 cross join unnest(array['anon', 'authenticated']) as r
@@ -35,7 +35,7 @@ select is(c.relrowsecurity, true, format('RLS is on for %s', t))
 from unnest(array[
   'public.subscribers', 'docs.app_config',
   'public.skills', 'public.vault_secrets', 'docs.documents', 'docs.members',
-  'docs.doc_versions', 'docs.dreams', 'docs.dream_texts', 'docs.vault_members', 'docs.vault_invites'
+  'docs.doc_versions', 'docs.dreams', 'docs.dream_texts', 'docs.dream_findings', 'docs.vault_members', 'docs.vault_invites'
 ]) as t
 join pg_class c on c.oid = t::regclass;
 

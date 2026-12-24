@@ -32,6 +32,7 @@ import { DocAnalytics } from "./doc-analytics";
 import { quoteProbe, useQuoteJump } from "./quote-jump";
 import { DocTimeline } from "./doc-timeline";
 import { useDocTimeline } from "./use-doc-timeline";
+import { useConflicts } from "./use-conflicts";
 import { useInlineChanges, type ReviewWay } from "./use-inline-changes";
 import { usePanelOverlay } from "./use-panel-overlay";
 import type { PanelTab } from "./panel-tabs";
@@ -422,6 +423,9 @@ export function DocView({
   // Revisions are for those who can accept them; a viewer reads the text as it stands.
   const changes = isGuest || !editable ? null : { view: acceptAndCheck };
 
+  // A guest came for one document, and is not told what another says.
+  const conflicts = useConflicts(activeTabId, !isGuest);
+
   return (
     <main ref={rootRef} className="relative flex h-full w-full min-w-0">
       {findOpen && (
@@ -616,6 +620,7 @@ export function DocView({
                         seedMarkdown={t.seedMarkdown}
                         editable={editable}
                         changes={t.id === activeTabId ? changes : null}
+                        conflicts={t.id === activeTabId ? conflicts : null}
                         author={userName}
                         onSelectionChange={(sel) => onTabSelection(t.id, sel)}
                         onTitleChange={(title, source) => {

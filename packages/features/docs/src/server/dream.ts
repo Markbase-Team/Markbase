@@ -2,6 +2,7 @@ import { posix } from "node:path";
 import { supabase } from "@markbase/server/supabase";
 import { acceptedMarkdown, DREAM_FOLDER, getMarkdown, type DreamStatus } from "@markbase/shared/docs";
 import { readDocCrdt } from "./doc-crdt";
+import { applyCheck, dropConflictsFor, retrySkippedConflicts } from "./conflicts";
 import { deleteDreamPage, documentsToDream, dreamFiles, movedOutOfKnowledge, saveDreamPage } from "./dream-files";
 import type { VaultRow } from "./vaults";
 import { zeroth, ZerothError, type ZerothDocument, type ZerothPage } from "./zeroth";
@@ -11,13 +12,16 @@ import { zeroth, ZerothError, type ZerothDocument, type ZerothPage } from "./zer
 // A run takes minutes to hours, so it is two steps, each short enough for one
 // request. startDream sends Zeroth what people did to the dream's files since
 // the last run, then what is in the vault's Knowledge. checkDream asks how the run is
-// going and, once it has ended, saves its pages as the vault's dream files.
+// going and, once it has ended, acts on the places it found two documents
+// disagree (conflicts.ts) and saves its pages as the vault's dream files.
 // Both can be called again after a failure: nothing is lost or made twice.
 
 const db = () => supabase.schema("docs");
 
 /** Rows of text written, and documents opened, at a time. */
 const CHUNK = 50;
+/** How long a call may save a run's results before another may take over: longer than a request can run. */
+const SAVING_MS = 10 * 60_000;
 /** Ids read at a time. */
 const PAGE = 1000;
 
@@ -112,7 +116,9 @@ export async function startDream(vault: VaultRow): Promise<boolean> {
     const files = await sendEdits(vault.id, dream.project_id);
     const documents = await documentsFor(vault.id);
     const forget = await documentsToForget(vault.id);
+    await inChunks(forget, (ids) => dropConflictsFor(vault.id, ids));
     if (documents.length === 0 && forget.length === 0) return false;
+    await retrySkippedConflicts(vault.id);
     // Kept before the run starts, so a run this call never heard back about can still be saved.
     const cleared = await db().from("dream_texts").update({ sent: null }).eq("vault_id", vault.id).not("sent", "is", null);
     if (cleared.error) throw cleared.error;
@@ -127,7 +133,7 @@ export async function startDream(vault: VaultRow): Promise<boolean> {
     if (!(e instanceof ZerothError) || !e.runId) throw e;
     runId = e.runId;
   }
-  const { error } = await db().from("dreams").update({ run_id: runId, error: null, started_at: new Date().toISOString() }).eq("vault_id", vault.id);
+  const { error } = await db().from("dreams").update({ run_id: runId, error: null, saving_at: null, started_at: new Date().toISOString() }).eq("vault_id", vault.id);
   if (error) throw error;
   return true;
 }
@@ -164,19 +170,37 @@ async function savePages(vaultId: string, pages: readonly ZerothPage[]): Promise
   }
 }
 
-/** How a vault's dream is going. A run that has ended is saved first. */
+/** Take the saving of a run that ended, so two open windows do not both save it. Null: another call has it. */
+async function claimSaving(vaultId: string, runId: string): Promise<string | null> {
+  const now = new Date();
+  const stale = new Date(now.getTime() - SAVING_MS).toISOString();
+  const { data, error } = await db().from("dreams").update({ saving_at: now.toISOString() }).eq("vault_id", vaultId).eq("run_id", runId).or(`saving_at.is.null,saving_at.lt.${stale}`).select("vault_id");
+  if (error) throw error;
+  return data.length ? now.toISOString() : null;
+}
+
+/** How a vault's dream is going. A run that has ended is saved first, over as many calls as it takes. */
 export async function checkDream(vaultId: string): Promise<DreamStatus> {
   const dream = await dreamOf(vaultId);
   if (!dream) return { state: "never" };
   if (!dream.run_id) return { state: "idle", finishedAt: dream.finished_at, error: dream.error };
   const run = await zeroth.run(dream.project_id, dream.run_id);
-  if (run.status === "queued" || run.status === "running") return { state: "running", startedAt: dream.started_at, progress: run.progress };
+  const running: DreamStatus = { state: "running", startedAt: dream.started_at, progress: run.progress };
+  if (run.status === "queued" || run.status === "running") return running;
 
-  await savePages(vaultId, await zeroth.pages(dream.project_id));
-  const failed = run.result?.dream.failed.map((f) => f.docId) ?? [];
-  const reason = run.error ?? (failed.length ? `${failed.length} ${failed.length === 1 ? "document" : "documents"} could not be read. The next run tries again.` : null);
-  const { error } = await db().rpc("finish_dream", { vault: vaultId, run: dream.run_id, failed, all_failed: run.result === null, reason });
-  if (error) throw error;
+  const claim = await claimSaving(vaultId, dream.run_id);
+  if (!claim) return running;
+  try {
+    if (run.result?.check && !(await applyCheck(vaultId, run.result.check))) return running;
+    await savePages(vaultId, await zeroth.pages(dream.project_id));
+    const failed = run.result?.dream.failed.map((f) => f.docId) ?? [];
+    const reason = run.error ?? (failed.length ? `${failed.length} ${failed.length === 1 ? "document" : "documents"} could not be read. The next run tries again.` : null);
+    const { error } = await db().rpc("finish_dream", { vault: vaultId, run: dream.run_id, failed, all_failed: run.result === null, reason });
+    if (error) throw error;
+  } finally {
+    // Left as it is when this fails: the next call may take over once it is stale.
+    await db().from("dreams").update({ saving_at: null }).eq("vault_id", vaultId).eq("saving_at", claim);
+  }
   const ended = (await dreamOf(vaultId))!;
   return { state: "idle", finishedAt: ended.finished_at, error: ended.error };
 }

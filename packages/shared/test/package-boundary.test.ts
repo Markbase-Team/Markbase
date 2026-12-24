@@ -841,6 +841,11 @@ const ONE_DEFINITION: { what: string; home: string; copy: RegExp }[] = [
     copy: /\bZEROTH_(?:URL|API_KEY)\b/,
   },
   {
+    what: "what became of each place two documents disagree",
+    home: "packages/features/docs/src/server/conflicts.ts",
+    copy: /["'`]dream_findings["'`]/,
+  },
+  {
     what: "a vault's dream, and what it has read",
     home: "packages/features/docs/src/server/dream.ts",
     copy: /["'](?:dreams|dream_texts|finish_dream)["']/,
