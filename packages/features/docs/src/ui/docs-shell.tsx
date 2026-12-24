@@ -896,6 +896,13 @@ export function DocsShell({
     invalidateDocLists();
     setTreeVersion((v) => v + 1);
   }, []);
+  // A vault became a team's or a person's, or someone left one: which vaults
+  // there are, whose they are and where files are may all have changed.
+  const onTeamChanged = useCallback(() => {
+    invalidateUrl(VAULTS_URL);
+    setVaultsNonce((n) => n + 1);
+    onFilesChanged();
+  }, [onFilesChanged]);
   const onUnmountedVault = useCallback(
     (id: string) => {
       const next = vaults.filter((v) => v.id !== id);
@@ -1013,6 +1020,7 @@ export function DocsShell({
               onDeleted={onDeletedVault}
               onUnmounted={onUnmountedVault}
               onFilesChanged={onFilesChanged}
+              onTeamChanged={onTeamChanged}
             />
           </div>
         )}

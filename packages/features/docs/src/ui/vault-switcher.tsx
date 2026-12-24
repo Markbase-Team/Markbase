@@ -35,6 +35,7 @@ import {
 import { cn } from "@markbase/ui/utils";
 import { SHARED_SCOPE, isSharedScope } from "./scope";
 import type { VaultMeta } from "./new-vault-modal";
+import { VaultPeopleDialog } from "./vault-people-dialog";
 import { DreamDialog } from "./dream-dialog";
 import { TrashDialog } from "./trash-dialog";
 import { useHasDream } from "./use-has-dream";
@@ -60,6 +61,7 @@ export function VaultSwitcher({
   onDeleted,
   onUnmounted,
   onFilesChanged,
+  onTeamChanged,
 }: {
   vaults: VaultMeta[];
   focusedVaultId: string | null;
@@ -71,6 +73,8 @@ export function VaultSwitcher({
   onUnmounted: (id: string) => void;
   /** A dream ended or a document was restored, so a vault's files may have changed. */
   onFilesChanged: () => void;
+  /** Who is in a vault changed, and with it which files are where. */
+  onTeamChanged: () => void;
 }) {
   const ask = usePrompt();
   const [open, setOpen] = useState(false);
@@ -83,6 +87,7 @@ export function VaultSwitcher({
   const { vaults: vaultsPort } = useDocsPorts();
   const canUnmount = vaultsPort !== null;
   const [mounting, setMounting] = useState<string | null>(null);
+  const [showingPeople, setShowingPeople] = useState<VaultMeta | null>(null);
   const [dreaming, setDreaming] = useState<VaultMeta | null>(null);
   const [trash, setTrash] = useState<VaultMeta | null>(null);
   const sharedFocused = isSharedScope(focusedVaultId);
@@ -292,6 +297,7 @@ export function VaultSwitcher({
                       </>
                     ))}
                   {v.role !== "member" && <WebhooksItem vaultId={v.id} later={later} />}
+                  <PeopleItem vault={v} onOpen={() => later(() => setShowingPeople(v))} />
                   <DreamItem vaultId={v.id} onOpen={() => later(() => setDreaming(v))} />
                   <DropdownMenuItem onSelect={() => later(() => setTrash(v))}>
                     <ArchiveRestore className="size-4" />
@@ -340,6 +346,7 @@ export function VaultSwitcher({
           </button>
         </DropdownMenuContent>
       </DropdownMenu>
+      {showingPeople && <VaultPeopleDialog vault={showingPeople} onClose={() => setShowingPeople(null)} onChanged={onTeamChanged} onLeft={() => (onDeleted(showingPeople.id), onTeamChanged())} />}
       {dreaming && <DreamDialog vault={dreaming} onClose={() => setDreaming(null)} onFiles={onFilesChanged} />}
       {trash && <TrashDialog vault={trash} onClose={() => setTrash(null)} onRestored={onFilesChanged} />}
       {(() => {
@@ -366,6 +373,18 @@ function WebhooksItem({ vaultId, later }: { vaultId: string; later: (fn: () => v
     <DropdownMenuItem onSelect={() => later(() => nav.push(nav.routes.webhooks(vaultId)))}>
       <Webhook className="size-4" />
       Webhooks
+    </DropdownMenuItem>
+  );
+}
+
+/** Who is in the vault. Offered where there is a dream, which the first invite explains, and in any team's vault. */
+function PeopleItem({ vault, onOpen }: { vault: VaultMeta; onOpen: () => void }) {
+  const hasDream = useHasDream(vault.id);
+  if (!hasDream && vault.kind !== "team") return null;
+  return (
+    <DropdownMenuItem onSelect={onOpen}>
+      <Users className="size-4" />
+      People
     </DropdownMenuItem>
   );
 }
