@@ -15,6 +15,7 @@
 
 import * as Y from "yjs";
 import { diffArrays } from "diff";
+import { applyAnchoredEdit, type AnchoredEdit } from "./agent";
 import { getMarkdown, setMarkdown } from "./crdt";
 import { unitLineRanges, withFrontmatterOf, type LineRange } from "./markdown";
 import { versionActor, type EventActor, type TimelineVersion } from "./doc-events";
@@ -411,6 +412,20 @@ export function acceptRevisions(doc: Y.Doc, ids: readonly string[] | "all"): voi
     return;
   }
   writeReview(doc, { accepted: withFrontmatterOf(spliceRevisions(review.accepted, markdown, ids, "accept"), markdown) });
+}
+
+/**
+ * Make an edit a person has already decided on, so it does not wait to be
+ * accepted. Only that edit: other changes nobody accepted yet stay as they
+ * are. When the accepted text does not say the passage, or says it more than
+ * once, the edit is one more revision to look at. Throws "Anchor not found"
+ * when the document does not say it.
+ */
+export function applyAcceptedEdit(doc: Y.Doc, edit: AnchoredEdit): void {
+  const { accepted } = ensureReview(doc);
+  applyAnchoredEdit(doc, edit);
+  const parts = accepted.split(edit.quote);
+  if (parts.length === 2) writeReview(doc, { accepted: parts.join(edit.insert) });
 }
 
 /** Reject revisions: the accepted text goes back in their place, as an edit. "all": the whole accepted text. */

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { configureSupabase } from "@markbase/server/supabase";
-import { getMarkdown, listVersions, rejectRevisions, setMarkdown, setTracking } from "@markbase/shared/docs";
+import { acceptedMarkdown, getMarkdown, listVersions, rejectRevisions, setMarkdown, setTracking } from "@markbase/shared/docs";
 import type { Actor } from "../src/server/auth";
 import type { ZerothCheck, ZerothDisagreement } from "../src/server/zeroth";
 
@@ -120,7 +120,9 @@ describe.skipIf(!URL || !KEY)("disagreements between documents (live)", () => {
 
     expect(await S.settleConflict(fromB, "this", me)).toBe(true);
     expect([await text(a), await text(b)]).toEqual(["Discount: 15%.", "Discount: 15%."]);
-    expect(await S.readDocCrdt(a, "", (doc) => S.revisionsOf(doc).revisions)).toMatchObject([{ by: [{ name: "Person" }] }]);
+    // Their choice is accepted as they make it: the next dream reads accepted text.
+    expect(await S.readDocCrdt(a, "", (doc) => [S.revisionsOf(doc).revisions, acceptedMarkdown(doc)])).toEqual([[], "Discount: 15%."]);
+    expect(await S.readDocCrdt(a, "", (doc) => listVersions(doc).at(-1)?.author)).toBe("Person");
     await apply([found]);
     expect(await states()).toEqual({ [found.id]: "settled" });
     // Its words are gone, so there is nothing left to choose.
