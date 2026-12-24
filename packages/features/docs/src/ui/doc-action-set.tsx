@@ -58,7 +58,7 @@ export function DocActionSet({
   /** On desktop the file already lives on disk (the vault syncs it), so the
    *  browser download is redundant and hidden. */
   isDesktop?: boolean;
-  /** The document's vault, whose Knowledge folder it can go into. Null: no button. */
+  /** The document's vault, in which it can be made private. Null: no button. */
   vaultId?: string | null;
 }) {
   // Keyed by document id by the caller (DocView), so a new document starts

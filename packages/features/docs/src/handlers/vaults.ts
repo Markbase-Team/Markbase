@@ -243,7 +243,7 @@ export const convertFolderToVaultEndpoint = endpoint({
   if (!fromVaultId) return json({ error: "fromVaultId is required" }, 400);
   if (!folder) return json({ error: "folder is required" }, 400);
   if (!name) return json({ error: "name is required" }, 400);
-  // A folder with a Knowledge folder in it: the new vault's dream would read that one.
+  // Out of Private and into a vault whose dream would read it.
   if (viaMcp(req)) {
     const documents = await listDocumentsForUser(a.actor.userId, fromVaultId);
     if (documents.some((d) => knowledgeOnceVault(d.path, folder))) return json({ error: PERSON_MOVES }, 403);

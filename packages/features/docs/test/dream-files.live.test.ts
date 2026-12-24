@@ -223,14 +223,17 @@ describe.skipIf(!URL || !KEY)("dream files (live)", () => {
       expect([same.doc.content, same.revisions]).toEqual([TEXT, []]);
     });
 
-    it("finds only people's documents in the Knowledge folder of the vault it was given", async () => {
+    it("finds only people's documents in the Knowledge of the vault it was given", async () => {
       const elsewhere = await create(person(), { title: "Elsewhere", content: TEXT, vault_id: otherVault, path: "Knowledge/Elsewhere.md" });
-      const personal = await create(person(), { title: "Personal", content: TEXT, path: "Personal.md" });
+      const personal = await create(person(), { title: "Personal", content: TEXT, path: "Private/Personal.md" });
+      // A second tab has no path. It is where its document is.
+      const tab = (await S.createTab(personal)).id;
+      await documents().update({ content: TEXT }).eq("id", tab);
       const saved = await S.saveDreamPage(vault, { id: "e-1", title: "Own", content: TEXT, path: "Knowledge/Own.md" });
       if (saved.outcome === "trashed") throw new Error("The file is in the trash.");
       const trashed = await policy();
       await call(H.deleteDocEndpoint, "DELETE", person(), trashed);
-      for (const id of [elsewhere, personal, saved.docId, trashed]) expect(await S.editAsDream(vault, id, change)).toBe("not_found");
+      for (const id of [elsewhere, personal, tab, saved.docId, trashed]) expect(await S.editAsDream(vault, id, change)).toBe("not_found");
     });
   });
 });

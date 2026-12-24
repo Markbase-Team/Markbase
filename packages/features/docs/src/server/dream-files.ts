@@ -1,5 +1,6 @@
 import { supabase } from "@markbase/server/supabase";
-import { applyAnchoredEdit, checkpoint, getMarkdown, inKnowledge, KNOWLEDGE_FOLDER, setMarkdown, splitFrontmatter, threeWayMerge, versionCount, withFrontmatterOf, type AnchoredEdit } from "@markbase/shared/docs";
+import { applyAnchoredEdit, checkpoint, getMarkdown, inKnowledge, setMarkdown, splitFrontmatter, threeWayMerge, versionCount, withFrontmatterOf, type AnchoredEdit } from "@markbase/shared/docs";
+import { collapseToPrimary } from "@markbase/shared/docs/tab-group";
 import type { Actor } from "./auth";
 import { editDocCrdt, readDocCrdt } from "./doc-crdt";
 import { createDocument, deleteDocument, getDocument, pathFollowingTitle, renameDocument, setDocumentPath, type DocumentRow } from "./documents";
@@ -8,14 +9,14 @@ import { getVault } from "./vaults";
 
 // The only ways a result of the dream is written to a vault.
 //
-// The dream reads a vault's Knowledge folder and writes files of its own about
-// what is in it.
+// The dream reads a vault's Knowledge and writes files of its own about what
+// is in it.
 // What it may do depends on whose document it is:
 //
 // - Its own files: anything. A result names a page of the dream's, never a
 //   document, and its file is looked up among the ones the dream made, so
 //   there is no way to name any other.
-// - A document a person or their agent made, in the Knowledge folder: change a
+// - A document a person or their agent made, in Knowledge: change a
 //   passage, as a tracked change a person can accept or reject (editAsDream). It cannot be renamed,
 //   moved, emptied or deleted, because none of those can be rejected.
 //
@@ -56,32 +57,51 @@ export async function dreamFiles(vaultId: string): Promise<Map<string, DocumentR
   }
 }
 
-/** Paths in the Knowledge folder, as the database matches them (inKnowledge). */
-const KNOWLEDGE_PATHS = `${KNOWLEDGE_FOLDER}/%`;
+type Placed = Pick<DocumentRow, "id" | "path" | "tab_group_id" | "position" | "created_at">;
 
-/** The documents the dream reads: a person's, in the vault's Knowledge folder, and not in the trash. */
+/** Where each document is, by its id. A second tab has no place of its own: it is where its document is. */
+function placesOf(rows: readonly Placed[]): Map<string, Placed> {
+  const primary = new Map(collapseToPrimary(rows).map((row) => [row.tab_group_id, row]));
+  return new Map(rows.map((row) => [row.id, primary.get(row.tab_group_id)!]));
+}
+
+/** The same for documents read without the rest of their tabs. */
+async function placesInDatabase(rows: readonly Placed[]): Promise<Map<string, Placed>> {
+  const { data, error } = await supabase.schema("docs").from("documents").select("id, path, tab_group_id, position, created_at").in("tab_group_id", [...new Set(rows.map((r) => r.tab_group_id))]).is("deleted_at", null);
+  if (error) throw error;
+  // One in the trash is where it was.
+  return new Map([...placesOf(rows), ...placesOf(data as Placed[])]);
+}
+
+/** The documents the dream reads: a person's, in the vault's Knowledge, and not in the trash. */
 export async function documentsToDream(vaultId: string): Promise<DocumentRow[]> {
   const found: DocumentRow[] = [];
   for (let from = 0; ; from += BATCH) {
-    const { data, error } = await supabase.schema("docs").from("documents").select("*").eq("vault_id", vaultId).eq("is_dream", false).like("path", KNOWLEDGE_PATHS).is("deleted_at", null).order("id").range(from, from + BATCH - 1);
+    const { data, error } = await supabase.schema("docs").from("documents").select("*").eq("vault_id", vaultId).eq("is_dream", false).is("deleted_at", null).order("id").range(from, from + BATCH - 1);
     if (error) throw error;
     found.push(...(data as DocumentRow[]));
-    if (data.length < BATCH) return found;
+    if (data.length < BATCH) break;
   }
+  const places = placesOf(found);
+  return found.filter((row) => inKnowledge(places.get(row.id)!.path));
 }
 
 /** Whether the dream wrote a document, and where it is, which says whether the dream reads it. */
-export async function docDreamOf(docId: string): Promise<{ written: boolean; path: string }> {
-  const { data, error } = await supabase.schema("docs").from("documents").select("is_dream, path, title").eq("id", docId).single();
+export async function docDreamOf(docId: string): Promise<{ written: boolean; id: string; path: string }> {
+  const { data, error } = await supabase.schema("docs").from("documents").select("*").eq("id", docId).single();
   if (error) throw error;
-  return { written: data.is_dream as boolean, path: (data.path as string | null) ?? pathFollowingTitle(null, data.title as string) };
+  const row = data as DocumentRow;
+  const { id, path } = (await placesInDatabase([row])).get(docId)!;
+  return { written: row.is_dream, id, path: path ?? pathFollowingTitle(null, row.title) };
 }
 
 /** Which of these documents are not this vault's Knowledge any more: a person moved them out. */
 export async function movedOutOfKnowledge(vaultId: string, docIds: string[]): Promise<string[]> {
-  const { data, error } = await supabase.schema("docs").from("documents").select("id, path, vault_id").in("id", docIds).eq("is_dream", false);
+  const { data, error } = await supabase.schema("docs").from("documents").select("id, path, tab_group_id, position, created_at, vault_id").in("id", docIds).eq("is_dream", false);
   if (error) throw error;
-  return (data as { id: string; path: string | null; vault_id: string | null }[]).filter((d) => d.vault_id !== vaultId || !inKnowledge(d.path)).map((d) => d.id);
+  const rows = data as (Placed & { vault_id: string | null })[];
+  const places = await placesInDatabase(rows);
+  return rows.filter((d) => d.vault_id !== vaultId || !inKnowledge(places.get(d.id)!.path)).map((d) => d.id);
 }
 
 /** The dream's file for a page, a trashed one included. */
@@ -145,7 +165,7 @@ export async function deleteDreamPage(vaultId: string, pageId: string): Promise<
 
 /**
  * What became of a change to a person's document. When it was not made:
- * - `not_found`: no document of a person's with that id in the vault's Knowledge folder.
+ * - `not_found`: no document of a person's with that id in the vault's Knowledge.
  * - `moved_on`: the passage is not in the text any more.
  * - `not_tracked`: nobody could reject it. Track changes is off, or it
  *   changes the front matter, which track changes does not cover.
@@ -165,7 +185,7 @@ class Refused extends Error {
 /** Change a passage of a person's document. It takes effect at once and stays a revision until someone accepts or rejects it. */
 export async function editAsDream(vaultId: string, docId: string, edit: AnchoredEdit): Promise<DreamEdit> {
   const row = await getDocument(docId);
-  if (!row || row.vault_id !== vaultId || row.is_dream || !inKnowledge(row.path)) return "not_found";
+  if (!row || row.vault_id !== vaultId || row.is_dream || !inKnowledge((await placesInDatabase([row])).get(docId)!.path)) return "not_found";
   try {
     await editDocCrdt(docId, row.content, { actor: dream(row.owner_id) }, (doc) => {
       // A document's first version is never a revision, so the text as it was must be one before the dream's.

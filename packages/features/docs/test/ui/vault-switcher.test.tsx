@@ -76,7 +76,7 @@ describe("VaultSwitcher's Dream", () => {
     await act(async () => {
       vi.runAllTimers();
     });
-    expect(await screen.findByText("This vault has not been dreamt yet.")).toBeTruthy();
+    expect(await screen.findByText("Not yet")).toBeTruthy();
     vi.useRealTimers();
     dreams = false;
     invalidateCache();

@@ -10,7 +10,7 @@ import { zeroth, ZerothError, type ZerothDocument, type ZerothPage } from "./zer
 //
 // A run takes minutes to hours, so it is two steps, each short enough for one
 // request. startDream sends Zeroth what people did to the dream's files since
-// the last run, then what is in the vault's Knowledge folder. checkDream asks how the run is
+// the last run, then what is in the vault's Knowledge. checkDream asks how the run is
 // going and, once it has ended, saves its pages as the vault's dream files.
 // Both can be called again after a failure: nothing is lost or made twice.
 
