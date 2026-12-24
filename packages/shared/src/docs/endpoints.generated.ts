@@ -623,6 +623,63 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "why": "It takes a multipart file upload, which a tool call's JSON arguments cannot carry."
   },
   {
+    "id": "docs_startAssetUpload",
+    "method": "POST",
+    "path": "/assets/uploads",
+    "capability": null,
+    "connectionAccess": "editor",
+    "scope": "write",
+    "params": [
+      {
+        "name": "vault_id",
+        "type": "string",
+        "required": true
+      }
+    ],
+    "summary": "Get a one-time URL to upload a large file to",
+    "humanOnly": true,
+    "why": "It answers with a URL to send a file's bytes to, which a tool call cannot do."
+  },
+  {
+    "id": "docs_finishAssetUpload",
+    "method": "POST",
+    "path": "/assets/uploads/finish",
+    "capability": null,
+    "connectionAccess": "editor",
+    "scope": "write",
+    "params": [
+      {
+        "name": "vault_id",
+        "type": "string",
+        "required": true
+      },
+      {
+        "name": "upload_id",
+        "type": "string",
+        "required": true,
+        "description": "From docs_startAssetUpload."
+      },
+      {
+        "name": "name",
+        "type": "string",
+        "required": true,
+        "description": "The file's own name."
+      },
+      {
+        "name": "path",
+        "type": "string",
+        "description": "Where to file it in the vault. Left out, a free name under assets/."
+      },
+      {
+        "name": "content_type",
+        "type": "string"
+      }
+    ],
+    "summary": "File a large upload in its vault once its bytes are sent",
+    "humanOnly": true,
+    "why": "It is the last step of a file upload, which a tool call cannot make."
+  },
+  {
     "id": "docs_readCrdt",
     "method": "GET",
     "path": "/docs/:id/crdt",

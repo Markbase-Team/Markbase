@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { normalizePath } from "@markbase/shared/folders";
 import { assetPathFor, getMarkdown } from "@markbase/shared/docs";
+import { isJsonObject, type Json } from "@markbase/shared/json";
 import {
   docAssetFor,
   docAssets,
@@ -8,8 +9,10 @@ import {
   publishedTabText,
   readDocCrdt,
   type DocAsset,
+  finishAssetUpload,
   putAsset,
   signAssetUrl,
+  startAssetUpload,
   userOwnsVault,
   type AssetRow,
 } from "../server";
@@ -154,6 +157,16 @@ export const listAssetsEndpoint = selfCheckedEndpoint({
   return json({ assets: body }, 200, headers);
 });
 
+/**
+ * Where an upload is filed. A caller-supplied path is honoured (the daemon
+ * uploading a file the user already filed); otherwise we pick a free name under
+ * assets/, which is the convention Obsidian and most markdown tooling expect.
+ */
+async function pathFor(vaultId: string, wanted: unknown, name: string): Promise<string> {
+  if (typeof wanted === "string" && wanted.trim()) return normalizePath(wanted);
+  return assetPathFor(name, (await listAssets(vaultId)).map((x) => x.path));
+}
+
 // POST — store an upload. multipart/form-data: file, vault_id, and an
 // optional path (omit it and we file the image under assets/ for you).
 export const uploadAssetEndpoint = endpoint({
@@ -183,15 +196,7 @@ export const uploadAssetEndpoint = endpoint({
     return json({ error: "Vault not found" }, 404);
   }
 
-  // A caller-supplied path is honoured (the daemon uploading a file the user
-  // already filed); otherwise we pick a free name under assets/, which is
-  // the convention Obsidian and most markdown tooling expect.
-  const wanted = form.get("path");
-  const existing = (await listAssets(vaultId)).map((x) => x.path);
-  const path =
-    typeof wanted === "string" && wanted.trim()
-      ? normalizePath(wanted)
-      : assetPathFor(file.name, existing);
+  const path = await pathFor(vaultId, form.get("path"), file.name);
 
   const bytes = new Uint8Array(await file.arrayBuffer());
   const asset = await putAsset({
@@ -203,5 +208,75 @@ export const uploadAssetEndpoint = endpoint({
   });
 
   // `path` is what the caller writes into the markdown — never the URL.
+  return json({ asset: await withUrl(asset) }, 201);
+});
+
+// A file too big for one request to the API (the host refuses a body over
+// 4.5 MB) takes three steps, all of them `uploadAssetFile`'s (@markbase/shared/docs):
+// ask for a URL here, PUT the bytes to storage, then have them filed.
+
+/** The request's JSON body, or null when it is not one. */
+async function bodyOf(req: Request): Promise<Record<string, unknown> | null> {
+  const body = (await req.json().catch(() => null)) as Json;
+  return isJsonObject(body) ? body : null;
+}
+
+// POST { vault_id } — a one-time URL to PUT the file to.
+export const startAssetUploadEndpoint = endpoint({
+  id: "docs_startAssetUpload",
+  method: "POST",
+  path: "/assets/uploads",
+  capability: null,
+  connectionAccess: "editor",
+  scope: "write",
+  params: [{ name: "vault_id", type: "string", required: true }],
+  summary: "Get a one-time URL to upload a large file to",
+  humanOnly: true,
+  why: "It answers with a URL to send a file's bytes to, which a tool call cannot do.",
+}, async (req, _params, a) => {
+  const vaultId = (await bodyOf(req))?.vault_id;
+  if (typeof vaultId !== "string" || !vaultId) return json({ error: "vault_id is required" }, 400);
+  if (!(await ownedVault(vaultId, a.actor.userId))) return json({ error: "Vault not found" }, 404);
+  const { uploadId, url } = await startAssetUpload(vaultId);
+  return json({ upload_id: uploadId, url }, 201);
+});
+
+// The id is part of a storage key, so nothing but the uuid we handed out.
+const UPLOAD_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+
+// POST { vault_id, upload_id, name, path?, content_type? } — file what was sent.
+export const finishAssetUploadEndpoint = endpoint({
+  id: "docs_finishAssetUpload",
+  method: "POST",
+  path: "/assets/uploads/finish",
+  capability: null,
+  connectionAccess: "editor",
+  scope: "write",
+  params: [
+    { name: "vault_id", type: "string", required: true },
+    { name: "upload_id", type: "string", required: true, description: "From docs_startAssetUpload." },
+    { name: "name", type: "string", required: true, description: "The file's own name." },
+    { name: "path", type: "string", description: "Where to file it in the vault. Left out, a free name under assets/." },
+    { name: "content_type", type: "string" },
+  ],
+  summary: "File a large upload in its vault once its bytes are sent",
+  humanOnly: true,
+  why: "It is the last step of a file upload, which a tool call cannot make.",
+}, async (req, _params, a) => {
+  const body = (await bodyOf(req)) ?? {};
+  const { vault_id: vaultId, upload_id: uploadId, name, content_type: contentType } = body;
+  if (typeof vaultId !== "string" || !vaultId) return json({ error: "vault_id is required" }, 400);
+  if (typeof uploadId !== "string" || !UPLOAD_ID.test(uploadId)) return json({ error: "upload_id is required" }, 400);
+  if (typeof name !== "string" || !name) return json({ error: "name is required" }, 400);
+  if (!(await ownedVault(vaultId, a.actor.userId))) return json({ error: "Vault not found" }, 404);
+
+  const asset = await finishAssetUpload({
+    vaultId,
+    ownerId: a.actor.userId,
+    uploadId,
+    path: await pathFor(vaultId, body.path, name),
+    contentType: typeof contentType === "string" ? contentType : undefined,
+  });
+  if (!asset) return json({ error: "Nothing was uploaded under this upload_id" }, 404);
   return json({ asset: await withUrl(asset) }, 201);
 });

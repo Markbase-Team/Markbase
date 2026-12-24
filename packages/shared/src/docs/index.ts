@@ -50,6 +50,14 @@ export {
 } from "./markdown";
 export { docFileSlug, combineTabMarkdown } from "./download";
 export { docExcerpt, EXCERPT_LENGTH } from "./excerpt";
+export {
+  uploadAssetFile,
+  DIRECT_UPLOAD_BYTES,
+  MAX_ASSET_BYTES,
+  type AssetUpload,
+  type AssetUploadPorts,
+  type AssetUploadResult,
+} from "./asset-upload";
 export { applySteps } from "./steps";
 export { resolveQuoteToRange, docText, posToTextOffset, textOffsetToPos } from "./anchors";
 export { mapPositionThroughEdit, mapSelectionThroughEdit } from "./selection";

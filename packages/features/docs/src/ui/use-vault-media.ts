@@ -21,10 +21,17 @@
 
 import { api } from "@markbase/shared/api-client";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { docAssetsPath, MediaRegistry, type MarkdownLens } from "@markbase/shared/docs";
+import { toast } from "sonner";
+import { docAssetsPath, MediaRegistry, uploadAssetFile, type AssetUploadPorts, type MarkdownLens } from "@markbase/shared/docs";
 import { useLatest } from "@markbase/ui/latest-ref";
 import { useDocFetch } from "./doc-client";
 import { isLocalDocId } from "./local-file-crdt";
+
+/** A large file goes to storage on a signed URL: this page's own fetch, with no credentials of ours. */
+const UPLOAD_PORTS: AssetUploadPorts = {
+  api: (path, init) => api.request(path, init),
+  storage: (url, init) => fetch(url, init),
+};
 
 interface AssetResponse {
   assets?: Array<{ path: string; url: string | null; targets?: string[] }>;
@@ -36,7 +43,8 @@ export interface VaultMedia {
   /**
    * Upload a file and return the URL to insert in the editor. The editor holds
    * URLs; the lens turns them back into `assets/…` paths before they reach the
-   * CRDT — so what we insert here never lands in storage verbatim.
+   * CRDT — so what we insert here never lands in storage verbatim. Null when
+   * nothing was uploaded, and the person has been told why.
    */
   upload: (file: File) => Promise<string | null>;
   /**
@@ -121,14 +129,18 @@ export function useVaultMedia(vaultId: string | null, docId: string): VaultMedia
   const upload = useCallback(
     async (file: File): Promise<string | null> => {
       if (!vaultId) return null;
-      const form = new FormData();
-      form.set("file", file);
-      form.set("vault_id", vaultId);
-      const res = await api.request("/api/v1/assets", { method: "POST", body: form });
-      if (!res.ok) return null;
-      const body = (await res.json()) as { asset?: { path: string; url: string | null } };
-      const asset = body.asset;
-      if (!asset?.url) return null;
+      const result = await uploadAssetFile(UPLOAD_PORTS, { vaultId, name: file.name, data: file }).catch(
+        () => ({ ok: false as const, reason: `Couldn't upload ${file.name}. Check your connection and try again.` })
+      );
+      if (!result.ok) {
+        toast.error(result.reason);
+        return null;
+      }
+      const asset = result.asset;
+      if (!asset?.url) {
+        toast.error(`Couldn't show ${file.name}. Try again.`);
+        return null;
+      }
       // Register before the URL reaches the editor, or the lens won't know how to
       // turn it back into a path and the reference would be stored as a URL.
       registryRef.current.add({ path: asset.path, url: asset.url });

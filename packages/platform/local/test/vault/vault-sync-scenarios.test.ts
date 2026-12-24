@@ -140,6 +140,7 @@ class FakeCloud {
  */
 class FakeAppServer {
   readonly uploaded: string[] = [];
+  readonly storagePuts: { bytes: number; headers: Record<string, unknown> }[] = [];
   /** Documents the daemon asked to delete. */
   readonly deleted: string[] = [];
   /** Make DELETE fail, to test what happens when the deletion can't be recorded. */
@@ -252,6 +253,22 @@ class FakeAppServer {
         res.writeHead(200, { "content-type": "application/octet-stream" }).end(hit.bytes);
         return;
       }
+      // A large file: a URL to send it to, the bytes, then where it is filed.
+      if (url.pathname === "/api/v1/assets/uploads") {
+        res.writeHead(201, { "content-type": "application/json" }).end(JSON.stringify({ upload_id: "u1", url: `${this.url}/put/u1` }));
+        return;
+      }
+      if (url.pathname === "/put/u1" || url.pathname === "/api/v1/assets/uploads/finish") {
+        const chunks: Buffer[] = [];
+        req.on("data", (c: Buffer) => chunks.push(c));
+        req.on("end", () => {
+          const body = Buffer.concat(chunks);
+          if (url.pathname === "/put/u1") this.storagePuts.push({ bytes: body.length, headers: req.headers });
+          else this.uploaded.push((JSON.parse(body.toString("utf8")) as { path: string }).path);
+          res.writeHead(200, { "content-type": "application/json" }).end("{}");
+        });
+        return;
+      }
       if (url.pathname === "/api/v1/assets" && req.method === "POST") {
         // The daemon sends multipart; the `path` field is all this test needs.
         const chunks: Buffer[] = [];
@@ -356,7 +373,7 @@ let vaultSeq = 0;
 async function vault(): Promise<{
   dir: string;
   vaultId: string;
-  cloud: FakeCloud & { uploaded: string[] };
+  cloud: FakeCloud & { uploaded: string[]; storagePuts: FakeAppServer["storagePuts"] };
   watcher: TestWatcher;
   start: () => Promise<void>;
   read: (p: string) => string | null;
@@ -372,12 +389,13 @@ async function vault(): Promise<{
   const app = new FakeAppServer();
   await app.start();
   apps.push(app);
-  const cloud = new FakeCloud() as FakeCloud & { uploaded: string[] };
+  const cloud = new FakeCloud() as FakeCloud & { uploaded: string[]; storagePuts: FakeAppServer["storagePuts"] };
   app.onDelete = (id) => cloud.deleteById(id);
   app.onPatch = (id, path) => cloud.setPath(id, path);
   // Media uploads go over HTTP, not through the store seam — read them off the
   // server that received them.
   Object.defineProperty(cloud, "uploaded", { get: () => app.uploaded });
+  Object.defineProperty(cloud, "storagePuts", { get: () => app.storagePuts });
   const watcher = new TestWatcher();
   let docsChangedCount = 0;
   // A distinct id per test: the sync lock is keyed by vault, and the vault index
@@ -630,6 +648,21 @@ describe("reference-only media", () => {
     expect(v.cloud.adopted).toEqual(["note.md"]); // images are never documents
     expect(v.cloud.uploaded).toContain("assets/wanted.png");
     expect(v.cloud.uploaded).not.toContain("assets/stray.png");
+  });
+
+  it("sends a file too big for the API straight to storage, without our key", async () => {
+    const v = await vault();
+    await v.start();
+    const size = 5 * 1024 * 1024;
+
+    mkdirSync(join(v.dir, "assets"), { recursive: true });
+    writeFileSync(join(v.dir, "assets", "clip.mp4"), Buffer.alloc(size, 1));
+    writeFileSync(join(v.dir, "note.md"), "# Note\n\n![clip](assets/clip.mp4)\n");
+    v.watcher.emit("add", join(v.dir, "note.md"));
+
+    await waitFor(() => v.cloud.uploaded.includes("assets/clip.mp4"), 6000);
+    expect(v.cloud.storagePuts[0]).toMatchObject({ bytes: size, headers: { "content-type": "video/mp4" } });
+    expect(v.cloud.storagePuts[0].headers).not.toHaveProperty("authorization");
   });
 
   it("uploads an image that an EDIT newly references", async () => {
