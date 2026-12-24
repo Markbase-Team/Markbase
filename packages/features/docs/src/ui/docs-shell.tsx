@@ -3,6 +3,7 @@
 import { api } from "@markbase/shared/api-client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { readLocal, readLocalJson, writeLocal, writeLocalJson } from "./local-store";
+import { requestQuoteJump } from "./quote-jump";
 import { useClientValue } from "./client-value";
 import { useNavigation } from "@markbase/ui/navigation";
 import { DocsRoutingProvider, type DocsRouting } from "./routing";
@@ -646,9 +647,15 @@ export function DocsShell({
   // docs and open it. Unresolved names (a note that doesn't exist yet) are a
   // no-op — nothing to open.
   const openWikiLink = useCallback(
-    (target: string, intent: OpenIntent = "current") => {
-      const hit = resolveFileRef(target, vaultDocs);
-      if (hit) openDoc(hit.id, hit.title, intent);
+    (target: string, intent: OpenIntent = "current", quote?: string) => {
+      // A citation names its document by id or by path; a wiki link by path or name.
+      // The editor reads a relative link against the page's URL, so an id comes
+      // as `dashboard/documents/<id>`.
+      const hit = vaultDocs.find((d) => d.id === target || target.endsWith(`/${d.id}`)) ?? resolveFileRef(target, vaultDocs);
+      if (!hit) return;
+      openDoc(hit.id, hit.title, intent);
+      // A citation's quote: scroll to the passage and flash it once the document is open.
+      if (quote) requestQuoteJump({ docId: hit.id, quote });
     },
     [vaultDocs, openDoc]
   );

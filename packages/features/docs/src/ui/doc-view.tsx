@@ -18,6 +18,7 @@ import { DocMarkdownEditor } from "./doc-markdown-editor";
 import type { Capability } from "@markbase/docs/server";
 import { cn } from "@markbase/ui/utils";
 import type { OpenIntent } from "@markbase/shared/docs/workspace-tabs";
+import type { OpenWikiLink } from "./wiki-link";
 import {
   DocEditor,
   type EditorSelection,
@@ -117,7 +118,7 @@ export function DocView({
   /** Publish state, already in the workspace payload — saves the button a request. */
   publish?: { published: boolean; url: string | null };
   /** Follow a `[[wiki-link]]` to another doc in the vault — here, or in a new tab. */
-  onOpenWikiLink?: (target: string, intent: OpenIntent) => void;
+  onOpenWikiLink?: OpenWikiLink;
   /** The workspace draws one agent panel beside every document, so with the
    *  Claude tab showing this document gives up its right-hand column (see
    *  DocsWorkspace). The guest page, which has no workspace, leaves this off and

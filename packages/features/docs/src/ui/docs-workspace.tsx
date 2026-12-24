@@ -23,6 +23,7 @@ import {
   type OpenIntent,
 } from "@markbase/shared/docs/workspace-tabs";
 import { DocView } from "./doc-view";
+import type { OpenWikiLink } from "./wiki-link";
 import { ShareDialog } from "./share-dialog";
 import { DocClientProvider } from "./doc-client";
 import { DocNoAccess } from "./[id]/no-access";
@@ -106,7 +107,7 @@ export function DocsWorkspace({
   /** The focused vault — lets a document be shown from local data alone. */
   vaultId?: string | null;
   /** Follow a `[[wiki-link]]`: resolve to a vault doc and open it — here, or in a new tab. */
-  onOpenWikiLink?: (target: string, intent: OpenIntent) => void;
+  onOpenWikiLink?: OpenWikiLink;
 }) {
   const store = useDocsStore();
   const ports = useDocsPorts();
@@ -426,7 +427,7 @@ const DocViewSlot = memo(function DocViewSlot({
   onPanelOverlayChange: (overlay: boolean) => void;
   onOpenShare: () => void;
   isDesktop: boolean;
-  onOpenWikiLink?: (target: string, intent: OpenIntent) => void;
+  onOpenWikiLink?: OpenWikiLink;
   /** Close the tab this document is in — the way out of a notice. */
   onCloseTab: () => void;
   /** Report this document's selection to the workspace's agent panel. */
