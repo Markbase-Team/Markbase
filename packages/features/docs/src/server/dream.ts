@@ -1,0 +1,189 @@
+import { posix } from "node:path";
+import { supabase } from "@markbase/server/supabase";
+import { acceptedMarkdown, getMarkdown } from "@markbase/shared/docs";
+import { readDocCrdt } from "./doc-crdt";
+import { deleteDreamPage, documentsToDream, dreamFiles, keptFromDream, saveDreamPage } from "./dream-files";
+import type { VaultRow } from "./vaults";
+import { zeroth, ZerothError, type ZerothDocument, type ZerothPage, type ZerothRun } from "./zeroth";
+
+// A vault's dream, from Markbase's side.
+//
+// A run takes minutes to hours, so it is two steps, each short enough for one
+// request. startDream sends Zeroth what people did to the dream's files since
+// the last run, then the vault's documents. checkDream asks how the run is
+// going and, once it has ended, saves its pages as the vault's dream files.
+// Both can be called again after a failure: nothing is lost or made twice.
+
+const db = () => supabase.schema("docs");
+
+/** The folder a new dream file goes in. A person may move it from there. */
+const FOLDER = "dream";
+/** Rows of text written, and documents opened, at a time. */
+const CHUNK = 50;
+/** Ids read at a time. */
+const PAGE = 1000;
+
+interface DreamRow {
+  vault_id: string;
+  project_id: string;
+  run_id: string | null;
+  error: string | null;
+  started_at: string | null;
+  finished_at: string | null;
+}
+
+export type DreamStatus =
+  | { state: "never" }
+  | { state: "running"; startedAt: string | null; progress: ZerothRun["progress"] }
+  | { state: "idle"; finishedAt: string | null; error: string | null };
+
+async function dreamOf(vaultId: string): Promise<DreamRow | null> {
+  const { data, error } = await db().from("dreams").select("*").eq("vault_id", vaultId).maybeSingle();
+  if (error) throw error;
+  return data as DreamRow | null;
+}
+
+async function inChunks<T>(items: readonly T[], work: (chunk: T[]) => Promise<void>): Promise<void> {
+  for (let i = 0; i < items.length; i += CHUNK) await work(items.slice(i, i + CHUNK));
+}
+
+/** The vault's project in Zeroth, made the first time. */
+async function projectOf(vault: VaultRow): Promise<DreamRow> {
+  const known = await dreamOf(vault.id);
+  if (known) return known;
+  // The vault's id, not its name: what a person calls it is nothing Zeroth needs.
+  const { id } = await zeroth.createProject(vault.id);
+  const { error } = await db().from("dreams").upsert({ vault_id: vault.id, project_id: id }, { onConflict: "vault_id", ignoreDuplicates: true });
+  if (error) throw error;
+  return (await dreamOf(vault.id))!;
+}
+
+/** Tell Zeroth what people did to the dream's files. Returns each file's text, which the run works from. */
+async function sendEdits(vaultId: string, projectId: string): Promise<Map<string, string>> {
+  const texts = new Map<string, string>();
+  const files = await dreamFiles(vaultId);
+  for (const page of await zeroth.pages(projectId)) {
+    if (page.status !== "live") continue;
+    const file = files.get(page.id);
+    // Every page had a file when the last run was saved. One without was deleted, or a person made it their own.
+    if (!file || file.deleted_at) {
+      await zeroth.deletePage(projectId, page.id);
+      continue;
+    }
+    const body = await readDocCrdt(file.id, file.content, getMarkdown);
+    texts.set(file.id, body);
+    if (body !== page.body || file.title !== page.title) await zeroth.editPage(projectId, page.id, { title: file.title.trim().slice(0, 200) || page.title, body });
+  }
+  return texts;
+}
+
+/** What each document says, in the words people have accepted, with what it said when it was last read. */
+async function documentsFor(vaultId: string): Promise<ZerothDocument[]> {
+  const documents: ZerothDocument[] = [];
+  await inChunks(await documentsToDream(vaultId), async (rows) => {
+    const { data, error } = await db().from("dream_texts").select("doc_id, read").eq("vault_id", vaultId).in("doc_id", rows.map((r) => r.id));
+    if (error) throw error;
+    const read = new Map((data as { doc_id: string; read: string | null }[]).map((r) => [r.doc_id, r.read]));
+    const found = await Promise.all(
+      rows.map(async (row): Promise<ZerothDocument> => {
+        const text = await readDocCrdt(row.id, row.content, acceptedMarkdown);
+        const previousText = read.get(row.id);
+        return { id: row.id, title: row.title.trim().slice(0, 200) || "Untitled", text, updatedAt: row.updated_at, ...(previousText != null && previousText !== text ? { previousText } : {}) };
+      }),
+    );
+    documents.push(...found.filter((d) => d.text.trim()));
+  });
+  return documents;
+}
+
+/** Documents the dream has read that a person has since kept out of it: what it quoted from them must go. */
+async function documentsToForget(vaultId: string): Promise<string[]> {
+  const read: string[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await db().from("dream_texts").select("doc_id").eq("vault_id", vaultId).order("doc_id").range(from, from + PAGE - 1);
+    if (error) throw error;
+    read.push(...(data as { doc_id: string }[]).map((r) => r.doc_id));
+    if (data.length < PAGE) break;
+  }
+  const forget: string[] = [];
+  await inChunks(read, async (ids) => void forget.push(...(await keptFromDream(ids))));
+  return forget;
+}
+
+/** Start a run for a vault. False when there is nothing in it to read. A run in progress is left to go on. */
+export async function startDream(vault: VaultRow): Promise<boolean> {
+  const dream = await projectOf(vault);
+  if (dream.run_id) return true;
+  let runId: string;
+  try {
+    const files = await sendEdits(vault.id, dream.project_id);
+    const documents = await documentsFor(vault.id);
+    const forget = await documentsToForget(vault.id);
+    if (documents.length === 0 && forget.length === 0) return false;
+    // Kept before the run starts, so a run this call never heard back about can still be saved.
+    const cleared = await db().from("dream_texts").update({ sent: null }).eq("vault_id", vault.id).not("sent", "is", null);
+    if (cleared.error) throw cleared.error;
+    const sent = [...documents.map((d) => ({ vault_id: vault.id, doc_id: d.id, sent: d.text })), ...[...files].map(([doc_id, text]) => ({ vault_id: vault.id, doc_id, sent: text }))];
+    await inChunks(sent, async (rows) => {
+      const { error } = await db().from("dream_texts").upsert(rows, { onConflict: "vault_id,doc_id" });
+      if (error) throw error;
+    });
+    runId = (await zeroth.startRun(dream.project_id, documents, forget)).id;
+  } catch (e) {
+    // A run started by a call that ended before it could say so: take it up.
+    if (!(e instanceof ZerothError) || !e.runId) throw e;
+    runId = e.runId;
+  }
+  const { error } = await db().from("dreams").update({ run_id: runId, error: null, started_at: new Date().toISOString() }).eq("vault_id", vault.id);
+  if (error) throw error;
+  return true;
+}
+
+/** Save the pages a run left, each to its own file. */
+async function savePages(vaultId: string, pages: readonly ZerothPage[]): Promise<void> {
+  const files = await dreamFiles(vaultId);
+  const bases = new Map<string, string | null>();
+  await inChunks([...files.values()], async (some) => {
+    const { data, error } = await db().from("dream_texts").select("doc_id, sent").eq("vault_id", vaultId).in("doc_id", some.map((f) => f.id));
+    if (error) throw error;
+    for (const row of data as { doc_id: string; sent: string | null }[]) bases.set(row.doc_id, row.sent);
+  });
+  const byId = new Map(pages.map((p) => [p.id, p]));
+  // A page that is not there any more held only what a forgotten document said.
+  for (const pageId of files.keys()) if (!byId.has(pageId)) await deleteDreamPage(vaultId, pageId);
+  for (const page of pages) {
+    const file = files.get(page.id);
+    const into = page.status === "merged" && page.mergedInto ? byId.get(page.mergedInto) : undefined;
+    if (page.status !== "live" && into?.status !== "live") {
+      if (file) await deleteDreamPage(vaultId, page.id);
+      continue;
+    }
+    // A page made and merged away in one run never had a file, and needs none.
+    if (page.status !== "live" && !file) continue;
+    const base = file && bases.get(file.id);
+    await saveDreamPage(vaultId, {
+      id: page.id,
+      title: page.title,
+      content: page.status === "live" ? page.body : `This page moved to [[${into!.slug}]].`,
+      path: posix.join(file ? posix.dirname(file.path ?? "") : FOLDER, `${page.slug}.md`),
+      ...(page.status === "live" && base != null ? { base } : {}),
+    });
+  }
+}
+
+/** How a vault's dream is going. A run that has ended is saved first. */
+export async function checkDream(vaultId: string): Promise<DreamStatus> {
+  const dream = await dreamOf(vaultId);
+  if (!dream) return { state: "never" };
+  if (!dream.run_id) return { state: "idle", finishedAt: dream.finished_at, error: dream.error };
+  const run = await zeroth.run(dream.project_id, dream.run_id);
+  if (run.status === "queued" || run.status === "running") return { state: "running", startedAt: dream.started_at, progress: run.progress };
+
+  await savePages(vaultId, await zeroth.pages(dream.project_id));
+  const failed = run.result?.dream.failed.map((f) => f.docId) ?? [];
+  const reason = run.error ?? (failed.length ? `${failed.length} ${failed.length === 1 ? "document" : "documents"} could not be read. The next run tries again.` : null);
+  const { error } = await db().rpc("finish_dream", { vault: vaultId, run: dream.run_id, failed, all_failed: run.result === null, reason });
+  if (error) throw error;
+  const ended = (await dreamOf(vaultId))!;
+  return { state: "idle", finishedAt: ended.finished_at, error: ended.error };
+}
