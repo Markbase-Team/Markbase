@@ -1,5 +1,6 @@
 import { markdownToDoc, docToMarkdown, deriveTitle } from "@markbase/shared/docs/markdown";
 import { getMarkdown, setMarkdown } from "@markbase/shared/docs";
+import { FIRST_PROMPT } from "@markbase/shared/connect-links";
 import { createDocument } from "./documents";
 import { editDocCrdt } from "./doc-crdt";
 import { createComment } from "./comments";
@@ -35,33 +36,18 @@ Click anywhere and start typing. Press **/** for a menu of blocks — headings, 
 
 ## What makes it special
 
-- **Edit by chatting.** Connect Claude and just say *"tighten the intro"* — it makes precise, minimal edits instead of rewriting the whole thing.
+- **Edit by chatting.** Connect an agent and just say *"tighten the intro"* — it makes precise, minimal edits instead of rewriting the whole thing.
 - **Vaults.** A vault is one folder of markdown that syncs both ways — keep it next to your code, and your team and its agents read and write the same files.
 - **Comments.** Highlight any passage and leave a comment — ask a question, flag a blocker, or reply in a thread. Agents can comment too (say, to ask you to clarify) and mark them resolved when the point is settled.
 - **History.** Every change is versioned — roll back to any past version anytime.
 - **Share.** Invite people or hand out a link — they can read, comment, or edit.
 - **Publish to web.** Turn any doc into a public page in one click — clean, server-rendered HTML that's great for **SEO** (Google) and **GEO** (AI answers like ChatGPT, Perplexity, and Claude). You decide when to publish or take it back offline.
 
-## Connect Claude (~1 minute)
+## Connect an agent (~1 minute)
 
-Give Claude access to your docs — from **Claude Desktop** or **Claude Code**:
+Open **Connections** in the sidebar, press **Connect** beside your agent (Claude, ChatGPT, Codex, Cursor and more) and follow its steps. Then send it this:
 
-\`\`\`bash
-npx @markbase/cli@latest mcp install
-\`\`\`
-
-A browser opens — approve — then restart your app. Now ask Claude to *"list my Markbase docs"* or *"edit this one."*
-
-## Keeping it up to date
-
-The worker is a long-running process: publishing a new version doesn't restart it, so it keeps running the code it started with. To upgrade, reinstall the service from the new version (pin it — \`@latest\` can reuse a cached copy):
-
-\`\`\`bash
-npx -y @markbase/cli@latest uninstall-service
-npx -y @markbase/cli@latest install-service
-\`\`\`
-
-The **Agents** page warns you when your worker is offline or out of date.
+> ${FIRST_PROMPT}
 
 ## Safe by design 🔒
 
