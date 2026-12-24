@@ -24,6 +24,7 @@ describe.skipIf(!URL || !KEY)("a team's vault (live)", () => {
   const ids = {} as Record<Who, string>;
   let vault: string;
   const doc: Record<string, string> = {};
+  let link: string;
 
   const email = (who: Who) => `${who}-${run}@example.com`;
   const person = (who: Who): Caller => ({ via: "session", ownerId: ids[who], email: email(who) }) as Caller;
@@ -104,17 +105,27 @@ describe.skipIf(!URL || !KEY)("a team's vault (live)", () => {
     for (const id of all) await admin.auth.admin.deleteUser(id);
   });
 
-  it("shares only what its owner chose, and lets in only the person invited", async () => {
-    const theirs = (await S.getVault(vault))!;
-    expect(await S.makeTeamVault(theirs, [{ id: doc.Plan, path: "Plan.md" }, { id: doc.Diary, path: "Private/Diary.md" }])).toBe(true);
-    const { token } = await S.inviteToVault(vault, S.inviteAddress(` ${email("tim").toUpperCase()} `), ids.olga);
+  it("is not made by an invite that does not say what to share", async () => {
+    const refused = await call(H.inviteToVaultEndpoint, person("olga"), { id: vault }, { email: email("tim") });
+    expect(refused.status).toBe(409);
+    expect((await call(H.readVaultEndpoint, person("olga"), { id: vault })).body.vault).toMatchObject({ kind: "personal", role: "owner" });
+  });
+
+  it("shares only what its owner chose, with the first invite", async () => {
+    for (const who of ["tim", "uma"] as const) expect((await call(H.inviteToVaultEndpoint, person(who), { id: vault }, { email: email(who), share: [] })).status).toBe(403);
+    const made = await call(H.inviteToVaultEndpoint, person("olga"), { id: vault }, { email: ` ${email("tim").toUpperCase()} `, share: [{ id: doc.Plan, path: "Plan.md" }, { id: doc.Diary, path: "Private/Diary.md" }] });
+    expect(made.status, JSON.stringify(made.body)).toBe(201);
+    link = made.body.invite.url.split("/v/")[1];
     // An invite alone opens nothing.
     expect(await reach("tim")).toEqual(everywhere([]));
-    expect(await S.acceptVaultInvite(token, ids.uma)).toBeNull();
-    expect(await S.acceptVaultInvite(token, ids.tim)).toBe(vault);
+  });
+
+  it("lets in the person invited, and nobody else with the link", async () => {
+    expect((await call(H.acceptInviteEndpoint, person("uma"), {}, { token: link })).status).toBe(404);
+    expect((await call(H.acceptInviteEndpoint, person("tim"), {}, { token: link })).body).toEqual({ vault_id: vault });
     // Again is no harm to him, and a used link is still nobody else's.
-    expect(await S.acceptVaultInvite(token, ids.tim)).toBe(vault);
-    expect(await S.acceptVaultInvite(token, ids.uma)).toBeNull();
+    expect((await call(H.acceptInviteEndpoint, person("tim"), {}, { token: link })).body).toEqual({ vault_id: vault });
+    expect((await call(H.acceptInviteEndpoint, person("uma"), {}, { token: link })).status).toBe(404);
     expect((await call(H.listVaultsEndpoint, person("tim"))).body.vaults).toMatchObject([{ id: vault, kind: "team", role: "member" }]);
     expect((await call(H.listVaultsEndpoint, person("uma"))).body.vaults).toEqual([]);
   });
@@ -131,18 +142,22 @@ describe.skipIf(!URL || !KEY)("a team's vault (live)", () => {
   it("refuses someone who is not in it, at every door", async () => {
     const uma = person("uma");
     expect((await call(H.readVaultEndpoint, uma, { id: vault })).status).toBe(403);
+    expect((await call(H.vaultPeopleEndpoint, uma, { id: vault })).status).toBe(403);
     expect((await call(H.vaultDreamEndpoint, uma, { id: vault })).status).toBe(403);
     expect((await call(H.vaultKnownEndpoint, uma, { id: vault })).status).toBe(404);
     expect((await call(H.listAssetsEndpoint, uma, {}, undefined, `?vault=${vault}`)).status).toBe(404);
     expect((await call(H.createDocEndpoint, uma, {}, { title: "In", vault_id: vault, path: "Knowledge/In.md" })).status).toBe(403);
     expect((await call(H.createDocEndpoint, uma, {}, { title: "In", vault_id: vault, path: "Plan.md", adopt: true, content: "x" })).status).toBe(403);
     expect((await call(H.saveViewEndpoint, uma, {}, { name: "v", spec: { filter: { field: "a", op: "exists" } }, vault_id: vault })).status).toBe(403);
+    expect((await call(H.removePersonEndpoint, uma, { id: vault, person: ids.tim })).status).toBe(403);
     expect((await move("uma", "Plan", "Knowledge/Mine.md")).status).toBe(404);
     // What only its owner may do.
     const tim = person("tim");
     expect((await call(H.deleteVaultEndpoint, tim, { id: vault })).status).toBe(403);
     expect((await call(H.renameVaultEndpoint, tim, { id: vault }, { name: "Tim's" })).status).toBe(403);
     expect((await call(H.startDreamEndpoint, tim, { id: vault }, {})).status).toBe(403);
+    expect((await call(H.makePersonalEndpoint, tim, { id: vault }, {})).status).toBe(403);
+    expect((await call(H.vaultPeopleEndpoint, tim, { id: vault })).body).toMatchObject({ role: "member", invites: [] });
   });
 
   it("is only its author's to hide, and a person's to share", async () => {
@@ -233,15 +248,18 @@ describe.skipIf(!URL || !KEY)("a team's vault (live)", () => {
   });
 
   it("closes to someone who leaves, whose private files go with them", async () => {
-    expect(await S.makePersonalVault((await S.getVault(vault))!)).toBe(false);
+    expect((await call(H.removePersonEndpoint, person("olga"), { id: vault, person: ids.olga })).status).toBe(400);
+    expect((await call(H.makePersonalEndpoint, person("olga"), { id: vault }, {})).status).toBe(409);
     const image = (path: string) => admin.schema("docs").from("assets").insert({ vault_id: vault, owner_id: ids.tim, path, sha256: path, size_bytes: 1 }).throwOnError();
     await image("assets/tim-private.png");
     await image("assets/tim-shared.png");
     await image("Knowledge/assets/tim-logo.png");
     await write("tim", "Tim picture", "Knowledge/Tim picture.md", "zebra ![x](assets/tim-shared.png)");
     await admin.schema("docs").from("members").insert({ doc_id: doc["Tim picture"], user_id: ids.uma, capability: "viewer" }).throwOnError();
+    const left = await call(H.removePersonEndpoint, person("olga"), { id: vault, person: ids.tim });
+    expect(left.status).toBe(200);
     // Olga hears which files Tim had opened to someone else.
-    expect(await S.removeFromVault((await S.getVault(vault))!, ids.tim)).toEqual([{ id: doc["Tim picture"], title: "Tim picture" }]);
+    expect(left.body.still_shared).toEqual([{ id: doc["Tim picture"], title: "Tim picture" }]);
     const images = async (who: Who, query: string) => (await call(H.listAssetsEndpoint, person(who), {}, undefined, `${query}&urls=0`)).body.assets.map((a: { path: string }) => a.path);
     expect(await images("olga", `?doc=${doc["Tim picture"]}`)).toEqual(["assets/tim-shared.png"]);
     // What only Tim could see is gone from the vault, and none of its rows is his:
@@ -252,11 +270,12 @@ describe.skipIf(!URL || !KEY)("a team's vault (live)", () => {
     const home = (await call(H.listVaultsEndpoint, person("tim"))).body.vaults[0].id;
     expect((await images("tim", `?vault=${home}`)).sort()).toEqual(["Knowledge/assets/tim-logo.png", "assets/tim-private.png", "assets/tim-shared.png"]);
     expect((await call(H.readVaultEndpoint, person("tim"), { id: vault })).status).toBe(403);
+    expect((await call(H.acceptInviteEndpoint, person("tim"), {}, { token: link })).status).toBe(404);
     expect((await reach("tim")).opened).toEqual(["Guess", "Tim loose", "Tim private"]);
     expect((await reach("tim")).list).toEqual([]);
     expect((await call(H.listVaultsEndpoint, person("tim"))).body.vaults).toMatchObject([{ name: "My Vault", role: "owner", kind: "personal" }]);
     expect((await reach("olga")).opened).toEqual(["Diary", "Plan", "Rates", "Three pictures", "Tim picture", "Tim shared", "With picture"]);
-    expect(await S.makePersonalVault((await S.getVault(vault))!)).toBe(true);
+    expect((await call(H.makePersonalEndpoint, person("olga"), { id: vault }, {})).status).toBe(200);
     expect((await call(H.readVaultEndpoint, person("olga"), { id: vault })).body.vault.kind).toBe("personal");
   });
 });

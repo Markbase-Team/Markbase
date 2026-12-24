@@ -575,6 +575,91 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "summary": "Make a folder inside a vault a vault of its own"
   },
   {
+    "id": "docs_vaultPeople",
+    "method": "GET",
+    "path": "/vaults/:id/people",
+    "capability": null,
+    "scope": "read",
+    "summary": "Who is in a vault, and who is invited",
+    "humanOnly": true,
+    "why": "It changes who can read a person's files."
+  },
+  {
+    "id": "docs_inviteToVault",
+    "method": "POST",
+    "path": "/vaults/:id/invites",
+    "capability": null,
+    "connectionAccess": "owner",
+    "scope": "write",
+    "params": [
+      {
+        "name": "email",
+        "type": "string",
+        "required": true,
+        "description": "Whose invite it is. The link lets nobody else in."
+      },
+      {
+        "name": "share",
+        "type": "json",
+        "description": "For the first invite: the documents to share, [{ id, path }]."
+      }
+    ],
+    "summary": "Invite someone to a vault",
+    "humanOnly": true,
+    "why": "It changes who can read a person's files."
+  },
+  {
+    "id": "docs_withdrawInvite",
+    "method": "DELETE",
+    "path": "/vaults/:id/invites/:invite",
+    "capability": null,
+    "connectionAccess": "owner",
+    "scope": "write",
+    "summary": "Take an invite to a vault back",
+    "humanOnly": true,
+    "why": "It changes who can read a person's files."
+  },
+  {
+    "id": "docs_acceptInvite",
+    "method": "POST",
+    "path": "/vaults/join",
+    "capability": null,
+    "connectionAccess": "owner",
+    "scope": "write",
+    "params": [
+      {
+        "name": "token",
+        "type": "string",
+        "required": true
+      }
+    ],
+    "summary": "Join a vault you were invited to",
+    "humanOnly": true,
+    "why": "It changes who can read a person's files."
+  },
+  {
+    "id": "docs_removeFromVault",
+    "method": "DELETE",
+    "path": "/vaults/:id/people/:person",
+    "capability": null,
+    "connectionAccess": "owner",
+    "scope": "write",
+    "summary": "Take someone out of a vault, or leave it",
+    "humanOnly": true,
+    "why": "It changes who can read a person's files."
+  },
+  {
+    "id": "docs_makeVaultPersonal",
+    "method": "POST",
+    "path": "/vaults/:id/personal",
+    "capability": null,
+    "connectionAccess": "owner",
+    "scope": "write",
+    "summary": "Make a team vault personal again",
+    "humanOnly": true,
+    "why": "It changes who can read a person's files."
+  },
+  {
     "id": "docs_getStarted",
     "method": "GET",
     "path": "/docs/start",

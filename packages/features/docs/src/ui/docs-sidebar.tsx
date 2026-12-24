@@ -42,6 +42,7 @@ export const DocsSidebar = memo(function DocsSidebar({
   onDeleted,
   onUnmounted,
   onFilesChanged,
+  onTeamChanged,
 }: {
   vaults: VaultMeta[];
   focusedVaultId: string | null;
@@ -66,6 +67,8 @@ export const DocsSidebar = memo(function DocsSidebar({
   onUnmounted: (id: string) => void;
   /** A dream ended or a document was restored, so the vault's files may have changed. */
   onFilesChanged: () => void;
+  /** Who is in a vault changed. */
+  onTeamChanged: () => void;
 }) {
   const [query, setQuery] = useState("");
   const trimmed = query.trim();
@@ -155,6 +158,7 @@ export const DocsSidebar = memo(function DocsSidebar({
         onDeleted={onDeleted}
         onUnmounted={onUnmounted}
         onFilesChanged={onFilesChanged}
+        onTeamChanged={onTeamChanged}
       />
     </aside>
   );
