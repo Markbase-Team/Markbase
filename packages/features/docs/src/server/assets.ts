@@ -1,5 +1,5 @@
 import { supabase } from "@markbase/server/supabase";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { selectOrphans, type StoredObject } from "@markbase/shared/docs/media";
 
 // Data layer for docs.assets (roadmap A6) — the index that lets a vault-relative
@@ -96,6 +96,14 @@ export async function putAsset(input: {
   // A duplicate is success — the bytes we wanted are already there.
   if (upErr && !/exists/i.test(upErr.message)) throw upErr;
 
+  return indexAsset(input, sha256);
+}
+
+/** The row that says which bytes a vault holds at a path. */
+async function indexAsset(
+  input: { vaultId: string; ownerId: string; path: string; bytes: Uint8Array; contentType?: string },
+  sha256: string
+): Promise<AssetRow> {
   const { data, error } = await db()
     .from("assets")
     .upsert(
@@ -113,6 +121,51 @@ export async function putAsset(input: {
     .single();
   if (error) throw error;
   return data as AssetRow;
+}
+
+/**
+ * Where a direct upload waits until it is filed. Flat beside the vault's other
+ * objects, so one that is never finished is an unclaimed object like any other
+ * and the orphan sweep removes it.
+ */
+const uploadKey = (vaultId: string, uploadId: string): string => `${vaultId}/upload-${uploadId}`;
+
+/** A one-time URL to PUT a file to, for one too big to pass through the API. */
+export async function startAssetUpload(vaultId: string): Promise<{ uploadId: string; url: string }> {
+  const uploadId = randomUUID();
+  const { data, error } = await supabase.storage
+    .from(ASSET_BUCKET)
+    .createSignedUploadUrl(uploadKey(vaultId, uploadId));
+  if (error) throw error;
+  return { uploadId, url: data.signedUrl };
+}
+
+/**
+ * File a direct upload: move it to its content address and index it at `path`.
+ * Null when nothing arrived under this id. The hash is worked out here from the
+ * stored bytes, never taken from the caller: it is what the object is named by.
+ */
+export async function finishAssetUpload(input: {
+  vaultId: string;
+  ownerId: string;
+  uploadId: string;
+  path: string;
+  contentType?: string;
+}): Promise<AssetRow | null> {
+  const bucket = supabase.storage.from(ASSET_BUCKET);
+  const from = uploadKey(input.vaultId, input.uploadId);
+  const { data: blob } = await bucket.download(from);
+  if (!blob) return null;
+
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  const sha256 = hashBytes(bytes);
+  const { error } = await bucket.move(from, objectKey(input.vaultId, sha256));
+  if (error) {
+    // The vault already holds these bytes: drop the copy. Anything else is a failure.
+    if (!/exists/i.test(error.message)) throw error;
+    await bucket.remove([from]);
+  }
+  return indexAsset({ ...input, bytes }, sha256);
 }
 
 /** A time-limited URL the browser can render. */

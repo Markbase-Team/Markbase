@@ -725,6 +725,11 @@ const ONE_DEFINITION: { what: string; home: string; copy: RegExp }[] = [
     copy: /\bemptyDoc\(\)\.toJSON\(\)/,
   },
   {
+    what: "sending a file into a vault",
+    home: "packages/shared/src/docs/asset-upload.ts",
+    copy: /["'`/]api\/v1\/assets(\/uploads[^"'`]*)?["'`],\s*(\{|postJson)/,
+  },
+  {
     what: "the JSON record guard",
     home: "packages/shared/src/json.ts",
     copy: /\bfunction\s+(isRecord|isObject|isJsonObject|isPlainObject|asRecord)\s*\(|\bconst\s+(isRecord|isObject)\s*=\s*\(/,

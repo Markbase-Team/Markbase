@@ -14,7 +14,7 @@
 import { watchVault, type VaultWatcher } from "./fs-watcher";
 export type { VaultWatcher } from "./fs-watcher";
 import { basename, join, relative, sep } from "node:path";
-import { deriveTitle, docAssetsPath, type DocStore, type DocPubSub } from "@markbase/shared/docs";
+import { deriveTitle, docAssetsPath, uploadAssetFile, type DocStore, type DocPubSub } from "@markbase/shared/docs";
 import type { VaultFs } from "@markbase/shared/storage";
 import { normalizePath, folderOf } from "@markbase/shared/folders";
 import { nextPollDelay } from "@markbase/shared/poll-backoff";
@@ -399,7 +399,6 @@ async function uploadAsset(
   path: string,
   bytes: Uint8Array
 ): Promise<boolean> {
-  const form = new FormData();
   // The basename is only a fallback name; `path` is what the markdown references,
   // so it must win — an image the user filed at notes/img/a.png stays there.
   // A disk stores no content type; the extension is all we have. Without it the
@@ -412,16 +411,20 @@ async function uploadAsset(
   // both — and honestly beats casting the type away.
   const buf = new ArrayBuffer(bytes.byteLength);
   new Uint8Array(buf).set(bytes);
-  form.set("file", new Blob([buf], { type: mimeForPath(path) }), basename(path));
-  form.set("vault_id", vaultId);
-  form.set("path", path);
-  const res = await fetchWithTimeout(`${appUrl}/api/v1/assets`, {
-    timeoutMs: TRANSFER_TIMEOUT_MS,
-    method: "POST",
-    headers: syncHeaders(apiKey),
-    body: form,
-  });
-  return res.ok;
+  const data = new Blob([buf], { type: mimeForPath(path) });
+  const result = await uploadAssetFile(
+    {
+      api: (route, init) =>
+        fetchWithTimeout(`${appUrl}${route}`, {
+          ...init,
+          timeoutMs: TRANSFER_TIMEOUT_MS,
+          headers: { ...syncHeaders(apiKey), ...(init.headers as Record<string, string> | undefined) },
+        }),
+      storage: (url, init) => fetchWithTimeout(url, { ...init, timeoutMs: TRANSFER_TIMEOUT_MS }),
+    },
+    { vaultId, name: basename(path), data, path }
+  );
+  return result.ok;
 }
 
 /** Turn a new local file into a cloud document via the API. The path is stored

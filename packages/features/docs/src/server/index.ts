@@ -101,6 +101,8 @@ export {
   listAssets,
   getAssetByPath,
   putAsset,
+  startAssetUpload,
+  finishAssetUpload,
   signAssetUrl,
   downloadAsset,
   deleteAsset,
