@@ -242,6 +242,7 @@ export { readReview, type ReviewState } from "./review-state";
 export {
   pendingRevisions,
   acceptRevisions,
+  applyAcceptedEdit,
   rejectRevisions,
   setTracking,
   ensureReview,

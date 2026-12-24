@@ -7,8 +7,8 @@ import { ChangesBar } from "../src/ui/changes-bar";
 import type { InlineChangesView } from "../src/ui/use-inline-changes";
 
 // The line under the text: how many revisions and by whom, Hide or Show,
-// Reject all and Accept all, the track changes switch; a slim line when
-// tracking is off with nothing to review, and a banner for a rewrite.
+// Reject all and Accept all, the track changes switch, and a slim line when
+// tracking is off with nothing to review.
 
 const claude = { name: "Jessie's Claude", agent: true };
 const sam = { name: "Sam", agent: false };
@@ -20,8 +20,6 @@ function view(changes: Partial<InlineChanges> | null, over: Partial<InlineChange
     marks: null,
     shown: true,
     setShown: vi.fn(),
-    showRewrite: false,
-    setShowRewrite: vi.fn(),
     tracking: true,
     busy: false,
     error: null,
@@ -98,21 +96,5 @@ describe("ChangesBar", () => {
     expect(v.setShown).toHaveBeenCalledWith(true);
     rerender(<ChangesBar view={view({}, { shown: false })} />);
     expect(bar()!.textContent).toContain("1 revision hidden");
-  });
-
-  it("is a banner for a rewrite, with its marks one click away", () => {
-    const v = view({ mode: "rewrite", units: [unit(0), unit(1), unit(2, [sam])] });
-    const { rerender } = render(<ChangesBar view={v} />);
-    expect(bar()!.dataset.mode).toBe("rewrite");
-    expect(bar()!.textContent).toContain("Rewritten by Jessie's Claude, Sam");
-    expect(bar()!.textContent).toContain("3 of 8 blocks");
-    expect(screen.queryByRole("button", { name: "Hide" })).toBeNull();
-    fireEvent.click(button("Show marks"));
-    expect(v.setShowRewrite).toHaveBeenCalledWith(true);
-    const shown = view({ mode: "rewrite" }, { showRewrite: true });
-    rerender(<ChangesBar view={shown} />);
-    fireEvent.click(button("Hide marks"));
-    expect(shown.setShowRewrite).toHaveBeenCalledWith(false);
-    expect(button("Accept all")).not.toBeNull();
   });
 });
