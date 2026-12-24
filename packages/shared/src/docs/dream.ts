@@ -4,14 +4,26 @@ import type { VaultKind } from "./knowledge";
 // Knowledge and keeping files of its own about what is in it. The server answers these
 // (@markbase/docs handlers/dream.ts), the app shows them.
 
-/** How a vault's dream is going. */
+import type { LocalAgentId } from "../agents";
+
+/** How a vault's dream is going. `agent`: what the last run was done by, or this one is. Null: the server's own model. */
 export type DreamStatus =
   | { state: "never" }
-  | { state: "running"; startedAt: string | null; progress: { stage: "dream" | "lint" | "check"; done: number; total: number } | null }
-  | { state: "idle"; finishedAt: string | null; error: string | null };
+  | { state: "running"; agent: LocalAgentId | null; startedAt: string | null; progress: { stage: "dream" | "lint" | "check"; done: number; total: number } | null }
+  | { state: "idle"; agent: LocalAgentId | null; finishedAt: string | null; error: string | null };
 
-/** A vault's dream. Not available: this instance has no Zeroth. */
-export type VaultDream = { available: false } | ({ available: true } & DreamStatus);
+/** What a dream can run on. */
+export interface DreamRunners {
+  /** The server's own model. */
+  server: boolean;
+  /** Is one of the person's computers on, with Markbase open? */
+  computer: boolean;
+  /** Every agent a dream can run on, and why one cannot be picked now, in a few words. */
+  agents: { agent: LocalAgentId; problem: string | null }[];
+}
+
+/** A vault's dream. Not available: this instance has no Zeroth. `runners` is null while one is going, and for someone who cannot start one. */
+export type VaultDream = { available: false } | ({ available: true; runners: DreamRunners | null } & DreamStatus);
 
 /** One document's part in the dream: written by it, or read by it when `path` is in Knowledge. `id` is the document to move, which is not the one asked about when that is a second tab. `mine`: the reader wrote it, and nobody else can make it private. */
 export type DocDream = { available: false } | { available: true; written: boolean; id: string; path: string; kind: VaultKind; mine: boolean };

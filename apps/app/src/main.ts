@@ -15,6 +15,8 @@ import {
 import { CrdtChangesFeed, bearerCrdtRequest } from "@markbase/shared/docs/crdt-api";
 import { syncHeaders } from "@markbase/local/vault/sync-headers";
 import { SyncNudges } from "@markbase/local/vault/sync-nudges";
+import { startDreamHelper, type DreamHelper } from "@markbase/local/agents";
+import { AGENT_NAMES } from "@markbase/shared/agents";
 import { NUDGED_FEED_MS } from "@markbase/local/vault/vault-sync-run";
 import { fetchWithTimeout } from "@markbase/shared/timeout-fetch";
 import { DESKTOP_UA_TOKEN } from "@markbase/shared/host";
@@ -685,6 +687,8 @@ function storeApiKey(key: string): void {
   saveSettings(s); // 0600
   // Tickets start under the new key now, not at the worker loop's next tick.
   ticketWorker?.poke();
+  void syncNudges.restart();
+  restartDreamHelper();
   // And keep starting after the next reboot.
   ensureLaunchAgent();
   // A machine that signs in for the first time has vaults to attribute from
@@ -827,6 +831,13 @@ let supervisor: VaultSupervisor | null = null;
  * so Log out and sign-in are things it notices rather than things it is told.
  */
 let ticketWorker: TicketWorkerHost | null = null;
+/** Runs this account's dreams on the agents of this computer (dream-helper.ts). */
+let dreamHelper: DreamHelper | null = null;
+
+function restartDreamHelper(): void {
+  dreamHelper?.stop();
+  dreamHelper = startDreamHelper({ appUrl: APP_URL, apiKey: readApiKey, nudges: syncNudges, log: logVault });
+}
 
 /** Ask for a pass, after this process has changed the registry itself. */
 async function reconcileMounts(): Promise<void> {
@@ -970,6 +981,8 @@ async function signOut(): Promise<void> {
   // worker to reclaim, and nothing further is claimed under a key we no longer
   // hold. The loop itself stays up, waiting for the next sign-in.
   ticketWorker?.stopRun();
+  // And so does a dream: the agent working on it is stopped.
+  dreamHelper?.stop();
   try {
     await session.defaultSession.clearStorageData({
       origin: APP_URL,
@@ -1512,9 +1525,7 @@ async function unmountVault(v: MountedVault): Promise<void> {
 // front (it reaches the vault through its wired MCP server, not a folder).
 
 const AGENT_LABELS: Record<string, string> = {
-  "claude-code": "Claude Code",
-  codex: "Codex",
-  cursor: "Cursor",
+  ...AGENT_NAMES,
   "claude-desktop": "Claude Desktop",
 };
 
@@ -3611,6 +3622,7 @@ app.whenReady().then(async () => {
   // Find out where to listen. With no key yet it asks again later; polling
   // carries on meanwhile.
   void syncNudges.start();
+  restartDreamHelper();
 
   // An install from before the registries merged kept its mounts in the app's
   // own settings. Move them across once, then forget them — the shared registry
@@ -4022,6 +4034,7 @@ app.on("before-quit", (e) => {
   // A ticket in flight is killed and left for the next worker to reclaim; the
   // lock is released so the CLI service, if there is one, can take over.
   ticketWorker?.stop();
+  dreamHelper?.stop();
   // Every chat is holding a CLI open; they are ours to close.
   for (const chat of chats.values()) chat.session.close();
   chats.clear();

@@ -42,6 +42,9 @@ export interface LocalAgent {
   problem: string | null;
 }
 
+/** A computer that last said what it has longer ago than this is taken to be off: it says so every ten minutes. */
+export const COMPUTER_ON_MS = 15 * 60_000;
+
 /** One question for an agent: text in, JSON out. */
 export interface AgentQuestion {
   system: string;
@@ -59,6 +62,8 @@ export const DREAM_WORK_PATH = "/api/v1/dreams/work";
 export interface DreamWorkAsk {
   /** Every agent found on it. */
   agents: LocalAgent[];
+  /** They were looked for since the last ask, so the server writes them down. */
+  fresh: boolean;
   /** The questions it is still answering. */
   holding: { id: string; vault: string }[];
   /** How many more it can take. */

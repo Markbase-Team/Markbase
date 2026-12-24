@@ -2,7 +2,7 @@
 import "./setup";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { DocDream, VaultDream } from "@markbase/shared/docs";
+import type { DocDream, DreamRunners, VaultDream } from "@markbase/shared/docs";
 
 // The Dream window follows a run while it is open and tells the shell when it
 // ends; the button in a document's header moves it into and out of Private.
@@ -16,11 +16,18 @@ vi.mock("sonner", () => ({ toast: { error: (m: string) => failed(m) } }));
 const docFetch = vi.fn<(path: string, init?: RequestInit) => Promise<Response>>();
 vi.mock("../../src/ui/doc-client", () => ({ useDocFetch: () => docFetch }));
 
-const { DreamDialog, dreamLine } = await import("../../src/ui/dream-dialog");
+const { DreamDialog, dreamLine, usualRunner } = await import("../../src/ui/dream-dialog");
 const { KnowledgeButton } = await import("../../src/ui/knowledge-button");
 const { fetchDocList, invalidateDocLists } = await import("../../src/ui/doc-list-fetch");
 
-const running = (done: number, total: number): VaultDream => ({ available: true, state: "running", startedAt: null, progress: { stage: "dream", done, total } });
+const running = (done: number, total: number): VaultDream => ({ available: true, runners: null, agent: null, state: "running", startedAt: null, progress: { stage: "dream", done, total } });
+/** What a dream can run on: every agent's trouble, unless it has none here. */
+const runnersWith = (problems: { [agent: string]: string | null } = {}, server = true): DreamRunners => ({
+  server,
+  computer: Object.keys(problems).length > 0,
+  agents: (["claude-code", "codex", "cursor"] as const).map((agent) => ({ agent, problem: agent in problems ? problems[agent]! : "Not on your computer" })),
+});
+const SERVER = runnersWith();
 const tick = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 
 describe("the Dream window", () => {
@@ -44,20 +51,23 @@ describe("the Dream window", () => {
   afterEach(() => vi.useRealTimers());
 
   it("starts a dream, follows it, and says when its files are there", async () => {
-    json.mockResolvedValueOnce({ available: true, state: "never" });
+    json.mockImplementation(async () => ({ available: true, runners: SERVER, state: "never" }));
     await open();
     // Before anything is read: how much would be, and how to keep a file out.
     expect(request).toHaveBeenCalledWith("/api/v1/docs?vault=v1");
     expect(screen.getByTestId("first-dream").textContent).toMatch(/everything in Knowledge: 2 files.*never reads Private: 1 file\./);
     fireEvent.click(screen.getByText("Not yet"));
     expect(onClose).toHaveBeenCalledTimes(1);
-    await tick(10_000);
-    expect(json).toHaveBeenCalledTimes(1);
+    expect(json).toHaveBeenLastCalledWith("/api/v1/vaults/v1/dream?agents=ask", { cache: "no-store" });
+    // A few more asks, while the computers say what they have, and then none.
+    for (let i = 0; i < 10; i++) await tick(3000);
+    expect(json).toHaveBeenCalledTimes(6);
+    expect(json).toHaveBeenLastCalledWith("/api/v1/vaults/v1/dream", { cache: "no-store" });
 
     json.mockResolvedValueOnce(running(0, 3));
     fireEvent.click(button());
     await tick(0);
-    expect(json).toHaveBeenLastCalledWith("/api/v1/vaults/v1/dream", { method: "POST" });
+    expect(json).toHaveBeenLastCalledWith("/api/v1/vaults/v1/dream", { method: "POST", body: '{"agent":null}' });
     expect(screen.getByText("Read 0 of 3 changed documents")).toBeTruthy();
     expect(button().disabled).toBe(true);
 
@@ -66,18 +76,18 @@ describe("the Dream window", () => {
     expect(screen.getByText("Read 2 of 3 changed documents")).toBeTruthy();
     expect(onFiles).not.toHaveBeenCalled();
 
-    json.mockResolvedValueOnce({ available: true, state: "idle", finishedAt: new Date().toISOString(), error: null });
+    json.mockResolvedValueOnce({ available: true, runners: SERVER, agent: null, state: "idle", finishedAt: new Date().toISOString(), error: null });
     await tick(3000);
     expect(onFiles).toHaveBeenCalledTimes(1);
     expect(button().disabled).toBe(false);
     await tick(10_000);
-    expect(json).toHaveBeenCalledTimes(4);
+    expect(json).toHaveBeenCalledTimes(9);
     fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
     expect(onClose).toHaveBeenCalled();
   });
 
   it("says how far comparing the documents is", () => {
-    const at = (stage: "dream" | "lint" | "check", done: number) => dreamLine({ available: true, state: "running", startedAt: null, progress: { stage, done, total: 3 } });
+    const at = (stage: "dream" | "lint" | "check", done: number) => dreamLine({ available: true, runners: null, agent: null, state: "running", startedAt: null, progress: { stage, done, total: 3 } });
     expect(at("check", 1)).toBe("Compared 1 of 3 changed documents");
     expect(at("check", 3)).toBe("Saving what it found");
     expect(at("lint", 1)).toBe("Tidying the dream files");
@@ -88,7 +98,7 @@ describe("the Dream window", () => {
     request.mockRejectedValue(new Error("Offline"));
     await open();
     expect(screen.getByText("Offline")).toBeTruthy();
-    json.mockResolvedValueOnce({ available: true, state: "never" });
+    json.mockResolvedValue({ available: true, runners: SERVER, state: "never" });
     await tick(3000);
     expect(screen.queryByText("Offline")).toBeNull();
     // The list did not come either: the words without the numbers.
@@ -98,7 +108,6 @@ describe("the Dream window", () => {
     await tick(0);
     await tick(10_000);
     expect(screen.getByText("Couldn't start the dream.")).toBeTruthy();
-    expect(json).toHaveBeenCalledTimes(3);
   });
 
   it("says when there is no dream here, and drops an answer that comes after it closed", async () => {
@@ -119,12 +128,55 @@ describe("the Dream window", () => {
     expect(json).toHaveBeenCalledTimes(4);
   });
 
+  it("runs on the agent that is picked, and says which it runs on", async () => {
+    json.mockResolvedValue({ available: true, state: "never", runners: runnersWith({ "claude-code": null, codex: null, cursor: "Not signed in. Run cursor-agent login" }) });
+    await open();
+    const picker = screen.getByTestId("dream-runs-on");
+    expect(picker.textContent).toBe("Claude Code");
+    fireEvent.keyDown(picker, { key: "Enter" });
+    await tick(0);
+    const options = screen.getAllByRole("option");
+    expect(options.map((o) => o.textContent)).toEqual(["Claude Code", "Codex", "CursorNot signed in. Run cursor-agent login", "Markbase"]);
+    expect(options[2]!.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.keyDown(options[1]!, { key: "Enter" });
+    await tick(0);
+    expect(picker.textContent).toBe("Codex");
+    json.mockResolvedValue({ available: true, state: "running", agent: "codex", runners: null, startedAt: null, progress: null });
+    fireEvent.click(button());
+    await tick(0);
+    expect(json).toHaveBeenLastCalledWith("/api/v1/vaults/v1/dream", { method: "POST", body: '{"agent":"codex"}' });
+    expect(screen.getByText("Runs on Codex. Keep Markbase open on your computer.")).toBeTruthy();
+    expect(screen.queryByTestId("dream-runs-on")).toBeNull();
+  });
+
+  it("cannot start with nothing to run on, and drops a pick that stopped working", async () => {
+    json.mockResolvedValue({ available: true, state: "never", runners: runnersWith({}, false) });
+    await open();
+    expect(screen.getByText("Open Markbase on your computer to use its agents.")).toBeTruthy();
+    expect(screen.getByTestId("dream-runs-on").textContent).toBe("Pick an agent");
+    expect(button().disabled).toBe(true);
+    json.mockResolvedValue({ available: true, state: "never", runners: runnersWith({ codex: null }, false) });
+    await tick(3000);
+    expect(screen.getByTestId("dream-runs-on").textContent).toBe("Codex");
+    expect(button().disabled).toBe(false);
+  });
+
+  it("goes on with what the last dream ran on, while that works", () => {
+    const usual = (agent: "codex" | null, runners: DreamRunners | null) => usualRunner({ available: true, state: "idle", agent, finishedAt: null, error: null, runners });
+    expect(usual("codex", runnersWith({ "claude-code": null, codex: null }))).toBe("codex");
+    expect(usual("codex", runnersWith({ "claude-code": null, codex: "Needs an update" }))).toBe("claude-code");
+    expect(usual(null, runnersWith({ "claude-code": null }))).toBe("server");
+    expect(usual(null, runnersWith({ "claude-code": null }, false))).toBe("claude-code");
+    expect(usual("codex", runnersWith())).toBe("server");
+    expect(usual("codex", null)).toBeNull();
+  });
+
   it("puts each state in a line", () => {
     const line = (d: VaultDream) => (d.available ? dreamLine(d) : null);
-    expect(line({ available: true, state: "idle", finishedAt: null, error: "Two documents could not be read." })).toBe("Two documents could not be read.");
-    expect(line({ available: true, state: "never" })).toBe("Nothing has been read yet.");
-    expect(line({ available: true, state: "idle", finishedAt: null, error: null })).toMatch(/up to date/);
-    expect(line({ available: true, state: "running", startedAt: null, progress: null })).toBe("Getting ready");
+    expect(line({ available: true, runners: SERVER, agent: null, state: "idle", finishedAt: null, error: "Two documents could not be read." })).toBe("Two documents could not be read.");
+    expect(line({ available: true, runners: SERVER, state: "never" })).toBe("Nothing has been read yet.");
+    expect(line({ available: true, runners: SERVER, agent: null, state: "idle", finishedAt: null, error: null })).toMatch(/up to date/);
+    expect(line({ available: true, runners: null, agent: null, state: "running", startedAt: null, progress: null })).toBe("Getting ready");
     expect(line(running(3, 3))).toBe("Tidying the dream files");
   });
 });

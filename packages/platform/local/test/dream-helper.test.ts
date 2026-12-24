@@ -20,6 +20,7 @@ let find: ReturnType<typeof vi.fn<() => Promise<LocalAgent[]>>>;
 let ask: ReturnType<typeof vi.fn<(agent: string, q: { prompt: string }) => Promise<Json>>>;
 let nudge: (kind: NudgeKind) => void;
 let connected: (on: boolean) => void;
+let listening = true;
 let key: string | null;
 let helper: DreamHelper | null = null;
 const logged: string[] = [];
@@ -28,6 +29,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   [waiting, active, available, asks, answers, key] = [[], false, true, [], [], "jsk_1"];
   logged.length = 0;
+  listening = true;
   refuse = () => 0;
   find = vi.fn(async () => [CODEX]);
   ask = vi.fn(async () => ({ ok: true }));
@@ -55,7 +57,7 @@ function start(agents: Partial<LocalAgents> = {}) {
   helper = startDreamHelper({
     appUrl: "https://markbase.so/",
     apiKey: () => key,
-    nudges: { onNudge: (l) => ((nudge = l), () => {}), onConnection: (l) => ((connected = l), () => {}) },
+    nudges: { get connected() { return listening; }, onNudge: (l) => ((nudge = l), () => {}), onConnection: (l) => ((connected = l), () => {}) },
     log: (m) => logged.push(m),
     agents: { find, ask, ...agents } as LocalAgents,
   });
@@ -65,7 +67,7 @@ function start(agents: Partial<LocalAgents> = {}) {
 describe("with no dream going", () => {
   it("says which agents are here, then hardly asks", async () => {
     await start();
-    expect(asks).toEqual([{ agents: [CODEX], holding: [], take: 2 }]);
+    expect(asks).toEqual([{ agents: [CODEX], fresh: true, holding: [], take: 2 }]);
     await tick(9 * 60_000);
     expect(asks).toHaveLength(1);
     await tick(60_000);
@@ -88,6 +90,14 @@ describe("with no dream going", () => {
     connected(true);
     await tick();
     expect(asks).toHaveLength(4);
+  });
+
+  it("asks more often while no nudge would arrive, and looks for the agents no more often", async () => {
+    listening = false;
+    await start();
+    await tick(9 * 60_000);
+    expect(asks).toHaveLength(10);
+    expect(find).toHaveBeenCalledTimes(1);
   });
 
   it("leaves an instance with no dream alone, and asks nothing signed out", async () => {
@@ -119,8 +129,16 @@ describe("with a dream going", () => {
     expect(answers).toEqual([{ id: "a", body: { vault: "v1", answer: { ok: 1 } } }]);
     expect(asks.at(-1)).toMatchObject({ take: 1, holding: [{ id: "b", vault: "v1" }] });
     expect(ask).toHaveBeenCalledTimes(3);
-    // The agents were looked for once, not on every ask.
+    // The agents were looked for once, not on every ask, and told about once.
+    expect(asks.map((a) => a.fresh)).toEqual(asks.map((_, i) => i === 0));
     expect(find).toHaveBeenCalledTimes(1);
+  });
+
+  it("says it is still on during a long dream", async () => {
+    await start();
+    await tick(10 * 60_000);
+    expect(find).toHaveBeenCalledTimes(2);
+    expect(asks.filter((a) => a.fresh)).toHaveLength(2);
   });
 
   it("asks again, saying what was wrong, when an answer does not fit", async () => {

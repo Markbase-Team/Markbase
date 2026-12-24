@@ -312,7 +312,7 @@ describe("proxy — /api/v1/docs is guarded in optional mode", () => {
 // share token names a document, and a vault is about none — so a stranger has
 // no business there, and the gate says so before any handler runs.
 describe("proxy — /api/v1/vaults is guarded, required", () => {
-  it.each(["/api/v1/vaults", "/api/v1/vaults/v_1"])(
+  it.each(["/api/v1/vaults", "/api/v1/vaults/v_1", "/api/v1/dreams/work", "/api/v1/dreams/work/q_1"])(
     "refuses an anonymous %s",
     async (path) => {
       resolveCaller.mockResolvedValue(NOBODY);

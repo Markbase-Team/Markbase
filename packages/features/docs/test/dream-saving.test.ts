@@ -24,12 +24,13 @@ let run: Partial<ZerothRun>;
 vi.mock("../src/server/zeroth", () => ({ zeroth: { run: async () => run, pages: async () => [] } }));
 const applyCheck = vi.fn(async () => true);
 vi.mock("../src/server/conflicts", () => ({ applyCheck: () => applyCheck() }));
+vi.mock("@markbase/server/nudges", () => ({ sendNudges: async () => 1 }));
 vi.mock("../src/server/dream-files", () => ({ dreamFiles: async () => new Map() }));
 
 const { checkDream } = await import("../src/server/dream");
 
 const progress = { stage: "check" as const, done: 2, total: 2 };
-const DREAM = { vault_id: "v", project_id: "p", run_id: "r", error: null, started_at: "t0", finished_at: null };
+const DREAM = { vault_id: "v", project_id: "p", run_id: "r", agent: "codex", error: null, started_at: "t0", finished_at: null };
 const check = { disagreements: [], failed: [], waiting: [] };
 const ok = (data: object): Answer => ({ data, error: null });
 const refused: Answer = { data: null, error: new Error("refused") };
@@ -45,7 +46,7 @@ beforeEach(() => {
 describe("saving a run", () => {
   it("is still going while disagreements are left, and lets the next call go on", async () => {
     applyCheck.mockResolvedValue(false);
-    expect(await checkDream("v")).toEqual({ state: "running", startedAt: "t0", progress });
+    expect(await checkDream("v")).toEqual({ state: "running", agent: "codex", startedAt: "t0", progress });
     expect(calls.some(([name]) => name === "rpc")).toBe(false);
     expect(released()).toBe(true);
   });
@@ -64,7 +65,7 @@ describe("saving a run", () => {
   ])("says what could not be read", async (ids, reason) => {
     run.result!.dream.failed = ids.map((docId) => ({ docId, error: "x" }));
     answers.push(ok({}), ok({}), ok({ ...DREAM, run_id: null, error: reason, finished_at: "t1" }));
-    expect(await checkDream("v")).toEqual({ state: "idle", finishedAt: "t1", error: reason });
+    expect(await checkDream("v")).toEqual({ state: "idle", agent: "codex", finishedAt: "t1", error: reason });
     expect(calls.find(([name]) => name === "rpc")?.[2]).toMatchObject({ failed: ids, all_failed: false, reason });
   });
 

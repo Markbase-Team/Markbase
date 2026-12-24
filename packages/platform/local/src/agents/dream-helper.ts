@@ -18,11 +18,11 @@ export interface DreamHelperOptions {
   appUrl: string;
   /** The machine's key, read when it is needed: it can change while the app runs. */
   apiKey: () => string | null;
-  nudges: Pick<SyncNudges, "onNudge" | "onConnection">;
+  nudges: Pick<SyncNudges, "onNudge" | "onConnection" | "connected">;
   log?: (message: string) => void;
   agents?: LocalAgents;
-  /** Milliseconds between asks: with no dream, with one, and on an instance that has none. */
-  every?: { idle: number; active: number; unavailable: number };
+  /** Milliseconds between asks: with no dream, the same while no nudge would arrive, with one, and on an instance that has none. */
+  every?: { idle: number; deaf: number; active: number; unavailable: number };
 }
 
 export interface DreamHelper {
@@ -35,7 +35,7 @@ const AT_ONCE = 2;
 const RETRIES = 2;
 /** Failures in a row before the dream is told the agent is no use. */
 const GIVE_UP_AFTER = 3;
-const EVERY = { idle: 10 * 60_000, active: 3000, unavailable: 6 * 60 * 60_000 };
+const EVERY = { idle: 10 * 60_000, deaf: 60_000, active: 3000, unavailable: 6 * 60 * 60_000 };
 /** While every hand is busy: only to say the questions are still held. The server gives one out again after two minutes. */
 const HOLD_EVERY_MS = 30_000;
 
@@ -55,6 +55,9 @@ export function startDreamHelper(options: DreamHelperOptions): DreamHelper {
   const stopping = new AbortController();
   const held = new Map<string, DreamQuestion>();
   let found: LocalAgent[] | null = null;
+  let foundAt = 0;
+  /** Does the server know what was found? */
+  let reported = false;
   let failures = 0;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let asking = false;
@@ -108,8 +111,7 @@ export function startDreamHelper(options: DreamHelperOptions): DreamHelper {
       failures++;
       log(`dream: ${e.message}`);
       // Signed out, or gone: the rest would fail the same way.
-      found = await agents.find();
-      const problem = found.find((a) => a.agent === question.agent)?.problem;
+      const problem = (await look()).find((a) => a.agent === question.agent)?.problem;
       const stop = Boolean(problem) || e.useless || failures >= GIVE_UP_AFTER;
       await send(question, { error: problem ? `${problem}. Then start the dream again.` : e.message, stop });
       if (stop) failures = 0;
@@ -119,6 +121,14 @@ export function startDreamHelper(options: DreamHelperOptions): DreamHelper {
   function next(ms: number, fresh: boolean): void {
     if (timer) clearTimeout(timer);
     timer = stopping.signal.aborted ? null : setTimeout(() => void ask(fresh), ms);
+  }
+
+  /** Look for the agents again. Told to the server with the next ask. */
+  async function look(): Promise<LocalAgent[]> {
+    found = await agents.find();
+    foundAt = Date.now();
+    reported = false;
+    return found;
   }
 
   /** Ask for work. `fresh`: look for the agents again first, since one may have been signed in or installed. */
@@ -132,8 +142,10 @@ export function startDreamHelper(options: DreamHelperOptions): DreamHelper {
     let wait = every.idle;
     try {
       if (options.apiKey()) {
-        if (fresh || !found) found = await agents.find();
-        const got = await post<DreamWork>(DREAM_WORK_PATH, { agents: found, holding: [...held.values()].map(({ id, vault }) => ({ id, vault })), take: AT_ONCE - held.size });
+        // Now and then in the middle of a dream too, so the server knows this computer is still on.
+        const telling = fresh || !found || Date.now() - foundAt >= every.idle ? await look() : found;
+        const got = await post<DreamWork>(DREAM_WORK_PATH, { agents: telling, fresh: !reported, holding: [...held.values()].map(({ id, vault }) => ({ id, vault })), take: AT_ONCE - held.size });
+        reported = found === telling;
         for (const question of got.questions) {
           held.set(question.id, question);
           void work(question)
@@ -143,7 +155,7 @@ export function startDreamHelper(options: DreamHelperOptions): DreamHelper {
               next(0, false);
             });
         }
-        wait = got.active ? (held.size < AT_ONCE ? every.active : HOLD_EVERY_MS) : got.available ? every.idle : every.unavailable;
+        wait = got.active ? (held.size < AT_ONCE ? every.active : HOLD_EVERY_MS) : got.available ? (options.nudges.connected ? every.idle : every.deaf) : every.unavailable;
       }
     } catch (e) {
       if (!stopping.signal.aborted) log(`dream: could not ask for work: ${(e as Error).message}`);
@@ -155,7 +167,7 @@ export function startDreamHelper(options: DreamHelperOptions): DreamHelper {
     if (again) {
       again = false;
       void ask(true);
-    } else next(wait, wait >= every.idle);
+    } else next(wait, false);
   }
 
   const forget = [

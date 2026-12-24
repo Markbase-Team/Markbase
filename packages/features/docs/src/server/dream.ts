@@ -1,5 +1,7 @@
 import { posix } from "node:path";
 import { supabase } from "@markbase/server/supabase";
+import { sendNudges } from "@markbase/server/nudges";
+import { isLocalAgentId, type LocalAgentId } from "@markbase/shared/agents";
 import { acceptedMarkdown, DREAM_FOLDER, getMarkdown, type DreamStatus } from "@markbase/shared/docs";
 import { readDocCrdt } from "./doc-crdt";
 import { applyCheck, dropConflictsFor, retrySkippedConflicts } from "./conflicts";
@@ -29,6 +31,7 @@ interface DreamRow {
   vault_id: string;
   project_id: string;
   run_id: string | null;
+  agent: string | null;
   error: string | null;
   started_at: string | null;
   finished_at: string | null;
@@ -39,6 +42,9 @@ async function dreamOf(vaultId: string): Promise<DreamRow | null> {
   if (error) throw error;
   return data as DreamRow | null;
 }
+
+/** What the row names, when this build knows it. */
+const agentIn = (dream: Pick<DreamRow, "agent">): LocalAgentId | null => (isLocalAgentId(dream.agent) ? dream.agent : null);
 
 async function inChunks<T>(items: readonly T[], work: (chunk: T[]) => Promise<void>): Promise<void> {
   for (let i = 0; i < items.length; i += CHUNK) await work(items.slice(i, i + CHUNK));
@@ -107,11 +113,16 @@ async function documentsToForget(vaultId: string): Promise<string[]> {
   return forget;
 }
 
-/** Start a run for a vault. False when there is nothing in Knowledge to read. A run in progress is left to go on. */
-export async function startDream(vault: VaultRow): Promise<boolean> {
+/**
+ * Start a run for a vault, on an agent of its owner's or on the server's own
+ * model. False when there is nothing in Knowledge to read. A run in progress
+ * is left to go on.
+ */
+export async function startDream(vault: VaultRow, agent: LocalAgentId | null): Promise<boolean> {
   const dream = await projectOf(vault);
   if (dream.run_id) return true;
   let runId: string;
+  let runs: string | null = agent;
   try {
     const files = await sendEdits(vault.id, dream.project_id);
     const documents = await documentsFor(vault.id);
@@ -127,14 +138,19 @@ export async function startDream(vault: VaultRow): Promise<boolean> {
       const { error } = await db().from("dream_texts").upsert(rows, { onConflict: "vault_id,doc_id" });
       if (error) throw error;
     });
-    runId = (await zeroth.startRun(dream.project_id, documents, forget)).id;
+    const picked = await db().from("dreams").update({ agent }).eq("vault_id", vault.id);
+    if (picked.error) throw picked.error;
+    runId = (await zeroth.startRun(dream.project_id, documents, forget, agent !== null)).id;
   } catch (e) {
     // A run started by a call that ended before it could say so: take it up.
     if (!(e instanceof ZerothError) || !e.runId) throw e;
     runId = e.runId;
+    // It goes on with what that call picked, which was written down before it started.
+    runs = dream.agent;
   }
-  const { error } = await db().from("dreams").update({ run_id: runId, error: null, saving_at: null, started_at: new Date().toISOString() }).eq("vault_id", vault.id);
+  const { error } = await db().from("dreams").update({ run_id: runId, agent: runs, error: null, saving_at: null, started_at: new Date().toISOString() }).eq("vault_id", vault.id);
   if (error) throw error;
+  if (runs) await sendNudges([vault.owner_id], "agents");
   return true;
 }
 
@@ -183,9 +199,10 @@ async function claimSaving(vaultId: string, runId: string): Promise<string | nul
 export async function checkDream(vaultId: string): Promise<DreamStatus> {
   const dream = await dreamOf(vaultId);
   if (!dream) return { state: "never" };
-  if (!dream.run_id) return { state: "idle", finishedAt: dream.finished_at, error: dream.error };
+  const agent = agentIn(dream);
+  if (!dream.run_id) return { state: "idle", agent, finishedAt: dream.finished_at, error: dream.error };
   const run = await zeroth.run(dream.project_id, dream.run_id);
-  const running: DreamStatus = { state: "running", startedAt: dream.started_at, progress: run.progress };
+  const running: DreamStatus = { state: "running", agent, startedAt: dream.started_at, progress: run.progress };
   if (run.status === "queued" || run.status === "running") return running;
 
   const claim = await claimSaving(vaultId, dream.run_id);
@@ -202,5 +219,5 @@ export async function checkDream(vaultId: string): Promise<DreamStatus> {
     await db().from("dreams").update({ saving_at: null }).eq("vault_id", vaultId).eq("saving_at", claim);
   }
   const ended = (await dreamOf(vaultId))!;
-  return { state: "idle", finishedAt: ended.finished_at, error: ended.error };
+  return { state: "idle", agent, finishedAt: ended.finished_at, error: ended.error };
 }
