@@ -58,7 +58,7 @@ export default async function OAuthAuthorizePage({ searchParams }: { searchParam
 
               <CapabilitySelect defaultValue={CONNECTOR_DEFAULT_CAPABILITY} subject={checked.client.name} />
 
-              <ConnectButton agent={checked.client.name} />
+              <ConnectButton />
               <button
                 type="submit"
                 name="decision"
