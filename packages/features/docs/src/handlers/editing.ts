@@ -1,7 +1,8 @@
 import { answerFailure } from "@markbase/shared/failure";
-import { applyAnchoredEdit, setMarkdown, versionText } from "@markbase/shared/docs";
+import { accountOf, applyAnchoredEdit, setMarkdown, versionText } from "@markbase/shared/docs";
 import { editDocCrdt, withVersion } from "../server";
 import { endpoint } from "./define";
+import { docLink } from "./doc-link";
 import { json } from "./respond";
 
 // The write paths into a document's CRDT besides a snapshot (crdt.ts): replace
@@ -27,7 +28,7 @@ export const editDocEndpoint = endpoint({
     whenToUse:
       "Every change to an existing document. `quote` matches the rendered text (no markdown syntax — `ready`, not `**ready**`); `insert` is markdown whose structure is preserved (inline marks merge; headings/lists become real blocks). To add, quote an anchor line and repeat it at the start of `insert`.",
     input: '{ quote: string (rendered text), insert: markdown }',
-    output: '{ ok: true }  ·  422 if the quote didn’t match',
+    output: '{ ok: true, url }  ·  422 if the quote didn’t match',
     example: `curl -s -X POST -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' \\
   -d '{"quote":"Status: draft","insert":"Status: **ready**"}' "$BASE/docs/$ID/edits"`,
   },
@@ -60,7 +61,7 @@ export const editDocEndpoint = endpoint({
     // A quote that no longer matches is a client error, not a server fault.
     return answerFailure("docs_editDoc", e, { expected: { matching: /anchor not found/i, status: 422 } });
   }
-  return json({ ok: true });
+  return json({ ok: true, url: docLink(req, accountOf(auth.actor), auth.doc) });
 });
 
 // POST { version } — make a past CRDT version the new head by writing its
@@ -80,7 +81,7 @@ export const restoreDocEndpoint = endpoint({
   skill: {
     whenToUse: "To undo back to a known-good version; history is preserved.",
     input: '{ version: number }',
-    output: '{ ok: true }  ·  422 if that version doesn’t exist',
+    output: '{ ok: true, url }  ·  422 if that version doesn’t exist',
     example: `curl -s -X POST -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' \\
   -d '{"version":N}' "$BASE/docs/$ID/restore"`,
   },
@@ -103,7 +104,7 @@ export const restoreDocEndpoint = endpoint({
         setMarkdown(doc, versionText(archived, doc, version)); // throws if the version index doesn't exist
       }),
     );
-    return json({ ok: true });
+    return json({ ok: true, url: docLink(req, accountOf(auth.actor), auth.doc) });
   } catch (e) {
     return answerFailure("docs_restoreDoc", e, { expected: { matching: /no version/i, status: 422 } });
   }

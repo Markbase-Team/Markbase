@@ -157,12 +157,15 @@ describe("POST /docs by the vault's owner", () => {
   });
 
   it("still tries to revive a returning file on the adopt path", async () => {
-    reviveForFile.mockResolvedValue({ doc: { id: "doc_old" }, by: "content" });
+    reviveForFile.mockResolvedValue({ doc: { id: "doc_old", owner_id: "owner_1", vault_id: "vault_a" }, by: "content" });
     const res = await docsHandler.POST(
       post(OWNER, { content: "# Notes\n", path: "notes.md", vault_id: "vault_a", adopt: true })
     );
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ doc: { id: "doc_old" }, revived: "content" });
+    expect(await res.json()).toEqual({
+      doc: { id: "doc_old", owner_id: "owner_1", vault_id: "vault_a", url: "https://markbase.so/dashboard/documents/doc_old?vault=vault_a" },
+      revived: "content",
+    });
     expect(reviveForFile).toHaveBeenCalledWith({ vaultId: "vault_a", path: "notes.md", content: "# Notes\n" });
     expect(createDocument).not.toHaveBeenCalled();
   });

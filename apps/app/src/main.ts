@@ -69,6 +69,7 @@ import { basename, dirname, extname, join, relative, resolve, sep } from "node:p
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { SUPABASE_KEY_DEFAULT, SUPABASE_URL_DEFAULT } from "./supabase-defaults";
 import { fillSupabaseOrigin } from "./page-policy";
+import { documentPath } from "@markbase/shared/document-url";
 import { DEFAULT_APP_URL, parseConnectLink, parseOpenLink } from "@markbase/shared/instance";
 import { connectToInstance, instanceStatus, type InstanceStatus } from "./instance";
 import {
@@ -2786,7 +2787,7 @@ function appWindow(): BrowserWindow | undefined {
 function openMarkdownPath(filePath: string): void {
   const docId = documentForPath(filePath);
   if (docId) {
-    const docUrl = `${HOME_URL}/${encodeURIComponent(docId)}`;
+    const docUrl = `${HOME_ORIGIN}${documentPath(docId)}`;
     const win = appWindow();
     if (win) {
       // May be hidden (closed-to-hide); show before navigating so the document
@@ -2955,7 +2956,8 @@ protocol.registerSchemesAsPrivileged([
  * open), so a reload, a Back, or a cold open on a document path all have to
  * resolve — localPath below folds every one of them onto the one built page.
  */
-const HOME_URL = `${LOCAL_SCHEME}://app/dashboard/documents`;
+const HOME_ORIGIN = `${LOCAL_SCHEME}://app`;
+const HOME_URL = `${HOME_ORIGIN}${documentPath(null)}`;
 
 /** Which built file a path on markbase://app names. */
 function localPath(pathname: string): string {
@@ -3290,7 +3292,7 @@ async function handleConnectLink(raw: string): Promise<void> {
 async function handleOpenLink(raw: string): Promise<void> {
   const link = parseOpenLink(raw);
   if (!link) return;
-  const path = link.docId ? `/dashboard/documents/${encodeURIComponent(link.docId)}` : "/dashboard/documents";
+  const path = documentPath(link.docId);
   // Another instance's document is not in this app: show it where it is.
   if (link.appUrl !== APP_URL) {
     logVault(`open link for another instance (${hostOf(link.appUrl)}), opened in the browser`);
@@ -3302,7 +3304,7 @@ async function handleOpenLink(raw: string): Promise<void> {
     showMainWindow();
     return;
   }
-  const url = link.docId ? `${HOME_URL}/${encodeURIComponent(link.docId)}` : HOME_URL;
+  const url = `${HOME_ORIGIN}${path}`;
   const win = appWindow();
   if (win) {
     win.show();

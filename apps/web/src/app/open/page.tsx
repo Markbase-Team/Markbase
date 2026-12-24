@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { documentPath } from "@markbase/shared/document-url";
 import { openDocLink } from "@markbase/shared/instance";
 import { instanceUrl } from "@/lib/instance-url";
 import { OpenInApp } from "./open-in-app";
@@ -19,7 +20,7 @@ const DOC_ID = /^[A-Za-z0-9-]{1,64}$/;
 export default async function OpenPage({ searchParams }: { searchParams: Promise<{ doc?: string }> }) {
   const [url, { doc }] = await Promise.all([instanceUrl(), searchParams]);
   const docId = doc && DOC_ID.test(doc) ? doc : null;
-  const webPath = docId ? `/dashboard/documents/${encodeURIComponent(docId)}` : "/dashboard/documents";
+  const webPath = documentPath(docId);
 
   return (
     <main className="flex flex-1 items-center justify-center px-4 py-12">
