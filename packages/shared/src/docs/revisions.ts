@@ -122,11 +122,18 @@ export function similarity(a: string, b: string): number {
 /** Units at least this alike are one unit reworded; less, one removed and another added. */
 const SAME_UNIT = 0.4;
 
+const isItem = (u: Unit): boolean => /^\{"type":"(listItem|taskItem)"/.test(u.key);
+
+/** A list item with nothing in it: no words, and no image or other block either. */
+const isBlankItem = (u: Unit): boolean => isItem(u) && u.text === "" && !/"type":"(?!(listItem|taskItem|paragraph)")/.test(u.key);
+
 /**
  * How the accepted units line up with the current ones. In a stretch that
  * differs, a removed unit and an added one pair, in order, only when they are
  * alike enough to be one unit reworded: a paragraph deleted by one person and
- * another written in its place by an agent are two revisions, not one.
+ * another written in its place by an agent are two revisions, not one. A list
+ * item left without its words pairs with the item that had them: that is one
+ * line emptied, not one removed and a blank one added.
  */
 function align(accepted: readonly Unit[], current: readonly Unit[]): Alignment {
   const parts = diffArrays(accepted.map((u) => u.key), current.map((u) => u.key));
@@ -147,9 +154,12 @@ function align(accepted: readonly Unit[], current: readonly Unit[]): Alignment {
     }
     p--;
     let r = 0;
-    for (const ci of add) {
+    const alike = (ai: number, ci: number): boolean => similarity(accepted[ai].text, current[ci].text) >= SAME_UNIT;
+    for (const [n, ci] of add.entries()) {
       // The next removed unit alike enough; the ones skipped on the way were removed before this one.
-      const k = rem.findIndex((ai, i) => i >= r && similarity(accepted[ai].text, current[ci].text) >= SAME_UNIT);
+      let k = rem.findIndex((ai, i) => i >= r && alike(ai, ci));
+      // Emptied: the next removed item, unless a later unit is that one reworded.
+      if (k === -1 && r < rem.length && isBlankItem(current[ci]) && isItem(accepted[rem[r]]) && !add.slice(n + 1).some((later) => alike(rem[r], later))) k = r;
       if (k === -1) {
         out.aOf[ci] = null;
         out.changed.push({ c: ci, a: null, kind: "added" });
@@ -305,8 +315,6 @@ interface Piece {
   a: number | null;
   c: number | null;
 }
-
-const isItem = (u: Unit): boolean => /^\{"type":"(listItem|taskItem)"/.test(u.key);
 
 /** The line after the last one that is not blank: where the first unit of a text without any goes. */
 function endOfText(b: Blocks): number {

@@ -309,6 +309,26 @@ describe("acceptRevisions", () => {
 });
 
 describe("rejectRevisions", () => {
+  it("takes a bullet left without its words as one revision, and puts them back", () => {
+    const text = "- one red apple\n- two green pears\n- three\n";
+    const next = "- one red apple\n- \n- three\n";
+    const doc = docWith(text, [[next, { author: "Sam" }]]);
+    expect(revisions(doc)).toMatchObject([{ id: "u1", kind: "changed", was: "- two green pears", now: "- " }]);
+    rejectRevisions(doc, ["u1"]);
+    expect(getMarkdown(doc)).toBe(text);
+    const kept = docWith(text, [[next, { author: "Sam" }]]);
+    acceptRevisions(kept, ["u1"]);
+    expect(readReview(kept)?.accepted).toBe(next);
+    expect(revisions(kept)).toEqual([]);
+  });
+
+  it("does not take a blank bullet for a line that is still there reworded, nor for a removed paragraph", () => {
+    const moved = docWith("- one red apple\n- three\n", [["- \n- one red plum\n- three\n", { author: "Sam" }]]);
+    expect(revisions(moved).map((r) => [r.id, r.kind])).toEqual([["u0", "added"], ["u1", "changed"]]);
+    const para = docWith("A paragraph.\n\n- three\n", [["- \n- three\n", { author: "Sam" }]]);
+    expect(revisions(para).map((r) => r.kind).sort()).toEqual(["added", "removed"]);
+  });
+
   it("puts a whole run back as it was: reworded, added and removed lines together", () => {
     const text = "Top.\n\n- one red apple\n- two green pears\n- three\n\nLast words here.\n\nEnd.\n";
     const next = "Top.\n\n- one red plum\n- new x\n- new y\n- three\n\nEnd.\n";
