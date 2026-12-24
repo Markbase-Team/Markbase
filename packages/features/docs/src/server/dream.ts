@@ -172,18 +172,18 @@ export async function startDream(vault: VaultRow): Promise<boolean> {
  */
 const CHECK_NOTE = /^\s*(?:[-*]\s)?\s*(?:the line below (?:is )?)?(?:disputed, ask a person|out of date|changes on \d{4}-\d{2}-\d{2}|not accepted yet): /i;
 
-/** A page's text without what these documents said, or null when nothing else was on it. Every line of a page cites its document. */
-export function withoutDocuments(body: string, docIds: readonly string[]): string | null {
+/** A page's text without what these documents said, or null when nothing else was on it. Every line of a page cites its document, but a note may tell what one said without citing it: all go, unless the check ran without these documents (`notes` false). */
+export function withoutDocuments(body: string, docIds: readonly string[], notes = true): string | null {
   if (docIds.length === 0) return body;
   const lines = linesOf(body);
   const kept = lines.filter((line) => !docIds.some((id) => line.includes(`](${id})`)));
-  if (kept.length === lines.length && !kept.some((line) => CHECK_NOTE.test(line))) return body;
-  const left = kept.filter((line) => !CHECK_NOTE.test(line));
+  if (kept.length === lines.length && !(notes && kept.some((line) => CHECK_NOTE.test(line)))) return body;
+  const left = kept.filter((line) => !notes || !CHECK_NOTE.test(line));
   return left.some((line) => line.trim() && !/^#{1,6}\s/.test(line)) ? left.join("\n") : null;
 }
 
-/** Save the pages a run left, each to its own file, without what the documents in `leaveOut` said. */
-async function savePages(vaultId: string, pages: readonly ZerothPage[], leaveOut: readonly string[]): Promise<void> {
+/** Save the pages a run left, each to its own file, without what the documents in `leaveOut` said (`notes`: see `withoutDocuments`). */
+async function savePages(vaultId: string, pages: readonly ZerothPage[], leaveOut: readonly string[], notes: boolean): Promise<void> {
   const files = await dreamFiles(vaultId);
   const bases = new Map<string, string | null>();
   await inChunks([...files.values()], async (some) => {
@@ -203,7 +203,7 @@ async function savePages(vaultId: string, pages: readonly ZerothPage[], leaveOut
     }
     // A page made and merged away in one run never had a file, and needs none.
     if (page.status !== "live" && !file) continue;
-    const body = page.status === "live" ? withoutDocuments(page.body, leaveOut) : null;
+    const body = page.status === "live" ? withoutDocuments(page.body, leaveOut, notes) : null;
     if (page.status === "live" && body === null) {
       if (file) await deleteDreamPage(vaultId, page.id);
       continue;
@@ -243,11 +243,14 @@ export async function checkDream(vaultId: string): Promise<DreamStatus> {
     if (run.result?.check && !(await applyCheck(vaultId, run.result.check))) return running;
     // A run takes a while: a document it read may have been made private since.
     const leaveOut = await documentsMadePrivate(vaultId);
+    // One made private before the run was not sent, so no note the check wrote is about it.
+    let notes = !run.result?.check;
     await inChunks(leaveOut, async (ids) => {
-      const { error } = await db().from("dream_texts").update({ read: LEFT_OUT }).eq("vault_id", vaultId).in("doc_id", ids);
+      const { data, error } = await db().from("dream_texts").update({ read: LEFT_OUT }).eq("vault_id", vaultId).in("doc_id", ids).select("sent");
       if (error) throw error;
+      if ((data as { sent: string | null }[]).some((r) => r.sent !== null)) notes = true;
     });
-    await savePages(vaultId, await zeroth.pages(dream.project_id), leaveOut);
+    await savePages(vaultId, await zeroth.pages(dream.project_id), leaveOut, notes);
     const failed = run.result?.dream.failed.map((f) => f.docId) ?? [];
     const reason = run.error ?? (failed.length ? `${failed.length} ${failed.length === 1 ? "document" : "documents"} could not be read. The next run tries again.` : null);
     const { error } = await db().rpc("finish_dream", { vault: vaultId, run: dream.run_id, failed: [...failed, ...leaveOut], all_failed: run.result === null, reason });

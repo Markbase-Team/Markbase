@@ -239,6 +239,20 @@ describe.skipIf(!URL || !KEY || !ZEROTH_URL)("a vault's dream (live)", () => {
     expect((await files()).get("dream/gpu-fleet.md")!.text).toContain("owner is Sam");
   }, 60_000);
 
+  it("keeps the notes on other pages when a document is made private before the run", async () => {
+    const { write, dream, files } = await setup();
+    const secret = await write("Secret", "- diary/mood: blue");
+    const fleet = await write("Fleet", "- gpu-fleet/eval host: H200");
+    await setMarkdown(fleet, "- gpu-fleet/eval host: B300");
+    await dream();
+    expect((await files()).get("dream/gpu-fleet.md")!.text).toContain("Not accepted yet");
+    await S.setDocumentPath(secret, "Private/Secret.md");
+    await dream();
+    const made = await files();
+    expect([...made.keys()]).toEqual(["dream/gpu-fleet.md"]);
+    expect(made.get("dream/gpu-fleet.md")!.text).toContain("Not accepted yet");
+  }, 60_000);
+
   it("takes up a run whose start it never heard back about", async () => {
     const { vault, write, finish, files } = await setup();
     await write("Fleet", "- gpu-fleet/eval host: H200");

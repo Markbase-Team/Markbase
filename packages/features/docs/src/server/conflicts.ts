@@ -71,19 +71,29 @@ async function showsLiveText(row: DocumentRow): Promise<boolean> {
   return data.length > 0 && (await readDocCrdt(row.id, row.content, pinnedVersion)) === null;
 }
 
-/** Whether the dream has corrected this passage before, for this document or another it disagrees with. */
-async function correctedBefore(vaultId: string, side: ConflictSide): Promise<boolean> {
-  const { data, error } = await db().select("quote").eq("vault_id", vaultId).eq("doc_id", side.docId).eq("state", "changed");
+/**
+ * What became of the dream's earlier corrections to this document. "changed":
+ * it has corrected this passage before, for this document or another it
+ * disagrees with. "gone": it put in what the same passage of the other document
+ * says, and that is not in the text any more, because a person rejected it.
+ * Rejecting can bring back words the dream never saw, those from before an edit
+ * that was itself not accepted, so the passage alone does not tell.
+ */
+async function correctedBefore(vaultId: string, side: ConflictSide, other: ConflictSide, text: string): Promise<"changed" | "gone" | null> {
+  const { data, error } = await db().select("quote, correction, other_id, other_quote").eq("vault_id", vaultId).eq("doc_id", side.docId).eq("state", "changed");
   if (error) throw error;
-  return (data as { quote: string }[]).some((r) => r.quote === side.quote);
+  const rows = data as Pick<Row, "quote" | "correction" | "other_id" | "other_quote">[];
+  if (rows.some((r) => r.quote === side.quote)) return "changed";
+  return rows.some((r) => r.other_id === other.docId && r.other_quote === other.quote && r.correction !== null && offsetForQuote(text, r.correction) === null) ? "gone" : null;
 }
 
-/** Correct the outdated passage. `open` when only a person can: no safe wording, nobody could reject it, or it would change a public page. */
-async function correct(vaultId: string, side: ConflictSide, source: string): Promise<Row["state"]> {
+/** Correct the outdated passage. `open` when only a person can: no safe wording, nobody could reject it, it would change a public page, or they rejected it before. */
+async function correct(vaultId: string, side: ConflictSide, other: ConflictSide, source: string): Promise<Row["state"]> {
   if (side.correction === null) return "open";
-  if (await correctedBefore(vaultId, side)) return "changed";
   const row = await getDocument(side.docId);
   if (!row) return "skipped";
+  const before = await correctedBefore(vaultId, side, other, await readDocCrdt(row.id, row.content, getMarkdown));
+  if (before) return before === "changed" ? "changed" : "open";
   if (await showsLiveText(row)) return "open";
   const outcome = await editAsDream(vaultId, side.docId, { quote: side.quote, insert: side.correction }, `Updated from ${source}`);
   if (outcome === "edited") return "changed";
@@ -109,7 +119,7 @@ async function applyOne(vaultId: string, found: ZerothDisagreement): Promise<voi
   let state: Row["state"] = "open";
   if (found.kind === "outdated") {
     try {
-      state = await correct(vaultId, { docId: row.doc_id, quote: row.quote, correction: row.correction }, other.title);
+      state = await correct(vaultId, { docId: row.doc_id, quote: row.quote, correction: row.correction }, { docId: row.other_id, quote: row.other_quote, correction: row.other_correction }, other.title);
     } catch (e) {
       // One document that cannot be changed must not keep the rest of the run from being saved.
       logFailure("correcting an outdated passage", e);
@@ -131,19 +141,23 @@ async function stillRead(vaultId: string, docIds: readonly string[]): Promise<Se
 
 /**
  * Act on what a run found, some at a time. False when there is more to do:
- * call again. The last call also drops the open conflicts the run no longer
+ * call again. An open one is acted on again when the run says something else of
+ * it, as when a change it rests on has been accepted. The last call also drops the open conflicts the run no longer
  * found, because someone fixed a side.
  */
 export async function applyCheck(vaultId: string, check: ZerothCheck): Promise<boolean> {
   const read = await stillRead(vaultId, [...new Set(check.disagreements.flatMap((d) => d.sides.map((s) => s.docId)))]);
   const found = check.disagreements.filter((d) => d.sides.every((s) => read.has(s.docId)));
-  const done = new Set<string>();
+  const done = new Map<string, Pick<Row, "kind" | "reason" | "state">>();
   await inIds(found.map((d) => d.id), async (ids) => {
-    const { data, error } = await db().select("finding_id").eq("vault_id", vaultId).in("finding_id", ids);
+    const { data, error } = await db().select("finding_id, kind, reason, state").eq("vault_id", vaultId).in("finding_id", ids);
     if (error) throw error;
-    for (const r of data as { finding_id: string }[]) done.add(r.finding_id);
+    for (const r of data as Pick<Row, "finding_id" | "kind" | "reason" | "state">[]) done.set(r.finding_id, r);
   });
-  const left = found.filter((d) => !done.has(d.id));
+  const left = found.filter((d) => {
+    const row = done.get(d.id);
+    return !row || (row.state === "open" && (row.kind !== d.kind || row.reason !== d.how));
+  });
   // One after another: two of them may be about the same document.
   for (const d of left.slice(0, PER_CALL)) await applyOne(vaultId, d);
   if (left.length > PER_CALL) return false;
