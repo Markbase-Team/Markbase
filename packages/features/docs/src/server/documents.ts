@@ -33,6 +33,12 @@ export interface DocumentRow {
   // Which vault this document lives in — `path` is relative to it. A document
   // without one syncs to no folder, so the API always resolves a default.
   vault_id: string | null;
+  // The dream wrote this document, and may change it. False for every document
+  // a person or their agent made, which the dream may only read. Set and used
+  // in dream-files.ts alone.
+  is_dream: boolean;
+  /** The dream's page a dream file is a copy of. */
+  dream_page_id: string | null;
 }
 
 export type TabRow = { id: string; title: string; position: number };
@@ -92,6 +98,8 @@ export async function createDocument(input: {
   path?: string | null;
   /** Which vault it belongs to. The API resolves the user's default when absent. */
   vault_id?: string | null;
+  /** The dream's page this document is a copy of. Only dream-files.ts gives one: it marks the document as the dream's. */
+  dream_page_id?: string;
 }): Promise<DocumentRow> {
   const { data, error } = await db()
     .from("documents")
@@ -101,6 +109,7 @@ export async function createDocument(input: {
       owner_id: input.owner_id,
       path: input.path ?? null,
       vault_id: input.vault_id ?? null,
+      ...(input.dream_page_id === undefined ? {} : { is_dream: true, dream_page_id: input.dream_page_id }),
     })
     .select("*")
     .single();

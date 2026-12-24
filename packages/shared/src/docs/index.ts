@@ -47,6 +47,7 @@ export {
   leadingH1,
   retitleLeadingH1,
   splitFrontmatter,
+  withFrontmatterOf,
 } from "./markdown";
 export { docFileSlug, combineTabMarkdown } from "./download";
 export { docExcerpt, EXCERPT_LENGTH } from "./excerpt";

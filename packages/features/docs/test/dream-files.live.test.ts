@@ -16,6 +16,7 @@ describe.skipIf(!URL || !KEY)("dream files (live)", () => {
   const run = Date.now().toString(36);
   let admin: SupabaseClient;
   let H: typeof import("../src/handlers");
+  let S: typeof import("../src/server");
   let owner: string;
   let vault: string;
   let otherVault: string;
@@ -53,6 +54,7 @@ describe.skipIf(!URL || !KEY)("dream files (live)", () => {
     configureSupabase(URL!, KEY!);
     admin = createClient(URL!, KEY!, { auth: { persistSession: false } });
     H = await import("../src/handlers");
+    S = await import("../src/server");
     const account = await admin.auth.admin.createUser({ email: `dream-${run}@example.com`, password: `pw-${run}-Aa1!`, email_confirm: true });
     if (account.error) throw account.error;
     owner = account.data.user.id;
@@ -111,5 +113,123 @@ describe.skipIf(!URL || !KEY)("dream files (live)", () => {
     expect(await (await call(H.readDocEndpoint, "GET", person(), id)).text()).toContain("New fact.");
     expect(await (await call(H.listDocsEndpoint, "GET", person())).text()).toContain(id);
     expect(await mark(id)).toEqual({ is_dream: true, dream_page_id: "page-3" });
+  });
+
+  describe("writing the dream's results", () => {
+    const page = (id: string, content = "Fact one.\n", title = "GPU fleet") => ({ id, title, content, path: `Dream/${title}.md` });
+    const row = async (id: string) => {
+      const { data, error } = await documents().select("title, content, path, is_dream, dream_page_id, deleted_at").eq("id", id).single();
+      if (error) throw error;
+      return data;
+    };
+    async function save(p: ReturnType<typeof page>): Promise<string> {
+      const saved = await S.saveDreamPage(vault, p);
+      if (saved.outcome === "trashed") throw new Error("The file is in the trash.");
+      return saved.docId;
+    }
+
+    it("makes a page's file once, then finds it by the page's id through a rename and a move", async () => {
+      expect(await S.saveDreamPage(vault, page("w-1"))).toMatchObject({ outcome: "created" });
+      const id = await save(page("w-1"));
+      expect(await S.saveDreamPage(vault, page("w-1"))).toEqual({ outcome: "unchanged", docId: id });
+      expect(await S.saveDreamPage(vault, page("w-1", "Fact one.\n\nFact two.\n", "GPU machines"))).toEqual({ outcome: "updated", docId: id });
+      expect(await row(id)).toEqual({ title: "GPU machines", content: "Fact one.\n\nFact two.\n", path: "Dream/GPU machines.md", is_dream: true, dream_page_id: "w-1", deleted_at: null });
+      expect(await (await call(H.readDocEndpoint, "GET", person(), id)).text()).toContain("Fact two.");
+    });
+
+    it("cannot change or delete a person's document, even with its id, title and path", async () => {
+      const mine = await create(person(), { title: "Policy", content: "Mine.\n", path: "Dream/Policy.md" });
+      const before = await row(mine);
+      const made = await save(page(mine, "The dream's.\n", "Policy"));
+      expect(made).not.toBe(mine);
+      expect(await S.deleteDreamPage(vault, mine)).toBe(true);
+      expect((await row(made)).deleted_at).not.toBeNull();
+      expect(await row(mine)).toEqual(before);
+    });
+
+    it("leaves a file alone once a person has taken it over", async () => {
+      const id = await save(page("w-2"));
+      await documents().update({ is_dream: false, dream_page_id: null }).eq("id", id);
+      const before = await row(id);
+      expect(await save(page("w-2", "New text.\n"))).not.toBe(id);
+      expect(await row(id)).toEqual(before);
+    });
+
+    it("does not bring back a file a person deleted", async () => {
+      const id = await save(page("w-3"));
+      await call(H.deleteDocEndpoint, "DELETE", person(), id);
+      expect(await S.saveDreamPage(vault, page("w-3", "Again.\n"))).toEqual({ outcome: "trashed" });
+      expect((await row(id)).content).toBe("Fact one.\n");
+      expect(await S.deleteDreamPage(vault, "w-3")).toBe(false);
+      expect(await S.deleteDreamPage(vault, "never-made")).toBe(false);
+    });
+
+    it("keeps each vault's pages apart, and refuses a vault that is not there", async () => {
+      const here = await save(page("w-4"));
+      const there = await S.saveDreamPage(otherVault, page("w-4", "Other vault.\n"));
+      expect(there).toMatchObject({ outcome: "created" });
+      expect((await row(here)).content).toBe("Fact one.\n");
+      await expect(S.saveDreamPage("00000000-0000-0000-0000-000000000000", page("w-5"))).rejects.toThrow("Vault not found");
+    });
+  });
+
+  describe("changing a person's document", () => {
+    const TEXT = "---\nstatus: active\n---\n\n# Pricing\n\nThe discount is 20%.\n\nSeats are free.";
+    const change = { quote: "The discount is 20%.", insert: "The discount is 15%." };
+    interface Answer {
+      doc: { content: string };
+      revisions: { id: string; was: string | null; now: string | null; by: { name: string; agent: boolean }[] }[];
+      revisions_base: string;
+    }
+    const read = async (id: string) => (await (await call(H.readDocEndpoint, "GET", person(), id)).json()) as Answer;
+    const policy = (content = TEXT) => create(person(), { title: "Pricing", content });
+
+    it("changes the passage at once, as the dream's revision, and a person can reject it", async () => {
+      const id = await policy();
+      expect(await S.editAsDream(vault, id, change)).toBe("edited");
+      const now = await read(id);
+      expect(now.doc.content).toBe(TEXT.replace("20%", "15%"));
+      expect(now.revisions).toMatchObject([{ was: "The discount is 20%.", now: "The discount is 15%.", by: [{ name: "Dream", agent: true }] }]);
+      await call(H.rejectRevisionsEndpoint, "POST", person(), id, { all: true, base: now.revisions_base });
+      const back = await read(id);
+      expect([back.doc.content, back.revisions]).toEqual([TEXT, []]);
+    });
+
+    it("keeps the change when a person accepts it", async () => {
+      const id = await policy();
+      await S.editAsDream(vault, id, change);
+      await call(H.acceptRevisionsEndpoint, "POST", person(), id, { all: true, base: (await read(id)).revisions_base });
+      const kept = await read(id);
+      expect([kept.doc.content, kept.revisions]).toEqual([TEXT.replace("20%", "15%"), []]);
+    });
+
+    it("is a revision even on a document nothing has recorded a version of", async () => {
+      const { data, error } = await documents().insert({ title: "Old", content: TEXT, owner_id: owner, vault_id: vault }).select("id").single();
+      if (error) throw error;
+      expect(await S.editAsDream(vault, data.id, change)).toBe("edited");
+      expect((await read(data.id)).revisions).toHaveLength(1);
+    });
+
+    it("makes no change that nobody could reject, or that empties the document", async () => {
+      const id = await policy();
+      expect(await S.editAsDream(vault, id, { quote: "status: active", insert: "status: archived" })).toBe("not_tracked");
+      expect(await S.editAsDream(vault, id, { quote: "The discount is 99%.", insert: "x" })).toBe("moved_on");
+      const short = await policy("Only line.");
+      expect(await S.editAsDream(vault, short, { quote: "Only line.", insert: "" })).toBe("empties");
+      expect((await read(short)).doc.content).toBe("Only line.");
+      await call(H.trackingEndpoint, "PUT", person(), id, { on: false });
+      expect(await S.editAsDream(vault, id, change)).toBe("not_tracked");
+      const same = await read(id);
+      expect([same.doc.content, same.revisions]).toEqual([TEXT, []]);
+    });
+
+    it("finds only people's documents in the vault it was given", async () => {
+      const elsewhere = await create(person(), { title: "Elsewhere", content: TEXT, vault_id: otherVault });
+      const saved = await S.saveDreamPage(vault, { id: "e-1", title: "Own", content: TEXT, path: "Dream/Own.md" });
+      if (saved.outcome === "trashed") throw new Error("The file is in the trash.");
+      const trashed = await policy();
+      await call(H.deleteDocEndpoint, "DELETE", person(), trashed);
+      for (const id of [elsewhere, saved.docId, trashed]) expect(await S.editAsDream(vault, id, change)).toBe("not_found");
+    });
   });
 });

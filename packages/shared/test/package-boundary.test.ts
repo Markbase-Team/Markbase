@@ -809,6 +809,11 @@ const ONE_DEFINITION: { what: string; home: string; copy: RegExp }[] = [
     home: "packages/features/docs/src/server/assets.ts",
     copy: /\.createSignedUrl\s*\(/,
   },
+  {
+    what: "which documents are the dream's and what it may write",
+    home: "packages/features/docs/src/server/dream-files.ts",
+    copy: /["'](?:is_dream|dream_page_id)["']|\.is_dream\b/,
+  },
 ];
 
 function dependsOnShared(dir: string): boolean {

@@ -1,0 +1,141 @@
+import { supabase } from "@markbase/server/supabase";
+import { applyAnchoredEdit, checkpoint, getMarkdown, setMarkdown, splitFrontmatter, versionCount, withFrontmatterOf, type AnchoredEdit } from "@markbase/shared/docs";
+import type { Actor } from "./auth";
+import { editDocCrdt } from "./doc-crdt";
+import { createDocument, deleteDocument, getDocument, renameDocument, setDocumentPath, type DocumentRow } from "./documents";
+import { revisionsOf } from "./revisions";
+import { getVault } from "./vaults";
+
+// The only ways a result of the dream is written to a vault.
+//
+// The dream reads a vault's documents and writes files of its own about them.
+// What it may do depends on whose document it is:
+//
+// - Its own files: anything. A result names a page of the dream's, never a
+//   document, and its file is looked up among the ones the dream made, so
+//   there is no way to name any other.
+// - A document a person or their agent made: change a passage, as a tracked
+//   change a person can accept or reject (editAsDream). It cannot be renamed,
+//   moved, emptied or deleted, because none of those can be rejected.
+//
+// editAsDream is the one door to people's documents. Without its caller the
+// dream only reads them.
+
+/** One page as the dream wrote it. */
+export interface DreamPage {
+  /** The dream's id for the page. It stays the same when the page is renamed. */
+  id: string;
+  title: string;
+  /** The page's markdown. A page merged into another is a stub that points there. */
+  content: string;
+  /** Where the file goes in the vault. */
+  path: string;
+}
+
+/** What became of a page. `trashed`: a person deleted its file, so it was left alone. */
+export type SavedDreamPage = { outcome: "created" | "updated" | "unchanged"; docId: string } | { outcome: "trashed" };
+
+/** The version history names the dream, so a person can tell its edits from anyone's. */
+const dream = (ownerId: string): Actor => ({ kind: "agent", userId: ownerId, name: "Dream" });
+
+/** The dream's file for a page, a trashed one included. */
+async function fileOf(vaultId: string, pageId: string): Promise<(DocumentRow & { deleted_at: string | null }) | null> {
+  const { data, error } = await supabase
+    .schema("docs")
+    .from("documents")
+    .select("*")
+    .eq("vault_id", vaultId)
+    .eq("dream_page_id", pageId)
+    .eq("is_dream", true)
+    .maybeSingle();
+  if (error) throw error;
+  return data as (DocumentRow & { deleted_at: string | null }) | null;
+}
+
+/** Write a page to its file, made the first time. */
+export async function saveDreamPage(vaultId: string, page: DreamPage): Promise<SavedDreamPage> {
+  const file = await fileOf(vaultId, page.id);
+  if (file?.deleted_at) return { outcome: "trashed" };
+
+  if (!file) {
+    const vault = await getVault(vaultId);
+    if (!vault) throw new Error("Vault not found");
+    const made = await createDocument({
+      title: page.title,
+      content: page.content,
+      owner_id: vault.owner_id,
+      by: dream(vault.owner_id),
+      path: page.path,
+      vault_id: vaultId,
+      dream_page_id: page.id,
+    });
+    return { outcome: "created", docId: made.id };
+  }
+
+  const renamed = file.title !== page.title;
+  const moved = file.path !== page.path;
+  if (renamed) await renameDocument(file.id, page.title);
+  if (moved) await setDocumentPath(file.id, page.path);
+  // `content` is a copy of the text the CRDT holds, kept in step by every write.
+  const edited = file.content !== page.content;
+  if (edited) {
+    await editDocCrdt(file.id, file.content, { actor: dream(file.owner_id) }, (doc) => {
+      if (getMarkdown(doc) !== page.content) setMarkdown(doc, page.content);
+    });
+  }
+  return { outcome: renamed || moved || edited ? "updated" : "unchanged", docId: file.id };
+}
+
+/** Move a page's file to the trash. False when the page has no file there to delete. */
+export async function deleteDreamPage(vaultId: string, pageId: string): Promise<boolean> {
+  const file = await fileOf(vaultId, pageId);
+  if (!file || file.deleted_at) return false;
+  await deleteDocument(file.id);
+  return true;
+}
+
+/**
+ * What became of a change to a person's document. When it was not made:
+ * - `not_found`: no document of a person's with that id in the vault.
+ * - `moved_on`: the passage is not in the text any more.
+ * - `not_tracked`: nobody could reject it. Track changes is off, or it
+ *   changes the front matter, which track changes does not cover.
+ * - `empties`: it would leave the document with no text.
+ */
+export type DreamEdit = "edited" | "not_found" | "moved_on" | "not_tracked" | "empties";
+
+/** A change that is not made. Thrown inside the edit, so that nothing is saved. */
+class Refused extends Error {
+  readonly outcome: DreamEdit;
+  constructor(outcome: DreamEdit) {
+    super(outcome);
+    this.outcome = outcome;
+  }
+}
+
+/** Change a passage of a person's document. It takes effect at once and stays a revision until someone accepts or rejects it. */
+export async function editAsDream(vaultId: string, docId: string, edit: AnchoredEdit): Promise<DreamEdit> {
+  const row = await getDocument(docId);
+  if (!row || row.vault_id !== vaultId || row.is_dream) return "not_found";
+  try {
+    await editDocCrdt(docId, row.content, { actor: dream(row.owner_id) }, (doc) => {
+      // A document's first version is never a revision, so the text as it was must be one before the dream's.
+      if (versionCount(doc) === 0) checkpoint(doc, {});
+      if (!revisionsOf(doc).tracking) throw new Refused("not_tracked");
+      const before = getMarkdown(doc);
+      try {
+        applyAnchoredEdit(doc, edit);
+      } catch (e) {
+        if (e instanceof Error && /anchor not found/i.test(e.message)) throw new Refused("moved_on");
+        throw e;
+      }
+      const after = getMarkdown(doc);
+      if (withFrontmatterOf(after, before) !== after) throw new Refused("not_tracked");
+      if (!splitFrontmatter(after).body.trim()) throw new Refused("empties");
+    });
+    return "edited";
+  } catch (e) {
+    if (e instanceof Refused) return e.outcome;
+    throw e;
+  }
+}
