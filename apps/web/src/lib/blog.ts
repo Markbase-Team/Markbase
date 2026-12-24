@@ -80,6 +80,15 @@ export interface BlogVideo {
 
 export const BLOG_POSTS: BlogPost[] = [
   {
+    slug: "claude-project-linked-folder",
+    kind: "Note",
+    title: "Every file Claude writes in a Claude Project, shared with your team",
+    date: "2026-12-23",
+    summary:
+      "Link a Markbase vault folder to your Claude Project and add one line to its instructions. Every plan, spec and note Claude writes there becomes a shared, versioned document your team and their agents can read.",
+    keywords: ["Claude Projects linked folder", "share Claude Project files with team", "Claude project instructions", "Claude Cowork shared folder"],
+  },
+  {
     slug: "markbase-vs-notion",
     kind: "Note",
     title: "Markbase vs Notion (2026): a folder of files or a workspace of blocks",
