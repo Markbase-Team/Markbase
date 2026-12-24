@@ -45,9 +45,9 @@ const QUICK_MS = 20_000;
 /**
  * Settings that would send an agent to an API key, or to another company's
  * servers, in place of the plan the person signed in with. A shell or a login
- * script may have set them for something else.
+ * script may have set them for something else. Markbase's own key is no agent's to have.
  */
-const BILLED_ELSEWHERE = /^(ANTHROPIC_(API_KEY|AUTH_TOKEN|BASE_URL)|CLAUDE_CODE_USE_\w+|OPENAI_(API_KEY|BASE_URL)|CODEX_API_KEY|CURSOR_API_KEY)$/;
+const BILLED_ELSEWHERE = /^(ANTHROPIC_(API_KEY|AUTH_TOKEN|BASE_URL)|CLAUDE_CODE_USE_\w+|OPENAI_(API_KEY|BASE_URL)|CODEX_API_KEY|CURSOR_API_KEY|MARKBASE_API_KEY)$/;
 
 /** The environment an agent runs in: the person's, able to find their tools, with nothing that bills an API key. */
 export function agentEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {

@@ -5,20 +5,15 @@ import { ZerothError, type ZerothRequest } from "../src/server/zeroth";
 // A dream's questions on their way to the owner's computer and back: which
 // dreams a computer is handed the work of, and what becomes of its answers.
 
-let dreams: { vault_id: string; project_id: string; agent: string }[];
-let failure: Error | null;
-const asked: [string, ...(string | string[])[]][] = [];
-const query: object = new Proxy({}, {
-  get: (_t, name) => {
-    if (name === "then") return (done: (a: object) => void) => done({ data: failure ? null : dreams, error: failure });
-    if (name === "maybeSingle") return async () => ({ data: dreams[0] ?? null, error: failure });
-    return (...args: string[]) => {
-      asked.push([String(name), ...args]);
-      return query;
-    };
-  },
-});
-vi.mock("@markbase/server/supabase", () => ({ supabase: { schema: () => query } }));
+type Going = { vaultId: string; project: string; agent: LocalAgent["agent"] };
+let dreams: Going[];
+const running = vi.fn<(agents: string[], owner: string) => Promise<Going[]>>();
+const checkDream = vi.fn();
+vi.mock("../src/server/dream", () => ({
+  checkDream: (id: string) => checkDream(id),
+  dreamsRunningOn: (agents: string[], owner: string) => running(agents, owner),
+  dreamProject: async () => dreams[0]?.project ?? null,
+}));
 let computers: LocalAgent[][];
 vi.mock("@markbase/server/api-keys", () => ({ computersOf: async () => computers }));
 const requests = vi.fn<(project: string, holding: string[], take: number) => Promise<{ active: boolean; requests: ZerothRequest[] }>>();
@@ -27,8 +22,6 @@ vi.mock("../src/server/zeroth", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/server/zeroth")>()),
   zeroth: { requests: (p: string, h: string[], t: number) => requests(p, h, t), answer: (p: string, i: string, r: object) => answer(p, i, r) },
 }));
-const checkDream = vi.fn();
-vi.mock("../src/server/dream", () => ({ checkDream: (id: string) => checkDream(id) }));
 
 const { answerDreamWork, dreamRunners, takeDreamWork } = await import("../src/server/dream-work");
 
@@ -36,9 +29,8 @@ const has = (agent: LocalAgent["agent"], problem: string | null = null): LocalAg
 const request = (id: string, more: Partial<ZerothRequest> = {}): ZerothRequest => ({ id, task: "extract", system: "s", prompt: `p ${id}`, schema: {}, ...more });
 
 beforeEach(() => {
-  dreams = [{ vault_id: "v1", project_id: "p1", agent: "codex" }, { vault_id: "v2", project_id: "p2", agent: "claude-code" }];
-  failure = null;
-  asked.length = 0;
+  dreams = [{ vaultId: "v1", project: "p1", agent: "codex" }, { vaultId: "v2", project: "p2", agent: "claude-code" }];
+  running.mockReset().mockImplementation(async () => dreams);
   computers = [];
   requests.mockReset().mockResolvedValue({ active: true, requests: [] });
   answer.mockReset().mockResolvedValue();
@@ -73,8 +65,7 @@ describe("taking questions", () => {
       ],
     });
     expect(requests.mock.calls).toEqual([["p1", [], 2], ["p2", ["h"], 1]]);
-    expect(asked).toContainEqual(["eq", "vaults.owner_id", "o"]);
-    expect(asked).toContainEqual(["in", "agent", ["codex", "claude-code"]]);
+    expect(running).toHaveBeenCalledWith(["codex", "claude-code"], "o");
   });
 
   it("saves a run that has ended, and is done once it is saved", async () => {
@@ -90,10 +81,9 @@ describe("taking questions", () => {
     requests.mockRejectedValueOnce(new Error("down")).mockResolvedValueOnce({ active: true, requests: [request("b")] });
     expect((await takeDreamWork("o", [has("codex"), has("claude-code")], [], 2)).questions).toHaveLength(1);
     requests.mockClear();
+    running.mockClear();
     expect(await takeDreamWork("o", [has("codex", "Not signed in")], [], 2)).toEqual({ active: false, questions: [] });
-    expect(requests).not.toHaveBeenCalled();
-    failure = new Error("refused");
-    await expect(takeDreamWork("o", [has("codex")], [], 2)).rejects.toThrow("refused");
+    expect(running).not.toHaveBeenCalled();
   });
 });
 
@@ -109,7 +99,5 @@ describe("answering one", () => {
     await expect(answerDreamWork("v1", "q", { answer: 1 })).rejects.toThrow("down");
     dreams = [];
     expect(await answerDreamWork("v1", "q", { answer: 1 })).toMatchObject({ status: 404 });
-    failure = new Error("refused");
-    await expect(answerDreamWork("v1", "q", { answer: 1 })).rejects.toThrow("refused");
   });
 });

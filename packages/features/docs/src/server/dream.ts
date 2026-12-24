@@ -3,10 +3,12 @@ import { supabase } from "@markbase/server/supabase";
 import { sendNudges } from "@markbase/server/nudges";
 import { isLocalAgentId, type LocalAgentId } from "@markbase/shared/agents";
 import { acceptedMarkdown, DREAM_FOLDER, getMarkdown, type DreamStatus } from "@markbase/shared/docs";
+import { linesOf } from "@markbase/shared/docs/markdown";
 import { readDocCrdt } from "./doc-crdt";
 import { applyCheck, dropConflictsFor, retrySkippedConflicts } from "./conflicts";
 import { deleteDreamPage, documentsToDream, dreamFiles, movedOutOfKnowledge, saveDreamPage } from "./dream-files";
-import type { VaultRow } from "./vaults";
+import { listVaultPeople } from "./vault-team";
+import { getVault, type VaultRow } from "./vaults";
 import { zeroth, ZerothError, type ZerothDocument, type ZerothPage } from "./zeroth";
 
 // A vault's dream, from Markbase's side.
@@ -41,6 +43,16 @@ async function dreamOf(vaultId: string): Promise<DreamRow | null> {
   const { data, error } = await db().from("dreams").select("*").eq("vault_id", vaultId).maybeSingle();
   if (error) throw error;
   return data as DreamRow | null;
+}
+
+/** The vault's project in Zeroth. Null before its first dream. */
+export const dreamProject = async (vaultId: string): Promise<string | null> => (await dreamOf(vaultId))?.project_id ?? null;
+
+/** This owner's dreams that are going on one of these agents, oldest first. */
+export async function dreamsRunningOn(agents: readonly LocalAgentId[], ownerId: string): Promise<{ vaultId: string; project: string; agent: LocalAgentId }[]> {
+  const { data, error } = await db().from("dreams").select("vault_id, project_id, agent, vaults!inner(owner_id)").eq("vaults.owner_id", ownerId).in("agent", agents).not("run_id", "is", null).order("started_at");
+  if (error) throw error;
+  return (data as { vault_id: string; project_id: string; agent: LocalAgentId }[]).map((d) => ({ vaultId: d.vault_id, project: d.project_id, agent: d.agent }));
 }
 
 /** What the row names, when this build knows it. */
@@ -154,8 +166,24 @@ export async function startDream(vault: VaultRow, agent: LocalAgentId | null): P
   return true;
 }
 
+/** A line the check adds under another: it tells what both documents say, and cites one. The next check adds it again. */
+const CHECK_NOTE = /^\s*(?:[-*]\s)?\s*(?:Disputed, ask a person|Out of date|Changes on \d{4}-\d{2}-\d{2}): /;
+
+/** A page's text without what these documents said, or null when nothing else was on it. Every line of a page cites its document. */
+export function withoutDocuments(body: string, docIds: readonly string[]): string | null {
+  if (docIds.length === 0) return body;
+  const lines = linesOf(body);
+  const kept = lines.filter((line) => !docIds.some((id) => line.includes(`](${id})`)));
+  if (kept.length === lines.length && !kept.some((line) => CHECK_NOTE.test(line))) return body;
+  const left = kept.filter((line) => !CHECK_NOTE.test(line));
+  return left.some((line) => line.trim() && !/^#{1,6}\s/.test(line)) ? left.join("\n") : null;
+}
+
 /** Save the pages a run left, each to its own file. */
 async function savePages(vaultId: string, pages: readonly ZerothPage[]): Promise<void> {
+  // A run takes a while: a document it read may have been made private since.
+  // Zeroth forgets it in the next run; until then no file says what it said.
+  const forget = await documentsToForget(vaultId);
   const files = await dreamFiles(vaultId);
   const bases = new Map<string, string | null>();
   await inChunks([...files.values()], async (some) => {
@@ -175,11 +203,16 @@ async function savePages(vaultId: string, pages: readonly ZerothPage[]): Promise
     }
     // A page made and merged away in one run never had a file, and needs none.
     if (page.status !== "live" && !file) continue;
+    const body = page.status === "live" ? withoutDocuments(page.body, forget) : null;
+    if (page.status === "live" && body === null) {
+      if (file) await deleteDreamPage(vaultId, page.id);
+      continue;
+    }
     const base = file && bases.get(file.id);
     await saveDreamPage(vaultId, {
       id: page.id,
       title: page.title,
-      content: page.status === "live" ? page.body : `This page moved to [[${into!.slug}]].`,
+      content: body ?? `This page moved to [[${into!.slug}]].`,
       path: posix.join(file ? posix.dirname(file.path ?? "") : DREAM_FOLDER, `${page.slug}.md`),
       ...(page.status === "live" && base != null ? { base } : {}),
     });
@@ -218,6 +251,8 @@ export async function checkDream(vaultId: string): Promise<DreamStatus> {
     // Left as it is when this fails: the next call may take over once it is stale.
     await db().from("dreams").update({ saving_at: null }).eq("vault_id", vaultId).eq("saving_at", claim);
   }
+  // The computers that keep this vault in a folder have files to fetch.
+  await sendNudges([(await getVault(vaultId))?.owner_id ?? "", ...(await listVaultPeople(vaultId))], "structure");
   const ended = (await dreamOf(vaultId))!;
   return { state: "idle", agent, finishedAt: ended.finished_at, error: ended.error };
 }

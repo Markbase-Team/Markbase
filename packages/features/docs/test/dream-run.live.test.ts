@@ -95,6 +95,22 @@ describe.skipIf(!URL || !KEY || !ZEROTH_URL)("a vault's dream (live)", () => {
     expect(await files()).toEqual(made);
   }, 60_000);
 
+  it("says nothing of a document made private while the run went on", async () => {
+    const { vault, write, dream, finish, files } = await setup();
+    const pay = await write("Pay", "- people/pay: CANARY\n- money/pay: CANARY");
+    await write("Keep", "- people/office: Riga");
+    expect(await S.startDream(vault, null)).toBe(true);
+    await S.setDocumentPath(pay, "Private/Pay.md");
+    await finish();
+    const made = await files();
+    expect([...made.keys()]).toEqual(["dream/people.md"]);
+    expect(made.get("dream/people.md")!.text).toContain("office is Riga");
+    expect(made.get("dream/people.md")!.text).not.toContain("CANARY");
+    // The next run forgets it, and what the others said stays.
+    await dream();
+    expect((await files()).get("dream/people.md")!.text).toContain("office is Riga");
+  }, 60_000);
+
   it("follows a changed document, and reads only what people have accepted", async () => {
     const { write, dream, files } = await setup();
     const id = await write("Fleet", "- gpu-fleet/eval host: H200");

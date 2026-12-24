@@ -24,10 +24,13 @@ let run: Partial<ZerothRun>;
 vi.mock("../src/server/zeroth", () => ({ zeroth: { run: async () => run, pages: async () => [] } }));
 const applyCheck = vi.fn(async () => true);
 vi.mock("../src/server/conflicts", () => ({ applyCheck: () => applyCheck() }));
-vi.mock("@markbase/server/nudges", () => ({ sendNudges: async () => 1 }));
+const sendNudges = vi.fn(async () => 1);
+vi.mock("@markbase/server/nudges", () => ({ sendNudges: (...args: []) => sendNudges(...args) }));
+vi.mock("../src/server/vaults", () => ({ getVault: async () => ({ owner_id: "o" }) }));
+vi.mock("../src/server/vault-team", () => ({ listVaultPeople: async () => ["o", "m"] }));
 vi.mock("../src/server/dream-files", () => ({ dreamFiles: async () => new Map() }));
 
-const { checkDream } = await import("../src/server/dream");
+const { checkDream, withoutDocuments } = await import("../src/server/dream");
 
 const progress = { stage: "check" as const, done: 2, total: 2 };
 const DREAM = { vault_id: "v", project_id: "p", run_id: "r", agent: "codex", error: null, started_at: "t0", finished_at: null };
@@ -37,10 +40,28 @@ const refused: Answer = { data: null, error: new Error("refused") };
 const released = () => calls.some(([name, arg]) => name === "update" && "saving_at" in arg && (arg as { saving_at: string | null }).saving_at === null);
 
 beforeEach(() => {
-  answers = [ok(DREAM), ok([{ vault_id: "v" }])];
+  // The dream, the claim, and that it has read no document that was made private.
+  answers = [ok(DREAM), ok([{ vault_id: "v" }]), ok([])];
   calls.length = 0;
   applyCheck.mockReset().mockResolvedValue(true);
   run = { status: "completed", progress, error: null, result: { dream: { failed: [] }, check } };
+});
+
+describe("a page, when a document it cites was made private during the run", () => {
+  const PAY = '- pay is 9000. [Pay](d1): "pay: 9000"';
+  const KEEP = '- office is Riga. [Keep](d2): "office: Riga"';
+  it("is saved without what that document said", () => {
+    const body = `Pay is 9000. [Pay](d1): "pay: 9000"\n\n## Facts\n${PAY}\n${KEEP}\n- Out of date: Pay says 9000, Keep says 1. [Keep](d2): "pay: 1"`;
+    expect(withoutDocuments(body, ["d1"])).toBe(`\n## Facts\n${KEEP}`);
+    // Nothing of it here: the page as it is.
+    expect(withoutDocuments(KEEP, ["d1"])).toBe(KEEP);
+    expect(withoutDocuments(body, [])).toBe(body);
+    // A note alone may still tell what it said.
+    expect(withoutDocuments(`${KEEP}\nDisputed, ask a person: Pay says 9000. [Keep](d2): "pay: 1"`, ["d1"])).toBe(KEEP);
+  });
+  it("is not saved when nothing else is on it", () => {
+    expect(withoutDocuments(`## Facts\n${PAY}`, ["d1"])).toBeNull();
+  });
 });
 
 describe("saving a run", () => {

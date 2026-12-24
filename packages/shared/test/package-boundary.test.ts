@@ -850,6 +850,16 @@ const ONE_DEFINITION: { what: string; home: string; copy: RegExp }[] = [
     home: "packages/features/docs/src/server/dream.ts",
     copy: /["'](?:dreams|dream_texts|finish_dream)["']/,
   },
+  {
+    what: "which agents each of an account's computers has",
+    home: "packages/platform/server/src/api-keys.ts",
+    copy: /\blocal_agents\b/,
+  },
+  {
+    what: "what each agent is called",
+    home: "packages/shared/src/agents.ts",
+    copy: /["']?claude-code["']?: "Claude Code"/,
+  },
 ];
 
 function dependsOnShared(dir: string): boolean {
