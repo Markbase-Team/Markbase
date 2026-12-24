@@ -4,6 +4,7 @@ import Script from "next/script";
 import { connection } from "next/server";
 import { instanceConfigScript } from "@markbase/shared/instance-config";
 import { Toaster } from "@markbase/ui/sonner";
+import { GA_MEASUREMENT_ID } from "@markbase/shared/analytics/ga";
 import { GoogleAnalytics } from "@/components/google-analytics";
 import { SignupSourceCapture } from "@/components/signup-source-capture";
 import { serverInstanceConfig } from "@/lib/instance-info";
@@ -11,7 +12,6 @@ import { SITE_DESCRIPTION, SITE_OG_IMAGE } from "@/lib/seo";
 import "./globals.css";
 
 // Google Analytics (gtag.js) measurement ID.
-const GA_MEASUREMENT_ID = "G-0BYMHHF3LY";
 
 // Single brand font for the whole app. The file is in the repo (./fonts), not
 // fetched from Google at build time: a build without Vercel's cache asked

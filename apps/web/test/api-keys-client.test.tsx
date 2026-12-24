@@ -42,8 +42,8 @@ describe("ApiKeysClient", () => {
       fireEvent.submit(name.closest("form")!);
     });
     expect(await screen.findByText("mbk_secret_1")).not.toBeNull();
-    // A key made here is an agent connected, for Google Analytics.
-    expect(gtag).toHaveBeenCalledWith("event", "connect_agent", { via: "api_key" });
+    // The server reports the key to Google Analytics; the page sends nothing.
+    expect(gtag).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Copy" }));
     await waitFor(() => expect(writeText).toHaveBeenLastCalledWith("mbk_secret_1"));
   });

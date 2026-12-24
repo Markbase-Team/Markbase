@@ -2,6 +2,9 @@ import { NextResponse } from "next/server";
 import { createApiKey, listApiKeys } from "@markbase/server/api-keys";
 import { getCurrentUser } from "@/lib/supabase/server";
 import { recordFunnelEvent } from "@markbase/server/analytics/funnel/events-store";
+import { gaVisitor, reportAgentConnect } from "@markbase/server/analytics/ga";
+import { cookies } from "next/headers";
+import { afterResponse } from "@/lib/after-response";
 import "@/lib/funnels";
 
 export const runtime = "nodejs";
@@ -40,5 +43,7 @@ export async function POST(req: Request) {
     capability: body.capability ?? null,
   });
   await recordFunnelEvent(user.id, { name: "agent.connect", source: "web", props: {} });
+  const visitor = gaVisitor(await cookies(), user.id);
+  afterResponse(() => reportAgentConnect(visitor, "api_key"));
   return NextResponse.json({ apiKey, token }, { status: 201 });
 }

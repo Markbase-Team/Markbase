@@ -8,7 +8,8 @@ import { recordPartnerSignup } from "@markbase/server/partners";
 import { recordFunnelEvent } from "@markbase/server/analytics/funnel/events-store";
 import { recordSignUp } from "@markbase/server/analytics/funnel/signup";
 import { signupSource } from "@/lib/funnels";
-import { leaveSignUpForAnalytics } from "@/lib/ga-sign-up";
+import { gaVisitor, reportSignUp } from "@markbase/server/analytics/ga";
+import { afterResponse } from "@/lib/after-response";
 
 export const runtime = "nodejs";
 
@@ -82,8 +83,12 @@ export async function GET(req: NextRequest) {
             props: { method: data.user.app_metadata?.provider ?? "unknown" },
           }),
         ]);
-        // The page reports a new account to Google Analytics, by its channel.
-        if (signedUp) leaveSignUpForAnalytics(response.cookies, data.user.app_metadata?.provider ?? "unknown", origin.startsWith("https:"));
+        // A new account, to Google Analytics, against this browser's visit.
+        if (signedUp) {
+          const visitor = gaVisitor(req.cookies, data.user.id);
+          const method = data.user.app_metadata?.provider ?? "unknown";
+          afterResponse(() => reportSignUp(visitor, method));
+        }
       }
       response.cookies.delete(SIGNUP_SOURCE_COOKIE);
       return response;
