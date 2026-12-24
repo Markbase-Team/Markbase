@@ -55,7 +55,7 @@ export default async function ShareLinkPage({
             subtitle={
               <>
                 Sign in to open{" "}
-                <span className="rounded-md bg-[#e5ff6e] px-2 py-0.5 text-foreground">
+                <span className="rounded-md bg-primary px-2 py-0.5 text-primary-foreground">
                   {doc.title}
                 </span>
               </>

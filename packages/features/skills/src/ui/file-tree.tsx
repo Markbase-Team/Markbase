@@ -158,7 +158,7 @@ function TreeRow({
       style={pad}
       className={cn(
         "group flex items-center gap-1.5 py-1 pr-2",
-        selected ? "bg-[#e5ff6e]/25 font-medium" : "hover:bg-muted/60"
+        selected ? "bg-primary/25 font-medium" : "hover:bg-muted/60"
       )}
     >
       <span className="w-3.5 shrink-0" />

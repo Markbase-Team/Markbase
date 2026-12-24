@@ -25,7 +25,7 @@ function WriterMark({ writer }: { writer: LineWriter }) {
     <span
       className={cn(
         "flex size-4 shrink-0 items-center justify-center rounded-full",
-        agent ? "bg-[#e5ff6e] text-zinc-900" : "bg-muted text-muted-foreground"
+        agent ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"
       )}
     >
       {agent ? <Bot className="size-3" /> : <UserRound className="size-3" />}
@@ -40,7 +40,7 @@ function when(at: number): string {
 function ReadRow({ read }: { read: AgentReadReport }) {
   return (
     <li className="flex items-center gap-2 rounded-lg bg-muted/60 px-2.5 py-2">
-      <span className="flex size-4 shrink-0 items-center justify-center rounded-full bg-[#e5ff6e] text-zinc-900">
+      <span className="flex size-4 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground">
         <Bot className="size-3" />
       </span>
       <span className="min-w-0 flex-1">

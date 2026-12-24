@@ -110,7 +110,7 @@ export function VersionPreview({
                 void onRestore().finally(() => setRestoring(false));
               }}
               disabled={restoring}
-              className="inline-flex items-center gap-1 rounded-full bg-[#e5ff6e] px-3 py-1 font-semibold text-neutral-900 disabled:opacity-60"
+              className="inline-flex items-center gap-1 rounded-full bg-primary px-3 py-1 font-semibold text-primary-foreground disabled:opacity-60"
             >
               {restoring ? (
                 <Loader2 className="size-3.5 animate-spin" />

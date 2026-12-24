@@ -20,7 +20,7 @@ const buttonVariants = cva(
           "bg-destructive/10 text-destructive hover:bg-destructive/20 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30 dark:focus-visible:ring-destructive/40",
         link: "text-primary underline-offset-4 hover:underline",
         // The brand's lime (--primary, theme.css) with its glow, for the one primary action in a panel or a card (Confirm, Connect).
-        accent: "bg-primary font-semibold text-primary-foreground hover:shadow-[0_0_24px_color-mix(in_oklch,var(--primary)_60%,transparent)]",
+        accent: "bg-primary font-semibold text-primary-foreground hover:shadow-[0_0_24px_color-mix(in_oklch,var(--primary)_60%,transparent)] active:scale-[0.98]",
       },
       size: {
         default:
@@ -29,6 +29,10 @@ const buttonVariants = cva(
         sm: "h-7 gap-1 rounded-[min(var(--radius-md),12px)] px-2.5 text-[0.8rem] in-data-[slot=button-group]:rounded-lg has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3.5",
         lg: "h-9 gap-1.5 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2",
         cta: "h-9 gap-1.5 px-4 text-[13px] [&_svg:not([class*='size-'])]:size-3.5",
+        // A page's main action: the header's Get started, a sign-up form's submit.
+        xl: "h-10 gap-2 px-5 text-sm",
+        // The full-width action of a centred auth page (join, open in the app).
+        block: "h-12 w-full gap-2 px-4 text-sm",
         icon: "size-8",
         "icon-xs":
           "size-6 rounded-[min(var(--radius-md),10px)] in-data-[slot=button-group]:rounded-lg [&_svg:not([class*='size-'])]:size-3",

@@ -1,12 +1,12 @@
 import Image from "next/image";
 import Link from "next/link";
+import { buttonVariants } from "@markbase/ui/button";
 
 // The site's top bar — the landing's and every public page's (docs, say), so
 // they read as one site. Sticky, translucent, with Docs, Blog and Sign in for wide
 // screens and the one button that matters everywhere.
 
-export const SITE_PRIMARY_BTN =
-  "inline-flex items-center justify-center gap-2 rounded-lg bg-[#e5ff6e] px-5 py-2.5 text-sm font-semibold text-zinc-900 transition hover:brightness-95";
+export const SITE_PRIMARY_BTN = buttonVariants({ variant: "accent", size: "xl" });
 
 export function SiteHeader() {
   return (
