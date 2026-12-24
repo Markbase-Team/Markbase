@@ -6,9 +6,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { DocMeta } from "../../src/ui/vault-tree";
 import { fakeNavigation, withNavigation } from "./fakes";
 
-// The Knowledge folder in the tree: first, there to drop on while it is empty,
-// and only where the vault has a dream to read it. Everything else is under
-// Private, which is a heading and not a folder.
+// The tree of a vault with a dream: three sections, Knowledge, Dream and
+// Private, always there, and none of them a folder to rename, move or delete.
+// A vault without a dream has none of them.
 
 const DOCS: DocMeta[] = [
   { id: "d1", title: "Fleet", path: "Fleet.md", version: 1, updated_at: "2026-12-24T00:00:00Z" },
@@ -39,22 +39,21 @@ beforeEach(() => {
   dream = async () => Response.json({ available: true, state: "never" });
 });
 
-describe("the Knowledge folder in the tree", () => {
-  it("comes first while empty, and takes a document dropped on it", async () => {
-    await show();
-    await screen.findByText("Read by dream");
-    const folders = screen.getAllByRole("button", { expanded: true }).map((b) => b.textContent);
-    expect(folders).toEqual(["KnowledgeRead by dream", "PrivateNot read by dream", "Apps"]);
-    // Renamed or deleted it would stop being what the dream reads.
-    expect(screen.queryByLabelText("Rename folder Knowledge")).toBeNull();
-    expect(screen.getByLabelText("Rename folder Apps")).toBeTruthy();
+const sections = () => screen.getAllByTestId(/^section-/).map((b) => b.textContent);
+const patches = () => request.mock.calls.filter(([, init]) => init?.method === "PATCH").map(([path, init]) => [path, init!.body]);
 
-    fireEvent.dragStart(screen.getByText("Knowledge").closest("div")!);
-    fireEvent.drop(screen.getByText("Apps").closest("div")!);
-    expect(request.mock.calls.some(([, init]) => init?.method === "PATCH")).toBe(false);
+describe("the sections of the tree", () => {
+  it("are all there while empty, are not folders, and take a document dropped on them", async () => {
+    await show();
+    await screen.findByText("Drop files here for dream to read");
+    expect(screen.getByText("Nothing written yet")).toBeTruthy();
+    expect(sections()).toEqual(["Knowledge", "Dream", "Private"]);
+    // Renamed, moved or deleted, a section would stop being what it is.
+    expect(screen.getAllByLabelText(/^(Rename|Delete) folder/).map((b) => b.getAttribute("aria-label"))).toEqual(["Rename folder Apps", "Delete folder Apps"]);
+    for (const heading of screen.getAllByTestId(/^section-/)) expect(heading.closest("[draggable=true]")).toBeNull();
 
     // The rows stay the same elements through a drag, or the browser drops on nothing.
-    const [row, folder] = [screen.getByText("Fleet").closest("li")!, screen.getByText("Knowledge").closest("div")!];
+    const [row, folder] = [screen.getByText("Fleet").closest("li")!, screen.getByText("Knowledge").closest("li")!];
     fireEvent.dragStart(row);
     fireEvent.dragOver(folder);
     expect([row.isConnected, folder.isConnected]).toEqual([true, true]);
@@ -63,46 +62,101 @@ describe("the Knowledge folder in the tree", () => {
     await act(async () => {});
   });
 
-  it("keeps the dream's files apart from the private ones, which fold away together", async () => {
+  it("are there in an empty vault", async () => {
+    docs = [];
+    render(withNavigation(fakeNavigation(), <PromptProvider><VaultTree vaultId="v1" variant="sidebar" onOpenDoc={() => {}} /></PromptProvider>));
+    await screen.findByText("No private files");
+    expect(sections()).toEqual(["Knowledge", "Dream", "Private"]);
+  });
+
+  it("fold away one by one, and collapsing the folders leaves them as they are", async () => {
     docs = [...DOCS, { id: "d3", title: "gpu fleet", path: "dream/gpu-fleet.md", version: 1, updated_at: "2026-12-24T00:00:00Z" }];
     await show();
-    await screen.findByText("Private");
-    expect(screen.getAllByRole("button", { expanded: true }).map((b) => b.textContent)).toEqual(["KnowledgeRead by dream", "dream", "PrivateNot read by dream", "Apps"]);
+    fireEvent.click(await screen.findByText("Dream"));
+    expect(screen.queryByText("gpu fleet")).toBeNull();
+    fireEvent.click(screen.getByLabelText("Collapse all folders"));
+    expect(screen.queryByText("Deploys")).toBeNull();
+    expect(screen.getByText("Fleet")).toBeTruthy();
+    fireEvent.click(screen.getByLabelText("Expand all folders"));
+    expect(screen.getByText("Deploys")).toBeTruthy();
+    expect(screen.queryByText("gpu fleet")).toBeNull();
+    fireEvent.click(screen.getByText("Dream"));
+    expect(screen.getByText("gpu fleet")).toBeTruthy();
     fireEvent.click(screen.getByText("Private"));
     expect(screen.queryByText("Fleet")).toBeNull();
     expect(screen.queryByText("Apps")).toBeNull();
-    expect(screen.getByText("gpu fleet")).toBeTruthy();
   });
 
-  it("puts what is dropped on Private back where it was before Knowledge", async () => {
-    const moved = () => request.mock.calls.filter(([, init]) => init?.method === "PATCH").map(([path, init]) => [path, init!.body]);
+  it("keep Dream for what the dream wrote: only its own files move about in it", async () => {
+    docs = [
+      ...DOCS,
+      { id: "d3", title: "gpu fleet", path: "dream/ops/gpu-fleet.md", version: 1, updated_at: "2026-12-24T00:00:00Z" },
+    ];
+    await show();
+    const dreamSection = (await screen.findByText("Dream")).closest("li")!;
+    const ops = screen.getByText("ops").closest("div")!;
+    fireEvent.dragStart(screen.getByText("Fleet").closest("li")!);
+    // Not prevented: the browser shows that it cannot be dropped.
+    expect(fireEvent.dragOver(dreamSection)).toBe(true);
+    expect(fireEvent.dragOver(ops)).toBe(true);
+    fireEvent.drop(dreamSection);
+    fireEvent.dragStart(screen.getByText("Fleet").closest("li")!);
+    fireEvent.drop(ops);
+    expect(patches()).toEqual([]);
+
+    fireEvent.dragStart(screen.getByText("gpu fleet").closest("li")!);
+    expect(fireEvent.dragOver(dreamSection)).toBe(false);
+    fireEvent.drop(dreamSection);
+    await waitFor(() => expect(patches()).toEqual([["/api/v1/docs/d3", '{"path":"dream/gpu-fleet.md"}']]));
+    await act(async () => {});
+  });
+
+  it("take a drop anywhere in them, and below them all is Private", async () => {
+    docs = [
+      ...DOCS,
+      { id: "d3", title: "Plan", path: "Knowledge/Plan.md", version: 1, updated_at: "2026-12-24T00:00:00Z" },
+      { id: "d4", title: "Rota", path: "Knowledge/ops/Rota.md", version: 1, updated_at: "2026-12-24T00:00:00Z" },
+    ];
+    await show();
+    const list = (await screen.findByText("Knowledge")).closest("ul")!;
+    fireEvent.dragStart(screen.getByText("Fleet").closest("li")!);
+    fireEvent.drop(screen.getByText("Plan").closest("li")!);
+    await waitFor(() => expect(patches()).toEqual([["/api/v1/docs/d1", '{"path":"Knowledge/Fleet.md"}']]));
+    await act(async () => {});
+    fireEvent.dragStart(screen.getByText("Rota").closest("li")!);
+    fireEvent.drop(list);
+    await waitFor(() => expect(patches()[1]).toEqual(["/api/v1/docs/d4", '{"path":"ops/Rota.md"}']));
+    await act(async () => {});
+  });
+
+  it("put what is dropped on Private back where it was before Knowledge", async () => {
     docs = [
       ...DOCS,
       { id: "d3", title: "Rota", path: "Knowledge/ops/Rota.md", version: 1, updated_at: "2026-12-24T00:00:00Z" },
       { id: "d4", title: "Plan", path: "Knowledge/Plan.md", version: 1, updated_at: "2026-12-24T00:00:00Z" },
     ];
     await show();
-    const heading = (await screen.findByText("Private")).closest("div")!;
+    const heading = (await screen.findByText("Private")).closest("li")!;
     fireEvent.dragStart(screen.getByText("Plan").closest("li")!);
     fireEvent.dragOver(heading);
-    expect(heading.className).toContain("bg-primary/30");
+    expect(heading.className).toContain("bg-primary/10");
     fireEvent.dragLeave(heading);
-    expect(heading.className).not.toContain("bg-primary/30");
+    expect(heading.className).not.toContain("bg-primary/10");
     fireEvent.drop(heading);
-    await waitFor(() => expect(moved()).toEqual([["/api/v1/docs/d4", '{"path":"Plan.md"}']]));
+    await waitFor(() => expect(patches()).toEqual([["/api/v1/docs/d4", '{"path":"Plan.md"}']]));
     await act(async () => {});
     fireEvent.dragStart(screen.getByText("ops").closest("div")!);
     fireEvent.drop(heading);
-    await waitFor(() => expect(moved()[1]).toEqual(["/api/v1/docs/d3", '{"path":"ops/Rota.md"}']));
+    await waitFor(() => expect(patches()[1]).toEqual(["/api/v1/docs/d3", '{"path":"ops/Rota.md"}']));
     await act(async () => {});
     // Private already: to the top.
     fireEvent.dragStart(screen.getByText("Deploys").closest("li")!);
     fireEvent.drop(heading);
-    await waitFor(() => expect(moved()[2]).toEqual(["/api/v1/docs/d2", '{"path":"Deploys.md"}']));
+    await waitFor(() => expect(patches()[2]).toEqual(["/api/v1/docs/d2", '{"path":"Deploys.md"}']));
     await act(async () => {});
   });
 
-  it("is not there without a dream, when nobody answers, or for documents shared with you", async () => {
+  it("are not there without a dream, when nobody answers, or for documents shared with you", async () => {
     dream = async () => Response.json({ available: false });
     await show("v2");
     expect(screen.queryByText("Knowledge")).toBeNull();
