@@ -53,6 +53,7 @@ const fake = fakeSupabase({
       .map(([idx, row]) => ({ idx, ...row }));
     return { data: rows, error: null };
   },
+  documents: (): FakeResult => ({ data: { owner_id: "owner_1", shown_images: null, content: "" }, error: null }),
   doc_crdt: (call): FakeResult => {
     const update = opArgs(call, "update")[0] as { state: string; version: number } | undefined;
     const insert = opArgs(call, "insert")[0] as { state: string; version: number } | undefined;

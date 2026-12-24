@@ -92,3 +92,35 @@ describe("SyncSession: no echo loop", () => {
     b.close();
   });
 });
+
+describe("SyncSession: whose images a save carries", () => {
+  it("names the images added here, not the ones heard of, and says so again after a failed save", async () => {
+    const store = new FakeStore(), bus = new FakeBus();
+    const told: (string[] | undefined)[] = [];
+    let fail = true;
+    const mine: DocStore = {
+      load: (id) => store.load(id),
+      save: async (id, snap, images) => {
+        told.push(images);
+        if (fail) throw new Error("offline");
+        await store.save(id, snap);
+      },
+    };
+    const theirs = await SyncSession.open("d9", createDoc("Hello\n"), store, bus);
+    const a = await SyncSession.open("d9", createDoc(), mine, bus);
+    const unhandled: unknown[] = [];
+    const onUnhandled = (e: unknown) => unhandled.push(e);
+    process.on("unhandledRejection", onUnhandled);
+    setMarkdown(theirs.doc, "Hello\n![s](secret.png)\n", "editor");
+    setMarkdown(a.doc, `${getMarkdown(a.doc)}![b](b.png)\n`, "editor");
+    a.flush();
+    await new Promise((r) => setTimeout(r));
+    process.off("unhandledRejection", onUnhandled);
+    fail = false;
+    setMarkdown(a.doc, `${getMarkdown(a.doc)}words\n`, "editor");
+    a.flush();
+    expect(told).toEqual([["b.png"], ["b.png"]]);
+    a.close();
+    theirs.close();
+  });
+});

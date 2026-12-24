@@ -33,7 +33,7 @@ vi.mock("../src/server/owner-name", () => ({
 }));
 vi.mock("../src/server/crdt-store", () => ({
   loadCrdtSnapshot: (id: string) => loadCrdtSnapshot(id),
-  saveCrdtSnapshot: (id: string, bytes: Uint8Array) => saveCrdtSnapshot(id, bytes),
+  saveCrdtSnapshot: (id: string, bytes: Uint8Array, by: object) => saveCrdtSnapshot(id, bytes, by),
   broadcastCrdt: (id: string, u: Uint8Array) => broadcastCrdt(id, u),
   listCrdtChanges: (u: string, s: string | null, v?: string) => listCrdtChanges(u, s, v),
 }));
@@ -153,8 +153,15 @@ describe("POST /docs/:id/crdt", () => {
     const res = await docCrdtHandler.POST(req(MEMBER, { method: "POST", body }), "doc_1");
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ version: 5 });
-    expect(saveCrdtSnapshot).toHaveBeenCalledWith("doc_1", incoming);
+    expect(saveCrdtSnapshot).toHaveBeenCalledWith("doc_1", incoming, { account: "user_2" });
     expect(broadcastCrdt).toHaveBeenCalledWith("doc_1", incoming);
+  });
+
+  it("passes on which images a browser says its person added, and takes no such word from a key", async () => {
+    const from = JSON.stringify({ state: bytesToBase64(incoming), images: ["a.png"] });
+    await docCrdtHandler.POST(req(OWNER, { method: "POST", body: from }), "doc_1");
+    await docCrdtHandler.POST(req(DAEMON_KEY, { method: "POST", body: from }), "doc_1");
+    expect(saveCrdtSnapshot.mock.calls.map((c) => c[2])).toEqual([{ account: "owner_1", images: ["a.png"] }, { account: "owner_1" }]);
   });
 
   it("refuses a viewer's write — the write the lockdown exists for", async () => {

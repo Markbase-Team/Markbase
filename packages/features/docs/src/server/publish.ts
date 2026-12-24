@@ -14,6 +14,7 @@ import {
   type VersionMeta,
 } from "@markbase/shared/docs";
 import type { Actor } from "./auth";
+import { shownTo } from "./doc-images";
 import { withVersion } from "./version-archive";
 import { editDocCrdt, readDocCrdt, versionCredit } from "./doc-crdt";
 import { getDocument, type DocumentRow } from "./documents";
@@ -231,7 +232,7 @@ export async function getPublishedTabs(slug: string): Promise<{
  */
 export async function publishedTabText(
   docId: string
-): Promise<{ markdown: string; path: string | null; vaultId: string | null } | null> {
+): Promise<{ markdown: string; path: string | null; vaultId: string | null; shown: ReadonlySet<string> | null } | null> {
   const doc = await getDocument(docId);
   if (!doc) return null;
   let slug = doc.published_at ? doc.public_slug : null;
@@ -246,7 +247,7 @@ export async function publishedTabText(
   }
   if (!slug) return null;
   const tab = (await getPublishedTabs(slug))?.tabs.find((t) => t.id === docId);
-  return tab ? { markdown: tab.content, path: tab.path, vaultId: tab.vaultId } : null;
+  return tab ? { markdown: tab.content, path: tab.path, vaultId: tab.vaultId, shown: shownTo(null, doc) } : null;
 }
 
 // Every currently-published doc (for the sitemap).

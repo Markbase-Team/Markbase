@@ -1,5 +1,6 @@
 import * as Y from "yjs";
 import { supabase } from "@markbase/server/supabase";
+import { imagesHeld, keepImages, NOBODY, type Saver } from "./doc-images";
 import { archiveBeforeSave } from "./version-archive";
 import {
   SupabaseDocPubSub,
@@ -67,12 +68,17 @@ const LOST = Symbol("lost the race");
  *
  * Throws on bytes that are not a Yjs update (from mergeSnapshot), and on a
  * cloud failure that outlasts the retry policy.
+ *
+ * `by` is whose save it is, which decides whether the images it adds are shown
+ * to anyone but the document's owner (doc-images.ts). Left out, they are not.
  */
-export async function saveCrdtSnapshot(docId: string, incoming: Uint8Array): Promise<CrdtSaveResult> {
+export async function saveCrdtSnapshot(docId: string, incoming: Uint8Array, by: Saver = NOBODY): Promise<CrdtSaveResult> {
   for (let attempt = 0; attempt < SAVE_ATTEMPTS; attempt++) {
-    const existing = await loadCrdtSnapshot(docId);
+    const [existing, held] = await Promise.all([loadCrdtSnapshot(docId), imagesHeld(docId)]);
     const merged = mergeSnapshot(existing?.state ?? null, incoming);
     if (existing && !merged.changed) {
+      // Someone who heard this edit live may have saved it first.
+      if (by.images?.length) await keepImages(docId, held, by, existing.state, existing.state);
       return { version: existing.version, changed: false, delta: null, state: existing.state };
     }
     // The oldest versions go to the archive on the way in (version-archive.ts).
@@ -83,6 +89,7 @@ export async function saveCrdtSnapshot(docId: string, incoming: Uint8Array): Pro
       return { version: existing.version, changed: false, delta: null, state: existing.state };
     }
     const state = archived ?? merged.state;
+    await keepImages(docId, held, by, existing?.state ?? null, state);
     const delta = archived && existing ? Y.diffUpdate(archived, Y.encodeStateVectorFromUpdate(existing.state)) : (archived ?? merged.delta);
     const version = (existing?.version ?? 0) + 1;
     const row = {

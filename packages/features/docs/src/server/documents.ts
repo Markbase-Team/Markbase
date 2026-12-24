@@ -1,4 +1,5 @@
 import { supabase } from "@markbase/server/supabase";
+import { accountOf } from "@markbase/shared/docs";
 import { collapseToPrimary } from "@markbase/shared/docs/tab-group";
 import type { Actor, Capability } from "./auth";
 import { editDocCrdt } from "./doc-crdt";
@@ -39,6 +40,8 @@ export interface DocumentRow {
   is_dream: boolean;
   /** The dream's page a dream file is a copy of. */
   dream_page_id: string | null;
+  /** The images people other than the owner may see in it; null for all it shows. Kept by doc-images.ts. */
+  shown_images: string[] | null;
 }
 
 export type TabRow = { id: string; title: string; position: number };
@@ -109,6 +112,8 @@ export async function createDocument(input: {
       owner_id: input.owner_id,
       path: input.path ?? null,
       vault_id: input.vault_id ?? null,
+      // A tab someone else adds: what it shows is not the owner's choice.
+      ...(accountOf(input.by) === input.owner_id ? {} : { shown_images: [] }),
       ...(input.dream_page_id === undefined ? {} : { is_dream: true, dream_page_id: input.dream_page_id }),
     })
     .select("*")

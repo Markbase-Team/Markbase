@@ -336,7 +336,7 @@ describe("GET /assets?doc=:id", () => {
   });
 
   it("shows a stranger the images a published page shows, and only those", async () => {
-    publishedTabText.mockResolvedValue({ markdown: "![d](img/diagram.png)", path: "notes/plan.md", vaultId: "vault_a" });
+    publishedTabText.mockResolvedValue({ markdown: "![d](img/diagram.png)", path: "notes/plan.md", vaultId: "vault_a", shown: null });
     listAssets.mockResolvedValue(vaultAssets);
     const list = await assetsHandler.GET(req(null, "/assets?doc=doc_1"));
     expect(((await list.json()) as { assets: Array<{ path: string }> }).assets.map((a) => a.path)).toEqual(["notes/img/diagram.png"]);

@@ -1,5 +1,6 @@
 import type { Doc as YDoc } from "yjs";
 import {
+  accountOf,
   type ArchivedVersion,
   type ArchiveRange,
   checkpoint,
@@ -125,7 +126,7 @@ export async function editDocCrdt<T>(
     if (versionCount(doc) === 0 || getMarkdown(doc) !== before) {
       checkpoint(doc, { ...versionCredit(by.actor), ...(by.label === undefined ? {} : { label: by.label }) });
     }
-    const saved = await saveCrdtSnapshot(docId, snapshot(doc));
+    const saved = await saveCrdtSnapshot(docId, snapshot(doc), { account: accountOf(by.actor) });
     // Awaited: this runs in a request handler on a serverless runtime, and a
     // function that returns while the broadcast is still in flight may be
     // frozen before it leaves. Never rejects — publish reports its own

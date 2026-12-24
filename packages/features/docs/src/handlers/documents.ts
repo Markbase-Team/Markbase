@@ -39,7 +39,7 @@ import {
   type DocumentRow,
   type SharedDocumentListRow,
 } from "../server";
-import { normalizePath } from "@markbase/shared/folders";
+import { folderOf, normalizePath } from "@markbase/shared/folders";
 import { sharedDocPath } from "@markbase/shared/shared-vault";
 import { endpoint } from "./define";
 import { docLink } from "./doc-link";
@@ -377,6 +377,9 @@ export const renameDocEndpoint = endpoint({
   if (!hasTitle && !hasPath) {
     return json({ error: "title or path is required" }, 400);
   }
+  // Which of the vault's folders a document is in is its owner's to say: it
+  // decides what the dream reads, and which file an image's name means.
+  if (hasPath && accountOf(auth.actor) !== auth.doc.owner_id && folderOf(normalizePath(body.path ?? "")) !== folderOf(normalizePath(auth.doc.path ?? ""))) return json({ error: "Only the document's owner can move it to another folder." }, 403);
   if (viaMcp(req) && hasPath && inPrivate(auth.doc.path) && !inPrivate(body.path)) return json({ error: PERSON_MOVES }, 403);
 
   if (hasTitle) {
