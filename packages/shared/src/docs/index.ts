@@ -40,6 +40,7 @@ export {
   docToMarkdown,
   docJsonToMarkdown,
   emptyDoc,
+  emptyDocJson,
   docJsonIsValid,
   deriveTitle,
   isUntitled,

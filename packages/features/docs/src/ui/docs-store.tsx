@@ -9,7 +9,7 @@ import {
   useMemo,
   useState,
 } from "react";
-import { docJsonIsValid, emptyDoc, type DocJSON } from "@markbase/shared/docs";
+import { docJsonIsValid, emptyDocJson, type DocJSON } from "@markbase/shared/docs";
 import type { Capability } from "@markbase/docs/server";
 
 // Client-side cache of the data a document workspace needs — the same thing the
@@ -242,7 +242,7 @@ export function seedLocalWorkspace(
       // already on this machine. `seedMarkdown` stays empty on purpose — it is
       // only consulted when the cloud has NO snapshot, and the caller has already
       // established that one is here.
-      tabDocs: [{ id: docId, title: local.title, doc_json: emptyDoc().toJSON() as DocJSON, version: 0, seedMarkdown: "" }],
+      tabDocs: [{ id: docId, title: local.title, doc_json: emptyDocJson(), version: 0, seedMarkdown: "" }],
     },
   });
 }

@@ -718,6 +718,13 @@ describe("one answer to a failure", () => {
  */
 const ONE_DEFINITION: { what: string; home: string; copy: RegExp }[] = [
   {
+    // ProseMirror's own toJSON hands out attrs with no prototype, which React
+    // refuses to pass from a server page: every guest link answered 500.
+    what: "the empty document as plain JSON",
+    home: "packages/shared/src/docs/markdown.ts",
+    copy: /\bemptyDoc\(\)\.toJSON\(\)/,
+  },
+  {
     what: "the JSON record guard",
     home: "packages/shared/src/json.ts",
     copy: /\bfunction\s+(isRecord|isObject|isJsonObject|isPlainObject|asRecord)\s*\(|\bconst\s+(isRecord|isObject)\s*=\s*\(/,
