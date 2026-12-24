@@ -48,7 +48,8 @@ import {
 import type * as Y from "yjs";
 import { useCrdtSync } from "./use-crdt-sync";
 import { YUndo } from "./y-undo";
-import { WikiLink } from "./wiki-link";
+import { WikiLink, type OpenWikiLink } from "./wiki-link";
+import { CitationChip, citationAt } from "./citation-chip";
 import { useVaultMedia } from "./use-vault-media";
 import { isLocalDocId } from "./local-file-crdt";
 import { CommentHighlight, commentHighlightKey } from "./comment-highlight";
@@ -217,7 +218,7 @@ export const DocEditor = forwardRef<
     onTitleChange?: (title: string, source: DocTitleSource) => void;
     /** Follow a `[[wiki-link]]` or a link to another doc — resolve it in the
      *  vault and open it: in this tab on a click, a new one on ⌘/Ctrl-click. */
-    onOpenWikiLink?: (target: string, intent: OpenIntent) => void;
+    onOpenWikiLink?: OpenWikiLink;
     /**
      * What changed since the reader's baseline (useInlineChanges), marked in
      * the text, with the bar that says what the marks are under it, and who
@@ -316,6 +317,8 @@ export const DocEditor = forwardRef<
       YUndo.configure({ getManager: getUndoManager }),
       // `[[wiki-link]]` → ⌘/Ctrl+click opens the referenced doc.
       WikiLink.configure({ onNavigate: navigateWikiLink }),
+      // `[title](doc): "quote"` → a chip with the quote as its tooltip; click opens the passage.
+      CitationChip,
     ],
     /* eslint-enable react-hooks/refs */
     content: initialDoc,
@@ -344,7 +347,7 @@ export const DocEditor = forwardRef<
        * resolved against the app's origin and Electron then sent to the SYSTEM
        * BROWSER, so following a reference left the app entirely.
        */
-      handleClick(_view, _pos, event) {
+      handleClick(view, pos, event) {
         const anchor = (event.target as HTMLElement | null)?.closest?.("a");
         const href = anchor?.getAttribute("href");
         if (!href) return false;
@@ -375,7 +378,7 @@ export const DocEditor = forwardRef<
           return true;
         }
         event.preventDefault();
-        onOpenWikiLinkRef.current?.(target, intentFromClick(event));
+        onOpenWikiLinkRef.current?.(target, intentFromClick(event), citationAt(view.state, pos)?.quotes[0]);
         return true;
       },
       // Pasting/dropping an image or video: ProseMirror would otherwise insert a blob: URL
