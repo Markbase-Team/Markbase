@@ -100,8 +100,13 @@ async function correct(vaultId: string, side: ConflictSide, other: ConflictSide,
   return outcome === "moved_on" || outcome === "not_found" ? "skipped" : "open";
 }
 
-/** Act on one disagreement and keep what was done. */
-async function applyOne(vaultId: string, found: ZerothDisagreement): Promise<void> {
+/** Act on one disagreement and keep what was done. One that was open before (`again`) may have been settled by a person since: theirs stands. */
+async function applyOne(vaultId: string, found: ZerothDisagreement, again: boolean): Promise<void> {
+  if (again) {
+    const { data, error } = await db().select("finding_id").eq("vault_id", vaultId).eq("finding_id", found.id).eq("state", "open");
+    if (error) throw error;
+    if (data.length === 0) return;
+  }
   const at = found.sides[1].role === "outdated" ? 1 : 0;
   const [side, other] = [found.sides[at], found.sides[1 - at]];
   const row: Omit<Row, "state"> = {
@@ -126,7 +131,9 @@ async function applyOne(vaultId: string, found: ZerothDisagreement): Promise<voi
       state = "skipped";
     }
   }
-  const { error } = await db().upsert({ ...row, state }, { onConflict: "vault_id,finding_id" });
+  const { error } = again
+    ? await db().update({ ...row, state }).eq("vault_id", vaultId).eq("finding_id", found.id).eq("state", "open")
+    : await db().upsert({ ...row, state }, { onConflict: "vault_id,finding_id" });
   if (error) throw error;
 }
 
@@ -159,7 +166,7 @@ export async function applyCheck(vaultId: string, check: ZerothCheck): Promise<b
     return !row || (row.state === "open" && (row.kind !== d.kind || row.reason !== d.how));
   });
   // One after another: two of them may be about the same document.
-  for (const d of left.slice(0, PER_CALL)) await applyOne(vaultId, d);
+  for (const d of left.slice(0, PER_CALL)) await applyOne(vaultId, d, done.has(d.id));
   if (left.length > PER_CALL) return false;
 
   const known = new Set(found.map((d) => d.id));

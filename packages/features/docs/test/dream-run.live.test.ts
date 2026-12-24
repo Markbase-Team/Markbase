@@ -253,6 +253,26 @@ describe.skipIf(!URL || !KEY || !ZEROTH_URL)("a vault's dream (live)", () => {
     expect(made.get("dream/gpu-fleet.md")!.text).toContain("Not accepted yet");
   }, 60_000);
 
+  it.each(["before the run", "during it"])("leaves no edited note that tells what a document made private %s said", async (when) => {
+    const { vault, write, dream, finish, files } = await setup();
+    const pay = await write("Pay", "The wage is 9000 euro.\n\n- people/pay: CANARY");
+    await write("Other", "The wage is 8000 euro.\n\n- people/office: Riga");
+    await dream();
+    const page = (await files()).get("dream/people.md")!;
+    await setMarkdown(page.id, `Disputed, ask a person: the line below. Ask Sam. One says 9000 euro. [Other](x): "8000 euro"\n\n${page.text}`);
+    if (when === "before the run") {
+      await S.setDocumentPath(pay, "Private/Pay.md");
+      await dream();
+    } else {
+      expect(await S.startDream(vault)).toBe(true);
+      await S.setDocumentPath(pay, "Private/Pay.md");
+      await finish();
+    }
+    const text = (await files()).get("dream/people.md")!.text;
+    expect(text).toContain("office is Riga");
+    expect(text).not.toMatch(/9000|CANARY/);
+  }, 60_000);
+
   it("takes up a run whose start it never heard back about", async () => {
     const { vault, write, finish, files } = await setup();
     await write("Fleet", "- gpu-fleet/eval host: H200");

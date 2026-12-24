@@ -73,8 +73,13 @@ async function documentsLeftOut(vaultId: string): Promise<string[]> {
   return (data as { doc_id: string }[]).map((r) => r.doc_id);
 }
 
-/** Tell Zeroth what people did to the dream's files. Returns each file's text, which the run works from. */
-async function sendEdits(vaultId: string, projectId: string, leftOut: readonly string[]): Promise<Map<string, string>> {
+/**
+ * Tell Zeroth what people did to the dream's files. Returns each file's text,
+ * which the run works from. When the run is to forget a document, the check's
+ * notes stay behind (`notes` false): one may tell what it said, and Zeroth does
+ * not know one a person has edited. The check writes those that still hold.
+ */
+async function sendEdits(vaultId: string, projectId: string, leftOut: readonly string[], notes: boolean): Promise<Map<string, string>> {
   const texts = new Map<string, string>();
   const files = await dreamFiles(vaultId);
   for (const page of await zeroth.pages(projectId)) {
@@ -89,7 +94,8 @@ async function sendEdits(vaultId: string, projectId: string, leftOut: readonly s
     }
     const body = await readDocCrdt(file.id, file.content, getMarkdown);
     texts.set(file.id, body);
-    if (body !== page.body || file.title !== page.title) await zeroth.editPage(projectId, page.id, { title: file.title.trim().slice(0, 200) || page.title, body });
+    const sent = notes ? body : linesOf(body).filter((line) => !CHECK_NOTE.test(line)).join("\n");
+    if (sent !== page.body || file.title !== page.title) await zeroth.editPage(projectId, page.id, { title: file.title.trim().slice(0, 200) || page.title, body: sent });
   }
   return texts;
 }
@@ -138,10 +144,10 @@ export async function startDream(vault: VaultRow): Promise<boolean> {
   let runId: string;
   try {
     const leftOut = await documentsLeftOut(vault.id);
-    const files = await sendEdits(vault.id, dream.project_id, leftOut);
     const documents = await documentsFor(vault.id);
     const madePrivate = await documentsMadePrivate(vault.id);
     const forget = [...new Set([...madePrivate, ...leftOut])];
+    const files = await sendEdits(vault.id, dream.project_id, leftOut, forget.length === 0);
     await inChunks(madePrivate, (ids) => dropConflictsFor(vault.id, ids));
     if (documents.length === 0 && forget.length === 0) return false;
     await retrySkippedConflicts(vault.id);
@@ -243,7 +249,7 @@ export async function checkDream(vaultId: string): Promise<DreamStatus> {
     if (run.result?.check && !(await applyCheck(vaultId, run.result.check))) return running;
     // A run takes a while: a document it read may have been made private since.
     const leaveOut = await documentsMadePrivate(vaultId);
-    // One made private before the run was not sent, so no note the check wrote is about it.
+    // One made private before the run was not sent, and older notes were left behind, so no note is about it.
     let notes = !run.result?.check;
     await inChunks(leaveOut, async (ids) => {
       const { data, error } = await db().from("dream_texts").update({ read: LEFT_OUT }).eq("vault_id", vaultId).in("doc_id", ids).select("sent");

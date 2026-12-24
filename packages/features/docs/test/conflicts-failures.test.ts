@@ -62,6 +62,21 @@ describe("the database refusing", () => {
     await expect(C.applyCheck("v", check("conflict"))).rejects.toThrow("refused");
   });
 
+  it.each([
+    ["whether it is still open", [refused]],
+    ["keeping what was done again", [ok({ finding_id: "f" }), refused]],
+  ])("applyCheck, for an open one: %s", async (_step, given) => {
+    answers = [ok({ finding_id: "f", kind: "conflict", reason: "Before.", state: "open" }), ...given];
+    await expect(C.applyCheck("v", check("conflict"))).rejects.toThrow("refused");
+  });
+
+  it("applyCheck: writes nothing over one a person settled in the meantime", async () => {
+    answers = [ok({ finding_id: "f", kind: "conflict", reason: "Before.", state: "open" }), ok()];
+    expect(await C.applyCheck("v", check("outdated"))).toBe(true);
+    expect(editAsDream).not.toHaveBeenCalled();
+    expect(writes).toEqual([]);
+  });
+
   it("applyCheck: which documents are read", async () => {
     stillInKnowledge.mockRejectedValueOnce(new Error("refused"));
     await expect(C.applyCheck("v", check("conflict"))).rejects.toThrow("refused");
