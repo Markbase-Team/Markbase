@@ -46,7 +46,7 @@ export async function takeDreamWork(ownerId: string, agents: readonly LocalAgent
     // One vault's trouble does not keep the others waiting.
     try {
       const held = holding.filter((h) => h.vault === dream.vaultId).map((h) => h.id);
-      const got = await zeroth.requests(dream.project, held, take - work.questions.length);
+      const got = await zeroth.requests(dream.project, held, Math.max(0, take - work.questions.length));
       for (const request of got.requests) work.questions.push(questionOf(request, dream.vaultId, dream.agent));
       // The run has ended: save it now, with no window open to ask.
       if (got.active || (await checkDream(dream.vaultId)).state === "running") work.active = true;

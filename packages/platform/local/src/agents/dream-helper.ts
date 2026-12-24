@@ -144,7 +144,7 @@ export function startDreamHelper(options: DreamHelperOptions): DreamHelper {
       if (options.apiKey()) {
         // Now and then in the middle of a dream too, so the server knows this computer is still on.
         const telling = fresh || !found || Date.now() - foundAt >= every.idle ? await look() : found;
-        const got = await post<DreamWork>(DREAM_WORK_PATH, { agents: telling, fresh: !reported, holding: [...held.values()].map(({ id, vault }) => ({ id, vault })), take: AT_ONCE - held.size });
+        const got = await post<DreamWork>(DREAM_WORK_PATH, { agents: telling, fresh: !reported, holding: [...held.values()].map(({ id, vault }) => ({ id, vault })), take: Math.max(0, AT_ONCE - held.size) });
         reported = found === telling;
         for (const question of got.questions) {
           held.set(question.id, question);

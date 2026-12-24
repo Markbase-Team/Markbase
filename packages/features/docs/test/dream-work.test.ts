@@ -68,6 +68,12 @@ describe("taking questions", () => {
     expect(running).toHaveBeenCalledWith(["codex", "claude-code"], "o");
   });
 
+  it("asks the next dream for none when one gave more than was wanted", async () => {
+    requests.mockResolvedValueOnce({ active: true, requests: [request("a"), request("b")] });
+    await takeDreamWork("o", [has("codex"), has("claude-code")], [], 1);
+    expect(requests.mock.calls.map((c) => c[2])).toEqual([1, 0]);
+  });
+
   it("saves a run that has ended, and is done once it is saved", async () => {
     dreams = [dreams[0]!];
     requests.mockResolvedValue({ active: false, requests: [] });

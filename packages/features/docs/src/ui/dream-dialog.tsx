@@ -10,7 +10,7 @@ import { Button } from "@markbase/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@markbase/ui/dialog";
 import { RelativeTime } from "@markbase/ui/relative-time";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@markbase/ui/select";
-import { fetchDocList } from "./doc-list-fetch";
+import { refreshDocList } from "./doc-list-fetch";
 import type { VaultMeta } from "./new-vault-modal";
 import { vaultDreamPath } from "./use-has-dream";
 
@@ -45,7 +45,8 @@ function FirstDream({ vaultId, kind }: { vaultId: string; kind: VaultKind }) {
   const [paths, setPaths] = useState<(string | null)[] | null>(null);
   useEffect(() => {
     let live = true;
-    fetchDocList<{ docs?: { path: string | null }[] }>(`/api/v1/docs?vault=${encodeURIComponent(vaultId)}`)
+    // Not the list from memory: files may have come from the disk since, and a person decides by these numbers.
+    refreshDocList<{ docs?: { path: string | null }[] }>(`/api/v1/docs?vault=${encodeURIComponent(vaultId)}`)
       .then((list) => live && setPaths((list.docs ?? []).map((d) => d.path)))
       // Without the numbers, the words still say which files.
       .catch(() => {});

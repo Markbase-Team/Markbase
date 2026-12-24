@@ -128,6 +128,15 @@ describe("the Dream window", () => {
     expect(json).toHaveBeenCalledTimes(4);
   });
 
+  it("counts the files there are now, not the ones in a list read before", async () => {
+    json.mockResolvedValue({ available: true, state: "never", runners: SERVER });
+    invalidateDocLists();
+    request.mockResolvedValueOnce(Response.json({ docs: [] }));
+    await fetchDocList("/api/v1/docs?vault=v1");
+    await open();
+    expect(screen.getByTestId("first-dream").textContent).toMatch(/everything in Knowledge: 2 files/);
+  });
+
   it("offers an agent that can't be used only as disabled, with why", async () => {
     json.mockResolvedValue({ available: true, state: "never", runners: runnersWith({ "claude-code": null, codex: "Not signed in. Run codex login" }) });
     await open();

@@ -22,6 +22,8 @@ let nudge: (kind: NudgeKind) => void;
 let connected: (on: boolean) => void;
 let listening = true;
 let key: string | null;
+/** Questions given beyond what was asked for. */
+let extra = 0;
 let helper: DreamHelper | null = null;
 const logged: string[] = [];
 
@@ -29,6 +31,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   [waiting, active, available, asks, answers, key] = [[], false, true, [], [], "jsk_1"];
   logged.length = 0;
+  extra = 0;
   listening = true;
   refuse = () => 0;
   find = vi.fn(async () => [CODEX]);
@@ -39,7 +42,7 @@ beforeEach(() => {
     const id = /\/work\/(.+)$/.exec(url)?.[1];
     if (!id) {
       asks.push(body);
-      return Response.json({ available, active, questions: waiting.splice(0, body.take) } satisfies DreamWork);
+      return Response.json({ available, active, questions: waiting.splice(0, body.take + extra) } satisfies DreamWork);
     }
     const status = refuse(id, answers.filter((a) => a.id === id).length);
     answers.push({ id, body });
@@ -160,6 +163,16 @@ describe("with a dream going", () => {
     await start();
     expect(answers).toHaveLength(1);
     expect(logged).toEqual([]);
+  });
+
+  it("asks for none while it holds more than it wanted", async () => {
+    extra = 2;
+    ask.mockImplementation(() => new Promise(() => {}));
+    waiting = ["a", "b", "c"].map(question);
+    active = true;
+    await start();
+    await tick(30_000);
+    expect(asks.map((a) => a.take)).toEqual([2, 0]);
   });
 
   it("ends the dream when the agent is signed out or keeps failing", async () => {
