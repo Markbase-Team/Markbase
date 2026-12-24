@@ -412,6 +412,10 @@ a[href^="agent:"] {
   color: var(--muted-foreground, #6b7280);
   white-space: nowrap;
 }
+/* In a run the line above has the author: the chip is a word, no circle. */
+.ProseMirror .doc-change-chip > summary.doc-change-chip-plain {
+  padding-left: 7px;
+}
 .ProseMirror .doc-change-chip > summary::-webkit-details-marker {
   display: none;
 }
@@ -466,14 +470,61 @@ a[href^="agent:"] {
   margin: 0 0 6px;
   color: #9a3412;
 }
+.ProseMirror .doc-change-side + .doc-change-side {
+  margin-top: 8px;
+}
+.ProseMirror .doc-change-side-label {
+  font-weight: 600;
+  color: var(--muted-foreground, #6b7280);
+}
+.ProseMirror .doc-change-side-text,
+.ProseMirror .doc-change-history-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ProseMirror .doc-change-pop-foot {
+  display: flex;
+  align-items: center;
+  margin-top: 8px;
+}
+.ProseMirror .doc-change-pop-foot .doc-change-review {
+  margin: 0;
+}
+.ProseMirror .doc-change-history-toggle {
+  margin-left: auto;
+  color: var(--muted-foreground, #6b7280);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.ProseMirror .doc-change-history-toggle:hover {
+  color: var(--foreground, #111);
+}
+/* The line above a run of changes: who, how many, and all of them at once. */
+.ProseMirror .doc-change-run {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin: 6px 0;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--muted-foreground, #6b7280);
+  user-select: none;
+}
+.ProseMirror .doc-change-run-who {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.ProseMirror .doc-change-run .doc-change-review {
+  margin: 0;
+}
 .ProseMirror .doc-change-history {
   list-style: none;
-  margin: 0;
-  padding: 0;
-}
-.ProseMirror .doc-change-history + .doc-change-history {
-  margin-top: 6px;
-  padding-top: 6px;
+  margin: 8px 0 0;
+  padding: 8px 0 0;
   border-top: 1px solid var(--border, #e5e7eb);
 }
 .ProseMirror .doc-change-history-row {
@@ -495,10 +546,6 @@ a[href^="agent:"] {
 .ProseMirror .doc-change-history-text {
   grid-column: 1 / -1;
   color: var(--foreground, #111);
-}
-.ProseMirror .doc-change-history-text--was {
-  color: var(--muted-foreground, #6b7280);
-  text-decoration: line-through;
 }
 .ProseMirror .doc-change-removed {
   margin: 2px 0;

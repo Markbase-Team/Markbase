@@ -267,10 +267,10 @@ describe("acceptRevisions", () => {
     expect(readReview(tail)?.accepted).toBe("A.\n");
   });
 
-  it("keeps a blank line between the accepted text and a first block added after it", () => {
+  it("puts a new block where the text has it, before one removed after it, with a blank line between", () => {
     const doc = docWith("Old words.\n", [["Brand new.\n", { author: "Sam" }]]);
     acceptRevisions(doc, ["u0"]);
-    expect(readReview(doc)?.accepted).toBe("Old words.\n\nBrand new.\n");
+    expect(readReview(doc)?.accepted).toBe("Brand new.\n\nOld words.\n");
   });
 
   it("adds a block above one whose change is accepted with it", () => {
@@ -278,6 +278,14 @@ describe("acceptRevisions", () => {
     expect(revisions(doc).map((r) => r.id)).toEqual(["u0", "u1"]);
     acceptRevisions(doc, ["u1", "u0"]);
     expect(readReview(doc)?.accepted).toBe("New top.\n\nAlpha beta gamma.\n");
+  });
+
+  it("keeps several blocks added side by side in their order", () => {
+    const next = "# Plan\n\nOne.\n\nFirst new.\n\nSecond new.\n\nTwo.\n\n- a\n- b\n- c c\n- d d\n";
+    const doc = docWith(BASE, [[next, { author: "Sam" }]]);
+    acceptRevisions(doc, revisions(doc).map((r) => r.id));
+    expect(readReview(doc)?.accepted).toBe(next);
+    expect(revisions(doc)).toEqual([]);
   });
 
   it("accepts everything at once, from the latest version on", () => {
@@ -301,6 +309,21 @@ describe("acceptRevisions", () => {
 });
 
 describe("rejectRevisions", () => {
+  it("puts a whole run back as it was: reworded, added and removed lines together", () => {
+    const text = "Top.\n\n- one red apple\n- two green pears\n- three\n\nLast words here.\n\nEnd.\n";
+    const next = "Top.\n\n- one red plum\n- new x\n- new y\n- three\n\nEnd.\n";
+    const doc = docWith(text, [[next, { author: "Sam" }]]);
+    rejectRevisions(doc, revisions(doc).map((r) => r.id));
+    expect(getMarkdown(doc)).toBe(text);
+  });
+
+  it("puts a paragraph back after a list item with a blank line, so it does not join the item", () => {
+    const text = "- one red apple\n\nA paragraph.\n\nEnd.\n";
+    const doc = docWith(text, [["- one red plum\n- new x\n\nEnd.\n", { author: "Sam" }]]);
+    rejectRevisions(doc, revisions(doc).map((r) => r.id));
+    expect(getMarkdown(doc)).toBe(text);
+  });
+
   it("puts a changed block back, takes an added one out, and restores a removed one", () => {
     const next = "# Plan\n\nNew top.\n\nOne changed.\n\n- a\n- b\n";
     const doc = docWith(BASE, [[next, { author: "Sam" }]]);

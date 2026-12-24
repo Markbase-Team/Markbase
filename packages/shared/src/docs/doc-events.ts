@@ -312,8 +312,8 @@ export interface ChangeUnit {
     type: { name: string };
     nodeSize: number;
     toJSON(): unknown;
-    /** Every node inside, for the unit's words (unitText). */
-    descendants?(each: (child: { isText: boolean; text?: string | null }) => boolean | void): void;
+    /** Every node inside, for the unit's words (unitWords). */
+    descendants?(each: (child: { isText: boolean; isTextblock?: boolean; text?: string | null; type?: { name: string } }, pos: number) => boolean | void): void;
   };
   /** The unit's position in the document, for a decoration. */
   pos: number;

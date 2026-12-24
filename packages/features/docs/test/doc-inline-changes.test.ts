@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { Editor } from "@tiptap/core";
 import { docExtensions, markdownToDoc, type UnitChange } from "@markbase/shared/docs";
-import { authorColor, chipLabel, DocInlineChanges, groupsOf, initialOf, namesOf, setChangeMarks } from "../src/ui/doc-inline-changes";
+import { authorColor, chipLabel, DocInlineChanges, initialOf, namesOf, runsOf, setChangeMarks } from "../src/ui/doc-inline-changes";
 
 // The marks in the text for the revisions (track changes): struck and
 // highlighted words, chips with Accept and Reject, collapsed removals. Decorations only,
@@ -23,6 +23,8 @@ const touch = (actor: typeof sam, text = "") => ({ version: 2, at: new Date().to
 const unit = (over: Partial<UnitChange> & { index: number }): UnitChange => ({ kind: "changed", was: null, authors: [claude], edits: 1, churn: false, ...over });
 
 const q = (ed: Editor, sel: string) => [...ed.view.dom.querySelectorAll(sel)];
+/** In the text itself, not on a chip's panel. */
+const inText = (ed: Editor, sel: string) => q(ed, sel).filter((n) => !n.closest(".doc-change-pop"));
 
 describe("DocInlineChanges", () => {
   it("marks a changed line word by word, with a chip, and clears", () => {
@@ -33,9 +35,9 @@ describe("DocInlineChanges", () => {
     expect(block.textContent).toContain("Charges go to POST");
     // No colored bar: the block carries its kind alone, and the words show the change.
     expect((block as HTMLElement).getAttribute("style")).toBeNull();
-    expect(q(ed, ".doc-change-del").map((n) => n.textContent)).toEqual(["/v1/pay "]);
-    expect(q(ed, ".doc-change-ins").map((n) => n.textContent)).toEqual(["/v2/checkout "]);
-    expect(q(ed, ".doc-change-chip summary")[0].textContent).toBe("CJessie's Claude · 1 line changed");
+    expect(inText(ed, ".doc-change-del").map((n) => n.textContent)).toEqual(["/v1/pay "]);
+    expect(inText(ed, ".doc-change-ins").map((n) => n.textContent)).toEqual(["/v2/checkout "]);
+    expect(q(ed, ".doc-change-chip summary")[0].textContent).toBe("CJessie's Claude · changed");
     // The document's own text is untouched.
     expect(ed.getText()).not.toContain("/v1/pay");
     setChangeMarks(ed, null);
@@ -58,33 +60,42 @@ describe("DocInlineChanges", () => {
     });
     expect(q(ed, ".doc-change--added")).toHaveLength(1);
     expect(q(ed, ".doc-change--changed")).toHaveLength(2);
-    expect(q(ed, ".doc-change-del, .doc-change-ins").map((n) => n.textContent)).toEqual(["more"]);
+    expect(inText(ed, ".doc-change-del, .doc-change-ins").map((n) => n.textContent)).toEqual(["more"]);
     expect(q(ed, ".doc-change--format")).toHaveLength(1);
     expect(q(ed, ".doc-change--churn")).toHaveLength(1);
-    // Each run of the same people is one chip; the churned line has its own, and says so.
+    // Each changed line has its own chip; the churned one says so.
     const chips = q(ed, ".doc-change-chip");
     expect(chips.map((c) => c.querySelector("summary > span:last-child")?.textContent)).toEqual([
       "Sam · added",
-      "Jessie's Claude · 1 line changed",
+      "Jessie's Claude · changed",
       "Codex · formatting",
-      "Codex, Jessie's Claude · 3 edits",
+      "Codex, Jessie's Claude · changed",
     ]);
     expect(chips[3].classList.contains("doc-change-chip--churn")).toBe(true);
     expect(chips[3].querySelector(".doc-change-pop-note")?.textContent).toContain("back and forth");
-    // The history: what was there before at once; the versions only once the chip opens, asked for once.
+    // Before and after at once; the versions only behind History, asked for once.
+    const sides = (c: Element) => [...c.querySelectorAll(".doc-change-side")].map((x) => [...x.children].map((n) => n.textContent));
+    expect(chips.map(sides)).toEqual([
+      [["New line", "API"]],
+      [["Before", "Something else entirely here"], ["After", "Charges go to POST /v2/checkout now."]],
+      [["Same words, new formatting", "one"]],
+      [["Before", "two more"], ["After", "two"]],
+    ]);
     const who = () => [...chips[3].querySelectorAll(".doc-change-history-row")].map((r) => r.querySelector(".doc-change-history-who")?.textContent ?? r.textContent);
-    expect(who()).toEqual(["Before"]);
-    expect(load).not.toHaveBeenCalled();
-    const open = (d: Element) => {
-      (d as HTMLDetailsElement).open = true;
-      d.dispatchEvent(new Event("toggle"));
-    };
-    open(chips[3]);
-    expect(who()).toEqual(["Before", "Loading…"]);
-    await vi.waitFor(() => expect(who()).toEqual(["Before", "v2 · Codex", "v2 · Jessie's Claude", "v2 · Codex"]));
-    open(chips[3]);
-    (chips[3] as HTMLDetailsElement).open = false;
+    const toggle = chips[3].querySelector(".doc-change-history-toggle") as HTMLButtonElement;
+    const list = chips[3].querySelector(".doc-change-history") as HTMLElement;
+    (chips[3] as HTMLDetailsElement).open = true;
     chips[3].dispatchEvent(new Event("toggle"));
+    expect(load).not.toHaveBeenCalled();
+    expect(list.hidden).toBe(true);
+    toggle.click();
+    expect(list.hidden).toBe(false);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(who()).toEqual(["Loading…"]);
+    await vi.waitFor(() => expect(who()).toEqual(["v2 · Codex", "v2 · Jessie's Claude", "v2 · Codex"]));
+    toggle.click();
+    expect(list.hidden).toBe(true);
+    toggle.click();
     expect(load).toHaveBeenCalledTimes(1);
     expect(load).toHaveBeenCalledWith(3);
     // A list item's chip sits after its words, inside its line.
@@ -92,18 +103,79 @@ describe("DocInlineChanges", () => {
     ed.destroy();
   });
 
-  it("says when the history could not come, and opens with what the reader saw alone without a loader", async () => {
+  it("says when the history could not come, asks again the next time, and has no History without a loader", async () => {
     const ed = editor();
-    setChangeMarks(ed, { units: [unit({ index: 1, was: "Old" })], removed: [], history: async () => Promise.reject(new Error("offline")) });
-    const [failing] = q(ed, ".doc-change-chip") as HTMLDetailsElement[];
-    failing.open = true;
-    failing.dispatchEvent(new Event("toggle"));
-    await vi.waitFor(() => expect(failing.querySelector(".doc-change-history-wait")?.textContent).toContain("Couldn't load"));
+    const load = vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValue([touch(codex, "Older")]);
+    setChangeMarks(ed, { units: [unit({ index: 1, was: "Old" })], removed: [], history: load });
+    const toggle = q(ed, ".doc-change-history-toggle")[0] as HTMLButtonElement;
+    toggle.click();
+    await vi.waitFor(() => expect(q(ed, ".doc-change-history-wait")[0]?.textContent).toContain("Couldn't load"));
+    toggle.click();
+    toggle.click();
+    await vi.waitFor(() => expect(q(ed, ".doc-change-history-text").map((n) => n.textContent)).toEqual(["Older"]));
+    expect(q(ed, ".doc-change-history-wait")).toHaveLength(0);
     setChangeMarks(ed, { units: [unit({ index: 1, was: "Old", edits: 2 })], removed: [] });
-    const [plain] = q(ed, ".doc-change-chip") as HTMLDetailsElement[];
-    plain.open = true;
-    plain.dispatchEvent(new Event("toggle"));
-    expect(plain.querySelectorAll(".doc-change-history-row")).toHaveLength(1);
+    expect(q(ed, ".doc-change-history-toggle")).toHaveLength(0);
+    expect(q(ed, ".doc-change-side")).toHaveLength(2);
+    ed.destroy();
+  });
+
+  it("puts one line above a run, with Accept all and Reject all for it, and leaves the name off its chips", async () => {
+    const ed = editor();
+    const review = vi.fn(async () => {});
+    setChangeMarks(ed, {
+      units: [unit({ index: 1, was: "Old" }), unit({ index: 2, was: "one more" }), unit({ index: 4, was: "x", authors: [sam] })],
+      removed: [{ before: 2, texts: ["Gone."], authors: [claude], at: "" }],
+      review,
+    });
+    const [head, ...more] = q(ed, ".doc-change-run");
+    expect(more).toHaveLength(0);
+    expect(head.querySelector(".doc-change-run-who")?.textContent).toBe("CJessie's Claude · 3 changes");
+    // Above the run's first line.
+    expect(head.nextElementSibling?.classList.contains("doc-change")).toBe(true);
+    expect(q(ed, ".doc-change-chip summary").map((n) => n.textContent)).toEqual(["Changed", "Changed", "SSam · changed"]);
+    const [accept, reject] = [...head.querySelectorAll("button")];
+    expect([accept.textContent, reject.textContent]).toEqual(["Accept all 3", "Reject all 3"]);
+    accept.click();
+    expect(review).toHaveBeenLastCalledWith("accept", ["u1", "r2", "u2"]);
+    await vi.waitFor(() => expect(reject.disabled).toBe(false));
+    reject.click();
+    expect(review).toHaveBeenLastCalledWith("reject", ["u1", "r2", "u2"]);
+    ed.destroy();
+  });
+
+  it("puts the line above a run that starts with removed lines over them", () => {
+    const ed = editor();
+    setChangeMarks(ed, { units: [unit({ index: 1, kind: "added" })], removed: [{ before: 1, texts: ["Gone."], authors: [claude], at: "" }] });
+    const [head] = q(ed, ".doc-change-run");
+    expect(head.nextElementSibling?.classList.contains("doc-change-removed")).toBe(true);
+    // Nobody to review: the line says who, and offers nothing.
+    expect(head.querySelectorAll("button")).toHaveLength(0);
+    ed.destroy();
+  });
+
+  it("marks only the words that differ in before and after, a nested line on its own", () => {
+    const ed = editor("- Dream release\n  - Conflicts feature\n  - Tracked changes now\n");
+    setChangeMarks(ed, { units: [unit({ index: 0, was: "Dream release\nConflicts feature\nTracked edits now" })], removed: [] });
+    const [before, after] = q(ed, ".doc-change-side-text");
+    expect(before.textContent).toBe("Dream release\nConflicts feature\nTracked edits now");
+    expect([...before.querySelectorAll(".doc-change-del")].map((n) => n.textContent)).toEqual(["edits "]);
+    expect(after.textContent).toBe("Dream release\nConflicts feature\nTracked changes now");
+    expect([...after.querySelectorAll(".doc-change-ins")].map((n) => n.textContent)).toEqual(["changes "]);
+    ed.destroy();
+  });
+
+  it("draws a chip again when the line says something else, not while it is typed in", () => {
+    const ed = editor();
+    const marks = { units: [unit({ index: 1, was: "Old" })], removed: [] };
+    setChangeMarks(ed, marks);
+    const [first] = q(ed, ".doc-change-chip");
+    ed.commands.insertContentAt(ed.state.doc.child(0).nodeSize + ed.state.doc.child(1).nodeSize + 1, "Hi ");
+    expect(q(ed, ".doc-change-chip")[0]).toBe(first);
+    setChangeMarks(ed, { ...marks });
+    const [again] = q(ed, ".doc-change-chip");
+    expect(again).not.toBe(first);
+    expect(again.querySelectorAll(".doc-change-side-text")[1].textContent).toMatch(/^Hi /);
     ed.destroy();
   });
 
@@ -137,7 +209,7 @@ describe("DocInlineChanges", () => {
   it("puts struck words in an empty line at its start, and a chip after an empty unit", () => {
     const ed = editor("Text.\n\n- \n");
     setChangeMarks(ed, { units: [unit({ index: 1, was: "Old item", edits: 1 })], removed: [] });
-    expect(q(ed, ".doc-change-del").map((n) => n.textContent)).toEqual(["Old item"]);
+    expect(inText(ed, ".doc-change-del").map((n) => n.textContent)).toEqual(["Old item"]);
     expect(q(ed, ".doc-change-chip")).toHaveLength(1);
     // A change nobody is credited with is marked in no color of anyone's.
     setChangeMarks(ed, { units: [unit({ index: 0, kind: "added", authors: [], edits: 1 })], removed: [{ before: 1, texts: ["x"], authors: [], at: "" }] });
@@ -145,13 +217,12 @@ describe("DocInlineChanges", () => {
     ed.destroy();
   });
 
-  it("offers Accept and Reject for each revision in a chip, held while one is on its way", async () => {
+  it("offers Accept and Reject for each line in its own chip, held while one is on its way", async () => {
     const ed = editor();
     const pending: (() => void)[] = [];
     const review = vi.fn((_way: "accept" | "reject", _ids: string[]) => new Promise<void>((r) => pending.push(r)));
     setChangeMarks(ed, { units: [unit({ index: 1, was: "Old" }), unit({ index: 2, was: "one" })], removed: [], review });
-    const [chipEl] = q(ed, ".doc-change-chip");
-    const rows = [...chipEl.querySelectorAll(".doc-change-review")];
+    const rows = q(ed, ".doc-change-chip .doc-change-review");
     expect(rows).toHaveLength(2);
     const buttons = (row: Element) => [...row.querySelectorAll("button")] as HTMLButtonElement[];
     expect(buttons(rows[0]).map((b) => [b.className, b.textContent, b.type])).toEqual([
@@ -228,12 +299,19 @@ describe("chip words and colors", () => {
     expect(authorColor("")).toMatch(/^#/);
   });
 
-  it("says how many changes a group has", () => {
-    expect(chipLabel([unit({ index: 0 }), unit({ index: 1 })])).toBe("Jessie's Claude · 2 changes");
+  it("says what happened to a line, with the name unless the run above has it", () => {
+    expect(chipLabel(unit({ index: 0, edits: 4 }))).toBe("Jessie's Claude · changed");
+    expect(chipLabel(unit({ index: 0, kind: "added" }), true)).toBe("Added");
+    expect(chipLabel(unit({ index: 0, kind: "format" }), true)).toBe("Formatting");
   });
 
-  it("groups neighbors by the same people, never a churned line", () => {
-    const groups = groupsOf([unit({ index: 3 }), unit({ index: 0 }), unit({ index: 1 }), unit({ index: 2, authors: [sam] }), unit({ index: 4, churn: true }), unit({ index: 5 })]);
-    expect(groups.map((g) => g.map((u) => u.index))).toEqual([[0, 1], [2], [3], [4], [5]]);
+  it("makes runs of neighbors by the same people, removed lines between them too, never a churned line", () => {
+    const gone = (before: number, authors = [claude]) => ({ before, texts: ["x"], authors, at: "" });
+    const ids = (units: UnitChange[], removed: ReturnType<typeof gone>[] = []) => runsOf({ units, removed }).map((r) => r.ids);
+    expect(ids([unit({ index: 3 }), unit({ index: 0 }), unit({ index: 1 }), unit({ index: 2, authors: [sam] }), unit({ index: 4, churn: true }), unit({ index: 5 })])).toEqual([["u0", "u1"], ["u2"], ["u3"], ["u4"], ["u5"]]);
+    expect(ids([unit({ index: 1 }), unit({ index: 2 })], [gone(1), gone(2), gone(3)])).toEqual([["r1", "u1", "r2", "u2", "r3"]]);
+    // Someone else's removal between two lines, or a line nobody changed, ends the run.
+    expect(ids([unit({ index: 1 }), unit({ index: 2 })], [gone(2, [codex])])).toEqual([["u1"], ["r2"], ["u2"]]);
+    expect(ids([unit({ index: 1 })], [gone(3)])).toEqual([["u1"], ["r3"]]);
   });
 });

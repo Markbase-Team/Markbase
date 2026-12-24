@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { baselineOf, changeAuthors, changesFor, inlineChanges, lineHistory, unitText, type InlineChanges } from "../../src/docs/inline-changes";
+import { baselineOf, changeAuthors, changesFor, inlineChanges, lineHistory, unitText, unitWords, type InlineChanges } from "../../src/docs/inline-changes";
 import { markdownToDoc } from "../../src/docs/markdown";
 import type { TimelineVersion } from "../../src/docs/doc-events";
 
@@ -167,7 +167,18 @@ describe("baselineOf", () => {
 });
 
 describe("unitText", () => {
-  it("joins a unit's text nodes with nothing between, and is empty without children", () => {
+  it("keeps the lines inside a unit apart, and says where each piece sits", () => {
+    const doc = markdownToDoc("- ask people to use\n  - For existing users\n  - **Conflicts** feature\n");
+    const item = doc.firstChild!.firstChild!;
+    const { text, runs } = unitWords(item);
+    expect(text).toBe("ask people to use\nFor existing users\nConflicts feature");
+    expect(runs.map((r) => text.slice(r.start, r.start + r.len))).toEqual(["ask people to use", "For existing users", "Conflicts", " feature"]);
+    for (const r of runs) expect(item.nodeAt(r.pos)?.text).toBe(text.slice(r.start, r.start + r.len));
+    // A hard break too.
+    expect(unitText(markdownToDoc("one  \ntwo\n").firstChild!)).toBe("one\ntwo");
+  });
+
+  it("joins a line's text nodes with nothing between, and is empty without children", () => {
     const doc = markdownToDoc("- **bold** and `code`\n");
     let text = "";
     doc.descendants((n) => {
@@ -175,7 +186,7 @@ describe("unitText", () => {
     });
     expect(text).toBe("bold and code");
     expect(unitText({ type: { name: "x" }, nodeSize: 1, toJSON: () => null })).toBe("");
-    expect(unitText({ type: { name: "x" }, nodeSize: 1, toJSON: () => null, descendants: (each) => void each({ isText: true }) })).toBe("");
+    expect(unitText({ type: { name: "x" }, nodeSize: 1, toJSON: () => null, descendants: (each) => void each({ isText: true }, 0) })).toBe("");
   });
 });
 
