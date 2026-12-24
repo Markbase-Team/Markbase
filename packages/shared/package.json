@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./agent-sessions": "./src/agent-sessions.ts",
+    "./agents": "./src/agents.ts",
     "./api-client": "./src/api-client.ts",
     "./asset-refs": "./src/asset-refs.ts",
     "./attribution": "./src/attribution.ts",

@@ -2160,7 +2160,7 @@ export async function startVaultSync(opts: VaultSyncOptions): Promise<() => Prom
     leaveNudges.push(
       nudges.onNudge((kind) => {
         if (kind === "structure") passSoon();
-        else if (ownFeed) void transport.poll();
+        else if (kind === "content" && ownFeed) void transport.poll();
       }),
       nudges.onConnection((connected) => {
         if (ownFeed) transport.setPollMs(connected ? NUDGED_FEED_MS : null);

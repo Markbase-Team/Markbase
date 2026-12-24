@@ -5,6 +5,8 @@
 // The server is named as the local install names it (`markbase-docs`), so
 // connecting this way replaces a local entry instead of sitting beside it.
 
+import { AGENT_IDS, AGENT_NAMES, isAgentId, type AgentId } from "./agents";
+
 export const MCP_SERVER_NAME = "markbase-docs";
 
 /**
@@ -17,16 +19,7 @@ export const FIRST_PROMPT = "Write a PRD for what I'm building and save it in my
 
 export type ConnectKind = "link" | "command" | "paste" | "page";
 
-/** The agents Markbase can be added to. */
-export const AGENT_IDS = ["claude", "chatgpt", "claude-code", "codex", "cursor", "vscode"] as const;
-
-/** An agent Markbase can be added to. */
-export type AgentId = (typeof AGENT_IDS)[number];
-
-/** True for one of AGENT_IDS, as a path segment or a query value carries it. */
-export function isAgentId(v: string | null | undefined): v is AgentId {
-  return (AGENT_IDS as readonly string[]).includes(v ?? "");
-}
+export { AGENT_IDS, isAgentId, type AgentId };
 
 export interface ConnectOption {
   id: AgentId;
@@ -159,7 +152,7 @@ function claudeOption(mcpUrl: string): ConnectOption {
   if (isHostedMarkbase(mcpUrl)) {
     return {
       id: "claude",
-      name: "Claude",
+      name: AGENT_NAMES.claude,
       caption: "Connectors directory",
       kind: "page",
       href: CLAUDE_DIRECTORY_URL,
@@ -169,7 +162,7 @@ function claudeOption(mcpUrl: string): ConnectOption {
   }
   return {
     id: "claude",
-    name: "Claude",
+    name: AGENT_NAMES.claude,
     caption: "Custom connector",
     kind: "paste",
     href: CLAUDE_CONNECTORS_URL,
@@ -199,7 +192,7 @@ export function connectOptions(mcpUrl: string): ConnectOption[] {
     claudeOption(mcpUrl),
     {
       id: "chatgpt",
-      name: "ChatGPT",
+      name: AGENT_NAMES.chatgpt,
       caption: "Custom plugin",
       kind: "paste",
       href: CHATGPT_APPS_URL,
@@ -212,7 +205,7 @@ export function connectOptions(mcpUrl: string): ConnectOption[] {
     },
     {
       id: "claude-code",
-      name: "Claude Code",
+      name: AGENT_NAMES["claude-code"],
       caption: "CLI",
       kind: "command",
       copy: claudeCodeCommand(mcpUrl),
@@ -221,7 +214,7 @@ export function connectOptions(mcpUrl: string): ConnectOption[] {
     },
     {
       id: "codex",
-      name: "Codex",
+      name: AGENT_NAMES.codex,
       caption: "CLI",
       kind: "command",
       copy: codexStartCommand(mcpUrl),
@@ -232,7 +225,7 @@ export function connectOptions(mcpUrl: string): ConnectOption[] {
     },
     {
       id: "cursor",
-      name: "Cursor",
+      name: AGENT_NAMES.cursor,
       caption: "IDE",
       kind: "link",
       href: cursorInstallLink(mcpUrl),
@@ -246,7 +239,7 @@ export function connectOptions(mcpUrl: string): ConnectOption[] {
     },
     {
       id: "vscode",
-      name: "VS Code",
+      name: AGENT_NAMES.vscode,
       caption: "IDE",
       kind: "link",
       href: vscodeInstallLink(mcpUrl),

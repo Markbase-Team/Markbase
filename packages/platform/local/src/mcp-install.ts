@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
+import { AGENT_NAMES } from "@markbase/shared/agents";
 import { isJsonObject as isObject, type Json, type JsonObject } from "./json";
 
 // Connecting the Markbase docs MCP server to the agents on this machine:
@@ -48,9 +49,9 @@ export type McpTarget = "desktop" | "claude-code" | "codex" | "cursor";
 
 export const MCP_TARGETS: { target: McpTarget; name: string }[] = [
   { target: "desktop", name: "Claude Desktop" },
-  { target: "claude-code", name: "Claude Code" },
-  { target: "codex", name: "Codex" },
-  { target: "cursor", name: "Cursor" },
+  { target: "claude-code", name: AGENT_NAMES["claude-code"] },
+  { target: "codex", name: AGENT_NAMES.codex },
+  { target: "cursor", name: AGENT_NAMES.cursor },
 ];
 
 export interface McpInstallResult {

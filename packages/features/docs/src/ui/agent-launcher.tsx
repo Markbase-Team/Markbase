@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { Braces, MessageSquare, SquareMousePointer } from "lucide-react";
+import { AGENT_NAMES } from "@markbase/shared/agents";
 import { ClaudeMark } from "./claude-mark";
 import { useDocsPorts } from "./ports";
 
@@ -38,9 +39,9 @@ export type AgentInfo = {
 // The agents shown in the menu. Same list everywhere; availability + behaviour
 // come from the active launcher.
 export const AGENTS: AgentInfo[] = [
-  { id: "claude-code", name: "Claude Code", icon: ClaudeMark },
-  { id: "codex", name: "Codex", icon: Braces },
-  { id: "cursor", name: "Cursor", icon: SquareMousePointer, comingSoon: true },
+  { id: "claude-code", name: AGENT_NAMES["claude-code"], icon: ClaudeMark },
+  { id: "codex", name: AGENT_NAMES.codex, icon: Braces },
+  { id: "cursor", name: AGENT_NAMES.cursor, icon: SquareMousePointer, comingSoon: true },
   { id: "claude-desktop", name: "Claude Desktop", icon: MessageSquare, comingSoon: true },
 ];
 
