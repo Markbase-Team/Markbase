@@ -4,7 +4,7 @@ import type { EditorState, Transaction } from "@tiptap/pm/state";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { relativeTime } from "@markbase/ui/relative-time";
-import { diffTokens, forEachChangeUnit, unitText, type ChangeTouch, type EventActor, type RemovedRun, type UnitChange } from "@markbase/shared/docs";
+import { diffTokens, forEachChangeUnit, unitText, unitWords, type ChangeTouch, type DiffSegment, type EventActor, type RemovedRun, type TextRun, type UnitChange } from "@markbase/shared/docs";
 
 // The revisions (track changes: what nobody accepted yet), marked in the text
 // itself and never written into the document: ProseMirror decorations only.
@@ -17,12 +17,14 @@ import { diffTokens, forEachChangeUnit, unitText, type ChangeTouch, type EventAc
 //   removed  one collapsed red line, "2 lines removed by Codex", that opens
 //            to the text that was there
 //
-// Neighboring changes by the same people share one chip at their first
-// block: who, and how many. The chip opens the history of each change,
-// version by version, so a line four versions rewrote shows once, net, with
-// how it got there one click away, with Accept and Reject for each. That
-// history is asked for when the chip opens, not before: most chips are never
-// opened.
+// Every changed line has a small chip after its last word. It opens to what
+// the line said before and says now, with one Accept and one Reject for that
+// line alone. The versions in between stay behind "History", asked for when
+// it is opened, not before: most are never opened.
+//
+// Changes next to each other by the same people are a run. A line above the
+// run says who and how many, with Accept all and Reject all for the run, and
+// the chips in it leave the name out.
 
 /** One changed block's history since the baseline, oldest first. */
 export type LoadHistory = (index: number) => Promise<ChangeTouch[]>;
@@ -33,22 +35,23 @@ export type Review = (way: "accept" | "reject", ids: string[]) => Promise<void>;
 export interface ChangeMarks {
   units: readonly UnitChange[];
   removed: readonly RemovedRun[];
-  /** Where the chips get their history when opened. Without it they show what the reader saw alone. */
+  /** Where the chips get a line's history when it is asked for. Without it they show before and after alone. */
   history?: LoadHistory;
   /** Accept and reject from the marks. Without it, the marks only show. */
   review?: Review;
 }
 
-/** Accept and Reject for one revision. */
-function reviewButtons(id: string, review: Review): HTMLElement {
+/** Accept and Reject for these revisions. `all`: the words say how many there are. */
+function reviewButtons(ids: string[], review: Review, all = false): HTMLElement {
   const row = el("div", "doc-change-review");
+  const which = all ? ` all ${ids.length}` : "";
   for (const way of ["accept", "reject"] as const) {
-    const button = el("button", `doc-change-review-${way}`, way === "accept" ? "Accept" : "Reject");
+    const button = el("button", `doc-change-review-${way}`, `${way === "accept" ? "Accept" : "Reject"}${which}`);
     button.type = "button";
     button.addEventListener("click", (e) => {
       e.preventDefault();
       for (const b of row.querySelectorAll("button")) b.disabled = true;
-      void review(way, [id]).finally(() => {
+      void review(way, ids).finally(() => {
         for (const b of row.querySelectorAll("button")) b.disabled = false;
       });
     });
@@ -57,7 +60,13 @@ function reviewButtons(id: string, review: Review): HTMLElement {
   return row;
 }
 
-const marksKey = new PluginKey<ChangeMarks | null>("docInlineChanges");
+/** The marks, with what each marked unit said when they came: what Accept keeps. */
+interface Marked {
+  marks: ChangeMarks;
+  now: ReadonlyMap<number, string>;
+}
+
+const marksKey = new PluginKey<Marked | null>("docInlineChanges");
 
 /** Colors an author keeps across documents, picked from their name. */
 const PALETTE = ["#9cb800", "#3b82f6", "#a855f7", "#f97316", "#14b8a6", "#ec4899"] as const;
@@ -80,7 +89,7 @@ export function namesOf(authors: readonly EventActor[]): string {
   return authors.length > 2 ? `${shown} +${authors.length - 2}` : shown;
 }
 
-/** A paragraph whose words mostly changed shows its bar alone, not a strike through every word. */
+/** A paragraph whose words mostly changed shows its chip alone, not a strike through every word. */
 const INLINE_LIMIT = 0.6;
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text?: string): HTMLElementTagNameMap[K] {
@@ -100,15 +109,12 @@ function avatars(authors: readonly EventActor[]): HTMLElement {
   return wrap;
 }
 
-/** The words on a group's chip. */
-export function chipLabel(group: readonly UnitChange[]): string {
-  const authors = uniqueByName(group.flatMap((u) => u.authors));
-  const edits = group.reduce((n, u) => n + u.edits, 0);
-  if (group.length > 1) return `${namesOf(authors)} · ${group.length} changes`;
-  const [u] = group;
-  if (edits > 1) return `${namesOf(authors)} · ${edits} edits`;
-  const what = u.kind === "added" ? "added" : u.kind === "format" ? "formatting" : "1 line changed";
-  return `${namesOf(authors)} · ${what}`;
+const KIND_WORDS = { added: "added", changed: "changed", format: "formatting" } as const;
+
+/** The words on a line's chip. In a run the line above it has the name already. */
+export function chipLabel(u: UnitChange, inRun = false): string {
+  const what = KIND_WORDS[u.kind];
+  return inRun ? what[0].toUpperCase() + what.slice(1) : `${namesOf(u.authors)} · ${what}`;
 }
 
 function uniqueByName(actors: readonly EventActor[]): EventActor[] {
@@ -116,43 +122,105 @@ function uniqueByName(actors: readonly EventActor[]): EventActor[] {
   return actors.filter((a) => (seen.has(a.name) ? false : (seen.add(a.name), true)));
 }
 
-/** The chip, with the history of each change in the group behind it, asked for the first time it opens. */
-function chip(group: readonly UnitChange[], load?: LoadHistory, review?: Review): HTMLElement {
-  const authors = uniqueByName(group.flatMap((u) => u.authors));
-  const churn = group.some((u) => u.churn);
-  const details = el("details", churn ? "doc-change-chip doc-change-chip--churn" : "doc-change-chip");
+/** One side of a change: its label, and its words with the ones only it has marked. */
+function side(label: string, text: string, only?: { cls: string; segments: { value: string; mine: boolean }[] }): HTMLElement {
+  const row = el("div", "doc-change-side");
+  row.appendChild(el("span", "doc-change-side-label", label));
+  const words = el("div", "doc-change-side-text", only ? undefined : text || "(empty)");
+  for (const s of only?.segments ?? []) words.appendChild(s.mine ? el("span", only!.cls, s.value) : document.createTextNode(s.value));
+  row.appendChild(words);
+  return row;
+}
+
+/** What the line said before, and what it says now. */
+function beforeAndAfter(u: UnitChange, now: string): HTMLElement[] {
+  if (u.was === null) return [side("New line", now)];
+  if (u.kind === "format") return [side("Same words, new formatting", now)];
+  const segments = diffTokens(u.was, now);
+  // Mostly rewritten, or one side empty: marking nearly every word says nothing.
+  if (!now || !u.was || mostlyGone(u.was, segments)) return [side("Before", u.was), side("After", now)];
+  // Each side from a diff that ends in it: words both have are spaced as the text diffed to spaces them.
+  const marked = (cls: string, diff: DiffSegment[]) => ({ cls, segments: diff.filter((s) => !s.removed).map((s) => ({ value: s.value, mine: !!s.added })) });
+  return [
+    side("Before", u.was, marked("doc-change-del", diffTokens(now, u.was))),
+    side("After", now, marked("doc-change-ins", segments)),
+  ];
+}
+
+/** The link that opens a line's versions under it, asked for the first time, and again after one that failed. */
+function historyToggle(index: number, load: LoadHistory): { button: HTMLButtonElement; list: HTMLElement } {
+  const button = el("button", "doc-change-history-toggle", "History");
+  button.type = "button";
+  button.setAttribute("aria-expanded", "false");
+  const list = el("ol", "doc-change-history");
+  list.hidden = true;
+  let asked = false;
+  button.addEventListener("click", (e) => {
+    e.preventDefault();
+    list.hidden = !list.hidden;
+    button.setAttribute("aria-expanded", String(!list.hidden));
+    if (list.hidden || asked) return;
+    asked = true;
+    list.replaceChildren();
+    void showHistory(list, () => load(index)).then((came) => {
+      asked = came;
+    });
+  });
+  return { button, list };
+}
+
+/** Keep an open panel inside the text's own width: a chip sits at the end of its line, often near the right edge. */
+function keepInside(details: HTMLElement, pop: HTMLElement): void {
+  pop.style.left = "0px";
+  const text = details.closest(".ProseMirror")?.getBoundingClientRect();
+  const box = pop.getBoundingClientRect();
+  if (!text) return;
+  const over = box.right - text.right;
+  if (over > 0) pop.style.left = `${-Math.min(over, box.left - text.left)}px`;
+}
+
+/** One changed line's chip: before and after, Accept and Reject, and its history behind a link. */
+function chip(u: UnitChange, now: string, inRun: boolean, load?: LoadHistory, review?: Review): HTMLElement {
+  const details = el("details", u.churn ? "doc-change-chip doc-change-chip--churn" : "doc-change-chip");
   details.contentEditable = "false";
-  const summary = el("summary", "");
-  summary.appendChild(avatars(authors));
-  summary.appendChild(el("span", "", chipLabel(group)));
+  // One open at a time: the browser closes the others of the same name.
+  details.setAttribute("name", "doc-change-chip");
+  const summary = el("summary", inRun ? "doc-change-chip-plain" : "");
+  if (!inRun) summary.appendChild(avatars(u.authors));
+  summary.appendChild(el("span", "", chipLabel(u, inRun)));
   details.appendChild(summary);
   const pop = el("div", "doc-change-pop");
-  if (churn) pop.appendChild(el("p", "doc-change-pop-note", "Changed back and forth by several authors. Worth a look."));
-  const lists: [number, HTMLElement][] = [];
-  for (const u of group) {
-    const list = el("ol", "doc-change-history");
-    if (u.was !== null) {
-      const row = el("li", "doc-change-history-row");
-      row.appendChild(el("span", "doc-change-history-who", "Before"));
-      row.appendChild(el("span", "doc-change-history-text doc-change-history-text--was", u.was));
-      list.appendChild(row);
-    }
-    if (load) lists.push([u.index, list]);
+  if (u.churn) pop.appendChild(el("p", "doc-change-pop-note", "Changed back and forth by several authors. Worth a look."));
+  pop.append(...beforeAndAfter(u, now));
+  const foot = el("div", "doc-change-pop-foot");
+  if (review) foot.appendChild(reviewButtons([`u${u.index}`], review));
+  pop.appendChild(foot);
+  if (load) {
+    const { button, list } = historyToggle(u.index, load);
+    foot.appendChild(button);
     pop.appendChild(list);
-    if (review) pop.appendChild(reviewButtons(`u${u.index}`, review));
   }
   details.appendChild(pop);
-  let asked = false;
   details.addEventListener("toggle", () => {
-    if (!details.open || asked || !load) return;
-    asked = true;
-    for (const [index, list] of lists) void showHistory(list, () => load(index));
+    if (details.open) keepInside(details, pop);
   });
   return details;
 }
 
-/** The versions of one block under what the reader saw, once they come. */
-async function showHistory(list: HTMLElement, load: () => Promise<ChangeTouch[]>): Promise<void> {
+/** The line above a run: who, how many, and Accept all and Reject all for the run. */
+function runHeader(run: Run, review?: Review): HTMLElement {
+  const head = el("div", "doc-change-run");
+  head.contentEditable = "false";
+  const who = el("span", "doc-change-run-who");
+  who.appendChild(avatars(run.authors));
+  who.appendChild(el("span", "", `${namesOf(run.authors)} · ${run.ids.length} changes`));
+  head.appendChild(who);
+  if (review) head.appendChild(reviewButtons(run.ids, review, true));
+  return head;
+}
+
+/** The versions of one line, once they come. False when they could not. */
+async function showHistory(list: HTMLElement, load: () => Promise<ChangeTouch[]>): Promise<boolean> {
   const waiting = el("li", "doc-change-history-row doc-change-history-wait", "Loading…");
   list.appendChild(waiting);
   let touches: ChangeTouch[];
@@ -160,7 +228,7 @@ async function showHistory(list: HTMLElement, load: () => Promise<ChangeTouch[]>
     touches = await load();
   } catch {
     waiting.textContent = "Couldn't load the history. Close and open to try again.";
-    return;
+    return false;
   }
   waiting.remove();
   for (const t of touches) {
@@ -172,6 +240,7 @@ async function showHistory(list: HTMLElement, load: () => Promise<ChangeTouch[]>
     row.appendChild(el("span", "doc-change-history-text", t.text || "(empty)"));
     list.appendChild(row);
   }
+  return true;
 }
 
 /** The collapsed marker for lines that were there and are gone. */
@@ -182,25 +251,23 @@ function removedMarker(run: RemovedRun, review?: Review): HTMLElement {
   details.appendChild(el("summary", "", `${n} ${n === 1 ? "line" : "lines"} removed by ${namesOf(run.authors)}`));
   const body = el("div", "doc-change-removed-body");
   for (const text of run.texts) body.appendChild(el("del", "", text || "(empty line)"));
-  if (review) body.appendChild(reviewButtons(`r${run.before}`, review));
+  if (review) body.appendChild(reviewButtons([`r${run.before}`], review));
   details.appendChild(body);
   return details;
 }
 
 /** Where each piece of a unit's words is in the document, so an offset in its text becomes a position. */
-function textRuns(node: PMNode, unitPos: number): { start: number; pos: number; len: number }[] {
-  const runs: { start: number; pos: number; len: number }[] = [];
-  let start = 0;
-  node.descendants((child, pos) => {
-    if (!child.isText) return;
-    const len = child.textContent.length;
-    runs.push({ start, pos: unitPos + 1 + pos, len });
-    start += len;
-  });
-  return runs;
+function textRuns(node: PMNode, unitPos: number): TextRun[] {
+  return unitWords(node).runs.map((r) => ({ ...r, pos: unitPos + 1 + r.pos }));
 }
 
-function posAt(runs: readonly { start: number; pos: number; len: number }[], offset: number, fallback: number): number {
+/** Whether most of the old words are gone: rewritten, not reworded. */
+function mostlyGone(was: string, segments: readonly { value: string; removed?: boolean }[]): boolean {
+  const gone = segments.filter((s) => s.removed).reduce((n, s) => n + s.value.length, 0);
+  return was.length > 0 && gone / was.length > INLINE_LIMIT;
+}
+
+function posAt(runs: readonly TextRun[], offset: number, fallback: number): number {
   const run = runs.find((r) => offset <= r.start + r.len) ?? runs.at(-1);
   return run ? run.pos + Math.min(Math.max(offset - run.start, 0), run.len) : fallback;
 }
@@ -209,9 +276,8 @@ function posAt(runs: readonly { start: number; pos: number; len: number }[], off
 function wordMarks(was: string, node: PMNode, unitPos: number, key: string): Decoration[] {
   const now = unitText(node);
   const segments = diffTokens(was, now);
-  const gone = segments.filter((s) => s.removed).reduce((n, s) => n + s.value.length, 0);
-  // Emptied, it shows what was there; rewritten, the bar alone says enough.
-  if (now && was.length > 0 && gone / was.length > INLINE_LIMIT) return [];
+  // Emptied, it shows what was there; rewritten, its chip alone says enough.
+  if (now && mostlyGone(was, segments)) return [];
   const runs = textRuns(node, unitPos);
   const out: Decoration[] = [];
   let offset = 0;
@@ -235,68 +301,107 @@ function wordMarks(was: string, node: PMNode, unitPos: number, key: string): Dec
   return out;
 }
 
-/** Changes next to each other, by the same people, share one chip. */
-export function groupsOf(units: readonly UnitChange[]): UnitChange[][] {
-  const groups: UnitChange[][] = [];
-  const who = (u: UnitChange) => u.authors.map((a) => a.name).join("\n");
-  for (const u of [...units].sort((a, b) => a.index - b.index)) {
-    const last = groups.at(-1);
-    const prev = last?.at(-1);
-    if (last && prev && prev.index === u.index - 1 && who(prev) === who(u) && !u.churn && !prev.churn) last.push(u);
-    else groups.push([u]);
-  }
-  return groups;
+/** Two or more changes next to each other, by the same people. */
+export interface Run {
+  /** Its revisions, in the order they sit in the text. */
+  ids: string[];
+  authors: readonly EventActor[];
 }
 
-function decorate(doc: PMNode, marks: ChangeMarks): DecorationSet {
+/**
+ * Every change, in runs of the ones next to each other by the same people.
+ * Lines removed between two changed ones are part of the run. A line changed
+ * back and forth is never in one: it is worth its own look.
+ */
+export function runsOf(marks: Pick<ChangeMarks, "units" | "removed">): Run[] {
+  const who = (authors: readonly EventActor[]) => authors.map((a) => a.name).join("\n");
+  // Where each starts and ends, in units of the text: removed lines take up none.
+  const all = [
+    ...marks.units.map((u) => ({ id: `u${u.index}`, from: u.index, to: u.index + 1, authors: u.authors, alone: u.churn })),
+    ...marks.removed.map((r) => ({ id: `r${r.before}`, from: r.before, to: r.before, authors: r.authors, alone: false })),
+  ].sort((a, b) => a.from - b.from || a.to - b.to);
+  const runs: Run[] = [];
+  all.forEach((x, i) => {
+    const prev = all[i - 1];
+    if (prev && prev.to === x.from && !prev.alone && !x.alone && who(prev.authors) === who(x.authors)) runs.at(-1)!.ids.push(x.id);
+    else runs.push({ ids: [x.id], authors: x.authors });
+  });
+  return runs;
+}
+
+function decorate(doc: PMNode, { marks, now }: Marked): DecorationSet {
+  const { history, review } = marks;
   const byIndex = new Map(marks.units.map((u) => [u.index, u] as const));
-  const firstOf = new Map(groupsOf(marks.units).map((g) => [g[0].index, g] as const));
   const removedAt = new Map(marks.removed.map((r) => [r.before, r] as const));
+  const runs = runsOf(marks).filter((r) => r.ids.length > 1);
+  const headOf = new Map(runs.map((r) => [r.ids[0], r] as const));
+  const inRun = new Set(runs.flatMap((r) => r.ids));
   const decos: Decoration[] = [];
+  const widget = { ignoreSelection: true, stopEvent: () => true };
+  /** The line above the run that `id` starts, if it starts one. */
+  const header = (id: string, pos: number): void => {
+    const run = headOf.get(id);
+    if (run) decos.push(Decoration.widget(pos, () => runHeader(run, review), { ...widget, side: -2, key: `run:${JSON.stringify([run.ids, run.authors.map((a) => a.name), !!review])}` }));
+  };
   let count = 0;
   forEachChangeUnit(doc, (unit, index) => {
     count = index + 1;
     const node = unit.node as PMNode;
-    const run = removedAt.get(index);
-    if (run) decos.push(Decoration.widget(unit.pos, () => removedMarker(run, marks.review), { side: -1, key: `removed:${index}:${run.texts.join("\n")}`, ignoreSelection: true, stopEvent: () => true }));
+    const gone = removedAt.get(index);
+    if (gone) {
+      header(`r${index}`, unit.pos);
+      decos.push(Decoration.widget(unit.pos, () => removedMarker(gone, review), { ...widget, side: -1, key: `removed:${index}:${gone.texts.join("\n")}` }));
+    }
     const change = byIndex.get(index);
     if (!change) return;
+    const id = `u${index}`;
+    header(id, unit.pos);
     const classes = ["doc-change", `doc-change--${change.kind}`];
     if (change.churn) classes.push("doc-change--churn");
     decos.push(Decoration.node(unit.pos, unit.pos + node.nodeSize, { class: classes.join(" ") }));
-    if (change.kind === "changed" && change.was !== null) decos.push(...wordMarks(change.was, node, unit.pos, `u${index}`));
-    const group = firstOf.get(index);
-    if (group) {
-      // After the last word, inside its line: at the unit's own end a list item's chip would drop to a line of its own.
-      const last = textRuns(node, unit.pos).at(-1);
-      const end = last ? last.pos + last.len : unit.pos + node.nodeSize - 1;
-      const key = `chip:${index}:${JSON.stringify(group.map((g) => [g.index, g.edits, g.authors.map((a) => a.name)]))}`;
-      decos.push(Decoration.widget(end, () => chip(group, marks.history, marks.review), { side: 1, key, ignoreSelection: true, stopEvent: () => true }));
-    }
+    if (change.kind === "changed" && change.was !== null) decos.push(...wordMarks(change.was, node, unit.pos, id));
+    // After the last word, inside its line: at the unit's own end a list item's chip would drop to a line of its own.
+    const last = textRuns(node, unit.pos).at(-1);
+    const end = last ? last.pos + last.len : unit.pos + node.nodeSize - 1;
+    const text = now.get(index) ?? "";
+    // Drawn again when what it shows is not what it showed: Accept must be for the words on the panel.
+    const key = `chip:${JSON.stringify([index, change.kind, change.edits, change.authors.map((a) => a.name), change.was, text, inRun.has(id)])}`;
+    decos.push(Decoration.widget(end, () => chip(change, text, inRun.has(id), history, review), { ...widget, side: 1, key }));
   });
   const tail = marks.removed.find((r) => r.before >= count);
-  if (tail) decos.push(Decoration.widget(doc.content.size, () => removedMarker(tail, marks.review), { side: 1, key: `removed:end:${tail.texts.join("\n")}`, ignoreSelection: true, stopEvent: () => true }));
+  if (tail) decos.push(Decoration.widget(doc.content.size, () => removedMarker(tail, review), { ...widget, side: 1, key: `removed:end:${tail.texts.join("\n")}` }));
   return DecorationSet.create(doc, decos);
+}
+
+/** The marks with what each marked unit says in `doc` now. */
+function markedIn(doc: PMNode, marks: ChangeMarks): Marked {
+  const marked = new Set(marks.units.map((u) => u.index));
+  const now = new Map<number, string>();
+  forEachChangeUnit(doc, (unit, index) => {
+    if (marked.has(index)) now.set(index, unitText(unit.node));
+  });
+  return { marks, now };
 }
 
 export const DocInlineChanges = Extension.create({
   name: "docInlineChanges",
   addProseMirrorPlugins() {
     return [
-      new Plugin<ChangeMarks | null>({
+      new Plugin<Marked | null>({
         key: marksKey,
         state: {
           init: () => null,
-          apply(tr: Transaction, prev: ChangeMarks | null): ChangeMarks | null {
+          apply(tr: Transaction, prev: Marked | null): Marked | null {
             const meta = tr.getMeta(marksKey) as ChangeMarks | null | undefined;
-            return meta === undefined ? prev : meta;
+            if (meta === undefined) return prev;
+            return meta && markedIn(tr.doc, meta);
           },
         },
         props: {
           decorations(state: EditorState) {
-            const marks = marksKey.getState(state);
-            if (!marks || (marks.units.length === 0 && marks.removed.length === 0)) return DecorationSet.empty;
-            return decorate(state.doc, marks);
+            const marked = marksKey.getState(state);
+            if (!marked || marked.marks.units.length + marked.marks.removed.length === 0) return DecorationSet.empty;
+            return decorate(state.doc, marked);
           },
         },
       }),

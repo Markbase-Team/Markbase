@@ -297,14 +297,18 @@ function idOrder(id: string): number {
   return Number(id.slice(1)) * 2 + (id[0] === "u" ? 1 : 0);
 }
 
-/** One line edit: lines `start` up to `end` of the target become `lines`. */
-interface LineEdit {
-  start: number;
-  end: number;
-  lines: string[];
+/** One unit of a text being put together: whose lines it takes, and where it sits in each of the two texts. */
+interface Piece {
+  from: Blocks;
+  index: number;
+  /** Its index in the accepted text and in the current one; null where it is not. */
+  a: number | null;
+  c: number | null;
 }
 
-/** The line after the last one that is not blank: where text added at the end goes. */
+const isItem = (u: Unit): boolean => /^\{"type":"(listItem|taskItem)"/.test(u.key);
+
+/** The line after the last one that is not blank: where the first unit of a text without any goes. */
 function endOfText(b: Blocks): number {
   let e = b.lines.length;
   while (e > 0 && b.lines[e - 1].trim() === "") e--;
@@ -312,86 +316,63 @@ function endOfText(b: Blocks): number {
 }
 
 /**
- * Units `i` to `j` of `b` with the blank lines after them, to go before another
- * unit. There is always a unit after them: what goes before a unit of the
- * other text was followed by one in its own.
+ * The lines between two units: as written where the two sit side by side, in
+ * `target` first and then in `other`. Units that never met get a blank line,
+ * unless both are list items: without one, a paragraph after an item would
+ * become part of it.
  */
-function chunkBefore(b: Blocks, i: number, j: number): string[] {
-  return b.lines.slice(b.ranges![i].start, b.ranges![j + 1].start);
-}
-
-/** Units `i` to `j` of `b` with the blank lines before them (one, for the first unit), to go at the end of another text. */
-function chunkAtEnd(b: Blocks, i: number, j: number): string[] {
-  if (i === 0) return ["", ...b.lines.slice(b.ranges![0].start, endOf(b, j))];
-  return b.lines.slice(endOf(b, i - 1), endOf(b, j));
-}
-
-/** Put units `i` to `j` of `source` into `target`, before its unit `t` (null: at the end). */
-function insertEdit(source: Blocks, i: number, j: number, target: Blocks, t: number | null): LineEdit {
-  if (t === null) {
-    const at = endOfText(target);
-    const lines = chunkAtEnd(source, i, j);
-    // At the very top of an empty text, no blank line goes before it.
-    return { start: at, end: at, lines: at === 0 && lines[0]?.trim() === "" ? lines.slice(1) : lines };
-  }
-  const at = target.ranges![t].start;
-  return { start: at, end: at, lines: chunkBefore(source, i, j) };
-}
-
-/** Take units `i` to `j` out of `b`, with the blank lines that kept them apart. */
-function deleteEdit(b: Blocks, i: number, j: number): LineEdit {
-  const next = b.ranges![j + 1];
-  if (next) return { start: b.ranges![i].start, end: next.start, lines: [] };
-  return { start: i > 0 ? endOf(b, i - 1) : b.ranges![i].start, end: endOf(b, j), lines: [] };
-}
-
-/** Unit `ti` of `target` written as unit `si` of `source`. */
-function replaceEdit(target: Blocks, ti: number, source: Blocks, si: number): LineEdit {
-  return { start: target.ranges![ti].start, end: endOf(target, ti), lines: source.lines.slice(source.ranges![si].start, endOf(source, si)) };
-}
-
-function applyEdits(lines: readonly string[], edits: LineEdit[]): string {
-  const out = [...lines];
-  // From the bottom, so earlier lines keep their numbers; at the same line, a
-  // replacement before an insertion, so the insertion lands above it.
-  edits.sort((x, y) => y.start - x.start || (y.end - y.start) - (x.end - x.start));
-  for (const e of edits) out.splice(e.start, e.end - e.start, ...e.lines);
-  return out.join("\n");
+function gapBetween(x: Piece, y: Piece, target: Blocks, other: Blocks, accepted: Blocks): string[] {
+  const at = (p: Piece, b: Blocks): number | null => (b === accepted ? p.a : p.c);
+  const asIn = (p: Piece, b: Blocks): boolean => p.from.units[p.index].key === b.units[at(p, b)!].key;
+  const beside = [target, other].filter((b) => at(x, b) !== null && at(y, b) === at(x, b)! + 1);
+  const b = beside.find((t) => asIn(x, t) && asIn(y, t)) ?? beside.at(0);
+  const gap = b ? b.lines.slice(endOf(b, at(x, b)!), b.ranges![at(y, b)!].start) : [];
+  if (gap.length > 0 || (b && asIn(x, b) && asIn(y, b))) return gap;
+  return isItem(x.from.units[x.index]) && isItem(y.from.units[y.index]) ? [] : [""];
 }
 
 /**
  * The text `ids` turn into, one way or the other. "accept": the accepted text
- * takes those revisions. "reject": the current text loses them.
+ * takes those revisions. "reject": the current text loses them. Both walk the
+ * two texts side by side, in the order they are read, so several revisions
+ * next to each other keep their order; every unit's lines are copied as
+ * written.
  */
 function spliceRevisions(acceptedText: string, markdown: string, ids: readonly string[], way: "accept" | "reject"): string {
   const accepted = blocksOf(acceptedText);
   const current = blocksOf(markdown);
   if (!accepted.ranges || !current.ranges) throw new RevisionError("Its blocks could not be found in the text. Accept or reject them all instead.");
   const { changed, removed, aOf } = align(accepted.units, current.units);
-  const edits: LineEdit[] = [];
-  for (const id of new Set(ids)) {
-    const match = /^([ur])(\d+)$/.exec(id);
-    const n = match ? Number(match[2]) : -1;
-    const unit = match?.[1] === "u" ? changed.find((x) => x.c === n) : undefined;
-    const run = match?.[1] === "r" ? removed.get(n) : undefined;
-    if (unit) {
-      if (unit.a !== null) {
-        edits.push(way === "accept" ? replaceEdit(accepted, unit.a, current, unit.c) : replaceEdit(current, unit.c, accepted, unit.a));
-      } else if (way === "reject") {
-        edits.push(deleteEdit(current, unit.c, unit.c));
-      } else {
-        // Before the accepted unit of the next current unit that has one.
-        const next = aOf.slice(unit.c + 1).find((a) => a !== null) ?? null;
-        edits.push(insertEdit(current, unit.c, unit.c, accepted, next));
-      }
-    } else if (run) {
-      const [i, j] = [run[0], run.at(-1)!];
-      edits.push(way === "accept" ? deleteEdit(accepted, i, j) : insertEdit(accepted, i, j, current, n < current.units.length ? n : null));
-    } else {
-      throw new RevisionError(`No revision ${id}. Read the document again for its revisions now.`);
-    }
+  const known = new Set([...changed.map((x) => `u${x.c}`), ...[...removed.keys()].map((c) => `r${c}`)]);
+  const unknown = ids.find((id) => !known.has(id));
+  if (unknown !== undefined) throw new RevisionError(`No revision ${unknown}. Read the document again for its revisions now.`);
+
+  const named = new Set(ids);
+  /** Whether a revision's new side is in the text being made. */
+  const takesNew = (id: string): boolean => named.has(id) === (way === "accept");
+  const pieces: Piece[] = [];
+  for (let c = 0; c <= current.units.length; c++) {
+    if (!takesNew(`r${c}`)) for (const a of removed.get(c) ?? []) pieces.push({ from: accepted, index: a, a, c: null });
+    if (c === current.units.length) break;
+    const a = aOf[c];
+    // A unit nobody changed is copied from the text being changed: the same words may be written another way in the other.
+    const fromNew = known.has(`u${c}`) ? takesNew(`u${c}`) : way === "reject";
+    if (fromNew) pieces.push({ from: current, index: c, a, c });
+    else if (a !== null) pieces.push({ from: accepted, index: a, a, c });
   }
-  return applyEdits(way === "accept" ? accepted.lines : current.lines, edits);
+
+  const [target, other] = way === "accept" ? [accepted, current] : [current, accepted];
+  const last = target.units.length - 1;
+  // What is above the first unit (the frontmatter) and below the last one stays.
+  const head = target.lines.slice(0, last < 0 ? endOfText(target) : target.ranges![0].start);
+  const tail = target.lines.slice(last < 0 ? endOfText(target) : endOf(target, last));
+  const out = [...head];
+  if (last < 0 && head.length > 0 && pieces.length > 0) out.push("");
+  pieces.forEach((p, i) => {
+    if (i > 0) out.push(...gapBetween(pieces[i - 1], p, target, other, accepted));
+    out.push(...p.from.lines.slice(p.from.ranges![p.index].start, endOf(p.from, p.index)));
+  });
+  return [...out, ...tail].join("\n");
 }
 
 /** The review state, started now for a document that has none: what it says now is accepted. */

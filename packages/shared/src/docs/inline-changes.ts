@@ -85,13 +85,38 @@ export interface TimelineWithChanges extends Timeline {
   review?: { tracking: boolean; base: string };
 }
 
-/** A unit's words: the text of its text nodes, in order, with nothing between. The editor maps offsets in this to positions. */
-export function unitText(node: ChangeUnit["node"]): string {
-  let out = "";
-  node.descendants?.((child) => {
-    if (child.isText) out += child.text ?? "";
+/** One text node of a unit: where its words start in the unit's text, and where the node sits inside the unit. */
+export interface TextRun {
+  start: number;
+  pos: number;
+  len: number;
+}
+
+/**
+ * A unit's words, and where each piece of them sits, so the editor can turn an
+ * offset in the text into a position. The lines inside a unit (a nested list's
+ * items, a hard break) are kept apart by a newline, which is in the text and
+ * in no run: joined with nothing, one item's last word ran into the next one's
+ * first.
+ */
+export function unitWords(node: ChangeUnit["node"]): { text: string; runs: TextRun[] } {
+  let text = "";
+  let apart = false;
+  const runs: TextRun[] = [];
+  node.descendants?.((child, pos) => {
+    if (child.isTextblock || child.type?.name === "hardBreak") apart = true;
+    if (!child.isText || !child.text) return;
+    if (apart && text) text += "\n";
+    apart = false;
+    runs.push({ start: text.length, pos, len: child.text.length });
+    text += child.text;
   });
-  return out;
+  return { text, runs };
+}
+
+/** A unit's words alone. */
+export function unitText(node: ChangeUnit["node"]): string {
+  return unitWords(node).text;
 }
 
 export interface Unit {
