@@ -35,7 +35,7 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     ],
     "summary": "Search your documents by title and text",
     "skill": {
-      "whenToUse": "When the person refers to earlier work, a project, a plan or a decision (\"the dark mode PRD\", \"what we decided on pricing\"), before answering from memory or asking them to paste it. Finds a document by what it says rather than listing them all and reading each.",
+      "whenToUse": "When the person refers to earlier work, a project, a plan or a decision (\"the dark mode PRD\", \"what we decided on pricing\"), before answering from memory or asking them to paste it. Finds a document by what it says rather than listing them all and reading each. Read a hit with docs_readDoc before you rely on it: a snippet does not say whether its text is confirmed.",
       "input": "?q=<words> · ?vault=<id> · ?scope=shared",
       "output": "{ hits: [{ id, title, url, snippet }] }",
       "example": "curl -s -H \"$AUTH\" -H \"$CLIENT\" \"$BASE/docs/search?q=roadmap\" | jq '.hits'"
@@ -179,9 +179,9 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "scope": "read",
     "summary": "Read one document (markdown + current version)",
     "skill": {
-      "whenToUse": "Always read before you edit — you quote from the current text. Every edit, yours included, takes effect at once and stays a revision until someone accepts or rejects it: `revisions` says what changed, when and by whom; `content` is the text as it stands.",
+      "whenToUse": "Always read before you edit — you quote from the current text. Every edit, yours included, takes effect at once and stays a revision until someone accepts or rejects it: `revisions` says what changed, when and by whom; `content` is the text as it stands. When there is `unconfirmed`, ask the person about that text before you rely on it.",
       "input": "",
-      "output": "{ doc: { id, title, url, content: markdown, version }, revisions: [{ id, kind: added | changed | format | removed, was, now, at, by: [{ name, agent }], edits }], tracking, revisions_base, capability }",
+      "output": "{ doc: { id, title, url, content: markdown, version }, revisions: [{ id, kind: added | changed | format | removed, was, now, at, by: [{ name, agent }], edits }], tracking, revisions_base, unconfirmed?: { note, passages? }, capability }",
       "example": "curl -s -H \"$AUTH\" -H \"$CLIENT\" \"$BASE/docs/$ID\" | jq -r '.doc.content'"
     }
   },

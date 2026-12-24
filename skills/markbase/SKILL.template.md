@@ -68,6 +68,14 @@ exactly; re-read the doc and copy it verbatim. `409 conflict` → someone edited
 concurrently; re-read and re-apply. If you have a real question for the human,
 **leave a comment** instead of guessing.
 
+## Text nobody has confirmed
+
+Every edit takes effect at once and stays marked until someone accepts or
+rejects it. When a document you read has some, the answer starts with
+`unconfirmed`: a note, and which passages (`revisions`, or `passages` when you
+may only view). Tell the person that text is unconfirmed and ask them before you
+rely on it. If you can edit the document, accept or reject it as they say.
+
 ## Linking to a document
 
 Every document an endpoint returns carries `url`, the link a person opens it

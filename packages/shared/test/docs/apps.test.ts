@@ -205,6 +205,8 @@ describe("what a newly connected person is offered", () => {
     expect(MCP_INSTRUCTIONS).toMatch(/save without asking only when they asked/);
     // And not everywhere: a conversation about something else is left alone.
     expect(MCP_INSTRUCTIONS).toMatch(/do not bring Markbase up/);
+    // Text nobody accepted is asked about, not relied on.
+    expect(MCP_INSTRUCTIONS).toMatch(/`unconfirmed` text, ask the person/);
   });
 
   it("stays short, since every connection reads it", () => {

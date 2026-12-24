@@ -45,7 +45,7 @@ export const searchDocsEndpoint = endpoint({
   summary: "Search your documents by title and text",
   skill: {
     whenToUse:
-      "When the person refers to earlier work, a project, a plan or a decision (\"the dark mode PRD\", \"what we decided on pricing\"), before answering from memory or asking them to paste it. Finds a document by what it says rather than listing them all and reading each.",
+      "When the person refers to earlier work, a project, a plan or a decision (\"the dark mode PRD\", \"what we decided on pricing\"), before answering from memory or asking them to paste it. Finds a document by what it says rather than listing them all and reading each. Read a hit with docs_readDoc before you rely on it: a snippet does not say whether its text is confirmed.",
     input: "?q=<words> · ?vault=<id> · ?scope=shared",
     output: "{ hits: [{ id, title, url, snippet }] }",
     example: `curl -s -H "$AUTH" -H "$CLIENT" "$BASE/docs/search?q=roadmap" | jq '.hits'`,
