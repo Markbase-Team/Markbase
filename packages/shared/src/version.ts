@@ -5,10 +5,9 @@ export const MIN_SPAWN_WORKER_VERSION = "0.7.5";
 
 /**
  * The first worker build that reaches the database only through the web API
- * (security lockdown stage 2). A worker older than this still talks to
- * PostgREST with the publishable key, which the `worker_public_access` switch
- * in docs.app_config keeps open until every worker reports at least this —
- * and refuses once it is turned off. The Agents page reads this to say which.
+ * (security lockdown stage 2). A worker older than this talks to PostgREST
+ * with the publishable key, which has no access there, so it cannot run until
+ * it is updated. The Agents page reads this to say which.
  */
 export const MIN_WORKER_VERSION = "0.8.0";
 
