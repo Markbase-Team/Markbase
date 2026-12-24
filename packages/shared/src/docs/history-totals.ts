@@ -146,7 +146,7 @@ export function historyTotals(doc: Y.Doc): HistoryTotals | null {
   const first = storedVersions(doc)[0];
   if (first === undefined) return null;
   const meta = versionMeta(first, base);
-  const [text] = contentsOf([first], base);
+  const [text] = contentsOf([first]);
   return { at: base, created: meta, meaningful: meta, credit: runsOf(carry([], "", text, writerOf(meta))), changes: 0 };
 }
 
@@ -192,7 +192,7 @@ export function walkTotals(from: HistoryTotals, steps: readonly VersionStep[]): 
 export function heldSteps(doc: Y.Doc): VersionStep[] {
   const base = archivedCount(doc);
   const entries = storedVersions(doc);
-  const contents = contentsOf(entries, base);
+  const contents = contentsOf(entries);
   return entries.map((e, i) => ({ meta: versionMeta(e, base + i), content: contents[i] }));
 }
 

@@ -288,10 +288,10 @@ describe("reading the archive", () => {
     expect(() => versionText(broken, doc, 3)).toThrow("Version 0 is not stored whole");
   });
 
-  it("refuses a patch that no longer applies", () => {
+  it("reads a patch that applies to nothing as no change", () => {
     const { doc, archived } = archivedDoc();
     const broken = archived.map((a) => (a.index === 3 ? { ...a, entry: { ...a.entry, patch: "@@ -1,1 +1,1 @@\n-nothing like this\n+x\n" } } : a));
-    expect(() => versionText(broken, doc, 3)).toThrow("Version 3 could not be reconstructed");
+    expect(versionText(broken, doc, 3)).toBe(versionText(broken, doc, 2));
   });
 
   it("names the rows a reader needs, merged, and none the CRDT holds", () => {
@@ -367,10 +367,11 @@ describe("line credit runs", () => {
 });
 
 describe("versionContent", () => {
-  it("says when a patch the document holds no longer applies", () => {
+  it("reads a patch the document holds that applies to nothing as no change", () => {
     const doc = docWith(3);
     doc.getArray("versions").push([{ at: 1, added: 0, removed: 0, patch: "@@ -1,1 +1,1 @@\n-nothing like this\n+x\n" }]);
-    expect(() => versionContent(doc, 3)).toThrow("Version 3 could not be reconstructed");
+    expect(versionContent(doc, 3)).toBe(versionContent(doc, 2));
+    expect(versionContents(doc)[3]).toBe(versionContent(doc, 2));
   });
 
   it("reads past an entry with neither text nor a patch as no change", () => {
@@ -402,5 +403,53 @@ describe("a document whose old versions were archived", () => {
     expect(tracker.lastVersionContent).toBe(textAt(129));
     expect(tracker.lastVersionAt).toBe(listVersions(doc).at(-1)!.at);
     tracker.stop();
+  });
+});
+
+describe("two versions recorded at the same moment", () => {
+  /** `texts(base)` recorded by two writers who both had `doc`, merged. Client ids fix the order: Ada's first. */
+  function atOnce(doc: Y.Doc, ada: string, bob: string): Y.Doc {
+    const [a, b] = [new Y.Doc(), new Y.Doc()];
+    a.clientID = 1;
+    b.clientID = 2;
+    for (const d of [a, b]) Y.applyUpdate(d, snapshot(doc));
+    appendVersion(a, ada, { author: "Ada" });
+    appendVersion(b, bob, { author: "Bob" });
+    const merged = new Y.Doc();
+    Y.applyUpdate(merged, snapshot(a));
+    Y.applyUpdate(merged, snapshot(b));
+    return merged;
+  }
+  const changed = (v: number, words: string) => textAt(v).replace(/^Paragraph 9 .*$/m, words);
+
+  it("reads each as its writer left it, and goes on from there", () => {
+    const merged = atOnce(docWith(3), changed(2, "Ada's line."), changed(2, "Bob's line."));
+    const texts = [textAt(0), textAt(1), textAt(2), changed(2, "Ada's line."), changed(2, "Bob's line.")];
+    expect(versionContents(merged)).toEqual(texts);
+    expect(texts.map((_, i) => versionContent(merged, i))).toEqual(texts);
+    expect(appendVersion(merged, textAt(5), { author: "Ada" })).toBe(true);
+    expect(versionContent(merged, 5)).toBe(textAt(5));
+    expect(versionContent(merged, 4)).toBe(texts[4]);
+  });
+
+  it("reads the same when one of the two is stored whole", () => {
+    // Both had 20 versions, so both record a keyframe; then both had 21, and Ada's is short enough to store whole.
+    const merged = atOnce(docWith(21), "Short.\n", changed(20, "Bob's line."));
+    expect(versionContent(merged, 21)).toBe("Short.\n");
+    expect(versionContent(merged, 22)).toBe(changed(20, "Bob's line."));
+    expect(versionContents(merged)[22]).toBe(versionContent(merged, 22));
+  });
+
+  it("keeps the version at a keyframe whole in the archive, whoever took its place", () => {
+    // Both had 19 versions: Bob's lands at 20, a keyframe, as a patch.
+    let doc = atOnce(docWith(19), changed(18, "Ada's line."), changed(18, "Bob's line."));
+    for (let v = 21; v < 60; v++) appendVersion(doc, textAt(v), { author: "Ada" });
+    const before = versionContents(doc);
+    const archived = archiveOldVersions(doc, { keep: 5, at: 10, most: 10 });
+    doc = restore(snapshot(doc));
+    expect(archived.length).toBeGreaterThan(21);
+    expect(archived[20].entry).toMatchObject({ author: "Bob", full: changed(18, "Bob's line.") });
+    expect(archived[20].entry.patch).toBeUndefined();
+    for (const i of [19, 20, 21, archived.length - 1]) expect(versionText(archived, doc, i)).toBe(before[i]);
   });
 });
