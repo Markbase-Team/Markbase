@@ -100,3 +100,72 @@ describe("runTicketWorker: a worker a host can stop", () => {
     }
   });
 });
+
+describe("runTicketWorker: stopped from the server", () => {
+  /** A web app whose claim endpoint answers whatever `claim` says, by ask number. */
+  async function claimApp(claim: (n: number) => { status: number; body: object }) {
+    let asks = 0;
+    const paths: string[] = [];
+    const server = createServer((req, res) => {
+      const path = (req.url ?? "").split("?")[0];
+      paths.push(path);
+      const answer =
+        path === "/api/v1/worker/claim"
+          ? claim(++asks)
+          : path === "/api/v1/worker/agent-requests"
+            ? { status: 200, body: { spawn: [], message: [] } }
+            : { status: 200, body: { owner_id: "o", plan: "free" } };
+      res.writeHead(answer.status, { "content-type": "application/json" });
+      res.end(JSON.stringify(answer.body));
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    const addr = server.address();
+    if (!addr || typeof addr === "string") throw new Error("no port");
+    return { url: `http://127.0.0.1:${addr.port}`, server, asks: () => asks, paths };
+  }
+  const STOP = { status: 410, body: { error: "stopped here" } };
+  const IDLE = { status: 200, body: { job: null, rescan: false } };
+
+  it("goes quiet without exiting: one ask, one log line, then a long wait", async () => {
+    const app = await claimApp(() => STOP);
+    const ac = new AbortController();
+    const lines: string[] = [];
+    const run = runTicketWorker({
+      appUrl: app.url, apiKey: "jsk_test", pollMs: 5, checkForUpdates: false, signal: ac.signal,
+      log: (m) => lines.push(m),
+    });
+    try {
+      const early = await Promise.race([run.then(() => "returned"), new Promise((r) => setTimeout(() => r("still up"), 400))]);
+      expect(early).toBe("still up");
+      expect(app.asks()).toBe(1);
+      expect(app.paths).not.toContain("/api/v1/worker/agent-requests");
+      expect(lines.filter((l) => l.includes("stopped by the server"))).toHaveLength(1);
+    } finally {
+      ac.abort();
+      await run;
+      app.server.close();
+    }
+  });
+
+  it("picks up again once the server lets it, saying each thing once", async () => {
+    const app = await claimApp((n) => (n <= 3 ? STOP : IDLE));
+    const ac = new AbortController();
+    const states: string[] = [];
+    const lines: string[] = [];
+    const run = runTicketWorker({
+      appUrl: app.url, apiKey: "jsk_test", pollMs: 5, stoppedPollMs: 5, checkForUpdates: false, signal: ac.signal,
+      log: (m) => lines.push(m),
+      onState: (s) => states.push(s.kind),
+    });
+    try {
+      await expect.poll(() => app.asks()).toBeGreaterThan(5);
+      expect(states).toEqual(["idle", "stopped", "idle"]);
+      expect(lines.filter((l) => l.includes("stopped by the server"))).toHaveLength(1);
+      expect(lines.filter((l) => l.includes("run again"))).toHaveLength(1);
+    } finally {
+      ac.abort();
+      await run;
+      app.server.close();
+    }
+  });
+});

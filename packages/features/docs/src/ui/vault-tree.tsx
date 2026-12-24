@@ -3,6 +3,7 @@
 import { api } from "@markbase/shared/api-client";
 import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { readLocalJson, removeLocal, writeLocalJson } from "./local-store";
+import { toast } from "sonner";
 import { usePrompt } from "@markbase/ui/prompt-dialog";
 import { useNavigation } from "@markbase/ui/navigation";
 import { cn } from "@markbase/ui/utils";
@@ -20,14 +21,16 @@ import {
   Pencil,
   Trash2,
   User,
+  Users,
   type LucideIcon,
 } from "lucide-react";
 import { buildFolderTree, filePathIn, filesUnder, folderOf, moveFolder, renameFolder, type FolderNode, type Move } from "@markbase/shared/folders";
 import { nextPollDelay } from "@markbase/shared/poll-backoff";
 import { intentFromClick, type OpenIntent } from "@markbase/shared/docs/workspace-tabs";
-import { DREAM_FOLDER, inDreamFolder, inPrivate, intoPrivate, KNOWLEDGE, outOfPrivate, PRIVATE_FOLDER } from "@markbase/shared/docs/knowledge";
+import { DREAM_FOLDER, inDreamFolder, inPrivate, intoKnowledge, intoPrivate, isPrivate, KNOWLEDGE, PRIVATE_FOLDER } from "@markbase/shared/docs/knowledge";
 import { isSharedScope, SHARED_SCOPE } from "./scope";
 import { useHasDream } from "./use-has-dream";
+import { useVaultKind } from "./use-vault-kind";
 import { readLocalVaultDocs, type VaultIndexEntry } from "./vault-index-client";
 import { useDocsPorts, type VaultsPort } from "./ports";
 import { useMountedVaults } from "./use-mounted-vaults";
@@ -124,6 +127,9 @@ type Section = { path: string; name: string; icon: LucideIcon; about: string; em
 const READ: Section = { path: KNOWLEDGE_KEY, name: KNOWLEDGE, icon: User, about: "Read by dream", empty: "New files go here" };
 const DREAM: Section = { path: DREAM_FOLDER, name: "Dream", icon: Bot, about: "Written by dream", empty: "Nothing written yet" };
 const PERSONAL: Section = { path: PRIVATE_FOLDER, name: PRIVATE_FOLDER, icon: User, about: "Not read by dream", empty: "Drop files here to keep them from dream" };
+/** In a team's vault the two are also who can open a file: the team, or only you. */
+const SHARED: Section = { ...READ, icon: Users, about: "Everyone in this vault can open these", empty: "Move files here to share them" };
+const MINE: Section = { ...PERSONAL, about: "Only you can open these", empty: "New files go here" };
 const SECTION_PATHS = [DREAM.path, READ.path, PERSONAL.path];
 
 /** Only the dream writes in its section, so all that can be dropped there is what is in it already. */
@@ -311,6 +317,8 @@ export function VaultTree({
   }, [vaultId, collapsed]);
 
   const hasDream = useHasDream(vaultId);
+  const kind = useVaultKind(vaultId);
+  const inSections = hasDream || kind === "team";
   // The same folder engine the vault uses, so the web tree and the folders on
   // disk are always the same shape. Two docs can share a path (e.g. two untitled
   // ones), so a path maps to a list.
@@ -325,21 +333,30 @@ export function VaultTree({
     const ps = [...byPath.keys()];
     const tree = buildFolderTree(ps);
     const parts: { section: Section; node: FolderNode }[] = [];
-    if (hasDream) {
-      const isPart = (f: FolderNode) => inDreamFolder(f.path) || inPrivate(f.path);
+    // The folders these are in are the sections, so what is in them goes under the heading.
+    const within = (is: (path: string) => boolean): FolderNode => {
       // Two folders are Private when one is spelled "private".
-      const within = (is: (path: string) => boolean): FolderNode => {
-        const own = tree.folders.filter((f) => is(f.path));
-        return { ...tree, folders: own.flatMap((f) => f.folders), files: own.flatMap((f) => f.files) };
-      };
+      const own = tree.folders.filter((f) => is(f.path));
+      return { ...tree, folders: own.flatMap((f) => f.folders), files: own.flatMap((f) => f.files) };
+    };
+    if (hasDream) parts.push({ section: DREAM, node: within(inDreamFolder) });
+    if (kind === "team") {
+      const isKnowledge = (path: string) => path === KNOWLEDGE;
+      const mine = within(inPrivate);
+      const loose = tree.folders.filter((f) => !isKnowledge(f.path) && !inPrivate(f.path) && !(hasDream && inDreamFolder(f.path)));
       parts.push(
-        { section: DREAM, node: within(inDreamFolder) },
+        { section: SHARED, node: within(isKnowledge) },
+        { section: MINE, node: { ...tree, folders: [...loose, ...mine.folders], files: [...tree.files, ...mine.files] } },
+      );
+    } else if (hasDream) {
+      const isPart = (f: FolderNode) => inDreamFolder(f.path) || inPrivate(f.path);
+      parts.push(
         { section: READ, node: { ...tree, folders: tree.folders.filter((f) => !isPart(f)) } },
         { section: PERSONAL, node: within(inPrivate) },
       );
     }
     return { root: tree, sections: parts, docsByPath: byPath, paths: ps };
-  }, [docs, hasDream]);
+  }, [docs, hasDream, kind]);
 
   /**
    * Apply the moves the folder engine computed: every affected document's path is
@@ -372,7 +389,12 @@ export function VaultTree({
           })
         )
       );
-      if (results.some((r) => !r.ok)) setDocs(before); // roll back on any failure
+      const refused = results.find((r) => !r.ok);
+      if (refused) {
+        setDocs(before); // roll back on any failure
+        const { error } = (await refused.json().catch(() => ({}))) as { error?: string };
+        toast.error(error ?? "Couldn't move it. Try again.");
+      }
     } catch {
       setDocs(before);
     } finally {
@@ -386,10 +408,12 @@ export function VaultTree({
     const d = drag;
     setDrag(null);
     setDropTarget(null);
-    if (!d || (hasDream && !takesDrop(targetFolder, d.path))) return;
+    if (!d || (inSections && !takesDrop(targetFolder, d.path))) return;
     // Between the two, its folders come along. What is there already goes to the top.
-    if (targetFolder === KNOWLEDGE_KEY) targetFolder = inPrivate(d.path) ? folderOf(outOfPrivate(d.path)) : "";
-    else if (hasDream && targetFolder === PRIVATE_FOLDER && !inPrivate(d.path)) targetFolder = folderOf(intoPrivate(d.path));
+    if (targetFolder === KNOWLEDGE_KEY) {
+      if (isPrivate(d.path, kind)) targetFolder = folderOf(intoKnowledge(d.path, kind));
+      else targetFolder = kind === "team" ? KNOWLEDGE : "";
+    } else if (inSections && targetFolder === PRIVATE_FOLDER && !isPrivate(d.path, kind)) targetFolder = folderOf(intoPrivate(d.path, kind));
     try {
       if (d.kind === "doc") {
         const filename = d.path.slice(d.path.lastIndexOf("/") + 1);
@@ -713,7 +737,7 @@ export function VaultTree({
   /** Something is held over `target`. Where it cannot go, the browser's "no" cursor says so. */
   function dragOver(e: DragEvent, target: string) {
     e.stopPropagation();
-    if (drag && hasDream && !takesDrop(target, drag.path)) return setDropTarget(null);
+    if (drag && inSections && !takesDrop(target, drag.path)) return setDropTarget(null);
     e.preventDefault();
     setDropTarget(target);
   }
@@ -722,7 +746,7 @@ export function VaultTree({
   function sectionRows({ path, name, icon: Icon, about, empty }: Section, node: FolderNode) {
     const isEmpty = node.folders.length + node.files.length === 0;
     // Most vaults keep nothing private, so an empty Private is shut until someone opens it.
-    const startsShut = path === PERSONAL.path && isEmpty;
+    const startsShut = path === PERSONAL.path && isEmpty && kind === "personal";
     const open = startsShut ? emptyPrivateOpen : !collapsed.has(path);
     return (
       <li
@@ -786,7 +810,7 @@ export function VaultTree({
           <button
             type="button"
             onClick={() =>
-              setCollapsed((prev) => new Set([...SECTION_PATHS.filter((p) => hasDream && prev.has(p)), ...(anyOpen ? folderPaths : [])]))
+              setCollapsed((prev) => new Set([...SECTION_PATHS.filter((p) => inSections && prev.has(p)), ...(anyOpen ? folderPaths : [])]))
             }
             aria-label={anyOpen ? "Collapse all folders" : "Expand all folders"}
             title={anyOpen ? "Collapse all folders" : "Expand all folders"}

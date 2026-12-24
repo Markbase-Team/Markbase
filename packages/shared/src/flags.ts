@@ -6,8 +6,12 @@
 // The server answers GET /api/v1/me/flags with the names that are on for the
 // caller; the UI asks through `useFlag` (@markbase/ui/flags) and a server page
 // through `flagsFor` (@markbase/server/flags). Nothing else reads the table.
+//
+// `worker-stopped` is the one that takes something away: our switch to shut
+// ticket workers down from the server, for the accounts it names or, turned on,
+// for everyone (see workerClaimHandler in packages/features/projects).
 
-export const FLAG_NAMES = ["runbooks"] as const;
+export const FLAG_NAMES = ["runbooks", "worker-stopped"] as const;
 
 export type FlagName = (typeof FLAG_NAMES)[number];
 

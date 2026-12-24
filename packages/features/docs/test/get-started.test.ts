@@ -10,6 +10,7 @@ const listDocumentsForUser = vi.fn();
 
 vi.mock("../src/server/vaults", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/server/vaults")>()),
+  listTeamVaultsOfOthers: async () => [],
   listVaultsForUser: (u: string) => listVaultsForUser(u),
 }));
 vi.mock("../src/server/documents", async (importOriginal) => ({

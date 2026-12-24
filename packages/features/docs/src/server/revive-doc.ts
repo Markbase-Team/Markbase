@@ -36,11 +36,12 @@ export interface Revived {
 
 export async function reviveForFile(input: {
   vaultId: string;
+  ownerId: string;
   path: string;
   content: string;
 }): Promise<Revived | null> {
   const since = new Date(Date.now() - WINDOW_DAYS * 24 * 60 * 60 * 1000);
-  const candidates = await listTrashedInVault(input.vaultId, since);
+  const candidates = await listTrashedInVault(input.vaultId, input.ownerId, since);
 
   const chosen = await chooseRevival(input, candidates, async (id) => {
     const snap = await loadCrdtSnapshot(id).catch(() => null);

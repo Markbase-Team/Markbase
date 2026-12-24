@@ -130,7 +130,7 @@ Each endpoint lists the **minimum role** it needs. Roles are ranked `owner > edi
 | `POST   $BASE/docs/:id/revisions/accept` | editor | Accept revisions: keep the text, drop the mark |
 | `POST   $BASE/docs/:id/revisions/reject` | editor | Reject revisions: put the accepted text back |
 | `PUT    $BASE/docs/:id/tracking` | editor | Turn track changes on or off |
-| `GET    $BASE/vaults/:id/trash` | owner | The documents in a vault's trash, newest first |
+| `GET    $BASE/vaults/:id/trash` | owner | Your documents in a vault's trash, newest first |
 | `POST   $BASE/docs/:id/untrash` | owner | Take a deleted document out of the trash |
 | `GET    $BASE/me` | signed-in | Whose key this is: the owner's id and name, and the connection |
 | `GET    $BASE/me/profile` | signed-in | The account's display name and sign-in name |
@@ -232,7 +232,7 @@ curl -s -X POST -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' \
 
 - **When:** To see which vaults exist before listing, searching or creating documents in one.
 - **Input:** `(nothing)`
-- **Output:** { vaults: [{ id, name, created_at }] }
+- **Output:** { vaults: [{ id, name, kind: personal | team, role: owner | member, created_at }] }
 
 ```bash
 curl -s -H "$AUTH" -H "$CLIENT" "$BASE/vaults" | jq '.vaults'
@@ -391,7 +391,7 @@ curl -s -X POST -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' \
 curl -s -X PUT -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' -d '{"on":false}' "$BASE/docs/$ID/tracking"
 ```
 
-### The documents in a vault's trash, newest first
+### Your documents in a vault's trash, newest first
 `GET /vaults/:id/trash` · role: **owner** · scope: read
 
 - **When:** When the person wants a deleted document back, or asks what was deleted. Restore one with docs_untrashDoc.

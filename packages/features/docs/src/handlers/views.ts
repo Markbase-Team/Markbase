@@ -19,7 +19,8 @@ import {
   queryDocuments,
   readDocCrdt,
   saveView,
-  userOwnsVault,
+  isInVault,
+  teamDocs,
   ensureDefaultVault,
   type SignedInActor,
 } from "../server";
@@ -141,7 +142,7 @@ export const saveViewEndpoint = endpoint({
   if ("error" in parsed) return json({ error: parsed.error }, 400);
   if (typeof body.name !== "string" || !body.name) return json({ error: "name is required" }, 400);
   const vaultId = typeof body.vault_id === "string" && body.vault_id ? body.vault_id : (await ensureDefaultVault(a.actor.userId)).id;
-  if (!(await userOwnsVault(vaultId, a.actor.userId))) return json({ error: "You don't own that vault." }, 403);
+  if (!(await isInVault(vaultId, a.actor.userId))) return json({ error: "You're not in that vault." }, 403);
   const saved = await saveView({ actor: a.actor, vaultId, spec: parsed.spec });
   return json({ name: parsed.spec.name, id: saved.id, vault_id: vaultId, created: saved.created }, saved.created ? 201 : 200);
 });
@@ -199,7 +200,8 @@ export const queryViewEndpoint = endpoint({
     timeZone: timeZoneOrNull(q.get("tz")) ?? "UTC",
     params,
   });
-  const urls = new Map(candidates.map((d) => [d.id, docLink(req, a.actor.userId, d)]));
+  const team = await teamDocs(a.actor.userId, candidates);
+  const urls = new Map(candidates.map((d) => [d.id, docLink(req, a.actor.userId, d, team.has(d.id))]));
   const linked = (rows: ViewRow[]) => rows.map((r) => ({ ...r, url: urls.get(r.id) }));
   return json({
     ...result,
@@ -265,7 +267,7 @@ export const setPropertyEndpoint = endpoint({
   if (!("value" in body)) return json({ error: "value is required (null to empty it)" }, 400);
   const value = body.value as JSONValue;
   const changed = await setFields(id, auth.doc.content, auth.actor, { [body.key]: value }, `Set ${body.key}`);
-  return json({ key: body.key, value, changed, url: docLink(req, accountOf(auth.actor), auth.doc) });
+  return json({ key: body.key, value, changed, url: docLink(req, accountOf(auth.actor), auth.doc, auth.team) });
 });
 
 // POST { view | spec, params?, set } — set properties on every document a view finds.
@@ -321,7 +323,7 @@ export const updateWhereEndpoint = endpoint({
       skipped.push({ id: row.id, reason: auth.error });
       continue;
     }
-    if (await setFields(row.id, auth.doc.content, auth.actor, set, label)) updated.push({ id: row.id, title: row.title, url: docLink(req, a.actor.userId, auth.doc) });
+    if (await setFields(row.id, auth.doc.content, auth.actor, set, label)) updated.push({ id: row.id, title: row.title, url: docLink(req, a.actor.userId, auth.doc, auth.team) });
     else unchanged.push(row.id);
   }
   for (const row of result.rows.slice(MAX_UPDATES)) skipped.push({ id: row.id, reason: `more than ${MAX_UPDATES} documents; run it again` });

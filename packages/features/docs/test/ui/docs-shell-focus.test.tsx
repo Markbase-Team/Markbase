@@ -68,6 +68,12 @@ function shell(search: string, doc = "") {
 }
 
 describe("the documents surface's focused vault", () => {
+  it("lets go of a vault the person is not in, and keeps what the address opens", async () => {
+    render(shell("vault=left", "connections"));
+    await waitFor(() => expect(window.location.pathname + window.location.search).toBe("/dashboard/documents/connections?vault=v1"));
+    await waitFor(() => expect(stored.get("mb:focusedVault")).toBe("v1"));
+  });
+
   it("is remembered as the vault the URL names", async () => {
     render(shell("vault=v2"));
     await waitFor(() => expect(stored.get("mb:focusedVault")).toBe("v2"));

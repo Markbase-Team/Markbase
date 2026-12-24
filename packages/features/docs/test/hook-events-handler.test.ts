@@ -14,7 +14,11 @@ const recorded: UserAnalyticsEvent[] = [];
 vi.mock("../src/server/documents", () => ({ getDocument: (id: string) => getDocument(id) }));
 vi.mock("../src/server/links", () => ({ getLinkByToken: async () => null }));
 vi.mock("../src/server/members", () => ({
-  getMemberCapability: (d: string, u: string) => getMemberCapability(d, u),
+  getDocAccess: async (d: string, u: string) => {
+    const capability = await getMemberCapability(d, u);
+    return capability ? { capability, team: false } : null;
+  },
+  teamDocs: async () => new Set(),
 }));
 vi.mock("../src/server/owner-name", () => ({ ownerDisplayName: async () => "Jessie" }));
 vi.mock("@markbase/server/analytics/user-analytics-store", () => ({

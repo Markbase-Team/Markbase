@@ -387,7 +387,16 @@ export function DocsShell({
           // on purpose leaves the app, and stays gone across reloads because
           // the record is in the registry rather than in this component.
           const drop = await hidden;
-          if (!cancelled) setVaults((d.vaults ?? []).filter((v) => !drop.has(v.id)));
+          if (cancelled) return;
+          const mine = d.vaults ?? [];
+          setVaults(mine.filter((v) => !drop.has(v.id)));
+          // An address can name a vault this person is not in: a team's they
+          // were taken out of, or the vault of someone who sent them the link.
+          // Its list is empty for them, so let go of it and keep the document.
+          const named = new URLSearchParams(window.location.search).get("vault");
+          if (named && !isSharedScope(named) && !mine.some((v) => v.id === named)) {
+            writeUrl(docUrl(idFromPath(window.location.pathname), null), "replace");
+          }
         })
         .catch(async () => {
           // A failed request is not an empty account. Swallowing it here used to
@@ -412,7 +421,7 @@ export function DocsShell({
     return () => {
       cancelled = true;
     };
-  }, [vaultsNonce, ports.vaults]);
+  }, [vaultsNonce, ports.vaults, docUrl, writeUrl]);
 
   const retryVaults = useCallback(() => {
     setVaultsError(false);
@@ -887,6 +896,13 @@ export function DocsShell({
     invalidateDocLists();
     setTreeVersion((v) => v + 1);
   }, []);
+  // A vault became a team's or a person's, or someone left one: which vaults
+  // there are, whose they are and where files are may all have changed.
+  const onTeamChanged = useCallback(() => {
+    invalidateUrl(VAULTS_URL);
+    setVaultsNonce((n) => n + 1);
+    onFilesChanged();
+  }, [onFilesChanged]);
   const onUnmountedVault = useCallback(
     (id: string) => {
       const next = vaults.filter((v) => v.id !== id);
@@ -1004,6 +1020,7 @@ export function DocsShell({
               onDeleted={onDeletedVault}
               onUnmounted={onUnmountedVault}
               onFilesChanged={onFilesChanged}
+              onTeamChanged={onTeamChanged}
             />
           </div>
         )}

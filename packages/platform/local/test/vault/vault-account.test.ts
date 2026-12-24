@@ -159,6 +159,22 @@ describe("confirmMountAccount", () => {
     expect(readMountedVaults()[0].ownerId).toBe("owner-1");
   });
 
+  it("lets someone in a team's vault mount it, as their own folder and not the owner's", async () => {
+    writeVaultMarker(dir, "v1");
+    await addMountedVault(mount());
+    await expect(confirmMountAccount(mount(), deps("teammate", answers({ v1: "member" })))).resolves.toBe("teammate");
+    expect(readVaultMarkerInfo(dir)).toEqual({ vaultId: "v1", ownerId: "teammate" });
+  });
+
+  it("waits to mount a team's vault while the key's owner is unknown, and refuses a teammate's folder", async () => {
+    writeVaultMarker(dir, "v1");
+    await addMountedVault(mount());
+    await expect(confirmMountAccount(mount(), deps(null, answers({ v1: "member" })))).resolves.toBeNull();
+    expect(readVaultMarkerInfo(dir)).toEqual({ vaultId: "v1" });
+    writeVaultMarker(dir, "v1", "owner-1");
+    await expect(confirmMountAccount(mount(), deps("teammate", answers({ v1: "member" })))).rejects.toBeInstanceOf(VaultNotOursError);
+  });
+
   it("refuses an unrecorded mount the API says is not this key's, and records nothing", async () => {
     writeVaultMarker(dir, "v1");
     await addMountedVault(mount());

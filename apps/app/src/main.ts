@@ -4080,6 +4080,8 @@ function ticketsLine(status: TicketWorkerStatus): string {
       return `Tickets: run by the ${status.holder} right now`;
     case "idle":
       return "Tickets: ready";
+    case "stopped":
+      return "Tickets: stopped by Markbase";
     case "job":
       return `Running ticket ${status.ticketId.slice(0, 8)}…`;
     case "failed":

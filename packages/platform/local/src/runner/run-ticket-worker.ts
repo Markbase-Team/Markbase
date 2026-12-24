@@ -62,6 +62,8 @@ function errMsg(e: ErrLike): string {
 export type WorkerState =
   | { kind: "waiting"; holder: VaultLockInfo }
   | { kind: "idle" }
+  /** The server told this worker to stop; it asks again every STOPPED_POLL_MS. */
+  | { kind: "stopped" }
   | { kind: "job"; ticketId: string };
 
 export interface RunTicketWorkerOptions {
@@ -73,6 +75,8 @@ export interface RunTicketWorkerOptions {
   log?: (message: string) => void;
   /** Poll interval when the queue is empty (ms). */
   pollMs?: number;
+  /** How often to ask again while the server has this worker stopped (ms). */
+  stoppedPollMs?: number;
   /** Worker version (from package.json) — recorded for presence/upgrade nudges. */
   version?: string;
   /**
@@ -191,6 +195,12 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
 
 const CANCEL_POLL_MS = 3000;
 const HEARTBEAT_MS = 60_000;
+/**
+ * How often a worker we stopped from the server asks whether it may run again.
+ * It stays up rather than exiting: launchd and systemd restart a service that
+ * exits, and a restart loop asks far more often than this.
+ */
+const STOPPED_POLL_MS = 30 * 60_000;
 
 // A throttled writer that streams Claude's compact live status (the latest
 // action) into cc_summary so an open ticket modal shows what's happening now.
@@ -890,6 +900,8 @@ async function claimLoop(
     // once at startup (the server schedules it too; this covers a database
     // without the cron).
     let reclaim = true;
+    // Stopped from the server: said once, not on every ask.
+    let stopped = false;
     while (!signal.aborted) {
       let job: Job | null = null;
       let rescan = false;
@@ -898,7 +910,22 @@ async function claimLoop(
         ({ job, rescan, refresh } = await ctx.api.claim({ version: opts.version, reclaim }));
         reclaim = false;
         claimFailures = 0;
+        if (stopped) {
+          stopped = false;
+          ctx.log("the server let this worker run again");
+          opts.onState?.({ kind: "idle" });
+        }
       } catch (e) {
+        if (e instanceof WorkerApiError && e.stopped) {
+          claimFailures = 0;
+          if (!stopped) {
+            stopped = true;
+            ctx.log(`stopped by the server: ${e.message}`);
+            opts.onState?.({ kind: "stopped" });
+          }
+          await sleep(opts.stoppedPollMs ?? STOPPED_POLL_MS, signal);
+          continue;
+        }
         if (e instanceof WorkerApiError && e.fatal) {
           throw new Error(`the API refused this worker's key: ${e.message}`);
         }

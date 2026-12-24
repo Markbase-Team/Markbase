@@ -21,7 +21,7 @@ let touched: string[];
 
 vi.mock("../src/server/vaults", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/server/vaults")>()),
-  userOwnsVault: async (vaultId: string, userId: string) => owned.has(`${vaultId}:${userId}`),
+  isInVault: async (vaultId: string, userId: string) => owned.has(`${vaultId}:${userId}`), roleInVault: async (v: { owner_id: string }, userId: string) => (v.owner_id === userId ? "owner" : null), listTeamVaultsOfOthers: async () => [], userOwnsVault: async (vaultId: string, userId: string) => owned.has(`${vaultId}:${userId}`),
   getVault: async (id: string) => vaults[id] ?? null,
 }));
 vi.mock("../src/server/webhooks", () => ({
@@ -51,7 +51,7 @@ vi.mock("../src/server/doc-events", () => ({
 vi.mock("../src/server/resolve-events", () => ({
   linkEvent: async (event: IncomingEvent) => (links[event.kind] ?? []).map((l) => ({ ...l, fields: { ...event.fields, file: "src/api/errors.ts" } })),
 }));
-vi.mock("../src/server/members", () => ({ getMemberCapability: async () => null, setMemberPath: async () => true, removeMember: async () => true }));
+vi.mock("../src/server/members", () => ({ getDocAccess: async () => null, teamDocs: async () => new Set(), setMemberPath: async () => true, removeMember: async () => true }));
 vi.mock("../src/server/links", () => ({ getLinkByToken: async () => null }));
 vi.mock("@markbase/server/db/agent-sessions", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@markbase/server/db/agent-sessions")>()),
