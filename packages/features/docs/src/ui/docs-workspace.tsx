@@ -78,7 +78,6 @@ export function DocsWorkspace({
   userName,
   vaultId,
   onOpenWikiLink,
-  onOpenDoc,
 }: {
   tabs: DocTab[];
   activeTabId: string | null;
@@ -108,8 +107,6 @@ export function DocsWorkspace({
   vaultId?: string | null;
   /** Follow a `[[wiki-link]]`: resolve to a vault doc and open it — here, or in a new tab. */
   onOpenWikiLink?: (target: string, intent: OpenIntent) => void;
-  /** Open a document by id in the current tab: where a quote is from. */
-  onOpenDoc?: (docId: string, title: string) => void;
 }) {
   const store = useDocsStore();
   const ports = useDocsPorts();
@@ -366,7 +363,6 @@ export function DocsWorkspace({
                 onOpenShare={openShare}
                 isDesktop={isDesktop}
                 onOpenWikiLink={onOpenWikiLink}
-                onOpenDoc={onOpenDoc}
                 onCloseTab={onCloseActiveTab}
                 onAgentSelection={reportAgentSelection}
               />
@@ -416,7 +412,6 @@ const DocViewSlot = memo(function DocViewSlot({
   onOpenShare,
   isDesktop,
   onOpenWikiLink,
-  onOpenDoc,
   onCloseTab,
   onAgentSelection,
 }: {
@@ -432,7 +427,6 @@ const DocViewSlot = memo(function DocViewSlot({
   onOpenShare: () => void;
   isDesktop: boolean;
   onOpenWikiLink?: (target: string, intent: OpenIntent) => void;
-  onOpenDoc?: (docId: string, title: string) => void;
   /** Close the tab this document is in — the way out of a notice. */
   onCloseTab: () => void;
   /** Report this document's selection to the workspace's agent panel. */
@@ -478,7 +472,6 @@ const DocViewSlot = memo(function DocViewSlot({
       isDesktop={isDesktop}
       chromeInHeader
       onOpenWikiLink={onOpenWikiLink}
-      onOpenDoc={onOpenDoc}
       agentHosted
       onAgentSelection={onAgentSelection}
     />

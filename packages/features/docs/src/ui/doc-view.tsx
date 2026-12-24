@@ -81,7 +81,6 @@ export function DocView({
   panelWidth: controlledPanelWidth,
   onPanelWidthChange,
   onOpenWikiLink,
-  onOpenDoc,
   agentHosted = false,
   onAgentSelection,
   onPanelOverlayChange,
@@ -119,8 +118,6 @@ export function DocView({
   publish?: { published: boolean; url: string | null };
   /** Follow a `[[wiki-link]]` to another doc in the vault — here, or in a new tab. */
   onOpenWikiLink?: (target: string, intent: OpenIntent) => void;
-  /** Open a document by id, in this tab: where a quote is from. */
-  onOpenDoc?: (docId: string, title: string) => void;
   /** The workspace draws one agent panel beside every document, so with the
    *  Claude tab showing this document gives up its right-hand column (see
    *  DocsWorkspace). The guest page, which has no workspace, leaves this off and
