@@ -160,7 +160,13 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
         "name": "vault_id",
         "type": "string",
         "required": false,
-        "description": "One of your own vaults to create it in; omitted, your default vault. Someone else's vault is refused (403)."
+        "description": "One of your vaults to create it in; omitted, your default vault. In a team's vault, give a path under Knowledge/ to share it with the team; anywhere else only you can open it. A vault you are not in is refused (403)."
+      },
+      {
+        "name": "path",
+        "type": "string",
+        "required": false,
+        "description": "Where to file it in the vault, e.g. Knowledge/Plan.md."
       }
     ],
     "summary": "Create a document",
@@ -472,7 +478,7 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "skill": {
       "whenToUse": "To see which vaults exist before listing, searching or creating documents in one.",
       "input": "(nothing)",
-      "output": "{ vaults: [{ id, name, created_at }] }",
+      "output": "{ vaults: [{ id, name, kind: personal | team, role: owner | member, created_at }] }",
       "example": "curl -s -H \"$AUTH\" -H \"$CLIENT\" \"$BASE/vaults\" | jq '.vaults'"
     }
   },
@@ -567,6 +573,91 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
       }
     ],
     "summary": "Make a folder inside a vault a vault of its own"
+  },
+  {
+    "id": "docs_vaultPeople",
+    "method": "GET",
+    "path": "/vaults/:id/people",
+    "capability": null,
+    "scope": "read",
+    "summary": "Who is in a vault, and who is invited",
+    "humanOnly": true,
+    "why": "It changes who can read a person's files."
+  },
+  {
+    "id": "docs_inviteToVault",
+    "method": "POST",
+    "path": "/vaults/:id/invites",
+    "capability": null,
+    "connectionAccess": "owner",
+    "scope": "write",
+    "params": [
+      {
+        "name": "email",
+        "type": "string",
+        "required": true,
+        "description": "Whose invite it is. The link lets nobody else in."
+      },
+      {
+        "name": "share",
+        "type": "json",
+        "description": "For the first invite: the documents to share, [{ id, path }]."
+      }
+    ],
+    "summary": "Invite someone to a vault",
+    "humanOnly": true,
+    "why": "It changes who can read a person's files."
+  },
+  {
+    "id": "docs_withdrawInvite",
+    "method": "DELETE",
+    "path": "/vaults/:id/invites/:invite",
+    "capability": null,
+    "connectionAccess": "owner",
+    "scope": "write",
+    "summary": "Take an invite to a vault back",
+    "humanOnly": true,
+    "why": "It changes who can read a person's files."
+  },
+  {
+    "id": "docs_acceptInvite",
+    "method": "POST",
+    "path": "/vaults/join",
+    "capability": null,
+    "connectionAccess": "owner",
+    "scope": "write",
+    "params": [
+      {
+        "name": "token",
+        "type": "string",
+        "required": true
+      }
+    ],
+    "summary": "Join a vault you were invited to",
+    "humanOnly": true,
+    "why": "It changes who can read a person's files."
+  },
+  {
+    "id": "docs_removeFromVault",
+    "method": "DELETE",
+    "path": "/vaults/:id/people/:person",
+    "capability": null,
+    "connectionAccess": "owner",
+    "scope": "write",
+    "summary": "Take someone out of a vault, or leave it",
+    "humanOnly": true,
+    "why": "It changes who can read a person's files."
+  },
+  {
+    "id": "docs_makeVaultPersonal",
+    "method": "POST",
+    "path": "/vaults/:id/personal",
+    "capability": null,
+    "connectionAccess": "owner",
+    "scope": "write",
+    "summary": "Make a team vault personal again",
+    "humanOnly": true,
+    "why": "It changes who can read a person's files."
   },
   {
     "id": "docs_getStarted",
@@ -669,6 +760,11 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
         "name": "path",
         "type": "string",
         "description": "Where to file it in the vault. Left out, a free name under assets/."
+      },
+      {
+        "name": "doc_id",
+        "type": "string",
+        "description": "The document it is being put in."
       },
       {
         "name": "content_type",
@@ -1172,7 +1268,7 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "capability": null,
     "connectionAccess": "owner",
     "scope": "read",
-    "summary": "The documents in a vault's trash, newest first",
+    "summary": "Your documents in a vault's trash, newest first",
     "skill": {
       "whenToUse": "When the person wants a deleted document back, or asks what was deleted. Restore one with docs_untrashDoc.",
       "input": "",

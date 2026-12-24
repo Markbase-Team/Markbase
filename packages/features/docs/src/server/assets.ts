@@ -31,6 +31,8 @@ export interface AssetRow {
   content_type: string | null;
   owner_id: string;
   created_at: string;
+  /** The vault its bytes are under, when its owner took it here from there. Null: this one. */
+  stored_in: string | null;
 }
 
 /** Hex sha256 of the bytes — the content address, and the storage object key. */
@@ -44,6 +46,22 @@ export function hashBytes(bytes: Uint8Array): string {
  */
 export function objectKey(vaultId: string, sha256: string): string {
   return `${vaultId}/${sha256}`;
+}
+
+/** Where one asset's bytes are. */
+export const objectOf = (a: Pick<AssetRow, "vault_id" | "sha256" | "stored_in">): string => objectKey(a.stored_in ?? a.vault_id, a.sha256);
+
+/** The bytes under a vault that an asset still needs: the vault's own, and any its owner took to another. */
+async function claimedUnder(vaultId: string, sha256?: string): Promise<Set<string>> {
+  const claimed = new Set<string>();
+  for (let from = 0; ; from += 1000) {
+    let query = db().from("assets").select("sha256").or(`stored_in.eq.${vaultId},and(stored_in.is.null,vault_id.eq.${vaultId})`);
+    if (sha256 !== undefined) query = query.eq("sha256", sha256);
+    const { data, error } = await query.order("id").range(from, from + 999);
+    if (error) throw error;
+    for (const r of data as { sha256: string }[]) claimed.add(r.sha256);
+    if (data.length < 1000) return claimed;
+  }
 }
 
 /** Every asset in a vault — what the daemon diffs against the folder on disk. */
@@ -114,6 +132,7 @@ async function indexAsset(
         size_bytes: input.bytes.byteLength,
         content_type: input.contentType ?? null,
         owner_id: input.ownerId,
+        stored_in: null,
       },
       { onConflict: "vault_id,path" }
     )
@@ -170,13 +189,12 @@ export async function finishAssetUpload(input: {
 
 /** A time-limited URL the browser can render. */
 export async function signAssetUrl(
-  vaultId: string,
-  sha256: string,
+  asset: Pick<AssetRow, "vault_id" | "sha256" | "stored_in">,
   ttlSeconds = ASSET_URL_TTL_SECONDS
 ): Promise<string | null> {
   const { data, error } = await supabase.storage
     .from(ASSET_BUCKET)
-    .createSignedUrl(objectKey(vaultId, sha256), ttlSeconds);
+    .createSignedUrl(objectOf(asset), ttlSeconds);
   if (error) return null;
   return data?.signedUrl ?? null;
 }
@@ -209,15 +227,8 @@ export async function deleteAsset(vaultId: string, path: string): Promise<void> 
   const { error } = await db().from("assets").delete().eq("id", asset.id);
   if (error) throw error;
 
-  const { data: others, error: refErr } = await db()
-    .from("assets")
-    .select("id")
-    .eq("vault_id", vaultId)
-    .eq("sha256", asset.sha256)
-    .limit(1);
-  if (refErr) throw refErr;
-  if ((others ?? []).length === 0) {
-    await supabase.storage.from(ASSET_BUCKET).remove([objectKey(vaultId, asset.sha256)]);
+  if (!(await claimedUnder(asset.stored_in ?? asset.vault_id, asset.sha256)).has(asset.sha256)) {
+    await supabase.storage.from(ASSET_BUCKET).remove([objectOf(asset)]);
   }
 }
 
@@ -234,7 +245,7 @@ export async function orphanAssetObjects(
 ): Promise<string[]> {
   const { data, error } = await supabase.storage.from(ASSET_BUCKET).list(vaultId, { limit: 1000 });
   if (error || !data) return [];
-  const claimed = new Set((await listAssets(vaultId)).map((r) => r.sha256));
+  const claimed = await claimedUnder(vaultId);
   return selectOrphans(data as StoredObject[], claimed, now, graceMs).map(
     (name) => `${vaultId}/${name}`
   );
@@ -274,8 +285,8 @@ export async function sweepOrphanAssets(
 
   const orphans: string[] = [];
   for (const p of prefixes) {
-    // A prefix is a vault id. If the vault is gone, listAssets returns nothing and
-    // every object under it is an orphan — which is exactly the case we're here for.
+    // A prefix is a vault id. If the vault is gone, nothing claims what is under it,
+    // but for images a teammate took along, and the rest are orphans — which is exactly the case we're here for.
     orphans.push(...(await orphanAssetObjects(p.name, graceMs, now)));
   }
 

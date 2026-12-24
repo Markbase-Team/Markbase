@@ -9,8 +9,9 @@
 // on disk were untouched; the cloud had 116 documents it should not have.
 //
 // Both halves of the fix live here. The key's owner comes from /api/v1/me; a
-// vault's owner comes from /api/v1/vaults/:id, which answers the owner with the
-// row, anyone else with a 403, and a vault that no longer exists with a 404.
+// vault's owner comes from /api/v1/vaults/:id, which answers whoever is in the
+// vault with the row and what they are there (its owner, or a member of the
+// team whose it is: either may sync it), anyone else with a 403, and a vault that no longer exists with a 404.
 // The two refusals are kept apart because a daemon does opposite things on
 // them: a vault that is gone has its folder retired (the host's deletion check
 // does that), a vault that is someone else's is left exactly as it is. A host
@@ -53,10 +54,10 @@ export class VaultGoneError extends Error {
 }
 
 /**
- * What the API says about a vault: whose it is, someone else's, gone, or no
- * usable answer.
+ * What the API says about a vault: whose it is, a team's that the key's account
+ * is in, someone else's, gone, or no usable answer.
  */
-export type VaultOwnerAnswer = { ownerId: string } | "not-ours" | "deleted" | null;
+export type VaultOwnerAnswer = { ownerId: string } | "member" | "not-ours" | "deleted" | null;
 
 /**
  * The account this key belongs to, or null when the API could not say.
@@ -71,8 +72,8 @@ export async function resolveKeyOwner(appUrl: string, apiKey: string): Promise<s
 /**
  * Whose vault this is, as far as this key is allowed to know.
  *
- * `GET /vaults/:id`: a 200 carries the vault with its owner_id, so the key's
- * account owns it; a 403 says it exists and is someone else's; a 404 says it no
+ * `GET /vaults/:id`: a 200 carries the vault with its owner_id and the key's
+ * account's `role` in it; a 403 says it exists and is someone else's; a 404 says it no
  * longer exists. Anything else — a timeout, a 500, a malformed body — is not
  * an answer, and the caller is expected to do nothing on it. The Shared Vault
  * is not a row, so it is never asked about.
@@ -90,7 +91,8 @@ export async function vaultOwnerPerApi(
     if (res.status === 403) return "not-ours";
     if (res.status === 404) return "deleted";
     if (!res.ok) return null;
-    const body = (await res.json()) as { vault?: { id?: string; owner_id?: string } };
+    const body = (await res.json()) as { vault?: { id?: string; owner_id?: string; role?: string } };
+    if (body.vault?.role === "member") return "member";
     const ownerId = body.vault?.owner_id;
     return typeof ownerId === "string" && ownerId.length > 0 ? { ownerId } : null;
   } catch {
@@ -175,6 +177,7 @@ export interface ConfirmMountDeps {
  *                                            daemon decides by what it lists)
  *   no recorded owner                      → ask the API about the vault:
  *     the owner, and it matches the key's  → record it; it is ours
+ *     a team's, and the key's is in it     → record the key's; its folder is theirs
  *     403                                  → refuse (someone else's)
  *     404                                  → refuse (gone)
  *     no answer                            → not yet
@@ -211,20 +214,24 @@ export async function confirmMountAccount(
   // sync it with. The host's own deletion check is what retires the folder.
   if (whose === "deleted") throw new VaultGoneError(v.vaultId, v.name);
   if (whose === null) return null;
+  // What is recorded is the account whose folder this is, not the vault's
+  // owner: a team's vault has a folder per person, each with their own files.
+  if (whose === "member" && deps.keyOwner === null) return null;
+  const account = whose === "member" ? deps.keyOwner! : whose.ownerId;
   // A 200 means the key's account owns it, so the two can only disagree when
   // /me and /vaults/:id were answered by different accounts — which is to say
   // never, unless the key changed between the two calls. Refuse rather than
   // guess which one to believe.
-  if (deps.keyOwner !== null && whose.ownerId !== deps.keyOwner) {
-    throw new VaultNotOursError(v.vaultId, whose.ownerId, deps.keyOwner, v.name);
+  if (deps.keyOwner !== null && account !== deps.keyOwner) {
+    throw new VaultNotOursError(v.vaultId, account, deps.keyOwner, v.name);
   }
   // Ours per the API: now the folder may be read. A marker that names a
   // different account (the folder was copied from another machine, say) is a
   // disagreement, and a disagreement is refused rather than guessed at.
   const marker = readVaultMarkerInfo(v.dir);
-  if (marker && marker.vaultId === v.vaultId && marker.ownerId && marker.ownerId !== whose.ownerId) {
-    throw new VaultNotOursError(v.vaultId, marker.ownerId, whose.ownerId, v.name);
+  if (marker && marker.vaultId === v.vaultId && marker.ownerId && marker.ownerId !== account) {
+    throw new VaultNotOursError(v.vaultId, marker.ownerId, account, v.name);
   }
-  await recordMountOwner(v.vaultId, v.dir, whose.ownerId);
-  return whose.ownerId;
+  await recordMountOwner(v.vaultId, v.dir, account);
+  return account;
 }

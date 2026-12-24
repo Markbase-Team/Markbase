@@ -3,7 +3,7 @@ import { accountOf } from "@markbase/shared/docs";
 import { collapseToPrimary } from "@markbase/shared/docs/tab-group";
 import type { Actor, Capability } from "./auth";
 import { editDocCrdt } from "./doc-crdt";
-import { listMembershipsForUser } from "./members";
+import { listMembershipsForUser, teamDocs, throughTeam } from "./members";
 
 // Data layer for docs.documents. All access goes through the `docs` schema
 // (supabase.schema("docs")) — remember to add `docs` to the API's Exposed
@@ -206,55 +206,21 @@ export async function reorderTabs(
   if (failed?.error) throw failed.error;
 }
 
-/** Docs the user can see: ones they own, plus ones they're a member of.
- *  Collapsed to one row per tab group (its primary tab). */
+/** Docs the user can see: their own, their teams', and ones shared with them
+ *  (docs.visible_documents). Collapsed to one row per tab group (its primary tab). */
 export async function listDocumentsForUser(
   userId: string,
-  /** Restrict to one vault. Shared-with-me docs live in their OWNER's vault, so
-   *  scoping to your vault deliberately leaves them out. */
+  /** Restrict to one vault: the user's own documents there and its team's. One
+   *  shared with them by itself is deliberately left out ("Shared with me"). */
   vaultId?: string,
   /** Include each doc's markdown. Only the vault daemon needs it. */
   withContent = false
 ): Promise<DocumentListRow[]> {
-  const cols = listColumns(withContent);
-  // Scope in SQL, not after the fact: a vault-scoped list has no reason to pull
-  // every other vault's rows across the wire first.
-  const ownedQuery = db()
-    .from("documents")
-    .select(cols)
-    .eq("owner_id", userId)
-    .is("deleted_at", null);
-  if (vaultId) ownedQuery.eq("vault_id", vaultId);
-
-  // Independent queries — run them together rather than one after the other.
-  const [owned, memberRows] = await Promise.all([
-    ownedQuery,
-    db().from("members").select("doc_id").eq("user_id", userId),
-  ]);
-  if (owned.error) throw owned.error;
-  if (memberRows.error) throw memberRows.error;
-
-  const memberIds = (memberRows.data ?? []).map((r) => r.doc_id as string);
-  let shared: DocumentListRow[] = [];
-  if (memberIds.length) {
-    const sharedQuery = db()
-      .from("documents")
-      .select(cols)
-      .in("id", memberIds)
-      .is("deleted_at", null);
-    if (vaultId) sharedQuery.eq("vault_id", vaultId);
-    const res = await sharedQuery;
-    if (res.error) throw res.error;
-    shared = (res.data ?? []) as unknown as DocumentListRow[];
-  }
-
-  const byId = new Map<string, DocumentListRow>();
-  for (const d of [...((owned.data ?? []) as unknown as DocumentListRow[]), ...shared]) {
-    byId.set(d.id, d);
-  }
+  const { data, error } = await db().rpc("visible_documents", { me: userId, vault: vaultId ?? null }).select(listColumns(withContent)).is("deleted_at", null);
+  if (error) throw error;
   // One entry per logical document. A document's tabs all share its vault, so
   // the vault scoping above can never split a group.
-  return collapseToPrimary(byId.values()).sort((a, b) =>
+  return collapseToPrimary((data ?? []) as unknown as DocumentListRow[]).sort((a, b) =>
     b.updated_at.localeCompare(a.updated_at)
   );
 }
@@ -290,7 +256,8 @@ export async function listSharedDocumentsForUser(
   const memberIds = [...byDoc.keys()];
 
   // Independent queries — run them together rather than one after the other.
-  const [res, crdt] = await Promise.all([
+  const [team, res, crdt] = await Promise.all([
+    throughTeam(userId, memberIds),
     db().from("documents").select(listColumns(withContent)).in("id", memberIds).is("deleted_at", null),
     db().from("doc_crdt").select("doc_id").in("doc_id", memberIds),
   ]);
@@ -298,9 +265,10 @@ export async function listSharedDocumentsForUser(
   if (crdt.error) throw crdt.error;
   const hasCrdt = new Set((crdt.data ?? []).map((r) => r.doc_id as string));
 
-  // A doc you own isn't "shared with you" even if a membership row exists.
+  // A doc you own isn't "shared with you" even if a membership row exists, and
+  // one your team has is in the team's vault.
   const rows = ((res.data ?? []) as unknown as DocumentListRow[]).filter(
-    (d) => d.owner_id !== userId
+    (d) => d.owner_id !== userId && !team.has(d.id)
   );
   return collapseToPrimary(rows)
     .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
@@ -340,7 +308,7 @@ function makeSnippet(content: string, needle: string): string {
 
 /**
  * Full-text-ish search over the caller's documents — title + markdown content,
- * case-insensitive. Scoped like the sidebar it feeds: one vault (owned docs), or
+ * case-insensitive. Scoped like the sidebar it feeds: one vault, or
  * shared-with-me. Collapsed to one hit per logical document, newest first.
  */
 export async function searchDocuments(
@@ -354,21 +322,16 @@ export async function searchDocuments(
   if (!needle) return [];
   const pattern = `*${needle}*`;
 
-  let sel = db()
-    .from("documents")
-    .select(
-      "id,title,path,vault_id,content,owner_id,tab_group_id,position,created_at,updated_at"
-    );
-
+  const columns = "id,title,path,vault_id,content,owner_id,tab_group_id,position,created_at,updated_at";
+  let sel;
   if (opts.shared) {
-    const memberRows = await db().from("members").select("doc_id").eq("user_id", userId);
-    if (memberRows.error) throw memberRows.error;
-    const ids = (memberRows.data ?? []).map((r) => r.doc_id as string);
-    if (ids.length === 0) return [];
-    sel = sel.in("id", ids);
+    const ids = (await listMembershipsForUser(userId)).map((m) => m.docId);
+    const team = await throughTeam(userId, ids);
+    const alone = ids.filter((id) => !team.has(id));
+    if (alone.length === 0) return [];
+    sel = db().from("documents").select(columns).in("id", alone);
   } else {
-    sel = sel.eq("owner_id", userId);
-    if (opts.vaultId) sel = sel.eq("vault_id", opts.vaultId);
+    sel = db().rpc("visible_documents", { me: userId, vault: opts.vaultId ?? null }).select(columns);
   }
 
   const { data, error } = await sel
@@ -391,8 +354,11 @@ export async function searchDocuments(
     | "created_at"
     | "updated_at"
   >;
-  // A doc you own isn't "shared with you", even if a membership row exists.
-  const rows = ((data ?? []) as Row[]).filter((d) => !(opts.shared && d.owner_id === userId));
+  const found = (data ?? []) as Row[];
+  // A doc you own isn't "shared with you", even if a membership row exists. And
+  // one only shared with you is found by asking for those, not here.
+  const team = opts.shared ? null : await teamDocs(userId, found);
+  const rows = found.filter((d) => (team ? d.owner_id === userId || team.has(d.id) : d.owner_id !== userId));
 
   const lower = needle.toLowerCase();
   return collapseToPrimary(rows)
@@ -491,6 +457,8 @@ export async function deleteDocument(id: string): Promise<void> {
  */
 export async function listTrashedInVault(
   vaultId: string,
+  /** Whose: nobody may bring back what someone else wrote. */
+  ownerId: string,
   since: Date,
   limit = 40
 ): Promise<Array<{ id: string; path: string | null; deleted_at: string }>> {
@@ -498,6 +466,7 @@ export async function listTrashedInVault(
     .from("documents")
     .select("id,path,deleted_at")
     .eq("vault_id", vaultId)
+    .eq("owner_id", ownerId)
     .not("deleted_at", "is", null)
     .gte("deleted_at", since.toISOString())
     .order("deleted_at", { ascending: false })

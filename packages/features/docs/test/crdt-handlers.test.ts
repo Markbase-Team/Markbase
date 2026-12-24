@@ -26,7 +26,11 @@ vi.mock("../src/server/documents", () => ({
 }));
 vi.mock("../src/server/links", () => ({ getLinkByToken: (t: string) => getLinkByToken(t) }));
 vi.mock("../src/server/members", () => ({
-  getMemberCapability: (d: string, u: string) => getMemberCapability(d, u),
+  getDocAccess: async (d: string, u: string) => {
+    const capability = await getMemberCapability(d, u);
+    return capability ? { capability, team: false } : null;
+  },
+  teamDocs: async () => new Set(),
 }));
 vi.mock("../src/server/owner-name", () => ({
   ownerDisplayName: async (userId: string) => `name-of(${userId})`,

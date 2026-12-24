@@ -1,6 +1,6 @@
 import { docExcerpt } from "@markbase/shared/docs/excerpt";
 import { GET_STARTED_TOOL, startSuggestions } from "@markbase/shared/docs/onboarding";
-import { listDocumentsForUser, listVaultsForUser } from "../server";
+import { listDocumentsForUser, listTeamVaultsOfOthers, listVaultsForUser, teamDocs } from "../server";
 import { endpoint } from "./define";
 import { docLink } from "./doc-link";
 import { json } from "./respond";
@@ -29,16 +29,17 @@ export const getStartedEndpoint = endpoint({
   },
 }, async (req, _params, a) => {
   const [vaults, docs] = await Promise.all([
-    listVaultsForUser(a.actor.userId),
+    listVaultsForUser(a.actor.userId).then(async (own) => [...own, ...(await listTeamVaultsOfOthers(a.actor.userId))]),
     listDocumentsForUser(a.actor.userId),
   ]);
   const newest = docs.slice(0, NEWEST);
+  const team = await teamDocs(a.actor.userId, newest);
   return json({
     vaults: vaults.map((v) => ({ id: v.id, name: v.name })),
     documents: newest.map((d) => ({
       id: d.id,
       title: d.title,
-      url: docLink(req, a.actor.userId, d),
+      url: docLink(req, a.actor.userId, d, team.has(d.id)),
       excerpt: docExcerpt(d.content_head),
       vault_id: d.vault_id,
       updated_at: d.updated_at,

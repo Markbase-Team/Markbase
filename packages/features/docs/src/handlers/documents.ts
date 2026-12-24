@@ -1,5 +1,6 @@
 import {
-  inPrivate,
+  isPrivate,
+  KNOWLEDGE,
   PRIVATE_FOLDER,
   derivedDoc,
   docExcerpt,
@@ -35,7 +36,10 @@ import {
   setDocumentPath,
   setMemberPath,
   editDocCrdt,
-  userOwnsVault,
+  getVault,
+  hiddenFromTeam,
+  isInVault,
+  teamDocs,
   type DocumentRow,
   type SharedDocumentListRow,
 } from "../server";
@@ -115,11 +119,12 @@ export const listDocsEndpoint = endpoint({
     return json({ docs: await Promise.all(shared.map((d) => sharedListEntry(req, a.actor.userId, d, withContent))) });
   }
   const docs = await listDocumentsForUser(a.actor.userId, vaultId, withContent);
+  const team = await teamDocs(a.actor.userId, docs);
   return json({
     docs: docs.map((d) => ({
       id: d.id,
       title: d.title,
-      url: docLink(req, a.actor.userId, d),
+      url: docLink(req, a.actor.userId, d, team.has(d.id)),
       // Always sent: a line of prose from the kilobyte of content the
       // list already selects, and the sidebar is this endpoint's main reader.
       excerpt: docExcerpt(d.content_head),
@@ -149,7 +154,13 @@ export const createDocEndpoint = endpoint({
       name: "vault_id",
       type: "string",
       required: false,
-      description: "One of your own vaults to create it in; omitted, your default vault. Someone else's vault is refused (403).",
+      description: `One of your vaults to create it in; omitted, your default vault. In a team's vault, give a path under ${KNOWLEDGE}/ to share it with the team; anywhere else only you can open it. A vault you are not in is refused (403).`,
+    },
+    {
+      name: "path",
+      type: "string",
+      required: false,
+      description: `Where to file it in the vault, e.g. ${KNOWLEDGE}/Plan.md.`,
     },
   ],
   summary: "Create a document",
@@ -182,15 +193,16 @@ export const createDocEndpoint = endpoint({
     // empty body is fine — creates a blank doc
   }
 
-  // The vault the document goes into must be the caller's. Checked before
+  // The vault the document goes into must be one the caller is in. Checked before
   // anything else — before the revive lookup, which reads that vault's trash,
   // and before the insert — because the row's owner_id comes from the caller
   // while its vault_id comes from the body, and nothing else ties the two
   // together. Without this a daemon running under the wrong account's key
   // created 116 documents inside another account's vaults (see
-  // userOwnsVault). A vault that does not exist reads the same as someone
+  // userOwnsVault). In a team's vault it is the caller's alone until it is in
+  // Knowledge. A vault that does not exist reads the same as someone
   // else's: either way it is not a place this caller may create in.
-  if (body.vault_id && !(await userOwnsVault(body.vault_id, a.actor.userId))) {
+  if (body.vault_id && !(await isInVault(body.vault_id, a.actor.userId))) {
     return json({ error: "You don't own that vault." }, 403);
   }
 
@@ -202,6 +214,7 @@ export const createDocEndpoint = endpoint({
   if (body.adopt && body.vault_id && body.path) {
     const revived = await reviveForFile({
       vaultId: body.vault_id,
+      ownerId: a.actor.userId,
       path: body.path,
       content: body.content ?? "",
     });
@@ -296,7 +309,7 @@ export const readDocEndpoint = endpoint({
     ...(derived.review && canReview && { revisions: derived.review.revisions, tracking: derived.review.tracking, revisions_base: derived.review.base }),
   };
 
-  const url = docLink(req, accountOf(auth.actor), auth.doc);
+  const url = docLink(req, accountOf(auth.actor), auth.doc, auth.team);
   if (viaMcp(req)) {
     // The note about unconfirmed text is first: an app may cut a long answer short.
     return json({ ...review, doc: { ...forAgent({ ...auth.doc, content: derived.content }), url }, capability: auth.capability, tabs });
@@ -344,10 +357,15 @@ function forAgent(doc: DocumentRow): DocumentRow {
 
 /**
  * What an agent's tool is told when it would take a document out of Private,
- * where the dream reads it. Moving in is anyone's: it only keeps more private. The sync
- * daemon carries a move made on disk, whoever made it.
+ * where the dream reads it and, in a team's vault, the team does. Moving in
+ * only keeps more private. The sync daemon carries a move made on disk,
+ * whoever made it.
  */
 export const PERSON_MOVES = `Only a person can move a document out of ${PRIVATE_FOLDER}. Ask them to do it in Markbase.`;
+
+/** What a teammate is told who would take a document from the team. */
+const OWNER_FILES = "Only the document's owner can move it to another folder.";
+const AUTHOR_HIDES = `Only the person who wrote a document can move it out of Knowledge: nobody else could open it after that. Ask them, or make a copy.`;
 
 // PATCH — rename (editors+).
 export const renameDocEndpoint = endpoint({
@@ -377,10 +395,15 @@ export const renameDocEndpoint = endpoint({
   if (!hasTitle && !hasPath) {
     return json({ error: "title or path is required" }, 400);
   }
-  // Which of the vault's folders a document is in is its owner's to say: it
-  // decides what the dream reads, and which file an image's name means.
-  if (hasPath && accountOf(auth.actor) !== auth.doc.owner_id && folderOf(normalizePath(body.path ?? "")) !== folderOf(normalizePath(auth.doc.path ?? ""))) return json({ error: "Only the document's owner can move it to another folder." }, 403);
-  if (viaMcp(req) && hasPath && inPrivate(auth.doc.path) && !inPrivate(body.path)) return json({ error: PERSON_MOVES }, 403);
+  const path = typeof body.path === "string" ? normalizePath(body.path.trim()) || null : null;
+  if (hasPath) {
+    const kind = (auth.doc.vault_id && (await getVault(auth.doc.vault_id))?.kind) || "personal";
+    // Shared by itself, a document is still filed in its owner's vault, where the
+    // folder says who else can open it and which file an image's name means.
+    if (accountOf(auth.actor) !== auth.doc.owner_id && !auth.team && folderOf(path ?? "") !== folderOf(auth.doc.path ?? "")) return json({ error: OWNER_FILES }, 403);
+    if (viaMcp(req) && isPrivate(auth.doc.path, kind) && !isPrivate(path, kind)) return json({ error: PERSON_MOVES }, 403);
+    if (kind === "team" && accountOf(auth.actor) !== auth.doc.owner_id && hiddenFromTeam(auth.doc, path) && !hiddenFromTeam(auth.doc, auth.doc.path)) return json({ error: AUTHOR_HIDES }, 403);
+  }
 
   if (hasTitle) {
     const title = (body.title as string).trim();
@@ -406,11 +429,8 @@ export const renameDocEndpoint = endpoint({
       await setDocumentPath(id, pathFollowingTitle(doc?.path ?? null, title));
     }
   }
-  if (hasPath) {
-    const next = typeof body.path === "string" ? body.path.trim() : null;
-    await setDocumentPath(id, next && next.length > 0 ? next : null);
-  }
-  return json({ ok: true, url: docLink(req, accountOf(auth.actor), auth.doc) });
+  if (hasPath) await setDocumentPath(id, path);
+  return json({ ok: true, url: docLink(req, accountOf(auth.actor), auth.doc, auth.team) });
 });
 
 // DELETE — owner only. Deletes the whole logical document (every tab in its

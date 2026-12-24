@@ -25,7 +25,7 @@ vi.mock("../src/server/saved-views", () => ({
 }));
 vi.mock("../src/server/vaults", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/server/vaults")>()),
-  userOwnsVault: async (v: string) => v !== "someone_elses",
+  isInVault: async (v: string) => v !== "someone_elses", roleInVault: async (v: { owner_id: string }, userId: string) => (v.owner_id === userId ? "owner" : null), listTeamVaultsOfOthers: async () => [], userOwnsVault: async (v: string) => v !== "someone_elses",
   ensureDefaultVault: async () => ({ id: "vault_default" }),
 }));
 vi.mock("../src/server/documents", async (importOriginal) => ({
@@ -42,7 +42,8 @@ vi.mock("../src/server/doc-crdt", async (importOriginal) => ({
   },
 }));
 vi.mock("../src/server/members", () => ({
-  getMemberCapability: async (d: string, u: string) => (u === "viewer_1" && d === "readonly" ? "viewer" : null),
+  getDocAccess: async (d: string, u: string) => (u === "viewer_1" && d === "readonly" ? { capability: "viewer", team: false } : null),
+  teamDocs: async () => new Set(),
   setMemberPath: async () => true,
   removeMember: async () => true,
 }));

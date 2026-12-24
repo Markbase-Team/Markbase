@@ -27,3 +27,11 @@ export function documentIdFromPath(path: string): string | null {
 export function documentUrl(appUrl: string, docId: string, vault: string | null = null): string {
   return `${normalizeInstanceUrl(appUrl)}${documentPath(docId, vault)}`;
 }
+
+/** The path an invite to a vault opens at. */
+export const vaultInvitePath = (token: string): string => `/v/${encodeURIComponent(token)}`;
+
+/** The full link of an invite to a vault. */
+export function inviteUrl(appUrl: string, token: string): string {
+  return `${normalizeInstanceUrl(appUrl)}${vaultInvitePath(token)}`;
+}

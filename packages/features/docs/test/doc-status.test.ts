@@ -38,7 +38,7 @@ vi.mock("../src/server/doc-events", () => ({ listDocEvents: async () => [...exte
 vi.mock("../src/server/webhooks", () => ({ githubRepositoryOf: async (vaultId: string | null) => (vaultId === "vault_1" ? repository : null) }));
 /** What a member who is not the owner may do: null, nothing. */
 let memberCapability: string | null = null;
-vi.mock("../src/server/members", () => ({ getMemberCapability: async () => memberCapability, setMemberPath: async () => true, removeMember: async () => true }));
+vi.mock("../src/server/members", () => ({ getDocAccess: async () => (memberCapability ? { capability: memberCapability, team: false } : null), teamDocs: async () => new Set(), setMemberPath: async () => true, removeMember: async () => true }));
 vi.mock("../src/server/links", () => ({ getLinkByToken: async () => null }));
 vi.mock("../src/server/owner-name", () => ({ ownerDisplayName: async () => "Jessie" }));
 vi.mock("@markbase/server/db/agent-sessions", async (importOriginal) => ({

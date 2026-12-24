@@ -876,6 +876,8 @@ export async function startVaultSync(opts: VaultSyncOptions): Promise<() => Prom
     if (whose === "not-ours") return "not-ours";
     if (whose === "deleted") return "deleted";
     if (whose === null) return "unknown";
+    // A team's, and this account is in it: the folder is this account's.
+    if (whose === "member") return keyOwner === null ? "unknown" : { owner: keyOwner };
     if (keyOwner !== null && whose.ownerId !== keyOwner) return "not-ours";
     return { owner: whose.ownerId };
   };

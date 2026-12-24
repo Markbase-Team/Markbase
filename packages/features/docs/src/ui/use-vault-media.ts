@@ -129,7 +129,7 @@ export function useVaultMedia(vaultId: string | null, docId: string): VaultMedia
   const upload = useCallback(
     async (file: File): Promise<string | null> => {
       if (!vaultId) return null;
-      const result = await uploadAssetFile(UPLOAD_PORTS, { vaultId, name: file.name, data: file }).catch(
+      const result = await uploadAssetFile(UPLOAD_PORTS, { vaultId, docId, name: file.name, data: file }).catch(
         () => ({ ok: false as const, reason: `Couldn't upload ${file.name}. Check your connection and try again.` })
       );
       if (!result.ok) {
@@ -147,7 +147,7 @@ export function useVaultMedia(vaultId: string | null, docId: string): VaultMedia
       setVersion((v) => v + 1);
       return asset.url;
     },
-    [vaultId, registryRef]
+    [vaultId, docId, registryRef]
   );
 
   const isVideo = useCallback((src: string) => registryRef.current.isVideo(src), [registryRef]);

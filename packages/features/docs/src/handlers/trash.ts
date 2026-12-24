@@ -2,7 +2,7 @@ import { restoreFromTrash, trashOf } from "../server";
 import { endpoint } from "./define";
 import { docLink } from "./doc-link";
 import { json } from "./respond";
-import { ownVault } from "./vaults";
+import { vaultIn } from "./vaults";
 
 // A vault's trash, and taking a document out of it. Both ask for what
 // deleting asks for: the owner, and a connection given Owner access.
@@ -14,7 +14,7 @@ export const listTrashEndpoint = endpoint({
   capability: null,
   connectionAccess: "owner",
   scope: "read",
-  summary: "The documents in a vault's trash, newest first",
+  summary: "Your documents in a vault's trash, newest first",
   skill: {
     whenToUse: "When the person wants a deleted document back, or asks what was deleted. Restore one with docs_untrashDoc.",
     input: "",
@@ -22,9 +22,9 @@ export const listTrashEndpoint = endpoint({
     example: `curl -s -H "$AUTH" -H "$CLIENT" "$BASE/vaults/$VAULT/trash" | jq '.docs'`,
   },
 }, async (_req, { id }, a) => {
-  const own = await ownVault(id, a.actor.userId);
-  if ("error" in own) return own.error;
-  return json(await trashOf(id));
+  const found = await vaultIn(id, a.actor.userId);
+  if ("error" in found) return found.error;
+  return json(await trashOf(id, a.actor.userId));
 });
 
 export const untrashDocEndpoint = endpoint({

@@ -7,7 +7,7 @@ import type { AssetRow } from "../src/server/assets";
 // the one answer the editor, a published page and the daemon all get.
 
 const row = (path: string): AssetRow => ({
-  id: path, vault_id: "v1", path, sha256: `sha-${path}`, size_bytes: 1, content_type: "image/png", owner_id: "u1", created_at: "",
+  id: path, vault_id: "v1", path, sha256: `sha-${path}`, size_bytes: 1, content_type: "image/png", owner_id: "u1", created_at: "", stored_in: null,
 });
 const VAULT = [row("assets/root.gif"), row("notes/assets/local.png"), row("notes/html.png"), row("private/secret.png")];
 

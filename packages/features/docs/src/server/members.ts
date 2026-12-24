@@ -6,26 +6,47 @@ import type { Capability } from "./auth";
 
 const db = () => supabase.schema("docs");
 
+const RANK: Record<Capability, number> = { viewer: 1, commenter: 2, editor: 3, owner: 4 };
+
+/** How many document ids one query asks about. */
+const ID_CHUNK = 200;
+
 const MEMBER_CAPS = new Set(["editor", "commenter", "viewer"]);
 
 function isMemberCapability(c: string): c is Capability {
   return MEMBER_CAPS.has(c);
 }
 
-/** The user's member capability on a doc, or null if they aren't a member. */
-export async function getMemberCapability(
-  docId: string,
-  userId: string
-): Promise<Capability | null> {
-  const { data, error } = await db()
-    .from("members")
-    .select("capability")
-    .eq("doc_id", docId)
-    .eq("user_id", userId)
-    .maybeSingle();
+/**
+ * What the user may do with someone else's document, or null when nothing: the
+ * most of what was shared with them by itself and what being in its vault's
+ * team gives them (docs.doc_access). `team` says whether the second is so.
+ */
+export async function getDocAccess(docId: string, userId: string): Promise<{ capability: Capability; team: boolean } | null> {
+  const { data, error } = await db().from("doc_access").select("capability, through").eq("doc_id", docId).eq("user_id", userId);
   if (error) throw error;
-  const cap = data?.capability;
-  return typeof cap === "string" && isMemberCapability(cap) ? cap : null;
+  const rows = data as { capability: Capability; through: "share" | "team" }[];
+  if (rows.length === 0) return null;
+  const { capability } = rows.reduce((a, b) => (RANK[b.capability] > RANK[a.capability] ? b : a));
+  return { capability, team: rows.some((r) => r.through === "team") };
+}
+
+/** What a list of documents needs to link each where the user has it: is this one from their team? */
+export async function teamDocs(userId: string, docs: readonly { id: string; owner_id: string }[]): Promise<Set<string>> {
+  return throughTeam(userId, docs.filter((d) => d.owner_id !== userId).map((d) => d.id));
+}
+
+/** Which of these documents the user has because they are in the team, not only because each was shared. */
+export async function throughTeam(userId: string, docIds: string[]): Promise<Set<string>> {
+  if (docIds.length === 0) return new Set();
+  const found = new Set<string>();
+  // Ids travel in the request's address, which has a limit.
+  for (let i = 0; i < docIds.length; i += ID_CHUNK) {
+    const { data, error } = await db().from("doc_access").select("doc_id").eq("user_id", userId).eq("through", "team").in("doc_id", docIds.slice(i, i + ID_CHUNK));
+    if (error) throw error;
+    for (const row of data) found.add(row.doc_id as string);
+  }
+  return found;
 }
 
 /**
@@ -38,9 +59,9 @@ export async function grantMember(input: {
   capability: Capability;
   invitedBy?: string;
 }): Promise<void> {
-  const existing = await getMemberCapability(input.docId, input.userId);
-  if (existing === "owner") return;
-  if (existing && rank(existing) >= rank(input.capability)) return;
+  // What was shared by itself, whatever their team also gives them: that ends when the document is made private.
+  const existing = (await getMembership(input.docId, input.userId))?.capability;
+  if (existing && RANK[existing] >= RANK[input.capability]) return;
 
   const { error } = await db()
     .from("members")
@@ -54,10 +75,6 @@ export async function grantMember(input: {
       { onConflict: "doc_id,user_id" }
     );
   if (error) throw error;
-}
-
-function rank(c: Capability): number {
-  return { viewer: 1, commenter: 2, editor: 3, owner: 4 }[c];
 }
 
 export interface MemberRow {

@@ -131,7 +131,7 @@ describe("the Dream window", () => {
 
 describe("a document's place in Private", () => {
   const answer = (d: DocDream, status = 200) => Response.json(d, { status });
-  const at = (path: string, written = false) => answer({ available: true, written, id: "d1", path });
+  const at = (path: string, written = false) => answer({ available: true, written, id: "d1", path, kind: "personal", mine: true });
   const show = () => render(<KnowledgeButton docId="d1" vaultId="v1" />);
   const LIST = "/api/v1/docs?vault=v1";
   beforeEach(() => {
@@ -183,7 +183,7 @@ describe("a document's place in Private", () => {
   });
 
   it("moves the document, when what is open is its second tab", async () => {
-    docFetch.mockResolvedValueOnce(answer({ available: true, written: false, id: "d0", path: "Fleet.md" }));
+    docFetch.mockResolvedValueOnce(answer({ available: true, written: false, id: "d0", path: "Fleet.md", kind: "personal", mine: true }));
     show();
     docFetch.mockResolvedValueOnce(Response.json({ ok: true }));
     fireEvent.click(await screen.findByText("Move to Private"));

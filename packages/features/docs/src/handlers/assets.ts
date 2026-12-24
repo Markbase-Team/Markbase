@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { normalizePath } from "@markbase/shared/folders";
-import { accountOf, assetPathFor, getMarkdown } from "@markbase/shared/docs";
+import { accountOf, assetPathFor, getMarkdown, KNOWLEDGE } from "@markbase/shared/docs";
 import { isJsonObject, type Json } from "@markbase/shared/json";
 import {
   docAssetFor,
@@ -14,7 +14,12 @@ import {
   shownTo,
   signAssetUrl,
   startAssetUpload,
-  userOwnsVault,
+  assetsForDocument,
+  docAssetsForTeam,
+  assetsForPerson,
+  getVault,
+  isInVault,
+  roleInVault,
   type AssetRow,
 } from "../server";
 import { accountActor, requireDocCapability } from "./actor";
@@ -28,8 +33,8 @@ import { json, empty } from "./respond";
 // signed URLs to render, POST stores an upload and answers with the path to
 // write into the markdown.
 
-/** The caller must own the vault — otherwise they could read or seed anyone's. */
-const ownedVault = userOwnsVault;
+/** What an upload over another person's file of the same name in a team's vault is told. */
+const TAKEN = "Someone else's file has this name in the vault. Rename yours.";
 
 type AssetSummary = Record<string, string | number | null>;
 
@@ -43,7 +48,7 @@ const summary = (a: AssetRow, url: string | null): AssetSummary => ({
 
 async function withUrl(a: AssetRow): Promise<AssetSummary> {
   // Time-limited: the bucket is private precisely so a leaked link expires.
-  return summary(a, await signAssetUrl(a.vault_id, a.sha256));
+  return summary(a, await signAssetUrl(a));
 }
 
 /**
@@ -56,6 +61,12 @@ function listTag(assets: DocAsset[], withUrls: boolean): string {
   const h = createHash("sha256").update(withUrls ? "urls\n" : "bare\n");
   for (const { row: a, targets } of assets) h.update(`${a.path}\0${a.sha256}\0${targets.join("\0")}\n`);
   return `"${h.digest("base64url")}"`;
+}
+
+/** The files of a vault that a document of this author's can show. */
+async function filesFor(vaultId: string, authorId: string): Promise<AssetRow[]> {
+  const [vault, assets] = await Promise.all([getVault(vaultId), listAssets(vaultId)]);
+  return vault ? assetsForDocument(vault, authorId, assets) : [];
 }
 
 /**
@@ -77,22 +88,23 @@ async function docReader(
   if (auth.ok) {
     const { doc } = auth;
     if (!doc.vault_id) return { assets: [], isPublic: false };
-    const [markdown, vault] = await Promise.all([
+    const [markdown, files] = await Promise.all([
       readDocCrdt(doc.id, doc.content, getMarkdown),
-      listAssets(doc.vault_id),
+      filesFor(doc.vault_id, doc.owner_id),
     ]);
-    return { assets: docAssets(doc.path, markdown, vault, shownTo(accountOf(auth.actor), doc)), isPublic: false };
+    const shown = shownTo(accountOf(auth.actor), doc);
+    return { assets: auth.team ? docAssetsForTeam(doc.path, markdown, files, shown) : docAssets(doc.path, markdown, files, shown), isPublic: false };
   }
   const published = await publishedTabText(docId);
   if (!published) return { error: json({ error: auth.error }, auth.status) };
   return {
-    assets: published.vaultId ? docAssets(published.path, published.markdown, await listAssets(published.vaultId), published.shown) : [],
+    assets: published.vaultId ? docAssets(published.path, published.markdown, await filesFor(published.vaultId, published.ownerId), published.shown) : [],
     isPublic: true,
   };
 }
 
 // GET ?vault=<id> — every asset in the vault, each with a signed URL, for its
-// owner. `urls=0` leaves the URLs out (url: null) for callers that only diff
+// owner. In a team's vault, the ones the caller can see. `urls=0` leaves the URLs out (url: null) for callers that only diff
 // the list. Honors If-None-Match: an unchanged list is a 304.
 //
 // GET ?doc=<id> — the one route to a document's images (`docAssetsPath`), for
@@ -113,7 +125,7 @@ export const listAssetsEndpoint = selfCheckedEndpoint({
     { name: "urls", type: "string", description: "`0`: leave out the signed download URLs." },
   ],
   summary: "List the images and files in a vault, or the ones a document links to",
-}, "Asked about a document, anyone who may read that document may list its images, a member it was shared with or a guest on its share link included, and anyone at all may fetch the images a published page shows; asked about a vault, only the vault's owner. Which rule applies depends on the query, so the handler decides.", async (req) => {
+}, "Asked about a document, anyone who may read that document may list its images, a member it was shared with or a guest on its share link included, and anyone at all may fetch the images a published page shows; asked about a vault, only whoever is in it. Which rule applies depends on the query, so the handler decides.", async (req) => {
   const params = new URL(req.url).searchParams;
   const vaultId = params.get("vault");
   const docId = params.get("doc");
@@ -128,7 +140,7 @@ export const listAssetsEndpoint = selfCheckedEndpoint({
     if ("error" in reader) return reader.error;
     if (target !== null) {
       const row = docAssetFor(reader.assets, target);
-      const url = row ? await signAssetUrl(row.vault_id, row.sha256) : null;
+      const url = row ? await signAssetUrl(row) : null;
       if (!url) return json({ error: "No such image in this document" }, 404);
       return empty(302, {
         Location: url,
@@ -141,10 +153,11 @@ export const listAssetsEndpoint = selfCheckedEndpoint({
   } else {
     const a = await accountActor(req);
     if ("error" in a) return a.error;
-    if (!(await ownedVault(vaultId as string, a.actor.userId))) {
+    const vault = await getVault(vaultId as string);
+    if (!vault || !(await roleInVault(vault, a.actor.userId))) {
       return json({ error: "Vault not found" }, 404);
     }
-    assets = (await listAssets(vaultId as string)).map((row) => ({ row, targets: [] }));
+    assets = (await assetsForPerson(vault, a.actor.userId)).map((row) => ({ row, targets: [] }));
   }
 
   const withUrls = params.get("urls") !== "0";
@@ -154,7 +167,7 @@ export const listAssetsEndpoint = selfCheckedEndpoint({
     return empty(304, headers);
   }
   const body = await Promise.all(
-    assets.map(async ({ row, targets }) => ({ ...summary(row, withUrls ? await signAssetUrl(row.vault_id, row.sha256) : null), targets }))
+    assets.map(async ({ row, targets }) => ({ ...summary(row, withUrls ? await signAssetUrl(row) : null), targets }))
   );
   return json({ assets: body }, 200, headers);
 });
@@ -163,10 +176,21 @@ export const listAssetsEndpoint = selfCheckedEndpoint({
  * Where an upload is filed. A caller-supplied path is honoured (the daemon
  * uploading a file the user already filed); otherwise we pick a free name under
  * assets/, which is the convention Obsidian and most markdown tooling expect.
+ * Put in a document the caller has from their team, it goes under Knowledge
+ * like the document, or only the caller could see it. Null when the name is
+ * someone else's file.
  */
-async function pathFor(vaultId: string, wanted: unknown, name: string): Promise<string> {
-  if (typeof wanted === "string" && wanted.trim()) return normalizePath(wanted);
-  return assetPathFor(name, (await listAssets(vaultId)).map((x) => x.path));
+async function pathFor(req: Request, vaultId: string, userId: string, wanted: unknown, docId: unknown, name: string): Promise<string | null> {
+  const files = await listAssets(vaultId);
+  if (typeof wanted === "string" && wanted.trim()) {
+    const path = normalizePath(wanted);
+    return files.some((x) => x.path === path && x.owner_id !== userId) ? null : path;
+  }
+  const taken = files.map((x) => x.path);
+  const on = typeof docId === "string" && docId ? await requireDocCapability(req, docId, "editor") : null;
+  if (!on?.ok || !on.team || on.doc.vault_id !== vaultId) return assetPathFor(name, taken);
+  const folder = `${KNOWLEDGE}/`;
+  return folder + assetPathFor(name, taken.filter((p) => p.startsWith(folder)).map((p) => p.slice(folder.length)));
 }
 
 // POST — store an upload. multipart/form-data: file, vault_id, and an
@@ -194,11 +218,12 @@ export const uploadAssetEndpoint = endpoint({
   if (typeof vaultId !== "string" || !vaultId) {
     return json({ error: "vault_id is required" }, 400);
   }
-  if (!(await ownedVault(vaultId, a.actor.userId))) {
+  if (!(await isInVault(vaultId, a.actor.userId))) {
     return json({ error: "Vault not found" }, 404);
   }
 
-  const path = await pathFor(vaultId, form.get("path"), file.name);
+  const path = await pathFor(req, vaultId, a.actor.userId, form.get("path"), form.get("doc_id"), file.name);
+  if (path === null) return json({ error: TAKEN }, 409);
 
   const bytes = new Uint8Array(await file.arrayBuffer());
   const asset = await putAsset({
@@ -238,7 +263,7 @@ export const startAssetUploadEndpoint = endpoint({
 }, async (req, _params, a) => {
   const vaultId = (await bodyOf(req))?.vault_id;
   if (typeof vaultId !== "string" || !vaultId) return json({ error: "vault_id is required" }, 400);
-  if (!(await ownedVault(vaultId, a.actor.userId))) return json({ error: "Vault not found" }, 404);
+  if (!(await isInVault(vaultId, a.actor.userId))) return json({ error: "Vault not found" }, 404);
   const { uploadId, url } = await startAssetUpload(vaultId);
   return json({ upload_id: uploadId, url }, 201);
 });
@@ -259,6 +284,7 @@ export const finishAssetUploadEndpoint = endpoint({
     { name: "upload_id", type: "string", required: true, description: "From docs_startAssetUpload." },
     { name: "name", type: "string", required: true, description: "The file's own name." },
     { name: "path", type: "string", description: "Where to file it in the vault. Left out, a free name under assets/." },
+    { name: "doc_id", type: "string", description: "The document it is being put in." },
     { name: "content_type", type: "string" },
   ],
   summary: "File a large upload in its vault once its bytes are sent",
@@ -270,13 +296,15 @@ export const finishAssetUploadEndpoint = endpoint({
   if (typeof vaultId !== "string" || !vaultId) return json({ error: "vault_id is required" }, 400);
   if (typeof uploadId !== "string" || !UPLOAD_ID.test(uploadId)) return json({ error: "upload_id is required" }, 400);
   if (typeof name !== "string" || !name) return json({ error: "name is required" }, 400);
-  if (!(await ownedVault(vaultId, a.actor.userId))) return json({ error: "Vault not found" }, 404);
+  if (!(await isInVault(vaultId, a.actor.userId))) return json({ error: "Vault not found" }, 404);
 
+  const path = await pathFor(req, vaultId, a.actor.userId, body.path, body.doc_id, name);
+  if (path === null) return json({ error: TAKEN }, 409);
   const asset = await finishAssetUpload({
     vaultId,
     ownerId: a.actor.userId,
     uploadId,
-    path: await pathFor(vaultId, body.path, name),
+    path,
     contentType: typeof contentType === "string" ? contentType : undefined,
   });
   if (!asset) return json({ error: "Nothing was uploaded under this upload_id" }, 404);

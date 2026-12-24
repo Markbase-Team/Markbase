@@ -20,6 +20,8 @@ export interface AssetUpload {
   data: Blob;
   /** Where the file already lives in the vault, when it does. */
   path?: string;
+  /** The document it is being put in. In a team's vault, that is what says whether the team can see it. */
+  docId?: string;
 }
 
 export interface AssetUploadPorts {
@@ -52,7 +54,7 @@ async function filed(res: Response, name: string): Promise<AssetUploadResult> {
 
 /** Upload one file into a vault. Throws only what the ports throw (no network). */
 export async function uploadAssetFile(ports: AssetUploadPorts, file: AssetUpload): Promise<AssetUploadResult> {
-  const { vaultId, name, data, path } = file;
+  const { vaultId, name, data, path, docId } = file;
   if (data.size > MAX_ASSET_BYTES) {
     return { ok: false, reason: `${name} is ${megabytes(data.size)}. The limit is ${megabytes(MAX_ASSET_BYTES)}.` };
   }
@@ -62,6 +64,7 @@ export async function uploadAssetFile(ports: AssetUploadPorts, file: AssetUpload
     form.set("file", data, name);
     form.set("vault_id", vaultId);
     if (path !== undefined) form.set("path", path);
+    if (docId !== undefined) form.set("doc_id", docId);
     return filed(await ports.api("/api/v1/assets", { method: "POST", body: form }), name);
   }
 
@@ -72,7 +75,7 @@ export async function uploadAssetFile(ports: AssetUploadPorts, file: AssetUpload
   const sent = await ports.storage(url, { method: "PUT", headers: { "content-type": content_type }, body: data });
   if (!sent.ok) return refused(name);
   return filed(
-    await ports.api("/api/v1/assets/uploads/finish", postJson({ vault_id: vaultId, upload_id, name, path, content_type })),
+    await ports.api("/api/v1/assets/uploads/finish", postJson({ vault_id: vaultId, upload_id, name, path, doc_id: docId, content_type })),
     name
   );
 }

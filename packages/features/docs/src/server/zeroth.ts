@@ -81,6 +81,7 @@ async function call<T>(method: string, path: string, body?: object): Promise<T> 
 
 export const zeroth = {
   createProject: (name: string) => call<{ id: string }>("POST", "", { name }),
+  deleteProject: (project: string) => call<void>("DELETE", `/${project}`),
   /** `forget`: documents to leave no trace of in the pages. */
   startRun: (project: string, documents: ZerothDocument[], forget: string[]) => call<ZerothRun>("POST", `/${project}/runs`, { documents, forget, check: true }),
   run: (project: string, id: string) => call<ZerothRun>("GET", `/${project}/runs/${id}`),
