@@ -7,7 +7,7 @@ import { inKnowledge, isPrivate, KNOWLEDGE, PRIVATE_FOLDER, type VaultDream, typ
 import { Button } from "@markbase/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@markbase/ui/dialog";
 import { RelativeTime } from "@markbase/ui/relative-time";
-import { fetchDocList } from "./doc-list-fetch";
+import { refreshDocList } from "./doc-list-fetch";
 import type { VaultMeta } from "./new-vault-modal";
 import { vaultDreamPath } from "./use-has-dream";
 
@@ -37,7 +37,8 @@ function FirstDream({ vaultId, kind }: { vaultId: string; kind: VaultKind }) {
   const [paths, setPaths] = useState<(string | null)[] | null>(null);
   useEffect(() => {
     let live = true;
-    fetchDocList<{ docs?: { path: string | null }[] }>(`/api/v1/docs?vault=${encodeURIComponent(vaultId)}`)
+    // Not the list from memory: files may have come from the disk since, and a person decides by these numbers.
+    refreshDocList<{ docs?: { path: string | null }[] }>(`/api/v1/docs?vault=${encodeURIComponent(vaultId)}`)
       .then((list) => live && setPaths((list.docs ?? []).map((d) => d.path)))
       // Without the numbers, the words still say which files.
       .catch(() => {});
@@ -65,6 +66,8 @@ export function DreamDialog({ vault, onClose, onFiles }: { vault: VaultMeta; onC
   const url = vaultDreamPath(vault.id);
   const [dream, setDream] = useState<VaultDream | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** Counts the asks that failed: one that fails as the last one did calls for another too. */
+  const [failures, setFailures] = useState(0);
   /** Why the last start did not happen. Stays until the next one. */
   const [refused, setRefused] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
@@ -88,13 +91,17 @@ export function DreamDialog({ vault, onClose, onFiles }: { vault: VaultMeta; onC
       api
         .json<VaultDream>(url, { cache: "no-store" })
         .then((next) => live && show(next))
-        .catch((e: Error) => live && setError(e.message || "Couldn't ask how the dream is going."));
+        .catch((e: Error) => {
+          if (!live) return;
+          setError(e.message || "Couldn't ask how the dream is going.");
+          setFailures((n) => n + 1);
+        });
     const timer = setTimeout(() => void ask(), dream || error ? ASK_EVERY_MS : 0);
     return () => {
       live = false;
       clearTimeout(timer);
     };
-  }, [url, dream, error, show]);
+  }, [url, dream, error, show, failures]);
 
   async function start() {
     setStarting(true);
