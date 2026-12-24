@@ -172,12 +172,18 @@ insert into docs.assets (vault_id, owner_id, path, sha256, size_bytes) values
   ('00000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-0000000000a2', 'assets/image.png', 'tim image', 1),
   ('00000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-0000000000a1', 'assets/olga.png', 'olga', 1),
   ('00000000-0000-0000-0000-0000000000f2', '00000000-0000-0000-0000-0000000000a2', 'assets/image.png', 'another image', 1);
+-- Their own file is at the second place the image would go.
+insert into docs.assets (id, vault_id, owner_id, path, sha256, size_bytes) values
+  ('abcd1234-0000-0000-0000-000000000000', '00000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-0000000000a2', 'assets/logo.v2.png', 'tim logo', 1),
+  (default, '00000000-0000-0000-0000-0000000000f2', '00000000-0000-0000-0000-0000000000a2', 'assets/logo.v2.png', 'another logo', 1),
+  (default, '00000000-0000-0000-0000-0000000000f2', '00000000-0000-0000-0000-0000000000a2', 'Private/assets/logo.v2.png', 'a third logo', 1);
 select docs.remove_vault_member('00000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-0000000000a2');
 select is((select array_agg(token order by token) from docs.links where revoked_at is null), array['olgas', 'tims own'], 'a link they made to what stays is closed, not the owner''s, nor one to what they take along');
 select is((select array_agg(token order by token) from docs.vault_invites where vault_id = '00000000-0000-0000-0000-0000000000f1' and accepted_at is null), array['late', 'vic'], 'an invite still waiting for them is gone');
 select is(docs.accept_vault_invite('tim-2', '00000000-0000-0000-0000-0000000000a2', 'tim@test.local'), null, 'so it does not let them back in');
 select is((select array_agg(path || ' ' || sha256 || ' ' || coalesce(stored_in::text, 'here') order by path collate "C") from docs.assets where vault_id = '00000000-0000-0000-0000-0000000000f2'),
-  array['Private/assets/image.png tim image 00000000-0000-0000-0000-0000000000f1', 'assets/image.png another image here', 'assets/tim.png tim 00000000-0000-0000-0000-0000000000f1'],
+  array['Private/assets/image.png tim image 00000000-0000-0000-0000-0000000000f1', 'Private/assets/logo.v2-abcd1234.png tim logo 00000000-0000-0000-0000-0000000000f1', 'Private/assets/logo.v2.png a third logo here',
+    'assets/image.png another image here', 'assets/logo.v2.png another logo here', 'assets/tim.png tim 00000000-0000-0000-0000-0000000000f1'],
   'their images go along, over nothing that is there, and nobody else''s do');
 select is(pg_temp.may('a2'), array['Plan viewer'], 'someone who left keeps only what was shared with them by itself');
 select is((select owner_id from docs.documents where title = 'Tim shared'), '00000000-0000-0000-0000-0000000000a1'::uuid, 'what they shared stays, as the owner''s');

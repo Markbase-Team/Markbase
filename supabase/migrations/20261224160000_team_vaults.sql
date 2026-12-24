@@ -290,8 +290,10 @@ $$;
 
 -- A person's private files in a vault go home: to their own oldest vault, made
 -- if they have none, and are private there. The images they uploaded go along,
--- at the same path, or in Private when something else is at it. The vault keeps
--- its own row of each, for the documents they shared.
+-- at the same path, or in Private when something else is at it, and under a
+-- name of their own when that is taken too. The vault keeps its row of each: the
+-- API, which can tell which ones the documents they shared show, gives those to
+-- the vault's owner and drops the rest.
 create function docs.send_private_home(vault uuid, member uuid)
 returns void language plpgsql security invoker set search_path = '' as $$
 declare
@@ -307,7 +309,7 @@ begin
       limit 1
     ) place
    where d.vault_id = vault and d.owner_id = member and not docs.shared_in_team(place.path, place.is_dream);
-  if gone is null then
+  if gone is null and not exists (select 1 from docs.assets a where a.vault_id = vault and a.owner_id = member) then
     return;
   end if;
   select v.id into home from docs.vaults v where v.owner_id = member and v.id <> vault order by v.created_at, v.id limit 1;
@@ -323,10 +325,20 @@ begin
    where d.id = any (gone);
 
   insert into docs.assets (vault_id, path, sha256, size_bytes, content_type, owner_id, stored_in)
-  select home,
-         case when exists (select 1 from docs.assets h where h.vault_id = home and h.path = a.path and h.sha256 <> a.sha256) then 'Private/' || a.path else a.path end,
-         a.sha256, a.size_bytes, a.content_type, member, coalesce(a.stored_in, a.vault_id)
+  select home, free.path, a.sha256, a.size_bytes, a.content_type, member, coalesce(a.stored_in, a.vault_id)
     from docs.assets a
+    cross join lateral (
+      select p.path from (values
+        (1, a.path),
+        (2, 'Private/' || a.path),
+        (3, 'Private/' || regexp_replace(a.path, '(\.[^./]*)?$', '-' || left(a.id::text, 8) || '\1'))
+      ) p (nth, path)
+      where p.nth = 3
+         or not exists (select 1 from docs.assets h where h.vault_id = home and h.path = p.path and h.sha256 <> a.sha256)
+            and (p.nth = 1 or not exists (select 1 from docs.assets o where o.vault_id = vault and o.owner_id = member and o.path = p.path))
+      order by p.nth
+      limit 1
+    ) free
    where a.vault_id = vault and a.owner_id = member
   on conflict (vault_id, path) do nothing;
 end;
