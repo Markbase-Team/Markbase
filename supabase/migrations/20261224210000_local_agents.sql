@@ -6,7 +6,7 @@
 --
 -- Adds only: no code reads or writes these yet. The code that does ships after.
 
--- An agent's id (AGENT_IDS in @markbase/shared/connect-links). Null: the server's own model.
+-- An agent's id (AGENT_IDS in @markbase/shared/agents). Null: the server's own model.
 alter table docs.dreams add column agent text;
 
 -- What the computer that uses this key can run, as it last said: when it said
