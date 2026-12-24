@@ -73,8 +73,13 @@ async function documentsLeftOut(vaultId: string): Promise<string[]> {
   return (data as { doc_id: string }[]).map((r) => r.doc_id);
 }
 
-/** Tell Zeroth what people did to the dream's files. Returns each file's text, which the run works from. */
-async function sendEdits(vaultId: string, projectId: string, leftOut: readonly string[]): Promise<Map<string, string>> {
+/**
+ * Tell Zeroth what people did to the dream's files. Returns each file's text,
+ * which the run works from. When the run is to forget a document, the check's
+ * notes stay behind (`notes` false): one may tell what it said, and Zeroth does
+ * not know one a person has edited. The check writes those that still hold.
+ */
+async function sendEdits(vaultId: string, projectId: string, leftOut: readonly string[], notes: boolean): Promise<Map<string, string>> {
   const texts = new Map<string, string>();
   const files = await dreamFiles(vaultId);
   for (const page of await zeroth.pages(projectId)) {
@@ -89,12 +94,17 @@ async function sendEdits(vaultId: string, projectId: string, leftOut: readonly s
     }
     const body = await readDocCrdt(file.id, file.content, getMarkdown);
     texts.set(file.id, body);
-    if (body !== page.body || file.title !== page.title) await zeroth.editPage(projectId, page.id, { title: file.title.trim().slice(0, 200) || page.title, body });
+    const sent = notes ? body : linesOf(body).filter((line) => !CHECK_NOTE.test(line)).join("\n");
+    if (sent !== page.body || file.title !== page.title) await zeroth.editPage(projectId, page.id, { title: file.title.trim().slice(0, 200) || page.title, body: sent });
   }
   return texts;
 }
 
-/** What each document says, in the words people have accepted, with what it said when it was last read. */
+/**
+ * What each document says now, with what it said when it was last read. Changes
+ * nobody has accepted count, and what it says without them goes along, so the
+ * dream can say what rests on one.
+ */
 async function documentsFor(vaultId: string): Promise<ZerothDocument[]> {
   const documents: ZerothDocument[] = [];
   await inChunks(await documentsToDream(vaultId), async (rows) => {
@@ -103,9 +113,9 @@ async function documentsFor(vaultId: string): Promise<ZerothDocument[]> {
     const read = new Map((data as { doc_id: string; read: string | null }[]).map((r) => [r.doc_id, r.read]));
     const found = await Promise.all(
       rows.map(async (row): Promise<ZerothDocument> => {
-        const text = await readDocCrdt(row.id, row.content, acceptedMarkdown);
+        const { text, acceptedText } = await readDocCrdt(row.id, row.content, (doc) => ({ text: getMarkdown(doc), acceptedText: acceptedMarkdown(doc) }));
         const previousText = read.get(row.id);
-        return { id: row.id, title: row.title.trim().slice(0, 200) || "Untitled", text, updatedAt: row.updated_at, ...(previousText && previousText !== text ? { previousText } : {}) };
+        return { id: row.id, title: row.title.trim().slice(0, 200) || "Untitled", text, updatedAt: row.updated_at, ...(acceptedText !== text ? { acceptedText } : {}), ...(previousText && previousText !== text ? { previousText } : {}) };
       }),
     );
     documents.push(...found.filter((d) => d.text.trim()));
@@ -134,10 +144,10 @@ export async function startDream(vault: VaultRow): Promise<boolean> {
   let runId: string;
   try {
     const leftOut = await documentsLeftOut(vault.id);
-    const files = await sendEdits(vault.id, dream.project_id, leftOut);
     const documents = await documentsFor(vault.id);
     const madePrivate = await documentsMadePrivate(vault.id);
     const forget = [...new Set([...madePrivate, ...leftOut])];
+    const files = await sendEdits(vault.id, dream.project_id, leftOut, forget.length === 0);
     await inChunks(madePrivate, (ids) => dropConflictsFor(vault.id, ids));
     if (documents.length === 0 && forget.length === 0) return false;
     await retrySkippedConflicts(vault.id);
@@ -161,24 +171,25 @@ export async function startDream(vault: VaultRow): Promise<boolean> {
 }
 
 /**
- * A line the check adds beside another: it tells what both documents say, and
- * cites one. The next check adds it again. In both of Zeroth's wordings,
- * "Out of date: …" and "The line below is out of date: …".
+ * A line the check adds above others: what another document says of the same
+ * thing, or that nobody has accepted it yet. The next check adds it again. In
+ * both of Zeroth's wordings, "Out of date: …" and "The line below is out of
+ * date: …".
  */
-const CHECK_NOTE = /^\s*(?:[-*]\s)?\s*(?:the line below (?:is )?)?(?:disputed, ask a person|out of date|changes on \d{4}-\d{2}-\d{2}): /i;
+const CHECK_NOTE = /^\s*(?:[-*]\s)?\s*(?:the line below (?:is )?)?(?:disputed, ask a person|out of date|changes on \d{4}-\d{2}-\d{2}|not accepted yet): /i;
 
-/** A page's text without what these documents said, or null when nothing else was on it. Every line of a page cites its document. */
-export function withoutDocuments(body: string, docIds: readonly string[]): string | null {
+/** A page's text without what these documents said, or null when nothing else was on it. Every line of a page cites its document, but a note may tell what one said without citing it: all go, unless the check ran without these documents (`notes` false). */
+export function withoutDocuments(body: string, docIds: readonly string[], notes = true): string | null {
   if (docIds.length === 0) return body;
   const lines = linesOf(body);
   const kept = lines.filter((line) => !docIds.some((id) => line.includes(`](${id})`)));
-  if (kept.length === lines.length && !kept.some((line) => CHECK_NOTE.test(line))) return body;
-  const left = kept.filter((line) => !CHECK_NOTE.test(line));
+  if (kept.length === lines.length && !(notes && kept.some((line) => CHECK_NOTE.test(line)))) return body;
+  const left = kept.filter((line) => !notes || !CHECK_NOTE.test(line));
   return left.some((line) => line.trim() && !/^#{1,6}\s/.test(line)) ? left.join("\n") : null;
 }
 
-/** Save the pages a run left, each to its own file, without what the documents in `leaveOut` said. */
-async function savePages(vaultId: string, pages: readonly ZerothPage[], leaveOut: readonly string[]): Promise<void> {
+/** Save the pages a run left, each to its own file, without what the documents in `leaveOut` said (`notes`: see `withoutDocuments`). */
+async function savePages(vaultId: string, pages: readonly ZerothPage[], leaveOut: readonly string[], notes: boolean): Promise<void> {
   const files = await dreamFiles(vaultId);
   const bases = new Map<string, string | null>();
   await inChunks([...files.values()], async (some) => {
@@ -198,7 +209,7 @@ async function savePages(vaultId: string, pages: readonly ZerothPage[], leaveOut
     }
     // A page made and merged away in one run never had a file, and needs none.
     if (page.status !== "live" && !file) continue;
-    const body = page.status === "live" ? withoutDocuments(page.body, leaveOut) : null;
+    const body = page.status === "live" ? withoutDocuments(page.body, leaveOut, notes) : null;
     if (page.status === "live" && body === null) {
       if (file) await deleteDreamPage(vaultId, page.id);
       continue;
@@ -238,11 +249,14 @@ export async function checkDream(vaultId: string): Promise<DreamStatus> {
     if (run.result?.check && !(await applyCheck(vaultId, run.result.check))) return running;
     // A run takes a while: a document it read may have been made private since.
     const leaveOut = await documentsMadePrivate(vaultId);
+    // One made private before the run was not sent, and older notes were left behind, so no note is about it.
+    let notes = !run.result?.check;
     await inChunks(leaveOut, async (ids) => {
-      const { error } = await db().from("dream_texts").update({ read: LEFT_OUT }).eq("vault_id", vaultId).in("doc_id", ids);
+      const { data, error } = await db().from("dream_texts").update({ read: LEFT_OUT }).eq("vault_id", vaultId).in("doc_id", ids).select("sent");
       if (error) throw error;
+      if ((data as { sent: string | null }[]).some((r) => r.sent !== null)) notes = true;
     });
-    await savePages(vaultId, await zeroth.pages(dream.project_id), leaveOut);
+    await savePages(vaultId, await zeroth.pages(dream.project_id), leaveOut, notes);
     const failed = run.result?.dream.failed.map((f) => f.docId) ?? [];
     const reason = run.error ?? (failed.length ? `${failed.length} ${failed.length === 1 ? "document" : "documents"} could not be read. The next run tries again.` : null);
     const { error } = await db().rpc("finish_dream", { vault: vaultId, run: dream.run_id, failed: [...failed, ...leaveOut], all_failed: run.result === null, reason });

@@ -139,7 +139,7 @@ describe.skipIf(!URL || !KEY || !ZEROTH_URL)("a vault's dream (live)", () => {
     expect(people).not.toContain("9000");
   }, 60_000);
 
-  it("follows a changed document, and reads only what people have accepted", async () => {
+  it("follows a changed document, and says what nobody has accepted yet", async () => {
     const { write, dream, files } = await setup();
     const id = await write("Fleet", "- gpu-fleet/eval host: H200");
     await dream();
@@ -147,7 +147,9 @@ describe.skipIf(!URL || !KEY || !ZEROTH_URL)("a vault's dream (live)", () => {
 
     await setMarkdown(id, "- gpu-fleet/eval host: B300");
     await dream();
-    expect((await files()).get("dream/gpu-fleet.md")).toEqual(first);
+    const waiting = (await files()).get("dream/gpu-fleet.md")!;
+    expect(waiting.id).toBe(first.id);
+    expect(waiting.text).toMatch(/Not accepted yet: the line below\.\n+.*eval host is B300/);
 
     const { acceptRevisions } = await import("@markbase/shared/docs");
     await S.editDocCrdt(id, "", { actor: me }, (doc) => acceptRevisions(doc, "all"));
@@ -155,6 +157,17 @@ describe.skipIf(!URL || !KEY || !ZEROTH_URL)("a vault's dream (live)", () => {
     const now = (await files()).get("dream/gpu-fleet.md")!;
     expect(now.id).toBe(first.id);
     expect(now.text).toContain("eval host is B300");
+    expect(now.text).not.toContain("Not accepted yet");
+  }, 60_000);
+
+  it("corrects no document because of a change nobody has accepted: a person chooses", async () => {
+    const { write, text, dream } = await setup();
+    const plan = await write("Plan", "The trial is 30 days.");
+    const decisions = await write("Decisions", "Nothing yet.");
+    await setMarkdown(decisions, "The trial is 14 days as decided on 12 December.");
+    await dream();
+    expect(await text(plan)).toBe("The trial is 30 days.");
+    expect(await S.conflictsOf(plan)).toMatchObject([{ newer: null, reason: expect.stringContaining("What Decisions says is not accepted yet."), other: { docId: decisions } }]);
   }, 60_000);
 
   it("keeps a person's edits to a dream file, made before a run or during it", async () => {
@@ -224,6 +237,40 @@ describe.skipIf(!URL || !KEY || !ZEROTH_URL)("a vault's dream (live)", () => {
     await S.setDocumentPath(secret, "Knowledge/Private.md");
     await dream();
     expect((await files()).get("dream/gpu-fleet.md")!.text).toContain("owner is Sam");
+  }, 60_000);
+
+  it("keeps the notes on other pages when a document is made private before the run", async () => {
+    const { write, dream, files } = await setup();
+    const secret = await write("Secret", "- diary/mood: blue");
+    const fleet = await write("Fleet", "- gpu-fleet/eval host: H200");
+    await setMarkdown(fleet, "- gpu-fleet/eval host: B300");
+    await dream();
+    expect((await files()).get("dream/gpu-fleet.md")!.text).toContain("Not accepted yet");
+    await S.setDocumentPath(secret, "Private/Secret.md");
+    await dream();
+    const made = await files();
+    expect([...made.keys()]).toEqual(["dream/gpu-fleet.md"]);
+    expect(made.get("dream/gpu-fleet.md")!.text).toContain("Not accepted yet");
+  }, 60_000);
+
+  it.each(["before the run", "during it"])("leaves no edited note that tells what a document made private %s said", async (when) => {
+    const { vault, write, dream, finish, files } = await setup();
+    const pay = await write("Pay", "The wage is 9000 euro.\n\n- people/pay: CANARY");
+    await write("Other", "The wage is 8000 euro.\n\n- people/office: Riga");
+    await dream();
+    const page = (await files()).get("dream/people.md")!;
+    await setMarkdown(page.id, `Disputed, ask a person: the line below. Ask Sam. One says 9000 euro. [Other](x): "8000 euro"\n\n${page.text}`);
+    if (when === "before the run") {
+      await S.setDocumentPath(pay, "Private/Pay.md");
+      await dream();
+    } else {
+      expect(await S.startDream(vault)).toBe(true);
+      await S.setDocumentPath(pay, "Private/Pay.md");
+      await finish();
+    }
+    const text = (await files()).get("dream/people.md")!.text;
+    expect(text).toContain("office is Riga");
+    expect(text).not.toMatch(/9000|CANARY/);
   }, 60_000);
 
   it("takes up a run whose start it never heard back about", async () => {

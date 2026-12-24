@@ -9,6 +9,8 @@ export interface ZerothDocument {
   id: string;
   title: string;
   text: string;
+  /** What it says without the changes nobody has accepted yet, when it has some. */
+  acceptedText?: string;
   /** What it said when it was last read. */
   previousText?: string;
   updatedAt: string;

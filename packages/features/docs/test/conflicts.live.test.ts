@@ -81,6 +81,50 @@ describe.skipIf(!URL || !KEY)("disagreements between documents (live)", () => {
     expect(await states()).toEqual({ [found.id]: "changed", [again.id]: "changed" });
   }, 60_000);
 
+  it("asks a person, and writes nothing, when rejecting its correction brought back older words", async () => {
+    const { write, text, edit, apply } = await setup();
+    const [plan, now] = [await write("Plan", "Trial: 30 days."), await write("New", "Trial is 14 days.")];
+    await edit(plan, "Trial: 20 days.");
+    await apply([between("outdated", [plan, "Trial: 20 days.", "Trial: 14 days."], [now, "Trial is 14 days."])]);
+    expect(await text(plan)).toBe("Trial: 14 days.");
+    await S.editDocCrdt(plan, "", { actor: me }, (doc) => rejectRevisions(doc, "all"));
+    await apply([between("outdated", [plan, "Trial: 30 days.", "Trial: 14 days."], [now, "Trial is 14 days."])]);
+    expect(await text(plan)).toBe("Trial: 30 days.");
+    expect(await C.conflictsOf(plan)).toMatchObject([{ newer: "other" }]);
+  }, 60_000);
+
+  it("corrects a second passage the same words overtook, while the first correction stands", async () => {
+    const { write, text, apply } = await setup();
+    const [plan, now] = [await write("Plan", "Trial: 30 days.\n\nPay after 30 days."), await write("New", "Trial is 14 days.")];
+    await apply([
+      between("outdated", [plan, "Trial: 30 days.", "Trial: 14 days."], [now, "Trial is 14 days."]),
+      between("outdated", [plan, "Pay after 30 days.", "Pay after 14 days."], [now, "Trial is 14 days."]),
+    ]);
+    expect(await text(plan)).toBe("Trial: 14 days.\n\nPay after 14 days.");
+  }, 60_000);
+
+  it("acts again on an open one once the change it rests on is accepted, and leaves a settled one", async () => {
+    const { write, text, apply, states } = await setup();
+    const [plan, now] = [await write("Plan", "Trial: 30 days."), await write("New", "Trial is 14 days.")];
+    const waiting = { ...between("conflict", [plan, "Trial: 30 days.", "Trial: 14 days."], [now, "Trial is 14 days."], "same"), how: "They differ. What New says is not accepted yet." };
+    const accepted = between("outdated", [plan, "Trial: 30 days.", "Trial: 14 days."], [now, "Trial is 14 days."], "same");
+    await apply([waiting]);
+    expect(await text(plan)).toBe("Trial: 30 days.");
+    await apply([{ ...waiting, how: "They differ." }]);
+    expect(await C.conflictsOf(plan)).toMatchObject([{ reason: "They differ." }]);
+    await apply([accepted]);
+    expect(await text(plan)).toBe("Trial: 14 days.");
+    expect(await states()).toEqual({ same: "changed" });
+
+    const [a, b] = [await write("A", "Seats: 5."), await write("B", "Seats: 9.")];
+    const seats = between("conflict", [a, "Seats: 5.", "Seats: 9."], [b, "Seats: 9."], "seats");
+    await apply([seats]);
+    await S.settleConflict((await C.conflictsOf(a))[0], "both", me);
+    await apply([{ ...seats, kind: "outdated", sides: [{ ...seats.sides[0], role: "outdated" }, { ...seats.sides[1], role: "cause" }] }]);
+    expect(await text(a)).toBe("Seats: 5.");
+    expect((await states()).seats).toBe("settled");
+  }, 60_000);
+
   it("leaves the text to a person when nobody could reject the change, or there are no words to put in", async () => {
     const { write, text, apply } = await setup();
     const [off, vague, live, now] = [await write("Off", "Price: 5."), await write("Vague", "Price: 6."), await write("Live", "Price: 8."), await write("New", "Price: 7.")];

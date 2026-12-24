@@ -58,6 +58,12 @@ describe("a page, when a document it cites was made private during the run", () 
     expect(withoutDocuments(body, [])).toBe(body);
     // A note alone may still tell what it said.
     expect(withoutDocuments(`${KEEP}\nDisputed, ask a person: Pay says 9000. [Keep](d2): "pay: 1"`, ["d1"])).toBe(KEEP);
+    expect(withoutDocuments(`${KEEP}\n${PAY}\n- Not accepted yet: the 2 lines below.\n${PAY}`, ["d1"])).toBe(KEEP);
+  });
+  it("keeps the notes of a check that ran without that document", () => {
+    const noted = `- Not accepted yet: the line below.\n${KEEP}`;
+    expect(withoutDocuments(noted, ["d1"], false)).toBe(noted);
+    expect(withoutDocuments(`${noted}\n${PAY}`, ["d1"], false)).toBe(noted);
   });
   it.each([
     "Disputed, ask a person",
