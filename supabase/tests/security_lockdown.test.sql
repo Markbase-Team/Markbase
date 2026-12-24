@@ -112,6 +112,7 @@ select is(has_function_privilege(r, f, 'EXECUTE'), false, format('%s cannot call
 from unnest(array[
   'public.sweep_unconfirmed_api_keys()',
   'docs.convert_folder_to_vault(uuid, text, jsonb)',
+  'docs.show_images(uuid, text[], text[])',
   -- stage 2: the change feed is the API's, and the topic parser is the
   -- capability function's own business
   'docs.crdt_changes(uuid, timestamptz, uuid, boolean)',
