@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { checkpoint, createDoc, getMarkdown } from "@markbase/shared/docs";
+import { FIRST_PROMPT } from "@markbase/shared/connect-links";
 import type { Doc as YDoc } from "yjs";
 
 // A new account's Welcome document meets track changes in use: it is made,
@@ -77,5 +78,12 @@ describe("the Welcome document", () => {
     const text = getMarkdown(doc);
     expect(text).toContain("**Comments.**");
     expect(comments[0].anchorFrom).toBeGreaterThan(0);
+  });
+
+  it("sends the person to Connections with the same first prompt, not to the command line", async () => {
+    await seedWelcomeDoc("user_1", "vault_1");
+    expect(created[0].content).toContain("Open **Connections** in the sidebar");
+    expect(created[0].content).toContain(`> ${FIRST_PROMPT}`);
+    expect(created[0].content).not.toMatch(/npx|install-service|worker/i);
   });
 });
