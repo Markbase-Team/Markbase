@@ -277,7 +277,7 @@ export function pendingRevisions(input: RevisionsInput): PendingRevisions {
   removed.sort((x, y) => x.before - y.before);
   revisions.sort((x, y) => idOrder(x.id) - idOrder(y.id));
 
-  const changes: InlineChanges = { ...none, mode: modeOf(units, removed, current.units.length), units, removed };
+  const changes: InlineChanges = { ...none, mode: modeOf(units, removed), units, removed };
   return { tracking: review.tracking, base, changes, revisions, history };
 }
 

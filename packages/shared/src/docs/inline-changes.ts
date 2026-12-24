@@ -51,12 +51,10 @@ export interface RemovedRun {
 export type InlineChangesMode =
   /** Nothing to mark. */
   | "none"
-  /** Mark the changes in the text. */
+  /** Mark the changes in the text, however much of it they are: each one is waiting to be accepted or rejected. */
   | "inline"
   /** No baseline: the reader never saw it. A banner, not every line marked. */
-  | "new"
-  /** Most of it changed: a banner, with the marks one click away. */
-  | "rewrite";
+  | "new";
 
 /**
  * What the changes are counted from: what is not accepted yet (track changes,
@@ -139,9 +137,6 @@ interface Removal {
   at: string;
 }
 
-/** Share of units changed above which the text reads as rewritten, for a document of at least REWRITE_MIN units. */
-const REWRITE_SHARE = 0.5;
-const REWRITE_MIN = 4;
 /** Edits by two or more authors, this many in all, read as back and forth. */
 const CHURN_EDITS = 3;
 
@@ -207,10 +202,8 @@ export function touchesSince(versions: readonly TimelineVersion[], since: number
   return baseline ? replay(versions, baseline, markdown).state.map((u) => u.touches) : null;
 }
 
-/** The changes as a rule, from the units changed and removed: inline, none, or a rewrite. */
-export function modeOf(units: readonly UnitChange[], removed: readonly RemovedRun[], total: number): InlineChangesMode {
-  const touched = units.filter((u) => u.kind !== "format").length + removed.reduce((n, r) => n + r.texts.length, 0);
-  if (total >= REWRITE_MIN && touched / Math.max(total, 1) > REWRITE_SHARE) return "rewrite";
+/** Whether there is anything to mark, from the units changed and removed. */
+export function modeOf(units: readonly UnitChange[], removed: readonly RemovedRun[]): InlineChangesMode {
   return units.length + removed.length ? "inline" : "none";
 }
 
@@ -254,7 +247,7 @@ function tracked(input: ChangesInput): { changes: InlineChanges; touches: Map<nu
     });
   }
   removed.sort((a, b) => a.before - b.before);
-  return { changes: { mode: modeOf(units, removed, current.length), since, from, latest, created, units, removed, total: current.length }, touches };
+  return { changes: { mode: modeOf(units, removed), since, from, latest, created, units, removed, total: current.length }, touches };
 }
 
 /** The units of `markdown`, walked from `baseline` version by version, and what was removed on the way. */

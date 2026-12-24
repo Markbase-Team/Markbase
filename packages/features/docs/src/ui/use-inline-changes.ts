@@ -44,9 +44,6 @@ export interface InlineChangesView {
   /** Whether the marks show. Hiding them accepts nothing. */
   shown: boolean;
   setShown: (shown: boolean) => void;
-  /** A rewrite shows a banner; this shows its marks anyway. */
-  showRewrite: boolean;
-  setShowRewrite: (show: boolean) => void;
   /** Whether edits become revisions; null when the answer does not say (not an editor, or not loaded). */
   tracking: boolean | null;
   /** An accept, a reject or a switch is on its way. */
@@ -71,7 +68,6 @@ export function useInlineChanges(
 ): InlineChangesView {
   const docFetch = useDocFetch();
   const [shown, setShownState] = useState(() => readStorage(SHOWN_KEY) !== "off");
-  const [rewrite, setRewrite] = useState<{ docId: string; show: boolean }>({ docId, show: false });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const raw = timeline?.changes ?? null;
@@ -90,8 +86,6 @@ export function useInlineChanges(
     writeStorage(SHOWN_KEY, s ? "on" : "off");
     setShownState(s);
   }, []);
-  const showRewrite = rewrite.docId === docId && rewrite.show;
-  const setShowRewrite = useCallback((s: boolean) => setRewrite({ docId, show: s }), [docId]);
 
   /** Send one change of the review state, then read the timeline again whatever came of it. */
   const send = useCallback(
@@ -139,12 +133,11 @@ export function useInlineChanges(
     [docFetch, docId, since],
   );
   const marks = useMemo((): ChangeMarks | null => {
-    if (!changes || !shown) return null;
-    if (changes.mode === "inline" || (changes.mode === "rewrite" && showRewrite)) {
-      return { units: changes.units, removed: changes.removed, history, ...(base === null ? {} : { review }) };
-    }
-    return null;
-  }, [changes, shown, showRewrite, history, base, review]);
+    // By what there is to mark, not by `mode`: an older server still answers
+    // "rewrite" for a document mostly changed, and its marks show like any other's.
+    if (!changes || !shown || changes.units.length + changes.removed.length === 0) return null;
+    return { units: changes.units, removed: changes.removed, history, ...(base === null ? {} : { review }) };
+  }, [changes, shown, history, base, review]);
 
-  return { changes, marks, shown, setShown, showRewrite, setShowRewrite, tracking, busy, error, review, setTracking };
+  return { changes, marks, shown, setShown, tracking, busy, error, review, setTracking };
 }
