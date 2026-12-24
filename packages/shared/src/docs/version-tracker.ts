@@ -1,5 +1,6 @@
 import * as Y from "yjs";
 import { getMarkdown, observeMarkdown, type Origin } from "./crdt";
+import { CATCH_UP_ORIGIN } from "./transport";
 import { checkpoint, listVersions, shouldCheckpoint, versionContent, versionCount, type VersionCredit } from "./versions";
 
 // When a client that holds a live Y.Doc should cut a version, and the one rule
@@ -45,6 +46,9 @@ export class VersionTracker {
       // keep going regardless — content matters more than its history
     }
     this.detach = observeMarkdown(doc, (origin) => {
+      // Text this client had missed, fetched late: an edit made here before it
+      // came is still this client's to record.
+      if (origin === CATCH_UP_ORIGIN) return;
       this.lastEditAt = Date.now();
       this.lastOrigin = origin;
     });

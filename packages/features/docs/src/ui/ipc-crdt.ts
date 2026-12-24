@@ -46,6 +46,10 @@ class IpcDocStore implements DocStore {
   save(docId: string, snapshot: Uint8Array): Promise<void> {
     return this.api.save(docId, snapshot);
   }
+
+  loadNewer(docId: string): Promise<Uint8Array | null> {
+    return this.api.loadNewer(docId);
+  }
 }
 
 /**

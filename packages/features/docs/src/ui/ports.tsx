@@ -260,6 +260,8 @@ export interface CrdtPort {
   /** Whether the host already holds this document's snapshot. */
   has(docId: string): Promise<boolean>;
   save(docId: string, bytes: Uint8Array): Promise<void>;
+  /** Ask the cloud, past the disk, for a snapshot newer than the host has passed on; null when there is none. */
+  loadNewer(docId: string): Promise<Uint8Array | null>;
   /** The host has a newer snapshot of a document — a stale cache catching up,
    *  or an edit made elsewhere that its poll of the API found. Applied as an
    *  ordinary update; a whole snapshot merges. Returns an unsubscribe. */

@@ -39,6 +39,8 @@ import type { CrdtPort, DocsPorts, LocalFilePort } from "./ports";
 export interface DocSession {
   /** Write anything a debounce is holding. */
   flush(): void;
+  /** Fetch anything missed. False when it could not ask, and the document may be behind. */
+  catchUp(): Promise<boolean>;
   /** Stop syncing. Anything pending is written first. */
   close(): void;
 }
@@ -105,7 +107,20 @@ class DocCrdtPool {
   constructor(
     private readonly crdt: CrdtPort | null,
     private readonly localFile: LocalFilePort | null
-  ) {}
+  ) {
+    // A tab in the background, or a computer asleep, can lose its connection
+    // without being told. Coming back is when someone looks at the document.
+    if (typeof window === "undefined") return;
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") this.catchUpInUse();
+    });
+    window.addEventListener("online", () => this.catchUpInUse());
+  }
+
+  /** Bring every document someone has open up to date. An idle one waits until it is opened again. */
+  private catchUpInUse(): void {
+    for (const slot of this.slots.values()) if (slot.refCount > 0) void slot.entry?.session.catchUp();
+  }
 
   // Which transport the sync engine gets.
   //
@@ -190,6 +205,7 @@ class DocCrdtPool {
         return store.load(id);
       },
       save: (id: string, snapshot: Uint8Array, images?: string[]): Promise<void> => store.save(id, snapshot, images),
+      ...(store.loadNewer ? { loadNewer: (id: string) => store.loadNewer!(id) } : {}),
     };
   }
 
@@ -253,6 +269,8 @@ class DocCrdtPool {
       };
       slot = created;
       this.slots.set(docId, slot);
+    } else if (slot.refCount === 0) {
+      void slot.entry?.session.catchUp(); // idle since it was last looked at
     }
     slot.refCount++;
     slot.lastUsed = Date.now();

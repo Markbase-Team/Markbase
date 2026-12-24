@@ -59,15 +59,16 @@ export class SupabaseDocPubSub implements DocPubSub {
   // server its secret-key one. This file runs in both, so it names neither.
   constructor(private readonly client: SupabaseClient) {}
 
-  private ensure(docId: string): RealtimeChannel {
-    let ch = this.channels.get(docId);
-    if (!ch) {
-      ch = this.client.channel(docTopic(docId), {
-        config: { broadcast: { self: false }, private: true },
-      });
-      this.channels.set(docId, ch);
-    }
+  private open(docId: string): RealtimeChannel {
+    const ch = this.client.channel(docTopic(docId), {
+      config: { broadcast: { self: false }, private: true },
+    });
+    this.channels.set(docId, ch);
     return ch;
+  }
+
+  private ensure(docId: string): RealtimeChannel {
+    return this.channels.get(docId) ?? this.open(docId);
   }
 
   /**
@@ -87,19 +88,46 @@ export class SupabaseDocPubSub implements DocPubSub {
     await sendOn(this.ensure(docId), docId, { u: bytesToBase64(update) });
   }
 
-  subscribe(docId: string, onUpdate: (update: Uint8Array) => void): () => void {
-    const ch = this.ensure(docId);
-    ch.on("broadcast", { event: UPDATE_EVENT }, (msg: { payload: { u: string } }) =>
-      onUpdate(base64ToBytes(msg.payload.u))
-    );
-    ch.subscribe();
+  subscribe(docId: string, onUpdate: (update: Uint8Array) => void, onJoined?: () => void): () => void {
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let current: RealtimeChannel;
+
+    const listen = (ch: RealtimeChannel, closes: number): void => {
+      current = ch;
+      ch.on("broadcast", { event: UPDATE_EVENT }, (msg: { payload: { u: string } }) =>
+        onUpdate(base64ToBytes(msg.payload.u))
+      );
+      ch.subscribe((status) => {
+        if (stopped || current !== ch) return;
+        if (status === "SUBSCRIBED") {
+          closes = 0;
+          onJoined?.();
+          return;
+        }
+        // realtime-js joins again by itself after an error or a lost socket.
+        // A channel the SERVER closed (its token ran out in a background tab)
+        // is dropped for good, so it needs a new one.
+        if (status !== "CLOSED") return;
+        clearTimeout(timer);
+        timer = setTimeout(() => listen(this.open(docId), closes + 1), rejoinDelay(closes));
+      });
+    };
+    listen(this.ensure(docId), 0);
+
     return () => {
-      const c = this.channels.get(docId);
-      if (!c) return;
+      stopped = true;
+      clearTimeout(timer);
+      if (this.channels.get(docId) !== current) return;
       this.channels.delete(docId);
-      void this.client.removeChannel(c).catch(() => {});
+      void this.client.removeChannel(current).catch(() => {});
     };
   }
+}
+
+/** How long to wait before opening a channel again the server has closed `closes` times running. */
+function rejoinDelay(closes: number): number {
+  return Math.min(1_000 * 2 ** closes, 30_000);
 }
 
 async function sendOn(

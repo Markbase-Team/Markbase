@@ -372,3 +372,33 @@ describe("changing the pace of asking (sync nudges)", () => {
     }
   });
 });
+
+describe("ApiCrdtTransport: a save that lands on top of someone else's edit", () => {
+  it("still hears of that edit, though its own save has the newer version", async () => {
+    const api = new FakeApi();
+    api.bump("d1", bytes(1));
+    const t = new ApiCrdtTransport(api.request);
+    await t.store.load("d1");
+    const heard: Uint8Array[] = [];
+    t.pubsub.subscribe("d1", (u) => heard.push(u));
+    api.bump("d1", bytes(2)); // theirs, not heard of yet
+    await t.store.save("d1", bytes(3)); // ours, merged with it
+    await t.poll();
+    expect(heard).toHaveLength(1);
+    await t.poll();
+    expect(heard).toHaveLength(1);
+    t.close();
+  });
+
+  it("loadNewer answers null when there is nothing newer, and the snapshot when there is", async () => {
+    const api = new FakeApi();
+    api.bump("d1", bytes(1));
+    const t = new ApiCrdtTransport(api.request);
+    await t.store.load("d1");
+    expect(await t.store.loadNewer!("d1")).toBeNull();
+    api.bump("d1", bytes(2));
+    expect(await t.store.loadNewer!("d1")).toEqual(bytes(2));
+    expect(await t.store.loadNewer!("d1")).toBeNull();
+    t.close();
+  });
+});

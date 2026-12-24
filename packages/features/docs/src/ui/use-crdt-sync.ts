@@ -114,7 +114,7 @@ export function useCrdtSync(
       // we have one, else open it. The pool keeps it alive after we release, so
       // switching back is a rebind — no snapshot refetch. Seeds from initialRef
       // only when the cloud CRDT is empty (first open).
-      const { doc, undo } = await docCrdtPool(ports).acquire(docId, initialRef.current);
+      const { doc, undo, session } = await docCrdtPool(ports).acquire(docId, initialRef.current);
       // The cleanup below always runs and releases this acquire, so bail without
       // releasing here (releasing again would double-count and evict a live doc).
       if (disposed) return;
@@ -146,9 +146,22 @@ export function useCrdtSync(
       // A corrupted version entry does not break live sync: the tracker starts
       // history fresh, and content, comments and new versions keep working.
       const versions = new VersionTracker(doc, EDITOR_ORIGIN);
+      // A version holds the whole text, so this window has to have all of it
+      // first: one recorded from a window that had missed edits reads as if
+      // the person deleted them. When the server cannot be asked, the version
+      // waits for a later tick.
+      let recording = false;
       const ticker = setInterval(() => {
-        if (!versions.due()) return;
-        versions.record({ author: authorRef.current });
+        if (recording || !versions.due()) return;
+        recording = true;
+        void session
+          .catchUp()
+          .then((current) => {
+            if (current && !disposed) versions.record({ author: authorRef.current });
+          })
+          .finally(() => {
+            recording = false;
+          });
       }, TICK_MS);
       stopTicker = () => {
         clearInterval(ticker);

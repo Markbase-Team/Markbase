@@ -385,6 +385,10 @@ const crdt: CrdtPort = {
   /** Whether main already holds this document's snapshot on disk. */
   has: (docId) => ipcRenderer.invoke("crdt:has", { docId }),
   save: (docId, bytes) => ipcRenderer.invoke("crdt:save", { docId, bytes }),
+  loadNewer: async (docId) => {
+    const bytes: Uint8Array | null = await ipcRenderer.invoke("crdt:loadNewer", { docId });
+    return bytes ? new Uint8Array(bytes) : null;
+  },
   /**
    * Hear when main has refreshed a document from the cloud. Live edits do NOT
    * come this way — they arrive on the renderer's own Realtime connection; this
