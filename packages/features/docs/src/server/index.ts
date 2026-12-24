@@ -155,4 +155,5 @@ export { indexDocProperties } from "./properties";
 export { queryDocuments } from "./query-documents";
 export { findSavedView, listSavedViews, saveView, type SavedView, type SavedViewEntry } from "./saved-views";
 export { ownHistory, textAndChange } from "./doc-history";
+export { deleteDreamPage, editAsDream, saveDreamPage, type DreamEdit, type DreamPage, type SavedDreamPage } from "./dream-files";
 export { revisionsAnswer, revisionsOf, type RevisionsAnswer } from "./revisions";
