@@ -23,6 +23,15 @@ const touch = (actor: typeof sam, text = "") => ({ version: 2, at: new Date().to
 const unit = (over: Partial<UnitChange> & { index: number }): UnitChange => ({ kind: "changed", was: null, authors: [claude], edits: 1, churn: false, ...over });
 
 const q = (ed: Editor, sel: string) => [...ed.view.dom.querySelectorAll(sel)];
+/** Open a chip as a click does: closed first, so one already open says it opened again. */
+const open = async (chip: Element) => {
+  const details = chip as HTMLDetailsElement;
+  if (details.open) {
+    details.open = false;
+    await new Promise((r) => setTimeout(r));
+  }
+  details.open = true;
+};
 /** In the text itself, not on a chip's panel. */
 const inText = (ed: Editor, sel: string) => q(ed, sel).filter((n) => !n.closest(".doc-change-pop"));
 
@@ -47,7 +56,7 @@ describe("DocInlineChanges", () => {
 
   it("keeps only the bar on a line mostly rewritten, and marks added, format and churn", async () => {
     const ed = editor();
-    const load = vi.fn(async () => [touch(codex, "2"), touch(claude, "too"), touch(codex, "")]);
+    const load = vi.fn(async (_index: number) => [touch(codex, "2"), touch(claude, "too"), touch(codex, "")]);
     setChangeMarks(ed, {
       units: [
         unit({ index: 0, kind: "added", authors: [sam] }),
@@ -74,6 +83,11 @@ describe("DocInlineChanges", () => {
     expect(chips[3].classList.contains("doc-change-chip--churn")).toBe(true);
     expect(chips[3].querySelector(".doc-change-pop-note")?.textContent).toContain("back and forth");
     // The panel says only what the text leaves out: a rewritten line, old then new, and new formatting.
+    expect(load).not.toHaveBeenCalled();
+    for (const c of chips) {
+      await open(c);
+      await vi.waitFor(() => expect(c.querySelector(".doc-change-history-text")).not.toBeNull());
+    }
     expect(chips.map((c) => c.querySelector(".doc-change-pop-what")?.textContent ?? null)).toEqual([
       null,
       "Something else entirely here Charges go to POST /v2/checkout now.",
@@ -83,24 +97,19 @@ describe("DocInlineChanges", () => {
     const rewritten = chips[1].querySelector(".doc-change-pop-what")!;
     expect(rewritten.querySelector("del")?.textContent).toBe("Something else entirely here");
     expect(rewritten.querySelector("ins")?.textContent).toBe("Charges go to POST /v2/checkout now.");
-    // The versions only behind History, asked for once.
+    // The versions come when the panel opens, asked for once; History hides them.
     const who = () => [...chips[3].querySelectorAll(".doc-change-history-row")].map((r) => r.querySelector(".doc-change-history-who")?.textContent ?? r.textContent);
     const toggle = chips[3].querySelector(".doc-change-history-toggle") as HTMLButtonElement;
     const list = chips[3].querySelector(".doc-change-history") as HTMLElement;
-    (chips[3] as HTMLDetailsElement).open = true;
-    chips[3].dispatchEvent(new Event("toggle"));
-    expect(load).not.toHaveBeenCalled();
-    expect(list.hidden).toBe(true);
-    toggle.click();
     expect(list.hidden).toBe(false);
-    expect(toggle.getAttribute("aria-expanded")).toBe("true");
-    expect(who()).toEqual(["Loading…"]);
     await vi.waitFor(() => expect(who()).toEqual(["v2 · Codex", "v2 · Jessie's Claude", "v2 · Codex"]));
     toggle.click();
     expect(list.hidden).toBe(true);
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
     toggle.click();
-    expect(load).toHaveBeenCalledTimes(1);
-    expect(load).toHaveBeenCalledWith(3);
+    expect(list.hidden).toBe(false);
+    await open(chips[3]);
+    expect(load.mock.calls).toEqual([[0], [1], [2], [3]]);
     // A list item's chip sits after its words, inside its line.
     expect(chips[3].closest("p")).not.toBeNull();
     ed.destroy();
@@ -110,11 +119,10 @@ describe("DocInlineChanges", () => {
     const ed = editor();
     const load = vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValue([touch(codex, "Older")]);
     setChangeMarks(ed, { units: [unit({ index: 1, was: "Old" })], removed: [], history: load });
-    const toggle = q(ed, ".doc-change-history-toggle")[0] as HTMLButtonElement;
-    toggle.click();
+    const [panel] = q(ed, ".doc-change-chip");
+    await open(panel);
     await vi.waitFor(() => expect(q(ed, ".doc-change-history-wait")[0]?.textContent).toContain("Couldn't load"));
-    toggle.click();
-    toggle.click();
+    await open(panel);
     await vi.waitFor(() => expect(q(ed, ".doc-change-history-text").map((n) => n.textContent)).toEqual(["Older"]));
     expect(q(ed, ".doc-change-history-wait")).toHaveLength(0);
     setChangeMarks(ed, { units: [unit({ index: 1, was: "Old", edits: 2 })], removed: [] });
@@ -156,7 +164,7 @@ describe("DocInlineChanges", () => {
     ed.destroy();
   });
 
-  it("shows a reworded line once, in the text, a nested line on its own", () => {
+  it("shows a reworded line once, in the text, a nested line on its own", async () => {
     const ed = editor("- Dream release\n  - Conflicts feature\n  - Tracked changes now\n");
     setChangeMarks(ed, { units: [unit({ index: 0, was: "Dream release\nConflicts feature\nTracked edits now" })], removed: [] });
     expect(q(ed, ".doc-change-del").map((n) => n.textContent)).toEqual(["edits "]);
@@ -165,21 +173,52 @@ describe("DocInlineChanges", () => {
     // No word differs, so no word is marked: the panel says why the line is.
     setChangeMarks(ed, { units: [unit({ index: 0, was: "Dream release Conflicts feature\nTracked changes now" })], removed: [] });
     expect(q(ed, ".doc-change-del, .doc-change-ins")).toHaveLength(0);
+    await open(q(ed, ".doc-change-chip")[0]);
+    await vi.waitFor(() => expect(q(ed, ".doc-change-pop-what")).toHaveLength(1));
     expect(q(ed, ".doc-change-pop-what").map((n) => n.textContent)).toEqual(["Only the spacing changed."]);
     ed.destroy();
   });
 
-  it("draws a chip again when the line says something else, not while it is typed in", () => {
+  it("says what the line says when it is opened, and is not drawn again while it is typed in", async () => {
     const ed = editor();
-    const marks = { units: [unit({ index: 1, was: "Old" })], removed: [] };
-    setChangeMarks(ed, marks);
-    const [first] = q(ed, ".doc-change-chip");
+    setChangeMarks(ed, { units: [unit({ index: 1, was: "Old" })], removed: [] });
+    const [chip] = q(ed, ".doc-change-chip");
     ed.commands.insertContentAt(ed.state.doc.child(0).nodeSize + ed.state.doc.child(1).nodeSize + 1, "Hi ");
-    expect(q(ed, ".doc-change-chip")[0]).toBe(first);
-    setChangeMarks(ed, { ...marks });
-    const [again] = q(ed, ".doc-change-chip");
-    expect(again).not.toBe(first);
-    expect(again.querySelector(".doc-change-pop-what ins")?.textContent).toMatch(/^Hi /);
+    expect(q(ed, ".doc-change-chip")[0]).toBe(chip);
+    await open(chip);
+    await vi.waitFor(() => expect(chip.querySelector(".doc-change-pop-what ins")?.textContent).toMatch(/^Hi /));
+    ed.destroy();
+  });
+
+  it("takes marks that come before the text does", async () => {
+    const ed = editor("");
+    setChangeMarks(ed, { units: [unit({ index: 0, was: "Something else" }), unit({ index: 1, was: "old" })], removed: [] });
+    ed.commands.setContent(markdownToDoc("A new line.\n\nold and more\n").toJSON());
+    const chips = q(ed, ".doc-change-chip");
+    expect(chips.map((c) => c.querySelector("summary")?.textContent)).toEqual(["Changed", "Changed"]);
+    await open(chips[0]);
+    await vi.waitFor(() => expect(chips[0].querySelector("ins")?.textContent).toBe("A new line."));
+    ed.destroy();
+  });
+
+  it("closes an open chip on a click elsewhere or Escape, not on one inside it", async () => {
+    const ed = editor();
+    setChangeMarks(ed, { units: [unit({ index: 1, was: "Old" })], removed: [], review: async () => {} });
+    const chip = q(ed, ".doc-change-chip")[0] as HTMLDetailsElement;
+    const settled = () => new Promise((r) => setTimeout(r));
+    await open(chip);
+    await settled();
+    chip.querySelector(".doc-change-pop")!.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+    expect(chip.open).toBe(true);
+    document.body.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+    expect(chip.open).toBe(false);
+    await settled();
+    await open(chip);
+    await settled();
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true }));
+    expect(chip.open).toBe(true);
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(chip.open).toBe(false);
     ed.destroy();
   });
 
@@ -306,11 +345,10 @@ describe("chip words and colors", () => {
   });
 
   it("says what happened to a line, with the name unless the run above has it", () => {
-    expect(chipLabel(unit({ index: 0, edits: 4 }), "Now")).toBe("Jessie's Claude · changed");
-    expect(chipLabel(unit({ index: 0, kind: "added" }), "Now", true)).toBe("Added");
-    expect(chipLabel(unit({ index: 0, kind: "format" }), "Now", true)).toBe("Formatting");
-    expect(chipLabel(unit({ index: 0, was: "Gone" }), "", true)).toBe("Removed");
-    expect(chipLabel(unit({ index: 0, kind: "added" }), "", true)).toBe("Added");
+    expect(chipLabel(unit({ index: 0, edits: 4 }), false)).toBe("Jessie's Claude · changed");
+    expect(chipLabel(unit({ index: 0, kind: "added" }), false, true)).toBe("Added");
+    expect(chipLabel(unit({ index: 0, kind: "format" }), false, true)).toBe("Formatting");
+    expect(chipLabel(unit({ index: 0, was: "Gone" }), true, true)).toBe("Removed");
   });
 
   it("makes runs of neighbors by the same people, removed lines between them too, never a churned line", () => {

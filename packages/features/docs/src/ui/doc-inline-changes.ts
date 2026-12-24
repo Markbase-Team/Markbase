@@ -20,9 +20,9 @@ import { diffTokens, forEachChangeUnit, unitText, unitWords, type ChangeTouch, t
 // Every changed line has a small chip after its last word. It opens to one
 // Accept and one Reject for that line alone. The text already shows what
 // changed, so the panel does not say it again; only what the text leaves out
-// is there (a line mostly rewritten: the old words struck, then the new). The
-// versions in between stay behind "History", asked for when it is opened, not
-// before: most are never opened.
+// is there (a line mostly rewritten: the old words struck, then the new). Under
+// that is the line's own history, version by version, asked for when the panel
+// opens, not before: most are never opened.
 //
 // Changes next to each other by the same people are a run. A line above the
 // run says who and how many, with Accept all and Reject all for the run, and
@@ -62,13 +62,7 @@ function reviewButtons(ids: string[], review: Review, all = false): HTMLElement 
   return row;
 }
 
-/** The marks, with what each marked unit said when they came: what Accept keeps. */
-interface Marked {
-  marks: ChangeMarks;
-  now: ReadonlyMap<number, string>;
-}
-
-const marksKey = new PluginKey<Marked | null>("docInlineChanges");
+const marksKey = new PluginKey<ChangeMarks | null>("docInlineChanges");
 
 /** Colors an author keeps across documents, picked from their name. */
 const PALETTE = ["#9cb800", "#3b82f6", "#a855f7", "#f97316", "#14b8a6", "#ec4899"] as const;
@@ -114,9 +108,9 @@ function avatars(authors: readonly EventActor[]): HTMLElement {
 const KIND_WORDS = { added: "added", changed: "changed", format: "formatting" } as const;
 
 /** The words on a line's chip. In a run the line above it has the name already. */
-export function chipLabel(u: UnitChange, now: string, inRun = false): string {
+export function chipLabel(u: UnitChange, emptied: boolean, inRun = false): string {
   // Its words are gone and the line is still there, an empty bullet: to the reader, removed.
-  const what = u.was && !now ? "removed" : KIND_WORDS[u.kind];
+  const what = emptied ? "removed" : KIND_WORDS[u.kind];
   return inRun ? what[0].toUpperCase() + what.slice(1) : `${namesOf(u.authors)} · ${what}`;
 }
 
@@ -138,19 +132,17 @@ function notInText(u: UnitChange, now: string): HTMLElement | null {
   return segments.some((s) => s.added || s.removed) ? null : el("p", "doc-change-pop-what", "Only the spacing changed.");
 }
 
-/** The link that opens a line's versions under it, asked for the first time, and again after one that failed. */
-function historyToggle(index: number, load: LoadHistory, resized: () => void): { button: HTMLButtonElement; list: HTMLElement } {
+/**
+ * A line's versions, shown when its panel opens, and the link that hides them.
+ * `show` asks for them the first time, and again after one that failed.
+ */
+function historyOf(index: number, load: LoadHistory, resized: () => void): { button: HTMLButtonElement; list: HTMLElement; show: () => void } {
   const button = el("button", "doc-change-history-toggle", "History");
   button.type = "button";
-  button.setAttribute("aria-expanded", "false");
+  button.setAttribute("aria-expanded", "true");
   const list = el("ol", "doc-change-history");
-  list.hidden = true;
   let asked = false;
-  button.addEventListener("click", (e) => {
-    e.preventDefault();
-    list.hidden = !list.hidden;
-    button.setAttribute("aria-expanded", String(!list.hidden));
-    resized();
+  const show = () => {
     if (list.hidden || asked) return;
     asked = true;
     list.replaceChildren();
@@ -158,8 +150,15 @@ function historyToggle(index: number, load: LoadHistory, resized: () => void): {
       asked = came;
       resized();
     });
+  };
+  button.addEventListener("click", (e) => {
+    e.preventDefault();
+    list.hidden = !list.hidden;
+    button.setAttribute("aria-expanded", String(!list.hidden));
+    show();
+    resized();
   });
-  return { button, list };
+  return { button, list, show };
 }
 
 /** Keep an open panel inside the text's own width: a chip sits at the end of its line, often near the right edge. */
@@ -172,31 +171,50 @@ function keepInside(details: HTMLElement, pop: HTMLElement): void {
   if (over > 0) pop.style.left = `${-Math.min(over, box.left - text.left)}px`;
 }
 
-/** One changed line's chip: Accept and Reject, and its history behind a link. */
-function chip(u: UnitChange, now: string, inRun: boolean, load?: LoadHistory, review?: Review): HTMLElement {
+/** Close an open panel on a click anywhere else, or Escape: it covers the lines under it, and their chips. */
+function closeFromOutside(details: HTMLDetailsElement): void {
+  const doc = details.ownerDocument;
+  const stop = new AbortController();
+  const close = () => {
+    stop.abort();
+    details.open = false;
+  };
+  const opts = { capture: true, signal: stop.signal };
+  doc.addEventListener("pointerdown", (e) => !details.contains(e.target as Node) && close(), opts);
+  doc.addEventListener("keydown", (e) => e.key === "Escape" && close(), opts);
+  details.addEventListener("toggle", () => !details.open && stop.abort(), { signal: stop.signal });
+}
+
+/** One changed line's chip: Accept and Reject, and its history. */
+function chip(u: UnitChange, emptied: boolean, now: () => string, inRun: boolean, load?: LoadHistory, review?: Review): HTMLElement {
   const details = el("details", u.churn ? "doc-change-chip doc-change-chip--churn" : "doc-change-chip");
   details.contentEditable = "false";
   // One open at a time: the browser closes the others of the same name.
   details.setAttribute("name", "doc-change-chip");
   const summary = el("summary", inRun ? "doc-change-chip-plain" : "");
   if (!inRun) summary.appendChild(avatars(u.authors));
-  summary.appendChild(el("span", "", chipLabel(u, now, inRun)));
+  summary.appendChild(el("span", "", chipLabel(u, emptied, inRun)));
   details.appendChild(summary);
   const pop = el("div", "doc-change-pop");
   if (u.churn) pop.appendChild(el("p", "doc-change-pop-note", "Changed back and forth by several authors. Worth a look."));
-  const what = notInText(u, now);
-  if (what) pop.appendChild(what);
+  const what = el("div", "");
+  pop.appendChild(what);
   const foot = el("div", "doc-change-pop-foot");
   if (review) foot.appendChild(reviewButtons([`u${u.index}`], review));
   pop.appendChild(foot);
-  if (load) {
-    const { button, list } = historyToggle(u.index, load, () => keepInside(details, pop));
-    foot.appendChild(button);
-    pop.appendChild(list);
+  const history = load && historyOf(u.index, load, () => keepInside(details, pop));
+  if (history) {
+    foot.appendChild(history.button);
+    pop.appendChild(history.list);
   }
   details.appendChild(pop);
   details.addEventListener("toggle", () => {
-    if (details.open) keepInside(details, pop);
+    if (!details.open) return;
+    closeFromOutside(details);
+    // Read now, not when the chip was drawn: the marks can come before the text does, and the line can be typed in.
+    what.replaceChildren(...[notInText(u, now())].filter((n) => n !== null));
+    history?.show();
+    keepInside(details, pop);
   });
   return details;
 }
@@ -339,7 +357,7 @@ export function runsOf(marks: Pick<ChangeMarks, "units" | "removed">): Run[] {
   return runs;
 }
 
-function decorate(doc: PMNode, { marks, now }: Marked): DecorationSet {
+function decorate(doc: PMNode, marks: ChangeMarks): DecorationSet {
   const { history, review } = marks;
   const byIndex = new Map(marks.units.map((u) => [u.index, u] as const));
   const removedAt = new Map(marks.removed.map((r) => [r.before, r] as const));
@@ -373,45 +391,42 @@ function decorate(doc: PMNode, { marks, now }: Marked): DecorationSet {
     // After the last word, inside its line: at the unit's own end a list item's chip would drop to a line of its own.
     const last = textRuns(node, unit.pos).at(-1);
     const end = last ? last.pos + last.len : startOfWords(node, unit.pos);
-    const text = now.get(index) ?? "";
-    // Drawn again when what it shows is not what it showed: Accept must be for the words on the panel.
-    const key = `chip:${JSON.stringify([index, change.kind, change.edits, change.authors.map((a) => a.name), change.was, text, inRun.has(id)])}`;
-    decos.push(Decoration.widget(end, () => chip(change, text, inRun.has(id), history, review), { ...widget, side: 1, key }));
+    const emptied = !!change.was && unitText(node) === "";
+    const key = `chip:${JSON.stringify([index, change.kind, change.edits, change.authors.map((a) => a.name), change.was, emptied, inRun.has(id)])}`;
+    decos.push(Decoration.widget(end, (view) => chip(change, emptied, () => textOfUnit(view.state.doc, index), inRun.has(id), history, review), { ...widget, side: 1, key }));
   });
   const tail = marks.removed.find((r) => r.before >= count);
   if (tail) decos.push(Decoration.widget(doc.content.size, () => removedMarker(tail, review), { ...widget, side: 1, key: `removed:end:${tail.texts.join("\n")}` }));
   return DecorationSet.create(doc, decos);
 }
 
-/** The marks with what each marked unit says in `doc` now. */
-function markedIn(doc: PMNode, marks: ChangeMarks): Marked {
-  const marked = new Set(marks.units.map((u) => u.index));
-  const now = new Map<number, string>();
-  forEachChangeUnit(doc, (unit, index) => {
-    if (marked.has(index)) now.set(index, unitText(unit.node));
+/** What the unit at `index` says in `doc`. */
+function textOfUnit(doc: PMNode, index: number): string {
+  let text = "";
+  forEachChangeUnit(doc, (unit, i) => {
+    if (i === index) text = unitText(unit.node);
   });
-  return { marks, now };
+  return text;
 }
 
 export const DocInlineChanges = Extension.create({
   name: "docInlineChanges",
   addProseMirrorPlugins() {
     return [
-      new Plugin<Marked | null>({
+      new Plugin<ChangeMarks | null>({
         key: marksKey,
         state: {
           init: () => null,
-          apply(tr: Transaction, prev: Marked | null): Marked | null {
+          apply(tr: Transaction, prev: ChangeMarks | null): ChangeMarks | null {
             const meta = tr.getMeta(marksKey) as ChangeMarks | null | undefined;
-            if (meta === undefined) return prev;
-            return meta && markedIn(tr.doc, meta);
+            return meta === undefined ? prev : meta;
           },
         },
         props: {
           decorations(state: EditorState) {
-            const marked = marksKey.getState(state);
-            if (!marked || marked.marks.units.length + marked.marks.removed.length === 0) return DecorationSet.empty;
-            return decorate(state.doc, marked);
+            const marks = marksKey.getState(state);
+            if (!marks || marks.units.length + marks.removed.length === 0) return DecorationSet.empty;
+            return decorate(state.doc, marks);
           },
         },
       }),
