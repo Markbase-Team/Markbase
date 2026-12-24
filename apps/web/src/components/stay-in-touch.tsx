@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { ArrowRight, Check, Loader2 } from "lucide-react";
+import { Button } from "@markbase/ui/button";
 
 type Status = "idle" | "loading" | "done" | "error";
 
@@ -58,11 +59,7 @@ export function StayInTouchForm() {
           aria-label="Email address"
           className="min-w-0 flex-1 rounded-lg border border-zinc-200 bg-white px-4 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-zinc-400 focus:outline-none"
         />
-        <button
-          type="submit"
-          disabled={status === "loading"}
-          className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#e5ff6e] px-5 py-2.5 text-sm font-semibold text-zinc-900 transition hover:brightness-95 disabled:opacity-60"
-        >
+        <Button type="submit" variant="accent" size="xl" disabled={status === "loading"}>
           {status === "loading" ? (
             <Loader2 className="size-4 animate-spin" />
           ) : (
@@ -70,7 +67,7 @@ export function StayInTouchForm() {
               Notify me <ArrowRight className="size-4" />
             </>
           )}
-        </button>
+        </Button>
       </div>
       {status === "error" && (
         <p className="mt-2 text-sm text-red-600">{error}</p>

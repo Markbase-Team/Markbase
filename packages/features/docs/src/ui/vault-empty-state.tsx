@@ -1,6 +1,7 @@
 "use client";
 
 import { CloudOff, Library, Plus, RotateCw } from "lucide-react";
+import { Button } from "@markbase/ui/button";
 
 /**
  * Shown when the vault list couldn't be loaded and this machine has no mounted
@@ -21,14 +22,16 @@ export function VaultLoadError({ onRetry }: { onRetry: () => void }) {
         The server didn&apos;t answer, so we can&apos;t list your vaults right now.
         Nothing has been deleted — your documents are where you left them.
       </p>
-      <button
+      <Button
         type="button"
         onClick={onRetry}
-        className="mt-7 inline-flex items-center justify-center gap-2 rounded-full bg-[#e5ff6e] px-5 py-2.5 text-sm font-semibold text-neutral-900 transition hover:shadow-[0_0_24px_rgba(229,255,110,0.7)]"
+        variant="accent"
+        size="xl"
+        className="mt-7 rounded-full"
       >
         <RotateCw className="size-4" />
         Try again
-      </button>
+      </Button>
     </div>
   );
 }
@@ -56,14 +59,16 @@ export function VaultEmptyState({ onNewVault }: { onNewVault: () => void }) {
       </p>
 
       <div className="mt-7 flex flex-col gap-3 sm:flex-row">
-        <button
+        <Button
           type="button"
           onClick={onNewVault}
-          className="inline-flex items-center justify-center gap-2 rounded-full bg-[#e5ff6e] px-5 py-2.5 text-sm font-semibold text-neutral-900 transition hover:shadow-[0_0_24px_rgba(229,255,110,0.7)]"
+          variant="accent"
+          size="xl"
+          className="rounded-full"
         >
           <Plus className="size-4" />
           Create your first vault
-        </button>
+        </Button>
       </div>
     </div>
   );

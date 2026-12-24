@@ -70,7 +70,7 @@ function Mark({ event }: { event: DocEvent }) {
       );
     default:
       return event.actor.agent ? (
-        <span className={cn(base, "bg-[#e5ff6e] text-zinc-900")}>
+        <span className={cn(base, "bg-primary text-primary-foreground")}>
           <Bot className="size-3" />
         </span>
       ) : (
@@ -127,7 +127,7 @@ function Card({ event, since, now, open, onOpen }: { event: DocEvent; since: boo
       {...(onOpen ? { type: "button" as const, onClick: onOpen, "aria-pressed": open, title: open ? "Back to the document" : "Open this version" } : {})}
       className={cn(
         "block w-full rounded-[10px] border px-4 py-3.5 text-left",
-        since && "border-l-[3px] border-l-[#c7e600] bg-[#fbffe9] dark:bg-[#e5ff6e]/10",
+        since && "border-l-[3px] border-l-[#c7e600] bg-[#fbffe9] dark:bg-primary/10",
         onOpen && "hover:bg-muted/60",
         open && "ring-2 ring-foreground/30",
       )}

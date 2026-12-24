@@ -27,7 +27,7 @@ export function DocsBody({
     <div>
       <div className="mb-6 flex flex-wrap items-center gap-2">
         <div className="mr-auto flex items-center gap-2">
-          <div className="rounded-full bg-[#e5ff6e] px-2.5 py-0.5 text-xs font-semibold text-zinc-900">{section}</div>
+          <div className="rounded-full bg-primary px-2.5 py-0.5 text-xs font-semibold text-primary-foreground">{section}</div>
           {updated && (
             <span className="text-xs text-zinc-500">
               Updated <time dateTime={updated}>{docsDateLabel(updated)}</time>

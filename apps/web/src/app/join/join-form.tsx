@@ -6,6 +6,7 @@ import { api } from "@markbase/shared/api-client";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { Input } from "@markbase/ui/input";
 import { reportSignupSource } from "@/components/signup-source-capture";
+import { Button } from "@markbase/ui/button";
 
 // Create an account on this instance with its invite code: the server checks
 // the code and creates the user (POST /api/v1/instance/join), then the browser
@@ -76,13 +77,9 @@ export function JoinForm({
         className="h-12 rounded-lg px-4 text-sm"
       />
       {error && <p className="text-sm text-destructive">{error}</p>}
-      <button
-        type="submit"
-        disabled={loading}
-        className="flex h-12 w-full items-center justify-center rounded-lg bg-[#e5ff6e] px-4 text-sm font-semibold text-zinc-900 transition hover:brightness-95 active:scale-[0.98] disabled:opacity-60"
-      >
+      <Button type="submit" variant="accent" size="block" disabled={loading}>
         {loading ? `${label.replace(/^Create/, "Creating")}…` : label}
-      </button>
+      </Button>
     </form>
   );
 }

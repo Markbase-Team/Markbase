@@ -31,7 +31,7 @@ function BarButton({ onClick, children, accent, disabled }: { onClick: () => voi
       disabled={disabled}
       className={
         accent
-          ? "inline-flex items-center gap-1 rounded-md bg-[#e5ff6e] px-2 py-0.5 font-medium text-[#111] hover:brightness-95 disabled:opacity-50"
+          ? "inline-flex items-center gap-1 rounded-md bg-primary px-2 py-0.5 font-medium text-primary-foreground hover:brightness-95 disabled:opacity-50"
           : "inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
       }
     >
