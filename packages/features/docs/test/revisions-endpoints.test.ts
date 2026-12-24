@@ -191,3 +191,55 @@ describe("docs_setTracking", () => {
     expect((await call(trackingEndpoint, PERSON, JSON.stringify({ on: false }))).status).toBe(500);
   });
 });
+
+describe("an agent reading text nobody has confirmed", () => {
+  beforeEach(() => {
+    doc = createDoc(TEXT);
+    checkpoint(doc, { author: "Jessie" });
+  });
+
+  const change = () => {
+    setMarkdown(doc, TEXT.replace("Check the queue.", "Check the queue twice."));
+    checkpoint(doc, { author: "Jessie" });
+  };
+
+  it("is told to ask the person, before anything else in the answer", async () => {
+    change();
+    const body = await (await call(readDocEndpoint, AGENT, undefined, "", { "X-MCP-Request": "1" })).json();
+    expect(Object.keys(body)[0]).toBe("unconfirmed");
+    expect(body.unconfirmed.note).toMatch(/1 change in this document yet: see revisions.*ask them.*docs_acceptRevisions/);
+    expect(body.unconfirmed).not.toHaveProperty("passages");
+    expect(body.revisions).toHaveLength(1);
+  });
+
+  it("is told the same over the plain API, and a person's app is not", async () => {
+    change();
+    expect((await read(AGENT)).unconfirmed.note).toMatch(/1 change/);
+    expect(await read(PERSON)).not.toHaveProperty("unconfirmed");
+  });
+
+  it("is told which passages when it may only view, and not what they said before", async () => {
+    change();
+    const viewer: Caller = { via: "api_key", ownerId: "owner_1", key: { id: "key_1", provider: "claude_desktop", capability: "viewer" } };
+    const body = await read(viewer);
+    expect(body.capability).toBe("viewer");
+    expect(body.unconfirmed.passages).toEqual(["Check the queue twice."]);
+    expect(body.unconfirmed.note).not.toContain("docs_acceptRevisions");
+    expect(body).not.toHaveProperty("revisions");
+  });
+
+  it("is told nothing when everything is accepted, or when all a viewer could be told is what was removed", async () => {
+    expect(await read(AGENT)).not.toHaveProperty("unconfirmed");
+    setMarkdown(doc, "# Runbook\n\nRestart the worker.\n");
+    checkpoint(doc, { author: "Jessie" });
+    expect((await read(AGENT)).unconfirmed.note).toMatch(/1 change/);
+    memberCapability = "viewer";
+    expect(await read({ ...AGENT, ownerId: "user_9" })).not.toHaveProperty("unconfirmed");
+  });
+
+  it("counts several", async () => {
+    setMarkdown(doc, "# Runbook\n\nRestart the worker now.\n\nCheck the queue twice.\n");
+    checkpoint(doc, { author: "Jessie" });
+    expect((await read(AGENT)).unconfirmed.note).toMatch(/2 changes/);
+  });
+});

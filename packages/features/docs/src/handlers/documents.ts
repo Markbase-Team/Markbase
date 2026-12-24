@@ -16,6 +16,7 @@ import {
   adoptedFileActor,
   atLeast,
   revisionsAnswer,
+  unconfirmedOf,
   createDocument,
   deleteDocumentGroup,
   fileWriterOf,
@@ -245,9 +246,9 @@ export const readDocEndpoint = endpoint({
   summary: "Read one document (markdown + current version)",
   skill: {
     whenToUse:
-      "Always read before you edit — you quote from the current text. Every edit, yours included, takes effect at once and stays a revision until someone accepts or rejects it: `revisions` says what changed, when and by whom; `content` is the text as it stands.",
+      "Always read before you edit — you quote from the current text. Every edit, yours included, takes effect at once and stays a revision until someone accepts or rejects it: `revisions` says what changed, when and by whom; `content` is the text as it stands. When there is `unconfirmed`, ask the person about that text before you rely on it.",
     input: "",
-    output: '{ doc: { id, title, url, content: markdown, version }, revisions: [{ id, kind: added | changed | format | removed, was, now, at, by: [{ name, agent }], edits }], tracking, revisions_base, capability }',
+    output: '{ doc: { id, title, url, content: markdown, version }, revisions: [{ id, kind: added | changed | format | removed, was, now, at, by: [{ name, agent }], edits }], tracking, revisions_base, unconfirmed?: { note, passages? }, capability }',
     example: `curl -s -H "$AUTH" -H "$CLIENT" "$BASE/docs/$ID" | jq -r '.doc.content'`,
   },
 }, async (req, { id }, auth) => {
@@ -266,6 +267,8 @@ export const readDocEndpoint = endpoint({
   // that case the row IS the truth. `doc_json` comes back as an empty
   // document: the editor paints the CRDT once it binds.
   const derive = new URL(req.url).searchParams.get("derive") !== "0";
+  const canReview = atLeast(auth.capability, "editor");
+  const forAnAgent = viaMcp(req) || auth.actor.kind === "agent";
 
   // An agent's read is counted for the document's "Read by agents" tally with
   // no line here: every call to this endpoint is recorded as it is answered
@@ -277,8 +280,9 @@ export const readDocEndpoint = endpoint({
           content: getMarkdown(doc),
           doc_json: derivedDoc(doc),
           // Track changes: what is not accepted yet, and who did it. For
-          // those who can edit; a viewer reads the text as it stands.
-          review: atLeast(auth.capability, "editor") ? revisionsAnswer(doc) : null,
+          // those who can edit; a viewer reads the text as it stands, and
+          // their agent is told which of it nobody has confirmed.
+          review: canReview || forAnAgent ? revisionsAnswer(doc) : null,
         }))
       : Promise.resolve({
           content: auth.doc.content,
@@ -286,11 +290,16 @@ export const readDocEndpoint = endpoint({
           review: null,
         }),
   ]);
-  const review = derived.review ? { revisions: derived.review.revisions, tracking: derived.review.tracking, revisions_base: derived.review.base } : {};
+  const unconfirmed = derived.review && forAnAgent ? unconfirmedOf(derived.review.revisions, canReview) : null;
+  const review = {
+    ...(unconfirmed && { unconfirmed }),
+    ...(derived.review && canReview && { revisions: derived.review.revisions, tracking: derived.review.tracking, revisions_base: derived.review.base }),
+  };
 
   const url = docLink(req, accountOf(auth.actor), auth.doc);
   if (viaMcp(req)) {
-    return json({ doc: { ...forAgent({ ...auth.doc, content: derived.content }), url }, ...review, capability: auth.capability, tabs });
+    // The note about unconfirmed text is first: an app may cut a long answer short.
+    return json({ ...review, doc: { ...forAgent({ ...auth.doc, content: derived.content }), url }, capability: auth.capability, tabs });
   }
   return json({
     doc: { ...auth.doc, url, content: derived.content, doc_json: derived.doc_json },

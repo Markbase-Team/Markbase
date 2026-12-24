@@ -68,6 +68,14 @@ exactly; re-read the doc and copy it verbatim. `409 conflict` → someone edited
 concurrently; re-read and re-apply. If you have a real question for the human,
 **leave a comment** instead of guessing.
 
+## Text nobody has confirmed
+
+Every edit takes effect at once and stays marked until someone accepts or
+rejects it. When a document you read has some, the answer starts with
+`unconfirmed`: a note, and which passages (`revisions`, or `passages` when you
+may only view). Tell the person that text is unconfirmed and ask them before you
+rely on it. If you can edit the document, accept or reject it as they say.
+
 ## Linking to a document
 
 Every document an endpoint returns carries `url`, the link a person opens it
@@ -130,7 +138,7 @@ Each endpoint lists the **minimum role** it needs. Roles are ranked `owner > edi
 ### Search your documents by title and text
 `GET /docs/search` · role: **signed-in** · scope: read
 
-- **When:** When the person refers to earlier work, a project, a plan or a decision ("the dark mode PRD", "what we decided on pricing"), before answering from memory or asking them to paste it. Finds a document by what it says rather than listing them all and reading each.
+- **When:** When the person refers to earlier work, a project, a plan or a decision ("the dark mode PRD", "what we decided on pricing"), before answering from memory or asking them to paste it. Finds a document by what it says rather than listing them all and reading each. Read a hit with docs_readDoc before you rely on it: a snippet does not say whether its text is confirmed.
 - **Input:** `?q=<words> · ?vault=<id> · ?scope=shared`
 - **Output:** { hits: [{ id, title, url, snippet }] }
 
@@ -174,8 +182,8 @@ curl -s -X POST -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' \
 ### Read one document (markdown + current version)
 `GET /docs/:id` · role: **viewer** · scope: read
 
-- **When:** Always read before you edit — you quote from the current text. Every edit, yours included, takes effect at once and stays a revision until someone accepts or rejects it: `revisions` says what changed, when and by whom; `content` is the text as it stands.
-- **Output:** { doc: { id, title, url, content: markdown, version }, revisions: [{ id, kind: added | changed | format | removed, was, now, at, by: [{ name, agent }], edits }], tracking, revisions_base, capability }
+- **When:** Always read before you edit — you quote from the current text. Every edit, yours included, takes effect at once and stays a revision until someone accepts or rejects it: `revisions` says what changed, when and by whom; `content` is the text as it stands. When there is `unconfirmed`, ask the person about that text before you rely on it.
+- **Output:** { doc: { id, title, url, content: markdown, version }, revisions: [{ id, kind: added | changed | format | removed, was, now, at, by: [{ name, agent }], edits }], tracking, revisions_base, unconfirmed?: { note, passages? }, capability }
 
 ```bash
 curl -s -H "$AUTH" -H "$CLIENT" "$BASE/docs/$ID" | jq -r '.doc.content'
