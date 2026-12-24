@@ -1,7 +1,7 @@
 import { supabase } from "@markbase/server/supabase";
-import { applyAnchoredEdit, checkpoint, getMarkdown, setMarkdown, splitFrontmatter, versionCount, withFrontmatterOf, type AnchoredEdit } from "@markbase/shared/docs";
+import { applyAnchoredEdit, checkpoint, getMarkdown, setMarkdown, splitFrontmatter, threeWayMerge, versionCount, withFrontmatterOf, type AnchoredEdit } from "@markbase/shared/docs";
 import type { Actor } from "./auth";
-import { editDocCrdt } from "./doc-crdt";
+import { editDocCrdt, readDocCrdt } from "./doc-crdt";
 import { createDocument, deleteDocument, getDocument, renameDocument, setDocumentPath, type DocumentRow } from "./documents";
 import { revisionsOf } from "./revisions";
 import { getVault } from "./vaults";
@@ -30,13 +30,48 @@ export interface DreamPage {
   content: string;
   /** Where the file goes in the vault. */
   path: string;
+  /** The file's text the dream worked from. Given one, what a person changed since is kept. */
+  base?: string;
 }
+
+/** Rows read at a time: they carry their text. */
+const BATCH = 200;
 
 /** What became of a page. `trashed`: a person deleted its file, so it was left alone. */
 export type SavedDreamPage = { outcome: "created" | "updated" | "unchanged"; docId: string } | { outcome: "trashed" };
 
 /** The version history names the dream, so a person can tell its edits from anyone's. */
 const dream = (ownerId: string): Actor => ({ kind: "agent", userId: ownerId, name: "Dream" });
+
+/** The dream's files in a vault, trashed ones included, by page id. */
+export async function dreamFiles(vaultId: string): Promise<Map<string, DocumentRow & { deleted_at: string | null }>> {
+  const files = new Map<string, DocumentRow & { deleted_at: string | null }>();
+  for (let from = 0; ; from += BATCH) {
+    const { data, error } = await supabase.schema("docs").from("documents").select("*").eq("vault_id", vaultId).eq("is_dream", true).not("dream_page_id", "is", null).order("id").range(from, from + BATCH - 1);
+    if (error) throw error;
+    const rows = data as (DocumentRow & { deleted_at: string | null })[];
+    for (const row of rows) files.set(row.dream_page_id!, row);
+    if (rows.length < BATCH) return files;
+  }
+}
+
+/** The documents the dream reads: a person's, not in the trash, and not one they keep out of it. */
+export async function documentsToDream(vaultId: string): Promise<DocumentRow[]> {
+  const found: DocumentRow[] = [];
+  for (let from = 0; ; from += BATCH) {
+    const { data, error } = await supabase.schema("docs").from("documents").select("*").eq("vault_id", vaultId).eq("is_dream", false).eq("dream_excluded", false).is("deleted_at", null).order("id").range(from, from + BATCH - 1);
+    if (error) throw error;
+    found.push(...(data as DocumentRow[]));
+    if (data.length < BATCH) return found;
+  }
+}
+
+/** Which of these documents a person now keeps out of the dream. */
+export async function keptFromDream(docIds: string[]): Promise<string[]> {
+  const { data, error } = await supabase.schema("docs").from("documents").select("id").in("id", docIds).eq("is_dream", false).eq("dream_excluded", true);
+  if (error) throw error;
+  return (data as { id: string }[]).map((d) => d.id);
+}
 
 /** The dream's file for a page, a trashed one included. */
 async function fileOf(vaultId: string, pageId: string): Promise<(DocumentRow & { deleted_at: string | null }) | null> {
@@ -76,12 +111,15 @@ export async function saveDreamPage(vaultId: string, page: DreamPage): Promise<S
   const moved = file.path !== page.path;
   if (renamed) await renameDocument(file.id, page.title);
   if (moved) await setDocumentPath(file.id, page.path);
-  // `content` is a copy of the text the CRDT holds, kept in step by every write.
-  const edited = file.content !== page.content;
+  // Where a person and the dream changed the same lines, the person's stand: the next run is sent them.
+  const next = (now: string) => {
+    if (page.base === undefined) return page.content;
+    const merged = threeWayMerge(page.base, now, page.content);
+    return merged.conflict ? now : merged.text;
+  };
+  const edited = await readDocCrdt(file.id, file.content, (doc) => next(getMarkdown(doc)) !== getMarkdown(doc));
   if (edited) {
-    await editDocCrdt(file.id, file.content, { actor: dream(file.owner_id) }, (doc) => {
-      if (getMarkdown(doc) !== page.content) setMarkdown(doc, page.content);
-    });
+    await editDocCrdt(file.id, file.content, { actor: dream(file.owner_id) }, (doc) => setMarkdown(doc, next(getMarkdown(doc))));
   }
   return { outcome: renamed || moved || edited ? "updated" : "unchanged", docId: file.id };
 }

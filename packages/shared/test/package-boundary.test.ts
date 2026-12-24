@@ -819,6 +819,16 @@ const ONE_DEFINITION: { what: string; home: string; copy: RegExp }[] = [
     home: "packages/features/docs/src/server/dream-files.ts",
     copy: /["'](?:is_dream|dream_page_id)["']|\.is_dream\b/,
   },
+  {
+    what: "the one caller of Zeroth",
+    home: "packages/features/docs/src/server/zeroth.ts",
+    copy: /\bZEROTH_(?:URL|API_KEY)\b/,
+  },
+  {
+    what: "a vault's dream, and what it has read",
+    home: "packages/features/docs/src/server/dream.ts",
+    copy: /["'](?:dreams|dream_texts|finish_dream)["']/,
+  },
 ];
 
 function dependsOnShared(dir: string): boolean {

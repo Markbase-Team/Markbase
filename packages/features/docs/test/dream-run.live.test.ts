@@ -1,0 +1,193 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { configureSupabase } from "@markbase/server/supabase";
+import { getMarkdown } from "@markbase/shared/docs";
+import type { Actor } from "../src/server/auth";
+import type { VaultRow } from "../src/server/vaults";
+
+// A vault's whole dream, against a real Supabase and a real Zeroth on this
+// machine: documents go out, pages come back as dream files, and what people
+// did to either in between holds. Zeroth runs with a model that writes by
+// rules: a line "- page/key: value" goes on that page as "key is value".
+// Runs only when SUPABASE_URL, SUPABASE_KEY, ZEROTH_URL and ZEROTH_API_KEY
+// are set; skips in plain CI.
+
+const { SUPABASE_URL: URL, SUPABASE_KEY: KEY, ZEROTH_URL } = process.env;
+
+describe.skipIf(!URL || !KEY || !ZEROTH_URL)("a vault's dream (live)", () => {
+  const run = Date.now().toString(36);
+  let admin: SupabaseClient;
+  let S: typeof import("../src/server");
+  let me: Actor;
+  let owner: string;
+
+  const documents = () => admin.schema("docs").from("documents");
+
+  beforeAll(async () => {
+    configureSupabase(URL!, KEY!);
+    admin = createClient(URL!, KEY!, { auth: { persistSession: false } });
+    S = await import("../src/server");
+    const account = await admin.auth.admin.createUser({ email: `run-${run}@example.com`, password: `pw-${run}-Aa1!`, email_confirm: true });
+    if (account.error) throw account.error;
+    owner = account.data.user.id;
+    me = { kind: "user", userId: owner, name: "Person" };
+  }, 30_000);
+
+  afterAll(async () => {
+    if (!owner) return;
+    await documents().delete().eq("owner_id", owner);
+    await admin.schema("docs").from("vaults").delete().eq("owner_id", owner);
+    await admin.auth.admin.deleteUser(owner);
+  });
+
+  /** A new vault, and what a person and the dream do in it. */
+  async function setup() {
+    const vault: VaultRow = await S.createVault({ name: `Dream ${run}`, owner_id: owner });
+    const write = async (title: string, content: string) => (await S.createDocument({ title, content, owner_id: owner, by: me, vault_id: vault.id })).id;
+    const text = async (id: string) => S.readDocCrdt(id, "", getMarkdown);
+    const finish = async () => {
+      for (;;) {
+        const status = await S.checkDream(vault.id);
+        if (status.state !== "running") return status;
+        await new Promise((r) => setTimeout(r, 100));
+      }
+    };
+    const dream = async () => {
+      expect(await S.startDream(vault)).toBe(true);
+      return finish();
+    };
+    /** The dream's files by path, trashed ones left out. */
+    const files = async () => {
+      const { data, error } = await documents().select("id, title, path").eq("vault_id", vault.id).eq("is_dream", true).is("deleted_at", null).order("path");
+      if (error) throw error;
+      return new Map(await Promise.all(data.map(async (d) => [d.path as string, { id: d.id as string, title: d.title as string, text: await text(d.id) }] as const)));
+    };
+    /** Every human document, row and text, to compare before and after. */
+    const humans = async () => {
+      const { data, error } = await documents().select("*").eq("vault_id", vault.id).eq("is_dream", false).order("id");
+      if (error) throw error;
+      return Promise.all(data.map(async (d) => ({ ...d, crdt: await text(d.id), versions: await S.readDocCrdt(d.id, "", (y) => y.getArray("versions").length) })));
+    };
+    return { vault, write, text, dream, finish, files, humans };
+  }
+  const setMarkdown = async (id: string, next: string) => {
+    const d = await import("@markbase/shared/docs");
+    await S.editDocCrdt(id, "", { actor: me }, (doc) => d.setMarkdown(doc, next));
+  };
+
+  it("makes dream files that cite their documents, and leaves every human document as it was", async () => {
+    const { vault, write, dream, files, humans } = await setup();
+    expect(await S.checkDream(vault.id)).toEqual({ state: "never" });
+    expect(await S.startDream(vault)).toBe(false);
+    const fleet = await write("Fleet", "- gpu-fleet/eval host: H200\n- k3s/api bind: public");
+    await write("Empty", "");
+    const before = await humans();
+
+    expect(await dream()).toMatchObject({ state: "idle", error: null });
+    const made = await files();
+    expect([...made.keys()]).toEqual(["dream/gpu-fleet.md", "dream/k3s.md"]);
+    expect(made.get("dream/gpu-fleet.md")!.text).toContain(`- eval host is H200. [Fleet](${fleet}): "eval host: H200"`);
+    expect(await humans()).toEqual(before);
+
+    // Run again with nothing changed: the same files, untouched.
+    await dream();
+    expect(await files()).toEqual(made);
+  }, 60_000);
+
+  it("follows a changed document, and reads only what people have accepted", async () => {
+    const { write, dream, files } = await setup();
+    const id = await write("Fleet", "- gpu-fleet/eval host: H200");
+    await dream();
+    const first = (await files()).get("dream/gpu-fleet.md")!;
+
+    await setMarkdown(id, "- gpu-fleet/eval host: B300");
+    await dream();
+    expect((await files()).get("dream/gpu-fleet.md")).toEqual(first);
+
+    const { acceptRevisions } = await import("@markbase/shared/docs");
+    await S.editDocCrdt(id, "", { actor: me }, (doc) => acceptRevisions(doc, "all"));
+    await dream();
+    const now = (await files()).get("dream/gpu-fleet.md")!;
+    expect(now.id).toBe(first.id);
+    expect(now.text).toContain("eval host is B300");
+  }, 60_000);
+
+  it("keeps a person's edits to a dream file, made before a run or during it", async () => {
+    const { vault, write, dream, finish, files } = await setup();
+    const doc = await write("Fleet", "- gpu-fleet/eval host: H200");
+    await dream();
+    const file = (await files()).get("dream/gpu-fleet.md")!;
+    await setMarkdown(file.id, `Ask Sam first.\n\n${file.text}`);
+    await write("More", "- gpu-fleet/count: 4");
+    expect(await S.startDream(vault)).toBe(true);
+    const during = (await files()).get("dream/gpu-fleet.md")!.text;
+    await setMarkdown(file.id, during.replace("Ask Sam first.", "Ask Sam or Kim first."));
+    await finish();
+    const text = (await files()).get("dream/gpu-fleet.md")!.text;
+    expect(text).toContain("Ask Sam or Kim first.");
+    expect(text).toContain("eval host is H200");
+    expect(text).toContain("count is 4");
+    expect(doc).toBeTruthy();
+  }, 60_000);
+
+  it("does not bring back a dream file a person deleted, or one they made their own", async () => {
+    const { write, dream, files } = await setup();
+    await write("Fleet", "- gpu-fleet/eval host: H200\n- k3s/api bind: public\n- release/cadence: weekly");
+    await dream();
+    const made = await files();
+    await S.deleteDocument(made.get("dream/k3s.md")!.id);
+    const taken = made.get("dream/release.md")!.id;
+    await documents().update({ is_dream: false, dream_page_id: null }).eq("id", taken);
+
+    await write("More", "- k3s/nodes: 3\n- release/day: Monday\n- gpu-fleet/count: 4");
+    expect(await dream()).toMatchObject({ error: null });
+    expect([...(await files()).keys()]).toEqual(["dream/gpu-fleet.md"]);
+    const { data } = await documents().select("content").eq("id", taken).single();
+    expect(data!.content).not.toContain("Monday");
+  }, 60_000);
+
+  it("leaves out a document a person keeps from the dream, and a dream file stays in the folder they moved it to", async () => {
+    const { write, dream, files } = await setup();
+    const secret = await write("Private", "- diary/mood: blue");
+    await documents().update({ dream_excluded: true }).eq("id", secret);
+    await write("Fleet", "- gpu-fleet/eval host: H200");
+    await dream();
+    const [[, file]] = [...(await files())];
+    await S.setDocumentPath(file.id, "infra/notes/gpu-fleet.md");
+    await write("More", "- gpu-fleet/count: 4");
+    await dream();
+    const made = await files();
+    expect([...made.keys()]).toEqual(["infra/notes/gpu-fleet.md"]);
+    expect(JSON.stringify([...made.values()])).not.toContain("blue");
+  }, 60_000);
+
+  it("removes what it quoted from a document a person keeps from it afterwards", async () => {
+    const { write, dream, files } = await setup();
+    const secret = await write("Private", "- diary/mood: blue\n- gpu-fleet/owner: Sam");
+    await write("Fleet", "- gpu-fleet/eval host: H200");
+    await dream();
+    expect([...(await files()).keys()]).toEqual(["dream/diary.md", "dream/gpu-fleet.md"]);
+    await documents().update({ dream_excluded: true }).eq("id", secret);
+    expect(await dream()).toMatchObject({ error: null });
+    const made = await files();
+    expect([...made.keys()]).toEqual(["dream/gpu-fleet.md"]);
+    expect(made.get("dream/gpu-fleet.md")!.text).toContain("eval host is H200");
+    expect(made.get("dream/gpu-fleet.md")!.text).not.toMatch(/Sam|Private/);
+    // Let back in, it is read again.
+    await documents().update({ dream_excluded: false }).eq("id", secret);
+    await dream();
+    expect((await files()).get("dream/gpu-fleet.md")!.text).toContain("owner is Sam");
+  }, 60_000);
+
+  it("takes up a run whose start it never heard back about", async () => {
+    const { vault, write, finish, files } = await setup();
+    await write("Fleet", "- gpu-fleet/eval host: H200");
+    await S.startDream(vault);
+    await admin.schema("docs").from("dreams").update({ run_id: null }).eq("vault_id", vault.id);
+    expect(await S.startDream(vault)).toBe(true);
+    expect(await finish()).toMatchObject({ error: null });
+    expect([...(await files()).keys()]).toEqual(["dream/gpu-fleet.md"]);
+    const { data } = await admin.schema("docs").from("dream_texts").select("read, sent").eq("vault_id", vault.id);
+    expect(data).toEqual([{ read: "- gpu-fleet/eval host: H200", sent: null }]);
+  }, 60_000);
+});
