@@ -26,10 +26,10 @@ vi.mock("../src/server/doc-crdt", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/server/doc-crdt")>()),
   readDocCrdt: async () => ({ content: "# Hand-off\n\nThe text.", doc_json: { type: "doc", content: [{ type: "heading" }] } }),
 }));
-vi.mock("../src/server/members", () => ({ getMemberCapability: async () => null, setMemberPath: async () => true, removeMember: async () => true }));
+vi.mock("../src/server/members", () => ({ getDocAccess: async () => null, teamDocs: async () => new Set(), setMemberPath: async () => true, removeMember: async () => true }));
 vi.mock("../src/server/vaults", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/server/vaults")>()),
-  userOwnsVault: async () => true,
+  isInVault: async () => true, roleInVault: async (v: { owner_id: string }, userId: string) => (v.owner_id === userId ? "owner" : null), listTeamVaultsOfOthers: async () => [], userOwnsVault: async () => true,
   ensureDefaultVault: async () => ({ id: "vault_1" }),
 }));
 vi.mock("../src/server/properties", () => ({ indexDocProperties: async () => true }));

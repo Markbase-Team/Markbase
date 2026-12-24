@@ -9,9 +9,7 @@
 // server's.
 export {
   SupabaseDocPubSub,
-  LEGACY_PUBLIC_RELAY,
   docTopic,
-  legacyDocTopic,
   bytesToBase64,
   base64ToBytes,
 } from "./crdt-supabase";
@@ -357,4 +355,4 @@ export {
 } from "./views";
 export type { TrashedDoc, VaultTrash } from "./trash";
 export type { ConflictChoice, DocConflict, DocDream, DreamStatus, VaultDream } from "./dream";
-export { DREAM_FOLDER, inDreamFolder, inKnowledge, inPrivate, intoPrivate, KNOWLEDGE, knowledgeOnceVault, outOfPrivate, PRIVATE_FOLDER } from "./knowledge";
+export { DREAM_FOLDER, inDreamFolder, inKnowledge, inPrivate, intoKnowledge, intoPrivate, isPrivate, KNOWLEDGE, knowledgeOnceVault, PRIVATE_FOLDER, type VaultKind } from "./knowledge";

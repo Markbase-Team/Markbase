@@ -25,9 +25,10 @@ vi.mock("../src/server/doc-crdt", async (importOriginal) => ({
   readDocCrdt: async () => ({ content: "hello", doc_json: null, review: null }),
   editDocCrdt: async () => ({ result: undefined }),
 }));
-vi.mock("../src/server/members", () => ({ getMemberCapability: async () => "editor", setMemberPath: async () => true, removeMember: async () => true }));
+vi.mock("../src/server/members", () => ({ getDocAccess: async () => ({ capability: "editor", team: false }), teamDocs: async () => new Set(), setMemberPath: async () => true, removeMember: async () => true }));
 vi.mock("../src/server/vaults", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/server/vaults")>()),
+  listTeamVaultsOfOthers: async () => [],
   listVaultsForUser: async () => [],
   ensureDefaultVault: async () => ({ id: "v1" }),
 }));

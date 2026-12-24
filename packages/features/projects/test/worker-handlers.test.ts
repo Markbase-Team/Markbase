@@ -61,6 +61,8 @@ vi.mock("@markbase/server/db/worker-repos", async (importOriginal) => ({
   ...repos,
 }));
 vi.mock("@markbase/server/db/worker-refresh", () => refresh);
+const flags = { flagsFor: vi.fn() };
+vi.mock("@markbase/server/flags", () => flags);
 vi.mock("@markbase/server/api-keys", () => keys);
 vi.mock("@markbase/server/features", () => ({
   CLAUDE_CODE_REQUIRED: "needs claude",
@@ -116,7 +118,7 @@ const A_JOB = { id: JOB, ticket_id: TICKET, owner_id: A, kind: "dispatch", statu
 const A_TICKET = { id: TICKET, project: "p", owner_id: A, title: "T", properties: {} };
 
 beforeEach(() => {
-  for (const group of [jobs, sessions, tickets, plans, repos, keys, refresh]) {
+  for (const group of [jobs, sessions, tickets, plans, repos, keys, refresh, flags]) {
     for (const fn of Object.values(group)) fn.mockReset();
   }
   // The data layer is owner-scoped: it answers A's things to A and nothing to B.
@@ -130,6 +132,7 @@ beforeEach(() => {
     owner === A && slug === "p" ? { slug: "p", name: "P", local_path: "/repo", owner_id: A } : undefined
   );
   tickets.listProjectProperties.mockResolvedValue([]);
+  flags.flagsFor.mockResolvedValue([]);
   jobs.claimNextJob.mockResolvedValue(null);
   repos.takeRepoRescan.mockResolvedValue(false);
   refresh.listRefreshRequests.mockResolvedValue({ tickets: [], projects: [] });
@@ -171,6 +174,27 @@ describe("POST /worker/claim", () => {
     const res = await handlers.workerClaimHandler(host)(req("a-key", { body: {} }));
     expect((await res.json()).refresh).toEqual({ tickets: [TICKET], projects: ["p"] });
     expect(refresh.listRefreshRequests).toHaveBeenCalledWith(A);
+  });
+
+  it("tells a stopped account's worker to stop, and does nothing for it", async () => {
+    flags.flagsFor.mockImplementation(async (owner: string) => (owner === A ? ["worker-stopped"] : []));
+    const res = await handlers.workerClaimHandler(host)(
+      req("a-key", { body: { version: "0.9.3", reclaim: true } })
+    );
+    expect(res.status).toBe(410);
+    expect((await res.json()).error).toMatch(/stopped/);
+    expect(jobs.claimNextJob).not.toHaveBeenCalled();
+    expect(jobs.reclaimStale).not.toHaveBeenCalled();
+    expect(repos.takeRepoRescan).not.toHaveBeenCalled();
+    // Somebody else's worker carries on.
+    const other = await handlers.workerClaimHandler(host)(req("b-key", { body: {} }));
+    expect(other.status).toBe(200);
+  });
+
+  it("lets a stopped account's running job finish", async () => {
+    flags.flagsFor.mockResolvedValue(["worker-stopped"]);
+    const res = await handlers.workerJobFinishHandler(host)(req("a-key", { body: { status: "done" } }), JOB);
+    expect(res.status).toBe(200);
   });
 
   it("refuses a caller the gate refused", async () => {

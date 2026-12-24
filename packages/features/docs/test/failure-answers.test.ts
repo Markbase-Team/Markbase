@@ -34,7 +34,7 @@ vi.mock("../src/server/links", async (importOriginal) => ({
 }));
 vi.mock("../src/server/members", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/server/members")>()),
-  getMemberCapability: async () => null,
+  getDocAccess: async () => null, teamDocs: async () => new Set(),
   setMemberPath: async () => true,
   removeMember: async () => true,
 }));

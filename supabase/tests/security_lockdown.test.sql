@@ -22,8 +22,13 @@ from unnest(array[
   'public.reader_selections', 'public.skill_files', 'public.skills',
   'public.subscribers', 'public.term_messages', 'public.terms',
   'public.today_todos', 'public.vault_secrets', 'public.work_logs',
+  'public.api_keys', 'public.jobs', 'public.ticket_messages', 'public.projects',
+  'public.user_plans', 'public.agent_sessions', 'public.agent_spawn_requests',
+  'public.agent_message_requests', 'public.workers', 'public.worker_repos',
+  'public.worker_sessions', 'docs.doc_crdt',
   'docs.app_config', 'docs.assets', 'docs.comments', 'docs.documents',
-  'docs.links', 'docs.members', 'docs.vaults', 'docs.doc_versions', 'docs.dreams', 'docs.dream_texts', 'docs.dream_findings'
+  'docs.links', 'docs.members', 'docs.vaults', 'docs.doc_versions', 'docs.dreams', 'docs.dream_texts', 'docs.dream_findings',
+  'docs.vault_members', 'docs.vault_invites', 'docs.doc_access'
 ]) as t
 cross join unnest(array['anon', 'authenticated']) as r
 cross join unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE']) as p;
@@ -34,7 +39,7 @@ select is(c.relrowsecurity, true, format('RLS is on for %s', t))
 from unnest(array[
   'public.subscribers', 'docs.app_config',
   'public.skills', 'public.vault_secrets', 'docs.documents', 'docs.members',
-  'docs.doc_versions', 'docs.dreams', 'docs.dream_texts', 'docs.dream_findings'
+  'docs.doc_versions', 'docs.dreams', 'docs.dream_texts', 'docs.dream_findings', 'docs.vault_members', 'docs.vault_invites'
 ]) as t
 join pg_class c on c.oid = t::regclass;
 
@@ -54,56 +59,17 @@ select is_empty(
 );
 
 -- ---------------------------------------------------------------------------
--- 2. Tables the CLI worker, desktop app and browser still use with the public
---    key (until stage 2): exactly the operations they need, nothing more.
---
---    docs.doc_crdt keeps its grants for one more release: stage 2
---    (20261028100000) put the direct access behind a switch instead of
---    revoking it, so a daemon on the old build keeps syncing until every one
---    has updated. Section 6 covers what the switch does; the follow-up that
---    removes it moves this table to section 1.
+-- 2. The one table a signed-in session still reads directly: its own tickets,
+--    for the board and the sidebar. Section 7b checks whose rows it sees.
 -- ---------------------------------------------------------------------------
-select is(
-  has_table_privilege(r, m.t, m.p), m.allowed,
-  format('%s %s %s %s', r, case when m.allowed then 'can' else 'cannot' end, m.p, m.t)
-)
-from (values
-  -- the worker reads and updates these, and never creates or deletes rows
-  ('public.api_keys', 'SELECT', true), ('public.api_keys', 'UPDATE', true),
-  ('public.api_keys', 'INSERT', false), ('public.api_keys', 'DELETE', false),
-  ('public.jobs', 'SELECT', true), ('public.jobs', 'UPDATE', true),
-  ('public.jobs', 'INSERT', false), ('public.jobs', 'DELETE', false),
-  ('public.tickets', 'SELECT', true), ('public.tickets', 'UPDATE', true),
-  ('public.tickets', 'INSERT', false), ('public.tickets', 'DELETE', false),
-  ('public.agent_sessions', 'SELECT', true), ('public.agent_sessions', 'UPDATE', true),
-  -- INSERT is granted: discover-repos -> reconcileAgentSessions records sessions
-  -- it has just found. Stage 1 revoked it on the strength of a code map that
-  -- missed that path, and the daemon 401ed on every new session for three days.
-  -- worker_writes.test.sql runs the statement itself, which is the test that
-  -- would have caught it.
-  ('public.agent_sessions', 'INSERT', true), ('public.agent_sessions', 'DELETE', false),
-  ('public.agent_spawn_requests', 'SELECT', true), ('public.agent_spawn_requests', 'UPDATE', true),
-  ('public.agent_spawn_requests', 'INSERT', false), ('public.agent_spawn_requests', 'DELETE', false),
-  ('public.agent_message_requests', 'SELECT', true), ('public.agent_message_requests', 'UPDATE', true),
-  ('public.agent_message_requests', 'INSERT', false), ('public.agent_message_requests', 'DELETE', false),
-  -- read only
-  ('public.user_plans', 'SELECT', true), ('public.user_plans', 'INSERT', false),
-  ('public.user_plans', 'UPDATE', false), ('public.user_plans', 'DELETE', false),
-  ('public.projects', 'SELECT', true), ('public.projects', 'INSERT', false),
-  ('public.projects', 'UPDATE', false), ('public.projects', 'DELETE', false),
-  -- the worker posts ticket messages; clients upsert CRDT snapshots
-  ('public.ticket_messages', 'INSERT', true), ('public.ticket_messages', 'DELETE', false),
-  ('docs.doc_crdt', 'SELECT', true), ('docs.doc_crdt', 'INSERT', true),
-  ('docs.doc_crdt', 'UPDATE', true), ('docs.doc_crdt', 'DELETE', false)
-) as m(t, p, allowed)
-cross join unnest(array['anon', 'authenticated']) as r;
-
--- Nobody on the public key can truncate anything.
-select is(has_table_privilege('anon', t, 'TRUNCATE'), false, format('anon cannot TRUNCATE %s', t))
-from unnest(array[
-  'public.api_keys', 'public.jobs', 'public.tickets', 'public.ticket_messages',
-  'public.agent_sessions', 'public.user_plans', 'docs.doc_crdt'
-]) as t;
+select is(has_table_privilege('authenticated', 'public.tickets', 'SELECT'), true,
+  'authenticated can SELECT public.tickets');
+select is(has_table_privilege('anon', 'public.tickets', 'SELECT'), false,
+  'anon cannot SELECT public.tickets');
+select is(has_table_privilege(r, 'public.tickets', p), false,
+  format('%s cannot %s public.tickets', r, p))
+from unnest(array['anon', 'authenticated']) as r
+cross join unnest(array['INSERT', 'UPDATE', 'DELETE', 'TRUNCATE']) as p;
 
 -- ---------------------------------------------------------------------------
 -- 3. Functions.
@@ -111,11 +77,21 @@ from unnest(array[
 select is(has_function_privilege(r, f, 'EXECUTE'), false, format('%s cannot call %s', r, f))
 from unnest(array[
   'public.sweep_unconfirmed_api_keys()',
+  -- the ticket worker's: the API calls them on the secret key
+  'public.claim_next_job(uuid, text)', 'public.reclaim_stale()',
+  'public.report_worker_repos(uuid, jsonb)', 'public.report_worker_sessions(uuid, jsonb)',
+  'public.take_repo_rescan(uuid)', 'public.request_repo_rescan(uuid)',
   'docs.convert_folder_to_vault(uuid, text, jsonb)',
+  'docs.show_images(uuid, text[], text[])',
   -- stage 2: the change feed is the API's, and the topic parser is the
   -- capability function's own business
   'docs.crdt_changes(uuid, timestamptz, uuid, boolean)',
-  'docs.crdt_topic_doc(text)'
+  'docs.crdt_topic_doc(text)',
+  -- team vaults: who is in a vault is the API's to say
+  'docs.shared_in_team(text, boolean)', 'docs.make_team_vault(uuid, uuid, jsonb)',
+  'docs.make_personal_vault(uuid, uuid)', 'docs.accept_vault_invite(text, uuid, text)',
+  'docs.remove_vault_member(uuid, uuid)', 'docs.visible_documents(uuid, uuid)',
+  'docs.send_private_home(uuid, uuid)', 'docs.vault_deleted()'
 ]) as f
 cross join unnest(array['anon', 'authenticated']) as r;
 
@@ -133,15 +109,12 @@ select is(has_function_privilege('anon', 'docs.crdt_topic_capability(text)', 'EX
 -- this test either way; service_role is the role that matters.
 select is(has_function_privilege('service_role', 'docs.crdt_changes(uuid, timestamptz, uuid, boolean)', 'EXECUTE'), true,
   'service_role can call crdt_changes (the API serves the change feed with it)');
-
--- The worker's own functions keep working until stage 2 moves them.
-select is(has_function_privilege('anon', f, 'EXECUTE'), true, format('anon can still call %s', f))
+select is(has_function_privilege('service_role', f, 'EXECUTE'), true, format('service_role can call %s', f))
 from unnest(array[
-  'public.claim_next_job(uuid, text)',
-  'public.reclaim_stale()',
-  'public.report_worker_repos(uuid, jsonb)',
-  'public.report_worker_sessions(uuid, jsonb)',
-  'public.take_repo_rescan(uuid)'
+  'docs.shared_in_team(text, boolean)', 'docs.make_team_vault(uuid, uuid, jsonb)',
+  'docs.make_personal_vault(uuid, uuid)', 'docs.accept_vault_invite(text, uuid, text)',
+  'docs.remove_vault_member(uuid, uuid)', 'docs.visible_documents(uuid, uuid)',
+  'docs.send_private_home(uuid, uuid)', 'docs.vault_deleted()'
 ]) as f;
 
 -- ---------------------------------------------------------------------------
@@ -164,8 +137,8 @@ select is(has_table_privilege('anon', 'docs.__lockdown_probe', 'SELECT'), false,
 -- it -- which is how sweep_unconfirmed_api_keys ended up exposed.
 --
 -- So the rule is enforced here instead of being assumed: any function reachable
--- on the public key must be one the worker genuinely calls. Add an RPC without
--- revoking execute and this fails, naming it.
+-- on the public key must be named below. Add an RPC without revoking execute
+-- and this fails, naming it.
 select is_empty(
   $$ select n.nspname || '.' || p.proname
      from pg_proc p
@@ -177,22 +150,12 @@ select is_empty(
        and not exists (
          select 1 from pg_depend d
          where d.objid = p.oid and d.deptype = 'e')
-       -- stage 2 (worker): the transitional switch the worker-table policies
-       -- read as whichever public role is asking; one boolean, nothing else
-       and p.proname <> 'worker_public_access'
        and (has_function_privilege('anon', p.oid, 'EXECUTE')
             or has_function_privilege('authenticated', p.oid, 'EXECUTE'))
-       and p.proname not in (
-         -- the CLI worker's own RPCs, until stage 2 moves it off the public key
-         'claim_next_job', 'reclaim_stale', 'report_worker_repos',
-         'report_worker_sessions', 'take_repo_rescan', 'request_repo_rescan',
-         -- stage 2 (CRDT): the Realtime doc-channel policies run as
-         -- `authenticated` and call this; it returns one word about one row
-         'crdt_topic_capability',
-         -- stage 2 (CRDT): the transitional switch, read by the doc_crdt
-         -- policy as whichever public role is asking; one boolean
-         'crdt_public_access') $$,
-  'no function outside the worker allowlist is callable by anon or authenticated'
+       -- the Realtime doc-channel policies run as `authenticated` and call
+       -- this; it returns one word about one row
+       and p.proname <> 'crdt_topic_capability' $$,
+  'no function but the doc channel''s is callable by anon or authenticated'
 );
 
 -- ---------------------------------------------------------------------------
@@ -216,18 +179,13 @@ insert into docs.documents (id, owner_id) values
 -- 7. Stage 2: the ticket worker's tables and RPCs (20261029120000).
 --
 -- The web API is the worker's only upstream: it resolves the worker's key to
--- an owner and reads and writes these tables with the secret key. The policies
--- here are what stand between every other credential and the tables, and the
--- six RPCs refuse a public caller outright -- the owner id they take can no
--- longer be forged from outside.
---
--- It sits here, before 5a, on purpose: a database built from scratch starts
--- with the switch OFF, and that is the state checked first. 5a below is the
--- OLD path -- a worker that has not updated -- so 7d leaves the switch on for
--- it.
+-- an owner and reads and writes these tables with the secret key. No other
+-- credential has a grant on them, or EXECUTE on the six RPCs, whose owner id
+-- argument can therefore not be forged from outside.
 -- ---------------------------------------------------------------------------
-select is((select value from docs.app_config where key = 'worker_public_access'), 'off',
-  'the worker direct-access switch is off on a database built from scratch');
+select is_empty(
+  $$ select key from docs.app_config where key like '%public_access' $$,
+  'no switch is left that could open direct access again');
 
 -- Row security is on everywhere the worker used to write, and no
 -- allow-everything policy remains on any of it.
@@ -271,62 +229,30 @@ insert into public.workers (owner_id, last_poll_at, worker_version, rescan_reque
   ('00000000-0000-0000-0000-00000000000a', now(), '0.7.8', now())
 on conflict (owner_id) do update set worker_version = '0.7.8', rescan_requested_at = now();
 
--- 7a. The public key: every worker table answers nothing, every write is
---     refused, every RPC is refused before it touches a row.
+-- 7a. The public key: every read, write and RPC is refused before it touches
+--     a row. (Section 1 has the same answer from the grants, for every table.)
 set local role anon;
 
-select is((select count(*)::int from public.jobs), 0, 'anon: sees no jobs');
-select is((select count(*)::int from public.tickets), 0, 'anon: sees no tickets');
-select is((select count(*)::int from public.api_keys), 0, 'anon: sees no API keys');
-select is((select count(*)::int from public.agent_sessions), 0, 'anon: sees no agent sessions');
-select is((select count(*)::int from public.agent_spawn_requests), 0, 'anon: sees no spawn requests');
-select is((select count(*)::int from public.agent_message_requests), 0, 'anon: sees no message requests');
-select is((select count(*)::int from public.user_plans), 0, 'anon: sees no plans');
-select is((select count(*)::int from public.projects), 0, 'anon: sees no projects');
-select is((select count(*)::int from public.ticket_messages), 0, 'anon: sees no ticket messages');
-select is((select count(*)::int from public.workers), 0, 'anon: sees no worker presence');
-select is((select count(*)::int from public.worker_repos), 0, 'anon: sees no worker repos');
-select is((select count(*)::int from public.worker_sessions), 0, 'anon: sees no worker sessions');
+select throws_ok('select count(*) from ' || t, '42501', null, format('anon: reading %s is refused', t))
+from unnest(array[
+  'public.jobs', 'public.tickets', 'public.api_keys', 'public.agent_sessions',
+  'public.agent_spawn_requests', 'public.agent_message_requests',
+  'public.user_plans', 'public.projects', 'public.ticket_messages',
+  'public.workers', 'public.worker_repos', 'public.worker_sessions'
+]) as t;
 
 select throws_ok($$ insert into public.ticket_messages (ticket_id, role, content)
                     values ('00000000-0000-0000-0000-0000000000e1', 'assistant', 'forged') $$,
   '42501', null, 'anon: posting into a ticket thread is refused');
-select throws_ok($$ insert into public.agent_sessions (owner_id, name, provider, session_token)
-                    values ('00000000-0000-0000-0000-00000000000a', 'planted', 'claude_code', 'sess_x') $$,
-  '42501', null, 'anon: planting an agent session is refused');
-select throws_ok($$ insert into public.workers (owner_id) values ('00000000-0000-0000-0000-00000000000b') $$,
-  '42501', null, 'anon: faking worker presence is refused');
-with hijack as (
-  update public.jobs set status = 'done' where id = '00000000-0000-0000-0000-0000000000e2' returning 1
-)
-select is((select count(*)::int from hijack), 0, 'anon: finishing someone''s job touches no row');
-with hijack as (
-  update public.tickets set cc_state = 'error' where id = '00000000-0000-0000-0000-0000000000e1' returning 1
-)
-select is((select count(*)::int from hijack), 0, 'anon: rewriting someone''s ticket touches no row');
-with hijack as (
-  update public.api_keys set claude_version = 'x' where id = '00000000-0000-0000-0000-0000000000e5' returning 1
-)
-select is((select count(*)::int from hijack), 0, 'anon: editing someone''s key touches no row');
-with hijack as (
-  update public.agent_spawn_requests set status = 'running'
-  where id = '00000000-0000-0000-0000-0000000000e4' returning 1
-)
-select is((select count(*)::int from hijack), 0, 'anon: claiming someone''s spawn request touches no row');
+select throws_ok($$ update public.jobs set status = 'done' $$,
+  '42501', null, 'anon: finishing someone''s job is refused');
+select throws_ok($$ update public.api_keys set claude_version = 'x' $$,
+  '42501', null, 'anon: editing someone''s key is refused');
 
 select throws_ok($$ select public.claim_next_job('00000000-0000-0000-0000-00000000000a', '0.7.8') $$,
   '42501', null, 'anon: claim_next_job is refused');
 select throws_ok($$ select public.reclaim_stale() $$,
   '42501', null, 'anon: reclaim_stale is refused');
-select throws_ok($$ select public.report_worker_repos('00000000-0000-0000-0000-00000000000a',
-                      '[{"cwd": "/x", "status": "ready"}]'::jsonb) $$,
-  '42501', null, 'anon: report_worker_repos is refused');
-select throws_ok($$ select public.report_worker_sessions('00000000-0000-0000-0000-00000000000a', '[]'::jsonb) $$,
-  '42501', null, 'anon: report_worker_sessions is refused');
-select throws_ok($$ select public.take_repo_rescan('00000000-0000-0000-0000-00000000000a') $$,
-  '42501', null, 'anon: take_repo_rescan is refused');
-select throws_ok($$ select public.request_repo_rescan('00000000-0000-0000-0000-00000000000a') $$,
-  '42501', null, 'anon: request_repo_rescan is refused');
 
 reset role;
 
@@ -339,13 +265,11 @@ select set_config('request.jwt.claims',
   '{"sub": "00000000-0000-0000-0000-00000000000a", "role": "authenticated"}', true);
 
 select is((select count(*)::int from public.tickets), 1, 'owner A''s session reads A''s own tickets');
-select is((select count(*)::int from public.jobs), 0, 'owner A''s session sees no jobs — the API serves them');
-select is((select count(*)::int from public.api_keys), 0, 'owner A''s session sees no key rows');
-select is((select count(*)::int from public.agent_sessions), 0, 'owner A''s session sees no agent session rows');
-with hijack as (
-  update public.tickets set cc_state = 'error' where id = '00000000-0000-0000-0000-0000000000e1' returning 1
-)
-select is((select count(*)::int from hijack), 0, 'owner A''s session cannot write their ticket directly either');
+select throws_ok('select count(*) from public.jobs', '42501', null, 'owner A''s session cannot read jobs — the API serves them');
+select throws_ok('select count(*) from public.api_keys', '42501', null, 'owner A''s session cannot read api_keys — the API serves them');
+select throws_ok('select count(*) from public.agent_sessions', '42501', null, 'owner A''s session cannot read agent_sessions — the API serves them');
+select throws_ok($$ update public.tickets set cc_state = 'error' $$,
+  '42501', null, 'owner A''s session cannot write their ticket directly either');
 select throws_ok($$ insert into public.ticket_messages (ticket_id, role, content)
                     values ('00000000-0000-0000-0000-0000000000e1', 'assistant', 'x') $$,
   '42501', null, 'owner A''s session cannot post into the thread directly');
@@ -359,19 +283,18 @@ select is((select count(*)::int from public.tickets), 0, 'owner B''s session see
 reset role;
 
 -- 7c. The server path: what the API does on the worker's behalf, as the
---     secret key's role, with the switch off. Every write the worker used to
+--     secret key's role. Every write the worker used to
 --     make itself still lands -- and the RPCs take the owner the API passes.
 --
 --     The privileges first, by name. pgTAP runs as postgres, the owner, which
 --     every grant is invisible to; and `revoke ... from public` takes EXECUTE
 --     from service_role too when that is where its EXECUTE came from (the
 --     CRDT half learnt this in production: every daemon poll 503ed until an
---     explicit grant). So the API's role is asserted outright, on the switch
---     function, the six RPCs and the twelve tables, not inferred from the
+--     explicit grant). So the API's role is asserted outright, on the
+--     six RPCs and the twelve tables, not inferred from the
 --     statements below succeeding on a database whose defaults may differ.
 select is(has_function_privilege('service_role', f, 'EXECUTE'), true, format('service_role can call %s', f))
 from unnest(array[
-  'public.worker_public_access()',
   'public.claim_next_job(uuid, text)',
   'public.reclaim_stale()',
   'public.report_worker_repos(uuid, jsonb)',
@@ -431,25 +354,6 @@ select lives_ok($$ select public.request_repo_rescan('00000000-0000-0000-0000-00
 
 reset role;
 
--- 7d. The switch the other way: a database whose workers have not all updated
---     keeps the old path open until they have. Flipping it is the cutover, and
---     flipping it back is the rollback.
-update docs.app_config set value = 'on' where key = 'worker_public_access';
-set local role anon;
-select lives_ok($$ select public.claim_next_job('00000000-0000-0000-0000-00000000000a', '0.7.8') $$,
-  'with the switch on, a worker on the old build can still claim');
-select is((select count(*)::int from public.tickets), 1,
-  'with the switch on, the old build can still read tickets');
-reset role;
-update docs.app_config set value = 'off' where key = 'worker_public_access';
-set local role anon;
-select is((select count(*)::int from public.tickets), 0,
-  'with the switch off again, the public key sees nothing');
-reset role;
--- Left ON from here: 5a is the old path and needs it.
-update docs.app_config set value = 'on' where key = 'worker_public_access';
-
-
 -- 5a. The public key.
 set local role anon;
 
@@ -467,15 +371,6 @@ select throws_ok('delete from public.tickets', '42501', null, 'anon: deleting ti
 select throws_ok('select public.sweep_unconfirmed_api_keys()', '42501', null,
   'anon: the api-key sweep is refused');
 
--- What the worker does today still works.
-select lives_ok('select count(*) from public.jobs', 'anon: the worker can still read jobs');
-select lives_ok('update public.jobs set ticket_id = ticket_id where false',
-  'anon: the worker can still update jobs');
-select lives_ok($$ select public.claim_next_job('00000000-0000-0000-0000-00000000000a', '0.0.0') $$,
-  'anon: the worker can still claim jobs');
--- The CRDT snapshot upsert the old clients make: refused on a database whose
--- switch is off (this one — see section 6, which also turns it on and checks
--- the old path still works for a daemon that has not updated yet).
 select throws_ok($$ insert into docs.doc_crdt (doc_id, state)
                    values ('00000000-0000-0000-0000-0000000000d1', '')
                    on conflict (doc_id) do update set state = excluded.state $$,
@@ -517,11 +412,6 @@ reset role;
 -- table. Live edits travel on private Realtime channels whose policies ask the
 -- same question the API asks: what is this user's capability on this document.
 -- ---------------------------------------------------------------------------
--- A fresh database starts locked: the switch is 'on' only where CRDT rows
--- already existed when the migration ran, which is where old clients are.
-select is((select value from docs.app_config where key = 'crdt_public_access'), 'off',
-  'the direct-access switch is off on a database built from scratch');
-
 -- Fixtures: owner A's document d1 (from section 5) with a stored snapshot; B a
 -- viewer on it, C an editor, D nobody.
 insert into auth.users (id, email, aud, role) values
@@ -556,18 +446,14 @@ set local role authenticated;
 select set_config('request.jwt.claims',
   '{"sub": "00000000-0000-0000-0000-00000000000b", "role": "authenticated"}', true);
 
-select is((select count(*)::int from docs.doc_crdt), 0,
-  'a viewer''s session sees no snapshot rows directly — the API serves them');
+select throws_ok('select count(*) from docs.doc_crdt', '42501', null,
+  'a viewer''s session cannot read snapshots directly — the API serves them');
 select throws_ok($$ insert into docs.doc_crdt (doc_id, state)
                     values ('00000000-0000-0000-0000-0000000000d1', 'Zm9yZ2Vk')
                     on conflict (doc_id) do update set state = excluded.state $$,
   '42501', null, 'a viewer''s write to a CRDT snapshot is refused');
-with hijack as (
-  update docs.doc_crdt set state = 'Zm9yZ2Vk'
-  where doc_id = '00000000-0000-0000-0000-0000000000d1'
-  returning 1
-)
-select is((select count(*)::int from hijack), 0, 'a viewer''s update touches no snapshot row');
+select throws_ok($$ update docs.doc_crdt set state = 'Zm9yZ2Vk' $$,
+  '42501', null, 'a viewer''s update to a CRDT snapshot is refused');
 
 -- On the live channel a viewer may listen and may not speak.
 select is(docs.crdt_topic_capability('doc:00000000-0000-0000-0000-0000000000d1'), 'viewer',
@@ -703,27 +589,9 @@ select is_empty(
   $$ select doc_id from docs.crdt_changes('00000000-0000-0000-0000-00000000000c', '2000-01-01', null, true) $$,
   'a trashed shared document is not reported');
 update docs.documents set deleted_at = null where id = '00000000-0000-0000-0000-0000000000d1';
--- d2 was this section's; 6e counts snapshot rows and expects d1's alone.
+-- d2 was this section's.
 delete from docs.doc_crdt where doc_id = '00000000-0000-0000-0000-0000000000d2';
 delete from docs.documents where id = '00000000-0000-0000-0000-0000000000d2';
-
--- 6e. The switch, the other way: a database whose daemons have not all
---     updated keeps the old path open until they have. Flipping it is the
---     cutover, and flipping it back is the rollback.
-update docs.app_config set value = 'on' where key = 'crdt_public_access';
-set local role anon;
-select lives_ok($$ insert into docs.doc_crdt (doc_id, state)
-                   values ('00000000-0000-0000-0000-0000000000d1', 'bGVnYWN5')
-                   on conflict (doc_id) do update set state = excluded.state $$,
-  'with the switch on, an old daemon on the public key can still upsert a snapshot');
-select is((select count(*)::int from docs.doc_crdt), 1,
-  'with the switch on, an old client on the public key can still read snapshots');
-reset role;
-update docs.app_config set value = 'off' where key = 'crdt_public_access';
-set local role anon;
-select is((select count(*)::int from docs.doc_crdt), 0,
-  'with the switch off again, the public key sees nothing');
-reset role;
 
 -- ---------------------------------------------------------------------------
 -- 8. The Shared Vault (20261029100000): a member's own path for a document

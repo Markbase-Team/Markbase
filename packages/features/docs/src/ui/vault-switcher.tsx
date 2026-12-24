@@ -35,6 +35,7 @@ import {
 import { cn } from "@markbase/ui/utils";
 import { SHARED_SCOPE, isSharedScope } from "./scope";
 import type { VaultMeta } from "./new-vault-modal";
+import { VaultPeopleDialog } from "./vault-people-dialog";
 import { DreamDialog } from "./dream-dialog";
 import { TrashDialog } from "./trash-dialog";
 import { useHasDream } from "./use-has-dream";
@@ -60,6 +61,7 @@ export function VaultSwitcher({
   onDeleted,
   onUnmounted,
   onFilesChanged,
+  onTeamChanged,
 }: {
   vaults: VaultMeta[];
   focusedVaultId: string | null;
@@ -71,6 +73,8 @@ export function VaultSwitcher({
   onUnmounted: (id: string) => void;
   /** A dream ended or a document was restored, so a vault's files may have changed. */
   onFilesChanged: () => void;
+  /** Who is in a vault changed, and with it which files are where. */
+  onTeamChanged: () => void;
 }) {
   const ask = usePrompt();
   const [open, setOpen] = useState(false);
@@ -83,6 +87,7 @@ export function VaultSwitcher({
   const { vaults: vaultsPort } = useDocsPorts();
   const canUnmount = vaultsPort !== null;
   const [mounting, setMounting] = useState<string | null>(null);
+  const [showingPeople, setShowingPeople] = useState<VaultMeta | null>(null);
   const [dreaming, setDreaming] = useState<VaultMeta | null>(null);
   const [trash, setTrash] = useState<VaultMeta | null>(null);
   const sharedFocused = isSharedScope(focusedVaultId);
@@ -120,6 +125,7 @@ export function VaultSwitcher({
   async function remove(v: VaultMeta) {
     const ok = confirm(
       `Delete "${v.name}"?\n\n` +
+        (v.kind === "team" ? "Everyone in it loses the files in Knowledge. Their private files go to a vault of their own.\n\n" : "") +
         `All documents in this vault are removed from the cloud. On any machine ` +
         `where it's mounted, its local files are moved to the vault's .trash/ — ` +
         `they are not erased from disk.\n\nThis can't be undone.`
@@ -290,31 +296,35 @@ export function VaultSwitcher({
                         <DropdownMenuSeparator />
                       </>
                     ))}
-                  <WebhooksItem vaultId={v.id} later={later} />
+                  {v.role !== "member" && <WebhooksItem vaultId={v.id} later={later} />}
+                  <PeopleItem vault={v} onOpen={() => later(() => setShowingPeople(v))} />
                   <DreamItem vaultId={v.id} onOpen={() => later(() => setDreaming(v))} />
                   <DropdownMenuItem onSelect={() => later(() => setTrash(v))}>
                     <ArchiveRestore className="size-4" />
                     Trash
                   </DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => later(() => rename(v))}>
-                    <Pencil className="size-4" />
-                    Rename
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    onSelect={() => later(() => remove(v))}
-                    className="text-destructive focus:text-destructive"
-                  >
-                    <Trash2 className="size-4" />
-                    Delete
-                  </DropdownMenuItem>
+                  {v.role !== "member" && (
+                    <>
+                      <DropdownMenuItem onSelect={() => later(() => rename(v))}>
+                        <Pencil className="size-4" />
+                        Rename
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        onSelect={() => later(() => remove(v))}
+                        className="text-destructive focus:text-destructive"
+                      >
+                        <Trash2 className="size-4" />
+                        Delete
+                      </DropdownMenuItem>
+                    </>
+                  )}
                 </DropdownMenuSubContent>
               </DropdownMenuSub>
             </div>
           ))}
 
-          {/* Not a vault, and it must not read as one — there is no such thing
-              as a shared vault: a vault has one owner, and a doc shared with
-              you sits in ITS owner's vault. This is a view across them. Hence
+          {/* Not a vault, and it must not read as one: a doc shared with you by
+              itself sits in ITS owner's vault, which you are not in. This is a view across them. Hence
               the labelled section rather than one more row in the list above. */}
           <DropdownMenuSeparator />
           <div className="px-1.5 pt-1 pb-0.5 text-[11px] font-medium text-muted-foreground">
@@ -336,6 +346,7 @@ export function VaultSwitcher({
           </button>
         </DropdownMenuContent>
       </DropdownMenu>
+      {showingPeople && <VaultPeopleDialog vault={showingPeople} onClose={() => setShowingPeople(null)} onChanged={onTeamChanged} onLeft={() => (onDeleted(showingPeople.id), onTeamChanged())} />}
       {dreaming && <DreamDialog vault={dreaming} onClose={() => setDreaming(null)} onFiles={onFilesChanged} />}
       {trash && <TrashDialog vault={trash} onClose={() => setTrash(null)} onRestored={onFilesChanged} />}
       {(() => {
@@ -362,6 +373,18 @@ function WebhooksItem({ vaultId, later }: { vaultId: string; later: (fn: () => v
     <DropdownMenuItem onSelect={() => later(() => nav.push(nav.routes.webhooks(vaultId)))}>
       <Webhook className="size-4" />
       Webhooks
+    </DropdownMenuItem>
+  );
+}
+
+/** Who is in the vault. Offered where there is a dream, which the first invite explains, and in any team's vault. */
+function PeopleItem({ vault, onOpen }: { vault: VaultMeta; onOpen: () => void }) {
+  const hasDream = useHasDream(vault.id);
+  if (!hasDream && vault.kind !== "team") return null;
+  return (
+    <DropdownMenuItem onSelect={onOpen}>
+      <Users className="size-4" />
+      People
     </DropdownMenuItem>
   );
 }

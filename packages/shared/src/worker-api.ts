@@ -12,6 +12,9 @@
 //   5xx, 429, a dropped connection  — retryable: the loop backs off and asks again
 //   401 / 403                        — fatal: the key is wrong, revoked or capped.
 //                                      Retrying cannot help, so the host is told.
+//   410                              — stopped: we shut this worker down from the
+//                                      server. It goes quiet and asks again
+//                                      rarely, in case it is let back in.
 //   404                              — null where "not there" is an answer
 //                                      (a job, a ticket, a project); an error
 //                                      elsewhere.
@@ -26,6 +29,14 @@ import type { TicketCcPatch } from "./tickets";
 import type { Project, Ticket } from "./types";
 import type { DiscoveredRepo, DiscoveredSession } from "./worker-repos";
 import type { ProjectRepoReport, RefreshRequests, TicketSyncReport } from "./worker-refresh";
+
+/**
+ * What `POST /worker/claim` answers while the account's workers are stopped.
+ * 410 and not 401/403: those end the process, and a service manager starts it
+ * again seconds later. A worker released before this status existed takes it
+ * for a failure and backs off to one ask every few minutes.
+ */
+export const WORKER_STOPPED_STATUS = 410;
 
 export class WorkerApiError extends Error {
   /** The HTTP status, or 0 when no response arrived at all. */
@@ -43,6 +54,11 @@ export class WorkerApiError extends Error {
   /** The key was refused. Nothing a retry can fix; the host should report it. */
   get fatal(): boolean {
     return this.status === 401 || this.status === 403;
+  }
+
+  /** The server told this worker to stop (WORKER_STOPPED_STATUS). */
+  get stopped(): boolean {
+    return this.status === WORKER_STOPPED_STATUS;
   }
 
   /** The server or the network failed. Ask again later, backed off. */

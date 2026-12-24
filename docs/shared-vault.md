@@ -103,8 +103,7 @@ reference twice — against the owner's path to fetch, against your path to writ
 4. Mount: **Vaults → Sync Shared Documents to a Folder** in the app, the row at
    the top of "Shared with me", or `markbase vault mount --shared`.
 
-Nothing here depends on the `crdt_public_access` switch; the Shared Vault only
-ever talks to the API.
+The Shared Vault only ever talks to the API.
 
 ## Where the code is
 

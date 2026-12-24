@@ -189,7 +189,7 @@ class DocCrdtPool {
         }
         return store.load(id);
       },
-      save: (id: string, snapshot: Uint8Array): Promise<void> => store.save(id, snapshot),
+      save: (id: string, snapshot: Uint8Array, images?: string[]): Promise<void> => store.save(id, snapshot, images),
     };
   }
 

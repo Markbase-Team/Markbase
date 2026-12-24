@@ -70,7 +70,7 @@ const fake = fakeSupabase({
     }
     return { data: crdtRow ? [crdtRow] : [], error: null };
   },
-  documents: { data: [], error: null },
+  documents: (call): FakeResult => ({ data: opArgs(call, "select")[0] === "owner_id, shown_images, content" ? { ...ROW, shown_images: null } : [], error: null }),
   document_properties: { data: [], error: null },
 });
 
@@ -84,7 +84,7 @@ vi.mock("../src/server/crdt-store", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/server/crdt-store")>()),
   broadcastCrdt: async () => {},
 }));
-vi.mock("../src/server/members", () => ({ getMemberCapability: async () => null }));
+vi.mock("../src/server/members", () => ({ getDocAccess: async () => null, teamDocs: async () => new Set() }));
 vi.mock("../src/server/links", () => ({ getLinkByToken: async () => null }));
 vi.mock("../src/server/owner-name", () => ({ ownerDisplayName: async () => "Jessie" }));
 vi.mock("../src/server/confirmations", () => ({ listConfirmations: async () => confirmations }));

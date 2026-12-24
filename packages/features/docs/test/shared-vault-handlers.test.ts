@@ -23,7 +23,11 @@ vi.mock("../src/server/documents", () => ({
   listDocumentsForUser: (u: string, v?: string, c?: boolean) => listDocumentsForUser(u, v, c),
 }));
 vi.mock("../src/server/members", () => ({
-  getMemberCapability: (d: string, u: string) => getMemberCapability(d, u),
+  getDocAccess: async (d: string, u: string) => {
+    const capability = await getMemberCapability(d, u);
+    return capability ? { capability, team: false } : null;
+  },
+  teamDocs: async () => new Set(),
   setMemberPath: (d: string, u: string, p: string | null) => setMemberPath(d, u, p),
   removeMember: (d: string, u: string) => removeMember(d, u),
 }));
@@ -33,7 +37,7 @@ vi.mock("../src/server/owner-name", () => ({
 }));
 vi.mock("../src/server/assets", () => ({
   listAssets: (v: string) => listAssets(v),
-  signAssetUrl: async (v: string, sha: string) => `https://signed/${v}/${sha}`,
+  signAssetUrl: async (a: { vault_id: string; sha256: string }) => `https://signed/${a.vault_id}/${a.sha256}`,
 }));
 // The live text is the CRDT; with none stored, the row's content is the seed.
 vi.mock("../src/server/crdt-store", () => ({ loadCrdtSnapshot: async () => null }));
@@ -44,7 +48,10 @@ vi.mock("../src/server/publish", async (importOriginal) => ({
 }));
 vi.mock("../src/server/vaults", () => ({
   getVault: (id: string) => getVault(id),
-  userOwnsVault: async (id: string, userId: string) => {
+  isInVault: async (id: string, userId: string) => {
+    const v = (await getVault(id)) as { owner_id: string } | null;
+    return v !== null && v.owner_id === userId;
+  }, roleInVault: async (v: { owner_id: string }, userId: string) => (v.owner_id === userId ? "owner" : null), listTeamVaultsOfOthers: async () => [], userOwnsVault: async (id: string, userId: string) => {
     const v = (await getVault(id)) as { owner_id: string } | null;
     return v !== null && v.owner_id === userId;
   },
@@ -336,7 +343,7 @@ describe("GET /assets?doc=:id", () => {
   });
 
   it("shows a stranger the images a published page shows, and only those", async () => {
-    publishedTabText.mockResolvedValue({ markdown: "![d](img/diagram.png)", path: "notes/plan.md", vaultId: "vault_a" });
+    publishedTabText.mockResolvedValue({ markdown: "![d](img/diagram.png)", path: "notes/plan.md", vaultId: "vault_a", shown: null });
     listAssets.mockResolvedValue(vaultAssets);
     const list = await assetsHandler.GET(req(null, "/assets?doc=doc_1"));
     expect(((await list.json()) as { assets: Array<{ path: string }> }).assets.map((a) => a.path)).toEqual(["notes/img/diagram.png"]);

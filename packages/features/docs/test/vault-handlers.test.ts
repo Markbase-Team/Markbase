@@ -28,7 +28,10 @@ vi.mock("../src/server/vaults", () => ({
   createVault: (input: { name: string; owner_id: string }) => createVault(input),
   convertFolderToVault: (input: { fromVaultId: string }) => convertFolderToVault(input),
   ensureDefaultVault: async () => null,
-  userOwnsVault: async (id: string, userId: string) => {
+  isInVault: async (id: string, userId: string) => {
+    const v = (await getVault(id)) as { owner_id: string } | null;
+    return v !== null && v.owner_id === userId;
+  }, roleInVault: async (v: { owner_id: string }, userId: string) => (v.owner_id === userId ? "owner" : null), listTeamVaultsOfOthers: async () => [], userOwnsVault: async (id: string, userId: string) => {
     const v = (await getVault(id)) as { owner_id: string } | null;
     return v !== null && v.owner_id === userId;
   },
@@ -45,7 +48,7 @@ vi.mock("@markbase/server/api-keys", async (importOriginal) => ({
   hasAgentConnection: (u: string) => hasAgentConnection(u),
 }));
 vi.mock("../src/server/members", () => ({
-  getMemberCapability: async () => null,
+  getDocAccess: async () => null, teamDocs: async () => new Set(),
   setMemberPath: async () => true,
   removeMember: async () => true,
 }));
@@ -257,7 +260,7 @@ describe("GET /vaults/:id", () => {
   it("answers the owner with the vault, owner_id included", async () => {
     const res = await vaultHandler.GET(req(OWNER), "vault_a");
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ vault: { id: "vault_a", name: "Work", owner_id: "owner_1" } });
+    expect(await res.json()).toEqual({ vault: { id: "vault_a", name: "Work", owner_id: "owner_1", role: "owner" } });
   });
 
   it("is 403 for someone else's vault — it exists, it is not theirs", async () => {

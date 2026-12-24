@@ -234,6 +234,13 @@ describe.skipIf(!URL || !KEY)("dream files (live)", () => {
       const trashed = await policy();
       await call(H.deleteDocEndpoint, "DELETE", person(), trashed);
       for (const id of [elsewhere, personal, tab, saved.docId, trashed]) expect(await S.editAsDream(vault, id, change)).toBe("not_found");
+
+      // With its first tab in the trash, the rest of a private document is private still.
+      const read = async () => (await (await import("../src/server/dream-files")).documentsToDream(vault)).map((d) => d.id);
+      expect(await read()).not.toContain(tab);
+      await S.deleteDocument(personal);
+      expect(await read()).not.toContain(tab);
+      expect(await S.editAsDream(vault, tab, change)).toBe("not_found");
     });
   });
 });

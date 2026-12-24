@@ -1,5 +1,5 @@
 import { supabase } from "@markbase/server/supabase";
-import { applyAnchoredEdit, checkpoint, getMarkdown, inKnowledge, setMarkdown, splitFrontmatter, threeWayMerge, versionCount, withFrontmatterOf, type AnchoredEdit } from "@markbase/shared/docs";
+import { applyAnchoredEdit, checkpoint, getMarkdown, inKnowledge, inPrivate, isPrivate, setMarkdown, splitFrontmatter, threeWayMerge, versionCount, withFrontmatterOf, type AnchoredEdit, type VaultKind } from "@markbase/shared/docs";
 import { collapseToPrimary } from "@markbase/shared/docs/tab-group";
 import type { Actor } from "./auth";
 import { editDocCrdt, readDocCrdt } from "./doc-crdt";
@@ -67,14 +67,27 @@ function placesOf(rows: readonly Placed[]): Map<string, Placed> {
 
 /** The same for documents read without the rest of their tabs. */
 async function placesInDatabase(rows: readonly Placed[]): Promise<Map<string, Placed>> {
-  const { data, error } = await supabase.schema("docs").from("documents").select("id, path, tab_group_id, position, created_at").in("tab_group_id", [...new Set(rows.map((r) => r.tab_group_id))]).is("deleted_at", null);
-  if (error) throw error;
+  const tabs: (Placed & { deleted_at: string | null })[] = [];
+  const groups = [...new Set(rows.map((r) => r.tab_group_id))];
+  for (let i = 0; i < groups.length; i += BATCH) {
+    const { data, error } = await supabase.schema("docs").from("documents").select("id, path, tab_group_id, position, created_at, deleted_at").in("tab_group_id", groups.slice(i, i + BATCH));
+    if (error) throw error;
+    tabs.push(...(data as typeof tabs));
+  }
   // One in the trash is where it was.
-  return new Map([...placesOf(rows), ...placesOf(data as Placed[])]);
+  const places = new Map([...placesOf(rows), ...placesOf(tabs.filter((t) => t.deleted_at === null))]);
+  // The tab that said where the document is may be the one in the trash. What was private stays so.
+  const wasPrivate = new Map(tabs.filter((t) => t.deleted_at !== null && inPrivate(t.path)).map((t) => [t.tab_group_id, t.path]));
+  for (const [id, place] of places) if (place.path === null && wasPrivate.has(place.tab_group_id)) places.set(id, { ...place, path: wasPrivate.get(place.tab_group_id)! });
+  return places;
 }
+
+/** Whose a vault is, which decides what in it is Knowledge. One that is gone has none: a team's is the stricter. */
+const kindOf = async (vaultId: string | null): Promise<VaultKind> => (vaultId && (await getVault(vaultId))?.kind) || "team";
 
 /** The documents the dream reads: a person's, in the vault's Knowledge, and not in the trash. */
 export async function documentsToDream(vaultId: string): Promise<DocumentRow[]> {
+  const kind = await kindOf(vaultId);
   const found: DocumentRow[] = [];
   for (let from = 0; ; from += BATCH) {
     const { data, error } = await supabase.schema("docs").from("documents").select("*").eq("vault_id", vaultId).eq("is_dream", false).is("deleted_at", null).order("id").range(from, from + BATCH - 1);
@@ -82,17 +95,21 @@ export async function documentsToDream(vaultId: string): Promise<DocumentRow[]> 
     found.push(...(data as DocumentRow[]));
     if (data.length < BATCH) break;
   }
+  // A document with no path of its own may be the rest of one whose first tab is in the trash.
   const places = placesOf(found);
-  return found.filter((row) => inKnowledge(places.get(row.id)!.path));
+  const unplaced = found.filter((row) => places.get(row.id)!.path === null);
+  if (unplaced.length > 0) for (const [id, place] of await placesInDatabase(unplaced)) places.set(id, place);
+  return found.filter((row) => inKnowledge(places.get(row.id)!.path, kind));
 }
 
-/** A vault's deleted documents that a person made, newest first. */
-export async function trashedDocuments(vaultId: string, limit: number): Promise<(Placed & Pick<DocumentRow, "title"> & { deleted_at: string })[]> {
+/** The documents of one person's that were deleted from a vault, newest first. */
+export async function trashedDocuments(vaultId: string, ownerId: string, limit: number): Promise<(Placed & Pick<DocumentRow, "title"> & { deleted_at: string })[]> {
   const { data, error } = await supabase
     .schema("docs")
     .from("documents")
     .select("id, title, path, tab_group_id, position, created_at, deleted_at")
     .eq("vault_id", vaultId)
+    .eq("owner_id", ownerId)
     .eq("is_dream", false)
     .not("deleted_at", "is", null)
     .order("deleted_at", { ascending: false })
@@ -102,13 +119,18 @@ export async function trashedDocuments(vaultId: string, limit: number): Promise<
   return data;
 }
 
-/** Whether the dream wrote a document, and where it is, which says whether the dream reads it. */
-export async function docDreamOf(docId: string): Promise<{ written: boolean; id: string; path: string }> {
+/** Whether the dream wrote a document, and where it is in whose vault, which says whether the dream reads it. */
+export async function docDreamOf(docId: string): Promise<{ written: boolean; id: string; path: string; kind: VaultKind; author: string }> {
   const { data, error } = await supabase.schema("docs").from("documents").select("*").eq("id", docId).single();
   if (error) throw error;
   const row = data as DocumentRow;
   const { id, path } = (await placesInDatabase([row])).get(docId)!;
-  return { written: row.is_dream, id, path: path ?? pathFollowingTitle(null, row.title) };
+  return { written: row.is_dream, id, path: path ?? pathFollowingTitle(null, row.title), kind: await kindOf(row.vault_id), author: row.owner_id };
+}
+
+/** Would this document at this path be one its vault's team cannot open? A file of the dream's is theirs anywhere but in Private. */
+export function hiddenFromTeam(doc: Pick<DocumentRow, "is_dream">, path: string | null): boolean {
+  return isPrivate(path, doc.is_dream ? "personal" : "team");
 }
 
 /** Which of these documents are not this vault's Knowledge any more: a person moved them out. */
@@ -116,8 +138,8 @@ export async function movedOutOfKnowledge(vaultId: string, docIds: string[]): Pr
   const { data, error } = await supabase.schema("docs").from("documents").select("id, path, tab_group_id, position, created_at, vault_id").in("id", docIds).eq("is_dream", false);
   if (error) throw error;
   const rows = data as (Placed & { vault_id: string | null })[];
-  const places = await placesInDatabase(rows);
-  return rows.filter((d) => d.vault_id !== vaultId || !inKnowledge(places.get(d.id)!.path)).map((d) => d.id);
+  const [places, kind] = await Promise.all([placesInDatabase(rows), kindOf(vaultId)]);
+  return rows.filter((d) => d.vault_id !== vaultId || !inKnowledge(places.get(d.id)!.path, kind)).map((d) => d.id);
 }
 
 /** Of these documents, the ones the vault's dream reads now. */
@@ -125,8 +147,8 @@ export async function stillInKnowledge(vaultId: string, docIds: string[]): Promi
   const { data, error } = await supabase.schema("docs").from("documents").select("id, path, tab_group_id, position, created_at").eq("vault_id", vaultId).in("id", docIds).eq("is_dream", false).is("deleted_at", null);
   if (error) throw error;
   if (data.length === 0) return [];
-  const places = await placesInDatabase(data as Placed[]);
-  return data.map((d) => d.id as string).filter((id) => inKnowledge(places.get(id)!.path));
+  const [places, kind] = await Promise.all([placesInDatabase(data as Placed[]), kindOf(vaultId)]);
+  return data.map((d) => d.id as string).filter((id) => inKnowledge(places.get(id)!.path, kind));
 }
 
 /** The dream's file for a page, a trashed one included. */
@@ -210,7 +232,7 @@ class Refused extends Error {
 /** Change a passage of a person's document. It takes effect at once and stays a revision until someone accepts or rejects it. `label` names the version in its history. */
 export async function editAsDream(vaultId: string, docId: string, edit: AnchoredEdit, label?: string): Promise<DreamEdit> {
   const row = await getDocument(docId);
-  if (!row || row.vault_id !== vaultId || row.is_dream || !inKnowledge((await placesInDatabase([row])).get(docId)!.path)) return "not_found";
+  if (!row || row.vault_id !== vaultId || row.is_dream || !inKnowledge((await placesInDatabase([row])).get(docId)!.path, await kindOf(vaultId))) return "not_found";
   try {
     await editDocCrdt(docId, row.content, { actor: dream(row.owner_id), ...(label && { label }) }, (doc) => {
       // A document's first version is never a revision, so the text as it was must be one before the dream's.

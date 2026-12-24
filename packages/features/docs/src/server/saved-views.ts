@@ -47,7 +47,7 @@ async function viewRows(userId: string, opts: { name?: string; vaultId?: string 
   const notMine = rows.filter((r) => r.owner_id !== userId).map((r) => r.id);
   let shared = new Set<string>();
   if (notMine.length) {
-    const { data: m } = await db().from("members").select("doc_id").eq("user_id", userId).in("doc_id", notMine);
+    const { data: m } = await db().from("doc_access").select("doc_id").eq("user_id", userId).in("doc_id", notMine);
     shared = new Set((m ?? []).map((x: { doc_id: string }) => x.doc_id));
   }
   return rows.filter((r) => r.owner_id === userId || shared.has(r.id));
@@ -95,7 +95,7 @@ export async function findSavedView(
   return { view: { id: rows[0].id, vault_id: rows[0].vault_id, name, spec: read.spec } };
 }
 
-/** Save a view in a vault the caller owns: a new file, or a new version of the one there. */
+/** Save a view in a vault the caller is in: a new file, or a new version of theirs there. In a team's vault each person has their own. */
 export async function saveView(input: { actor: Actor & { userId: string }; vaultId: string; spec: ViewSpec }): Promise<{ id: string; created: boolean }> {
   const yaml = viewToYaml(input.spec);
   const path = viewPath(input.spec.name);
@@ -103,6 +103,7 @@ export async function saveView(input: { actor: Actor & { userId: string }; vault
     .from("documents")
     .select("id, content")
     .eq("vault_id", input.vaultId)
+    .eq("owner_id", input.actor.userId)
     .eq("path", path)
     .is("deleted_at", null)
     .maybeSingle();

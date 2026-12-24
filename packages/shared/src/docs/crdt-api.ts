@@ -277,7 +277,7 @@ export class ApiCrdtTransport {
     }
     this.store = {
       load: (docId) => this.load(docId),
-      save: (docId, snapshot) => this.save(docId, snapshot),
+      save: (docId, snapshot, images) => this.save(docId, snapshot, images),
     };
     this.pubsub = {
       publish: () => {
@@ -335,7 +335,7 @@ export class ApiCrdtTransport {
     return body.state ? base64ToBytes(body.state) : null;
   }
 
-  private async save(docId: string, snapshot: Uint8Array): Promise<void> {
+  private async save(docId: string, snapshot: Uint8Array, images?: string[]): Promise<void> {
     const body = await retryingDb(
       `saving the snapshot for ${docId}`,
       async () =>
@@ -343,7 +343,7 @@ export class ApiCrdtTransport {
           await this.request(`/api/v1/docs/${docId}/crdt`, {
             method: "POST",
             headers: { "content-type": "application/json" },
-            body: JSON.stringify({ state: bytesToBase64(snapshot) }),
+            body: JSON.stringify({ state: bytesToBase64(snapshot), images }),
           })
         ),
       this.opts.onRetry

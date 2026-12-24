@@ -59,8 +59,8 @@ export const searchDocsEndpoint = endpoint({
     vaultId: shared ? undefined : (params.get("vault") ?? undefined),
     shared,
   });
-  // A search looks in one place or the other, so every hit has the same owner:
-  // the caller, or (shared) somebody else.
+  // A search looks in one place or the other: every hit is in a vault the
+  // caller is in, or (shared) in somebody else's.
   const { userId } = a.actor;
   return json({ hits: hits.map((h) => ({ ...h, url: docLink(req, shared ? null : userId, { ...h, owner_id: userId }) })) });
 });

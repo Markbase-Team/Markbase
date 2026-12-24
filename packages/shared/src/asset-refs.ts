@@ -25,9 +25,11 @@ import { imageRefs } from "./docs/media";
 
 /**
  * Markdown image syntax and inline HTML. Both are common in real notes — Obsidian
- * writes the first, anything pasted from a webpage brings the second.
+ * writes the first, anything pasted from a webpage brings the second. A target
+ * is on one line: a bracket or quote left open does not run on into the text
+ * after it, which somebody else may have written.
  */
-const IMAGE_RE = /!\[[^\]]*\]\(([^)]+)\)|<img\b[^>]*?\bsrc\s*=\s*["']([^"']+)["']/gi;
+const IMAGE_RE = /!\[[^\]]*\]\(([^)\n]+)\)|<img\b[^>]*?\bsrc\s*=\s*["']([^"'\n]+)["']/gi;
 
 /** Schemes that are not files in this vault. */
 const EXTERNAL = /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i;
@@ -47,14 +49,8 @@ function normalizePosix(p: string): string {
   return out.join("/");
 }
 
-/**
- * Resolve one reference against the document that contains it.
- *
- * Returns a vault-relative POSIX path, or null when it does not name a file we
- * could hold: an external URL, a bare anchor, or something that climbs out of the
- * vault with `../`.
- */
-export function resolveRef(docPath: string, raw: string): string | null {
+/** The file a reference names, as a path from wherever it is resolved, or null when that is not a file of ours. */
+function namedBy(raw: string): string | null {
   // `![a](img.png "title")` — markdown allows a title after the URL.
   let ref = raw.trim().replace(/\s+["'(].*$/, "").trim();
   // `<a.png>` is legal markdown for a path with spaces.
@@ -71,6 +67,19 @@ export function resolveRef(docPath: string, raw: string): string | null {
   } catch {
     // Not valid encoding (a literal % in a filename). Use it as written.
   }
+  return ref;
+}
+
+/**
+ * Resolve one reference against the document that contains it.
+ *
+ * Returns a vault-relative POSIX path, or null when it does not name a file we
+ * could hold: an external URL, a bare anchor, or something that climbs out of the
+ * vault with `../`.
+ */
+export function resolveRef(docPath: string, raw: string): string | null {
+  const ref = namedBy(raw);
+  if (ref === null) return null;
 
   // A leading slash means vault root, not filesystem root.
   //
@@ -107,6 +116,39 @@ export function refsIn(docPath: string, markdown: string): string[] {
     if (resolved) out.push(resolved);
   }
   return out;
+}
+
+/**
+ * What one reference asks for, however it is spelled: `![](a%20b.png)` and
+ * `![](<a b.png> "title")` have one name. An `![[embed]]` has a name of its own,
+ * because it is looked up another way (`embedResolver`) and may be another file.
+ * Null for one that names no file of ours.
+ */
+export function refName(target: string, embed: boolean): string | null {
+  return embed ? `![[${target.split("#")[0].trim()}` : namedBy(target);
+}
+
+/**
+ * The name (`refName`) of every image and file the markdown shows, again for
+ * each time it does. Both readings of the text count, because a document's files
+ * are found by both (`docAssets`), and they differ on `![](<a(1).png>)`.
+ */
+export function refNames(markdown: string): string[] {
+  const names = [...rawRefsIn(markdown).map((raw) => refName(raw, false)), ...imageRefs(markdown).map((r) => refName(r.target, r.embed !== null))];
+  return names.filter((n) => n !== null);
+}
+
+/** The names in `after` more often than in `before`: put there again counts, so an owner can stand behind a name someone else typed first. */
+export function namesAdded(before: string[], after: string[]): string[] {
+  const left = new Map<string, number>();
+  for (const n of before) left.set(n, (left.get(n) ?? 0) + 1);
+  const added = new Set<string>();
+  for (const n of after) {
+    const count = left.get(n) ?? 0;
+    if (count === 0) added.add(n);
+    else left.set(n, count - 1);
+  }
+  return [...added];
 }
 
 /** The folder a document is in, "" at the vault root. */

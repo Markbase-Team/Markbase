@@ -1,5 +1,6 @@
 import { answerFailure, thrownMessage } from "@markbase/shared/failure";
-import { base64ToBytes, bytesToBase64, getMarkdown, restore } from "@markbase/shared/docs";
+import { callerFromHeaders } from "@markbase/shared/auth";
+import { accountOf, base64ToBytes, bytesToBase64, getMarkdown, restore } from "@markbase/shared/docs";
 import {
   broadcastCrdt,
   indexPropertiesQuietly,
@@ -63,7 +64,7 @@ export const writeCrdtEndpoint = endpoint({
   humanOnly: true,
   why: "The editor's and the sync daemon's transport. An agent edits through /edits, which lands in the same state.",
 }, async (req, { id }, a) => {
-  let body: { state?: string } = {};
+  let body: { state?: string; images?: string[] } = {};
   try {
     body = await req.json();
   } catch {
@@ -84,7 +85,11 @@ export const writeCrdtEndpoint = endpoint({
 
   let saved;
   try {
-    saved = await saveCrdtSnapshot(id, bytes);
+    // Only a browser hears other people's edits before they are saved, so only
+    // it has to say which images are its own person's. A key's client (the
+    // daemon, the desktop app) holds nobody's edits but its own and the server's.
+    const live = Array.isArray(body.images) && callerFromHeaders(req.headers)?.via === "session";
+    saved = await saveCrdtSnapshot(id, bytes, { account: accountOf(a.actor), ...(live ? { images: body.images } : {}) });
   } catch (e) {
     // mergeSnapshot refuses bytes that are not a Yjs update. Everything else
     // — the cloud failing past the retry policy, a race lost six times — is

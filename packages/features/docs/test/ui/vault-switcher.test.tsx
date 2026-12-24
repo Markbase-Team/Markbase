@@ -29,6 +29,7 @@ function switcher() {
         onDeleted={() => {}}
         onUnmounted={() => {}}
         onFilesChanged={() => {}}
+        onTeamChanged={() => {}}
       />
     </PromptProvider>
   );
@@ -130,6 +131,7 @@ describe("VaultSwitcher's Mount", () => {
             onDeleted={() => {}}
             onUnmounted={() => {}}
             onFilesChanged={() => {}}
+            onTeamChanged={() => {}}
           />
         </PromptProvider>
       ))
@@ -173,6 +175,7 @@ describe("VaultSwitcher's Mount", () => {
             onDeleted={() => {}}
             onUnmounted={() => {}}
             onFilesChanged={() => {}}
+            onTeamChanged={() => {}}
           />
         </PromptProvider>
       ))

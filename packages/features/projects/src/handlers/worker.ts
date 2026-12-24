@@ -35,6 +35,8 @@ import {
   type ProjectRepoReportBody,
   type TicketSyncReportBody,
 } from "@markbase/shared/worker-refresh";
+import { flagsFor } from "@markbase/server/flags";
+import { WORKER_STOPPED_STATUS } from "@markbase/shared/worker-api";
 import { getUserPlan } from "@markbase/server/db/plans";
 import {
   isRepoStatus,
@@ -86,12 +88,21 @@ export function workerClaimHandler(host: HandlerHost) {
   // lookup in their local repo (see workerTicketSyncHandler), also idle-only:
   // a worker that has a job is about to be busy. `reclaim` runs the staleness
   // sweep first — once, at startup.
+  //
+  // The `worker-stopped` flag is our switch: while it is on for the owner (or
+  // for everyone) the answer is WORKER_STOPPED_STATUS and nothing is claimed
+  // or stamped. A job already running is left to finish and report. If the
+  // flags cannot be read the switch reads as off, so an outage stops nobody.
   return async (req: Request): Promise<Response> => {
     const a = await owner(req, "write", host);
     if ("error" in a) return a.error;
 
     const body = (await jsonBody<{ version?: string | null; reclaim?: boolean }>(req)) ?? {};
     const version = typeof body.version === "string" && body.version.trim() ? body.version.trim() : undefined;
+
+    if ((await flagsFor(a.ownerId)).includes("worker-stopped")) {
+      return json({ error: "Markbase has stopped this account's ticket worker." }, WORKER_STOPPED_STATUS);
+    }
 
     if (body.reclaim === true) await reclaimStale();
     const job = await claimNextJob(a.ownerId, version);

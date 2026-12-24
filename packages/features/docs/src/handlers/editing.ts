@@ -61,7 +61,7 @@ export const editDocEndpoint = endpoint({
     // A quote that no longer matches is a client error, not a server fault.
     return answerFailure("docs_editDoc", e, { expected: { matching: /anchor not found/i, status: 422 } });
   }
-  return json({ ok: true, url: docLink(req, accountOf(auth.actor), auth.doc) });
+  return json({ ok: true, url: docLink(req, accountOf(auth.actor), auth.doc, auth.team) });
 });
 
 // POST { version } — make a past CRDT version the new head by writing its
@@ -104,7 +104,7 @@ export const restoreDocEndpoint = endpoint({
         setMarkdown(doc, versionText(archived, doc, version)); // throws if the version index doesn't exist
       }),
     );
-    return json({ ok: true, url: docLink(req, accountOf(auth.actor), auth.doc) });
+    return json({ ok: true, url: docLink(req, accountOf(auth.actor), auth.doc, auth.team) });
   } catch (e) {
     return answerFailure("docs_restoreDoc", e, { expected: { matching: /no version/i, status: 422 } });
   }

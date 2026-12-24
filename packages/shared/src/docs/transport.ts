@@ -14,13 +14,15 @@
 // can't loop between clients.
 
 import * as Y from "yjs";
+import { namesAdded, refNames } from "../asset-refs";
 import { snapshot } from "./sync";
-import type { Origin } from "./crdt";
+import { getMarkdown, type Origin } from "./crdt";
 
 /** Persisted document state, keyed by document id. */
 export interface DocStore {
   load(docId: string): Promise<Uint8Array | null>;
-  save(docId: string, snapshot: Uint8Array): Promise<void>;
+  /** `images` are the names (`refNames`) of the images added here since the last save, and not only heard of from others. */
+  save(docId: string, snapshot: Uint8Array, images?: string[]): Promise<void>;
 }
 
 /** A pub/sub channel carrying binary Yjs updates, keyed by document id. */
@@ -97,6 +99,23 @@ export class SyncSession {
     let saveTimer: ReturnType<typeof setTimeout> | null = null;
     let pendingSince = 0;
 
+    // A snapshot also carries what other people typed, so only this side can
+    // say which images were added here (docs.documents.shown_images). The text
+    // is read around each run of edits made here, not at every keystroke:
+    // `before` is what it showed when the run began, null between runs.
+    let added = new Set<string>();
+    let before: string[] | null = null;
+    const names = () => refNames(getMarkdown(doc));
+    const endRun = (): void => {
+      if (before) for (const n of namesAdded(before, names())) added.add(n);
+      before = null;
+    };
+    const heard = (origin: Origin) => origin === REMOTE || origin === PERSIST;
+    doc.on("beforeTransaction", (tr: Y.Transaction) => {
+      if (heard(tr.origin as Origin)) endRun();
+      else before ??= names();
+    });
+
     const flushSave = (): void => {
       if (saveTimer !== null) {
         clearTimeout(saveTimer);
@@ -104,7 +123,14 @@ export class SyncSession {
       }
       if (pendingSince === 0) return; // nothing waiting
       pendingSince = 0;
-      void store.save(docId, snapshot(doc)); // fire-and-forget persist
+      endRun();
+      const images = [...added];
+      added = new Set();
+      // Fire-and-forget persist. One that failed is told again with the next.
+      void store.save(docId, snapshot(doc), images).catch((e) => {
+        for (const n of images) added.add(n);
+        throw e;
+      });
     };
 
     const scheduleSave = (): void => {
@@ -119,7 +145,7 @@ export class SyncSession {
     };
 
     doc.on("update", (update: Uint8Array, origin: Origin) => {
-      if (origin === REMOTE || origin === PERSIST) return;
+      if (heard(origin)) return;
       // Live, immediately: it is a few bytes. Not awaited — this is a keystroke,
       // and the implementation reports its own failures.
       void pubsub.publish(docId, update);
