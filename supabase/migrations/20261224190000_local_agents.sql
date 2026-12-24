@@ -15,7 +15,3 @@ alter table public.api_keys add column local_agents jsonb;
 
 comment on column public.api_keys.local_agents is
   'Agents the computer using this key can run, as it last reported: {at, agents: [{agent, version, problem}]}.';
-
--- Off for everyone until it has been tried.
-insert into public.feature_flags (name, description)
-values ('local-agents', 'The dream can run on an agent on its owner''s computer (Claude Code, Codex, Cursor)');
