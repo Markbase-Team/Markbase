@@ -7,6 +7,7 @@ import {
 import { getWorkerPresence } from "@markbase/server/db/jobs";
 import { listProjects } from "@markbase/server/db/tickets";
 import { listApiKeys } from "@markbase/server/api-keys";
+import { flagsFor } from "@markbase/server/flags";
 import { type AgentSession, type Provider } from "@markbase/shared";
 import { listAgentSessions } from "@markbase/server/db/agent-sessions";
 import type { FeaturePageProps } from "@markbase/ui/page-host";
@@ -59,11 +60,12 @@ export default async function AgentsPage({ host }: FeaturePageProps) {
   // Every session on this page is a Claude Code session.
   await host.requireFeature("agents");
 
-  const [connections, sessions, projects, worker] = await Promise.all([
+  const [connections, sessions, projects, worker, flags] = await Promise.all([
     listApiKeys(user.id),
     listAgentSessions(user.id),
     listProjects(user.id),
     getWorkerPresence(user.id),
+    flagsFor(user.id),
   ]);
   // Projects with a local repo the worker can launch a session in.
   const spawnProjects = projects
@@ -76,7 +78,9 @@ export default async function AgentsPage({ host }: FeaturePageProps) {
   const minVersion = isVersionBehind(MIN_SPAWN_WORKER_VERSION, MIN_WORKER_VERSION)
     ? MIN_WORKER_VERSION
     : MIN_SPAWN_WORKER_VERSION;
-  const workerState: "offline" | "outdated" | "ok" = !worker.connected
+  const workerState: "stopped" | "offline" | "outdated" | "ok" = flags.includes("worker-stopped")
+    ? "stopped"
+    : !worker.connected
     ? "offline"
     : isVersionBehind(worker.version, minVersion)
       ? "outdated"
@@ -101,7 +105,13 @@ export default async function AgentsPage({ host }: FeaturePageProps) {
         {workerState !== "ok" && (
           <div className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300">
             <AlertTriangle className="mt-0.5 size-4 shrink-0" />
-            {workerState === "offline" ? (
+            {workerState === "stopped" ? (
+              <span>
+                Markbase has stopped your worker, so agent auto-spawn and ticket
+                dispatch won&apos;t run. Restarting it won&apos;t help; contact us
+                to turn it back on.
+              </span>
+            ) : workerState === "offline" ? (
               <span>
                 Your worker is offline — agent auto-spawn and ticket dispatch
                 won&apos;t run until it&apos;s up. Start it with{" "}

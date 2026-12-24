@@ -41,6 +41,8 @@ export type TicketWorkerStatus =
   /** Another Markbase process on this machine has the worker lock. */
   | { kind: "waiting"; holder: string }
   | { kind: "idle" }
+  /** Markbase stopped this account's worker from the server. */
+  | { kind: "stopped" }
   | { kind: "job"; ticketId: string }
   /** The worker threw (a key the API refused, say) and will be retried. */
   | { kind: "failed"; message: string };
