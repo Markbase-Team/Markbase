@@ -233,135 +233,13 @@ sets `state: solved`, appends the receipt, emits `card.solved`.
 
 ---
 
-## Document labels: conflict, outdated, unchecked
+## Document labels: removed
 
-How these are computed, stored and scheduled is in
-[`doc-flags-pipeline.md`](./doc-flags-pipeline.md), which replaces the storage
-sketch below (`doc_flags`, `doc_claims`) with signals, claims, flags and
-evidence, and splits the work into two milestones.
-
-Cards are what a person must do. Labels are what is wrong with a document,
-shown wherever the document appears: the sidebar list, the open document, a
-view's rows, an agent's read. They are *Doc types v2* computed values, never
-front matter, so nobody can type one in or hide one.
-
-Each label has the same shape: a cheap, deterministic **candidate** step that
-runs on every event, and, only where needed, a **confirm** step by a duty
-that reads the evidence and anchors the flag to a passage. Only confirmed
-flags are shown. Every flag stores a "how it was found" line, which the
-Flags panel shows, so a person can see why the label is there.
-
-### Outdated by N commits
-
-1. **Event.** A `pr.merged` or `commit.pushed` arrives through the GitHub
-   webhook into `doc_events`, with the paths it changed.
-2. **Candidate (SQL, no model).** A document is *touched* when the event is
-   later than the document's `last_meaningful_change` (or its last
-   confirmation at a sha) and either a changed path matches its `covers`
-   globs, or the document's text mentions the PR number, the sha, or a changed
-   path. `resolve-events.ts` already does the covers and mention matching.
-   Touched is stored, never shown: most commits do not make a doc wrong.
-3. **Confirm (duty `check-drift`).** For each touched document, an agent
-   reads the diff against only the passages that mention those paths or PRs,
-   and decides whether a statement there is now false. If yes, it writes a
-   flag anchored to each false passage with its sha. If no, it records
-   "checked at <sha>" so the same commit is never checked twice.
-4. **N** is the number of confirmed commits since the last meaningful change
-   or the last confirmation.
-5. **Resolve.** *Update from these commits* is an agent edit citing each sha,
-   which moves `last_meaningful_change` and clears the flag. *Still true*
-   writes a confirmation at the latest sha; only a later touching commit can
-   bring the label back.
-
-Cost: only touched documents reach a model, and only their matching
-passages. Without `covers` (every document in the experiment), mentions carry
-it; the duty may propose `covers` globs, which the owner accepts.
-
-### Conflict
-
-1. **Claims.** On each meaningful edit, a duty extracts claims from the
-   changed blocks only: `docs.doc_claims (doc_id, fact_key, value, anchor,
-   version, extracted_at)`. A claim is one checkable statement, for example
-   `today.page_exists = false`.
-2. **Same fact.** A new claim's key is matched to existing keys by embedding
-   similarity, then confirmed by the model, so differently worded statements
-   of one fact share one `fact_key`.
-3. **Candidate.** Two documents hold the same `fact_key` with different
-   values.
-4. **Confirm (judge).** A model rules out legitimate differences: one side is
-   `deprecated` or names the other in `superseded_by`; the statements are
-   scoped to different times or environments; a later edit by the same person
-   is a change of mind recorded in the same doc. What remains is a conflict.
-5. **One flag per fact.** The flag is keyed by `fact_key` and lists
-   every side with its quote, author and date. Every document holding a side
-   shows it.
-6. **Resolve.** Choosing a side edits the other documents (or labels them
-   `contradicted` if the person prefers to leave them), and stores the
-   resolution on the `fact_key`, so a future document restating the losing
-   value is flagged at once.
-
-### Unchecked
-
-1. **Deterministic, no model.** From the CRDT version history
-   (`versions.ts`: author, agents, mixed), the share of the current text
-   written by agents; from `doc_confirmations`, whether a person confirmed it
-   after `last_meaningful_change`. `docStatus` already computes this as
-   `trust: unverified`.
-2. **Label** when the text is mostly agent-written and `trust` is
-   `unverified`. Ranked by how much others rely on it: agent reads in the last
-   7 days (`user_analytics_doc_reads`) and inbound links.
-3. **Resolve.** `docs_verifyDoc`, which exists, records the confirmation.
-
-### Ranking the "Needs a look" section
-
-The sidebar shows two sections: **Needs a look** (every document with an
-open flag) and **All documents** (the normal vault tree, folded to one
-line by default). Inside Needs a look the order is: worst flag first
-(conflict, then outdated, then unchecked), then agent and human reads in the
-last 7 days, then inbound links. Documents whose `owner` is the viewer come
-first within a tie. The filter chips narrow this section only.
-
-- **Stored** in `docs.doc_flags (doc_id, kind, fact_key, evidence jsonb,
-  anchor, found_by, found_at, resolved_by, resolved_at, resolution)`. One row
-  per document per flag; a conflict is one `fact_key` shared by every
-  document it involves, so resolving it once clears it everywhere.
-- **Anchored** to the passage (a CRDT anchor, as in the surface contract), so
-  the editor can mark the exact lines and put the commit sha beside them.
-- **Resolved** by a command, like a card option: update from the commits
-  (an agent edit citing each sha), confirm it is still true (a confirmation at
-  that commit; the label returns only if a later commit touches it again), or
-  keep one side of a conflict (the other documents are labelled `contradicted`
-  until someone changes them).
-- **Agents see labels too.** `docs_readDoc` and `docs_docStatus` return the
-  open flags, so an agent reading an outdated runbook is told so before it
-  acts on it.
-- A flag that needs a person also becomes a card for the doc's `owner`,
-  with the same `dedupe` as the flag. The card and the label are one fact
-  shown in two places.
-
-**Where labels show in the docs UI.** Nothing is restructured; labels are
-added to the surfaces that exist in `packages/features/docs/src/ui`:
-
-- `vault-tree.tsx`: each document row gets its marks at the right (the
-  outdated mark carries the commit count). Vault and folder rows get a rolled-up
-  count of labelled documents under them, so a shut folder still says something
-  is wrong inside.
-- `docs-sidebar.tsx`: two sections. *Needs a look* lists flagged documents
-  flat, each with its vault and folder as a second line, ranked as above.
-  *All documents* is the existing tree, folded by default. Filter chips under
-  the search field (Conflicts, Outdated, Unchecked) narrow the first section.
-- `open-doc-tabs.tsx`: a tab carries the mark of its most serious label.
-- `panel-tabs.ts`: `PanelTab` gains `"flags"`, first in the panel tab bar,
-  with the count of open flags. It holds the commits, the quoted sides of a
-  conflict and the actions; Timeline, Analytics, Comments and History stay as
-  they are.
-- The document view shows the markdown and nothing else: no byline, no
-  status, no label chips, no inline notes. What Markbase knows about the
-  document lives in the panel. Flags lists the flags first, then an
-  *About this document* block at the bottom (where it lives, who wrote it,
-  last edit, last check by a person, reads). Hovering or focusing a flag lights the
-  passages it is anchored to; leaving it clears them. The text a person reads
-  is never decorated by default.
+An earlier version of this design put conflict, outdated and unchecked labels
+("flags") on documents, worked out by an hourly scan. They were built and then
+removed in December 2026. What is wrong with a document becomes a suggested
+edit instead: text a person accepts or rejects, shown with its source. A
+conflict is a suggestion that shows both versions.
 
 ---
 
@@ -386,7 +264,7 @@ shortcut, registered once in the layout), and closes on Esc or its close
 button, keeping the conversation. While closed it still reports:
 
 - **Working:** the current step's text and a spinner, so a run started from a
-  card or a flag is visible without opening anything.
+  card is visible without opening anything.
 - **Done:** the receipt for a few seconds, then back to rest.
 - **Speaking:** what the agent is saying, typed out.
 - **Alarm:** black, for an incident, until someone looks.

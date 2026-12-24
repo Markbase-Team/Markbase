@@ -3,7 +3,7 @@ import "./ui/setup";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { forwardRef, useImperativeHandle } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
-import type { FlagView, TimelineWithChanges } from "@markbase/shared/docs";
+import type { TimelineWithChanges } from "@markbase/shared/docs";
 import type { ChangeMarks } from "../src/ui/doc-inline-changes";
 
 // The document view with its Timeline tab: it owns the timeline for the
@@ -17,29 +17,10 @@ const useDocTimeline = vi.fn((_id: string, _enabled?: boolean, _since?: number) 
 const usePanelOverlay = vi.fn();
 const editorProps: Record<string, unknown>[] = [];
 const timelineProps: Record<string, unknown>[] = [];
-const flagsProps: Record<string, unknown>[] = [];
-let flags: { available: boolean; flags: FlagView[] | null; loading: boolean; refresh: () => Promise<void>; dismiss: (id: string) => Promise<void>; dismissing: string | null; error: string | null };
-const useDocFlags = vi.fn((_id: string, _enabled?: boolean) => flags);
 
 vi.mock("../src/ui/use-doc-timeline", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/ui/use-doc-timeline")>()),
   useDocTimeline: (id: string, enabled?: boolean, since?: number) => useDocTimeline(id, enabled, since),
-}));
-const flagsChanged = vi.fn();
-vi.mock("../src/ui/use-vault-flags", () => ({ flagsChanged: () => flagsChanged() }));
-vi.mock("../src/ui/use-doc-flags", () => ({ useDocFlags: (id: string, enabled?: boolean) => useDocFlags(id, enabled) }));
-vi.mock("../src/ui/doc-flags-panel", () => ({
-  DocFlagsPanel: (props: Record<string, unknown>) => {
-    flagsProps.push(props);
-    return <div data-testid="flags-stub" />;
-  },
-}));
-const compareProps: Record<string, unknown>[] = [];
-vi.mock("../src/ui/flag-compare", () => ({
-  FlagCompare: (props: Record<string, unknown>) => {
-    compareProps.push(props);
-    return <div data-testid="compare-stub" />;
-  },
 }));
 vi.mock("../src/ui/use-panel-overlay", () => ({ usePanelOverlay: (ref: unknown, cb: unknown) => usePanelOverlay(ref, cb) }));
 vi.mock("../src/ui/doc-timeline", () => ({
@@ -56,16 +37,13 @@ vi.mock("../src/ui/doc-editor", () => ({
     return <div data-testid="editor-stub" />;
   }),
 }));
-const requestQuoteJump = vi.fn();
 let quoteJump: { holds: (id: string) => boolean; jump: (id: string, quote: string) => boolean };
-vi.mock("../src/ui/quote-jump", () => ({
-  requestQuoteJump: (jump: { docId: string; quote: string }) => requestQuoteJump(jump),
+vi.mock("../src/ui/quote-jump", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/ui/quote-jump")>()),
   useQuoteJump: (holds: (id: string) => boolean, jump: (id: string, quote: string) => boolean) => {
     quoteJump = { holds, jump };
   },
 }));
-const askAgent = vi.fn();
-vi.mock("../src/ui/agent-requests", () => ({ askAgent: (message: string) => askAgent(message), useAgentRequests: () => {} }));
 vi.mock("../src/ui/doc-markdown-editor", () => ({ DocMarkdownEditor: () => null }));
 vi.mock("../src/ui/comments-panel", () => ({ CommentsPanel: () => <div data-testid="comments-stub" /> }));
 vi.mock("../src/ui/doc-analytics", () => ({ DocAnalytics: () => <div data-testid="analytics-stub" /> }));
@@ -140,14 +118,8 @@ beforeEach(() => {
   editorProps.length = 0;
   timelineProps.length = 0;
   actionSetProps.length = 0;
-  flagsProps.length = 0;
-  compareProps.length = 0;
-  flags = { available: true, flags: [], loading: false, refresh: vi.fn(async () => {}), dismiss: vi.fn(async () => {}), dismissing: null, error: null };
-  useDocFlags.mockClear();
   PORTS.agent = null;
   scrollToQuote.mockClear();
-  requestQuoteJump.mockClear();
-  askAgent.mockClear();
 });
 
 describe("DocView and the timeline", () => {
@@ -167,11 +139,8 @@ describe("DocView and the timeline", () => {
     await act(() => editorView().review("accept", ["u2"]));
     await act(() => editorView().review("reject", "all"));
     expect(timeline.confirm).not.toHaveBeenCalled();
-    expect(flags.refresh).not.toHaveBeenCalled();
     await act(() => editorView().review("accept", "all"));
     expect(timeline.confirm).toHaveBeenCalledTimes(1);
-    expect(flags.refresh).toHaveBeenCalledTimes(1);
-    expect(flagsChanged).toHaveBeenCalled();
     expect(sent()).toEqual([
       { path: "/api/v1/docs/d1/revisions/accept", method: "POST", body: { ids: ["u2"], base: "b1" } },
       { path: "/api/v1/docs/d1/revisions/reject", method: "POST", body: { all: true, base: "b1" } },
@@ -216,7 +185,7 @@ describe("DocView and the timeline", () => {
     fireEvent.click(screen.getByRole("button", { name: "Timeline" }));
     expect(onPanelTabChange).toHaveBeenCalledWith("timeline");
     // No History tab: the Timeline is the history.
-    expect(screen.getAllByRole("button").map((b) => b.getAttribute("aria-label")).filter((l) => ["Flags", "Timeline", "Analytics", "Comments", "History"].includes(l ?? ""))).toEqual(["Flags", "Timeline", "Analytics", "Comments"]);
+    expect(screen.getAllByRole("button").map((b) => b.getAttribute("aria-label")).filter((l) => ["Timeline", "Analytics", "Comments", "History"].includes(l ?? ""))).toEqual(["Timeline", "Analytics", "Comments"]);
   });
 
   it("gives a guest the Timeline worked out from the versions, with no checks, and marks nothing in the editor", () => {
@@ -226,8 +195,6 @@ describe("DocView and the timeline", () => {
     expect(screen.getByRole("button", { name: "Timeline" })).not.toBeNull();
     // Not worked out while another tab is open.
     expect(useDocVersions).toHaveBeenLastCalledWith("d1", false);
-    expect(useDocFlags).toHaveBeenCalledWith("d1", false);
-    expect(screen.queryByRole("button", { name: "Flags" })).toBeNull();
     expect(screen.getByTestId("comments-stub")).not.toBeNull();
     expect(editorProps.at(-1)!.changes).toBeNull();
     draw({ shareToken: "tok", capability: "viewer", panelTab: "timeline" });
@@ -249,52 +216,8 @@ describe("DocView and the timeline", () => {
     expect(timelineProps.at(-1)!.openVersion).toBe(1);
   });
 
-  it("shows the active document's flags in the Flags tab, and asks for them again after a confirmation", async () => {
-    flags = { ...flags, flags: [{ id: "f1", vault_id: "v1", kind: "unchecked", status: "open", how: "h", found_at: "2026-12-07T10:00:00Z", evidence: [] }], dismissing: "f1" };
-    const { onPanelTabChange } = draw({ panelTab: "flags" });
-    expect(useDocFlags).toHaveBeenCalledWith("d1", true);
-    expect(screen.getByTestId("flags-stub")).not.toBeNull();
-    expect(flagsProps.at(-1)).toMatchObject({ docId: "d1", flags: flags.flags, loading: false, editable: true, dismissing: "f1", error: null, confirming: false, timeline: TL(2, [2]) });
-
-    (flagsProps.at(-1)!.onDismiss as (id: string) => void)("f1");
-    expect(flags.dismiss).toHaveBeenCalledWith("f1");
-    (flagsProps.at(-1)!.onConfirm as () => void)();
-    await vi.waitFor(() => expect(flags.refresh).toHaveBeenCalled());
-    await vi.waitFor(() => expect(flagsChanged).toHaveBeenCalled());
-    expect(timeline.confirm).toHaveBeenCalled();
-
-    fireEvent.click(screen.getByRole("button", { name: "Flags" }));
-    expect(onPanelTabChange).toHaveBeenCalledWith("flags");
-  });
-
-  it("shows what went wrong with a flag, or with the confirmation", () => {
-    timeline = { ...timeline, error: "Couldn't confirm the document." };
-    draw({ panelTab: "flags", capability: "viewer" });
-    expect(flagsProps.at(-1)).toMatchObject({ error: "Couldn't confirm the document.", editable: false });
-    flags = { ...flags, error: "Couldn't remove the flag." };
-    draw({ panelTab: "flags" });
-    expect(flagsProps.at(-1)!.error).toBe("Couldn't remove the flag.");
-  });
-
-  it("shows a pressed quote in the document: here, or in the document it is from once that is open", () => {
-    const onOpenDoc = vi.fn();
-    draw({ panelTab: "flags", onOpenDoc });
-    const open = flagsProps.at(-1)!.onOpenQuote as (e: { doc_id: string | null; title: string; role: string; quote: string | null }) => void;
-
-    open({ doc_id: "d1", title: "Runbook", role: "side", quote: "Restart the worker." });
-    expect(onOpenDoc).not.toHaveBeenCalled();
-    expect(requestQuoteJump).toHaveBeenLastCalledWith({ docId: "d1", quote: "Restart the worker." });
-
-    open({ doc_id: "d2", title: "Pricing", role: "side", quote: "Pro is $29." });
-    expect(onOpenDoc).toHaveBeenCalledWith("d2", "Pricing");
-    expect(requestQuoteJump).toHaveBeenLastCalledWith({ docId: "d2", quote: "Pro is $29." });
-
-    // Nothing to show for a deleted document, or a side with no quote.
-    open({ doc_id: null, title: "", role: "side", quote: "q" });
-    open({ doc_id: "d1", title: "Runbook", role: "subject", quote: null });
-    expect(requestQuoteJump).toHaveBeenCalledTimes(2);
-
-    // The view serves jumps for its own documents, through the editor's scroll and flash.
+  it("shows a quote asked for in its own documents, through the editor's scroll and flash", () => {
+    draw();
     expect(quoteJump.holds("d1")).toBe(true);
     expect(quoteJump.holds("d2")).toBe(false);
     expect(quoteJump.jump("d1", "Restart the worker.")).toBe(true);
@@ -303,75 +226,5 @@ describe("DocView and the timeline", () => {
     // A quote's markdown is taken off: the editor looks for the words as they read.
     quoteJump.jump("d1", "Restart **the** `worker`.");
     expect(scrollToQuote).toHaveBeenLastCalledWith("Restart the worker.");
-  });
-
-  it("hands a flag to the agent: asked once it is signed in, and the chat opened", async () => {
-    const FLAG: FlagView = { id: "f1", vault_id: "v1", kind: "conflict", status: "open", how: "Two prices.", found_at: "2026-12-07T10:00:00Z", evidence: [{ doc_id: "d1", title: "Runbook", role: "side", quote: "Pro is $29." }] };
-    flags = { ...flags, flags: [FLAG] };
-
-    // No vault, no agent to hand it to.
-    draw({ panelTab: "flags" });
-    expect(flagsProps.at(-1)!.onFix).toBeUndefined();
-
-    // In a browser the chat opens and says it needs the desktop app; nothing is asked.
-    const web = draw({ panelTab: "flags", vaultId: "v1" });
-    (flagsProps.at(-1)!.onFix as (f: FlagView) => void)(FLAG);
-    await vi.waitFor(() => expect(web.onPanelTabChange).toHaveBeenCalledWith("claude"));
-    expect(askAgent).not.toHaveBeenCalled();
-
-    // Not signed in: the host asks the person to connect, and nothing else happens.
-    PORTS.agent = { ensureReady: vi.fn(async () => ({ ready: false })) };
-    const signedOut = draw({ panelTab: "flags", vaultId: "v1" });
-    (flagsProps.at(-1)!.onFix as (f: FlagView) => void)(FLAG);
-    await vi.waitFor(() => expect(PORTS.agent!.ensureReady).toHaveBeenCalled());
-    expect(signedOut.onPanelTabChange).not.toHaveBeenCalled();
-    expect(askAgent).not.toHaveBeenCalled();
-
-    PORTS.agent = { ensureReady: vi.fn(async () => ({ ready: true })) };
-    const desktop = draw({ panelTab: "flags", vaultId: "v1" });
-    (flagsProps.at(-1)!.onFix as (f: FlagView) => void)(FLAG);
-    await vi.waitFor(() => expect(desktop.onPanelTabChange).toHaveBeenCalledWith("claude"));
-    expect(askAgent).toHaveBeenCalledTimes(1);
-    expect(askAgent.mock.calls[0][0]).toContain('- "Runbook" (the document I have open) says: "Pro is $29."');
-  });
-  it("draws the worst flag's other document beside this one while the Flags tab is open, and another when asked", () => {
-    const side = (doc_id: string, quote: string) => ({ doc_id, title: doc_id, role: "side" as const, quote });
-    const CONFLICT: FlagView = { id: "f1", vault_id: "v1", kind: "conflict", status: "open", how: "h", found_at: "2026-12-07T10:00:00Z", evidence: [side("d1", "Pro is $29."), side("d2", "Pro is $39.")] };
-    const OUTDATED: FlagView = { ...CONFLICT, id: "f2", kind: "outdated", evidence: [side("d1", "Trials last 7 days."), side("d4", "Trials last 14 days.")] };
-    flags = { ...flags, flags: [OUTDATED, CONFLICT] };
-    const onOpenDoc = vi.fn();
-    draw({ panelTab: "flags", onOpenDoc });
-
-    expect(compareProps.at(-1)).toMatchObject({ flag: CONFLICT, docId: "d1", onOpenDoc });
-    expect(flagsProps.at(-1)!.comparing).toBe("f1");
-    // This document's side of it is brought into view.
-    expect(requestQuoteJump).toHaveBeenLastCalledWith({ docId: "d1", quote: "Pro is $29." });
-    // And kept marked in the editor, its markdown off.
-    expect(editorProps.at(-1)!.passage).toBe("Pro is $29.");
-
-    act(() => (flagsProps.at(-1)!.onCompare as (f: FlagView) => void)(OUTDATED));
-    expect(compareProps.at(-1)!.flag).toBe(OUTDATED);
-    expect(flagsProps.at(-1)!.comparing).toBe("f2");
-    expect(requestQuoteJump).toHaveBeenLastCalledWith({ docId: "d1", quote: "Trials last 7 days." });
-
-    // Closed, it stays closed until a card asks again.
-    act(() => (compareProps.at(-1)!.onClose as () => void)());
-    expect(screen.queryByTestId("compare-stub")).toBeNull();
-    expect(flagsProps.at(-1)!.comparing).toBeNull();
-    expect(editorProps.at(-1)!.passage).toBeNull();
-    act(() => (flagsProps.at(-1)!.onCompare as (f: FlagView) => void)(CONFLICT));
-    expect(compareProps.at(-1)!.flag).toBe(CONFLICT);
-  });
-
-  it("draws nothing beside the document on another tab, before the flags come, or with no flag naming another document", () => {
-    const CONFLICT: FlagView = { id: "f1", vault_id: "v1", kind: "conflict", status: "open", how: "h", found_at: "2026-12-07T10:00:00Z", evidence: [{ doc_id: "d1", title: "Runbook", role: "side", quote: "a" }, { doc_id: "d2", title: "Pricing", role: "side", quote: "b" }] };
-    flags = { ...flags, flags: [CONFLICT] };
-    draw({ panelTab: "timeline" });
-    flags = { ...flags, flags: null };
-    draw({ panelTab: "flags" });
-    flags = { ...flags, flags: [{ ...CONFLICT, kind: "unchecked", evidence: [{ doc_id: "d1", title: "Runbook", role: "subject", quote: null }] }] };
-    draw({ panelTab: "flags" });
-    expect(compareProps).toHaveLength(0);
-    expect(requestQuoteJump).not.toHaveBeenCalled();
   });
 });

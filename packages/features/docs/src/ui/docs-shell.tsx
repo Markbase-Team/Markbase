@@ -42,7 +42,6 @@ import { AgentLauncherProvider } from "./agent-launcher";
 import { isDesktopApp } from "@markbase/shared/host";
 import { useIsMobile } from "@markbase/ui/use-mobile";
 import { isEditableTarget } from "@markbase/ui/utils";
-import { useVaultFlags } from "./use-vault-flags";
 import { DocsPortsProvider, type DocsPorts, type VaultsPort } from "./ports";
 
 /** How long a first-sync banner may go without a progress tick before it is
@@ -272,8 +271,6 @@ export function DocsShell({
   const focusedVaultId =
     urlVault ?? (vaults.length ? vaults[0].id : sharedExists ? SHARED_SCOPE : null);
   const sharedFocused = isSharedScope(focusedVaultId);
-  // What Markbase flagged in the focused vault: the sidebar lists it, the tabs mark it.
-  const flags = useVaultFlags(focusedVaultId, treeVersion);
 
   /**
    * Show `url` in the address bar — as a new history entry (a step within a tab,
@@ -985,7 +982,6 @@ export function DocsShell({
               vaults={vaults}
               focusedVaultId={focusedVaultId}
               treeVersion={treeVersion}
-              flags={flags}
               loadingVaults={loadingVaults}
               syncing={syncing}
               searching={searching}
@@ -1006,7 +1002,6 @@ export function DocsShell({
             the target doc's warm Y.Doc — no remount, no refetch. */}
         <DocsWorkspace
           vaultId={sharedFocused ? null : focusedVaultId}
-          flagMarks={flags.byDoc}
           tabs={tabs.tabs}
           activeTabId={tabs.activeTabId}
           activeId={activeId}

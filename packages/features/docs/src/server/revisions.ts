@@ -1,6 +1,6 @@
 import type { Doc as YDoc } from "yjs";
 import { firstVersionOf, getMarkdown, pendingRevisions, readReview, type PendingRevisions, type Revision, type TimelineVersion, type VersionWriterAt } from "@markbase/shared/docs";
-import { ownHistory } from "./doc-flags";
+import { ownHistory } from "./doc-history";
 
 /**
  * A document's pending revisions, worked out from its Y.Doc: its text, its
