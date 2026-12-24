@@ -53,7 +53,6 @@ import { CitationChip, citationAt } from "./citation-chip";
 import { useVaultMedia } from "./use-vault-media";
 import { isLocalDocId } from "./local-file-crdt";
 import { CommentHighlight, commentHighlightKey } from "./comment-highlight";
-import { PassageHighlight, markPassage } from "./passage-highlight";
 import { MermaidBlock } from "./mermaid-block";
 import { VideoEmbed } from "./video-embed";
 import { cn } from "@markbase/ui/utils";
@@ -225,8 +224,6 @@ export const DocEditor = forwardRef<
      * last checked it for the bar's "since" choice. Null: nothing to mark.
      */
     changes?: { view: InlineChangesView } | null;
-    /** A passage to keep marked (a flag's side in this document, while it is compared). Null: none. */
-    passage?: string | null;
   }
 >(function DocEditor(
   {
@@ -241,7 +238,6 @@ export const DocEditor = forwardRef<
     onTitleChange,
     onOpenWikiLink,
     changes = null,
-    passage = null,
   },
   ref
 ) {
@@ -305,7 +301,6 @@ export const DocEditor = forwardRef<
       // …and gives Cmd/Ctrl+A back to an ordinary select-all.
       SelectAllShortcut,
       CommentHighlight,
-      PassageHighlight,
       // ```mermaid draws as a diagram; its source appears when the cursor is in it.
       MermaidBlock,
       // `![clip](assets/clip.mp4)` plays as a video; the registry knows which URLs are videos.
@@ -486,19 +481,6 @@ export const DocEditor = forwardRef<
   useEffect(() => {
     if (editor) setChangeMarks(editor, marks);
   }, [editor, marks]);
-
-  // The compared passage stays marked: found again after every change, so the
-  // mark holds through edits and through the document loading after it was asked for.
-  useEffect(() => {
-    if (!editor) return;
-    const mark = () => markPassage(editor, passage);
-    mark();
-    if (!passage) return;
-    editor.on("update", mark);
-    return () => {
-      editor.off("update", mark);
-    };
-  }, [editor, passage]);
 
   useImperativeHandle(
     ref,

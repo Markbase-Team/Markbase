@@ -2,7 +2,7 @@
 import "./ui/setup";
 import { render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { RETRY_MS, TRIES, requestQuoteJump, useQuoteJump } from "../src/ui/quote-jump";
+import { RETRY_MS, TRIES, quoteProbe, requestQuoteJump, useQuoteJump } from "../src/ui/quote-jump";
 
 // A quote pressed in the Flags panel: the view that holds its document
 // scrolls to it, trying again while the document loads, and no other view
@@ -72,5 +72,19 @@ describe("useQuoteJump", () => {
     unmount();
     vi.runAllTimers();
     expect(jump).toHaveBeenCalledTimes(calls);
+  });
+});
+
+describe("quoteProbe", () => {
+  it("takes the markdown off a quote, and keeps a link's words", () => {
+    expect(quoteProbe("Secrets are **committed** to `central-hub/secrets/`, see [the layout](#layout)")).toBe("Secrets are committed to central-hub/secrets/, see the layout");
+    expect(quoteProbe("# central-hub/secrets/")).toBe("central-hub/secrets/");
+    expect(quoteProbe("- **`cloudflare.env`** tokens")).toBe("cloudflare.env tokens");
+  });
+
+  it("looks for the longest piece of a table row or a wrapped line, and for nothing in bare marks", () => {
+    expect(quoteProbe("| `404` | Resource not found. |")).toBe("Resource not found.");
+    expect(quoteProbe("Shared URLs are always\nthe canonical one")).toBe("Shared URLs are always");
+    expect(quoteProbe("**")).toBe("");
   });
 });

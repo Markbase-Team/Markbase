@@ -342,4 +342,3 @@ export {
   type ViewRow,
   type ViewSpec,
 } from "./views";
-export * from "./doc-flags";

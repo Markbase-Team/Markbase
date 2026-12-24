@@ -1,15 +1,31 @@
 "use client";
 
-// "Show me where it says that": a quote in the Flags panel names a document
-// and a passage. The document may be the one on screen, one open in another
-// tab, or one not loaded yet, so the request is kept here until the view that
-// holds the document can scroll to the passage and flash it.
+// "Show me where it says that": a quote names a document and a
+// passage. The document may be the one on screen, one open in another tab, or
+// one not loaded yet, so the request is kept here until the view that holds
+// the document can scroll to the passage and flash it.
 
 import { useEffect } from "react";
 
 export interface QuoteJump {
   docId: string;
   quote: string;
+}
+
+const collapse = (s: string): string => s.replace(/\s+/g, " ").trim();
+
+/**
+ * What to look for on the page: a quote is the document's markdown, the page
+ * shows it drawn. The marks go, a link keeps its words, and the longest piece
+ * between line breaks and table bars is the one most surely on the page.
+ */
+export function quoteProbe(quote: string): string {
+  const text = quote
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/^\s*(?:[-*+]|#{1,6}|>|\d+\.)\s+/gm, "")
+    .replace(/[*`]/g, "");
+  const pieces = text.split(/\n|\|/).map(collapse);
+  return pieces.reduce((best, piece) => (piece.length > best.length ? piece : best), "");
 }
 
 let pending: QuoteJump | null = null;

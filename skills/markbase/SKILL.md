@@ -113,9 +113,6 @@ Each endpoint lists the **minimum role** it needs. Roles are ranked `owner > edi
 | `POST   $BASE/docs/views/update` | signed-in | Set properties on every document a view finds |
 | `POST   $BASE/docs/webhooks` | signed-in | Create a webhook: GitHub or Grafana OnCall send events to a vault's timelines |
 | `GET    $BASE/docs/webhooks` | signed-in | List the webhooks your vaults take events from |
-| `GET    $BASE/docs/:id/flags` | viewer | Flags: whether a document conflicts with another, is outdated, or is unchecked, and why |
-| `GET    $BASE/docs/flags` | signed-in | List a vault's flags: the documents that conflict, are outdated or are unchecked |
-| `POST   $BASE/docs/:id/flags/dismiss` | editor | Dismiss a flag on a document: say it is not a problem |
 | `POST   $BASE/docs/:id/revisions/accept` | editor | Accept revisions: keep the text, drop the mark |
 | `POST   $BASE/docs/:id/revisions/reject` | editor | Reject revisions: put the accepted text back |
 | `PUT    $BASE/docs/:id/tracking` | editor | Turn track changes on or off |
@@ -341,38 +338,6 @@ curl -s -X POST -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' -d '
 
 ```bash
 curl -s -X POST -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' -d '{"vault_id":"'$VAULT'","source":"github","repository":"acme/api"}' "$BASE/docs/webhooks"
-```
-
-### Flags: whether a document conflicts with another, is outdated, or is unchecked, and why
-`GET /docs/:id/flags` · role: **viewer** · scope: read
-
-- **When:** Before relying on a document or acting on what it says: a conflict means another document states the same fact differently, outdated means something newer replaced it, unchecked means no person has confirmed its current text.
-- **Output:** { flags: [{ id, kind: conflict | outdated | unchecked, status, how, found_at, evidence: [{ doc_id, title, role: side | outdated | cause | subject, quote }] }] }
-
-```bash
-curl -s -H "$AUTH" -H "$CLIENT" "$BASE/docs/$ID/flags" | jq '.flags[] | {kind, how}'
-```
-
-### List a vault's flags: the documents that conflict, are outdated or are unchecked
-`GET /docs/flags` · role: **signed-in** · scope: read
-
-- **When:** To see which documents in a vault need a look, before choosing what to fix or which document to trust.
-- **Input:** `?vault=<id>`
-- **Output:** { flags: [{ id, kind: conflict | outdated | unchecked, status, how, found_at, evidence: [{ doc_id, title, role: side | outdated | cause | subject, quote }] }] }
-
-```bash
-curl -s -H "$AUTH" -H "$CLIENT" "$BASE/docs/flags?vault=$VAULT" | jq '.flags | group_by(.kind) | map({kind: .[0].kind, n: length})'
-```
-
-### Dismiss a flag on a document: say it is not a problem
-`POST /docs/:id/flags/dismiss` · role: **editor** · scope: write
-
-- **When:** Only when you checked and the flag is wrong, for example two statements that are both true in their own scope. It stays dismissed until one of its sides changes. To fix a real one, edit the document instead.
-- **Input:** `{ "flag": "<id>", "note": "..." }`
-- **Output:** { dismissed: true }
-
-```bash
-curl -s -X POST -H "$AUTH" -H "$CLIENT" -H "content-type: application/json" -d '{"flag":"'$FLAG'"}' "$BASE/docs/$ID/flags/dismiss"
 ```
 
 ### Accept revisions: keep the text, drop the mark

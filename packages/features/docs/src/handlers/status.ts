@@ -2,7 +2,6 @@ import { baselineOf, docStatus, firstVersionOf, getMarkdown, inlineChanges, line
 import {
   addConfirmation,
   atLeast,
-  closeUnchecked,
   githubRepositoryOf,
   listConfirmations,
   listDocEvents,
@@ -97,8 +96,6 @@ export const verifyDocEndpoint = endpoint({
 
   const { markdown, changed, count } = await readDocCrdt(id, auth.doc.content, (doc) => ({ ...textAndChange(doc), count: versionCount(doc) }));
   await addConfirmation({ docId: id, userId: actor.userId, actor: by, version: Math.max(count - 1, 0) });
-  // Confirmed text is not unchecked: say so now, the scan only looks at documents whose text changed.
-  await closeUnchecked(auth.doc.vault_id, id, by);
   const report = docStatus(markdown, changed, await listConfirmations(id));
   const verified = report.current_confirmations.at(-1) ?? { by, at: new Date().toISOString() };
   return json({ verified, trust: report.trust });

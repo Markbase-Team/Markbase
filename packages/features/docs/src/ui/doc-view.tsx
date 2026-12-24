@@ -4,7 +4,7 @@ import { api } from "@markbase/shared/api-client";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useDocsPorts } from "./ports";
 import { CachedCopyBadge, useCachedCopy } from "./use-cached-copy";
-import { Activity, ChartColumn, ChevronDown, ChevronUp, Code2, Eye, Flag, MessageSquare, Search, X } from "lucide-react";
+import { Activity, ChartColumn, ChevronDown, ChevronUp, Code2, Eye, MessageSquare, Search, X } from "lucide-react";
 import { ClaudeMark } from "./claude-mark";
 import {
   getMarkdown,
@@ -19,7 +19,6 @@ import type { Capability } from "@markbase/docs/server";
 import { cn } from "@markbase/ui/utils";
 import type { OpenIntent } from "@markbase/shared/docs/workspace-tabs";
 import type { OpenWikiLink } from "./wiki-link";
-import { flagFixPrompt, type FlagEvidenceView, type FlagView } from "@markbase/shared/docs";
 import {
   DocEditor,
   type EditorSelection,
@@ -30,14 +29,8 @@ import { useDocVersions } from "./use-doc-versions";
 import { CrdtVersionPreview } from "./crdt-version-preview";
 import { CommentsPanel } from "./comments-panel";
 import { DocAnalytics } from "./doc-analytics";
-import { DocFlagsPanel } from "./doc-flags-panel";
-import { FlagCompare } from "./flag-compare";
-import { flagToCompare, quoteProbe, sidesOf } from "./flag-compare-text";
-import { requestQuoteJump, useQuoteJump } from "./quote-jump";
-import { askAgent } from "./agent-requests";
+import { quoteProbe, useQuoteJump } from "./quote-jump";
 import { DocTimeline } from "./doc-timeline";
-import { useDocFlags } from "./use-doc-flags";
-import { flagsChanged } from "./use-vault-flags";
 import { useDocTimeline } from "./use-doc-timeline";
 import { useInlineChanges, type ReviewWay } from "./use-inline-changes";
 import { usePanelOverlay } from "./use-panel-overlay";
@@ -89,7 +82,6 @@ export function DocView({
   panelWidth: controlledPanelWidth,
   onPanelWidthChange,
   onOpenWikiLink,
-  onOpenDoc,
   agentHosted = false,
   onAgentSelection,
   onPanelOverlayChange,
@@ -127,8 +119,6 @@ export function DocView({
   publish?: { published: boolean; url: string | null };
   /** Follow a `[[wiki-link]]` to another doc in the vault — here, or in a new tab. */
   onOpenWikiLink?: OpenWikiLink;
-  /** Open a document by id, in this tab: a flag's quote from another document. */
-  onOpenDoc?: (docId: string, title: string) => void;
   /** The workspace draws one agent panel beside every document, so with the
    *  Claude tab showing this document gives up its right-hand column (see
    *  DocsWorkspace). The guest page, which has no workspace, leaves this off and
@@ -354,31 +344,15 @@ export function DocView({
     editorHandles.current.get(activeTabId)?.scrollToQuote(quote);
   }
 
-  // A flag's quote, pressed: the passage is scrolled to and flashed, in this
-  // document or, once it is open, in the one the quote is from.
+  // A quote asked for (quote-jump.ts): the passage is scrolled to and flashed
+  // once this view holds its document.
   const holdsDoc = useCallback((id: string) => tabDocs.some((t) => t.id === id), [tabDocs]);
   const jumpToQuote = useCallback((id: string, quote: string) => {
     setActiveTabId(id);
-    // A flag's quote is markdown; the editor finds the words as they read.
+    // The quote is markdown; the editor finds the words as they read.
     return editorHandles.current.get(id)?.scrollToQuote(quoteProbe(quote)) ?? false;
   }, []);
   useQuoteJump(holdsDoc, jumpToQuote);
-  function openQuote(evidence: FlagEvidenceView) {
-    if (!evidence.doc_id || !evidence.quote) return;
-    if (!holdsDoc(evidence.doc_id)) onOpenDoc?.(evidence.doc_id, evidence.title);
-    requestQuoteJump({ docId: evidence.doc_id, quote: evidence.quote });
-  }
-
-  // "Fix with agent": the flag goes to the Claude Code chat as its next message.
-  // In a browser there is no agent to run it; the chat opens and says so.
-  async function fixWithAgent(flag: FlagView) {
-    if (ports.agent) {
-      const { ready } = await ports.agent.ensureReady();
-      if (!ready) return;
-      askAgent(flagFixPrompt(flag, activeTabId));
-    }
-    onPanelTabChange("claude");
-  }
 
   // Scroll-spy: the current tab is the last section whose top has reached the
   // top of the scroll area.
@@ -433,14 +407,6 @@ export function DocView({
   const fromServer = !isGuest && timeline.available;
   const versionsHere = useDocVersions(activeTabId, showAside && panelTab === "timeline" && !fromServer);
   const changeView = useInlineChanges(activeTabId, timeline.timeline, userName, timeline.refresh);
-  // What Markbase flagged on it. Confirming the text is one way a flag goes,
-  // so a confirmation asks for the flags again.
-  const flags = useDocFlags(activeTabId, !isGuest);
-  const confirmAndReflag = useCallback(async () => {
-    await timeline.confirm();
-    await flags.refresh();
-    flagsChanged();
-  }, [timeline.confirm, flags.refresh]);
   // Accepting every revision is reading the text and standing by it: it is
   // also the check the Timeline shows, so nobody confirms twice.
   const acceptAndCheck = useMemo(
@@ -448,28 +414,13 @@ export function DocView({
       ...changeView,
       review: async (way: ReviewWay, ids: string[] | "all") => {
         await changeView.review(way, ids);
-        if (way === "accept" && ids === "all") await confirmAndReflag();
+        if (way === "accept" && ids === "all") await timeline.confirm();
       },
     }),
-    [changeView, confirmAndReflag],
+    [changeView, timeline.confirm],
   );
   // Revisions are for those who can accept them; a viewer reads the text as it stands.
   const changes = isGuest || !editable ? null : { view: acceptAndCheck };
-
-  // Side by side: while the Flags panel is open, the other document of the
-  // flag being looked at is drawn beside this one. The worst flag first; a
-  // card's button picks another; closing it keeps it closed until one does.
-  const [compareAsked, setCompareAsked] = useState<string | null>(null);
-  const [compareClosed, setCompareClosed] = useState(false);
-  const comparing = panelTab === "flags" && !compareClosed && flags.flags ? flagToCompare(flags.flags, activeTabId, compareAsked) : null;
-  const myQuote = comparing ? sidesOf(comparing, activeTabId).mine?.quote : undefined;
-  useEffect(() => {
-    if (myQuote) requestQuoteJump({ docId: activeTabId, quote: myQuote });
-  }, [activeTabId, myQuote]);
-  function compare(flag: FlagView) {
-    setCompareAsked(flag.id);
-    setCompareClosed(false);
-  }
 
   return (
     <main ref={rootRef} className="relative flex h-full w-full min-w-0">
@@ -677,23 +628,12 @@ export function DocView({
                           if (source === "heading") scheduleRename(t.id, title);
                         }}
                         onOpenWikiLink={onOpenWikiLink}
-                        passage={t.id === activeTabId && myQuote ? quoteProbe(myQuote) : null}
                       />
                     </section>
                   ))
                 )}
               </div>
             </div>
-            {comparing && (
-              // Half the document column; where the column is too narrow for two, not at all.
-              <FlagCompare
-                flag={comparing}
-                docId={activeTabId}
-                onOpenDoc={onOpenDoc}
-                onClose={() => setCompareClosed(true)}
-                className="w-1/2 @max-[44rem]:hidden"
-              />
-            )}
             </div>
           </div>
 
@@ -713,11 +653,6 @@ export function DocView({
                   keeps it (it has no top strip). */}
               {!chromeInHeader && (
                 <div className="mb-2 flex shrink-0 items-center gap-1">
-                  {!isGuest && (
-                    <TabButton active={panelTab === "flags"} onClick={() => onPanelTabChange("flags")} label="Flags">
-                      <Flag className="size-4" />
-                    </TabButton>
-                  )}
                   <TabButton
                     active={panelTab === "timeline"}
                     onClick={() => onPanelTabChange("timeline")}
@@ -770,25 +705,7 @@ export function DocView({
                 </div>
               ) : (
                 <div className={cn("min-h-0 flex-1", panelTab === "timeline" ? "flex flex-col" : "overflow-y-auto pr-1")}>
-                  {panelTab === "flags" ? (
-                    <DocFlagsPanel
-                      key={activeTabId}
-                      docId={activeTabId}
-                      flags={flags.flags}
-                      loading={flags.loading}
-                      editable={editable && !isGuest}
-                      onDismiss={(id) => void flags.dismiss(id)}
-                      dismissing={flags.dismissing}
-                      error={flags.error ?? timeline.error}
-                      onConfirm={() => void confirmAndReflag()}
-                      confirming={timeline.confirming}
-                      timeline={timeline.timeline}
-                      onOpenQuote={openQuote}
-                      onFix={vaultId ? (flag) => void fixWithAgent(flag) : undefined}
-                      comparing={comparing?.id ?? null}
-                      onCompare={compare}
-                    />
-                  ) : panelTab === "timeline" ? (
+                  {panelTab === "timeline" ? (
                     <DocTimeline
                       key={activeTabId}
                       timeline={fromServer ? timeline.timeline : versionsHere.timeline}
