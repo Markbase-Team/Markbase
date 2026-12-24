@@ -121,10 +121,10 @@ describe("inlineChanges", () => {
     expect(c).toMatchObject({ mode: "none", removed: [] });
   });
 
-  it("reads as a rewrite when most of it changed", () => {
+  it("marks the changes when most of it changed too", () => {
     const fresh = "# Other\n\nA.\n\nB.\n\n- x\n- y\n";
     const c = inlineChanges({ versions: [v(0, BASE), v(1, fresh, { agents: ["claude"] })], since: 0, markdown: fresh });
-    expect(c.mode).toBe("rewrite");
+    expect(c.mode).toBe("inline");
     expect(c.total).toBe(6);
   });
 

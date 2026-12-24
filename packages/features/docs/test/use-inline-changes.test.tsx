@@ -115,15 +115,11 @@ describe("useInlineChanges: the marks", () => {
     expect(result.current.shown).toBe(false);
   });
 
-  it("shows a rewrite's marks only when asked, per document", () => {
-    const { result, rerender } = hook(timeline(changes({ mode: "rewrite" })));
-    expect(result.current.marks).toBeNull();
-    act(() => result.current.setShowRewrite(true));
-    expect(result.current.showRewrite).toBe(true);
-    expect(result.current.marks).not.toBeNull();
-    rerender({ id: "d2", t: timeline(changes({ mode: "rewrite" })) });
-    expect(result.current.showRewrite).toBe(false);
-    expect(result.current.marks).toBeNull();
+  it("marks a document mostly changed like any other, also when an older server calls it a rewrite", () => {
+    const all = [0, 1, 2, 3, 4].map((i) => unit(i));
+    expect(hook(timeline(changes({ units: all }))).result.current.marks?.units).toEqual(all);
+    const older = { ...changes({ units: all }), mode: "rewrite" } as unknown as InlineChanges;
+    expect(hook(timeline(older)).result.current.marks?.units).toEqual(all);
   });
 });
 

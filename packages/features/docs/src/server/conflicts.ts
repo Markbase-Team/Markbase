@@ -1,6 +1,6 @@
 import { logFailure } from "@markbase/shared/failure";
 import { supabase } from "@markbase/server/supabase";
-import { offsetForQuote, getMarkdown, applyAnchoredEdit, pinnedVersion, type ConflictChoice } from "@markbase/shared/docs";
+import { offsetForQuote, getMarkdown, applyAcceptedEdit, pinnedVersion, type ConflictChoice } from "@markbase/shared/docs";
 import type { Actor } from "./auth";
 import { editDocCrdt, readDocCrdt } from "./doc-crdt";
 import { getDocument, type DocumentRow } from "./documents";
@@ -220,7 +220,8 @@ export async function openConflict(docId: string, id: string): Promise<ConflictO
 
 /**
  * Settle a conflict the way a person chose. Keeping a side writes what it
- * says into the other document, as that person's edit. False when the text
+ * says into the other document, as that person's edit, and already accepted:
+ * they just chose it, and the next dream reads accepted text. False when the text
  * moved on in the meantime: nothing was changed.
  */
 export async function settleConflict(conflict: ConflictOf, choice: ConflictChoice, by: Extract<Actor, { userId: string }>): Promise<boolean> {
@@ -231,7 +232,7 @@ export async function settleConflict(conflict: ConflictOf, choice: ConflictChoic
     const edit = { quote: loser.quote, insert: loser.correction };
     const { result } = await editDocCrdt(row.id, row.content, { actor: by }, (doc) => {
       if (offsetForQuote(getMarkdown(doc), edit.quote) === null) return false;
-      applyAnchoredEdit(doc, edit);
+      applyAcceptedEdit(doc, edit);
       return true;
     });
     if (!result) return false;
