@@ -43,11 +43,11 @@ describe("what a dream can run on", () => {
   const problems = async () => (await dreamRunners("o")).agents.map((a) => a.problem);
   it("is each agent that works on a computer that is on", async () => {
     expect(await dreamRunners("o")).toMatchObject({ server: true, computer: false });
-    expect(await problems()).toEqual(Array(3).fill("Open Markbase on your computer"));
-    computers = [[has("codex", "Needs an update"), has("cursor", "Not signed in")], [has("codex")]];
+    expect(await problems()).toEqual(Array(2).fill("Open Markbase on your computer"));
+    computers = [[has("codex", "Needs an update"), has("claude-code", "Not signed in")], [has("codex")]];
     expect((await dreamRunners("o")).computer).toBe(true);
-    // Claude Code, Codex, Cursor.
-    expect(await problems()).toEqual(["Not on your computer", null, "Not signed in"]);
+    // Claude Code, Codex.
+    expect(await problems()).toEqual(["Not signed in", null]);
     vi.stubEnv("ZEROTH_LOCAL_AGENTS_ONLY", "1");
     expect((await dreamRunners("o")).server).toBe(false);
   });
@@ -56,7 +56,7 @@ describe("what a dream can run on", () => {
 describe("taking questions", () => {
   it("hands out what fits, from the owner's dreams on an agent that works here", async () => {
     requests.mockResolvedValueOnce({ active: true, requests: [request("a", { context: "The file." })] }).mockResolvedValueOnce({ active: true, requests: [request("b", { task: "judge" })] });
-    const work = await takeDreamWork("o", [has("codex"), has("claude-code"), has("cursor", "Not signed in")], [{ id: "h", vault: "v2" }, { id: "x", vault: "elsewhere" }], 2);
+    const work = await takeDreamWork("o", [has("codex"), has("claude-code")], [{ id: "h", vault: "v2" }, { id: "x", vault: "elsewhere" }], 2);
     expect(work).toEqual({
       active: true,
       questions: [

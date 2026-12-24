@@ -162,17 +162,12 @@ describe("with a dream going", () => {
     expect(logged).toEqual([]);
   });
 
-  it("ends the dream when the agent is signed out, no use, or keeps failing", async () => {
+  it("ends the dream when the agent is signed out or keeps failing", async () => {
     ask.mockRejectedValue(new AgentError("Codex: 401"));
     find.mockResolvedValueOnce([CODEX]).mockResolvedValueOnce([{ ...CODEX, problem: "Not signed in. Run codex login" }]);
     waiting = [question("a")];
     await start();
     expect(answers.at(-1)!.body).toEqual({ vault: "v1", error: "Not signed in. Run codex login. Then start the dream again.", stop: true });
-
-    ask.mockRejectedValueOnce(new AgentError("It can open files.", true));
-    waiting = [question("b")];
-    await tick(3000);
-    expect(answers.at(-1)!.body).toMatchObject({ error: "It can open files.", stop: true });
 
     waiting = [question("c")];
     await tick(3000);

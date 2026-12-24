@@ -29,14 +29,7 @@ export interface AgentProgram {
 }
 
 /** An agent gave no answer. The message is for a person. */
-export class AgentError extends Error {
-  /** It will not answer another question either. */
-  readonly useless: boolean;
-  constructor(message: string, useless = false) {
-    super(message);
-    this.useless = useless;
-  }
-}
+export class AgentError extends Error {}
 
 /** How long one question may take. */
 export const LONGEST_MS = 20 * 60_000;

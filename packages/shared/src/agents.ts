@@ -16,8 +16,14 @@ export function isAgentId(v: string | null | undefined): v is AgentId {
   return (AGENT_IDS as readonly string[]).includes(v ?? "");
 }
 
-/** The agents Markbase can ask a question on the person's computer, and get JSON back. A dream runs on one. */
-export const LOCAL_AGENT_IDS = ["claude-code", "codex", "cursor"] as const satisfies readonly AgentId[];
+/**
+ * The agents Markbase can ask a question on the person's computer, and get
+ * JSON back. A dream runs on one. An agent belongs here only when it can be
+ * started without the person's hooks, MCP servers and tools, and without
+ * keeping the question. Cursor's command line can't (tried with 2026.12.02):
+ * it runs all of them, and keeps every chat in ~/.cursor.
+ */
+export const LOCAL_AGENT_IDS = ["claude-code", "codex"] as const satisfies readonly AgentId[];
 export type LocalAgentId = (typeof LOCAL_AGENT_IDS)[number];
 
 export function isLocalAgentId(v: string | null | undefined): v is LocalAgentId {

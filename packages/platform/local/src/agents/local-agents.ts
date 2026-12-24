@@ -2,7 +2,6 @@ import { AGENT_NAMES, type AgentQuestion, type LocalAgent, type LocalAgentId } f
 import type { Json } from "@markbase/shared/json";
 import { claudeCode } from "./claude-code";
 import { codex } from "./codex";
-import { cursor } from "./cursor";
 import { AgentError, findProgram, type AgentProgram } from "./program";
 
 // The agents on this computer, all asked the same way: find them, then put a
@@ -10,7 +9,7 @@ import { AgentError, findProgram, type AgentProgram } from "./program";
 // they signed it in with; their sign-in is never read, copied or stored.
 // A new agent is one file that fills in AgentProgram, and a line here.
 
-const PROGRAMS: { readonly [id in LocalAgentId]: AgentProgram } = { "claude-code": claudeCode, codex, cursor };
+const PROGRAMS: { readonly [id in LocalAgentId]: AgentProgram } = { "claude-code": claudeCode, codex };
 
 export interface LocalAgents {
   /** Every agent on this computer, with what is wrong with one that cannot be used. */

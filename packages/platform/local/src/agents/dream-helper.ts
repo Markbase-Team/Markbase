@@ -112,7 +112,7 @@ export function startDreamHelper(options: DreamHelperOptions): DreamHelper {
       log(`dream: ${e.message}`);
       // Signed out, or gone: the rest would fail the same way.
       const problem = (await look()).find((a) => a.agent === question.agent)?.problem;
-      const stop = Boolean(problem) || e.useless || failures >= GIVE_UP_AFTER;
+      const stop = Boolean(problem) || failures >= GIVE_UP_AFTER;
       await send(question, { error: problem ? `${problem}. Then start the dream again.` : e.message, stop });
       if (stop) failures = 0;
     }

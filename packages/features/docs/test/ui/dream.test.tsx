@@ -25,7 +25,7 @@ const running = (done: number, total: number): VaultDream => ({ available: true,
 const runnersWith = (problems: { [agent: string]: string | null } = {}, server = true): DreamRunners => ({
   server,
   computer: Object.keys(problems).length > 0,
-  agents: (["claude-code", "codex", "cursor"] as const).map((agent) => ({ agent, problem: agent in problems ? problems[agent]! : "Not on your computer" })),
+  agents: (["claude-code", "codex"] as const).map((agent) => ({ agent, problem: agent in problems ? problems[agent]! : "Not on your computer" })),
 });
 const SERVER = runnersWith();
 const tick = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
@@ -128,16 +128,25 @@ describe("the Dream window", () => {
     expect(json).toHaveBeenCalledTimes(4);
   });
 
+  it("offers an agent that can't be used only as disabled, with why", async () => {
+    json.mockResolvedValue({ available: true, state: "never", runners: runnersWith({ "claude-code": null, codex: "Not signed in. Run codex login" }) });
+    await open();
+    fireEvent.keyDown(screen.getByTestId("dream-runs-on"), { key: "Enter" });
+    await tick(0);
+    const codex = screen.getAllByRole("option")[1]!;
+    expect(codex.textContent).toBe("CodexNot signed in. Run codex login");
+    expect(codex.getAttribute("aria-disabled")).toBe("true");
+  });
+
   it("runs on the agent that is picked, and says which it runs on", async () => {
-    json.mockResolvedValue({ available: true, state: "never", runners: runnersWith({ "claude-code": null, codex: null, cursor: "Not signed in. Run cursor-agent login" }) });
+    json.mockResolvedValue({ available: true, state: "never", runners: runnersWith({ "claude-code": null, codex: null }) });
     await open();
     const picker = screen.getByTestId("dream-runs-on");
     expect(picker.textContent).toBe("Claude Code");
     fireEvent.keyDown(picker, { key: "Enter" });
     await tick(0);
     const options = screen.getAllByRole("option");
-    expect(options.map((o) => o.textContent)).toEqual(["Claude Code", "Codex", "CursorNot signed in. Run cursor-agent login", "Markbase"]);
-    expect(options[2]!.getAttribute("aria-disabled")).toBe("true");
+    expect(options.map((o) => o.textContent)).toEqual(["Claude Code", "Codex", "Markbase"]);
     fireEvent.keyDown(options[1]!, { key: "Enter" });
     await tick(0);
     expect(picker.textContent).toBe("Codex");
