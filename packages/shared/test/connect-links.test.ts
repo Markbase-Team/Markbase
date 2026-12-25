@@ -49,7 +49,7 @@ describe("connect links", () => {
   it("Codex: one command that also opens the sign-in, and a request Codex can run itself", () => {
     const codex = connectOptions(URL_).find((o) => o.id === "codex")!;
     expect(codex.after).not.toMatch(/codex mcp login/);
-    expect(codex.next).toBe("Run it in your terminal and approve the sign-in. Codex then starts on your PRD.");
+    expect(codex.next).toBe("Run it in your terminal and approve the sign-in. Codex then starts on your PRD. No sign-in? Update Codex and run it again.");
     expect(codex.copy).toBe(codexStartCommand(URL_));
     expect(codexStartCommand(URL_)).toBe(`codex mcp add markbase-docs --url https://markbase.so/mcp && codex "${FIRST_PROMPT}"`);
     expect(codex.ask).toBe(codexAsk(URL_));

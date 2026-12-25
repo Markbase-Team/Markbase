@@ -87,7 +87,7 @@ The same thing by hand:
 | Claude (desktop, web, mobile) | The [Markbase plugin](https://claude.ai/plugins/id/plugin_01FsFmEim5BcogisbMdc24DK?via=directory): add it, then connect Markbase and sign in. If you can't add plugins, or on your own instance: [Connectors](https://claude.ai/customize/connectors) › **Add › Add custom connector**, and paste the address |
 | ChatGPT (on a computer) | In [Plugins](https://chatgpt.com/plugins), the plus button › **Add custom MCP server**. Paste the address under **Connection**, keep OAuth, then **Create as a plugin**. In a new chat, type `@` and pick Markbase |
 | Claude Code | The same [Markbase plugin](https://claude.ai/plugins/id/plugin_01FsFmEim5BcogisbMdc24DK?via=directory), added with the Claude account Claude Code is signed in to: start Claude Code again, then `/mcp` to sign in. With an API key, or on your own instance: `claude mcp add --transport http markbase-docs https://markbase.so/mcp`, then `/mcp` to sign in |
-| Codex | `codex mcp add markbase-docs --url https://markbase.so/mcp`. It opens the sign-in in your browser |
+| Codex | `codex mcp add markbase-docs --url https://markbase.so/mcp`. It opens the sign-in in your browser. If it does not, update Codex and run it again |
 | Cursor | A server with `"url": "https://markbase.so/mcp"` in `~/.cursor/mcp.json` |
 | VS Code | `code --add-mcp '{"name":"markbase-docs","type":"http","url":"https://markbase.so/mcp"}'`, then the steps below |
 | opencode | `opencode mcp add markbase-docs --url https://markbase.so/mcp`, then `opencode mcp auth markbase-docs` |

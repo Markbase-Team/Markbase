@@ -264,7 +264,8 @@ export function connectOptions(mcpUrl: string): ConnectOption[] {
       kind: "command",
       copy: codexStartCommand(mcpUrl),
       after: "Command copied. Run it in your terminal and approve the sign-in. Codex then starts on your PRD.",
-      next: "Run it in your terminal and approve the sign-in. Codex then starts on your PRD.",
+      // Codex 0.46 and older add the server without signing in.
+      next: "Run it in your terminal and approve the sign-in. Codex then starts on your PRD. No sign-in? Update Codex and run it again.",
       ask: codexAsk(mcpUrl),
       promptLink: codexPromptLink(FIRST_PROMPT),
     },
