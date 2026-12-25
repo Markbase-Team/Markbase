@@ -7,6 +7,7 @@ import { Button } from "@markbase/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@markbase/ui/dialog";
 import { Input } from "@markbase/ui/input";
 import { submitKeys } from "@markbase/ui/keys";
+import { docsFunnel } from "../funnels";
 import type { AgentPort, AgentSignInPort } from "./ports";
 
 // Signing in to Claude on this Mac: a page of the onboarding's connect step, and
@@ -55,7 +56,10 @@ export function ClaudeSignIn({ port, openExternal, onSignedIn, onBack }: { port:
         setError(e.error);
       }
       if (e.type !== "done") return;
-      if (e.ok) return signedIn.current();
+      if (e.ok) {
+        docsFunnel.track("local_agent.connect", "desktop", { agent: "claude" });
+        return signedIn.current();
+      }
       // Only this page cancels one, to start another or to leave.
       if (e.error === "canceled") return;
       setMode(null);

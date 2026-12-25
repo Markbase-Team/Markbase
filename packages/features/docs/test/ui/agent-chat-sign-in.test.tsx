@@ -8,12 +8,17 @@ import type { AgentPort, AgentSignInEvent } from "../../src/ui/ports";
 
 let agent: AgentPort;
 vi.mock("../../src/ui/ports", () => ({ useDocsPorts: () => ({ agent, links: { openExternal: () => {} } }) }));
+const track = vi.fn();
+vi.mock("../../src/funnels", () => ({ docsFunnel: { track: (...a: [string, string, object?]) => track(...a) } }));
 const { AgentChatDock } = await import("../../src/ui/agent-chat-dock");
 
 beforeAll(() => {
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  track.mockReset();
+});
 
 function draw(loggedIn: boolean, start = vi.fn(async () => ({ ok: true }) as { ok: boolean; error?: string })) {
   const heard = new Set<(e: AgentSignInEvent) => void>();
@@ -41,7 +46,12 @@ it("signed out: no message can be typed, and the sign-in opens here", async () =
   fireEvent.click(button);
   fireEvent.click(screen.getByText("Claude plan"));
   expect(signIn.start).toHaveBeenCalledWith("subscription");
+  // A sign-in that failed is not a connected agent.
+  emit({ type: "done", ok: false, error: "No." });
+  expect(track).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText("Claude plan"));
   emit({ type: "done", ok: true });
+  expect(track.mock.calls).toEqual([["local_agent.connect", "desktop", { agent: "claude" }]]);
   await waitFor(() => expect(screen.queryByText("Sign in to Claude")).toBeNull());
   expect(box().disabled).toBe(false);
   // And out again, from Settings.

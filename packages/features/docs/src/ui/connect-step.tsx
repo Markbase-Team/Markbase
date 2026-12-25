@@ -69,8 +69,10 @@ export function ConnectStep({
     if (!agent) return;
     pick("claude_local");
     const { loggedIn } = await agent.signIn.status().catch(() => ({ loggedIn: false }));
-    if (loggedIn) onDone();
-    else onSigningIn(true);
+    if (!loggedIn) return onSigningIn(true);
+    // Signed in already: nothing to sign in to, and it can chat all the same.
+    docsFunnel.track("local_agent.connect", surface, { agent: "claude" });
+    onDone();
   };
 
   const signedIn = () => {

@@ -11,6 +11,8 @@ export const docsFunnel = defineFunnelEvents("docs", [
   "connect_modal.click",
   /** They pressed Later: not now, but the way to connect is still in the page. */
   "connect_modal.later",
+  /** An agent on this Mac is signed in and can chat in the sidebar. props.agent names which. */
+  "local_agent.connect",
   /** A new account's tour of its first document came up (ui/onboarding-tour.tsx). */
   "tour.start",
   /** It pointed at a step's control. props.step names the step. */
@@ -20,6 +22,13 @@ export const docsFunnel = defineFunnelEvents("docs", [
   /** They used the last step's control. */
   "tour.finish",
 ]);
+
+/** An agent of theirs works with Markbase: over MCP, on this Mac, or by the desktop app or the CLI signing in. */
+const CONNECTED = [
+  { event: "agent.connect" },
+  { event: "local_agent.connect" },
+  { event: "account.sign_in", source: ["desktop", "cli"] },
+] as const;
 
 /** Does seeing what an agent does lead to connecting one? Where in the tour people stop, step by step. */
 export const tourFunnel = defineFunnel({
@@ -37,8 +46,22 @@ export const tourFunnel = defineFunnel({
     {
       id: "connected",
       label: "Connected it",
-      signals: [{ event: "agent.connect" }, { event: "account.sign_in", source: ["desktop", "cli"] }],
+      signals: CONNECTED,
     },
+  ],
+});
+
+/** Of those who skip the tour, who connects an agent anyway? Beside tourFunnel, where a skip looks like leaving. */
+export const tourSkippedFunnel = defineFunnel({
+  id: "onboarding_tour_skipped",
+  title: "Skipped tour to a connected agent",
+  subject: "account",
+  windowDays: 1,
+  steps: [
+    { id: "started", label: "Saw the tour", signals: [{ event: "tour.start" }] },
+    { id: "skipped", label: "Skipped it", signals: [{ event: "tour.skip" }] },
+    { id: "clicked", label: "Pressed an agent", signals: [{ event: "connect_modal.click" }] },
+    { id: "connected", label: "Connected it", signals: CONNECTED },
   ],
 });
 
@@ -54,7 +77,7 @@ export const connectModalFunnel = defineFunnel({
     {
       id: "connected",
       label: "Connected it",
-      signals: [{ event: "agent.connect" }, { event: "account.sign_in", source: ["desktop", "cli"] }],
+      signals: CONNECTED,
     },
   ],
 });
