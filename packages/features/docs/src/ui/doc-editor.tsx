@@ -14,6 +14,7 @@ import { BubbleMenu } from "@tiptap/react/menus";
 import { DragHandle } from "@tiptap/extension-drag-handle-react";
 import { NodeRange } from "@tiptap/extension-node-range";
 import Placeholder from "@tiptap/extension-placeholder";
+import { TextSelection } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import {
@@ -37,8 +38,6 @@ import {
 import {
   docExtensions,
   SelectAllShortcut,
-  docSchema,
-  docToMarkdown,
   quoteAsRead,
   resolveQuoteToRange,
   isMediaFileType,
@@ -57,6 +56,8 @@ import { isLocalDocId } from "./local-file-crdt";
 import { CommentHighlight, commentHighlightKey } from "./comment-highlight";
 import { MermaidBlock } from "./mermaid-block";
 import { VideoEmbed } from "./video-embed";
+import { ImageKeys } from "./image-keys";
+import { copiedMarkdown } from "./copied-markdown";
 import { cn } from "@markbase/ui/utils";
 import {
   DocSearchHighlight,
@@ -147,7 +148,10 @@ async function insertMedia(
   if ($from.parent.type.name === "heading" && paragraphType) {
     // One paragraph per image, stacked right after the heading — never in the title.
     const paras = uploaded.map((u) => paragraphType.create(null, image(u)));
-    view.dispatch(state.tr.insert($from.after($from.depth), paras).scrollIntoView());
+    const tr = state.tr.insert($from.after($from.depth), paras);
+    // After the last of them, so that typing goes on there and a second paste comes second.
+    tr.setSelection(TextSelection.near(tr.doc.resolve(tr.mapping.map($from.after($from.depth))), -1));
+    view.dispatch(tr.scrollIntoView());
     return;
   }
   // Otherwise insert at the cursor (chaining keeps multiple pastes in order).
@@ -312,6 +316,8 @@ export const DocEditor = forwardRef<
       MermaidBlock,
       // `![clip](assets/clip.mp4)` plays as a video; the registry knows which URLs are videos.
       VideoEmbed.configure({ isVideo: (src) => mediaRef.current.isVideo(src) }),
+      // Backspace beside an image selects it before it deletes it.
+      ImageKeys,
       DocSearchHighlight,
       // What changed since the reader's baseline, marked in the text.
       DocInlineChanges,
@@ -342,8 +348,7 @@ export const DocEditor = forwardRef<
        * open, and `slice.content` is the fragment that survived that cut, which
        * is what the user actually highlighted.
        */
-      clipboardTextSerializer: (slice) =>
-        docToMarkdown(docSchema.node("doc", null, slice.content)).trim(),
+      clipboardTextSerializer: (slice) => mediaRef.current.lens.toStorage(copiedMarkdown(slice)),
       /**
        * Route a link click: a reference to another document opens that document;
        * anything genuinely external goes to the browser.
@@ -398,10 +403,16 @@ export const DocEditor = forwardRef<
         void insertMedia(view, files, mediaRef.current.upload);
         return true;
       },
-      handleDrop(view, event) {
-        const files = mediaFilesFrom((event as DragEvent).dataTransfer);
+      handleDrop(view, event, _slice, moved) {
+        // An image dragged from this document is moved, not uploaded again: the
+        // browser puts a file in the event for it as well.
+        if (moved) return false;
+        const files = mediaFilesFrom(event.dataTransfer);
         if (files.length === 0) return false;
         event.preventDefault();
+        // Where it was dropped, not where the cursor happened to be.
+        const at = view.posAtCoords({ left: event.clientX, top: event.clientY });
+        if (at) view.dispatch(view.state.tr.setSelection(TextSelection.near(view.state.doc.resolve(at.pos))));
         void insertMedia(view, files, mediaRef.current.upload);
         return true;
       },

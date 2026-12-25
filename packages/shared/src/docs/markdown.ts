@@ -59,6 +59,18 @@ const writer = (state: MarkdownSerializerState): WriterState => state as unknown
 const DASHED = new Set(["bulletList", "taskList"]);
 
 /**
+ * Does this list start right under a line of text? Not when its first item is
+ * empty: `- ` there underlines the text, making it a heading, and `1. ` is more
+ * of its text. Nor does a numbered list that starts at another number than 1.
+ */
+function interruptsParagraph(list: Node): boolean {
+  if (list.type.name === "taskList") return true;
+  const first = list.firstChild!;
+  const empty = first.childCount === 1 && first.firstChild!.type.name === "paragraph" && first.firstChild!.childCount === 0;
+  return !empty && (list.type.name === "bulletList" || (list.attrs.start ?? 1) === 1);
+}
+
+/**
  * A list, each item's lines indented by the width of its own marker.
  * `state.renderList` takes one width for all of them, so a list that reached 10
  * had its first nine numbers pushed right by a space.
@@ -69,7 +81,7 @@ function renderList(state: MarkdownSerializerState, list: Node, marker: (index: 
   if (before === list.type.name) w.flushClose(3);
   // Boxes and plain items of one list: see transformTaskLists.
   else if (before && DASHED.has(before) && DASHED.has(list.type.name)) w.flushClose(1);
-  else if (w.inTightList) w.flushClose(1);
+  else if (w.inTightList) w.flushClose(before === "paragraph" && !interruptsParagraph(list) ? 2 : 1);
   const outer = w.inTightList;
   w.inTightList = true;
   list.forEach((item, _offset, i) => {

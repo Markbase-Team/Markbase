@@ -58,12 +58,7 @@ export function quoteRangeIn(doc: Node, quote: string): Anchor | null {
   return { from: startChar.pos, to: endChar.pos + 1, quote };
 }
 
-/**
- * The document's flat text — the same block-separated projection anchors resolve
- * against. This is the coordinate the selection-preservation math (roadmap B5)
- * runs in: capture the caret as an offset here, map it through the text change,
- * turn it back into a position.
- */
+/** The document's flat text — the same block-separated projection anchors resolve against. */
 export function docText(doc: Node): string {
   return charPositions(doc).map((c) => c.ch).join("");
 }
@@ -73,33 +68,35 @@ export function quoteAsRead(markdown: string): string {
   return docText(markdownToDoc(markdown)).trim();
 }
 
-/**
- * Text offset (into `docText`) for a ProseMirror position — where the caret sits
- * in the flat text. The caret sits BEFORE the first character at or after `pos`,
- * so we return that character's index; a caret past the last character maps to the
- * text length.
- */
-export function posToTextOffset(doc: Node, pos: number): number {
-  const chars = charPositions(doc);
-  for (let i = 0; i < chars.length; i++) {
-    if (chars[i]!.pos >= pos) return i;
-  }
-  return chars.length;
+/** Where a caret can stand: each character's position, a textblock opening with "\n" and an image counting as one. */
+function caretPlaces(doc: Node): CharPos[] {
+  const places: CharPos[] = [];
+  doc.descendants((node, pos) => {
+    if (node.isTextblock) places.push({ ch: "\n", pos });
+    else if (node.isText) for (let i = 0; i < node.text!.length; i++) places.push({ ch: node.text![i]!, pos: pos + i });
+    else if (node.isInline) places.push({ ch: "\uFFFC", pos });
+  });
+  return places;
 }
 
 /**
- * Inverse of `posToTextOffset`: a ProseMirror position for a text offset, clamped
- * to the document. An offset at or past the end lands just after the last
- * character (a valid caret position); an empty doc collapses to the start.
+ * The document as the caret moves through it, for keeping the caret where it is
+ * when the content is replaced. Not `docText`, which leaves out images and empty
+ * blocks: there, a caret beside an image or in an empty bullet has no offset of
+ * its own, and came back on another line.
  */
-export function textOffsetToPos(doc: Node, offset: number): number {
-  const chars = charPositions(doc);
-  if (chars.length === 0) return 0;
-  if (offset <= 0) return chars[0]!.pos;
-  if (offset >= chars.length) {
-    const last = chars[chars.length - 1]!;
-    return last.pos + 1;
-  }
-  return chars[offset]!.pos;
+export function caretText(doc: Node): string {
+  return caretPlaces(doc).map((c) => c.ch).join("");
 }
 
+/** Offset into `caretText` of a caret at `pos`. */
+export function posToCaretOffset(doc: Node, pos: number): number {
+  return caretPlaces(doc).filter((c) => c.pos < pos).length;
+}
+
+/** Inverse of `posToCaretOffset`. Past the end is the end; before the first block is the document's start. */
+export function caretOffsetToPos(doc: Node, offset: number): number {
+  const places = caretPlaces(doc);
+  const before = places[Math.min(offset, places.length) - 1];
+  return before ? before.pos + 1 : 0;
+}
