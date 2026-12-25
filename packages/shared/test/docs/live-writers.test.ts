@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { archiveOldVersions, checkpoint, createDoc, LIVE_FOR_MS, liveView, movesAfter, setMarkdown, teamOf } from "../../src/docs";
+import { archiveOldVersions, checkpoint, createDoc, LIVE_FOR_MS, liveView, movesAfter, setMarkdown, teamOf, teamsIn, teamsWithLines } from "../../src/docs";
 
 const BOARD = "# War\n\n🟥 against 🟦\n\n| 1 | 2 |\n| --- | --- |\n| A1🟥 | A2🟦 |\n";
 
@@ -59,6 +59,24 @@ describe("liveView", () => {
       { sign: "🟦", live: 1, held: 0 },
     ]);
     expect(at(2_000 + LIVE_FOR_MS + 1).writers.map((w) => w.short)).toEqual(["Tide 1"]);
+  });
+
+  it("still counts what a team holds when its moves are no longer remembered", () => {
+    const { doc, play, text } = game();
+    play("🟥 Blaze 1", "A2🟦", "A2🟥", 2_000);
+    expect(liveView(movesAfter(doc, -1), text().replace("A1🟥", "A1🟦"), 9e9, ["🟦"]).teams).toEqual([
+      { sign: "🟥", live: 0, held: 1 },
+      { sign: "🟦", live: 0, held: 1 },
+    ]);
+  });
+
+  it("knows a team by a line it wrote, when its versions are archived", () => {
+    const { doc, play } = game();
+    play("🟦 Tide 1", "🟥 against 🟦", "The sea always wins", 1);
+    for (let i = 0; i < 120; i++) play("🟥 Blaze 1", i % 2 ? "A1🟦" : "A1🟥", i % 2 ? "A1🟥" : "A1🟦", 2 + i);
+    archiveOldVersions(doc, { most: 100 });
+    expect(teamsIn(movesAfter(doc, -1))).toEqual(["🟥"]);
+    expect(teamsWithLines(doc).sort()).toEqual(["🟥", "🟦"].sort());
   });
 
   it("has teams only for names that start with an emoji", () => {

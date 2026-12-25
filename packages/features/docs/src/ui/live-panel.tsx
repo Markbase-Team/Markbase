@@ -2,7 +2,6 @@
 
 import { cn } from "@markbase/ui/utils";
 import type { LiveWriter, Move } from "@markbase/shared/docs";
-import { teamOf } from "@markbase/shared/docs";
 import type { LiveWriters } from "./use-live-writers";
 
 // Who is live in a document, for one writer or for hundreds: a count, the
@@ -13,6 +12,8 @@ import type { LiveWriters } from "./use-live-writers";
 const LIT_MS = 2_500;
 /** Up to this many writers are shown by name; more are shown by their team's sign alone. */
 const NAMED = 100;
+/** What a move replaced is shown up to this length, as a square's is; a longer text would push the new one out of sight. */
+const SHORT = 12;
 
 export function LivePanel({ live }: { live: LiveWriters | null }) {
   if (!live) return <p className="p-2 text-sm text-muted-foreground">Opening the document…</p>;
@@ -91,14 +92,18 @@ function WriterTile({ writer, lit, named }: { writer: LiveWriter; lit: boolean; 
 }
 
 function MoveRow({ move, now }: { move: Move; now: number }) {
-  const team = teamOf(move.writer);
   return (
     <li className="flex items-baseline gap-2 text-sm">
       <span className="min-w-0 shrink-0 truncate font-medium">{move.writer}</span>
       <span className="min-w-0 flex-1 truncate text-muted-foreground">
-        {move.was && <span className={cn(team === null && "line-through")}>{move.was}</span>}
-        {move.was && move.now && " → "}
-        <span className="text-foreground">{move.now}</span>
+        {move.now === "" ? (
+          <span className="line-through">{move.was}</span>
+        ) : (
+          <>
+            {move.was !== "" && move.was.length <= SHORT && `${move.was} → `}
+            <span className="text-foreground">{move.now}</span>
+          </>
+        )}
       </span>
       <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{ago(now - move.at)}</span>
     </li>

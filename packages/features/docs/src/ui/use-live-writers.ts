@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { getMarkdown, LIVE_FOR_MS, liveView, movesAfter, type LiveView, type Move } from "@markbase/shared/docs";
+import { getMarkdown, LIVE_FOR_MS, liveView, movesAfter, teamsIn, teamsWithLines, type LiveView, type Move } from "@markbase/shared/docs";
 import { docCrdtPool } from "./doc-crdt-pool";
 import { useDocsPorts } from "./ports";
 
@@ -47,13 +47,17 @@ export function useLiveWriters(docId: string, enabled: boolean): LiveWriters | n
         return;
       }
       let moves: Move[] = [];
+      // Kept apart from the moves, which are dropped as they age. A team that
+      // was quiet since before the versions held here is known by its lines.
+      const teams = new Set(teamsWithLines(doc));
       let last = -1;
       const refresh = (): void => {
         const now = Date.now();
         const fresh = movesAfter(doc, last);
         if (fresh.length > 0) last = fresh[fresh.length - 1].index;
+        for (const sign of teamsIn(fresh)) teams.add(sign);
         moves = [...moves, ...fresh].filter((m, i, all) => now - m.at <= LIVE_FOR_MS || i >= all.length - LISTED);
-        setView({ ...liveView(moves, getMarkdown(doc), now), latest: moves.slice(-LISTED).reverse(), now });
+        setView({ ...liveView(moves, getMarkdown(doc), now, teams), latest: moves.slice(-LISTED).reverse(), now });
       };
       let due: ReturnType<typeof setTimeout> | undefined;
       const soon = (): void => {

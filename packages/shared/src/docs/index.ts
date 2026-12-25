@@ -200,6 +200,8 @@ export {
   liveView,
   movesAfter,
   teamOf,
+  teamsIn,
+  teamsWithLines,
   type LiveTeam,
   type LiveView,
   type LiveWriter,

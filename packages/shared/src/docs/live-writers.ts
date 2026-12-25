@@ -7,6 +7,7 @@
 // the last LIVE_FOR_MS. One that only reads is not seen.
 
 import type * as Y from "yjs";
+import { currentTotals } from "./history-totals";
 import { archivedCount, contentsOf, storedVersions, versionCreditText, type VersionEntry } from "./versions";
 
 /** How long after its last edit a writer still counts as live. An agent thinks for a while between two. */
@@ -88,13 +89,27 @@ export function teamOf(name: string): string | null {
   return /^\p{Extended_Pictographic}\uFE0F?/u.exec(name)?.[0] ?? null;
 }
 
-/** Who is live at `now`, from the moves seen so far. `text` is the document as it stands. */
-export function liveView(moves: readonly Move[], text: string, now: number): LiveView {
+/** The signs of the teams these moves were made by. */
+export function teamsIn(moves: readonly Move[]): string[] {
+  return [...new Set(moves.flatMap((m) => teamOf(m.writer) ?? []))];
+}
+
+/** The signs of the teams that wrote the lines the document has now, however long ago (its line credit). */
+export function teamsWithLines(doc: Y.Doc): string[] {
+  const owners = currentTotals(doc)?.owners ?? [];
+  return [...new Set(owners.flatMap((o) => o.agents.flatMap((name) => teamOf(name) ?? [])))];
+}
+
+/**
+ * Who is live at `now`, from the moves seen so far. `text` is the document as
+ * it stands. `known` are teams seen before `moves` begin: a team that has gone
+ * quiet still holds what it holds.
+ */
+export function liveView(moves: readonly Move[], text: string, now: number, known: Iterable<string> = []): LiveView {
   const writers = new Map<string, LiveWriter>();
-  const signs = new Set<string>();
+  const signs = new Set<string>([...known, ...teamsIn(moves)]);
   for (const m of moves) {
     const team = teamOf(m.writer);
-    if (team) signs.add(team);
     if (now - m.at > LIVE_FOR_MS) continue;
     const seen = writers.get(m.writer);
     if (seen) {
