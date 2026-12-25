@@ -2,6 +2,8 @@ import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
 import type { StreamChunk, ChatSessionMeta, ChatTurn } from "@markbase/agent";
 import type {
   AgentPort,
+  AgentSignInEvent,
+  AgentSignInPort,
   CrdtPort,
   DefaultOpenerPort,
   ForksPort,
@@ -18,7 +20,7 @@ import type {
   VaultsPort,
 } from "@markbase/docs/ui/ports";
 import type { DesktopApiRequest, DesktopApiResponse } from "./api-bridge";
-import type { InstanceConnectResult, InstanceStatus } from "./instance";
+import type { InstanceStatus } from "./instance";
 import type { McpInstallResult } from "@markbase/local/mcp-install";
 
 // The one bridge between a page and the desktop shell. contextIsolation is on
@@ -27,9 +29,8 @@ import type { McpInstallResult } from "@markbase/local/mcp-install";
 //
 // Not one surface, though: one per KIND of window. The dashboard mounts vaults,
 // runs the agent and serves documents from disk; the file viewer writes one
-// file back; the onboarding page signs in to Claude. Each used to receive the
-// whole flat object, so the viewer could have started a PTY and the onboarding
-// page could have unmounted a vault. Now main says
+// file back. Each used to receive the whole flat object, so the viewer could
+// have started a PTY. Now main says
 // which window it is making (`--markbase-window=<kind>` in additionalArguments,
 // read off argv below) and the page gets the slices that window is for.
 //
@@ -48,7 +49,7 @@ export interface DesktopCredentials {
   loggedIn: boolean;
 }
 
-/** What `claude auth status --json` reports, as the onboarding screen reads it. */
+/** What `claude auth status --json` reports, as Settings shows it. */
 export interface ClaudeAuthStatus {
   loggedIn: boolean;
   authMethod?: string;
@@ -59,16 +60,8 @@ export interface ClaudeAuthStatus {
   error?: string;
 }
 
-/** Progress of a sign-in, pushed from main as the CLI subprocess talks. */
-export type ClaudeLoginEvent =
-  | { type: "url"; url: string }
-  | { type: "needs-code" }
-  | { type: "bad-code"; error: string }
-  | { type: "output"; text: string }
-  | { type: "done"; ok: boolean; error?: string };
-
 /** The kinds of window main makes, each with its own slice of the bridge. */
-export type WindowKind = "dashboard" | "viewer" | "onboarding" | "organize";
+export type WindowKind = "dashboard" | "viewer" | "organize";
 
 // ---- Reaching the API from a local page -------------------------------------
 // The pages this app renders itself are markbase://app — a different origin
@@ -109,17 +102,12 @@ export interface FileBridge extends LocalFilePort {
   current(): Promise<LocalFile | null>;
 }
 
-/** Connecting Claude, for the onboarding window. The binary being driven is the
+/** Claude on this Mac: who is signed in to it, signing in and out. The binary being driven is the
  *  one bundled in this app, so none of this requires the user to have installed
  *  Claude Code. */
-export interface ClaudeBridge {
-  authStatus(): Promise<ClaudeAuthStatus>;
+export interface ClaudeBridge extends AgentSignInPort {
+  status(): Promise<ClaudeAuthStatus>;
   logout(): Promise<Outcome>;
-  closeOnboarding(): Promise<void>;
-  loginStart(mode: "subscription" | "console"): void;
-  loginCode(code: string): void;
-  loginCancel(): void;
-  onLogin(cb: (ev: ClaudeLoginEvent) => void): () => void;
 }
 
 /** Embedded terminal (Claude Code / Codex): start a PTY, stream bytes both ways
@@ -156,8 +144,10 @@ export interface DashboardBridge extends BridgeBase {
   tabs: TabMenuPort;
   /** The Shared Vault's forks — documents shared read-only and edited here anyway. */
   forks: ForksPort;
-  /** Which instance this app is on, and switching — Settings lives in this window. */
+  /** Which instance this app is on, for Settings. */
   instance: InstanceBridge;
+  /** Who is signed in to Claude, for Settings. */
+  claude: ClaudeBridge;
   /** Main asks the window to open Settings (the tray's and the Vaults menu's "Settings…"). */
   onOpenSettings(cb: () => void): () => void;
   defaultOpener: DefaultOpenerBridge;
@@ -172,22 +162,11 @@ export interface ViewerBridge extends BridgeBase {
 }
 
 /**
- * Which Markbase this app talks to (SELF-HOSTING.md), for the onboarding
- * window's "Connect to a team instance" control. Connecting saves the instance
- * and RELAUNCHES the app: the page hears `changed: true` and is about to go
- * away with the rest of the process.
+ * Which Markbase this app talks to (SELF-HOSTING.md). Moving it to another is a
+ * connect link's doing (main.ts, "Join links"), not a page's.
  */
 export interface InstanceBridge {
   current(): Promise<InstanceStatus>;
-  connect(url: string): Promise<InstanceConnectResult>;
-}
-
-/** The Connect Claude window — and the team instance control, which lives there too. */
-export interface OnboardingBridge extends BridgeBase {
-  kind: "onboarding";
-  openExternal(url: string): void;
-  claude: ClaudeBridge;
-  instance: InstanceBridge;
 }
 
 /** One file in the organize window's result: where it went, or why it stayed. */
@@ -230,7 +209,6 @@ export interface OrganizeBridge extends BridgeBase {
 export interface BridgeByKind {
   dashboard: DashboardBridge;
   viewer: ViewerBridge;
-  onboarding: OnboardingBridge;
   organize: OrganizeBridge;
 }
 
@@ -292,13 +270,12 @@ const file: FileBridge = {
 };
 
 const claude: ClaudeBridge = {
-  authStatus: () => ipcRenderer.invoke("claude-auth:status"),
+  status: () => ipcRenderer.invoke("claude-auth:status"),
   logout: () => ipcRenderer.invoke("claude-auth:logout"),
-  closeOnboarding: () => ipcRenderer.invoke("claude-auth:close-onboarding"),
-  loginStart: (mode) => ipcRenderer.send("claude-auth:login", { mode }),
-  loginCode: (code) => ipcRenderer.send("claude-auth:login-code", { code }),
-  loginCancel: () => ipcRenderer.send("claude-auth:login-cancel"),
-  onLogin: (cb) => on<ClaudeLoginEvent>("claude-auth:login-event", cb),
+  start: (mode) => ipcRenderer.send("claude-auth:login", { mode }),
+  submitCode: (code) => ipcRenderer.send("claude-auth:login-code", { code }),
+  cancel: () => ipcRenderer.send("claude-auth:login-cancel"),
+  onEvent: (cb) => on<AgentSignInEvent>("claude-auth:login-event", cb),
 };
 
 const agents: AgentsBridge = {
@@ -313,7 +290,6 @@ const defaultOpener: DefaultOpenerBridge = {
 
 const instance: InstanceBridge = {
   current: () => ipcRenderer.invoke("instance:current"),
-  connect: (url) => ipcRenderer.invoke("instance:connect", { url }),
 };
 
 const vaults: VaultsPort = {
@@ -414,21 +390,7 @@ const crdt: CrdtPort = {
 };
 
 const agent: AgentBridge = {
-  /**
-   * Call this when the user opens the agent panel. Resolves `{ ready: true }` if
-   * Claude is connected; otherwise the sign-in window opens and it resolves
-   * `{ ready: false }` — don't open the panel, the user is being asked to sign in.
-   */
-  ensureReady: () => ipcRenderer.invoke("claude-auth:ensure"),
-  // The onboarding's connect step signs in inside the page. Only what that
-  // takes: signing out stays with the sign-in window.
-  signIn: {
-    status: claude.authStatus,
-    start: claude.loginStart,
-    submitCode: claude.loginCode,
-    cancel: claude.loginCancel,
-    onEvent: claude.onLogin,
-  },
+  signIn: claude,
   /**
    * Open a local coding agent (claude-code / codex / cursor / claude-desktop) in
    * the vault's mounted folder. CLI agents open in a terminal; editor apps via
@@ -509,7 +471,6 @@ function windowKind(): WindowKind {
   switch (kind) {
     case "dashboard":
     case "viewer":
-    case "onboarding":
     case "organize":
       return kind;
   }
@@ -534,14 +495,13 @@ function bridgeFor(kind: WindowKind): MarkbaseBridge {
         tabs,
         forks,
         instance,
+        claude,
         onOpenSettings: (cb) => on<void>("markbase:open-settings", () => cb()),
         defaultOpener,
         agents,
       };
     case "viewer":
       return { kind, isDesktop: true, openExternal, file };
-    case "onboarding":
-      return { kind, isDesktop: true, openExternal, claude, instance };
     case "organize":
       return {
         kind,

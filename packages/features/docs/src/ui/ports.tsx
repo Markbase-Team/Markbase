@@ -234,7 +234,7 @@ export type AgentSignInEvent =
   | { type: "output"; text: string }
   | { type: "done"; ok: boolean; error?: string };
 
-/** Signing in to Claude from the page, for the onboarding's connect step. One sign-in runs at a time. */
+/** Signing in to Claude from the page, for the onboarding's connect step and the chat. One sign-in runs at a time. */
 export interface AgentSignInPort {
   status(): Promise<{ loggedIn: boolean; error?: string }>;
   /** Opens the browser, which comes back by itself: "done". "subscription" bills a Claude plan, "console" the API. */
@@ -249,13 +249,7 @@ export interface AgentSignInPort {
  * the chat needs the desktop app, and the external agents are not offered.
  */
 export interface AgentPort {
-  /**
-   * Is the agent signed in? Resolves `{ ready: true }` when it is; otherwise the
-   * host opens its own sign-in and resolves `{ ready: false }` — leave the panel
-   * shut, the user is being asked to connect.
-   */
-  ensureReady(): Promise<{ ready: boolean; error?: string }>;
-  /** The same sign-in, in the page instead of the host's own window. */
+  /** Whether Claude is signed in, and signing in to it. */
   signIn: AgentSignInPort;
   /** Open an external agent app (Codex, Cursor, …) in the vault's folder. */
   open(agentId: string, vaultId: string, docId?: string): Promise<Outcome>;

@@ -153,24 +153,6 @@ export function DocView({
   const canComment = editable || capability === "commenter";
   const isGuest = Boolean(shareToken);
 
-  /**
-   * Open the agent panel — connecting Claude first, if it isn't yet.
-   *
-   * This is the moment the app first NEEDS Claude, so it's the moment to ask. On
-   * the desktop the shell answers `ready:false` and raises its own sign-in window;
-   * we leave the panel shut so the user isn't looking at a chat box that cannot
-   * answer them. On the web there is no agent port and this is a plain tab
-   * switch, exactly as before.
-   */
-  const ports = useDocsPorts();
-  const openClaudePanel = async (): Promise<void> => {
-    if (ports.agent) {
-      const { ready } = await ports.agent.ensureReady();
-      if (!ready) return;
-    }
-    onPanelTabChange("claude");
-  };
-
   // Which version is open in the main area (CRDT history), or null while editing.
   const [previewIndex, setPreviewIndex] = useState<number | null>(null);
   const [activeTabId, setActiveTabId] = useState(docId);
@@ -681,7 +663,7 @@ export function DocView({
                   {!isGuest && vaultId && (
                     <TabButton
                       active={panelTab === "claude"}
-                      onClick={() => void openClaudePanel()}
+                      onClick={() => onPanelTabChange("claude")}
                       label="Claude Code"
                     >
                       <ClaudeMark className="size-4" />

@@ -7,7 +7,8 @@ import { Button } from "@markbase/ui/button";
 import { cn } from "@markbase/ui/utils";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@markbase/ui/dialog";
 import { useDocsPorts } from "./ports";
-import { CLAUDE_SIGN_IN_HEADER, ConnectStep } from "./connect-step";
+import { CLAUDE_SIGN_IN_HEADER } from "./claude-sign-in";
+import { ConnectStep } from "./connect-step";
 import { NewVaultForm, newVaultCopy, type VaultMeta } from "./new-vault-modal";
 import { MOUNT_VAULT_COPY, MountVaultForm } from "./mount-vault-form";
 

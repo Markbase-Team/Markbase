@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { codeProblem, extractAuthUrl, loginEnv, loginError } from "../src/claude-auth";
+import { codeProblem, extractAuthUrl, loginEnv, loginError, loginResult } from "../src/claude-auth";
 
 // The parts of the Claude sign-in that decide something: which code may be sent
 // to the CLI, what a failure says, and the limit its localhost server is given.
@@ -24,6 +24,15 @@ describe("loginError", () => {
     expect(loginError("Login failed: Request failed with status code 400\n", 1)).toContain("Start again for a new one");
     expect(loginError("Login failed: no network\n", 1)).toBe("Login failed: no network");
     expect(loginError("", 3)).toContain("code 3");
+  });
+});
+
+describe("loginResult", () => {
+  it("does not call it signed in when the sign-in was not kept", () => {
+    expect(loginResult({ loggedIn: true })).toEqual({ ok: true });
+    expect(loginResult({ loggedIn: false })).toMatchObject({ ok: false, error: expect.stringContaining("could not save it") });
+    // Not known is not a no.
+    expect(loginResult({ loggedIn: false, error: "timed out" })).toEqual({ ok: true });
   });
 });
 

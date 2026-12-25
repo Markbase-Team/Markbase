@@ -140,6 +140,16 @@ export function loginError(stderr: string, exitCode: number | null): string {
   return stderr.trim() || `Sign-in ended with code ${exitCode}. Try again.`;
 }
 
+/**
+ * The CLI can exit well with the sign-in lost: it says nothing when macOS would
+ * not store it. So ask who is signed in before saying it worked. An answer that
+ * could not be had is not a no.
+ */
+export function loginResult(after: ClaudeAuthStatus): { ok: boolean; error?: string } {
+  if (after.loggedIn || after.error) return { ok: true };
+  return { ok: false, error: "You signed in, but this Mac could not save it in your keychain, so Claude is still signed out. Try again." };
+}
+
 export interface LoginHandle {
   /** Send the code the user pasted from the browser. */
   submitCode(code: string): void;
@@ -155,7 +165,7 @@ export interface LoginCallbacks {
   onBadCode(error: string): void;
   /** Raw progress text, for a log line in the UI. */
   onOutput(text: string): void;
-  /** Finished: `ok` reflects the CLI's exit status. */
+  /** Finished: `ok` when the CLI is signed in and stays so. */
   onDone(result: { ok: boolean; error?: string }): void;
 }
 
@@ -221,13 +231,10 @@ export function startClaudeLogin(
   };
 
   child.on("error", (e) => done({ ok: false, error: e.message }));
-  child.on("close", (code) =>
-    done(
-      code === 0
-        ? { ok: true }
-        : { ok: false, error: loginError(stderr.replace(OSC8, "").replace(ANSI, ""), code) }
-    )
-  );
+  child.on("close", (code) => {
+    if (code === 0) void claudeAuthStatus().then((after) => done(loginResult(after)));
+    else done({ ok: false, error: loginError(stderr.replace(OSC8, "").replace(ANSI, ""), code) });
+  });
 
   return {
     submitCode(code: string): void {
