@@ -9,7 +9,9 @@ import { TableCell } from "@tiptap/extension-table-cell";
 import { TaskList } from "@tiptap/extension-task-list";
 import { TaskItem } from "@tiptap/extension-task-item";
 import { Highlight } from "@tiptap/extension-highlight";
-import { Extension, Node, type Extensions } from "@tiptap/core";
+import { Code } from "@tiptap/extension-code";
+import { Extension, Mark, Node, type Extensions } from "@tiptap/core";
+import { AS_WRITTEN } from "./inline-nesting";
 
 // Indent paragraphs/headings with Tab (Shift-Tab outdents). Inside a list, Tab
 // still nests the item. The indent is a block attribute rendered as left padding.
@@ -171,6 +173,37 @@ export const Mention = Node.create({
   },
 });
 
+// Inline code can also be a link, bold or struck through: [`foo()`](…) and
+// **`npm run`** are ordinary markdown. TipTap's own refuses every other mark, so
+// opening a document took the link off the code, and saving it lost the address.
+// Last in the schema's order, because in markdown code is always the innermost.
+const InlineCode = Code.extend({ excludes: AS_WRITTEN, priority: 1 });
+
+// How the author wrote a character that shows as another: `\*` shows a star,
+// `&nbsp;` a space, and a line break inside a paragraph a space too. Saving
+// wrote what shows, so `\*` became `*` (and the words after it italic), and a
+// callout or a list of footnotes ran together on one line. The mark draws
+// nothing; it only lets markdown.ts write the character back as it was. Text
+// typed beside it does not take it.
+export const AsWritten = Mark.create({
+  name: AS_WRITTEN,
+  inclusive: false,
+  addAttributes() {
+    return { text: { default: "" }, source: { default: "" } };
+  },
+  parseHTML() {
+    return [
+      {
+        tag: "span[data-as-written]",
+        getAttrs: (el) => ({ text: el.textContent ?? "", source: el.getAttribute("data-as-written") ?? "" }),
+      },
+    ];
+  },
+  renderHTML({ mark }) {
+    return ["span", { "data-as-written": String(mark.attrs.source) }, 0];
+  },
+});
+
 // THE shared TipTap extension set. One definition drives the schema on BOTH
 // sides: the client editor is configured with these, and the server derives its
 // ProseMirror schema from the same list via getSchema() (see schema.ts). Adding
@@ -191,7 +224,11 @@ export const docExtensions: Extensions = [
     // not ProseMirror history — the stack must live on the CRDT so it survives
     // editor rebinds and reverts only the local author's edits. Schema-neutral.
     undoRedo: false,
+    // Replaced below by one that combines with other marks.
+    code: false,
   }),
+  InlineCode,
+  AsWritten,
   Link.configure({
     // The app routes clicks itself (see DocEditor's handleClick), because a
     // reference to another document in the vault is written as a relative path —
