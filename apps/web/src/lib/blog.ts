@@ -52,7 +52,7 @@ export interface BlogAuthor {
 }
 
 /** Jessie, who writes the notes on agent memory. */
-const JESSIE: BlogAuthor = { name: "Jessie Jia", role: "founder" };
+const JESSIE: BlogAuthor = { name: "Jessie", role: "founder" };
 
 /** A product a comparison post is about, as schema.org names it. */
 export interface ComparedProduct {
