@@ -6,11 +6,14 @@ import { useCallback,
   forwardRef,
   useEffect,
   useImperativeHandle,
+  useMemo,
   useRef,
   useState,
+  type ComponentProps,
 } from "react";
 import { EditorContent, useEditor, type Editor } from "@tiptap/react";
 import { BubbleMenu } from "@tiptap/react/menus";
+import { isTextSelection } from "@tiptap/core";
 import { DragHandle } from "@tiptap/extension-drag-handle-react";
 import { NodeRange } from "@tiptap/extension-node-range";
 import Placeholder from "@tiptap/extension-placeholder";
@@ -55,6 +58,7 @@ import { CitationChip, citationAt } from "./citation-chip";
 import { useVaultMedia } from "./use-vault-media";
 import { isLocalDocId } from "./local-file-crdt";
 import { CommentHighlight, commentHighlightKey } from "./comment-highlight";
+import { applyLink, LinkShortcut } from "./link-shortcut";
 import { MermaidBlock } from "./mermaid-block";
 import { VideoEmbed } from "./video-embed";
 import { cn } from "@markbase/ui/utils";
@@ -155,6 +159,10 @@ async function insertMedia(
   for (const u of uploaded) tr = tr.replaceSelectionWith(image(u), false);
   view.dispatch(tr.scrollIntoView());
 }
+
+/** The selection toolbar's plugin, by which a transaction can show it. */
+const TOOLBAR_KEY = "selectionToolbar";
+type ToolbarState = Parameters<NonNullable<ComponentProps<typeof BubbleMenu>["shouldShow"]>>[0];
 
 /** Where a document's title came from. Only "heading" may rename the file. */
 export type DocTitleSource = "frontmatter" | "heading";
@@ -268,7 +276,11 @@ export const DocEditor = forwardRef<
   // Re-render on selection so the BubbleMenu's active states stay in sync.
   const [, forceTick] = useState(0);
   const [commentThreads, setCommentThreads] = useState<CommentView[]>([]);
+  // The imperative handle's methods and ⌘K are called long after the render that
+  // made them, so they reach the editor through a ref rather than closing over it.
+  const editorRef = useRef<Editor | null>(null);
   const [linkOpen, setLinkOpen] = useState(false);
+  const linkOpenRef = useLatest(linkOpen);
   const [linkValue, setLinkValue] = useState("");
 
   // The @mention roster. Guests (share links) get a 401 and an empty list, which
@@ -276,6 +288,31 @@ export const DocEditor = forwardRef<
   // and does not ask.
   const { sessions: agentSessions } = useAgentSessions(!isLocalDocId(docId));
   const agentSessionsRef = useLatest(agentSessions);
+
+  // ⌘K: show the toolbar, then its link box. The toolbar has to be in the page
+  // first, or the box could not take the focus.
+  const openLinkBox = useCallback(() => {
+    const ed = editorRef.current;
+    if (!ed) return;
+    for (const step of ["show", "updatePosition"]) ed.view.dispatch(ed.state.tr.setMeta(TOOLBAR_KEY, step));
+    const href = ed.getAttributes("link").href;
+    setLinkValue(typeof href === "string" ? href : "");
+    setLinkOpen(true);
+  }, []);
+  // A toolbar that went away comes back with its buttons, not a half-typed address.
+  const toolbarOptions = useMemo(() => ({ onHide: () => setLinkOpen(false) }), []);
+
+  // On selected text, as by default, and at a bare cursor while its address is being typed.
+  const showToolbar = useCallback(
+    ({ editor: ed, view, state, element, from, to }: ToolbarState) => {
+      const inToolbar = element.contains(document.activeElement);
+      if (!ed.isEditable || !(inToolbar || view.hasFocus())) return false;
+      const { doc, selection } = state;
+      const selected = !selection.empty && (!isTextSelection(selection) || doc.textBetween(from, to) !== "");
+      return selected || (inToolbar && linkOpenRef.current);
+    },
+    [linkOpenRef]
+  );
 
   // Named callbacks rather than inline closures: an extension is configured once
   // and reads these later, and pulled out like this it is obvious they are
@@ -323,6 +360,7 @@ export const DocEditor = forwardRef<
       WikiLink.configure({ onNavigate: navigateWikiLink }),
       // A bare https://… is drawn as a link.
       BareLinks,
+      LinkShortcut.configure({ onOpen: openLinkBox }),
       // `[title](doc): "quote"` → a chip with the quote as its tooltip; click opens the passage.
       CitationChip,
     ],
@@ -433,9 +471,9 @@ export const DocEditor = forwardRef<
       );
     },
   });
-  // The imperative handle's methods are called long after the render that made
-  // them, so they reach the editor through a ref rather than closing over it.
-  const editorRef = useLatest(editor);
+  useEffect(() => {
+    editorRef.current = editor;
+  }, [editor]);
 
   // Bind the editor's content to the CRDT.
   useCrdtSync(
@@ -556,7 +594,7 @@ export const DocEditor = forwardRef<
   return (
     <div className={stacked ? "" : "flex h-full min-h-0 flex-col"}>
       {editor && editable && (
-        <BubbleMenu editor={editor} className="flex items-center gap-0.5 rounded-md border bg-popover p-1 shadow-md">
+        <BubbleMenu editor={editor} pluginKey={TOOLBAR_KEY} options={toolbarOptions} shouldShow={showToolbar} className="flex items-center gap-0.5 rounded-md border bg-popover p-1 shadow-md">
           {linkOpen ? (
             <form
               className="flex items-center gap-1"
@@ -571,7 +609,9 @@ export const DocEditor = forwardRef<
                 value={linkValue}
                 onChange={(e) => setLinkValue(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === "Escape") setLinkOpen(false);
+                  if (e.key !== "Escape") return;
+                  setLinkOpen(false);
+                  editor.commands.focus();
                 }}
                 placeholder="https://…"
                 className="w-56 rounded bg-transparent px-1.5 py-0.5 text-sm outline-none"
@@ -601,13 +641,9 @@ export const DocEditor = forwardRef<
             <Code className="size-4" />
           </TB>
           <TB
-            label="Link"
+            label="Link (⌘/Ctrl+K)"
             active={editor.isActive("link")}
-            onClick={() => {
-              const href = editor.getAttributes("link").href;
-              setLinkValue(typeof href === "string" ? href : "");
-              setLinkOpen(true);
-            }}
+            onClick={openLinkBox}
           >
             <Link2 className="size-4" />
           </TB>
@@ -660,13 +696,6 @@ export const DocEditor = forwardRef<
     </div>
   );
 });
-
-function applyLink(editor: Editor, value: string) {
-  const href = value.trim();
-  const chain = editor.chain().focus().extendMarkRange("link");
-  if (href) chain.setLink({ href }).run();
-  else chain.unsetLink().run();
-}
 
 function TB({
   onClick,
