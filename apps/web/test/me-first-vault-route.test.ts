@@ -24,12 +24,16 @@ vi.mock("@/lib/agent-auth", async () => {
 });
 vi.mock("@markbase/docs/server", () => ({ ensureFirstVault: (id: string) => ensure(id) }));
 
+const record = vi.fn(async () => true);
+vi.mock("@markbase/server/analytics/funnel/events-store", () => ({ recordFunnelEvent: (...a: Parameters<typeof record>) => record(...a) }));
+
 const route = await import("../src/app/api/v1/me/first-vault/route");
 const post = () => route.POST(new Request("http://x/api/v1/me/first-vault", { method: "POST" }));
 
 beforeEach(() => {
   auth = { ok: true, ownerId: "u1" };
   ensure.mockReset();
+  record.mockClear();
 });
 
 describe("POST /api/v1/me/first-vault", () => {
@@ -42,6 +46,8 @@ describe("POST /api/v1/me/first-vault", () => {
     expect((await post()).status).toBe(200);
     expect(ensure).toHaveBeenCalledWith("u1");
     expect(scopes.at(-1)).toBe("write");
+    // Told to the onboarding funnel once: when it was made.
+    expect(record.mock.calls).toEqual([["u1", { name: "vault.provision", source: "web", props: {} }]]);
   });
 
   it("refuses a caller the gate refuses", async () => {

@@ -1,6 +1,7 @@
 import { CORS_HEADERS, agentJson, authenticateAgent, preflight } from "@/lib/agent-auth";
 import { answerFailure } from "@markbase/shared/failure";
 import { ensureFirstVault } from "@markbase/docs/server";
+import { recordFunnelEvent } from "@markbase/server/analytics/funnel/events-store";
 
 export const runtime = "nodejs";
 
@@ -17,6 +18,8 @@ export async function POST(req: Request) {
   if (!auth.ok) return agentJson({ error: auth.error }, auth.status);
   try {
     const { vault, created } = await ensureFirstVault(auth.ownerId);
+    // For the onboarding funnel's "Has a vault": nobody pressed Create here.
+    if (created) await recordFunnelEvent(auth.ownerId, { name: "vault.provision", source: "web", props: {} });
     return agentJson({ vault, created }, created ? 201 : 200);
   } catch (e) {
     return answerFailure("me first-vault", e, { headers: CORS_HEADERS });
