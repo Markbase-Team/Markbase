@@ -16,6 +16,8 @@ create table docs.dream_runs (
   vault_id          uuid references docs.vaults (id) on delete set null,
   -- The vault's owner, who the run counts for.
   owner_id          uuid not null references auth.users (id) on delete cascade,
+  -- Was it the free one an account may try? Written by the code that starts it.
+  free              boolean not null default false,
   -- running until what it found is saved, not only until Zeroth is done.
   status            text not null default 'running' check (status in ('running', 'completed', 'failed', 'stopped')),
   -- Why it did not finish, in words for a person.
