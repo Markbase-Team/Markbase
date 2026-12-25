@@ -622,3 +622,87 @@ a[href^="agent:"] {
   border-radius: 0.5rem;
   background: #000;
 }
+
+/* Agents at work (doc-agents.ts). --agent is the agent's own color. */
+.doc-agent-cursors {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 10;
+}
+.doc-agent-cursor {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--agent);
+  transition: transform 450ms cubic-bezier(0.22, 1, 0.36, 1), opacity 300ms;
+}
+/* At the last letter while it types; a glide would trail it. */
+.doc-agent-cursor--typing {
+  transition: opacity 300ms;
+}
+.doc-agent-cursor--quiet {
+  opacity: 0.55;
+}
+.doc-agent-flag {
+  position: absolute;
+  left: 0;
+  bottom: 100%;
+  padding: 1px 6px;
+  border-radius: 5px 5px 5px 0;
+  background: var(--agent);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  white-space: nowrap;
+}
+.doc-agent-cursor--unnamed .doc-agent-flag {
+  display: none;
+}
+.doc-agent-cursor[data-doing="thinking"] .doc-agent-flag {
+  animation: doc-agent-think 1.6s ease-in-out infinite;
+}
+@keyframes doc-agent-think {
+  50% {
+    opacity: 0.6;
+  }
+}
+.ProseMirror .doc-agent-ink {
+  background: color-mix(in srgb, var(--agent) 26%, transparent);
+  border-radius: 2px;
+}
+/* As long as INK_MS. */
+.ProseMirror .doc-agent-ink--drying {
+  animation: doc-agent-dry 5s ease-in forwards;
+}
+@keyframes doc-agent-dry {
+  to {
+    background: transparent;
+  }
+}
+.ProseMirror .doc-agent-unwritten {
+  display: none;
+}
+.ProseMirror .doc-agent-typing .doc-change-chip,
+.ProseMirror .doc-change-run:has(+ .doc-agent-typing),
+.ProseMirror .doc-agent-typing + .doc-change-removed {
+  display: none;
+}
+.ProseMirror .doc-agent-draft {
+  color: var(--muted-foreground);
+  background: color-mix(in srgb, var(--agent) 10%, transparent);
+  border-radius: 2px;
+  white-space: pre-wrap;
+}
+@media (prefers-reduced-motion: reduce) {
+  .doc-agent-cursor,
+  .doc-agent-cursor--typing {
+    transition: none;
+  }
+  .doc-agent-cursor[data-doing="thinking"] .doc-agent-flag {
+    animation: none;
+  }
+}

@@ -155,6 +155,7 @@ export { oncePerDoc, readDocCrdt, readDocWithArchive, editDocCrdt, personOf, ver
 export { archivingOn, readArchive, withVersion, writeArchive } from "./version-archive";
 export { listedVersions, olderTimelineEvents, olderTimelineNeed, timelineAnswer, timelineNeed, versionsFrom, type TimelineAsk } from "./timeline";
 export { hookProvider, recordHookEvent, recordedDocReads } from "./doc-reads";
+export { showAgent } from "./show-agent";
 export { nudgeAfterWrite, nudgeKindsFor } from "./sync-nudges";
 export {
   loadCrdtSnapshot,

@@ -43,6 +43,7 @@ import {
   resolveQuoteToRange,
   isMediaFileType,
   commentHighlightRanges,
+  type AgentHere,
   type DocJSON,
   type CommentView,
 } from "@markbase/shared/docs";
@@ -65,6 +66,7 @@ import {
   clearSearch as clearDocSearch,
 } from "./doc-search-highlight";
 import { DocInlineChanges, setChangeMarks } from "./doc-inline-changes";
+import { DocAgents, scrollToAgent, setAgentsHere } from "./doc-agents";
 import { DocConflicts, setConflictMarks } from "./doc-conflicts";
 import type { ConflictsView } from "./use-conflicts";
 import { ChangesBar } from "./changes-bar";
@@ -90,6 +92,8 @@ export type DocEditorHandle = {
   // Scroll to (and briefly flash) the range matching a comment's quoted text.
   // Returns false when the quote can't be found in the current doc.
   scrollToQuote: (quote: string) => boolean;
+  // Bring an agent's cursor into view; false when it has none here.
+  scrollToAgent: (name: string) => boolean;
   // Find-in-document (Cmd+F): highlight matches of `term`, step through them, and
   // clear. Counts/index are 1-based (index 0 = no matches).
   search: (term: string) => SearchStatus;
@@ -191,6 +195,8 @@ function titleOf(doc: PMNode): { title: string; source: DocTitleSource } | null 
   return null;
 }
 
+const NO_AGENTS: readonly AgentHere[] = [];
+
 export const DocEditor = forwardRef<
   DocEditorHandle,
   {
@@ -230,6 +236,8 @@ export const DocEditor = forwardRef<
     changes?: { view: InlineChangesView } | null;
     /** The passages another document contradicts (useConflicts), marked until a person says which stands. */
     conflicts?: ConflictsView | null;
+    /** The agents on this document now (useAgentsHere), drawn as cursors. */
+    agents?: readonly AgentHere[];
   }
 >(function DocEditor(
   {
@@ -245,6 +253,7 @@ export const DocEditor = forwardRef<
     onOpenWikiLink,
     changes = null,
     conflicts = null,
+    agents = NO_AGENTS,
   },
   ref
 ) {
@@ -317,6 +326,8 @@ export const DocEditor = forwardRef<
       DocInlineChanges,
       // Where another document says otherwise.
       DocConflicts,
+      // Where the agents are, and their edits as they are written.
+      DocAgents,
       // ⌘Z/⌘⇧Z → the bound doc's Y.UndoManager (PM history is off).
       YUndo.configure({ getManager: getUndoManager }),
       // `[[wiki-link]]` → ⌘/Ctrl+click opens the referenced doc.
@@ -493,6 +504,10 @@ export const DocEditor = forwardRef<
     if (editor) setChangeMarks(editor, marks);
   }, [editor, marks]);
 
+  useEffect(() => {
+    if (editor) setAgentsHere(editor, agents);
+  }, [editor, agents]);
+
   const contradicted = conflicts?.conflicts;
   const chooseConflict = conflicts?.choose;
   useEffect(() => {
@@ -530,6 +545,7 @@ export const DocEditor = forwardRef<
         }, 1600);
         return true;
       },
+      scrollToAgent: (name: string) => (editorRef.current ? scrollToAgent(editorRef.current, name) : false),
       search: (term: string) => {
         const ed = editorRef.current;
         if (!ed) return { count: 0, index: 0 };
@@ -651,8 +667,8 @@ export const DocEditor = forwardRef<
         editor={editor}
         className={
           stacked
-            ? "py-2 pl-6 pr-4"
-            : "min-h-0 flex-1 overflow-y-auto py-2 pl-6 pr-4 [scrollbar-gutter:stable]"
+            ? "relative py-2 pl-6 pr-4"
+            : "relative min-h-0 flex-1 overflow-y-auto py-2 pl-6 pr-4 [scrollbar-gutter:stable]"
         }
       />
       {/* Under the text, not over it: the answer comes after the text, and a bar above would push the page down when it did. */}

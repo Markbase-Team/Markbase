@@ -12,8 +12,8 @@ class FakeChannel {
   status: (s: Status) => void = () => {};
   deliver: (msg: { payload: { u: string } }) => void = () => {};
   constructor(readonly topic: string) {}
-  on(_type: string, _filter: object, cb: FakeChannel["deliver"]): this {
-    this.deliver = cb;
+  on(_type: string, filter: { event: string }, cb: FakeChannel["deliver"]): this {
+    if (filter.event === "update") this.deliver = cb;
     return this;
   }
   subscribe(cb: FakeChannel["status"]): this {

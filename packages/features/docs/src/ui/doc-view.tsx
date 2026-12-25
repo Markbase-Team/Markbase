@@ -32,6 +32,8 @@ import { DocAnalytics } from "./doc-analytics";
 import { quoteProbe, useQuoteJump } from "./quote-jump";
 import { DocTimeline } from "./doc-timeline";
 import { LivePanel } from "./live-panel";
+import { AgentsHereBar } from "./agents-here-bar";
+import { useAgentsHere } from "./use-agents-here";
 import { useLiveWriters } from "./use-live-writers";
 import { useDocTimeline } from "./use-doc-timeline";
 import { useConflicts } from "./use-conflicts";
@@ -392,6 +394,7 @@ export function DocView({
   const fromServer = !isGuest && timeline.available;
   const versionsHere = useDocVersions(activeTabId, showAside && panelTab === "timeline" && !fromServer);
   const live = useLiveWriters(activeTabId, showAside && panelTab === "live");
+  const agents = useAgentsHere(activeTabId, !isLocalDocId(activeTabId));
   const changeView = useInlineChanges(activeTabId, timeline.timeline, userName, timeline.refresh);
   // Accepting every revision is reading the text and standing by it: it is
   // also the check the Timeline shows, so nobody confirms twice.
@@ -524,8 +527,9 @@ export function DocView({
                 {/* Left rail. Normally empty — it exists to keep the view switcher
                     centred — so the cached-copy badge sits here without moving
                     anything when it appears or goes. */}
-                <div className="flex flex-1 items-center">
+                <div className="flex min-w-0 flex-1 items-center gap-2">
                   <CachedCopyBadge state={cachedCopy} />
+                  <AgentsHereBar agents={agents} onGoTo={(name) => editorHandles.current.get(activeTabId)?.scrollToAgent(name)} />
                 </div>
                 <ViewModeSwitcher
                   mode={viewMode}
@@ -606,6 +610,7 @@ export function DocView({
                         editable={editable}
                         changes={t.id === activeTabId ? changes : null}
                         conflicts={t.id === activeTabId ? conflicts : null}
+                        agents={t.id === activeTabId ? agents : undefined}
                         author={userName}
                         onSelectionChange={(sel) => onTabSelection(t.id, sel)}
                         onTitleChange={(title, source) => {
@@ -716,7 +721,7 @@ export function DocView({
                     // The ACTIVE subtab's document: reads and line credit are per file.
                     <DocAnalytics key={activeTabId} docId={activeTabId} />
                   ) : panelTab === "live" ? (
-                    <LivePanel live={live} />
+                    <LivePanel live={live} agents={agents} />
                   ) : (
                     <CommentsPanel
                       key={activeTabId}

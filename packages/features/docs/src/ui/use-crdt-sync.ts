@@ -24,6 +24,7 @@ import {
   type DocJSON,
   type MarkdownLens,
 } from "@markbase/shared/docs";
+import { showAgentEdits } from "./doc-agents";
 import { docCrdtPool } from "./doc-crdt-pool";
 import { useDocsPorts } from "./ports";
 import { useLatest } from "@markbase/ui/latest-ref";
@@ -181,10 +182,13 @@ export function useCrdtSync(
       // so we read it here rather than opening a second session. observeDeep — a
       // resolve is a field edit inside an item, which a shallow observe misses.
       const stopComments = watchComments(doc, (t) => onCommentsRef.current?.(t));
+      // An agent's edit is typed out, not dropped in.
+      const stopAgentEdits = showAgentEdits(editor, doc);
       const stopTickerInner = stopTicker;
       stopTicker = () => {
         stopTickerInner();
         stopComments();
+        stopAgentEdits();
       };
       setStatus("live");
     })().catch((e) => {
