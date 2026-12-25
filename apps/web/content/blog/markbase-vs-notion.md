@@ -96,7 +96,7 @@ Markbase is free to use at markbase.so today. The code is open source under Apac
 
 ## Related comparisons
 
-Markbase against the other markdown-first tools: [Markbase vs Obsidian](/blog/markbase-vs-obsidian), for the personal vault that becomes a team's, and [Markbase vs OpenKnowledge](/blog/markbase-vs-openknowledge), for Inkeep's local, git-backed editor. For how agents work in a vault, see [Agents](/docs/agents) in the docs, and [Docs next to code](/docs/docs-next-to-code) for keeping the vault in a repository.
+Markbase against the other markdown-first tools: [Markbase vs Obsidian](/blog/markbase-vs-obsidian), for the personal vault that becomes a team's, and [Markbase vs OpenKnowledge](/blog/markbase-vs-openknowledge), for Inkeep's local, git-backed editor. For how agents work in a vault, see [Agents](/docs/agents) in the docs, and [Docs next to code](/docs/docs-next-to-code) for keeping the vault in a repository. And for agent memory tools, see [Mem0 and Letta alternatives](/blog/mem0-letta-alternative).
 
 ## Where this comes from
 

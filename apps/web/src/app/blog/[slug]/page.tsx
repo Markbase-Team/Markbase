@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Avatar } from "@markbase/ui/avatar";
 import { notFound } from "next/navigation";
 import { ChevronRight } from "lucide-react";
 import { Markdown } from "@markbase/ui/markdown";
@@ -130,6 +131,14 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
                 {post.kind}
               </span>
               <time dateTime={post.date}>{blogDate(post.date)}</time>
+              {post.author && (
+                <span className="flex items-center gap-2">
+                  <Avatar name={post.author.name} src={post.author.photo} className="size-6" />
+                  <span>
+                    by <span className="font-medium text-zinc-900">{post.author.name}</span>, {post.author.role}
+                  </span>
+                </span>
+              )}
             </div>
             <h1 className="mt-5 text-4xl leading-[1.05] font-bold tracking-tight sm:text-6xl">{post.title}</h1>
             {lead && <Markdown content={lead} className={`mt-6 ${SITE_PROSE} ${LEAD}`} />}
