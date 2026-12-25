@@ -68,7 +68,7 @@ export {
   type VaultPerson,
 } from "./vault-team";
 export { assetsForDocument, docAssetsForTeam, assetsForPerson } from "./vault-team-images";
-export { seedWelcomeDoc, WELCOME_DOC_PATH } from "./welcome";
+export { seedWelcomeDoc } from "./welcome";
 export { createVaultForAccount, ensureFirstVault, DEFAULT_VAULT_NAME } from "./first-vault";
 export {
   getUserDisplay,

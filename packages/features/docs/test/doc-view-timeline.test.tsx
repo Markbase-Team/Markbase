@@ -65,7 +65,7 @@ const useConflicts = vi.fn((_id: string, _enabled: boolean) => ({ conflicts: [],
 vi.mock("../src/ui/use-conflicts", () => ({ useConflicts: (id: string, enabled: boolean) => useConflicts(id, enabled) }));
 vi.mock("../src/ui/doc-list-fetch", () => ({ invalidateDocLists: () => {} }));
 vi.mock("../src/ui/doc-crdt-pool", () => ({ docCrdtPool: () => ({ join: () => null, release: () => {}, acquire: async () => ({}) }) }));
-const PORTS: { links: { open: () => void }; agent: { ensureReady: () => Promise<{ ready: boolean }> } | null; crdt: null; localFile: null; vaults: null } = { links: { open: () => {} }, agent: null, crdt: null, localFile: null, vaults: null };
+const PORTS: { links: { open: () => void }; agent: null; crdt: null; localFile: null; vaults: null } = { links: { open: () => {} }, agent: null, crdt: null, localFile: null, vaults: null };
 vi.mock("../src/ui/ports", () => ({ useDocsPorts: () => PORTS }));
 
 const { DocView } = await import("../src/ui/doc-view");

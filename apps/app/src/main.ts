@@ -166,7 +166,6 @@ import type { DesktopApiRequest, DesktopApiResponse } from "./api-bridge";
 import type { DesktopCredentials, WindowKind } from "./preload";
 import type { DefaultOpenerStatus } from "@markbase/docs/ui/ports";
 // Inlined by tsup's .html text loader — see tsup.config.ts.
-import ONBOARDING_HTML from "./onboarding.html";
 import ORGANIZE_HTML from "./organize.html";
 import { repairOrganizedLinks } from "./organize-popup";
 import { registerOrganize } from "./organize-window";
@@ -189,13 +188,13 @@ import { registerOrganize } from "./organize-window";
 // exists there until it ships. APP_URL overrides both.
 //
 // Between the two: the instance this machine was pointed at. `markbase instance
-// <url>` in the terminal, or "Connect to a team instance" in this app's
-// onboarding window (SELF-HOSTING.md), saves a self-hosted instance's URL and
+// <url>` in the terminal, or a connect link opened in this app
+// (SELF-HOSTING.md), saves a self-hosted instance's URL and
 // the Supabase project it runs on in the registry file this app shares with the
 // CLI — so a team member who joined their team's instance in either place opens
 // this app on it. Read once, at launch: the window, the daemons and the renderer
 // bundle must all agree on one instance for the life of the process, which is
-// why changing it from the window relaunches the app (see registerInstanceIpc).
+// why changing it relaunches the app (see registerInstanceIpc).
 const SAVED_INSTANCE = readSavedInstance();
 const APP_URL =
   process.env.APP_URL ??
@@ -1766,13 +1765,11 @@ async function startAgentChat(
   const dir = findVaultDir(arg.vaultId);
   if (!dir || !existsSync(dir)) return { ok: false, error: "vault-not-mounted" };
 
-  // The backstop. The bot button asks `ensureClaude` before opening its panel, but
-  // that is the polite path — a resumed conversation, a keyboard shortcut, or any
-  // caller added later reaches this function directly. Without the check here a
-  // signed-out user gets a 403 four minutes into a run, which is exactly the
-  // failure that sent us looking in the first place.
-  const ready = await ensureClaudeReady();
-  if (!ready.ready) return { ok: false, error: "claude-not-connected" };
+  // The backstop. The panel does not send while signed out, but it can be signed
+  // out behind its back (a terminal's `claude auth logout`). Without the check
+  // here that is a 403 four minutes into a run, which is exactly the failure that
+  // sent us looking in the first place. The panel offers the sign-in.
+  if (!(await claudeAuthStatus()).loggedIn) return { ok: false, error: "claude-not-connected" };
 
   // Tell the agent where it is — otherwise "this document" and "the images" mean
   // nothing, since all it has is the vault folder as cwd.
@@ -2075,15 +2072,6 @@ function buildMenu(): void {
             }))),
       ],
     },
-    {
-      label: "Claude",
-      submenu: [
-        // The onboarding window doubles as the account screen — it already shows
-        // who is signed in and can sign out, so there is no second surface to
-        // build and no way for the two to disagree.
-        { label: "Connect Claude…", click: () => openOnboarding() },
-      ],
-    },
     { role: "editMenu" },
     { role: "viewMenu" },
     {
@@ -2136,8 +2124,7 @@ const LIGHT_BACKGROUND = "#ffffff";
  * Which kind of window a BrowserWindow is, told to its preload.
  *
  * The preload exposes a different slice of the bridge per kind — the viewer
- * gets its file and nothing else, the onboarding page Claude and nothing else —
- * and the only thing it can read before the page loads is argv. So each window
+ * gets its file and nothing else — and the only thing it can read before the page loads is argv. So each window
  * is made with this in `webPreferences.additionalArguments`, and the preload
  * builds the bridge for the kind it finds (see preload.ts).
  */
@@ -2780,7 +2767,7 @@ async function openViewer(filePath: string): Promise<void> {
  */
 function appWindow(): BrowserWindow | undefined {
   return BrowserWindow.getAllWindows().find(
-    (w) => !viewerFiles.has(w.webContents.id) && w !== onboardingWin
+    (w) => !viewerFiles.has(w.webContents.id)
   );
 }
 
@@ -3146,9 +3133,8 @@ function registerCredentialsIpc(): void {
 }
 
 // ---- The team instance -------------------------------------------------------
-// "Connect to a team instance" in the onboarding window: which Markbase this
-// app talks to (SELF-HOSTING.md). The page asks where the app points and asks
-// for a change; the decision is in instance.ts, and what it decides to do with
+// Which Markbase this app talks to (SELF-HOSTING.md). Settings asks where the
+// app points; a connect link ("Join links" below) asks for a change. The decision is in instance.ts, and what it decides to do with
 // a change is save it, drop the key and relaunch — APP_URL and the Supabase
 // pair are read once at launch, so a new instance means a new process.
 
@@ -3165,8 +3151,7 @@ function relaunchApp(): void {
   app.quit();
 }
 
-/** What connecting to an instance needs from this process — the same for the
- *  Settings dialog, the onboarding card and a join link. */
+/** What connecting to an instance needs from this process. */
 function instanceDeps() {
   return {
     current: { appUrl: APP_URL, supabaseUrl: SUPABASE_URL, supabaseKey: SUPABASE_KEY },
@@ -3183,9 +3168,6 @@ function registerInstanceIpc(): void {
   ipcMain.handle(
     "instance:current",
     (): InstanceStatus => instanceStatus(APP_URL, Boolean(process.env.APP_URL))
-  );
-  ipcMain.handle("instance:connect", (_e, arg: { url: string }) =>
-    connectToInstance(arg.url, instanceDeps())
   );
 }
 
@@ -3347,73 +3329,8 @@ app.on("open-url", (event, url) => {
   acceptLink(url);
 });
 
-// ---- Onboarding: connecting Claude ------------------------------------------
-// A separate, local window. The main window loads the web app from APP_URL, and
-// this must work before any of that — including with no network — so it is its
-// own BrowserWindow over an inlined local page rather than a route over there.
-
-let onboardingWin: BrowserWindow | null = null;
+/** The sign-in to Claude under way (claude-auth.ts), which the page drives. */
 let login: LoginHandle | null = null;
-
-/** The inlined page, written out so it can be loaded as a real file:// page. */
-function onboardingFile(): string {
-  const path = join(app.getPath("userData"), "onboarding.html");
-  writeFileSync(path, ONBOARDING_HTML);
-  return path;
-}
-
-/**
- * Open the onboarding window. `section` scrolls it to one part of the page —
- * "instance" is the team instance control, which the tray and the Vaults menu
- * open directly — by loading the page with that fragment (the page reads
- * location.hash). A window already open is brought forward and, when a section
- * was asked for, sent there.
- */
-function openOnboarding(section?: "instance"): void {
-  const hash = section ? { hash: section } : undefined;
-  if (onboardingWin && !onboardingWin.isDestroyed()) {
-    onboardingWin.focus();
-    if (hash) void onboardingWin.loadFile(onboardingFile(), hash);
-    return;
-  }
-  onboardingWin = new BrowserWindow({
-    width: 520,
-    // Tall enough for the signed-in account card AND the instance card below it.
-    height: 820,
-    resizable: false,
-    title: "Connect Claude",
-    titleBarStyle: "hiddenInset",
-    webPreferences: {
-      contextIsolation: true,
-      nodeIntegration: false,
-      preload: join(__dirname, "preload.js"),
-      additionalArguments: windowArgs("onboarding"),
-    },
-  });
-  onboardingWin.on("closed", () => {
-    // A window closed mid-flow leaves a child process blocked on stdin forever.
-    login?.cancel();
-    login = null;
-    onboardingWin = null;
-  });
-  void onboardingWin.loadFile(onboardingFile(), hash);
-}
-
-/**
- * Is Claude connected? If not, put the sign-in window up and say so.
- *
- * Called when the user reaches for the agent — NOT at launch. Most of what this
- * app does (reading, editing, syncing a vault) needs no Claude at all, and
- * demanding a sign-in from someone who only wants to open a document is asking
- * for a password at the front door of a building they may never enter a room in.
- * The cost is one subprocess, paid the first time it can actually matter.
- */
-async function ensureClaudeReady(): Promise<{ ready: boolean; error?: string }> {
-  const status = await claudeAuthStatus();
-  if (status.loggedIn) return { ready: true };
-  openOnboarding();
-  return { ready: false, error: status.error };
-}
 
 // ---- Organizing what agents write (organize-window.ts, organize-popup.ts) ------
 //
@@ -3494,12 +3411,11 @@ function registerOrganizeIpc(): void {
 
 function registerClaudeAuthIpc(): void {
   ipcMain.handle("claude-auth:status", () => claudeAuthStatus());
-  // What the bot button calls before it opens: returns ready, or puts the
-  // sign-in window up and returns false so the caller can stand down.
-  ipcMain.handle("claude-auth:ensure", () => ensureClaudeReady());
-  ipcMain.handle("claude-auth:logout", () => claudeLogout());
-  ipcMain.handle("claude-auth:close-onboarding", () => {
-    onboardingWin?.close();
+  ipcMain.handle("claude-auth:logout", async (e) => {
+    const res = await claudeLogout();
+    // The chat in the same window hears of it with everything else about signing in.
+    if (res.ok && !e.sender.isDestroyed()) e.sender.send("claude-auth:login-event", { type: "signed-out" });
+    return res;
   });
 
   ipcMain.on("claude-auth:login", (e, arg: { mode: "subscription" | "console" }) => {
@@ -3508,13 +3424,11 @@ function registerClaudeAuthIpc(): void {
       if (!e.sender.isDestroyed()) e.sender.send("claude-auth:login-event", data);
     };
     login = startClaudeLogin(arg.mode, {
-      onUrl: (url) => {
-        // The CLI opens the browser itself; this covers the case where it can't
-        // (no default handler, or a sandbox that blocks it).
-        void shell.openExternal(url);
-        send({ type: "url", url });
-      },
+      // Not opened here: the CLI has opened the browser itself, on a page that
+      // needs no code. This one is for the person to ask for.
+      onUrl: (url) => send({ type: "url", url }),
       onNeedsCode: () => send({ type: "needs-code" }),
+      onBadCode: (error) => send({ type: "bad-code", error }),
       onOutput: (text) => send({ type: "output", text }),
       onDone: (result) => {
         login = null;
@@ -3947,10 +3861,6 @@ app.whenReady().then(async () => {
   // the dead copy it exists to avoid.
   openPendingFiles();
 
-  // A first-run screen is otherwise visible exactly once per machine, which makes
-  // it the least-tested surface in the app — and the one every new user meets first.
-  if (process.env.MARKBASE_ONBOARDING === "1") openOnboarding();
-
   // Not awaited: the window must not wait on it. Runs again after a sign-in.
   void reclaimVaultsAtDefaultHome().catch((e) =>
     logVault(`couldn't reclaim vault folders: ${e instanceof Error ? e.message : String(e)}`)
@@ -4024,6 +3934,7 @@ app.on("before-quit", (e) => {
   // Nothing can finish a sign-in after this point, and the loopback must not
   // outlive the process that opened it.
   cancelSignIn();
+  login?.cancel();
   // A ticket in flight is killed and left for the next worker to reclaim; the
   // lock is released so the CLI service, if there is one, can take over.
   ticketWorker?.stop();

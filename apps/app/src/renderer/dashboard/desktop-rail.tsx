@@ -11,13 +11,13 @@ import {
   DropdownMenuTrigger,
 } from "@markbase/ui/dropdown-menu";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@markbase/ui/sidebar";
-import type { AgentsBridge, InstanceBridge } from "../../preload";
+import type { AgentsBridge, ClaudeBridge, InstanceBridge } from "../../preload";
 import { SettingsDialog } from "./settings-dialog";
 
 // This shell's main sidebar: the shared AppRail with what only the desktop app
 // has — which entries it can open itself, and a footer for the signed-in user.
 // The footer says who that is first. Hovering it opens its menu: Settings
-// (which instance the app is on, and the way back to the hosted one) and
+// (which instance the app is on, the Claude account) and
 // Log out. It offered "Switch account" for a day, which re-ran the sign-in flow
 // — but the window still held the site session, so the same account came
 // straight back and nothing visibly happened. Logging out forgets the key and
@@ -39,6 +39,8 @@ export function DesktopRail({
   onSignedOut,
   instance,
   agents,
+  claude,
+  openExternal,
   onOpenSettings,
 }: {
   userName: string;
@@ -46,9 +48,12 @@ export function DesktopRail({
   signOut: () => Promise<void>;
   /** The log-out finished; the surface re-reads who it is for (nobody, now). */
   onSignedOut: () => void;
-  /** Which instance this app is on, and switching. */
+  /** Which instance this app is on. */
   instance: InstanceBridge;
   agents: AgentsBridge;
+  /** Who is signed in to Claude, and signing in and out of it. */
+  claude: ClaudeBridge;
+  openExternal: (url: string) => void;
   /** Main asks for Settings from the tray or the Vaults menu. */
   onOpenSettings: (cb: () => void) => () => void;
 }) {
@@ -132,6 +137,8 @@ export function DesktopRail({
         userName={userName}
         instance={instance}
         agents={agents}
+        claude={claude}
+        openExternal={openExternal}
         signOut={signOut}
         onSignedOut={onSignedOut}
       />

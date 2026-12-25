@@ -74,6 +74,20 @@ Negative: an address that was added and then withdrawn (the chip's X) is
 refused at sign-up; a rotated link (**New link**) refuses the old code with
 "That invite link is not valid any more".
 
+## B2. A new account on the website
+
+Needs an account that has never signed in, in a browser.
+
+1. Sign in. Expect no question about a vault: "My Vault" is made, and "What
+   you can do with Markbase" opens in it with the pointer on the first edit.
+2. Follow the pointer through its ten steps. Each ends when its control is
+   used, and the edits, the conflict and the panels are real.
+3. The last click opens "Do this with your own agent": the MCP agents on the
+   left, the Mac's sign-in locked on the right. **Later** closes it.
+4. Repeat with another account: **Skip tour** goes to step 10 of 10, with the
+   pointer on the agent button and no Skip left. A reload in the middle of the
+   tour carries on where it was.
+
 ## C. A new account creating vaults
 
 Signed in as the invited account (desktop app, on the instance):
@@ -84,10 +98,9 @@ Signed in as the invited account (desktop app, on the instance):
    the sidebar; `~/Markbase/Team notes` exists; the log shows `[Team notes]
    syncing …`; `~/.markbaseConfig/locks/<vaultId>.json` holds the app's pid.
 3. Create a second vault and **pick** a folder that already belongs to the
-   first (`~/Markbase/Team notes`). Expect: the refusal dialog ("That folder
-   already belongs to another vault…") **at the pick**, the dialog's inline
-   "That folder can't hold this vault. Pick another, or leave it to the
-   default.", and **no vault created** yet. Pressing Create afterwards makes
+   first (`~/Markbase/Team notes`). Expect: the refusal dialog ("This folder
+   is already linked to another vault…") **at the pick**, the dialog's inline
+   "You can also leave it to the default.", and **no vault created** yet. Pressing Create afterwards makes
    the vault at its default folder.
 4. Create a document in each vault; expect the markdown file to appear in the
    folder within a few seconds, and an edit to the file to show in the app.

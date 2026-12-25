@@ -58,7 +58,7 @@ interface Row {
   other_correction: string | null;
   reason: string;
   state: "open" | "changed" | "settled" | "skipped";
-  /** Every passage it is about, with its whole anchor. Null in a row from before these were kept. */
+  /** Every passage it is about, with its whole anchor. Null in a row from before these were kept, or that no run found. */
   targets: ZerothTarget[] | null;
   evidence: ZerothPlace[] | null;
 }
@@ -156,6 +156,28 @@ async function applyOne(vaultId: string, { finding, kind, side, other }: Disagre
   const { error } = again
     ? await db().update({ ...row, state }).eq("vault_id", vaultId).eq("finding_id", finding.id).eq("state", "open")
     : await db().upsert({ ...row, state }, { onConflict: "vault_id,finding_id" });
+  if (error) throw error;
+}
+
+/** Record a disagreement nobody's dream found: the one a new account's first documents arrive with. A person settles it like any other. */
+export async function openConflictBetween(vaultId: string, found: { id: string; reason: string; sides: [ConflictSide, ConflictSide] }): Promise<void> {
+  const [side, other] = found.sides;
+  const row: Row = {
+    vault_id: vaultId,
+    finding_id: found.id,
+    kind: "conflict",
+    doc_id: side.docId,
+    quote: side.quote,
+    correction: side.correction,
+    other_id: other.docId,
+    other_quote: other.quote,
+    other_correction: other.correction,
+    reason: found.reason,
+    state: "open",
+    targets: null,
+    evidence: null,
+  };
+  const { error } = await db().upsert(row, { onConflict: "vault_id,finding_id" });
   if (error) throw error;
 }
 

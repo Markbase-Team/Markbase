@@ -1,0 +1,142 @@
+"use client";
+
+import { useState } from "react";
+import { ChevronRight, Lock } from "lucide-react";
+import { MAC_DOWNLOAD_URL } from "@markbase/shared/downloads";
+import { AgentLogo } from "@markbase/ui/agent-logo";
+import { Badge } from "@markbase/ui/badge";
+import { Button } from "@markbase/ui/button";
+import { ComingSoonBadge } from "@markbase/ui/coming-soon";
+import { ConnectAgents } from "@markbase/ui/connect-agents";
+import { docsFunnel } from "../funnels";
+import { ClaudeSignIn, ROW_CARD } from "./claude-sign-in";
+import { useDocsPorts } from "./ports";
+import { useSiteOrigin } from "./site-origin";
+
+// The two ways to connect an agent, side by side: with MCP, from the agent app
+// a person already uses, or by signing in on this Mac, to chat in the sidebar.
+// The second needs the Mac app. On the website it is there and locked, with the
+// app's download, so that a person knows it exists.
+
+const heading = (title: string, body: string, badge?: React.ReactNode) => (
+  <>
+    <div className="mb-1 flex items-center justify-between gap-2">
+      <p className="text-sm font-semibold">{title}</p>
+      {badge}
+    </div>
+    <p className="mb-3 text-xs text-muted-foreground">{body}</p>
+  </>
+);
+
+/** An agent that runs on this Mac. `soon`: shown, but there is no sign-in for it yet. */
+function LocalAgent({ id, name, locked, soon, onSignIn }: { id: string; name: string; locked: boolean; soon?: boolean; onSignIn: () => void }) {
+  return (
+    <button type="button" disabled={locked || soon} onClick={onSignIn} className={ROW_CARD}>
+      <span className="grid size-9 shrink-0 place-items-center rounded-lg border bg-background">
+        <AgentLogo agent={id} className={id === "codex" ? "size-8" : "size-5"} />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[15px] font-semibold">{name}</span>
+        <span className="block text-xs text-muted-foreground">Sign in</span>
+      </span>
+      {soon ? <ComingSoonBadge /> : locked ? <Lock className="size-4 shrink-0 text-muted-foreground" /> : <ChevronRight className="size-4 shrink-0 text-muted-foreground" />}
+    </button>
+  );
+}
+
+export function ConnectStep({
+  surface,
+  signingIn,
+  onSigningIn,
+  onDone,
+}: {
+  surface: "web" | "desktop";
+  /** The page of it that signs in to Claude is showing. */
+  signingIn: boolean;
+  onSigningIn: (signingIn: boolean) => void;
+  onDone: () => void;
+}) {
+  const origin = useSiteOrigin();
+  const { links, agent } = useDocsPorts();
+  // Continue comes once an agent is pressed. The page cannot see the agent
+  // connect (that happens in the agent's own app), so pressing one is the step.
+  const [picked, setPicked] = useState(false);
+  const pick = (id: string) => {
+    setPicked(true);
+    docsFunnel.track("connect_modal.click", surface, { agent: id });
+  };
+  const signIn = async () => {
+    if (!agent) return;
+    pick("claude_local");
+    const { loggedIn } = await agent.signIn.status().catch(() => ({ loggedIn: false }));
+    if (loggedIn) onDone();
+    else onSigningIn(true);
+  };
+
+  const signedIn = () => {
+    onSigningIn(false);
+    onDone();
+  };
+
+  if (signingIn && agent) return <ClaudeSignIn port={agent.signIn} openExternal={links.openExternal} onSignedIn={signedIn} onBack={() => onSigningIn(false)} />;
+
+  const locked = agent === null;
+  return (
+    <>
+      <div className="grid items-start gap-6 md:grid-cols-[1.7fr_1fr]">
+        <div>
+          {heading("Connect with MCP", "Work from the agent app you already use.")}
+          {/* The address is the instance's own: the hosted MCP server is served by
+              the Markbase these vaults live on — not markbase://app on desktop. */}
+          {origin && (
+            <ConnectAgents
+              mcpUrl={`${origin}/mcp`}
+              footer={false}
+              // On desktop the page cannot follow cursor:// or vscode: itself; the
+              // app hands those install links to macOS.
+              openLink={surface === "desktop" ? links.openExternal : undefined}
+              onAction={pick}
+            />
+          )}
+        </div>
+        <div className={locked ? "rounded-xl border bg-muted p-4" : undefined} data-testid="local-agents">
+          {heading(
+            "Sign in on your Mac",
+            "Chat in the sidebar, beside your document.",
+            locked && (
+              <Badge variant="outline" className="bg-background">
+                <Lock className="size-3" /> Mac app only
+              </Badge>
+            )
+          )}
+          <div className="grid gap-3">
+            <LocalAgent id="claude" name="Claude" locked={locked} onSignIn={() => void signIn()} />
+            <LocalAgent id="codex" name="Codex" locked={locked} soon={!locked} onSignIn={() => {}} />
+          </div>
+          {locked && (
+            <Button asChild variant="outline" className="mt-3 w-full">
+              <a href={MAC_DOWNLOAD_URL}>Download the Mac app</a>
+            </Button>
+          )}
+        </div>
+      </div>
+      <div className="flex justify-end gap-2">
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => {
+            docsFunnel.track("connect_modal.later", surface);
+            onDone();
+          }}
+        >
+          Later
+        </Button>
+        {picked && (
+          <Button type="button" variant="accent" onClick={onDone}>
+            Continue
+          </Button>
+        )}
+      </div>
+    </>
+  );
+}

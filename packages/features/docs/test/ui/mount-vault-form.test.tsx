@@ -129,7 +129,7 @@ describe("MountVaultForm", () => {
     expect(await screen.findByText("/Volumes/Notes")).toBeTruthy();
     expect(vaults.checkFolder).toHaveBeenLastCalledWith("Work", "/Volumes/Notes", "v1");
     fireEvent.click(screen.getByText("Change"));
-    expect(await screen.findByText("It is another vault's. Pick another, or leave it to the default.")).toBeTruthy();
+    expect(await screen.findByText("It is another vault's. You can also leave it to the default.")).toBeTruthy();
     fireEvent.click(screen.getByText("Change"));
     await waitFor(() => expect(chooseFolder).toHaveBeenCalledTimes(3));
     expect(chooseFolder).toHaveBeenCalledWith("Work", true);

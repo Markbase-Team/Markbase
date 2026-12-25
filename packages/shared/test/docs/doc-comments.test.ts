@@ -255,7 +255,7 @@ import type { DocJSON } from "../../src/docs/types";
 describe("commentHighlightRanges — the editor highlight logic", () => {
   const docJson = markdownToDoc("The quick brown fox jumps.\n").toJSON() as DocJSON;
   const thread = (over: Partial<CommentView>): CommentView => ({
-    id: "x", parentId: null, body: "b", authorName: "a", authorId: null, at: 0,
+    id: "x", parentId: null, body: "b", authorName: "a", authorId: null, agent: false, at: 0,
     resolved: false, quote: "", range: null, orphaned: false, replies: [],
     ...over,
   });

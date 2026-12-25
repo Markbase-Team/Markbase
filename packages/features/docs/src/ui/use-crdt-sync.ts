@@ -14,6 +14,7 @@ import {
   EditorBinding,
   EDITOR_ORIGIN,
   VersionTracker,
+  listCommentThreads,
   watchComments,
   docText,
   posToTextOffset,
@@ -98,6 +99,8 @@ export function useCrdtSync(
   // a fresh object each render can not tear down and rebuild the CRDT session.
   const lensRef = useLatest(lens);
   const bindingRef = useRef<EditorBinding | null>(null);
+  // Shows new content in the editor: the bridge's own, for the media re-derive.
+  const writeRef = useRef<((content: DocJSON) => void) | null>(null);
   const authorRef = useLatest(author);
   const onCommentsRef = useLatest(onCommentThreads);
   const ports = useDocsPorts();
@@ -123,8 +126,14 @@ export function useCrdtSync(
 
       const bridge = {
         readMarkdown: (): string => docJsonToMarkdown(editor.getJSON() as DocJSON),
-        writeContent: (d: DocJSON): void => setContentPreservingCaret(editor, d),
+        // The highlights of the comments go with the content that is replaced,
+        // so the threads are given again, each with its passage as it reads now.
+        writeContent: (d: DocJSON): void => {
+          setContentPreservingCaret(editor, d);
+          onCommentsRef.current?.(listCommentThreads(doc));
+        },
       };
+      writeRef.current = bridge.writeContent;
       binding = new EditorBinding(doc, bridge, lensRef.current);
       bindingRef.current = binding;
       // Derive THROUGH the binding, so the first paint resolves asset paths too —
@@ -190,6 +199,7 @@ export function useCrdtSync(
       detachUpdate();
       binding?.destroy();
       bindingRef.current = null;
+      writeRef.current = null;
       if (undoRef) undoRef.current = null;
       // Release (don't close): the pool keeps the doc + session + undo warm so a
       // later rebind is instant, and closes it only once the LRU pushes it out.
@@ -210,7 +220,7 @@ export function useCrdtSync(
     if (!enabled || !editor || mediaVersion === 0) return;
     const b = bindingRef.current;
     if (!b) return;
-    setContentPreservingCaret(editor, b.derive());
+    writeRef.current?.(b.derive());
   }, [mediaVersion, editor, enabled]);
 
   return status;

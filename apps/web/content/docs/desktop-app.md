@@ -22,7 +22,8 @@ you sync into your Shared Vault, beside your own vaults under `~/Markbase`.
 ## Settings
 
 **Settings** shows the account and which instance the app is on and, on a
-team instance, the invite list and the join link.
+team instance, the invite list and the join link. **Claude** is the account
+the sidebar chats with, and where you sign in to it or out.
 
 **Agents › Connect agents** gives Claude Desktop, Claude Code, Codex and
 Cursor the document tools over MCP, with the app's own key; see

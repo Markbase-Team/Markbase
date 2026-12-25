@@ -11,6 +11,13 @@ describe("the connect-modal endpoint", () => {
   });
 });
 
+describe("the first-vault endpoint", () => {
+  it("is registered for the app, and kept from agents", () => {
+    expect(ACCOUNT_ENDPOINTS.find((e) => e.id === "me_ensureFirstVault")).toMatchObject({ method: "POST", path: "/me/first-vault", scope: "write", humanOnly: true });
+    expect(AGENT_ENDPOINTS.some((e) => e.id === "me_ensureFirstVault")).toBe(false);
+  });
+});
+
 describe("vitest.config.ts", () => {
   it("measures this package's source", () => {
     expect(config.test?.coverage).toMatchObject({ provider: "v8", include: ["src/**", "vitest.config.ts"] });

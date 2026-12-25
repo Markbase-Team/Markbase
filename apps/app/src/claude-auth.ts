@@ -7,15 +7,19 @@
 //   claude auth login --claudeai  the OAuth flow (or --console for API billing)
 //   claude auth logout
 //
-// The login is a PASTE-CODE flow, which is why this can be a GUI at all. Spawned
-// on a pipe it prints the authorize URL and then blocks on stdin:
+// The login has two ways to finish, both open at once. It opens the browser on a
+// page that comes back to a server of its own on localhost: nothing to paste.
+// And, spawned on a pipe, it prints a second URL, whose page ends with a code
+// instead, and reads that code from stdin:
 //
 //   Opening browser to sign in…
 //   If the browser didn't open, visit: <url>
 //   Paste code here if prompted >
 //
-// So: open the URL in the user's browser, take the code they paste back, write it
-// to the child's stdin. No TTY, no local callback server, no pty.
+// The first is the sign-in. The second is for when the browser did not open or
+// did not come back: open the printed URL, and write the code the person pastes
+// to the child's stdin. Never open it unasked, or they get two sign-in tabs, one
+// asking for a code and one not. No TTY and no pty for either.
 //
 // NOTE: credentials are NOT private to this app. The bundled binary reads and
 // writes the same store as any installed Claude Code, so signing in here signs
@@ -105,6 +109,47 @@ export function wantsCode(chunk: string): boolean {
   return /paste\s+code/i.test(chunk.replace(OSC8, "").replace(ANSI, ""));
 }
 
+/**
+ * The environment the login runs in. Its localhost server refuses a request
+ * whose headers pass 16 KB (HTTP 431), and the browser sends it every cookie of
+ * every other server on localhost, whatever the port: a developer's can be more
+ * than that, and the sign-in then never comes back. The binary is a Bun build,
+ * which takes the limit from BUN_OPTIONS.
+ */
+export function loginEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  return { ...env, BUN_OPTIONS: [env.BUN_OPTIONS, "--max-http-header-size=1048576"].filter(Boolean).join(" ") };
+}
+
+/**
+ * Why a pasted code cannot be this sign-in's, or null when it can. The page ends
+ * with `code#state`, and `state` is the one in the URL that opened it. The CLI
+ * does not compare them: a code from an earlier attempt's tab goes to the
+ * server, which answers 400 and ends the sign-in.
+ */
+export function codeProblem(pasted: string, url: string | null): string | null {
+  const [code, state] = pasted.trim().split("#");
+  if (!code || !state) return "That is not the whole code. Copy it again with the button on the page.";
+  const expected = url && new URL(url).searchParams.get("state");
+  if (expected && state !== expected) return "That code is from an earlier sign-in page. Use the one from the page that opened last.";
+  return null;
+}
+
+/** What to tell the person when the CLI gave up. */
+export function loginError(stderr: string, exitCode: number | null): string {
+  if (/status code 40[01]|Invalid authorization code/i.test(stderr)) return "Claude did not accept that code. It may have expired or been used already. Start again for a new one.";
+  return stderr.trim() || `Sign-in ended with code ${exitCode}. Try again.`;
+}
+
+/**
+ * The CLI can exit well with the sign-in lost: it says nothing when macOS would
+ * not store it. So ask who is signed in before saying it worked. An answer that
+ * could not be had is not a no.
+ */
+export function loginResult(after: ClaudeAuthStatus): { ok: boolean; error?: string } {
+  if (after.loggedIn || after.error) return { ok: true };
+  return { ok: false, error: "You signed in, but this Mac could not save it in your keychain, so Claude is still signed out. Try again." };
+}
+
 export interface LoginHandle {
   /** Send the code the user pasted from the browser. */
   submitCode(code: string): void;
@@ -112,13 +157,15 @@ export interface LoginHandle {
 }
 
 export interface LoginCallbacks {
-  /** The authorize URL, as soon as it is known — open it in a browser. */
+  /** The URL that ends with a code, for when the browser does not come back by itself. */
   onUrl(url: string): void;
   /** The CLI is now waiting for a code. */
   onNeedsCode(): void;
+  /** The code pasted was not sent, and why. The sign-in goes on waiting. */
+  onBadCode(error: string): void;
   /** Raw progress text, for a log line in the UI. */
   onOutput(text: string): void;
-  /** Finished: `ok` reflects the CLI's exit status. */
+  /** Finished: `ok` when the CLI is signed in and stays so. */
   onDone(result: { ok: boolean; error?: string }): void;
 }
 
@@ -144,25 +191,23 @@ export function startClaudeLogin(
     child = spawn(bin, ["auth", "login", mode === "console" ? "--console" : "--claudeai"], {
       stdio: ["pipe", "pipe", "pipe"],
       // The CLI opens the browser itself; BROWSER is left alone so the user's
-      // default handler wins. We also surface the URL, in case it cannot.
+      // default handler wins.
+      env: loginEnv(process.env),
     });
   } catch (e) {
     cb.onDone({ ok: false, error: e instanceof Error ? e.message : String(e) });
     return { submitCode: () => {}, cancel: () => {} };
   }
 
-  let sentUrl = false;
+  let codeUrl: string | null = null;
   let asked = false;
   let stderr = "";
 
   const read = (text: string): void => {
     cb.onOutput(text.replace(OSC8, "").replace(ANSI, ""));
-    if (!sentUrl) {
-      const url = extractAuthUrl(text);
-      if (url) {
-        sentUrl = true;
-        cb.onUrl(url);
-      }
+    if (!codeUrl) {
+      codeUrl = extractAuthUrl(text);
+      if (codeUrl) cb.onUrl(codeUrl);
     }
     if (!asked && wantsCode(text)) {
       asked = true;
@@ -186,16 +231,15 @@ export function startClaudeLogin(
   };
 
   child.on("error", (e) => done({ ok: false, error: e.message }));
-  child.on("close", (code) =>
-    done(
-      code === 0
-        ? { ok: true }
-        : { ok: false, error: stderr.replace(OSC8, "").replace(ANSI, "").trim() || `sign-in exited with code ${code}` }
-    )
-  );
+  child.on("close", (code) => {
+    if (code === 0) void claudeAuthStatus().then((after) => done(loginResult(after)));
+    else done({ ok: false, error: loginError(stderr.replace(OSC8, "").replace(ANSI, ""), code) });
+  });
 
   return {
     submitCode(code: string): void {
+      const problem = codeProblem(code, codeUrl);
+      if (problem) return cb.onBadCode(problem);
       // The CLI reads one line from stdin. Trim first: a code pasted from the
       // browser usually arrives with surrounding whitespace or a newline, and
       // sending that through unmodified submits an empty second line.

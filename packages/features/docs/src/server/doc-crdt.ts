@@ -146,6 +146,24 @@ export async function editDocCrdt<T>(
 }
 
 /**
+ * Change a document's comments, which live in its CRDT beside the text. Not
+ * editDocCrdt: the text is as it was, so there is no version to record and
+ * nothing to index. Whoever has the document open sees it at once.
+ */
+export async function changeDocComments<T>(docId: string, seedMarkdown: string, by: Actor, fn: (doc: YDoc) => T): Promise<T> {
+  const existing = await loadCrdtSnapshot(docId);
+  const doc = existing ? restore(existing.state) : createDoc(seedMarkdown);
+  try {
+    const result = fn(doc);
+    const saved = await saveCrdtSnapshot(docId, snapshot(doc), { account: accountOf(by) });
+    if (saved.changed) await broadcastCrdt(docId, saved.state);
+    return result;
+  } finally {
+    doc.destroy();
+  }
+}
+
+/**
  * Index a document's properties after its text was saved. A failure here is
  * logged, not thrown: the edit itself is already saved, and the index is a
  * copy the next save (or the backfill) puts right.

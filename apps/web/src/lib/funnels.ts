@@ -6,4 +6,4 @@ import "@markbase/shared/analytics/funnel/onboarding";
 import "@markbase/docs/funnels";
 
 export { appFunnel, onboardingFunnel, returningFunnel, signupSource } from "@markbase/shared/analytics/funnel/onboarding";
-export { docsFunnel, connectModalFunnel } from "@markbase/docs/funnels";
+export { docsFunnel, connectModalFunnel, tourFunnel } from "@markbase/docs/funnels";

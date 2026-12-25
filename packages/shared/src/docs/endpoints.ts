@@ -124,6 +124,16 @@ export const ACCOUNT_ENDPOINTS: readonly DocEndpoint[] = [
     why: "The name edits are credited under is the person's to choose.",
   },
   {
+    id: "me_ensureFirstVault",
+    method: "POST",
+    path: "/me/first-vault",
+    capability: null,
+    scope: "write",
+    summary: "Make this account's first vault, with its first documents in it, if it has none",
+    humanOnly: true,
+    why: "What the website does for a person who has just signed up; an agent makes a vault with docs_createVault.",
+  },
+  {
     id: "me_markConnectModalSeen",
     method: "POST",
     path: "/me/connect-modal",
