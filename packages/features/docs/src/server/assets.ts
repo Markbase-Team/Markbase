@@ -1,6 +1,6 @@
 import { supabase } from "@markbase/server/supabase";
 import { createHash, randomUUID } from "node:crypto";
-import { selectOrphans, type StoredObject } from "@markbase/shared/docs/media";
+import { ASSET_BUCKET, selectOrphans, type StoredObject } from "@markbase/shared/docs/media";
 
 // Data layer for docs.assets (roadmap A6) — the index that lets a vault-relative
 // image path be resolved to bytes.
@@ -15,8 +15,6 @@ import { selectOrphans, type StoredObject } from "@markbase/shared/docs/media";
 // where a human filed it; `sha256` is what it is.
 
 const db = () => supabase.schema("docs");
-
-export const ASSET_BUCKET = "vault-assets";
 
 /** Signed-URL lifetime. Long enough to render a page, short enough that a leaked
  *  link stops working — the reason this bucket isn't public. */

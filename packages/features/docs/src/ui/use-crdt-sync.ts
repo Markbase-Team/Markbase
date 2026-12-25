@@ -16,9 +16,9 @@ import {
   VersionTracker,
   listCommentThreads,
   watchComments,
-  docText,
-  posToTextOffset,
-  textOffsetToPos,
+  caretText,
+  posToCaretOffset,
+  caretOffsetToPos,
   mapSelectionThroughEdit,
   type CommentView,
   type DocJSON,
@@ -40,7 +40,7 @@ const TICK_MS = 15_000;
 /**
  * Replace the editor's content while keeping the caret where it belongs (roadmap
  * B5). A remote edit — or a media re-derive — rewrites the whole doc, which would
- * otherwise snap the cursor to the top mid-typing. We capture the selection as a
+ * otherwise move the cursor away mid-typing. We capture the selection as a
  * text offset, apply the new content, then map that offset through the text change
  * and restore it, so an edit ELSEWHERE leaves your cursor put and an edit BEFORE it
  * carries it along. Shared by the CRDT bridge and the media re-derive so both paths
@@ -48,20 +48,22 @@ const TICK_MS = 15_000;
  */
 function setContentPreservingCaret(editor: Editor, content: DocJSON): void {
   const beforeDoc = editor.state.doc;
-  const beforeText = docText(beforeDoc);
-  const fromOff = posToTextOffset(beforeDoc, editor.state.selection.from);
-  const toOff = posToTextOffset(beforeDoc, editor.state.selection.to);
+  const { from, to } = editor.state.selection;
 
   editor.commands.setContent(content, { emitUpdate: false });
 
+  // Even when the text reads the same (an image got its URL), replacing the
+  // content has sent the caret to the end of the document.
   const afterDoc = editor.state.doc;
-  const afterText = docText(afterDoc);
-  if (afterText === beforeText) return; // nothing moved; leave the caret
-  const size = afterDoc.content.size;
-  const mapped = mapSelectionThroughEdit(beforeText, afterText, fromOff, toOff);
+  const mapped = mapSelectionThroughEdit(
+    caretText(beforeDoc),
+    caretText(afterDoc),
+    posToCaretOffset(beforeDoc, from),
+    posToCaretOffset(beforeDoc, to)
+  );
   editor.commands.setTextSelection({
-    from: Math.min(textOffsetToPos(afterDoc, mapped.from), size),
-    to: Math.min(textOffsetToPos(afterDoc, mapped.to), size),
+    from: caretOffsetToPos(afterDoc, mapped.from),
+    to: caretOffsetToPos(afterDoc, mapped.to),
   });
 }
 

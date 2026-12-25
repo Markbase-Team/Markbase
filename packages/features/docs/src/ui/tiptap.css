@@ -613,6 +613,13 @@ a[href^="agent:"] {
   color: var(--foreground, #111);
 }
 
+/* A selected image or video: the next Backspace deletes it (see image-keys.ts). */
+.ProseMirror img.ProseMirror-selectednode,
+.ProseMirror video.ProseMirror-selectednode {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
 /* `![clip](assets/clip.mp4)` plays in place (see video-embed.ts). */
 .ProseMirror video.doc-video {
   display: block;
