@@ -59,6 +59,12 @@ describe.skipIf(!URL_ || !KEY)("a vault's runs, findings and pages (live)", () =
     process.env.ZEROTH_API_KEY = "test";
   }, 30_000);
 
+  // Each test has the whole day's free runs to itself.
+  beforeEach(async () => {
+    const { error } = await admin.schema("docs").from("dream_runs").update({ started_at: "2026-01-01T00:00:00Z" }).eq("free", true);
+    if (error) throw error;
+  });
+
   afterAll(async () => {
     server?.close();
     for (const [name, value] of [["ZEROTH_URL", before.url], ["ZEROTH_API_KEY", before.key]] as const) {
@@ -269,6 +275,11 @@ describe.skipIf(!URL_ || !KEY)("a vault's runs, findings and pages (live)", () =
       expect(await big.start()).toMatchObject({ status: 402, body: { code: "too_many_documents" } });
       await call(H.deleteDocEndpoint, big.me, { id: big.docs.D0 });
       expect((await big.start()).status).toBe(202);
+    }, 60_000);
+
+    it("starts three a day, over all accounts", async () => {
+      for (let i = 0; i < 3; i++) expect((await (await developer({ A: "one" })).start()).status).toBe(202);
+      expect(await dev.start()).toMatchObject({ status: 429, body: { code: "too_many_today" } });
     }, 60_000);
   });
 
