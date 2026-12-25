@@ -18,7 +18,7 @@ vi.mock("../src/server/zeroth", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/server/zeroth")>()),
   zerothConfigured: () => configured,
 }));
-vi.mock("../src/server/dream", () => ({ startDream: (v: object) => startDream(v), checkDream: (id: string) => checkDream(id) }));
+vi.mock("../src/server/dream", () => ({ startDream: (v: object, url: string) => startDream(v, url), checkDream: (id: string) => checkDream(id) }));
 vi.mock("../src/server/dream-files", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/server/dream-files")>()),
   docDreamOf: async () => ({ written: false, id: "doc_1", path: "Diary.md", kind: "personal", author: "owner_1" }),
@@ -84,7 +84,7 @@ describe("a vault's dream", () => {
     const running = { state: "running", startedAt: "2026-12-24T00:00:00Z", progress: null };
     checkDream.mockResolvedValue(running);
     expect(await call(startDreamEndpoint, PERSON, "vault_1")).toEqual({ status: 202, body: { available: true, ...running } });
-    expect(startDream).toHaveBeenCalledWith(VAULT);
+    expect(startDream).toHaveBeenCalledWith(VAULT, expect.stringMatching(/^http.*\/api\/v1\/dream$/));
   });
 
   it("does not start for someone else", async () => {

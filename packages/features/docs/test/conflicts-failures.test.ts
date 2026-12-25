@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ConflictOf } from "../src/server/conflicts";
 import type { DocumentRow } from "../src/server/documents";
-import type { ZerothCheck } from "../src/server/zeroth";
+import type { ZerothFinding, ZerothTarget } from "../src/server/zeroth";
 
 // The database refusing, at each step of handling what a dream found: the
 // error is thrown, for the next call to try again, and never read as "none".
@@ -29,17 +29,17 @@ let row: Partial<DocumentRow> | null = null;
 vi.mock("../src/server/documents", () => ({ getDocument: async () => row }));
 vi.mock("../src/server/doc-crdt", () => ({ readDocCrdt: async () => null, editDocCrdt: async () => ({ result: true }) }));
 const editAsDream = vi.fn(async () => "edited");
-const stillInKnowledge = vi.fn(async (_vaultId: string, ids: string[]) => ids);
+const stillInKnowledge = vi.fn(async (_vaultId: string, ids: string[]) => new Map(ids.map((id) => [id, `${id}.md`])));
 vi.mock("../src/server/dream-files", () => ({ editAsDream: () => editAsDream(), stillInKnowledge: (vaultId: string, ids: string[]) => stillInKnowledge(vaultId, ids) }));
 
 const C = await import("../src/server/conflicts");
 
 const ok = (...data: object[]): Answer => ({ data, error: null });
 const refused: Answer = { data: null, error: new Error("refused") };
-const check = (kind: "conflict" | "outdated"): ZerothCheck => ({
-  disagreements: [{ id: "f", kind, how: "", sides: [{ docId: "a", title: "A", role: kind === "conflict" ? "side" : "cause", anchor: { exact: "1" } }, { docId: "b", title: "B", role: kind === "conflict" ? "side" : "outdated", anchor: { exact: "2" }, correction: "1" }] }],
-  failed: [],
-  waiting: [],
+const place = (id: string, exact: string, newText?: string): ZerothTarget => ({ in: "document", id, title: id, anchor: { exact, prefix: "", suffix: "", line: 1 }, ...(newText === undefined ? {} : { newText }) });
+const found = (kind: "conflict" | "outdated"): { findings: ZerothFinding[]; unchecked: string[] } => ({
+  findings: [{ id: "f", kind, action: "change", reason: "", ...(kind === "conflict" ? { targets: [place("a", "1"), place("b", "2")], evidence: [] } : { targets: [place("b", "2", "1")], evidence: [place("a", "1")] }) }],
+  unchecked: [],
 });
 const conflict: ConflictOf = { vaultId: "v", id: "f", reason: "", newer: null, mine: { docId: "a", quote: "1", correction: null }, other: { docId: "b", quote: "2", correction: "1" } };
 
@@ -57,29 +57,29 @@ describe("the database refusing", () => {
     ["keeping what was done", [ok(), refused]],
     ["the open ones", [ok(), ok(), refused]],
     ["dropping a fixed one", [ok(), ok(), ok({ finding_id: "gone", doc_id: "a", other_id: "b" }), refused]],
-  ])("applyCheck: %s", async (_step, given) => {
+  ])("applyFindings: %s", async (_step, given) => {
     answers = given;
-    await expect(C.applyCheck("v", check("conflict"))).rejects.toThrow("refused");
+    await expect(C.applyFindings("v", found("conflict"))).rejects.toThrow("refused");
   });
 
   it.each([
     ["whether it is still open", [refused]],
     ["keeping what was done again", [ok({ finding_id: "f" }), refused]],
-  ])("applyCheck, for an open one: %s", async (_step, given) => {
+  ])("applyFindings, for an open one: %s", async (_step, given) => {
     answers = [ok({ finding_id: "f", kind: "conflict", reason: "Before.", state: "open" }), ...given];
-    await expect(C.applyCheck("v", check("conflict"))).rejects.toThrow("refused");
+    await expect(C.applyFindings("v", found("conflict"))).rejects.toThrow("refused");
   });
 
-  it("applyCheck: writes nothing over one a person settled in the meantime", async () => {
+  it("applyFindings: writes nothing over one a person settled in the meantime", async () => {
     answers = [ok({ finding_id: "f", kind: "conflict", reason: "Before.", state: "open" }), ok()];
-    expect(await C.applyCheck("v", check("outdated"))).toBe(true);
+    expect(await C.applyFindings("v", found("outdated"))).toBe(true);
     expect(editAsDream).not.toHaveBeenCalled();
     expect(writes).toEqual([]);
   });
 
-  it("applyCheck: which documents are read", async () => {
+  it("applyFindings: which documents are read", async () => {
     stillInKnowledge.mockRejectedValueOnce(new Error("refused"));
-    await expect(C.applyCheck("v", check("conflict"))).rejects.toThrow("refused");
+    await expect(C.applyFindings("v", found("conflict"))).rejects.toThrow("refused");
   });
 
   it("everywhere else", async () => {
@@ -93,7 +93,7 @@ describe("the database refusing", () => {
 describe("a correction that fails", () => {
   const state = async (given: Answer[]) => {
     answers = [ok(), ...given];
-    expect(await C.applyCheck("v", check("outdated"))).toBe(true);
+    expect(await C.applyFindings("v", found("outdated"))).toBe(true);
     return writes.pop();
   };
 

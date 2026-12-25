@@ -1242,6 +1242,134 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "why": "What the app shows under a document; an agent sees where a document is in the list."
   },
   {
+    "id": "docs_dreamChanges",
+    "method": "GET",
+    "path": "/dream/changes",
+    "capability": null,
+    "scope": "read",
+    "params": [
+      {
+        "name": "after",
+        "type": "string",
+        "description": "The next of an earlier answer, for the files after it."
+      }
+    ],
+    "summary": "The files that changed since the last run of the dream",
+    "humanOnly": true,
+    "why": "For Zeroth, with the key of its run; an agent reads a document's timeline."
+  },
+  {
+    "id": "docs_dreamPages",
+    "method": "GET",
+    "path": "/dream/pages",
+    "capability": null,
+    "scope": "read",
+    "params": [
+      {
+        "name": "after",
+        "type": "string",
+        "description": "The next of an earlier answer, for the pages after it."
+      }
+    ],
+    "summary": "The dream's own pages, the ones a person deleted too",
+    "humanOnly": true,
+    "why": "For Zeroth, with the key of its run; an agent lists documents with docs_listDocs."
+  },
+  {
+    "id": "docs_dreamFiles",
+    "method": "GET",
+    "path": "/dream/files",
+    "capability": null,
+    "scope": "read",
+    "params": [
+      {
+        "name": "folder",
+        "type": "string",
+        "description": "Only what is right inside this folder, with the folders in it. Empty for the top of the vault. Left out, the files of every folder."
+      },
+      {
+        "name": "after",
+        "type": "string",
+        "description": "The next of an earlier answer, for the files after it."
+      }
+    ],
+    "summary": "The files a run of the dream reads, a folder at a time or all of them",
+    "humanOnly": true,
+    "why": "For Zeroth, with the key of its run; an agent lists documents with docs_listDocs."
+  },
+  {
+    "id": "docs_dreamSearch",
+    "method": "POST",
+    "path": "/dream/search",
+    "capability": null,
+    "scope": "read",
+    "params": [
+      {
+        "name": "query",
+        "type": "string",
+        "description": "The words to look for: a question, a name, or a passage.",
+        "required": true
+      },
+      {
+        "name": "kind",
+        "type": "string",
+        "description": "Only documents (document), or only the dream's pages (page)."
+      },
+      {
+        "name": "limit",
+        "type": "number",
+        "description": "How many files, at most 50. 10 when left out."
+      }
+    ],
+    "summary": "Search the files a run of the dream reads, closest first",
+    "humanOnly": true,
+    "why": "For Zeroth, with the key of its run; an agent searches with docs_searchDocs."
+  },
+  {
+    "id": "docs_dreamFile",
+    "method": "GET",
+    "path": "/dream/files/:id",
+    "capability": null,
+    "scope": "read",
+    "params": [
+      {
+        "name": "version",
+        "type": "string",
+        "description": "A version an earlier read gave, or the number of one in the file's history, instead of the text as it is now."
+      },
+      {
+        "name": "from",
+        "type": "number",
+        "description": "The first line to read, counted from 1."
+      },
+      {
+        "name": "lines",
+        "type": "number",
+        "description": "How many lines to read."
+      }
+    ],
+    "summary": "Read a file for a run of the dream",
+    "humanOnly": true,
+    "why": "For Zeroth, with the key of its run; an agent reads a document with docs_readDoc."
+  },
+  {
+    "id": "docs_dreamFileHistory",
+    "method": "GET",
+    "path": "/dream/files/:id/history",
+    "capability": null,
+    "scope": "read",
+    "params": [
+      {
+        "name": "before",
+        "type": "number",
+        "description": "The older of an earlier answer, for the versions before it."
+      }
+    ],
+    "summary": "What happened to a file, for a run of the dream",
+    "humanOnly": true,
+    "why": "For Zeroth, with the key of its run; an agent asks docs_docTimeline."
+  },
+  {
     "id": "docs_conflicts",
     "method": "GET",
     "path": "/docs/:id/conflicts",

@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { configureSupabase } from "@markbase/server/supabase";
 import { getMarkdown } from "@markbase/shared/docs";
+import { serveSource } from "./source-server";
 import type { Actor } from "../src/server/auth";
 import type { VaultRow } from "../src/server/vaults";
 
@@ -20,6 +21,8 @@ describe.skipIf(!URL || !KEY || !ZEROTH_URL)("a vault's dream (live)", () => {
   let S: typeof import("../src/server");
   let me: Actor;
   let owner: string;
+  let source: string;
+  let close: () => void;
 
   const documents = () => admin.schema("docs").from("documents");
 
@@ -27,6 +30,7 @@ describe.skipIf(!URL || !KEY || !ZEROTH_URL)("a vault's dream (live)", () => {
     configureSupabase(URL!, KEY!);
     admin = createClient(URL!, KEY!, { auth: { persistSession: false } });
     S = await import("../src/server");
+    ({ url: source, close } = await serveSource());
     const account = await admin.auth.admin.createUser({ email: `run-${run}@example.com`, password: `pw-${run}-Aa1!`, email_confirm: true });
     if (account.error) throw account.error;
     owner = account.data.user.id;
@@ -34,6 +38,7 @@ describe.skipIf(!URL || !KEY || !ZEROTH_URL)("a vault's dream (live)", () => {
   }, 30_000);
 
   afterAll(async () => {
+    close?.();
     if (!owner) return;
     await documents().delete().eq("owner_id", owner);
     await admin.schema("docs").from("vaults").delete().eq("owner_id", owner);
@@ -54,7 +59,7 @@ describe.skipIf(!URL || !KEY || !ZEROTH_URL)("a vault's dream (live)", () => {
       }
     };
     const dream = async () => {
-      expect(await S.startDream(vault)).toBe(true);
+      expect(await S.startDream(vault, source)).toBe(true);
       return finish();
     };
     /** The dream's files by path, trashed ones left out. */
@@ -79,7 +84,7 @@ describe.skipIf(!URL || !KEY || !ZEROTH_URL)("a vault's dream (live)", () => {
   it("makes dream files that cite their documents, and leaves every human document as it was", async () => {
     const { vault, write, dream, files, humans } = await setup();
     expect(await S.checkDream(vault.id)).toEqual({ state: "never" });
-    expect(await S.startDream(vault)).toBe(false);
+    expect(await S.startDream(vault, source)).toBe(false);
     const fleet = await write("Fleet", "- gpu-fleet/eval host: H200\n- k3s/api bind: public");
     await write("Empty", "");
     const before = await humans();
@@ -99,7 +104,7 @@ describe.skipIf(!URL || !KEY || !ZEROTH_URL)("a vault's dream (live)", () => {
     const { vault, write, dream, finish, files } = await setup();
     const pay = await write("Pay", "- people/pay: CANARY\n- money/pay: CANARY");
     await write("Keep", "- people/office: Riga");
-    expect(await S.startDream(vault)).toBe(true);
+    expect(await S.startDream(vault, source)).toBe(true);
     await S.setDocumentPath(pay, "Private/Pay.md");
     await finish();
     const made = await files();
@@ -118,7 +123,7 @@ describe.skipIf(!URL || !KEY || !ZEROTH_URL)("a vault's dream (live)", () => {
     // With a page from an earlier run its file goes to the trash; without one it was never made.
     if (first === "a later dream") await dream();
     const hide = async () => {
-      expect(await S.startDream(vault)).toBe(true);
+      expect(await S.startDream(vault, source)).toBe(true);
       await S.setDocumentPath(pay, "Private/Pay.md");
       await finish();
       expect([...(await files()).keys()]).toEqual(["dream/office.md"]);
@@ -177,7 +182,7 @@ describe.skipIf(!URL || !KEY || !ZEROTH_URL)("a vault's dream (live)", () => {
     const file = (await files()).get("dream/gpu-fleet.md")!;
     await setMarkdown(file.id, `Ask Sam first.\n\n${file.text}`);
     await write("More", "- gpu-fleet/count: 4");
-    expect(await S.startDream(vault)).toBe(true);
+    expect(await S.startDream(vault, source)).toBe(true);
     const during = (await files()).get("dream/gpu-fleet.md")!.text;
     await setMarkdown(file.id, during.replace("Ask Sam first.", "Ask Sam or Kim first."));
     await finish();
@@ -264,7 +269,7 @@ describe.skipIf(!URL || !KEY || !ZEROTH_URL)("a vault's dream (live)", () => {
       await S.setDocumentPath(pay, "Private/Pay.md");
       await dream();
     } else {
-      expect(await S.startDream(vault)).toBe(true);
+      expect(await S.startDream(vault, source)).toBe(true);
       await S.setDocumentPath(pay, "Private/Pay.md");
       await finish();
     }
@@ -287,7 +292,7 @@ describe.skipIf(!URL || !KEY || !ZEROTH_URL)("a vault's dream (live)", () => {
       const { id, text: first } = (await files()).get("dream/people.md")!;
       await setMarkdown(id, `Disputed, ask a person: the line below. One says CANARY. [Other](x): "8000"\n\n${first}`);
       if (when === "before the run") await S.setDocumentPath(pay, "Private/Pay.md");
-      expect(await S.startDream(vault)).toBe(true);
+      expect(await S.startDream(vault, source)).toBe(true);
       if (when === "during it") await S.setDocumentPath(pay, "Private/Pay.md");
       const before = await text(id);
       expect(change(before)).not.toBe(before);
@@ -306,13 +311,13 @@ describe.skipIf(!URL || !KEY || !ZEROTH_URL)("a vault's dream (live)", () => {
   it("takes up a run whose start it never heard back about", async () => {
     const { vault, write, finish, files } = await setup();
     await write("Fleet", "- gpu-fleet/eval host: H200");
-    await S.startDream(vault);
+    await S.startDream(vault, source);
     await admin.schema("docs").from("dreams").update({ run_id: null }).eq("vault_id", vault.id);
-    expect(await S.startDream(vault)).toBe(true);
+    expect(await S.startDream(vault, source)).toBe(true);
     expect(await finish()).toMatchObject({ error: null });
     expect([...(await files()).keys()]).toEqual(["dream/gpu-fleet.md"]);
-    const { data } = await admin.schema("docs").from("dream_texts").select("read, sent").eq("vault_id", vault.id);
-    expect(data).toEqual([{ read: "- gpu-fleet/eval host: H200", sent: null }]);
+    const { data } = await admin.schema("docs").from("dreams").select("run_id, read_key").eq("vault_id", vault.id);
+    expect(data).toEqual([{ run_id: null, read_key: null }]);
   }, 60_000);
 
   it("corrects what another document overtook, once, however many windows ask", async () => {
@@ -320,7 +325,7 @@ describe.skipIf(!URL || !KEY || !ZEROTH_URL)("a vault's dream (live)", () => {
     const old = await write("Plan", "The trial is 30 days.\n\n- gpu-fleet/count: 4");
     await write("Decisions", "The trial is 14 days as decided on 12 December.");
     const [a, b] = [await write("A", "The discount is 20%."), await write("B", "The discount is 15%.")];
-    await S.startDream(vault);
+    await S.startDream(vault, source);
     await Promise.all([finish(), finish(), finish()]);
     expect(await text(old)).toContain("The trial is 14 days");
     expect(await S.readDocCrdt(old, "", (doc) => S.revisionsOf(doc).revisions.length)).toBe(1);
@@ -328,7 +333,7 @@ describe.skipIf(!URL || !KEY || !ZEROTH_URL)("a vault's dream (live)", () => {
     expect([...(await files()).keys()]).toEqual(["dream/gpu-fleet.md"]);
 
     // A call that never finished saving is taken over once it is stale.
-    await S.startDream(vault);
+    await S.startDream(vault, source);
     const savingAt = (minutesAgo: number) => admin.schema("docs").from("dreams").update({ saving_at: new Date(Date.now() - minutesAgo * 60_000).toISOString() }).eq("vault_id", vault.id);
     await savingAt(1);
     await new Promise((r) => setTimeout(r, 4000));

@@ -6,7 +6,7 @@ import { editDocCrdt, readDocCrdt } from "./doc-crdt";
 import { getDocument, type DocumentRow } from "./documents";
 import { editAsDream, stillInKnowledge } from "./dream-files";
 import { nudgeDocText } from "./sync-nudges";
-import type { ZerothCheck, ZerothDisagreement } from "./zeroth";
+import type { ZerothAgentResult, ZerothFinding, ZerothPlace, ZerothResult, ZerothTarget } from "./zeroth";
 
 // What becomes of each place a dream found two documents disagree.
 //
@@ -58,6 +58,9 @@ interface Row {
   other_correction: string | null;
   reason: string;
   state: "open" | "changed" | "settled" | "skipped";
+  /** Every passage it is about, with its whole anchor. Null in a row from before these were kept, or that no run found. */
+  targets: ZerothTarget[] | null;
+  evidence: ZerothPlace[] | null;
 }
 
 async function inIds(ids: readonly string[], work: (some: string[]) => Promise<void>): Promise<void> {
@@ -100,29 +103,48 @@ async function correct(vaultId: string, side: ConflictSide, other: ConflictSide,
   return outcome === "moved_on" || outcome === "not_found" ? "skipped" : "open";
 }
 
+/** A finding about two documents that disagree, with the first passage of each. */
+interface Disagreement {
+  finding: ZerothFinding;
+  kind: Row["kind"];
+  /** The outdated one, when one is. */
+  side: ZerothTarget;
+  other: ZerothTarget;
+}
+
+/** The places two documents disagree, among what a run found. One that starts on a later day waits for it. */
+function disagreementsIn(findings: readonly ZerothFinding[]): Disagreement[] {
+  return findings.flatMap((finding) => {
+    if ((finding.kind !== "conflict" && finding.kind !== "outdated") || finding.from) return [];
+    const [side] = finding.targets;
+    const other = [...finding.targets, ...finding.evidence].find((p) => p.id !== side.id)!;
+    return [{ finding, kind: finding.kind, side, other }];
+  });
+}
+
 /** Act on one disagreement and keep what was done. One that was open before (`again`) may have been settled by a person since: theirs stands. */
-async function applyOne(vaultId: string, found: ZerothDisagreement, again: boolean): Promise<void> {
+async function applyOne(vaultId: string, { finding, kind, side, other }: Disagreement, again: boolean): Promise<void> {
   if (again) {
-    const { data, error } = await db().select("finding_id").eq("vault_id", vaultId).eq("finding_id", found.id).eq("state", "open");
+    const { data, error } = await db().select("finding_id").eq("vault_id", vaultId).eq("finding_id", finding.id).eq("state", "open");
     if (error) throw error;
     if (data.length === 0) return;
   }
-  const at = found.sides[1].role === "outdated" ? 1 : 0;
-  const [side, other] = [found.sides[at], found.sides[1 - at]];
   const row: Omit<Row, "state"> = {
     vault_id: vaultId,
-    finding_id: found.id,
-    kind: found.kind,
-    doc_id: side.docId,
-    quote: side.anchor.exact,
-    correction: side.correction ?? null,
-    other_id: other.docId,
-    other_quote: other.anchor.exact,
-    other_correction: other.correction ?? null,
-    reason: found.how,
+    finding_id: finding.id,
+    kind,
+    doc_id: side.id,
+    quote: side.anchor!.exact,
+    correction: side.newText ?? null,
+    other_id: other.id,
+    other_quote: other.anchor!.exact,
+    other_correction: other.newText ?? null,
+    reason: finding.reason,
+    targets: finding.targets,
+    evidence: finding.evidence,
   };
   let state: Row["state"] = "open";
-  if (found.kind === "outdated") {
+  if (kind === "outdated") {
     try {
       state = await correct(vaultId, { docId: row.doc_id, quote: row.quote, correction: row.correction }, { docId: row.other_id, quote: row.other_quote, correction: row.other_correction }, other.title);
     } catch (e) {
@@ -132,7 +154,7 @@ async function applyOne(vaultId: string, found: ZerothDisagreement, again: boole
     }
   }
   const { error } = again
-    ? await db().update({ ...row, state }).eq("vault_id", vaultId).eq("finding_id", found.id).eq("state", "open")
+    ? await db().update({ ...row, state }).eq("vault_id", vaultId).eq("finding_id", finding.id).eq("state", "open")
     : await db().upsert({ ...row, state }, { onConflict: "vault_id,finding_id" });
   if (error) throw error;
 }
@@ -152,6 +174,8 @@ export async function openConflictBetween(vaultId: string, found: { id: string; 
     other_correction: other.correction,
     reason: found.reason,
     state: "open",
+    targets: null,
+    evidence: null,
   };
   const { error } = await db().upsert(row, { onConflict: "vault_id,finding_id" });
   if (error) throw error;
@@ -161,7 +185,7 @@ export async function openConflictBetween(vaultId: string, found: { id: string; 
 async function stillRead(vaultId: string, docIds: readonly string[]): Promise<Set<string>> {
   const read = new Set<string>();
   await inIds(docIds, async (some) => {
-    for (const id of await stillInKnowledge(vaultId, some)) read.add(id);
+    for (const id of (await stillInKnowledge(vaultId, some)).keys()) read.add(id);
   });
   return read;
 }
@@ -170,36 +194,47 @@ async function stillRead(vaultId: string, docIds: readonly string[]): Promise<Se
  * Act on what a run found, some at a time. False when there is more to do:
  * call again. An open one is acted on again when the run says something else of
  * it, as when a change it rests on has been accepted. The last call also drops the open conflicts the run no longer
- * found, because someone fixed a side.
+ * found, because someone fixed a side. An agent does not look at all of them
+ * again, so there only the ones it says are `settled` go.
  */
-export async function applyCheck(vaultId: string, check: ZerothCheck): Promise<boolean> {
-  const read = await stillRead(vaultId, [...new Set(check.disagreements.flatMap((d) => d.sides.map((s) => s.docId)))]);
-  const found = check.disagreements.filter((d) => d.sides.every((s) => read.has(s.docId)));
+export async function applyFindings(vaultId: string, result: Pick<ZerothResult, "findings" | "unchecked"> | Pick<ZerothAgentResult, "findings" | "settled">): Promise<boolean> {
+  const reported = disagreementsIn(result.findings);
+  const read = await stillRead(vaultId, [...new Set(reported.flatMap((d) => [d.side.id, d.other.id]))]);
+  const found = reported.filter((d) => read.has(d.side.id) && read.has(d.other.id));
   const done = new Map<string, Pick<Row, "kind" | "reason" | "state">>();
-  await inIds(found.map((d) => d.id), async (ids) => {
+  await inIds(found.map((d) => d.finding.id), async (ids) => {
     const { data, error } = await db().select("finding_id, kind, reason, state").eq("vault_id", vaultId).in("finding_id", ids);
     if (error) throw error;
     for (const r of data as Pick<Row, "finding_id" | "kind" | "reason" | "state">[]) done.set(r.finding_id, r);
   });
   const left = found.filter((d) => {
-    const row = done.get(d.id);
-    return !row || (row.state === "open" && (row.kind !== d.kind || row.reason !== d.how));
+    const row = done.get(d.finding.id);
+    return !row || (row.state === "open" && (row.kind !== d.kind || row.reason !== d.finding.reason));
   });
   // One after another: two of them may be about the same document.
-  for (const d of left.slice(0, PER_CALL)) await applyOne(vaultId, d, done.has(d.id));
+  for (const d of left.slice(0, PER_CALL)) await applyOne(vaultId, d, done.has(d.finding.id));
   if (left.length > PER_CALL) return false;
 
-  const known = new Set(found.map((d) => d.id));
+  const known = new Set(found.map((d) => d.finding.id));
+  if ("settled" in result) {
+    await dropOpen(vaultId, result.settled.filter((id) => !known.has(id)));
+    return true;
+  }
   // What an unchecked document disagrees with was not reported, which says nothing about it.
-  const unchecked = new Set([...check.failed.map((f) => f.docId), ...check.waiting]);
+  const notRead = new Set(result.unchecked);
   const { data, error } = await db().select("finding_id, doc_id, other_id").eq("vault_id", vaultId).eq("state", "open");
   if (error) throw error;
-  const fixed = (data as Pick<Row, "finding_id" | "doc_id" | "other_id">[]).filter((r) => !known.has(r.finding_id) && !unchecked.has(r.doc_id) && !unchecked.has(r.other_id));
-  await inIds(fixed.map((r) => r.finding_id), async (ids) => {
-    const gone = await db().delete().eq("vault_id", vaultId).eq("state", "open").in("finding_id", ids);
-    if (gone.error) throw gone.error;
-  });
+  const fixed = (data as Pick<Row, "finding_id" | "doc_id" | "other_id">[]).filter((r) => !known.has(r.finding_id) && !notRead.has(r.doc_id) && !notRead.has(r.other_id));
+  await dropOpen(vaultId, fixed.map((r) => r.finding_id));
   return true;
+}
+
+/** Drop these conflicts, where a person has not settled them. */
+async function dropOpen(vaultId: string, ids: readonly string[]): Promise<void> {
+  await inIds(ids, async (some) => {
+    const { error } = await db().delete().eq("vault_id", vaultId).eq("state", "open").in("finding_id", some);
+    if (error) throw error;
+  });
 }
 
 /** Try again the ones whose text had moved on: the next run reads it as it is now. */
