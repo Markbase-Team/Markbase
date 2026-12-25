@@ -4,7 +4,7 @@ import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import type * as Y from "yjs";
 import { docSchema, quoteAsRead, quoteRangeIn, teamOf, type AgentHere } from "@markbase/shared/docs";
-import { carry, changeBetween, placesOf, watchEdits, type Place } from "./agent-edits";
+import { carry, changesBetween, placesOf, watchEdits, type Place } from "./agent-edits";
 import { authorColor } from "./doc-inline-changes";
 
 // Agents at work, drawn over the text and never written into it:
@@ -81,9 +81,9 @@ function next(prev: AgentsState, meta: Meta | undefined, doc: PMNode, before: PM
   let { agents, writings, spots } = prev;
   if (doc !== before) {
     // The editor puts a whole new document in for an edit from elsewhere, which a step map cannot see through.
-    const change = changeBetween(before, doc);
-    writings = writings.map((w) => ({ ...w, from: carry(w.from, change), to: carry(w.to, change) }));
-    spots = new Map([...spots].map(([who, pos]) => [who, carry(pos, change)]));
+    const changes = changesBetween(before, doc);
+    writings = writings.map((w) => ({ ...w, from: carry(w.from, changes), to: carry(w.to, changes) }));
+    spots = new Map([...spots].map(([who, pos]) => [who, carry(pos, changes)]));
   }
   if (!meta) return doc === before ? prev : { ...prev, writings, spots };
   const now = meta.now;

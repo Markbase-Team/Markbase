@@ -87,6 +87,29 @@ describe("an agent's edit in the editor", () => {
     expect(ink()).toBe("");
   });
 
+  it("keeps its ink to itself when two edits around it arrive in one update", () => {
+    const page = (a: string, b: string, c: string) => `${a}\n\n| x | y |\n| --- | --- |\n| A1${b} | A2${c} |\n\nLast.\n`;
+    arrives(page("First line.", "⬜", "⬜"));
+    vi.advanceTimersByTime(20_000);
+    arrives(page("Ours now.", "⬜", "⬜"), "Ada");
+    vi.advanceTimersByTime(3_000);
+    arrives(page("Theirs now.", "⬜", "🟦"), "Linus");
+    vi.advanceTimersByTime(1_000);
+    expect(ink()).not.toMatch(/A1|x|y/);
+  });
+
+  it("keeps its ink to itself when one of the edits around it adds a paragraph", () => {
+    const page = (first: string, middle: string, end: string) => `${first}\n\nsteady\n\n${middle}\n\nstill\n\nlast${end}\n`;
+    arrives(page("one", "two", ""));
+    vi.advanceTimersByTime(20_000);
+    arrives(page("one", "two by Ada", ""));
+    vi.advanceTimersByTime(3_000);
+    arrives(page("zero\n\none", "two by Ada", " words"), "Linus");
+    vi.advanceTimersByTime(20);
+    const adas = [...editor.view.dom.querySelectorAll(".doc-agent-ink--drying")].map((e) => e.textContent?.trim());
+    expect(adas).toEqual(["by Ada"]);
+  });
+
   it("is only there, not typed, when it was missed and fetched later", () => {
     arrives("First line. More.\n\n- one\n", "Ada", "catch-up");
     expect(hidden() + ink()).toBe("");

@@ -1,5 +1,5 @@
 import type * as Y from "yjs";
-import type { Node as PMNode } from "@tiptap/pm/model";
+import { Fragment, type Node as PMNode } from "@tiptap/pm/model";
 import { editsAfter, markdownToDoc, versionCount, type WholeEdit } from "@markbase/shared/docs";
 
 // Where in the open document the edits that arrive landed. An edit arrives as
@@ -39,10 +39,100 @@ export function changeBetween(before: PMNode, after: PMNode): Change | null {
   return { from, oldTo: end.a + overlap, to: end.b + overlap };
 }
 
-/** A position before the change, after it. */
-export function carry(pos: number, change: Change | null): number {
-  if (!change || pos <= change.from) return pos;
-  return pos >= change.oldTo ? pos + change.to - change.oldTo : change.to;
+/**
+ * Everything that differs between two documents, first to last. Two agents'
+ * edits at either end of a page are two changes: as one, it would hold
+ * everything in between.
+ */
+export function changesBetween(before: PMNode, after: PMNode): Change[] {
+  const changes: Change[] = [];
+  /** `atA` and `atB` are where the insides of `a` and `b` start. */
+  const compare = (a: PMNode, b: PMNode, atA: number, atB: number): void => {
+    if (a.eq(b)) return;
+    if (a.isTextblock || b.isTextblock) {
+      const c = changeBetween(a, b);
+      if (c) changes.push({ from: atA + c.from, oldTo: atA + c.oldTo, to: atB + c.to });
+      return;
+    }
+    for (const gap of gapsBetween(a.children, b.children)) {
+      const olds = a.children.slice(gap.a, gap.aEnd);
+      const news = b.children.slice(gap.b, gap.bEnd);
+      let inA = atA + sizeOf(a.children.slice(0, gap.a));
+      let inB = atB + sizeOf(b.children.slice(0, gap.b));
+      if (olds.length === news.length && olds.every((child, i) => !child.isLeaf && child.sameMarkup(news[i]))) {
+        olds.forEach((child, i) => {
+          // Inside a child is one past its start.
+          compare(child, news[i], inA + 1, inB + 1);
+          inA += child.nodeSize;
+          inB += news[i].nodeSize;
+        });
+        continue;
+      }
+      const c = changeBetween(a.copy(Fragment.from(olds)), b.copy(Fragment.from(news)));
+      if (c) changes.push({ from: inA + c.from, oldTo: inA + c.oldTo, to: inB + c.to });
+    }
+  };
+  compare(before, after, 0, 0);
+  return changes;
+}
+
+const sizeOf = (nodes: readonly PMNode[]): number => nodes.reduce((n, node) => n + node.nodeSize, 0);
+
+interface Gap {
+  a: number;
+  aEnd: number;
+  b: number;
+  bEnd: number;
+}
+
+/** Past this many pairs to compare, what is between the first and the last difference is one gap. */
+const PAIRS = 40_000;
+
+/** The runs of blocks that differ, between the ones both lists have in the same order. */
+function gapsBetween(a: readonly PMNode[], b: readonly PMNode[]): Gap[] {
+  let start = 0;
+  while (start < a.length && start < b.length && a[start].eq(b[start])) start++;
+  let aEnd = a.length;
+  let bEnd = b.length;
+  while (aEnd > start && bEnd > start && a[aEnd - 1].eq(b[bEnd - 1])) (aEnd--, bEnd--);
+  const rows = aEnd - start;
+  const cols = bEnd - start;
+  if (rows * cols > PAIRS) return [{ a: start, aEnd, b: start, bEnd }];
+  // The longest run of blocks in common, from each pair on.
+  const same = Array.from({ length: rows }, (_, i) => Array.from({ length: cols }, (_, j) => a[start + i].eq(b[start + j])));
+  const longest = Array.from({ length: rows + 1 }, () => new Array<number>(cols + 1).fill(0));
+  for (let i = rows - 1; i >= 0; i--) {
+    for (let j = cols - 1; j >= 0; j--) longest[i][j] = same[i][j] ? longest[i + 1][j + 1] + 1 : Math.max(longest[i + 1][j], longest[i][j + 1]);
+  }
+  const gaps: Gap[] = [];
+  let i = 0;
+  let j = 0;
+  let from = { i, j };
+  const close = (): void => {
+    if (i > from.i || j > from.j) gaps.push({ a: start + from.i, aEnd: start + i, b: start + from.j, bEnd: start + j });
+  };
+  while (i < rows && j < cols) {
+    if (same[i][j]) {
+      close();
+      from = { i: ++i, j: ++j };
+    } else if (longest[i + 1][j] >= longest[i][j + 1]) i++;
+    else j++;
+  }
+  i = rows;
+  j = cols;
+  close();
+  return gaps;
+}
+
+/** A position before the changes, after them. */
+export function carry(pos: number, changes: readonly Change[]): number {
+  let by = 0;
+  for (const c of changes) {
+    if (pos <= c.from) break;
+    if (pos < c.oldTo) return c.to;
+    by = c.to - c.oldTo;
+  }
+  return pos + by;
 }
 
 /** A passage an agent just wrote. Empty (`from` is `to`) where it only took text out. */
@@ -59,7 +149,8 @@ export function placesOf(edits: readonly WholeEdit[], shown: PMNode): Place[] {
   let doc = shown;
   const step = (next: PMNode): Change | null => {
     const change = changeBetween(doc, next);
-    places = places.map((p) => ({ ...p, from: carry(p.from, change), to: carry(p.to, change) }));
+    const changes = changesBetween(doc, next);
+    places = places.map((p) => ({ ...p, from: carry(p.from, changes), to: carry(p.to, changes) }));
     doc = next;
     return change;
   };
