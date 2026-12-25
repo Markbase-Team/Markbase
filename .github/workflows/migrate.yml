@@ -267,3 +267,18 @@ jobs:
       - name: Wait for the domain to serve this commit, then check the write path
         if: steps.deploy.outputs.deployed == 'true'
         run: node scripts/canary.mjs --base "$CANARY_BASE_URL" --commit "$GITHUB_SHA" --repo "$GITHUB_REPOSITORY"
+
+      # Once the deploy serves, tell Bing (which ChatGPT search and Copilot
+      # answer from) about the blog posts this push added or changed, so they
+      # are crawled in minutes. Only the hosted site, and only changed posts:
+      # IndexNow asks senders not to resend pages that did not change.
+      - name: Tell IndexNow about changed blog posts
+        if: steps.deploy.outputs.deployed == 'true' && env.CANARY_BASE_URL == 'https://markbase.so'
+        run: |
+          pages=$(git diff --name-only --diff-filter=AM HEAD^ HEAD -- 'apps/web/content/blog/*.md' \
+            | sed -E 's#^apps/web/content/blog/(.*)\.md$#/blog/\1#')
+          if [ -z "$pages" ]; then
+            echo "No blog post changed in this push."
+          else
+            node scripts/indexnow.mjs --base "$CANARY_BASE_URL" /blog $pages || echo "::warning::IndexNow did not take the posts; Bing still finds them through the sitemap."
+          fi
