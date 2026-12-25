@@ -32,6 +32,8 @@ export interface BlogPost {
   summary: string;
   /** A video shown under the lead, and its poster, which also becomes the share image. */
   video?: BlogVideo;
+  /** A picture shown under the lead, which also becomes the share image. */
+  image?: BlogImage;
   /** A YouTube video shown under the lead, played from YouTube rather than our files. */
   youtube?: BlogYouTube;
   /** For a comparison post: the products it sets Markbase against, named in its structured data. */
@@ -66,6 +68,15 @@ export function youtubeWatchUrl(id: string): string {
   return `https://www.youtube.com/watch?v=${id}`;
 }
 
+/** A post's picture: a file under public/, served from this path. */
+export interface BlogImage {
+  src: string;
+  width: number;
+  height: number;
+  /** What the picture shows, for anyone who can't see it. */
+  alt: string;
+}
+
 /** A post's video: files under public/, served from these paths. */
 export interface BlogVideo {
   mp4: string;
@@ -79,6 +90,21 @@ export interface BlogVideo {
 }
 
 export const BLOG_POSTS: BlogPost[] = [
+  {
+    slug: "what-team-docs-look-like-underneath",
+    kind: "Note",
+    title: "What 1,200 team docs look like underneath",
+    date: "2026-12-24",
+    summary:
+      "We modeled one team's docs and drew the result: 1,200 documents feeding 300 pages through thousands of agent threads. Nobody can keep that in sync by hand, so we are building Markbase to do it.",
+    image: {
+      src: "/blog/what-team-docs-look-like-underneath.jpg",
+      width: 1600,
+      height: 2133,
+      alt: "A graph of one modeled team in Markbase. 1,200 small purple and orange circles, the knowledge docs, line the edge. Thin lines run from them to 300 blue circles, the dream docs, with System design, Roadmap, Sales playbook and Help center among the largest. Lime lines run down to the blue circles from an index of seven areas, from Product to People.",
+    },
+    keywords: ["team knowledge graph", "keep documentation up to date", "AI knowledge management", "internal wiki for AI agents"],
+  },
   {
     slug: "claude-project-linked-folder",
     kind: "Note",
@@ -341,7 +367,7 @@ export function blogMarkdownDocument(post: BlogPost, markdown: string): string {
   return `# ${post.title}\n\n_${blogDate(post.date)} · ${post.kind}_\n\n${markdown.trim()}\n`;
 }
 
-/** The image a post is shown with where one is wanted: search results, share cards. */
+/** The image a post is shown with where one is wanted and it has none of its own: search results, share cards. */
 export const BLOG_IMAGE = { path: "/markbase-logo.png", width: 1024, height: 1024 };
 
 /** Markbase as the software a comparison post is about. */
@@ -390,7 +416,7 @@ export function blogPostingData(post: BlogPost) {
     "@type": "BlogPosting",
     headline: post.title,
     description: post.summary,
-    image: [`${base}${post.video?.poster ?? BLOG_IMAGE.path}`],
+    image: [`${base}${post.video?.poster ?? post.image?.src ?? BLOG_IMAGE.path}`],
     datePublished: `${post.date}T00:00:00Z`,
     dateModified: `${post.date}T00:00:00Z`,
     articleSection: post.kind,
