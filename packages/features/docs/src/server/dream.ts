@@ -272,7 +272,7 @@ export async function checkDream(vaultId: string): Promise<DreamStatus> {
     }
     if (!saved) return running;
     const failed = run?.result?.failed.length ?? 0;
-    const endedBy = run?.result && "done" in run.result ? run.result.endedBy : null;
+    const endedBy = run?.result?.endedBy ?? null;
     // A run with no result and no reason was over so long ago that Zeroth let go of it.
     const reason = run?.error ?? (endedBy ? ENDED[endedBy] : failed ? `${failed} ${failed === 1 ? "document" : "documents"} could not be read. The next run tries again.` : run?.result ? null : "What the last run found was not saved in time. Run it again.");
     await endRun(dream.run_id, {
