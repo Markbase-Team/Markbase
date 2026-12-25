@@ -98,8 +98,8 @@ Signed in as the invited account (desktop app, on the instance):
    the sidebar; `~/Markbase/Team notes` exists; the log shows `[Team notes]
    syncing …`; `~/.markbaseConfig/locks/<vaultId>.json` holds the app's pid.
 3. Create a second vault and **pick** a folder that already belongs to the
-   first (`~/Markbase/Team notes`). Expect: the refusal dialog ("That folder
-   already belongs to another vault…") **at the pick**, the dialog's inline
+   first (`~/Markbase/Team notes`). Expect: the refusal dialog ("This folder
+   is already linked to another vault…") **at the pick**, the dialog's inline
    "That folder can't hold this vault. Pick another, or leave it to the
    default.", and **no vault created** yet. Pressing Create afterwards makes
    the vault at its default folder.

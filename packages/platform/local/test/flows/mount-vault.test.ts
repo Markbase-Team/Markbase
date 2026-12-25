@@ -351,7 +351,7 @@ describe("folderRefusal", () => {
 
   it("refuses another vault's folder, with or without its marker", () => {
     expect(folderRefusal("/home/me/Markbase/Notes", "", "Work", mounted, noMarker)).toMatch(/"Notes"'s own folder/);
-    expect(folderRefusal("/elsewhere", "", "Work", [], () => "v-other")).toMatch(/already belongs to another vault/);
+    expect(folderRefusal("/elsewhere", "", "Work", [], () => "v-other")).toMatch(/already linked to another vault, in this account or a different one/);
   });
 
   it("refuses a folder inside, or containing, another vault", () => {
