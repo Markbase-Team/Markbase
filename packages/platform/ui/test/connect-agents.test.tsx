@@ -37,9 +37,34 @@ describe("ConnectAgents", () => {
     expect(screen.getByRole("button", { name: /Cursor/, pressed: true })).toBeTruthy();
     fireEvent.click(within(screen.getByTestId("connect-steps-cursor")).getByRole("button", { name: "Open in Cursor" }));
     expect(openLink).toHaveBeenCalledWith(expect.stringMatching(/^cursor:\/\/anysphere\.cursor-deeplink\/mcp\/install\?/));
-    fireEvent.click(screen.getByText("Claude Code"));
+    fireEvent.click(screen.getByText("Codex"));
     expect(screen.queryByTestId("connect-steps-cursor")).toBeNull();
-    expect(screen.getByTestId("connect-steps-claude-code").textContent).toContain("claude mcp add --transport http markbase-docs https://markbase.so/mcp");
+    expect(screen.getByTestId("connect-steps-codex").textContent).toContain("codex mcp add markbase-docs --url https://markbase.so/mcp");
+  });
+
+  it("on markbase.so, pressing Claude or Claude Code opens the listing at once; Claude Code keeps its command", () => {
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    render(<ConnectAgents mcpUrl="https://markbase.so/mcp" />);
+    for (const name of ["Claude", "Claude Code"]) {
+      open.mockClear();
+      fireEvent.click(screen.getByText(name));
+      expect(open.mock.calls).toEqual([["https://claude.ai/plugins/id/plugin_01FsFmEim5BcogisbMdc24DK?via=directory", "_blank", "noopener,noreferrer"]]);
+    }
+    const steps = screen.getByTestId("connect-steps-claude-code");
+    expect(steps.textContent).not.toContain("claude mcp add");
+    fireEvent.click(within(steps).getByRole("button", { name: "Use the terminal instead" }));
+    expect(steps.textContent).toContain("claude mcp add --transport http markbase-docs https://markbase.so/mcp");
+    open.mockRestore();
+  });
+
+  it("on an instance of one's own, pressing them opens nothing: the listing does not reach it", () => {
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    render(<ConnectAgents mcpUrl="https://docs.example.com/mcp" />);
+    fireEvent.click(screen.getByText("Claude"));
+    fireEvent.click(screen.getByText("Claude Code"));
+    expect(open).not.toHaveBeenCalled();
+    expect(screen.getByTestId("connect-steps-claude-code").textContent).toContain("claude mcp add --transport http markbase-docs https://docs.example.com/mcp");
+    open.mockRestore();
   });
 
   it("after Codex is picked: a request Codex can run itself, then the first prompt", async () => {

@@ -60,11 +60,14 @@ export interface ConnectOption {
    */
   computerOnly?: boolean;
   /**
-   * For a link: what to do when the app did not open. A page cannot tell
-   * whether it did (the app is not installed, or the browser keeps app links
-   * to itself, as some built-in browsers do), so this is shown every time.
+   * The other way to add it, behind a line of text. For a link: what to do
+   * when the app did not open. A page cannot tell whether it did (the app is
+   * not installed, or the browser keeps app links to itself, as some built-in
+   * browsers do), so this is shown every time.
    */
   fallback?: {
+    /** The line that shows it, when it is not "Didn't open? Set up by hand". */
+    label?: string;
     /** The command, or the settings entry, that adds the server by hand. */
     text: string;
     /** Where that goes. */
@@ -147,8 +150,8 @@ export function vscodeSteps(mcpUrl: string): string[] {
 /** Where Claude's connectors are added. It has no link that adds one, so the address is pasted there. */
 export const CLAUDE_CONNECTORS_URL = "https://claude.ai/customize/connectors";
 
-/** Markbase's listing in Claude's connectors directory, for markbase.so itself. */
-export const CLAUDE_DIRECTORY_URL = "https://claude.ai/directory/markbase";
+/** The Markbase plugin in Claude's directory, for markbase.so itself. */
+export const CLAUDE_DIRECTORY_URL = "https://claude.ai/plugins/id/plugin_01FsFmEim5BcogisbMdc24DK?via=directory";
 
 /** The hosted service, which is the one listed in Claude's directory. A self-hosted instance is not. */
 export function isHostedMarkbase(mcpUrl: string): boolean {
@@ -160,11 +163,18 @@ function claudeOption(mcpUrl: string): ConnectOption {
     return {
       id: "claude",
       name: "Claude",
-      caption: "Connectors directory",
+      caption: "Plugin",
       kind: "page",
       href: CLAUDE_DIRECTORY_URL,
-      after: "Opened Markbase in Claude's directory. Choose Connect, then sign in.",
-      next: "Choose Connect, then sign in.",
+      after: "Opened the Markbase plugin in Claude. Add it, then connect Markbase and sign in.",
+      next: "Add the plugin, then connect Markbase and sign in.",
+      // The directory is for paid Claude plans.
+      fallback: {
+        label: "Can't add the plugin? Use a custom connector",
+        text: mcpUrl,
+        where: "In Claude, open Customize, then Connectors. Choose Add, then Add custom connector, and paste this address.",
+        getApp: "https://claude.com/download",
+      },
     };
   }
   return {
@@ -176,6 +186,42 @@ function claudeOption(mcpUrl: string): ConnectOption {
     copy: mcpUrl,
     after: "Address copied. In Claude, choose Add, then Add custom connector, and paste it.",
     next: "In Claude, choose Add, then Add custom connector, and paste it.",
+  };
+}
+
+/**
+ * A plugin added to a Claude account reaches Claude Code when it next starts
+ * signed in to that account, so for markbase.so the same listing serves it.
+ * The command stays for a Claude Code that runs on an API key, which gets no
+ * plugins from the account, and for an instance of one's own, which the
+ * listing does not reach.
+ */
+function claudeCodeOption(mcpUrl: string): ConnectOption {
+  if (isHostedMarkbase(mcpUrl)) {
+    return {
+      id: "claude-code",
+      name: "Claude Code",
+      caption: "Plugin",
+      kind: "page",
+      href: CLAUDE_DIRECTORY_URL,
+      after: "Opened the Markbase plugin in Claude. Add it, then start Claude Code again and sign in with /mcp.",
+      next: "Add the plugin with the Claude account Claude Code is signed in to. Then start Claude Code again, and run /mcp to sign in to Markbase.",
+      fallback: {
+        label: "Use the terminal instead",
+        text: claudeCodeCommand(mcpUrl),
+        where: "Run this in your terminal, then /mcp in Claude Code to sign in. It also works when Claude Code uses an API key.",
+        getApp: "https://claude.com/claude-code",
+      },
+    };
+  }
+  return {
+    id: "claude-code",
+    name: "Claude Code",
+    caption: "CLI",
+    kind: "command",
+    copy: claudeCodeCommand(mcpUrl),
+    after: "Command copied. Run it in your terminal, then /mcp in Claude Code to sign in.",
+    next: "Then run /mcp in Claude Code to sign in.",
   };
 }
 
@@ -210,15 +256,7 @@ export function connectOptions(mcpUrl: string): ConnectOption[] {
       promptLink: chatgptPromptLink(FIRST_PROMPT),
       computerOnly: true,
     },
-    {
-      id: "claude-code",
-      name: "Claude Code",
-      caption: "CLI",
-      kind: "command",
-      copy: claudeCodeCommand(mcpUrl),
-      after: "Command copied. Run it in your terminal, then /mcp in Claude Code to sign in.",
-      next: "Then run /mcp in Claude Code to sign in.",
-    },
+    claudeCodeOption(mcpUrl),
     {
       id: "codex",
       name: "Codex",

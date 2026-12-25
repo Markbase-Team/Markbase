@@ -128,12 +128,22 @@ describe("connect links", () => {
   it("sends Claude to the directory listing on markbase.so, and to a custom connector elsewhere", () => {
     const hosted = connectOptions(URL_).find((o) => o.id === "claude");
     expect(hosted?.kind).toBe("page");
-    expect(hosted?.href).toBe("https://claude.ai/directory/markbase");
+    expect(hosted?.href).toBe("https://claude.ai/plugins/id/plugin_01FsFmEim5BcogisbMdc24DK?via=directory");
     expect(hosted?.copy).toBeUndefined();
+    expect(hosted?.fallback?.text).toBe(URL_);
     const own = connectOptions("https://docs.example.com/mcp").find((o) => o.id === "claude");
     expect(own?.kind).toBe("paste");
     expect(own?.href).toBe("https://claude.ai/customize/connectors");
     expect(own?.next).toBe("In Claude, choose Add, then Add custom connector, and paste it.");
+  });
+
+  it("sends Claude Code to the same listing on markbase.so, with the command as the other way, and to the command elsewhere", () => {
+    const hosted = connectOptions(URL_).find((o) => o.id === "claude-code");
+    expect(hosted).toMatchObject({ kind: "page", href: "https://claude.ai/plugins/id/plugin_01FsFmEim5BcogisbMdc24DK?via=directory" });
+    expect(hosted?.copy).toBeUndefined();
+    expect(hosted?.fallback?.text).toBe(claudeCodeCommand(URL_));
+    const own = connectOptions("https://docs.example.com/mcp").find((o) => o.id === "claude-code");
+    expect(own).toMatchObject({ kind: "command", copy: claudeCodeCommand("https://docs.example.com/mcp") });
   });
 
   it("has ChatGPT paste the instance's address into a custom app, with the steps to get there", () => {
