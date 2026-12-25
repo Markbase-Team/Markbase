@@ -195,3 +195,46 @@ describe("copying", () => {
     expect(copied(editor)).toBe("a * b");
   });
 });
+
+describe("pasting an image copied from another document", () => {
+  const FROM = "https://s.example/storage/v1/object/sign/vault-assets/v0/abc?token=1";
+  const HTML = `<p data-pm-slice="0 0 []">before</p><p><img src="${FROM}" alt="chart"></p><p>after</p>`;
+  const uploads = (): File[] =>
+    vi.mocked(fetch).mock.calls.flatMap(([, init]) => (init?.body instanceof FormData ? [init.body.get("file") as File] : []));
+
+  function answerWith(file: () => Response): void {
+    vi.mocked(fetch).mockImplementation(async (url) =>
+      String(url) === FROM ? file() : Response.json({ asset: { path: "assets/chart.png", url: "https://s.example/new?token=1" } })
+    );
+  }
+
+  it("copies the file into this document's vault and keeps its path, not the URL", async () => {
+    answerWith(() => new Response("bytes", { headers: { "content-type": "image/png" } }));
+    const editor = await open("top\n\nend\n");
+    caretAfter(editor, "top");
+    editor.view.pasteHTML(HTML, new Event("paste") as ClipboardEvent);
+    await waitFor(() => expect(images(editor)).toBe(1));
+    expect(uploads().map((f) => f.name)).toEqual(["chart.png"]);
+    expect(getMarkdown(stored)).toContain("![chart](assets/chart.png)");
+    expect(getMarkdown(stored)).not.toContain("token");
+    expect(getMarkdown(stored)).toContain("after");
+  });
+
+  it("pastes the words without an image that can no longer be fetched", async () => {
+    answerWith(() => new Response("expired", { status: 400 }));
+    const editor = await open("top\n");
+    caretAfter(editor, "top");
+    editor.view.pasteHTML(HTML, new Event("paste") as ClipboardEvent);
+    await waitFor(() => expect(outline(editor)).toContain("after"));
+    expect(images(editor)).toBe(0);
+    expect(uploads()).toEqual([]);
+  });
+
+  it("leaves an image of this document, and one from the web, as they are", async () => {
+    const editor = await open("top\n");
+    caretAfter(editor, "top");
+    editor.view.pasteHTML('<p><img src="https://x.example/web.png"></p>', new Event("paste") as ClipboardEvent);
+    expect(images(editor)).toBe(1);
+    expect(uploads()).toEqual([]);
+  });
+});

@@ -232,6 +232,7 @@ export {
   isMediaFileType,
   assetPathFor,
   MediaRegistry,
+  isSignedAssetUrl,
   selectOrphans,
   type ImageRef,
   type StoredObject,

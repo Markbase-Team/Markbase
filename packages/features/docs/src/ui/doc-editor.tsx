@@ -58,6 +58,7 @@ import { MermaidBlock } from "./mermaid-block";
 import { VideoEmbed } from "./video-embed";
 import { ImageKeys } from "./image-keys";
 import { copiedMarkdown } from "./copied-markdown";
+import { hasForeign, pasteWithForeign } from "./foreign-images";
 import { cn } from "@markbase/ui/utils";
 import {
   DocSearchHighlight,
@@ -129,14 +130,15 @@ function mediaFilesFrom(data: DataTransfer | null): File[] {
 async function insertMedia(
   view: EditorView,
   files: File[],
-  upload: (f: File) => Promise<string | null>
+  upload: (f: File) => Promise<string | null>,
+  stillHere: () => boolean
 ): Promise<void> {
   const uploaded: Array<{ url: string; alt: string }> = [];
   for (const file of files) {
     const url = await upload(file);
     if (url) uploaded.push({ url, alt: file.name });
   }
-  if (uploaded.length === 0) return;
+  if (uploaded.length === 0 || !stillHere()) return;
 
   const { state } = view;
   const imageType = state.schema.nodes.image;
@@ -291,6 +293,13 @@ export const DocEditor = forwardRef<
     [onOpenWikiLinkRef]
   );
 
+  // One editor shows many documents in turn. A paste that waited for an upload
+  // asks whether it is still showing the one it was made in.
+  const stillHere = useCallback(() => {
+    const { lens } = mediaRef.current;
+    return () => mediaRef.current.lens === lens;
+  }, [mediaRef]);
+
   const editor = useEditor({
     editable,
     immediatelyRender: false,
@@ -396,24 +405,25 @@ export const DocEditor = forwardRef<
       // that dies with the tab. Upload instead, and insert the signed URL — the
       // lens rewrites it to `assets/…` on its way into the CRDT, so what
       // persists is a path, not a link to our storage.
-      handlePaste(view, event) {
+      handlePaste(view, event, slice) {
         const files = mediaFilesFrom(event.clipboardData);
-        if (files.length === 0) return false;
+        if (files.length === 0) return pasteWithForeign(view, event, slice, mediaRef.current, stillHere());
         event.preventDefault();
-        void insertMedia(view, files, mediaRef.current.upload);
+        void insertMedia(view, files, mediaRef.current.upload, stillHere());
         return true;
       },
-      handleDrop(view, event, _slice, moved) {
+      handleDrop(view, event, slice, moved) {
         // An image dragged from this document is moved, not uploaded again: the
         // browser puts a file in the event for it as well.
         if (moved) return false;
         const files = mediaFilesFrom(event.dataTransfer);
-        if (files.length === 0) return false;
+        if (files.length === 0 && !hasForeign(slice, mediaRef.current)) return false;
         event.preventDefault();
         // Where it was dropped, not where the cursor happened to be.
         const at = view.posAtCoords({ left: event.clientX, top: event.clientY });
         if (at) view.dispatch(view.state.tr.setSelection(TextSelection.near(view.state.doc.resolve(at.pos))));
-        void insertMedia(view, files, mediaRef.current.upload);
+        if (files.length === 0) return pasteWithForeign(view, event, slice, mediaRef.current, stillHere());
+        void insertMedia(view, files, mediaRef.current.upload, stillHere());
         return true;
       },
     },
