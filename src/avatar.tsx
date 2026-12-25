@@ -1,13 +1,21 @@
 import { cn } from "./utils"
 
-/** A person as a circle with their initial. Decoration: their name is always beside it. */
-function Avatar({ name, className }: { name: string; className?: string }) {
+/**
+ * A person as a circle: their photo when there is one, otherwise their initial.
+ * Decoration: their name is always beside it.
+ */
+function Avatar({ name, src, className }: { name: string; src?: string; className?: string }) {
+  const circle = "inline-flex size-7 shrink-0 rounded-full select-none"
+  if (src) {
+    return <img data-slot="avatar" src={src} alt="" aria-hidden="true" className={cn(circle, "object-cover", className)} />
+  }
   return (
     <span
       data-slot="avatar"
       aria-hidden="true"
       className={cn(
-        "inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-medium text-muted-foreground uppercase select-none",
+        circle,
+        "items-center justify-center bg-muted text-xs font-medium text-muted-foreground uppercase",
         className
       )}
     >
