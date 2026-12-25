@@ -84,8 +84,9 @@ Needs an account that has never signed in, in a browser.
    used, and the edits, the conflict and the panels are real.
 3. The last click opens "Do this with your own agent": the MCP agents on the
    left, the Mac's sign-in locked on the right. **Later** closes it.
-4. Repeat with another account: **Skip tour** goes to that same step, and a
-   reload in the middle of the tour carries on where it was.
+4. Repeat with another account: **Skip tour** goes to step 10 of 10, with the
+   pointer on the agent button and no Skip left. A reload in the middle of the
+   tour carries on where it was.
 
 ## C. A new account creating vaults
 

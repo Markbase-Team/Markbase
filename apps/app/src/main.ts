@@ -3508,13 +3508,11 @@ function registerClaudeAuthIpc(): void {
       if (!e.sender.isDestroyed()) e.sender.send("claude-auth:login-event", data);
     };
     login = startClaudeLogin(arg.mode, {
-      onUrl: (url) => {
-        // The CLI opens the browser itself; this covers the case where it can't
-        // (no default handler, or a sandbox that blocks it).
-        void shell.openExternal(url);
-        send({ type: "url", url });
-      },
+      // Not opened here: the CLI has opened the browser itself, on a page that
+      // needs no code. This one is for the person to ask for.
+      onUrl: (url) => send({ type: "url", url }),
       onNeedsCode: () => send({ type: "needs-code" }),
+      onBadCode: (error) => send({ type: "bad-code", error }),
       onOutput: (text) => send({ type: "output", text }),
       onDone: (result) => {
         login = null;

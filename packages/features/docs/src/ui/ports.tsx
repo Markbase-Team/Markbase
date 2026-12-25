@@ -225,16 +225,19 @@ export interface AgentSessionsPort {
 
 /** How a sign-in to Claude is going. */
 export type AgentSignInEvent =
+  /** A page that ends with a code to paste, for when the browser does not come back by itself. */
   | { type: "url"; url: string }
-  /** The browser has a code for the person to bring back. */
+  /** It can take that code now. */
   | { type: "needs-code" }
+  /** The code pasted was not this sign-in's, which goes on waiting. */
+  | { type: "bad-code"; error: string }
   | { type: "output"; text: string }
   | { type: "done"; ok: boolean; error?: string };
 
 /** Signing in to Claude from the page, for the onboarding's connect step. One sign-in runs at a time. */
 export interface AgentSignInPort {
   status(): Promise<{ loggedIn: boolean; error?: string }>;
-  /** Opens the browser. "subscription" bills a Claude plan, "console" the API. */
+  /** Opens the browser, which comes back by itself: "done". "subscription" bills a Claude plan, "console" the API. */
   start(mode: "subscription" | "console"): void;
   submitCode(code: string): void;
   cancel(): void;

@@ -63,6 +63,7 @@ export interface ClaudeAuthStatus {
 export type ClaudeLoginEvent =
   | { type: "url"; url: string }
   | { type: "needs-code" }
+  | { type: "bad-code"; error: string }
   | { type: "output"; text: string }
   | { type: "done"; ok: boolean; error?: string };
 

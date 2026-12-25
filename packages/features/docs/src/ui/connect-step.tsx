@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ChevronRight, Lock } from "lucide-react";
+import { ChevronRight, Loader2, Lock } from "lucide-react";
 import { MAC_DOWNLOAD_URL } from "@markbase/shared/downloads";
 import { AgentLogo } from "@markbase/ui/agent-logo";
 import { Badge } from "@markbase/ui/badge";
@@ -48,13 +48,32 @@ function LocalAgent({ id, name, locked, soon, onSignIn }: { id: string; name: st
   );
 }
 
-/** Signing in to Claude with the copy of it the app ships: the browser opens, and the person pastes the code it gives them. */
+export const CLAUDE_SIGN_IN_HEADER = {
+  icon: <AgentLogo agent="claude" className="size-5" />,
+  title: "Sign in to Claude",
+  description: "Then chat with Claude in the sidebar, beside your documents. There is nothing else to install.",
+};
+
+const BILLING = [
+  { mode: "subscription", name: "Claude plan", caption: "Use your Pro, Max, Team or Enterprise plan" },
+  { mode: "console", name: "Anthropic Console", caption: "Pay for what you use, billed to your API account" },
+] as const;
+type Billing = (typeof BILLING)[number]["mode"];
+
+/**
+ * Signing in to Claude with the copy of it the app ships. The browser opens and,
+ * once they are signed in there, this goes on by itself. A code to paste is for
+ * the browser that did not come back.
+ */
 function ClaudeSignIn({ port, onSignedIn, onBack }: { port: AgentSignInPort; onSignedIn: () => void; onBack: () => void }) {
-  const [phase, setPhase] = useState<"choose" | "browser" | "code" | "checking">("choose");
-  const [code, setCode] = useState("");
-  const [url, setUrl] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const { links } = useDocsPorts();
+  const [mode, setMode] = useState<Billing | null>(null);
+  /** The page that ends with a code; null until there is one. */
+  const [codeUrl, setCodeUrl] = useState<string | null>(null);
+  const [pasting, setPasting] = useState(false);
+  const [code, setCode] = useState("");
+  const [checking, setChecking] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const signedIn = useRef(onSignedIn);
   useEffect(() => {
     signedIn.current = onSignedIn;
@@ -62,13 +81,18 @@ function ClaudeSignIn({ port, onSignedIn, onBack }: { port: AgentSignInPort; onS
 
   useEffect(() => {
     const off = port.onEvent((e) => {
-      if (e.type === "url") setUrl(e.url);
-      else if (e.type === "needs-code") setPhase("code");
-      else if (e.type === "done") {
-        if (e.ok) return signedIn.current();
-        setPhase("choose");
-        if (e.error !== "canceled") setError(e.error || "Sign-in did not finish. Try again.");
+      if (e.type === "url") setCodeUrl(e.url);
+      if (e.type === "bad-code") {
+        setChecking(false);
+        setCode("");
+        setError(e.error);
       }
+      if (e.type !== "done") return;
+      if (e.ok) return signedIn.current();
+      // Only this page cancels one, to start another or to leave.
+      if (e.error === "canceled") return;
+      setMode(null);
+      setError(e.error || "Sign-in did not finish. Try again.");
     });
     return () => {
       off();
@@ -76,77 +100,132 @@ function ClaudeSignIn({ port, onSignedIn, onBack }: { port: AgentSignInPort; onS
     };
   }, [port]);
 
-  const start = (mode: "subscription" | "console") => {
+  const start = (billing: Billing) => {
     setError(null);
     setCode("");
-    setPhase("browser");
-    port.start(mode);
+    setCodeUrl(null);
+    setPasting(false);
+    setChecking(false);
+    setMode(billing);
+    port.start(billing);
   };
   const finish = () => {
-    if (!code.trim()) return;
-    setPhase("checking");
+    if (!code.trim() || checking) return;
+    setError(null);
+    setChecking(true);
     port.submitCode(code);
   };
 
+  const problem = error && (
+    <p role="alert" className="text-sm break-words text-destructive">
+      {error}
+    </p>
+  );
+
+  if (mode === null) {
+    return (
+      <>
+        {problem}
+        <div className="grid gap-2">
+          {BILLING.map((b) => (
+            <button key={b.mode} type="button" onClick={() => start(b.mode)} className={CARD}>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-semibold">{b.name}</span>
+                <span className="block text-xs text-muted-foreground">{b.caption}</span>
+              </span>
+              <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+            </button>
+          ))}
+        </div>
+        <div className="flex">
+          <Button type="button" variant="outline" onClick={onBack}>
+            Back
+          </Button>
+        </div>
+      </>
+    );
+  }
+
   return (
-    <div className="rounded-xl border p-4">
-      <div className="mb-3 flex items-center gap-2 text-sm font-semibold">
-        <AgentLogo agent="claude" className="size-4" /> Sign in to Claude
+    <>
+      <div className="flex items-center gap-3 rounded-xl bg-muted px-4 py-3" role="status">
+        <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" />
+        <div>
+          <p className="text-sm font-semibold">{checking ? "Checking your code" : "Finish in your browser"}</p>
+          <p className="text-xs text-muted-foreground">Markbase goes on by itself once you are signed in.</p>
+        </div>
       </div>
-      {error && (
-        <p role="alert" className="mb-3 text-sm break-words text-destructive">
-          {error}
-        </p>
+      {pasting && (
+        <div className="flex gap-2">
+          <Input
+            aria-label="Code from your browser"
+            placeholder="Paste the code"
+            autoComplete="off"
+            autoFocus
+            spellCheck={false}
+            value={code}
+            disabled={checking}
+            onChange={(e) => setCode(e.target.value)}
+            onKeyDown={submitKeys({ onSubmit: finish })}
+          />
+          {code.trim() && (
+            <Button type="button" variant="accent" disabled={checking} onClick={finish}>
+              Finish
+            </Button>
+          )}
+        </div>
       )}
-      <div className="flex flex-col gap-2">
-        {phase === "choose" ? (
-          <>
-            <Button type="button" variant="accent" onClick={() => start("subscription")}>
-              Sign in with a Claude plan
+      {problem}
+      <div className="flex items-center justify-between gap-2">
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => {
+            port.cancel();
+            setMode(null);
+          }}
+        >
+          Back
+        </Button>
+        <div className="flex gap-1">
+          {!pasting && codeUrl && (
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => {
+                setPasting(true);
+                links.openExternal(codeUrl);
+              }}
+            >
+              Use a code instead
             </Button>
-            <Button type="button" variant="outline" onClick={() => start("console")}>
-              Use Anthropic Console (API billing)
-            </Button>
-            <p className="mt-1 text-xs text-muted-foreground">Nothing else to install. Claude ships inside this app.</p>
-          </>
-        ) : (
-          <>
-            <p className="text-xs text-muted-foreground">Sign in in your browser, then paste the code it gives you here.</p>
-            <Input
-              aria-label="Code from your browser"
-              placeholder="Paste the code from your browser"
-              autoComplete="off"
-              spellCheck={false}
-              value={code}
-              disabled={phase === "checking"}
-              onChange={(e) => setCode(e.target.value)}
-              onKeyDown={submitKeys({ onSubmit: finish })}
-            />
-            <Button type="button" variant="accent" disabled={phase !== "code" || !code.trim()} onClick={finish}>
-              {phase === "checking" ? "Finishing…" : "Finish"}
-            </Button>
-            {url && (
-              <Button type="button" variant="ghost" onClick={() => links.openExternal(url)}>
-                Open the sign-in page again
-              </Button>
-            )}
-          </>
-        )}
+          )}
+          <Button type="button" variant="ghost" onClick={() => start(mode)}>
+            Open the page again
+          </Button>
+        </div>
       </div>
-      <Button type="button" variant="ghost" size="sm" className="mt-3" onClick={onBack}>
-        Back
-      </Button>
-    </div>
+    </>
   );
 }
 
-export function ConnectStep({ surface, onDone }: { surface: "web" | "desktop"; onDone: () => void }) {
+export function ConnectStep({
+  surface,
+  signingIn,
+  onSigningIn,
+  onDone,
+}: {
+  surface: "web" | "desktop";
+  /** The page of it that signs in to Claude is showing. */
+  signingIn: boolean;
+  onSigningIn: (signingIn: boolean) => void;
+  onDone: () => void;
+}) {
   const origin = useSiteOrigin();
   const { links, agent } = useDocsPorts();
-  // Continue opens once an agent is pressed. The page cannot see the agent
+  // Continue comes once an agent is pressed. The page cannot see the agent
   // connect (that happens in the agent's own app), so pressing one is the step.
   const [picked, setPicked] = useState(false);
-  const [signingIn, setSigningIn] = useState(false);
   const pick = (id: string) => {
     setPicked(true);
     docsFunnel.track("connect_modal.click", surface, { agent: id });
@@ -156,15 +235,20 @@ export function ConnectStep({ surface, onDone }: { surface: "web" | "desktop"; o
     pick("claude_local");
     const { loggedIn } = await agent.signIn.status().catch(() => ({ loggedIn: false }));
     if (loggedIn) onDone();
-    else setSigningIn(true);
+    else onSigningIn(true);
   };
 
-  if (signingIn && agent) return <ClaudeSignIn port={agent.signIn} onSignedIn={onDone} onBack={() => setSigningIn(false)} />;
+  const signedIn = () => {
+    onSigningIn(false);
+    onDone();
+  };
+
+  if (signingIn && agent) return <ClaudeSignIn port={agent.signIn} onSignedIn={signedIn} onBack={() => onSigningIn(false)} />;
 
   const locked = agent === null;
   return (
     <>
-      <div className="grid items-start gap-6 md:grid-cols-[1.45fr_1fr]">
+      <div className="grid items-start gap-6 md:grid-cols-[1.7fr_1fr]">
         <div>
           {heading("Connect with MCP", "Work from the agent app you already use.")}
           {/* The address is the instance's own: the hosted MCP server is served by
@@ -212,9 +296,11 @@ export function ConnectStep({ surface, onDone }: { surface: "web" | "desktop"; o
         >
           Later
         </Button>
-        <Button type="button" disabled={!picked} onClick={onDone}>
-          Continue
-        </Button>
+        {picked && (
+          <Button type="button" variant="accent" onClick={onDone}>
+            Continue
+          </Button>
+        )}
       </div>
     </>
   );

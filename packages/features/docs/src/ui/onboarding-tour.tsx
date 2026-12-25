@@ -20,6 +20,8 @@ export interface TourStep {
   id: string;
   title: string;
   body: string;
+  /** What it says instead in the Mac app, whose menu has no Download. */
+  desktop?: { title: string; body: string };
   /** The control to use, now; null while it is not on the page. */
   find: () => Element | null;
   /** The open menu or panel the control is in, for the card to stand beside. */
@@ -103,6 +105,10 @@ export const TOUR_STEPS: readonly TourStep[] = [
     id: "activity",
     title: "Share, publish or download",
     body: "Share invites people or makes a link. Publish turns it into a web page. Download saves the markdown. Next, open the timeline to see every change and who made it.",
+    desktop: {
+      title: "Share or publish",
+      body: "Share invites people or makes a link. Publish turns it into a web page. Next, open the timeline to see every change and who made it.",
+    },
     find: strip("Timeline"),
     beside: docMenu,
   },
@@ -161,7 +167,7 @@ export function OnboardingTour({
   /** The document the tour is in, and whether it is the one on the screen. */
   docTitle: string;
   onDoc: boolean;
-  /** Finished or skipped. */
+  /** The last step is done: they pressed the agent button. */
   onDone: () => void;
 }) {
   const [index, setIndex] = useState(() => startOfTour(userId));
@@ -172,12 +178,22 @@ export function OnboardingTour({
   /** Steps told to the funnel. Going back to reopen something is not a second visit. */
   const told = useRef(new Set<string>());
   const step = TOUR_STEPS[index];
-  const away = !onDoc && began;
+  // The last step's control is there whichever document is open.
+  const last = index === TOUR_STEPS.length - 1;
+  const elsewhere = !onDoc && !last;
+  const away = elsewhere && began;
 
-  const end = (how: "tour.finish" | "tour.skip") => {
-    docsFunnel.track(how, surface, { step: step.id });
+  const skipped = useRef(false);
+  const end = () => {
+    if (!skipped.current) docsFunnel.track("tour.finish", surface, { step: step.id });
     removeLocal(placeKey(userId));
     onDone();
+  };
+  /** To the last step, not out: whoever skips still sees where their agent is. */
+  const skip = () => {
+    skipped.current = true;
+    docsFunnel.track("tour.skip", surface, { step: step.id });
+    setIndex(TOUR_STEPS.length - 1);
   };
   const endRef = useRef(end);
   useEffect(() => {
@@ -186,7 +202,7 @@ export function OnboardingTour({
 
   useEffect(() => {
     writeLocal(placeKey(userId), step.id);
-    const go = (to: number) => (to < TOUR_STEPS.length ? setIndex(to) : endRef.current("tour.finish"));
+    const go = (to: number) => (to < TOUR_STEPS.length ? setIndex(to) : endRef.current());
     let missingSince: number | null = null;
     let frame = 0;
     let over = false;
@@ -197,7 +213,7 @@ export function OnboardingTour({
     };
     const look = (now: number) => {
       if (over) return;
-      if (!onDoc) {
+      if (elsewhere) {
         const back = beganRef.current ? rectOf(comeBack(docTitle).find()) : null;
         setAt((prev) => (same(prev.target, back) && !prev.beside ? prev : { target: back, beside: null }));
         frame = requestAnimationFrame(look);
@@ -243,11 +259,11 @@ export function OnboardingTour({
       cancelAnimationFrame(frame);
       document.removeEventListener("click", onClick, true);
     };
-  }, [index, step, surface, userId, onDoc, docTitle]);
+  }, [index, step, surface, userId, elsewhere, docTitle]);
 
-  const said = away ? comeBack(docTitle) : step;
+  const said = away ? comeBack(docTitle) : ((surface === "desktop" && step.desktop) || step);
   return (
-    <TourPointer target={at.target} clear={at.beside} step={index + 1} total={TOUR_STEPS.length} title={said.title} onSkip={() => end("tour.skip")}>
+    <TourPointer target={at.target} clear={at.beside} step={index + 1} total={TOUR_STEPS.length} title={said.title} onSkip={last ? undefined : skip}>
       {said.body}
     </TourPointer>
   );

@@ -131,7 +131,7 @@
         <button class="ghost" id="btnOpen">
           <!-- lucide: external-link -->
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>
-          Open the sign-in page again
+          Browser didn't come back? Use a code instead
         </button>
         <div id="codeBox" class="hide" style="margin-top:16px">
           <input id="code" placeholder="Paste the code from your browser" autocomplete="off" spellcheck="false" />
@@ -238,7 +238,12 @@
         claude.loginCode(v);
       };
       $("code").addEventListener("keydown", (e) => { if (e.key === "Enter") $("btnSubmit").click(); });
-      $("btnOpen").onclick = () => { if (handleOpen) openExternal(handleOpen); };
+      $("btnOpen").onclick = () => { 
+        if (!handleOpen) return;
+        openExternal(handleOpen);
+        $("codeBox").classList.remove("hide");
+        $("code").focus();
+      };
       $("btnLogout").onclick = async () => {
         $("btnLogout").disabled = true;
         const r = await claude.logout();
@@ -251,13 +256,13 @@
       claude.onLogin((ev) => {
         if (ev.type === "url") {
           handleOpen = ev.url;
-          $("log").textContent += "Opened your browser to sign in.\n";
-        } else if (ev.type === "needs-code") {
-          $("codeBox").classList.remove("hide");
-          $("code").focus();
+          $("log").textContent += "Finish signing in in your browser. This window goes on by itself.\n";
         } else if (ev.type === "output") {
           if (ev.text.trim()) $("log").textContent += ev.text;
           $("log").scrollTop = $("log").scrollHeight;
+        } else if (ev.type === "bad-code") {
+          $("btnSubmit").disabled = false;
+          fail(ev.error);
         } else if (ev.type === "done") {
           $("btnSubmit").disabled = false;
           if (!ev.ok && ev.error !== "canceled") fail(ev.error || "Sign-in did not complete.");

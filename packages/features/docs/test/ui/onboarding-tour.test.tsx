@@ -91,7 +91,7 @@ describe("OnboardingTour", () => {
     expect(track.mock.calls.filter((c) => c[0] === "tour.start")).toHaveLength(1);
   });
 
-  it("carries on where they were after a reload, for that account alone, and ends when skipped", async () => {
+  it("carries on where they were after a reload, for that account alone", async () => {
     const first = render(tour());
     await screen.findByText("Your agent added a missing link");
     openChange(TOUR_LINK_LINE);
@@ -99,12 +99,32 @@ describe("OnboardingTour", () => {
     first.unmount();
     expect(startOfTour("u1")).toBe(1);
     expect(startOfTour("u2")).toBe(0);
+    render(tour());
+    await screen.findByText("You have the last word");
+  });
+
+  it("skipping goes to the last step, on the agent button, which has nothing left to skip", async () => {
     const onDone = vi.fn();
     render(tour({ onDone }));
-    await screen.findByText("You have the last word");
+    await at("link", "Your agent added a missing link");
     fireEvent.click(screen.getByText("Skip tour"));
-    expect(onDone).toHaveBeenCalledTimes(1);
-    expect(track).toHaveBeenLastCalledWith("tour.skip", "web", { step: "accept_link" });
+    expect(track).toHaveBeenLastCalledWith("tour.skip", "web", { step: "link" });
+    await at("agents", "Now do this with your own agent");
+    expect(screen.getByText("10 of 10")).toBeTruthy();
+    expect(screen.queryByText("Skip tour")).toBeNull();
+    expect(onDone).not.toHaveBeenCalled();
+    fireEvent.click($('[aria-label="Open in agent"]'));
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
+    expect(track.mock.calls.some((c) => c[0] === "tour.finish")).toBe(false);
+  });
+
+  it("skipping from another document goes there too, with no way back asked of them", async () => {
+    const view = render(tour());
+    await at("link", "Your agent added a missing link");
+    view.rerender(tour({ onDoc: false }));
+    await screen.findByText("Pick up where you left off");
+    fireEvent.click(screen.getByText("Skip tour"));
+    await at("agents", "Now do this with your own agent");
   });
 
   it("shows the way back when they leave the document, and waits there", async () => {

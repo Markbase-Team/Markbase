@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import "./setup";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { OnboardingStep } from "../../src/ui/onboarding-dialog";
 import type { AgentPort } from "../../src/ui/ports";
@@ -60,7 +60,6 @@ describe("OnboardingDialog", () => {
 
   it("step 1 creates the first vault and moves on", async () => {
     const { onNext, onVaultCreated } = dialog(["create", "connect"]);
-    expect(screen.getByText("Step 1 of 2")).toBeTruthy();
     expect(screen.getByText("Create your first vault")).toBeTruthy();
     expect(screen.getByText("Give it a name.")).toBeTruthy();
     request.mockResolvedValueOnce({ ok: true, json: async () => ({ vault: { id: "v1", name: "First Vault" } }) });
@@ -98,9 +97,8 @@ describe("OnboardingDialog", () => {
     expect(onNext).toHaveBeenCalledTimes(1);
   });
 
-  it("the connect step, alone: no step number, one show event, the page's address", async () => {
+  it("the connect step, alone: one show event, the page's address", async () => {
     const { view } = dialog(["connect"]);
-    expect(screen.queryByText(/Step \d/)).toBeNull();
     expect(screen.getByText("It edits your documents the same way, and you accept or reject.")).toBeTruthy();
     expect(await screen.findByText("Cursor")).toBeTruthy();
     // No sign-in / MCP address footer in onboarding.
@@ -117,7 +115,6 @@ describe("OnboardingDialog", () => {
 
   it("reports the connect step again each time it comes up, with its trigger", () => {
     const { view } = dialog(["create", "connect"], 1, { afterFirstVault: true });
-    expect(screen.getByText("Step 2 of 2")).toBeTruthy();
     expect(track).toHaveBeenLastCalledWith("connect_modal.show", "web", { trigger: "first_vault" });
     const again = (index: number) =>
       view.rerender(
@@ -153,27 +150,71 @@ describe("OnboardingDialog", () => {
     expect(track).toHaveBeenLastCalledWith("connect_modal.later", "web");
   });
 
-  it("on the Mac: signs in to Claude here, code and all; Codex is coming soon", async () => {
+  /** The Mac's connect step, at the sign-in's own page. */
+  async function atSignIn() {
     const signIn = fakeSignIn();
-    const { onNext } = dialog(["connect"], 0, { isDesktop: true, ports: { agent: { signIn } as unknown as AgentPort } });
+    const openExternal = vi.fn();
+    const { onNext } = dialog(["connect"], 0, {
+      isDesktop: true,
+      ports: { agent: { signIn } as unknown as AgentPort, links: { openExternal, siteOrigin: async () => "https://team.example.com/" } },
+    });
+    fireEvent.click(within(screen.getByTestId("local-agents")).getByRole("button", { name: /Claude/ }));
+    expect(await screen.findByText("Sign in to Claude")).toBeTruthy();
+    return { signIn, openExternal, onNext };
+  }
+
+  it("on the Mac: the browser signs in to Claude and this goes on by itself, no code asked; Codex is coming soon", async () => {
+    dialog(["connect"], 0, { isDesktop: true, ports: { agent: { signIn: fakeSignIn() } as unknown as AgentPort } });
     const local = within(screen.getByTestId("local-agents"));
     expect(local.queryByText("Mac app only")).toBeNull();
     expect((local.getByRole("button", { name: /Codex/ }) as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(local.getByRole("button", { name: /Claude/ }));
-    fireEvent.click(await screen.findByText("Sign in with a Claude plan"));
+    cleanup();
+
+    const { signIn, openExternal, onNext } = await atSignIn();
+    expect(screen.queryByText("Do this with your own agent")).toBeNull();
+    fireEvent.click(screen.getByText("Claude plan"));
     expect(signIn.start).toHaveBeenCalledWith("subscription");
-    // One that fails says why, and can be tried again.
-    act(() => signIn.emit({ type: "done", ok: false, error: "That code has expired." }));
-    expect(screen.getByRole("alert").textContent).toBe("That code has expired.");
-    fireEvent.click(screen.getByText("Use Anthropic Console (API billing)"));
-    expect(signIn.start).toHaveBeenLastCalledWith("console");
-    act(() => signIn.emit({ type: "needs-code" }));
-    fireEvent.change(screen.getByLabelText("Code from your browser"), { target: { value: "abc" } });
-    fireEvent.click(screen.getByText("Finish"));
-    expect(signIn.submitCode).toHaveBeenCalledWith("abc");
-    expect(onNext).not.toHaveBeenCalled();
+    act(() => {
+      signIn.emit({ type: "url", url: "https://claude.example/code" });
+      signIn.emit({ type: "needs-code" });
+    });
+    expect(screen.getByText("Finish in your browser")).toBeTruthy();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(openExternal).not.toHaveBeenCalled();
     act(() => signIn.emit({ type: "done", ok: true }));
     expect(onNext).toHaveBeenCalledTimes(1);
+  });
+
+  it("takes a code from a browser that did not come back, and says when it is the wrong one", async () => {
+    const { signIn, openExternal, onNext } = await atSignIn();
+    fireEvent.click(screen.getByText("Anthropic Console"));
+    expect(signIn.start).toHaveBeenLastCalledWith("console");
+    act(() => signIn.emit({ type: "url", url: "https://claude.example/code" }));
+    fireEvent.click(screen.getByText("Use a code instead"));
+    expect(openExternal).toHaveBeenCalledWith("https://claude.example/code");
+    const field = () => screen.getByLabelText("Code from your browser") as HTMLInputElement;
+    fireEvent.change(field(), { target: { value: "old#1" } });
+    fireEvent.click(screen.getByText("Finish"));
+    expect(signIn.submitCode).toHaveBeenCalledWith("old#1");
+    act(() => signIn.emit({ type: "bad-code", error: "That code is from an earlier sign-in page." }));
+    expect(screen.getByRole("alert").textContent).toContain("earlier sign-in page");
+    // Still the same sign-in, with the field empty for the right code.
+    expect(field().value).toBe("");
+    expect(field().disabled).toBe(false);
+    // One that ends it says why, where they can start again.
+    act(() => signIn.emit({ type: "done", ok: false, error: "Claude did not accept that code." }));
+    expect(screen.getByRole("alert").textContent).toBe("Claude did not accept that code.");
+    fireEvent.click(screen.getByText("Claude plan"));
+    expect(screen.queryByRole("alert")).toBeNull();
+    // Starting again cancels the one before, which is not a failure.
+    fireEvent.click(screen.getByText("Open the page again"));
+    act(() => signIn.emit({ type: "done", ok: false, error: "canceled" }));
+    expect(screen.getByText("Finish in your browser")).toBeTruthy();
+    fireEvent.click(screen.getByText("Back"));
+    expect(signIn.cancel).toHaveBeenCalled();
+    fireEvent.click(screen.getByText("Back"));
+    expect(screen.getByText("Do this with your own agent")).toBeTruthy();
+    expect(onNext).not.toHaveBeenCalled();
   });
 
   it("goes straight on when this Mac is signed in already", async () => {
@@ -182,7 +223,7 @@ describe("OnboardingDialog", () => {
     await waitFor(() => expect(onNext).toHaveBeenCalledTimes(1));
   });
 
-  it("the connect step has no X: Continue opens once an agent is pressed", async () => {
+  it("the connect step has no X: Continue comes once an agent is pressed", async () => {
     const openExternal = vi.fn();
     const { onNext } = dialog(["connect", "opener"], 0, {
       isDesktop: true,
@@ -190,13 +231,9 @@ describe("OnboardingDialog", () => {
     });
     expect(screen.queryByText("Not now")).toBeNull();
     expect(screen.queryByRole("button", { name: "Close" })).toBeNull();
-    const next = screen.getByText("Continue").closest("button") as HTMLButtonElement;
-    expect(next.disabled).toBe(true);
-    fireEvent.click(next);
-    expect(onNext).not.toHaveBeenCalled();
+    expect(screen.queryByText("Continue")).toBeNull();
     fireEvent.click(await screen.findByText("Cursor"));
-    expect(next.disabled).toBe(false);
-    fireEvent.click(next);
+    fireEvent.click(screen.getByText("Continue"));
     expect(onNext).toHaveBeenCalledTimes(1);
   });
 
@@ -243,7 +280,6 @@ describe("OnboardingDialog", () => {
     const defaultOpener = fakeDefaultOpenerPort();
     const { onNext } = dialog(["create", "connect", "opener"], 2, { isDesktop: true, ports: { defaultOpener } });
     expect(screen.queryByText("Not now")).toBeNull();
-    expect(screen.getByText("Step 3 of 3")).toBeTruthy();
     expect(screen.getByText("Open markdown files with Markbase")).toBeTruthy();
     expect(screen.getByText(/Make Markbase the default app for \.md files on this Mac/)).toBeTruthy();
     fireEvent.click(screen.getByText("Set as default"));

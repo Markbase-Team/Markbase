@@ -152,7 +152,6 @@ describe("useOnboardingFlow in a browser", () => {
     expect(json).not.toHaveBeenCalledWith("/api/v1/me/connect-modal", { method: "POST" });
     fireEvent.click(screen.getByText("tour of What you can do"));
     expect(await screen.findByText("Do this with your own agent")).toBeTruthy();
-    expect(screen.queryByText(/Step \d/)).toBeNull();
     await waitFor(() => expect(json).toHaveBeenCalledWith("/api/v1/me/connect-modal", { method: "POST" }));
     await connectAnAgent();
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -181,7 +180,6 @@ describe("useOnboardingFlow in a browser", () => {
     profile(false);
     const first = show({ vaultsPort: null, vaults: [work] });
     expect(await screen.findByText("Do this with your own agent")).toBeTruthy();
-    expect(screen.queryByText(/Step \d/)).toBeNull();
     await connectAnAgent();
     first.unmount();
     // A remount (route change) neither asks again nor reopens it.
@@ -284,20 +282,18 @@ describe("useOnboardingFlow on a Mac", () => {
     const vaults = fakeVaultsPort();
     show({ vaultsPort: vaults, vaults: [work, { id: SHARED_SCOPE, name: "Shared" }] });
     expect(await screen.findByText("Keep your documents as files on this Mac")).toBeTruthy();
-    expect(screen.getByText("Step 1 of 2")).toBeTruthy();
     // The shared view is never offered as a vault to mount.
     expect(screen.queryAllByRole("radio")).toHaveLength(0);
     await waitFor(() => expect(vaults.markFirstMountOffered).toHaveBeenCalledTimes(1));
     expect(screen.queryByText("Not now")).toBeNull();
     fireEvent.click(await screen.findByText("Sync to this Mac"));
-    expect(await screen.findByText("Step 2 of 2")).toBeTruthy();
+    expect(await screen.findByText("Do this with your own agent")).toBeTruthy();
   });
 
   it("the mount step alone closes the modal when done", async () => {
     profile(true);
     show({ vaultsPort: fakeVaultsPort(), vaults: [work] });
     expect(await screen.findByText("Keep your documents as files on this Mac")).toBeTruthy();
-    expect(screen.queryByText(/Step \d/)).toBeNull();
     fireEvent.click(await screen.findByText("Sync to this Mac"));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
@@ -345,11 +341,9 @@ describe("useOnboardingFlow on a Mac", () => {
     const opener = fakeDefaultOpenerPort();
     show({ vaultsPort: fakeVaultsPort({ firstMountOffered: vi.fn(async () => true) }), defaultOpenerPort: opener, vaults: [work] });
     expect(await screen.findByText("Do this with your own agent")).toBeTruthy();
-    expect(screen.getByText("Step 1 of 2")).toBeTruthy();
     expect(opener.markOffered).not.toHaveBeenCalled();
     await connectAnAgent();
     expect(await screen.findByText("Open markdown files with Markbase")).toBeTruthy();
-    expect(screen.getByText("Step 2 of 2")).toBeTruthy();
     await waitFor(() => expect(opener.markOffered).toHaveBeenCalledTimes(1));
     fireEvent.click(screen.getByText("Set as default"));
     await waitFor(() => expect(opener.accept).toHaveBeenCalledTimes(1));
@@ -361,7 +355,6 @@ describe("useOnboardingFlow on a Mac", () => {
     const opener = fakeDefaultOpenerPort({ status: vi.fn(async () => "already" as const) });
     show({ vaultsPort: fakeVaultsPort({ firstMountOffered: vi.fn(async () => true) }), defaultOpenerPort: opener, vaults: [work] });
     expect(await screen.findByText("Markdown files open in Markbase")).toBeTruthy();
-    expect(screen.queryByText(/Step \d/)).toBeNull();
     await waitFor(() => expect(opener.markOffered).toHaveBeenCalledTimes(1));
     fireEvent.click(screen.getByText("Done"));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());

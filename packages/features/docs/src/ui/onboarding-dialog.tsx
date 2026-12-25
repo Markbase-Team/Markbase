@@ -7,7 +7,7 @@ import { Button } from "@markbase/ui/button";
 import { cn } from "@markbase/ui/utils";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@markbase/ui/dialog";
 import { useDocsPorts } from "./ports";
-import { ConnectStep } from "./connect-step";
+import { CLAUDE_SIGN_IN_HEADER, ConnectStep } from "./connect-step";
 import { NewVaultForm, newVaultCopy, type VaultMeta } from "./new-vault-modal";
 import { MOUNT_VAULT_COPY, MountVaultForm } from "./mount-vault-form";
 
@@ -74,14 +74,13 @@ export function OnboardingDialog({
 }) {
   const step = steps?.[index] ?? null;
   const open = step !== null && !OUTSIDE.has(step);
-  // "Step 2 of 3" counts what is asked in this modal.
-  const inModal = (steps ?? []).filter((s) => !OUTSIDE.has(s));
+  // Signing in to Claude is a page of the connect step, with a header of its own.
+  const [signingIn, setSigningIn] = useState(false);
   // The create step's copy asks "where it lives on your Mac" only where the
   // form below can offer a folder — the same test the form makes (a vaults
   // port), so the title and the form never disagree.
   const { vaults } = useDocsPorts();
   const surface = isDesktop ? "desktop" : "web";
-  const numbered = inModal.length > 1;
 
   // connect_modal.show once per time the connect step comes up. React runs an
   // effect twice on mount in development, and a count that doubles there is a
@@ -108,6 +107,7 @@ export function OnboardingDialog({
       case "mount":
         return { icon: <HardDrive className="size-5" />, ...MOUNT_VAULT_COPY };
       case "connect":
+        if (signingIn) return CLAUDE_SIGN_IN_HEADER;
         return {
           icon: <Bot className="size-5" />,
           title: "Do this with your own agent",
@@ -123,14 +123,9 @@ export function OnboardingDialog({
   return (
     // Radix asks to close on Escape and on a click outside; the answer is no.
     <Dialog open={open} onOpenChange={() => {}}>
-      <DialogContent className={cn(step === "connect" && "sm:max-w-3xl")}>
+      <DialogContent className={cn(step === "connect" && !signingIn && "sm:max-w-3xl")}>
         {header && (
           <DialogHeader showCloseButton={false}>
-            {numbered && (
-              <p className="text-xs font-medium text-muted-foreground">
-                Step {step ? inModal.indexOf(step) + 1 : 0} of {inModal.length}
-              </p>
-            )}
             <DialogTitle className="flex items-center gap-2">
               {header.icon}
               {header.title}
@@ -166,7 +161,7 @@ export function OnboardingDialog({
             cancelable={false}
           />
         )}
-        {step === "connect" && <ConnectStep surface={surface} onDone={onNext} />}
+        {step === "connect" && <ConnectStep surface={surface} signingIn={signingIn} onSigningIn={setSigningIn} onDone={onNext} />}
         {step === "opener" && <OpenerStep status={openerStatus} onDone={onNext} />}
       </DialogContent>
     </Dialog>
