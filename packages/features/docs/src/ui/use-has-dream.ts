@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { VaultDream } from "@markbase/shared/docs";
+import type { DreamRuns } from "@markbase/shared/docs";
 import { cachedGet } from "@markbase/ui/app-cache";
 import { isSharedScope } from "./scope";
 
-/** Where a vault's dream answers. */
-export const vaultDreamPath = (vaultId: string): string => `/api/v1/vaults/${encodeURIComponent(vaultId)}/dream`;
+/** Where a vault's runs answer, or one of them. */
+export const dreamRunsPath = (vaultId: string, run?: string): string => `/api/v1/vaults/${encodeURIComponent(vaultId)}/runs${run ? `/${encodeURIComponent(run)}` : ""}`;
 
 /** Does this vault have a dream? Asked once per vault; false until answered, and for no vault or someone else's. */
 export function useHasDream(vaultId: string | null): boolean {
@@ -14,7 +14,7 @@ export function useHasDream(vaultId: string | null): boolean {
   useEffect(() => {
     if (!vaultId || isSharedScope(vaultId)) return;
     let live = true;
-    cachedGet<VaultDream>(vaultDreamPath(vaultId))
+    cachedGet<DreamRuns>(dreamRunsPath(vaultId))
       .then((d) => live && d.available && setFound(vaultId))
       // Asked again the next time the vault is shown.
       .catch(() => {});

@@ -86,10 +86,13 @@ export const createVaultEndpoint = endpoint({
   capability: null,
   connectionAccess: "editor",
   scope: "write",
-  params: [{ name: "name", type: "string", required: true }],
+  params: [
+    { name: "name", type: "string", required: true },
+    { name: "welcome", type: "boolean", description: "false leaves out the Welcome document an account's first vault comes with." },
+  ],
   summary: "Create a vault",
 }, async (req, _params, a) => {
-  let body: { name?: string } = {};
+  let body: { name?: string; welcome?: boolean } = {};
   try {
     body = await req.json();
   } catch {
@@ -101,7 +104,7 @@ export const createVaultEndpoint = endpoint({
   // An account's first vault arrives with a Welcome document in it — the
   // first thing a new person sees in the folder they just mounted. Only the
   // first: a second vault's owner has seen it (see server/first-vault).
-  const { vault, first } = await createVaultForAccount(a.actor.userId, name);
+  const { vault, first } = await createVaultForAccount(a.actor.userId, name, body.welcome !== false);
   if (!first) return json({ vault }, 201);
 
   // The app offers "Connect an agent" once, after a first vault. The answer

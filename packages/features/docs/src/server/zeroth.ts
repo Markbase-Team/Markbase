@@ -88,6 +88,10 @@ export interface ZerothRun {
   status: "queued" | "running" | "completed" | "failed";
   progress: { stage: "dream" | "lint" | "check"; done: number; total: number } | null;
   error: string | null;
+  /** Null until the run ends. `read`: the documents it read. */
+  counts: { documents: number; read: number; failed: number; pages: number; findings: number } | null;
+  /** In dollars. Null when it is not known. */
+  cost: number | null;
   result: ZerothResult | ZerothAgentResult | null;
 }
 

@@ -3,6 +3,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { configureSupabase } from "@markbase/server/supabase";
 import { acceptedMarkdown, getMarkdown, setMarkdown } from "@markbase/shared/docs";
 import { serveSource } from "./source-server";
+import { unlimitedDreams } from "./unlimited-dreams";
 import type { Actor } from "../src/server/auth";
 import type { VaultRow } from "../src/server/vaults";
 
@@ -24,6 +25,7 @@ describe.skipIf(!URL || !KEY || !ZEROTH_URL)("a vault's dream that an agent does
   let owner: string;
   let source: string;
   let close: () => void;
+  let limitAgain: () => Promise<void>;
   const db = () => admin.schema("docs");
 
   beforeAll(async () => {
@@ -36,10 +38,13 @@ describe.skipIf(!URL || !KEY || !ZEROTH_URL)("a vault's dream that an agent does
     if (account.error) throw account.error;
     owner = account.data.user.id;
     me = { kind: "user", userId: owner, name: "Person" };
+    // One account, many vaults: past its free dream.
+    limitAgain = await unlimitedDreams(admin, owner);
   }, 30_000);
 
   afterAll(async () => {
     close?.();
+    await limitAgain?.();
     delete process.env.ZEROTH_AGENT_LIMIT;
     if (!owner) return;
     await db().from("documents").delete().eq("owner_id", owner);
@@ -60,7 +65,7 @@ describe.skipIf(!URL || !KEY || !ZEROTH_URL)("a vault's dream that an agent does
       }
     };
     const dream = async () => {
-      expect(await S.startDream(vault, source)).toBe(true);
+      expect(await S.startDream(vault, source)).toMatchObject({ already: false });
       return finish();
     };
     const files = async () => {
@@ -79,7 +84,7 @@ describe.skipIf(!URL || !KEY || !ZEROTH_URL)("a vault's dream that an agent does
 
   it("writes pages that cite their documents, and follows what changes and what is deleted", async () => {
     const { vault, write, edit, dream, files, waiting } = await setup();
-    expect(await S.startDream(vault, source)).toBe(false);
+    expect(await S.startDream(vault, source)).toEqual({ refused: "nothing_to_read" });
     const fleet = await write("Fleet", "- gpu/host: H200\n- k3s/bind: public");
     const more = await write("More", "- gpu/count: 4");
     expect(await dream()).toMatchObject({ state: "idle", error: null });
@@ -119,7 +124,7 @@ describe.skipIf(!URL || !KEY || !ZEROTH_URL)("a vault's dream that an agent does
     const { vault, write, dream, finish, files, waiting } = await setup();
     const pay = await write("Pay", "- people/pay: CANARY\n- money/pay: CANARY");
     await write("Keep", "- people/office: Riga");
-    expect(await S.startDream(vault, source)).toBe(true);
+    expect(await S.startDream(vault, source)).toMatchObject({ already: false });
     await S.setDocumentPath(pay, "Private/Pay.md");
     await finish();
     expect([...(await files()).keys()]).toEqual(["dream/people.md"]);

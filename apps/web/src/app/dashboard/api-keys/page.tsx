@@ -1,7 +1,8 @@
 import { instanceUrl } from "@/lib/instance-url";
+import { zerothConfigured } from "@markbase/docs/server";
 import { ApiKeysClient } from "./api-keys-client";
 
 export default async function ApiKeysPage() {
-  // This instance's hosted MCP address, for the connect buttons.
-  return <ApiKeysClient mcpUrl={`${await instanceUrl()}/mcp`} />;
+  // This instance's own address: its hosted MCP for the connect buttons, its API for the guide.
+  return <ApiKeysClient instance={await instanceUrl()} dream={zerothConfigured()} />;
 }

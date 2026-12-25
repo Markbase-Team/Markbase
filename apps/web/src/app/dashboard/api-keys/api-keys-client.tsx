@@ -8,6 +8,7 @@ import { Input } from "@markbase/ui/input";
 import { Label } from "@markbase/ui/label";
 import { cn } from "@/lib/utils";
 import { AppHeader } from "@markbase/ui/app-header";
+import { DreamApiGuide } from "@markbase/docs/ui/dream-api-guide";
 import { ConnectAgents } from "@markbase/ui/connect-agents";
 import { CopyButton } from "@markbase/ui/copy-button";
 
@@ -37,7 +38,7 @@ function fmtDate(s: string | null): string {
   return new Date(s).toLocaleString();
 }
 
-export function ApiKeysClient({ mcpUrl }: { mcpUrl: string }) {
+export function ApiKeysClient({ instance, dream }: { instance: string; /** Can this instance run a dream? */ dream: boolean }) {
   const [keys, setKeys] = useState<ApiKey[]>([]);
   const [name, setName] = useState("");
   const [scopes, setScopes] = useState<ApiScope[]>(["read", "write"]);
@@ -126,7 +127,7 @@ export function ApiKeysClient({ mcpUrl }: { mcpUrl: string }) {
         <p className="mt-1 mb-3 text-sm text-muted-foreground">
           Pick your agent. It gets a key of its own, listed below, where you can revoke it.
         </p>
-        <ConnectAgents mcpUrl={mcpUrl} />
+        <ConnectAgents mcpUrl={`${instance}/mcp`} />
       </section>
 
       <h2 className="mt-10 text-base font-semibold">Make a key by hand</h2>
@@ -220,6 +221,12 @@ export function ApiKeysClient({ mcpUrl }: { mcpUrl: string }) {
             </code>
             <CopyButton text={newToken} />
           </div>
+        </div>
+      )}
+
+      {dream && (
+        <div className="mt-10">
+          <DreamApiGuide base={instance} />
         </div>
       )}
 

@@ -38,7 +38,7 @@ const DREAM = { vault_id: "v", run_id: "r", read_key: "k", memory: null, error: 
 const ok = (data: object): Answer => ({ data, error: null });
 const refused: Answer = { data: null, error: new Error("refused") };
 /** What was written of the run that ended. */
-const ended = () => calls.flatMap(([name, arg]) => (name === "update" && "finished_at" in arg ? [arg] : []));
+const ended = () => calls.flatMap(([name, arg]) => (name === "update" && "read_key" in arg ? [arg] : []));
 const released = () => calls.some(([name, arg]) => name === "update" && "saving_at" in arg && (arg as { saving_at: string | null }).saving_at === null);
 
 beforeEach(() => {
@@ -118,8 +118,8 @@ describe("saving a run", () => {
     [["a", "b"], "2 documents could not be read. The next run tries again."],
   ])("says what could not be read", async (ids, reason) => {
     run.result!.failed = ids.map((id) => ({ id, error: "x" }));
-    // The list of changes: done, what is left of it, and the dream's own taken off. Then the end, and letting go.
-    answers.push(ok({}), ok([]), ok({}), ok({}), ok({}), ok({ ...DREAM, run_id: null, error: reason, finished_at: "t1" }));
+    // The list of changes: done, what is left of it, and the dream's own taken off. The run and the dream end, and letting go.
+    answers.push(ok({}), ok([]), ok({}), ok({}), ok({}), ok({}), ok({ ...DREAM, run_id: null, error: reason, finished_at: "t1" }));
     expect(await checkDream("v")).toEqual({ state: "idle", finishedAt: "t1", error: reason });
     expect(ended()).toMatchObject([{ run_id: null, read_key: null, memory, error: reason }]);
   });
@@ -132,7 +132,7 @@ describe("saving a run", () => {
     answers[0] = ok({ ...DREAM, memory });
     const page = Array.from({ length: 1000 }, (_, i) => ({ doc_id: `x${i}`, page_id: null }));
     // The list of changes, in two parts. Then as for any run.
-    answers.push(ok(page), ok([{ doc_id: "d1", page_id: null }, { doc_id: "f1", page_id: "p1" }, { doc_id: "f2", page_id: "p2" }]), ok({}), ok([]), ok({}), ok({}), ok({}), ok({ ...DREAM, run_id: null, error: reason, finished_at: "t1" }));
+    answers.push(ok(page), ok([{ doc_id: "d1", page_id: null }, { doc_id: "f1", page_id: "p1" }, { doc_id: "f2", page_id: "p2" }]), ok({}), ok([]), ok({}), ok({}), ok({}), ok({}), ok({ ...DREAM, run_id: null, error: reason, finished_at: "t1" }));
     expect(await checkDream("v")).toMatchObject({ state: "idle", error: reason });
     const [, , args] = calls.find(([name]) => name === "rpc")!;
     expect((args as { failed: string[] }).failed).toEqual([...page.map((c) => c.doc_id), "f2"]);
@@ -142,7 +142,7 @@ describe("saving a run", () => {
 
   it("ends a run that failed whole, and lets go when ending it fails", async () => {
     run = { status: "failed", progress: null, error: "No model.", result: null };
-    answers.push(refused);
+    answers.push(ok({}), refused);
     await expect(checkDream("v")).rejects.toThrow("refused");
     expect(applyFindings).not.toHaveBeenCalled();
     // What it remembered stays, and so does its list of changes.

@@ -1,0 +1,286 @@
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { configureSupabase } from "@markbase/server/supabase";
+import { CALLER_HEADER, serializeCaller, type Caller } from "@markbase/shared/auth";
+import type { ZerothMemory, ZerothResult, ZerothRun, ZerothTarget } from "../src/server/zeroth";
+import type { Endpoint } from "../src/handlers/define";
+import { unlimitedDreams } from "./unlimited-dreams";
+
+// A dream from outside, the way a developer with a key runs one: make a vault,
+// put documents in it, start a run, follow it, and read what it changed, what
+// it found and the pages it keeps. Against a real Supabase, and a Zeroth on
+// this machine that answers what the test tells it to. Runs only when
+// SUPABASE_URL and SUPABASE_KEY are set; skips in plain CI.
+
+const { SUPABASE_URL: URL_, SUPABASE_KEY: KEY } = process.env;
+type Answer = { status: number; body: Record<string, any> };
+
+describe.skipIf(!URL_ || !KEY)("a vault's runs, findings and pages (live)", () => {
+  const stamp = Date.now().toString(36);
+  let admin: SupabaseClient;
+  let H: typeof import("../src/handlers");
+  let S: typeof import("../src/server");
+  let server: Server;
+  const people: string[] = [];
+  const before = { url: process.env.ZEROTH_URL, key: process.env.ZEROTH_API_KEY };
+
+  /** Zeroth's runs, and the key each was started with. */
+  const runs = new Map<string, ZerothRun & { key: string }>();
+  const zeroth = (method: string, id: string | undefined, body: { source?: { key: string } }): [number, object?] => {
+    if (method === "POST") {
+      const run = { id: crypto.randomUUID(), status: "queued", progress: null, error: null, counts: null, cost: null, result: null, key: body.source!.key } as const;
+      runs.set(run.id, run);
+      return [201, run];
+    }
+    const run = runs.get(id!);
+    if (!run) return [404, { error: "No such run." }];
+    if (method === "GET") return [200, run];
+    runs.delete(id!);
+    return [204];
+  };
+
+  beforeAll(async () => {
+    configureSupabase(URL_!, KEY!);
+    admin = createClient(URL_!, KEY!, { auth: { persistSession: false } });
+    H = await import("../src/handlers");
+    S = await import("../src/server");
+    server = createServer((req, res) => {
+      const chunks: Buffer[] = [];
+      req.on("data", (c: Buffer) => chunks.push(c));
+      req.on("end", () => {
+        const [status, body] = zeroth(req.method!, /\/runs\/([^/]+)$/.exec(req.url!)?.[1], chunks.length ? JSON.parse(Buffer.concat(chunks).toString()) : {});
+        res.writeHead(status, { "content-type": "application/json" }).end(body && JSON.stringify(body));
+      });
+    });
+    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+    process.env.ZEROTH_URL = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    process.env.ZEROTH_API_KEY = "test";
+  }, 30_000);
+
+  afterAll(async () => {
+    server?.close();
+    for (const [name, value] of [["ZEROTH_URL", before.url], ["ZEROTH_API_KEY", before.key]] as const) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+    for (const id of people) {
+      await admin.schema("docs").from("documents").delete().eq("owner_id", id);
+      await admin.schema("docs").from("vaults").delete().eq("owner_id", id);
+      await admin.auth.admin.deleteUser(id);
+    }
+  });
+
+  async function account(): Promise<string> {
+    const made = await admin.auth.admin.createUser({ email: `runs-${stamp}-${people.length}@example.com`, password: `pw-${stamp}-Aa1!`, email_confirm: true });
+    if (made.error) throw made.error;
+    people.push(made.data.user.id);
+    return made.data.user.id;
+  }
+
+  async function call(endpoint: Endpoint, caller: Caller | string, params: Record<string, string> = {}, body?: object, query = ""): Promise<Answer> {
+    const res = await endpoint.handle(
+      new Request(`https://markbase.local/api/v1/x${query}`, {
+        method: endpoint.def.method,
+        headers: { "content-type": "application/json", ...(typeof caller === "string" ? { authorization: `Bearer ${caller}` } : { [CALLER_HEADER]: serializeCaller(caller) }) },
+        ...(body && { body: JSON.stringify(body) }),
+      }),
+      params,
+    );
+    return { status: res.status, body: await res.json().catch(() => ({})) };
+  }
+
+  /** A developer's key, and a vault it made with these documents in it. */
+  async function developer(documents: Record<string, string>, owner?: string) {
+    const ownerId = owner ?? (await account());
+    const me = { via: "api_key", ownerId, key: { id: `key-${stamp}`, provider: null, capability: null } } as unknown as Caller;
+    const { vault } = (await call(H.createVaultEndpoint, me, {}, { name: "Support", welcome: false })).body;
+    const id = vault.id as string;
+    const docs: Record<string, string> = {};
+    for (const [title, content] of Object.entries(documents)) {
+      const made = await call(H.createDocEndpoint, me, {}, { title, content, vault_id: id });
+      expect(made.status, JSON.stringify(made.body)).toBe(201);
+      docs[title] = made.body.doc.id;
+    }
+    const at = (endpoint: Endpoint, params: Record<string, string> = {}, who: Caller = me) => call(endpoint, who, { id, ...params });
+    return { ownerId, me, id, docs, at, start: () => at(H.startRunEndpoint), read: (run: string) => at(H.readRunEndpoint, { run }) };
+  }
+
+  const memory: ZerothMemory = { version: 1, dream: { docs: {}, pages: {}, moved: {} }, check: { docs: {}, pairs: {} }, pages: {} };
+  /** Zeroth is done with a run. */
+  function finish(id: string, result: Partial<ZerothResult>) {
+    const run = runs.get(id)!;
+    run.status = "completed";
+    run.counts = { documents: 2, read: 2, failed: result.failed?.length ?? 0, pages: result.pages?.length ?? 0, findings: result.findings?.length ?? 0 };
+    run.cost = 0.5;
+    run.result = { pages: [], findings: [], failed: [], unchecked: [], memory, ...result };
+    return run.key;
+  }
+  const passage = (id: string, exact: string, newText?: string): ZerothTarget => ({ in: "document", id, title: "", anchor: { exact, prefix: "", suffix: "", line: 1 }, ...(newText && { newText }) });
+
+  it("runs one, corrects an outdated document, and says what changed", async () => {
+    const dev = await developer({ Policy: "Refunds take 30 days.", FAQ: "Refunds take 14 days.\n\nWe are in Riga.", Office: "We are in Oslo." });
+    // Nothing but what the developer put there.
+    expect((await call(H.listDocsEndpoint, dev.me, {}, undefined, `?vault=${dev.id}`)).body.docs).toHaveLength(3);
+    expect((await dev.at(H.listRunsEndpoint)).body).toEqual({ available: true, runs: [] });
+
+    const started = await dev.start();
+    expect(started).toEqual({ status: 202, body: { id: expect.any(String), status: "running" } });
+    const run = started.body.id;
+    expect(await dev.start()).toMatchObject({ status: 409, body: { code: "already_running", run_id: run } });
+    runs.get(run)!.status = "running";
+    runs.get(run)!.progress = { stage: "dream", done: 1, total: 3 };
+    expect((await dev.read(run)).body).toMatchObject({ status: "running", ended_at: null, progress: { stage: "dream", done: 1, total: 3 } });
+
+    // Zeroth says it is over: it is saved without anyone asking.
+    const key = finish(run, {
+      findings: [
+        { id: "late", kind: "outdated", action: "change", reason: "The policy is newer.", targets: [passage(dev.docs.FAQ, "Refunds take 14 days.", "Refunds take 30 days.")], evidence: [passage(dev.docs.Policy, "Refunds take 30 days.")] },
+        { id: "where", kind: "conflict", action: "change", reason: "Two cities.", targets: [passage(dev.docs.FAQ, "We are in Riga.", "We are in Oslo."), passage(dev.docs.Office, "We are in Oslo.", "We are in Riga.")], evidence: [] },
+      ],
+      pages: [{ id: "p1", status: "live", slug: "refunds", title: "Refunds", text: `- Refunds take 30 days. [Policy](${dev.docs.Policy}): "Refunds take 30 days."` }],
+      failed: [{ id: dev.docs.Office, error: "Too long." }],
+    });
+    expect(await call(H.dreamDoneEndpoint, key, {}, { run })).toEqual({ status: 200, body: { saved: true } });
+    expect((await call(H.dreamDoneEndpoint, key, {}, { run })).status).toBe(401);
+    expect(runs.has(run)).toBe(false);
+
+    const [page] = (await dev.at(H.listPagesEndpoint)).body.pages;
+    expect(page).toEqual({ id: expect.any(String), title: "Refunds", path: "dream/refunds.md", updated_at: expect.any(String), url: expect.stringContaining(`/dashboard/documents/${page.id}?vault=${dev.id}`) });
+    expect((await dev.at(H.readPageEndpoint, { page: page.id })).body.page.content).toContain("Refunds take 30 days. [Policy]");
+    expect((await dev.at(H.readPageEndpoint, { page: dev.docs.FAQ })).status).toBe(404);
+
+    const { body: detail } = await dev.read(run);
+    expect(detail).toEqual({
+      id: run,
+      status: "completed",
+      error: "1 document could not be read. The next run tries again.",
+      ended_by: null,
+      started_at: expect.any(String),
+      ended_at: expect.any(String),
+      documents_read: 2,
+      pages_changed: 1,
+      findings: { new: 2, resolved: 0 },
+      progress: null,
+      changes: { documents: [{ id: dev.docs.FAQ, title: "FAQ" }], pages: [{ id: page.id, title: "Refunds", status: "live" }], findings: ["late", "where"] },
+      failed: [{ id: dev.docs.Office, title: "Office", error: "Too long." }],
+    });
+    // The correction is there, as a change that can be rejected.
+    expect((await call(H.readDocEndpoint, dev.me, { id: dev.docs.FAQ })).body.doc.content).toContain("Refunds take 30 days.");
+    expect(await S.readDocCrdt(dev.docs.FAQ, "", (doc) => S.revisionsOf(doc).revisions)).toHaveLength(1);
+
+    const { findings } = (await dev.at(H.listFindingsEndpoint)).body;
+    expect(Object.fromEntries(findings.map((f: { id: string; state: string }) => [f.id, f.state]))).toEqual({ late: "changed", where: "open" });
+    expect(findings.find((f: { id: string }) => f.id === "late")).toMatchObject({
+      kind: "outdated",
+      reason: "The policy is newer.",
+      targets: [{ in: "document", id: dev.docs.FAQ, title: "FAQ", anchor: { exact: "Refunds take 14 days.", line: 1 }, new_text: "Refunds take 30 days." }],
+      evidence: [{ id: dev.docs.Policy, title: "Policy" }],
+    });
+
+    // Made private since: it is in none of them, not even by its title.
+    await call(H.renameDocEndpoint, { via: "session", ownerId: dev.ownerId, email: "d@example.com" } as Caller, { id: dev.docs.FAQ }, { path: "Private/FAQ.md" });
+    expect((await dev.at(H.listFindingsEndpoint)).body.findings).toEqual([]);
+    expect((await dev.read(run)).body.changes.documents).toEqual([]);
+  }, 60_000);
+
+  it("saves a long result over several calls, and counts what a later run no longer finds", async () => {
+    const many = Array.from({ length: 25 }, (_, i) => i);
+    const dev = await developer({ A: many.map((i) => `fact ${i} is one.`).join("\n\n"), B: many.map((i) => `fact ${i} is two.`).join("\n\n") });
+    const putBack = await unlimitedDreams(admin, dev.ownerId);
+    try {
+      const { id: run } = (await dev.start()).body;
+      const findings = many.map((i) => ({ id: `f${i}`, kind: "conflict" as const, action: "change" as const, reason: "They differ.", targets: [passage(dev.docs.A, `fact ${i} is one.`), passage(dev.docs.B, `fact ${i} is two.`)], evidence: [] }));
+      const key = finish(run, { findings });
+      expect((await call(H.dreamDoneEndpoint, key, {}, { run })).body).toEqual({ saved: false });
+      expect((await dev.at(H.listRunsEndpoint)).body.runs[0]).toMatchObject({ status: "running", findings: { new: 20 } });
+      expect((await call(H.dreamDoneEndpoint, key, {}, { run })).body).toEqual({ saved: true });
+      expect((await dev.read(run)).body.findings).toEqual({ new: 25, resolved: 0 });
+
+      const { id: next } = (await dev.start()).body;
+      finish(next, { findings: findings.slice(0, 5) });
+      // Nobody called: asking about it saves it.
+      expect((await dev.read(next)).body).toMatchObject({ status: "completed", findings: { new: 0, resolved: 20 } });
+      expect((await dev.at(H.listRunsEndpoint)).body.runs.map((r: { id: string }) => r.id)).toEqual([next, run]);
+    } finally {
+      await putBack();
+    }
+  }, 60_000);
+
+  it("says when an agent's run ended at its limit, and counts only what it settled", async () => {
+    const dev = await developer({ A: "fact 1 is one.\n\nfact 2 is one.", B: "fact 1 is two.\n\nfact 2 is two." });
+    const putBack = await unlimitedDreams(admin, dev.ownerId);
+    try {
+      const { id: run } = (await dev.start()).body;
+      const findings = [1, 2].map((i) => ({ id: `f${i}`, kind: "conflict" as const, action: "change" as const, reason: "They differ.", targets: [passage(dev.docs.A, `fact ${i} is one.`), passage(dev.docs.B, `fact ${i} is two.`)], evidence: [] }));
+      finish(run, { findings });
+      expect((await dev.read(run)).body.findings).toEqual({ new: 2, resolved: 0 });
+      const { id: next } = (await dev.start()).body;
+      finish(next, {});
+      runs.get(next)!.result = { pages: [], findings: [], failed: [], settled: ["f1", "unheard-of"], done: [dev.docs.A], endedBy: "limit" };
+      expect((await dev.read(next)).body).toMatchObject({ status: "completed", ended_by: "limit", error: expect.any(String), findings: { new: 0, resolved: 1 } });
+      expect((await dev.at(H.listFindingsEndpoint)).body.findings.map((f: { id: string }) => f.id)).toEqual(["f2"]);
+    } finally {
+      await putBack();
+    }
+  }, 60_000);
+
+  it("stops one, and keeps it in the list", async () => {
+    const dev = await developer({ A: "one" });
+    const { id: run } = (await dev.start()).body;
+    expect((await dev.at(H.stopRunEndpoint, { run: crypto.randomUUID() })).status).toBe(404);
+    expect(await dev.at(H.stopRunEndpoint, { run })).toEqual({ status: 200, body: { id: run, status: "stopped" } });
+    expect(runs.has(run)).toBe(false);
+    expect((await dev.read(run)).body).toMatchObject({ status: "stopped", error: null });
+    expect(await dev.at(H.stopRunEndpoint, { run })).toMatchObject({ status: 409, body: { code: "already_over" } });
+  }, 60_000);
+
+  it("does not stop one whose result is there to save", async () => {
+    const dev = await developer({ A: "one" });
+    const { id: run } = (await dev.start()).body;
+    finish(run, {});
+    expect((await dev.at(H.stopRunEndpoint, { run })).status).toBe(409);
+    expect((await dev.read(run)).body.status).toBe("completed");
+  }, 60_000);
+
+  describe("without the flag that lifts it", () => {
+    let dev: Awaited<ReturnType<typeof developer>>;
+    beforeEach(async () => {
+      dev = await developer({ A: "one" });
+    });
+
+    it("an account gets one free run, in whichever vault, and again after one that failed", async () => {
+      const failed = (await dev.start()).body.id;
+      Object.assign(runs.get(failed)!, { status: "failed", error: "No model." });
+      expect((await dev.read(failed)).body).toMatchObject({ status: "failed", error: "No model." });
+      const { id: run } = (await dev.start()).body;
+      finish(run, {});
+      expect((await dev.read(run)).body.status).toBe("completed");
+      expect(await dev.start()).toMatchObject({ status: 402, body: { code: "free_run_used" } });
+      // Not by starting over in a new vault either.
+      await call(H.deleteVaultEndpoint, dev.me, { id: dev.id });
+      const again = await developer({ A: "one" }, dev.ownerId);
+      expect(await again.start()).toMatchObject({ status: 402, body: { code: "free_run_used" } });
+    }, 60_000);
+
+    it("reads up to 15 documents", async () => {
+      const big = await developer(Object.fromEntries(Array.from({ length: 16 }, (_, i) => [`D${i}`, "one"])));
+      expect(await big.start()).toMatchObject({ status: 402, body: { code: "too_many_documents" } });
+      await call(H.deleteDocEndpoint, big.me, { id: big.docs.D0 });
+      expect((await big.start()).status).toBe(202);
+    }, 60_000);
+  });
+
+  it("is only for people in the vault, and only its owner starts one", async () => {
+    const dev = await developer({ A: "one" });
+    const stranger = { via: "session", ownerId: await account(), email: "s@example.com" } as Caller;
+    for (const endpoint of [H.listRunsEndpoint, H.startRunEndpoint, H.readRunEndpoint, H.stopRunEndpoint, H.listFindingsEndpoint, H.listPagesEndpoint, H.readPageEndpoint])
+      expect((await dev.at(endpoint, { run: "x", page: "x" }, stranger)).status, endpoint.def.id).toBe(403);
+    expect((await dev.read("x")).status).toBe(404);
+    const viewer = { ...dev.me, key: { id: "k", provider: null, capability: "viewer" } } as unknown as Caller;
+    expect((await dev.at(H.startRunEndpoint, {}, viewer)).status).toBe(403);
+    expect((await dev.at(H.listRunsEndpoint, {}, viewer)).status).toBe(200);
+    expect((await dev.start()).status).toBe(202);
+  }, 60_000);
+});

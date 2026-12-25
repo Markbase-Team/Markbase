@@ -9,6 +9,7 @@
     "./funnels": "./src/funnels.ts",
     "./ui": "./src/ui/index.ts",
     "./ui/claude-sign-in": "./src/ui/claude-sign-in.tsx",
+    "./ui/dream-api-guide": "./src/ui/dream-api-guide.tsx",
     "./ui/guest-doc": "./src/ui/guest-doc.tsx",
     "./ui/local-file-doc": "./src/ui/local-file-doc.tsx",
     "./ui/mermaid-diagrams": "./src/ui/mermaid-diagrams.tsx",

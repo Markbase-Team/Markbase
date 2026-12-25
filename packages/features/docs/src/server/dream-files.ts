@@ -192,6 +192,20 @@ export async function dreamPages(vaultId: string, after: string | null, limit: n
   return data.map(({ id, dream_page_id, title, path, content_head, updated_at, deleted_at }) => ({ docId: id, pageId: dream_page_id, title, path: path ?? pathFollowingTitle(null, title), content_head, updated_at, deleted: deleted_at !== null }));
 }
 
+/** Every page of the dream's that is not in the trash, in order of its path. `moved`: merged into another, so its file only says where it went. */
+export async function livePages(vaultId: string): Promise<(Omit<Awaited<ReturnType<typeof dreamPages>>[number], "deleted" | "content_head"> & { moved: boolean })[]> {
+  const pages: Awaited<ReturnType<typeof dreamPages>> = [];
+  for (let after: string | null = null; ; after = pages.at(-1)!.docId) {
+    const some = await dreamPages(vaultId, after, BATCH);
+    pages.push(...some);
+    if (some.length < BATCH) break;
+  }
+  return pages
+    .filter((p) => !p.deleted)
+    .map(({ docId, pageId, title, path, updated_at, content_head }) => ({ docId, pageId, title, path, updated_at, moved: isMovedPage(content_head ?? "") }))
+    .sort((a, b) => a.path.localeCompare(b.path));
+}
+
 /** The dream's file for a page, a trashed one included. */
 export async function dreamFile(vaultId: string, pageId: string): Promise<(DocumentRow & { deleted_at: string | null }) | null> {
   const { data, error } = await supabase

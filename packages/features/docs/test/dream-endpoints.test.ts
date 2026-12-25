@@ -18,7 +18,7 @@ vi.mock("../src/server/zeroth", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/server/zeroth")>()),
   zerothConfigured: () => configured,
 }));
-vi.mock("../src/server/dream", () => ({ startDream: (v: object, url: string) => startDream(v, url), checkDream: (id: string) => checkDream(id) }));
+vi.mock("../src/server/dream", () => ({ startDream: (v: object, url: string) => startDream(v, url), checkDream: (id: string) => checkDream(id), vaultOfReadKey: async (key: string) => (key === "key_of_vault_1" ? "vault_1" : null) }));
 vi.mock("../src/server/dream-files", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/server/dream-files")>()),
   docDreamOf: async () => ({ written: false, id: "doc_1", path: "Diary.md", kind: "personal", author: "owner_1" }),
@@ -44,7 +44,8 @@ vi.mock("@markbase/server/db/agent-sessions", async (importOriginal) => ({
   claimAgentSession: async () => null,
 }));
 
-const { vaultDreamEndpoint, startDreamEndpoint, docDreamEndpoint } = await import("../src/handlers/dream");
+const { vaultDreamEndpoint, startDreamEndpoint, docDreamEndpoint, dreamDoneEndpoint } = await import("../src/handlers/dream");
+const { listFindingsEndpoint, listPagesEndpoint, listRunsEndpoint, readPageEndpoint, readRunEndpoint, startRunEndpoint, stopRunEndpoint } = await import("../src/handlers/dream-runs");
 const { createDocEndpoint, renameDocEndpoint } = await import("../src/handlers/documents");
 const { convertFolderToVaultEndpoint } = await import("../src/handlers/vaults");
 
@@ -60,11 +61,54 @@ async function call(endpoint: typeof vaultDreamEndpoint, caller: Caller, id: str
 
 beforeEach(() => {
   configured = true;
-  startDream.mockReset().mockResolvedValue(true);
+  startDream.mockReset().mockResolvedValue({ run: "r1", already: false });
   checkDream.mockReset().mockResolvedValue({ state: "never" });
   setDocumentPath.mockClear();
   convertFolderToVault.mockClear();
   vi.spyOn(console, "error").mockImplementation(() => {});
+});
+
+describe("the calls everyone runs a dream with", () => {
+  const RUN = "6f1c2c1e-0d3a-4c55-9d53-0a3f6c1b2a10";
+  it("starts one, or says why not", async () => {
+    startDream.mockResolvedValue({ run: RUN, already: false });
+    expect(await call(startRunEndpoint, AGENT, "vault_1")).toEqual({ status: 202, body: { id: RUN, status: "running" } });
+    startDream.mockResolvedValue({ run: RUN, already: true });
+    expect(await call(startRunEndpoint, PERSON, "vault_1")).toMatchObject({ status: 409, body: { code: "already_running", run_id: RUN } });
+    for (const [refused, status] of [["nothing_to_read", 409], ["free_run_used", 402], ["too_many_documents", 402], ["too_many_today", 429]] as const) {
+      startDream.mockResolvedValue({ refused });
+      expect(await call(startRunEndpoint, PERSON, "vault_1")).toEqual({ status, body: { code: refused, error: expect.any(String) } });
+    }
+    startDream.mockRejectedValue(new ZerothError(500, "down", null));
+    expect((await call(startRunEndpoint, PERSON, "vault_1")).status).toBe(502);
+  });
+
+  it("says when there is none on this instance", async () => {
+    configured = false;
+    expect((await call(startRunEndpoint, PERSON, "vault_1")).status).toBe(404);
+    expect(await call(listRunsEndpoint, PERSON, "vault_1")).toEqual({ status: 200, body: { available: false, runs: [] } });
+  });
+
+  it("is the vault's people's, and its owner's to start", async () => {
+    for (const endpoint of [startRunEndpoint, stopRunEndpoint, listRunsEndpoint, readRunEndpoint, listFindingsEndpoint, listPagesEndpoint, readPageEndpoint]) {
+      expect((await call(endpoint, OTHER, "vault_1")).status, endpoint.def.id).toBe(403);
+      expect((await call(endpoint, PERSON, "vault_x")).status, endpoint.def.id).toBe(404);
+    }
+    expect(startDream).not.toHaveBeenCalled();
+  });
+
+  it("saves a run when Zeroth says it is over, and only for its key", async () => {
+    const done = (key?: string) => dreamDoneEndpoint.handle(new Request("https://markbase.so/api/v1/dream/done", { method: "POST", ...(key && { headers: { authorization: `Bearer ${key}` } }) }), {});
+    expect((await done()).status).toBe(401);
+    expect((await done("other")).status).toBe(401);
+    expect(checkDream).not.toHaveBeenCalled();
+    checkDream.mockResolvedValueOnce({ state: "running", startedAt: null, progress: null });
+    expect(await (await done("key_of_vault_1")).json()).toEqual({ saved: false });
+    checkDream.mockResolvedValueOnce({ state: "idle", finishedAt: "t", error: null });
+    expect(await (await done("key_of_vault_1")).json()).toEqual({ saved: true });
+    checkDream.mockRejectedValueOnce(new ZerothError(500, "down", null));
+    expect((await done("key_of_vault_1")).status).toBe(502);
+  });
 });
 
 describe("a vault's dream", () => {
@@ -95,7 +139,7 @@ describe("a vault's dream", () => {
   });
 
   it("says when there is nothing to read", async () => {
-    startDream.mockResolvedValue(false);
+    startDream.mockResolvedValue({ refused: "nothing_to_read" });
     const answer = await call(startDreamEndpoint, PERSON, "vault_1");
     expect(answer.status).toBe(409);
     expect(answer.body.error).toMatch(/nothing in Knowledge/);
