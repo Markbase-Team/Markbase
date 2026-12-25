@@ -68,6 +68,8 @@ export interface ZerothResult {
   failed: { id: string; error: string }[];
   unchecked: string[];
   memory: ZerothMemory;
+  /** Why it ended before it was through: it reached its spending limit. A document it did not get to is `failed` or `unchecked`. */
+  endedBy?: "limit" | null;
 }
 
 /** What a run found when an agent did it (`ZEROTH_AGENT_LIMIT`). It reads what it chooses, so it says what it is through with, and nothing of the rest. */

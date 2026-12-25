@@ -232,6 +232,13 @@ describe.skipIf(!URL_ || !KEY)("a vault's runs, findings and pages (live)", () =
     }
   }, 60_000);
 
+  it("says when a run of the fixed steps ended at its limit, and which documents it did not get to", async () => {
+    const dev = await developer({ A: "one", B: "two" });
+    const { id: run } = (await dev.start()).body;
+    finish(run, { failed: [{ id: dev.docs.B, error: "The limit was reached." }], endedBy: "limit" });
+    expect((await dev.read(run)).body).toMatchObject({ status: "completed", ended_by: "limit", error: expect.stringContaining("spending limit"), failed: [{ id: dev.docs.B, title: "B" }] });
+  }, 60_000);
+
   it("stops one, and keeps it in the list", async () => {
     const dev = await developer({ A: "one" });
     const { id: run } = (await dev.start()).body;
