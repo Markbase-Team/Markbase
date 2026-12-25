@@ -320,6 +320,20 @@ md.core.ruler.before("text_join", AS_WRITTEN_TOKEN, (state) => {
   }
 });
 
+// `*(*a*)*` is italic inside italic, which the editor holds as one. The parser
+// ends a mark at the first token that closes it, so the inner pair is left out.
+md.core.ruler.push("nested_marks", (state) => {
+  for (const block of state.tokens) {
+    if (!block.children) continue;
+    const depth: Record<string, number> = {};
+    block.children = block.children.filter((tok) => {
+      if (!/^(em|strong|s|mark)_(open|close)$/.test(tok.type)) return true;
+      if (tok.nesting === 1) return (depth[tok.tag] = (depth[tok.tag] ?? 0) + 1) === 1;
+      return --depth[tok.tag] === 0;
+    });
+  }
+});
+
 /** The words of an image's description: `![a *b*](…)` describes it as "a b". */
 const wordsOf = (tokens: Token[] | null): string =>
   (tokens ?? []).map((t) => (t.type === "image" ? wordsOf(t.children) : t.type === "hardbreak" ? " " : t.content)).join("");
