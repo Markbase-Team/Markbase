@@ -126,7 +126,7 @@ describe.skipIf(!URL || !KEY)("the images of a shared document (live)", () => {
   });
 
   it("shows a published page the same ones", async () => {
-    await S.editDocCrdt(doc, "", { actor: { kind: "user", userId: ids.olga, name: "Olga" } }, (d) => acceptRevisions(d, "all"));
+    await S.editDocCrdt(doc, "", { actor: { kind: "user", userId: ids.olga, name: "Olga" } }, (d) => acceptRevisions(d, "all", null));
     const published = await call(H.publishEndpoint, person("olga"), { id: doc }, {});
     expect(published.status, JSON.stringify(published.body)).toBe(200);
     // Its text names assets/secret.png too: Tim put it there, and Olga accepted his words.

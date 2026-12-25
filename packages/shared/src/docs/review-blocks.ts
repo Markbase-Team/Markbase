@@ -5,7 +5,7 @@
 
 import { diffArrays } from "diff";
 import { diff3Merge } from "node-diff3";
-import { unitsOf, type Unit, type UnitChangeKind } from "./inline-changes";
+import { isAddedParagraph, unitsOf, type Unit, type UnitChangeKind } from "./inline-changes";
 import { unitLineRanges, type LineRange } from "./markdown";
 
 /** A revision id that does not name one, or blocks that cannot be found in the source. */
@@ -21,9 +21,8 @@ export interface Blocks {
 
 export function blocksOf(markdown: string): Blocks {
   let units = unitsOf(markdown);
-  // The parser adds an empty paragraph after a text that ends in anything else: it is on no line.
   const ranges = unitLineRanges(markdown);
-  if (units.length === ranges.length + 1 && units.at(-1)?.key === unitsOf("")[0]?.key) units = units.slice(0, -1);
+  if (units.length === ranges.length + 1 && isAddedParagraph(units.at(-1))) units = units.slice(0, -1);
   return { units, ranges: units.length === ranges.length ? ranges : null, lines: markdown.split("\n") };
 }
 
@@ -178,7 +177,7 @@ function gapBetween(x: Piece, y: Piece, target: Blocks, other: Blocks, accepted:
 }
 
 /** Which new sides a text being made takes: a changed or added unit's, by its index now, and a removal's, by the accepted unit's index. */
-interface Takes {
+export interface Takes {
   unit: (c: number) => boolean;
   removal: (a: number, before: number) => boolean;
 }
@@ -218,17 +217,28 @@ function splice(accepted: Blocks, current: Blocks, { changed, removed, aOf }: Al
   return [...out, ...tail].join("\n");
 }
 
+/** Whether revisions between the two texts can be taken one by one. */
+export function canSplice(acceptedText: string, markdown: string): boolean {
+  return blocksOf(acceptedText).ranges !== null && blocksOf(markdown).ranges !== null;
+}
+
+/** `before` with some of the blocks `now` changed: the ones `takes` names. */
+export function takeBlocks(before: Blocks, now: Blocks, alignment: Alignment, takes: Takes): string {
+  return splice(before, now, alignment, takes, "accept");
+}
+
 /**
  * The text `ids` turn into, one way or the other. "accept": the accepted text
- * takes those revisions. "reject": the current text loses them.
+ * takes those revisions. "reject": the current text loses them. An id that
+ * names no revision is refused, or with `lenient` passed over.
  */
-export function spliceRevisions(acceptedText: string, markdown: string, ids: readonly string[], way: "accept" | "reject"): string {
+export function spliceRevisions(acceptedText: string, markdown: string, ids: readonly string[], way: "accept" | "reject", lenient = false): string {
   const accepted = blocksOf(acceptedText);
   const current = blocksOf(markdown);
   const alignment = align(accepted.units, current.units);
   const known = new Set([...alignment.changed.map((x) => `u${x.c}`), ...[...alignment.removed.keys()].map((c) => `r${c}`)]);
   const unknown = ids.find((id) => !known.has(id));
-  if (unknown !== undefined && accepted.ranges && current.ranges) throw new RevisionError(`No revision ${unknown}. Read the document again for its revisions now.`);
+  if (unknown !== undefined && !lenient && accepted.ranges && current.ranges) throw new RevisionError(`No revision ${unknown}. Read the document again for its revisions now.`);
 
   const named = new Set(ids);
   /** Whether a revision's new side is in the text being made. */
@@ -238,7 +248,7 @@ export function spliceRevisions(acceptedText: string, markdown: string, ids: rea
 
 /**
  * The accepted text after an edit that is not tracked, from `previous` to
- * `next`: a person's typing, or any edit while tracking is off. It takes the
+ * `next`: a person's own typing, as they see it, or any edit while tracking is off. It takes the
  * blocks the edit touched and no others. A block that already waited to be
  * accepted still does, the edit in it included: fixing a word in an agent's
  * paragraph is not accepting the paragraph. One the edit deleted waits no more.
@@ -266,5 +276,5 @@ export function foldUntracked(previous: string, acceptedText: string, next: stri
   };
   // Nothing left waiting: the text as it stands, spacing included.
   if (now.changed.every((x) => takes.unit(x.c)) && [...now.removed.values()].flat().every((a) => takes.removal(a, 0))) return next;
-  return splice(accepted, current, now, takes, "accept");
+  return takeBlocks(accepted, current, now, takes);
 }

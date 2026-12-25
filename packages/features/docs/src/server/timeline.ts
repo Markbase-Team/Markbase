@@ -5,6 +5,7 @@ import {
   eventsOfVersions,
   getMarkdown,
   readReview,
+  revisionsOf,
   stepsBetween,
   timelineOf,
   timelineVersion,
@@ -21,7 +22,6 @@ import {
   type TimelineConfirmation,
   type TimelineVersion,
 } from "@markbase/shared/docs";
-import { revisionsOf } from "./revisions";
 
 // A document's timeline as the server answers it, reading a bounded part of
 // its history whatever its age: the newest TIMELINE_VERSIONS versions, and
@@ -35,15 +35,17 @@ import { revisionsOf } from "./revisions";
 
 /** What the timeline answer is asked from, besides the document. */
 export interface TimelineAsk {
+  /** Whose revisions to work out, by the name versions credit (personOf). */
+  viewer: string;
   confirmations: readonly TimelineConfirmation[];
   external: readonly StoredDocEvent[];
   repository: string | null;
 }
 
 /** The archive rows the timeline needs: the listed versions, and the texts of the last check and the baselines. */
-export function timelineNeed(doc: YDoc, ask: { checkVersion: number | null; since: number | null }): ArchiveRange[] {
+export function timelineNeed(doc: YDoc, ask: { viewer: string; checkVersion: number | null; since: number | null }): ArchiveRange[] {
   const anchor = Math.max(timelineWindow(versionCount(doc)) - 1, 0);
-  const review = readReview(doc);
+  const review = readReview(doc, ask.viewer);
   const texts = [ask.checkVersion, ask.since, review?.since ?? null].filter((v): v is number => v !== null);
   return archiveRanges(doc, { texts, from: anchor });
 }
@@ -95,8 +97,8 @@ export function timelineAnswer(doc: YDoc, archived: readonly ArchivedVersion[], 
     ...(checkText === undefined ? {} : { checkText }),
     ...(versionChangesSinceCheck === undefined ? {} : { versionChangesSinceCheck }),
   });
-  const review = readReview(doc);
-  const pending = revisionsOf(doc, review ? versionsFrom(doc, archived, review.since, listed) : listed);
+  const review = readReview(doc, ask.viewer);
+  const pending = revisionsOf(doc, ask.viewer, review ? versionsFrom(doc, archived, review.since, listed) : listed);
   return { timeline, pending, listed, markdown };
 }
 

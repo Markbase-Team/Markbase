@@ -1,8 +1,9 @@
-// Track changes, Word style, for what agents write: their edit takes effect at
-// once and stays marked as a revision, for everyone, until someone accepts it
-// (it becomes the accepted text) or rejects it (the accepted text is written
-// back over it). A person's own edit is accepted as they make it: nobody has
-// to review what they typed themselves. With tracking off, no edit is marked.
+// Track changes, Word style: an edit takes effect at once and stays marked as
+// a revision until someone accepts it (it becomes the accepted text) or rejects
+// it (the accepted text is written back over it). Everybody's edits are, people
+// and agents alike, with one exception: what a person typed is no revision to
+// that person. It is one to everybody else. So the revisions of a document
+// are always worked out for someone, the `viewer`, by the name versions credit.
 //
 // A revision is a change unit (a top-level block, or one item of a top-level
 // list) whose text differs from the accepted text (review-state.ts). Who made
@@ -36,9 +37,11 @@ import {
   type UnitChangeKind,
   type VersionWriterAt,
 } from "./inline-changes";
-import { align, blocksOf, foldUntracked, sourceOf, spliceRevisions } from "./review-blocks";
-import { readFoldedText, readReview, writeFoldedText, writeReview, type ReviewState } from "./review-state";
-import { versionContent, versionCount } from "./versions";
+import { align, blocksOf, canSplice, foldUntracked, sourceOf, spliceRevisions } from "./review-blocks";
+import { acceptWhole, mapAccepted, readReview, writeReview, type ReviewState } from "./review-state";
+import { firstVersionOf } from "./history-totals";
+import { recordEdits, unrecordedEdits } from "./typists";
+import { ownHistory, versionContent, versionCount } from "./versions";
 
 export { RevisionError } from "./review-blocks";
 
@@ -195,45 +198,67 @@ export function ensureReview(doc: Y.Doc): ReviewState {
   return started;
 }
 
-/** The text `accepted` was last brought up to date with; null for a document with no versions. */
-function foldedText(doc: Y.Doc): string | null {
+/**
+ * What `viewer` has accepted, and the versions to work their revisions out
+ * from: `versions`, and one more for each edit nobody recorded yet.
+ */
+function viewFor(doc: Y.Doc, viewer: string | null, versions: readonly TimelineVersion[]): { review: ReviewState | null; versions: readonly TimelineVersion[] } {
+  const review = readReview(doc, viewer);
   const count = versionCount(doc);
-  return count === 0 ? null : (readFoldedText(doc, count) ?? versionContent(doc, count - 1));
+  if (!review || count === 0) return { review, versions };
+  const all = [...versions];
+  let { accepted } = review;
+  let before = versionContent(doc, count - 1);
+  for (const { author, text } of unrecordedEdits(doc)) {
+    all.push({ index: count + all.length - versions.length, at: Date.now(), content: text, author: author ?? undefined });
+    if (!review.tracking || (author !== null && author === viewer)) accepted = foldUntracked(before, accepted, text);
+    before = text;
+  }
+  // Only the viewer touched it since it was accepted: theirs, from before they had an accepted text of their own.
+  const markdown = getMarkdown(doc);
+  const { revisions } = pendingRevisions({ versions: all, review: { ...review, accepted }, markdown });
+  const own = revisions.filter((r) => r.by.every((a) => !a.agent && a.name === viewer)).map((r) => r.id);
+  if (own.length > 0 && canSplice(accepted, markdown)) accepted = spliceRevisions(accepted, markdown, own, "accept");
+  return { review: { ...review, accepted }, versions: all };
 }
 
 /**
- * The review state with the text no version has recorded yet taken as
- * accepted. A version is recorded once typing settles, minutes later, and
- * until then nobody knows whose the text is: it is not marked. If an agent
- * wrote it, it is a revision once its version says so. Everything that shows
- * or settles revisions starts from this, so their ids name the same blocks.
+ * What waits for `viewer` to accept or reject. The CRDT's own versions are
+ * enough: they reach back to the review's `since` (version-archive.ts keeps
+ * them, up to a cap). A reader that has read the archive passes the versions
+ * since the viewer's own `since`. Who made the document (`first`) is version
+ * 0's, wherever it is.
  */
-export function reviewNow(doc: Y.Doc): ReviewState | null {
-  const review = readReview(doc);
-  const folded = foldedText(doc);
-  if (!review || folded === null) return review;
-  return { ...review, accepted: foldUntracked(folded, review.accepted, getMarkdown(doc)) };
+export function revisionsOf(
+  doc: Y.Doc,
+  viewer: string | null,
+  versions: readonly TimelineVersion[] = ownHistory(doc),
+  first: VersionWriterAt | null = firstVersionOf(doc),
+): PendingRevisions {
+  const pending = pendingRevisions({ ...viewFor(doc, viewer, versions), markdown: getMarkdown(doc), first });
+  return { ...pending, changes: { ...pending.changes, latest: versions.at(-1)?.index ?? null } };
 }
 
-/** Write the accepted text, worked out from reviewNow while the document said `markdown`. */
-function writeAccepted(doc: Y.Doc, patch: { accepted: string; since?: number }, markdown: string): void {
-  const count = versionCount(doc);
+/** The accepted text to change: `viewer`'s, with everything written so far recorded under its writer's name. */
+function acceptedToChange(doc: Y.Doc, viewer: string | null): string {
+  recordEdits(doc, unrecordedEdits(doc));
+  ensureReview(doc);
+  return viewFor(doc, viewer, ownHistory(doc)).review!.accepted;
+}
+
+/** Accept revisions, as `viewer` sees them, for everyone: their text becomes the accepted text. "all": everything the document says now. */
+export function acceptRevisions(doc: Y.Doc, ids: readonly string[] | "all", viewer: string | null): void {
   doc.transact(() => {
-    writeReview(doc, patch);
-    // Text no version has yet went in too: the next version starts from here, not from the last one.
-    if (count > 0 && markdown !== foldedText(doc)) writeFoldedText(doc, markdown, count);
+    const accepted = acceptedToChange(doc, viewer);
+    const markdown = getMarkdown(doc);
+    if (ids === "all") {
+      acceptWhole(doc, markdown, Math.max(versionCount(doc) - 1, 0));
+      return;
+    }
+    // Refuses an id the viewer does not see. Someone else's accepted text may not need one of theirs.
+    spliceRevisions(accepted, markdown, ids, "accept");
+    mapAccepted(doc, (text) => withFrontmatterOf(spliceRevisions(text, markdown, ids, "accept", true), markdown));
   });
-}
-
-/** Accept revisions: their text becomes the accepted text. "all": everything the document says now. */
-export function acceptRevisions(doc: Y.Doc, ids: readonly string[] | "all"): void {
-  const { accepted } = reviewNow(doc) ?? ensureReview(doc);
-  const markdown = getMarkdown(doc);
-  if (ids === "all") {
-    writeAccepted(doc, { accepted: markdown, since: Math.max(versionCount(doc) - 1, 0) }, markdown);
-    return;
-  }
-  writeAccepted(doc, { accepted: withFrontmatterOf(spliceRevisions(accepted, markdown, ids, "accept"), markdown) }, markdown);
 }
 
 /**
@@ -244,16 +269,18 @@ export function acceptRevisions(doc: Y.Doc, ids: readonly string[] | "all"): voi
  * when the document does not say it.
  */
 export function applyAcceptedEdit(doc: Y.Doc, edit: AnchoredEdit): void {
-  const { accepted } = reviewNow(doc) ?? ensureReview(doc);
-  const before = getMarkdown(doc);
+  recordEdits(doc, unrecordedEdits(doc));
+  ensureReview(doc);
   applyAnchoredEdit(doc, edit);
-  const parts = accepted.split(edit.quote);
-  if (parts.length === 2) writeAccepted(doc, { accepted: parts.join(edit.insert) }, before);
+  mapAccepted(doc, (text) => {
+    const parts = text.split(edit.quote);
+    return parts.length === 2 ? parts.join(edit.insert) : text;
+  });
 }
 
-/** Reject revisions: the accepted text goes back in their place, as an edit. "all": the whole accepted text. */
-export function rejectRevisions(doc: Y.Doc, ids: readonly string[] | "all"): void {
-  const { accepted } = reviewNow(doc) ?? ensureReview(doc);
+/** Reject revisions, as `viewer` sees them: the accepted text goes back in their place, as an edit. "all": the whole accepted text. */
+export function rejectRevisions(doc: Y.Doc, ids: readonly string[] | "all", viewer: string | null): void {
+  const accepted = acceptedToChange(doc, viewer);
   const markdown = getMarkdown(doc);
   const next = ids === "all" ? accepted : spliceRevisions(accepted, markdown, ids, "reject");
   setMarkdown(doc, withFrontmatterOf(next, markdown));
@@ -261,13 +288,14 @@ export function rejectRevisions(doc: Y.Doc, ids: readonly string[] | "all"): voi
 
 /** Turn tracking on or off. Revisions already there stay either way. */
 export function setTracking(doc: Y.Doc, on: boolean): void {
+  recordEdits(doc, unrecordedEdits(doc));
   ensureReview(doc);
   writeReview(doc, { tracking: on });
 }
 
-/** The text as accepted, with the document's frontmatter: what publishing shows. */
-export function acceptedMarkdown(doc: Y.Doc): string {
-  const review = reviewNow(doc);
+/** The text as `viewer` has it accepted, with the document's frontmatter: what publishing it shows. */
+export function acceptedMarkdown(doc: Y.Doc, viewer: string | null): string {
+  const { review } = viewFor(doc, viewer, ownHistory(doc));
   const markdown = getMarkdown(doc);
   return review ? withFrontmatterOf(review.accepted, markdown) : markdown;
 }

@@ -1,10 +1,9 @@
 import { supabase } from "@markbase/server/supabase";
-import { applyAnchoredEdit, checkpoint, getMarkdown, inKnowledge, inPrivate, isPrivate, setMarkdown, splitFrontmatter, threeWayMerge, versionCount, withFrontmatterOf, type AnchoredEdit, type VaultKind } from "@markbase/shared/docs";
+import { applyAnchoredEdit, checkpoint, getMarkdown, inKnowledge, inPrivate, isPrivate, readReview, setMarkdown, splitFrontmatter, threeWayMerge, versionCount, withFrontmatterOf, type AnchoredEdit, type VaultKind } from "@markbase/shared/docs";
 import { collapseToPrimary } from "@markbase/shared/docs/tab-group";
 import type { Actor } from "./auth";
 import { editDocCrdt, readDocCrdt } from "./doc-crdt";
 import { createDocument, deleteDocument, getDocument, pathFollowingTitle, renameDocument, setDocumentPath, type DocumentRow } from "./documents";
-import { revisionsOf } from "./revisions";
 import { nudgeDocText } from "./sync-nudges";
 import { getVault } from "./vaults";
 
@@ -297,7 +296,7 @@ export async function editAsDream(vaultId: string, docId: string, edit: Anchored
     await editDocCrdt(docId, row.content, { actor: dream(row.owner_id), ...(label && { label }) }, (doc) => {
       // A document's first version is never a revision, so the text as it was must be one before the dream's.
       if (versionCount(doc) === 0) checkpoint(doc, {});
-      if (!revisionsOf(doc).tracking) throw new Refused("not_tracked");
+      if (readReview(doc)?.tracking === false) throw new Refused("not_tracked");
       const before = getMarkdown(doc);
       try {
         applyAnchoredEdit(doc, edit);

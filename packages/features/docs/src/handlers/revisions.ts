@@ -1,10 +1,10 @@
 import { answerFailure } from "@markbase/shared/failure";
 import { acceptRevisions, getMarkdown, rejectRevisions, RevisionError, setTracking, textFingerprint } from "@markbase/shared/docs";
-import { editDocCrdt, readDocCrdt, revisionsAnswer } from "../server";
+import { editDocCrdt, personOf, readDocCrdt, revisionsAnswer } from "../server";
 import { endpoint, type Endpoint } from "./define";
 import { json } from "./respond";
 
-// Track changes, Word style (shared/src/docs/revisions.ts). An agent's edit takes
+// Track changes, Word style (shared/src/docs/revisions.ts). An edit takes
 // effect at once and stays a revision until someone with edit access accepts
 // or rejects it, a person or an agent alike. docs_readDoc lists them.
 
@@ -51,17 +51,18 @@ function reviewEndpoint(way: "accept" | "reject"): Endpoint {
     const which = body.all === true ? "all" : isIds(body.ids) ? body.ids : null;
     if (!which || typeof body.base !== "string") return json({ error: "Say ids or all, and the base the revisions came with." }, 400);
     const base = body.base;
+    const viewer = await personOf(auth.actor);
     try {
       const { result } = await editDocCrdt(id, auth.doc.content, { actor: auth.actor }, (doc) => {
         if (textFingerprint(getMarkdown(doc)) !== base) throw new StaleBase();
-        if (accept) acceptRevisions(doc, which);
-        else rejectRevisions(doc, which);
-        return revisionsAnswer(doc);
+        if (accept) acceptRevisions(doc, which, viewer);
+        else rejectRevisions(doc, which, viewer);
+        return revisionsAnswer(doc, viewer);
       });
       return json(result);
     } catch (e) {
       if (e instanceof StaleBase) {
-        const now = await readDocCrdt(id, auth.doc.content, revisionsAnswer);
+        const now = await readDocCrdt(id, auth.doc.content, (doc) => revisionsAnswer(doc, viewer));
         return json({ error: "The text changed since these revisions were read. Here they are now.", ...now }, 409);
       }
       if (e instanceof RevisionError) return json({ error: e.message }, 422);
@@ -81,10 +82,10 @@ export const trackingEndpoint = endpoint({
   path: "/docs/:id/tracking",
   capability: "editor",
   scope: "write",
-  params: [{ name: "on", type: "boolean", required: true, description: "Whether agents' edits become revisions." }],
+  params: [{ name: "on", type: "boolean", required: true, description: "Whether edits become revisions." }],
   summary: "Turn track changes on or off",
   skill: {
-    whenToUse: "Only when the person asks. Tracking is on by default: an agent's edit stays a revision until someone accepts or rejects it. What a person types is never one.",
+    whenToUse: "Only when the person asks. Tracking is on by default: every edit stays a revision until someone accepts or rejects it, except to the person who typed it.",
     input: "{ on: boolean }",
     output: "{ revisions, tracking, base }",
     example: `curl -s -X PUT -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' -d '{"on":false}' "$BASE/docs/$ID/tracking"`,
@@ -98,10 +99,11 @@ export const trackingEndpoint = endpoint({
   }
   if (typeof body.on !== "boolean") return json({ error: "on (boolean) required" }, 400);
   const on = body.on;
+  const viewer = await personOf(auth.actor);
   try {
     const { result } = await editDocCrdt(id, auth.doc.content, { actor: auth.actor }, (doc) => {
       setTracking(doc, on);
-      return revisionsAnswer(doc);
+      return revisionsAnswer(doc, viewer);
     });
     return json(result);
   } catch (e) {

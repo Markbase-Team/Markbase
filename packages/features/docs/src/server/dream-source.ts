@@ -7,6 +7,7 @@ import { takenChanges } from "./dream-changes";
 import { conflictsOf } from "./conflicts";
 import { dreamFile, dreamPages, filesToRead, isMovedPage, movedOutOfKnowledge, stillInKnowledge } from "./dream-files";
 import { getDocument, type DocumentRow } from "./documents";
+import { ownerDisplayName } from "./owner-name";
 import { searchVault, searchWords } from "./search-vault";
 import { olderTimelineEvents, olderTimelineNeed } from "./timeline";
 import { getVault } from "./vaults";
@@ -180,12 +181,13 @@ const fingerprint = (text: string) => createHash("sha256").update(text).digest("
 async function textOf(row: DocumentRow, version: string | null): Promise<{ text: string; acceptedText: string; version: string } | null> {
   const [number, print] = version?.split("-") ?? [];
   const wanted = (count: number) => (print ? [Number(number) - 1, Number(number)] : [Number(number)]).filter((i) => i >= 0 && i < count);
+  const owner = await ownerDisplayName(row.owner_id);
   return readDocWithArchive(
     row.id,
     row.content,
     (doc, archived) => {
       const text = getMarkdown(doc);
-      if (version === null || fingerprint(text) === print) return { text, acceptedText: acceptedMarkdown(doc), version: `${versionCount(doc)}-${fingerprint(text)}` };
+      if (version === null || fingerprint(text) === print) return { text, acceptedText: acceptedMarkdown(doc, owner), version: `${versionCount(doc)}-${fingerprint(text)}` };
       const old = wanted(versionCount(doc)).map((i) => versionText(archived, doc, i)).find((t) => !print || fingerprint(t) === print);
       return old === undefined ? null : { text: old, acceptedText: old, version };
     },

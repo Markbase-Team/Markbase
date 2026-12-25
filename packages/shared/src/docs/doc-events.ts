@@ -216,11 +216,12 @@ export function durationText(seconds: number): string {
 }
 
 /** Who a version credits, as the timeline names them. */
-export function versionActor(v: { author?: string; agents?: string[]; mixed?: boolean }): EventActor {
+export function versionActor(v: { author?: string; agents?: string[]; mixed?: boolean; onDisk?: true }): EventActor {
   const agents = (v.agents ?? []).map(agentName).join(" + ");
   if (agents && !v.mixed) return { name: v.author ? `${v.author}'s ${agents}` : agents, agent: true };
   if (agents && v.mixed) return { name: `${v.author ?? "Someone"} + ${agents}`, agent: true };
-  return { name: v.author ?? "Someone", agent: false };
+  // Who wrote a file on someone's computer is not known: not their own typing, then.
+  return { name: v.onDisk ? `${v.author ?? "Someone"} (file)` : (v.author ?? "Someone"), agent: false };
 }
 
 /** The actor of a confirmation: `human:<id>` with the resolved name, `agent:<tool>` by its label. */

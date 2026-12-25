@@ -188,22 +188,22 @@ describe("publishedTabText", () => {
 const OWNER: Actor = { kind: "user", userId: "owner_1", name: "Jessie" };
 
 describe("publishing pins a version", () => {
-  it("publishes what a person typed a moment ago, whoever publishes it", async () => {
+  it("publishes what the publisher typed, and not what a teammate did", async () => {
     const { getPublishedTabs, publishDocument } = await import("../src/server/publish");
     const { restore } = await import("@markbase/shared/docs/sync");
-    const { listVersions } = await import("@markbase/shared/docs");
-    const claude: Actor = { kind: "agent", userId: "owner_1", name: "Claude" };
-    for (const by of [OWNER, claude]) {
+    const { listVersions, noteTypist } = await import("@markbase/shared/docs");
+    for (const [name, shown] of [[OWNER.name, "# Launch Post\n\nTyped just now.\n"], ["Sam", "# Launch Post\n"]]) {
       crdt.clear();
       rows.splice(0, rows.length, row({ published_at: null, public_slug: null }));
       crdt.set("d1", crdtOf("# Launch Post\n"));
       const { slug } = await publishDocument("d1", OWNER);
       const live = restore(crdt.get("d1")!);
+      noteTypist(live, name);
       setMarkdown(live, "# Launch Post\n\nTyped just now.\n", "editor");
       crdt.set("d1", snapshot(live));
-      await publishDocument("d1", by);
-      expect((await getPublishedTabs(slug))?.tabs[0].content).toBe("# Launch Post\n\nTyped just now.\n");
-      expect(listVersions(restore(crdt.get("d1")!)).at(-1)?.agents).toBeUndefined();
+      await publishDocument("d1", OWNER);
+      expect((await getPublishedTabs(slug))?.tabs[0].content).toBe(shown);
+      expect(listVersions(restore(crdt.get("d1")!)).at(-1)).toMatchObject({ author: name, label: "Published" });
     }
   });
 
@@ -227,11 +227,8 @@ describe("publishing pins a version", () => {
     expect(state).toMatchObject({ version: 0, behind: true });
     expect(state.versions).toHaveLength(1);
 
-    // An agent's edit: publishing again takes a new version, but the page shows
-    // the accepted text: the edit is a revision nobody accepted yet (track changes).
-    const { checkpoint } = await import("@markbase/shared/docs");
-    checkpoint(live, { author: "Jessie", agents: ["claude"] });
-    crdt.set("d1", snap(live));
+    // Publishing again takes a new version, but the page shows the accepted
+    // text: the edit is a revision nobody accepted yet (track changes).
     const again = await publishDocument("d1", OWNER);
     expect(again.version).toBe(1);
     expect((await getPublishedTabs(slug))?.tabs[0].content).toBe("# Launch Post\n\nReady to ship.\n");
@@ -240,7 +237,7 @@ describe("publishing pins a version", () => {
     // Accepted, it is published the next time.
     const { acceptRevisions } = await import("@markbase/shared/docs");
     const reviewed = restore(crdt.get("d1")!);
-    acceptRevisions(reviewed, "all");
+    acceptRevisions(reviewed, "all", null);
     crdt.set("d1", snap(reviewed));
     expect((await publishDocument("d1", OWNER)).version).toBe(1);
     expect((await getPublishedTabs(slug))?.tabs[0].content).toContain("half-finished thought");

@@ -154,7 +154,7 @@ export function useCrdtSync(
       // refuses it, so an open window never credits it to the person reading.
       // A corrupted version entry does not break live sync: the tracker starts
       // history fresh, and content, comments and new versions keep working.
-      const versions = new VersionTracker(doc, EDITOR_ORIGIN);
+      const versions = new VersionTracker(doc, EDITOR_ORIGIN, () => authorRef.current);
       // A version holds the whole text, so this window has to have all of it
       // first: one recorded from a window that had missed edits reads as if
       // the person deleted them. When the server cannot be asked, the version

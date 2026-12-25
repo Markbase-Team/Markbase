@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { configureSupabase } from "@markbase/server/supabase";
-import { acceptedMarkdown, getMarkdown, listVersions, rejectRevisions, setMarkdown, setTracking } from "@markbase/shared/docs";
+import { acceptedMarkdown, getMarkdown, listVersions, rejectRevisions, revisionsOf, setMarkdown, setTracking } from "@markbase/shared/docs";
 import type { Actor } from "../src/server/auth";
 import { newRunNotes } from "../src/server/dream-runs";
 import type { ZerothFinding, ZerothTarget } from "../src/server/zeroth";
@@ -68,11 +68,11 @@ describe.skipIf(!URL || !KEY)("disagreements between documents (live)", () => {
     expect(await apply([found])).toBe(true);
     expect(await text(old)).toContain("The trial is **14** days.");
     expect(await text(now)).toBe("The trial is 14 days.");
-    const history = await S.readDocCrdt(old, "", (doc) => ({ last: listVersions(doc).at(-1), pending: S.revisionsOf(doc).revisions.length }));
+    const history = await S.readDocCrdt(old, "", (doc) => ({ last: listVersions(doc).at(-1), pending: revisionsOf(doc, null).revisions.length }));
     expect(history).toMatchObject({ last: { label: "Updated from T1", agents: ["Dream"] }, pending: 1 });
     expect(await C.conflictsOf(old)).toEqual([]);
 
-    await S.editDocCrdt(old, "", { actor: me }, (doc) => rejectRevisions(doc, "all"));
+    await S.editDocCrdt(old, "", { actor: me }, (doc) => rejectRevisions(doc, "all", null));
     // The next run reports it again, and the same passage against another document too.
     await C.retrySkippedConflicts((await S.getDocument(old))!.vault_id!);
     const again = between("outdated", [old, "The trial is **30** days.", "The trial is **14** days."], [more, "Trial: 14 days."]);
@@ -87,7 +87,7 @@ describe.skipIf(!URL || !KEY)("disagreements between documents (live)", () => {
     await edit(plan, "Trial: 20 days.");
     await apply([between("outdated", [plan, "Trial: 20 days.", "Trial: 14 days."], [now, "Trial is 14 days."])]);
     expect(await text(plan)).toBe("Trial: 14 days.");
-    await S.editDocCrdt(plan, "", { actor: me }, (doc) => rejectRevisions(doc, "all"));
+    await S.editDocCrdt(plan, "", { actor: me }, (doc) => rejectRevisions(doc, "all", null));
     await apply([between("outdated", [plan, "Trial: 30 days.", "Trial: 14 days."], [now, "Trial is 14 days."])]);
     expect(await text(plan)).toBe("Trial: 30 days.");
     expect(await C.conflictsOf(plan)).toMatchObject([{ newer: "other" }]);
@@ -165,7 +165,7 @@ describe.skipIf(!URL || !KEY)("disagreements between documents (live)", () => {
     expect(await S.settleConflict(fromB, "this", me)).toBe(true);
     expect([await text(a), await text(b)]).toEqual(["Discount: 15%.", "Discount: 15%."]);
     // Their choice is accepted as they make it: the next dream reads accepted text.
-    expect(await S.readDocCrdt(a, "", (doc) => [S.revisionsOf(doc).revisions, acceptedMarkdown(doc)])).toEqual([[], "Discount: 15%."]);
+    expect(await S.readDocCrdt(a, "", (doc) => [revisionsOf(doc, null).revisions, acceptedMarkdown(doc, null)])).toEqual([[], "Discount: 15%."]);
     expect(await S.readDocCrdt(a, "", (doc) => listVersions(doc).at(-1)?.author)).toBe("Person");
     await apply([found]);
     expect(await states()).toEqual({ [found.id]: "settled" });

@@ -50,6 +50,8 @@ export interface VersionEntry {
   author?: string;
   agents?: string[];
   mixed?: boolean;
+  /** Written into a file on the author's computer: by them in another editor, or by an agent that did not say so. */
+  onDisk?: true;
   /** The complete markdown — a keyframe. */
   full?: string;
   /** A unified diff from the PREVIOUS version's markdown. */
@@ -73,6 +75,8 @@ export interface VersionMeta {
   agents?: string[];
   /** With `agents`: the person edited in this version too, so it is not all the agents'. */
   mixed?: boolean;
+  /** Written into a file on the author's computer, by no agent that said so. */
+  onDisk?: true;
   added: number;
   removed: number;
 }
@@ -137,6 +141,7 @@ export function versionMeta(e: VersionEntry, index: number): VersionMeta {
     ...(e.author === undefined ? {} : { author: e.author }),
     ...(e.agents === undefined ? {} : { agents: e.agents }),
     ...(e.mixed === undefined ? {} : { mixed: e.mixed }),
+    ...(e.onDisk === undefined ? {} : { onDisk: e.onDisk }),
     added: e.added,
     removed: e.removed,
   };
@@ -230,12 +235,19 @@ export function versionContents(doc: Y.Doc): string[] {
   return contentsOf(log(doc).toArray());
 }
 
+/** The versions the CRDT holds, each with its text and its index in the whole history. */
+export function ownHistory(doc: Y.Doc): (VersionMeta & { content: string })[] {
+  const contents = versionContents(doc);
+  return listVersions(doc).map((v, i) => ({ ...v, content: contents[i] }));
+}
+
 /** Who and what a version is credited to, and when. */
 export interface VersionCredit {
   label?: string;
   author?: string;
   agents?: string[];
   mixed?: boolean;
+  onDisk?: true;
   at?: number;
 }
 
@@ -287,6 +299,7 @@ export function appendVersion(
     ...(meta.author === undefined ? {} : { author: meta.author }),
     ...(meta.agents === undefined || meta.agents.length === 0 ? {} : { agents: meta.agents }),
     ...(meta.mixed === true && meta.agents !== undefined && meta.agents.length > 0 ? { mixed: true } : {}),
+    ...(meta.onDisk ? { onDisk: true as const } : {}),
     added,
     removed,
   };
@@ -301,8 +314,8 @@ export function appendVersion(
   else entry.full = markdown;
 
   doc.transact(() => {
-    // No agent in it: a person's own edit, which is not tracked.
-    noteVersion(doc, previous, markdown, count === 0 ? null : count - 1, entry.agents === undefined);
+    const typist = entry.agents === undefined && !entry.onDisk ? (entry.author ?? null) : null;
+    noteVersion(doc, previous, markdown, count === 0 ? null : count - 1, typist);
     entries.push([entry]);
   });
   return true;

@@ -41,7 +41,7 @@ vi.mock("../src/server/conflicts", () => ({
 }));
 
 const { seedWelcomeDoc, welcomeAfterAgentEdit, WELCOME_AGENT_EDIT } = await import("../src/server/welcome");
-const { revisionsOf } = await import("../src/server/revisions");
+const { revisionsOf } = await import("@markbase/shared/docs");
 
 beforeEach(async () => {
   docs.clear();
@@ -52,7 +52,7 @@ const tour = () => created.find((d) => d.path === TOUR_DOC_PATH)!;
 
 describe("a new account's first documents", () => {
   it("arrive with an agent's edits to accept or reject, credited to Markbase's Claude", () => {
-    const { revisions, tracking } = revisionsOf(docs.get(tour().id)!);
+    const { revisions, tracking } = revisionsOf(docs.get(tour().id)!, null);
     expect(tracking).toBe(true);
     expect(revisions).toHaveLength(WELCOME_AGENT_EDIT.length);
     expect(revisions.map((r) => r.kind).sort()).toEqual(["changed", "changed", "removed", "removed"]);

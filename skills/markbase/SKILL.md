@@ -70,8 +70,8 @@ concurrently; re-read and re-apply. If you have a real question for the human,
 
 ## Text nobody has confirmed
 
-Every edit takes effect at once. An agent's stays marked until someone accepts
-or rejects it; what a person types is not marked. When a document you read has some, the answer starts with
+Every edit takes effect at once and stays marked until someone accepts or
+rejects it, except to the person who typed it. When a document you read has some, the answer starts with
 `unconfirmed`: a note, and which passages (`revisions`, or `passages` when you
 may only view). Tell the person that text is unconfirmed and ask them before you
 rely on it. If you can edit the document, accept or reject it as they say.
@@ -189,7 +189,7 @@ curl -s -X POST -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' \
 ### Read one document (markdown + current version)
 `GET /docs/:id` · role: **viewer** · scope: read
 
-- **When:** Always read before you edit — you quote from the current text. Every edit takes effect at once, and an agent's, yours included, stays a revision until someone accepts or rejects it (what a person types is accepted already): `revisions` says what changed, when and by whom; `content` is the text as it stands. When there is `unconfirmed`, ask the person about that text before you rely on it.
+- **When:** Always read before you edit — you quote from the current text. Every edit, yours included, takes effect at once and stays a revision until someone accepts or rejects it: `revisions` says what changed, when and by whom, without what the person you work for typed themselves; `content` is the text as it stands. When there is `unconfirmed`, ask the person about that text before you rely on it.
 - **Output:** { doc: { id, title, url, content: markdown, version }, revisions: [{ id, kind: added | changed | format | removed, was, now, at, by: [{ name, agent }], edits }], tracking, revisions_base, unconfirmed?: { note, passages? }, capability }
 
 ```bash
@@ -287,7 +287,7 @@ curl -s -X POST -H "$AUTH" -H "$CLIENT" "$BASE/docs/$ID/verify"
 ### Timeline: what happened to the document, who last checked it, what changed since
 `GET /docs/:id/timeline` · role: **viewer** · scope: read
 
-- **When:** To see what happened to a document before relying on it or changing it: every edit with its new text, every property change, who checked it and when, and the pull requests and incidents linked to it, with the tools' own times. changes_since counts what outdates the text since the last check; changed_blocks are the blocks of the text that changed since. changes says what changed in each block and who changed it: by default the pending revisions (track changes: an agent's edit stays one until someone accepts or rejects it), or since version `since`, or since the last check with since=check.
+- **When:** To see what happened to a document before relying on it or changing it: every edit with its new text, every property change, who checked it and when, and the pull requests and incidents linked to it, with the tools' own times. changes_since counts what outdates the text since the last check; changed_blocks are the blocks of the text that changed since. changes says what changed in each block and who changed it: by default the pending revisions (track changes: every edit stays one until someone accepts or rejects it, except to the person who typed it), or since version `since`, or since the last check with since=check.
 - **Input:** `?since=<version index> | check (optional); ?before=<version index> for the edits before the ones listed`
 - **Output:** { events: [{ id, kind, source, at, actor: { name, agent }, title?, ref?, url?, fields, link }], last_check: { id, by, name, at, version } | null, changes_since, changed_blocks: [number], changes: { mode, since, from, latest, created, units: [{ index, kind, was, authors, edits, churn }], removed: [{ before, texts, authors, at }], total }, review?: { tracking, base }, older? } — events list the newest 200 versions' edits; older, when set, is the version to ask ?before= with for the ones before. With ?before: { events, older? }
 
@@ -388,7 +388,7 @@ curl -s -X POST -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' \
 ### Turn track changes on or off
 `PUT /docs/:id/tracking` · role: **editor** · scope: write
 
-- **When:** Only when the person asks. Tracking is on by default: an agent's edit stays a revision until someone accepts or rejects it. What a person types is never one.
+- **When:** Only when the person asks. Tracking is on by default: every edit stays a revision until someone accepts or rejects it, except to the person who typed it.
 - **Input:** `{ on: boolean }`
 - **Output:** { revisions, tracking, base }
 
