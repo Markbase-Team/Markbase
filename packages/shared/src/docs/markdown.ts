@@ -18,7 +18,7 @@ import {
 import { docSchema } from "./schema";
 import { MENTION_HREF_PREFIX } from "./extensions";
 import { AS_WRITTEN, nestInline } from "./inline-nesting";
-import { markbaseRules } from "./markdown-rules";
+import { markbaseRules, TASK_RE } from "./markdown-rules";
 import { WIKI_EMBED_TOKEN, wikiEmbedPlugin, type WikiEmbedMeta } from "./wiki-embed";
 import type { DocJSON, JSONValue } from "./types";
 
@@ -55,6 +55,9 @@ interface WriterState {
 }
 const writer = (state: MarkdownSerializerState): WriterState => state as unknown as WriterState;
 
+/** The lists written with `-`. */
+const DASHED = new Set(["bulletList", "taskList"]);
+
 /**
  * A list, each item's lines indented by the width of its own marker.
  * `state.renderList` takes one width for all of them, so a list that reached 10
@@ -62,7 +65,10 @@ const writer = (state: MarkdownSerializerState): WriterState => state as unknown
  */
 function renderList(state: MarkdownSerializerState, list: Node, marker: (index: number) => string): void {
   const w = writer(state);
-  if (w.closed?.type === list.type) w.flushClose(3);
+  const before = w.closed?.type.name;
+  if (before === list.type.name) w.flushClose(3);
+  // Boxes and plain items of one list: see transformTaskLists.
+  else if (before && DASHED.has(before) && DASHED.has(list.type.name)) w.flushClose(1);
   else if (w.inTightList) w.flushClose(1);
   const outer = w.inTightList;
   w.inTightList = true;
@@ -435,17 +441,10 @@ const parser = new MarkdownParser(docSchema, md, {
 // ---- Public API ------------------------------------------------------------
 
 // markdown-it (CommonMark) parses "- [ ] todo" as a normal bullet item with the
-// literal text "[ ] todo". Convert bullet lists whose items are all checkboxes
-// into interactive taskList/taskItem nodes, stripping the "[ ] "/"[x] " prefix.
-// The trailing \s+ is optional because an EMPTY checkbox has nothing after it.
-// docToMarkdown writes one as "- [ ] " and markdown-it strips that trailing
-// space, leaving the item's text as exactly "[ ]". Requiring whitespace there
-// meant a checkbox you had not typed into yet failed to parse back — and since
-// a list only becomes a taskList when EVERY item is one, a single empty box
-// turned the whole list, filled items and all, into plain bullets showing the
-// literal text "[ ]". GitHub renders a bare "- [ ]" as an empty checkbox too.
-const TASK_RE = /^\[([ xX])\](\s+|$)/;
-
+// literal text "[ ] todo". Convert those items into interactive
+// taskList/taskItem nodes, stripping the "[ ] "/"[x] " prefix. A list that mixes
+// them with plain items becomes a taskList and a bulletList side by side, since
+// the schema has no list that holds both; renderList writes them back as one.
 function isTaskItem(item: Node): boolean {
   if (item.type.name !== "listItem") return false;
   const para = item.firstChild;
@@ -489,15 +488,25 @@ function toTaskItem(item: Node): Node {
 function transformTaskLists(node: Node): Node {
   if (node.isText || node.isLeaf) return node;
   const children: Node[] = [];
-  node.forEach((child) => children.push(transformTaskLists(child)));
-  if (
-    node.type.name === "bulletList" &&
-    children.length > 0 &&
-    children.every(isTaskItem)
-  ) {
-    return docSchema.node("taskList", null, children.map(toTaskItem));
-  }
+  node.forEach((child) => {
+    const next = transformTaskLists(child);
+    children.push(...(next.type.name === "bulletList" ? splitTasks(next) : [next]));
+  });
   return node.copy(Fragment.fromArray(children));
+}
+
+/** A bullet list as the runs of boxes and of plain items it is made of. */
+function splitTasks(list: Node): Node[] {
+  const runs: Array<{ tasks: boolean; items: Node[] }> = [];
+  list.forEach((item) => {
+    const tasks = isTaskItem(item);
+    const last = runs.at(-1);
+    if (last?.tasks === tasks) last.items.push(item);
+    else runs.push({ tasks, items: [item] });
+  });
+  return runs.map(({ tasks, items }) =>
+    tasks ? docSchema.node("taskList", null, items.map(toTaskItem)) : list.copy(Fragment.fromArray(items))
+  );
 }
 
 // The editor keeps a trailing paragraph so the cursor can rest after the last

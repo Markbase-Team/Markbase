@@ -3,7 +3,7 @@ import markdownItMark from "markdown-it-mark";
 import type Token from "markdown-it/lib/token.mjs";
 import { isVideoSrc, videoPlayerAttrs } from "./media";
 import { citationQuotesAt, citationTitle, isCitationTarget } from "./citations";
-import { markbaseRules } from "./markdown-rules";
+import { markbaseRules, TASK_RE } from "./markdown-rules";
 import { WIKI_EMBED_TOKEN, wikiEmbedPlugin } from "./wiki-embed";
 
 // Lightweight markdown → HTML for the public published page. No tiptap here, so
@@ -96,6 +96,24 @@ md.core.ruler.after("linkify", "citation", (state) => {
     }
   }
 });
+// `- [x] done`: a box, as the editor draws it. Before text_join, while the
+// bracket of `\[ ]`, which its author escaped, is still a token of its own.
+md.core.ruler.before("text_join", "task_box", (state) => {
+  state.tokens.forEach((item, i) => {
+    const text = state.tokens[i + 2]?.children?.[0];
+    if (item.type !== "list_item_open" || state.tokens[i + 1].type !== "paragraph_open" || text?.type !== "text") return;
+    const found = TASK_RE.exec(text.content);
+    if (!found) return;
+    text.content = text.content.slice(found[0].length);
+    const box = new state.Token("task_box", "input", 0);
+    box.meta = { checked: found[1] !== " " };
+    state.tokens[i + 2].children!.unshift(box);
+    item.attrJoin("class", "task-item");
+  });
+});
+md.renderer.rules.task_box = (tokens, idx) =>
+  `<input type="checkbox" disabled${(tokens[idx].meta as { checked: boolean }).checked ? " checked" : ""}> `;
+
 // Obsidian's `![[diagram.png|300]]`: a picture (or a player) at its size.
 md.renderer.rules[WIKI_EMBED_TOKEN] = (tokens, idx) => {
   const token = tokens[idx];

@@ -49,6 +49,7 @@ import {
 import type * as Y from "yjs";
 import { useCrdtSync } from "./use-crdt-sync";
 import { YUndo } from "./y-undo";
+import { BareLinks } from "./bare-links";
 import { WikiLink, type OpenWikiLink } from "./wiki-link";
 import { CitationChip, citationAt } from "./citation-chip";
 import { useVaultMedia } from "./use-vault-media";
@@ -320,6 +321,8 @@ export const DocEditor = forwardRef<
       YUndo.configure({ getManager: getUndoManager }),
       // `[[wiki-link]]` → ⌘/Ctrl+click opens the referenced doc.
       WikiLink.configure({ onNavigate: navigateWikiLink }),
+      // A bare https://… is drawn as a link.
+      BareLinks,
       // `[title](doc): "quote"` → a chip with the quote as its tooltip; click opens the passage.
       CitationChip,
     ],

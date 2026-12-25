@@ -243,6 +243,16 @@ a[href^="agent:"] {
   margin-bottom: 0;
 }
 
+/* The same boxes on a published page (html.ts), where the bullet would be. */
+.task-item {
+  list-style: none;
+}
+.task-item > input,
+.task-item > p > input {
+  margin: 0 0.45rem 0 -1.3rem;
+  vertical-align: middle;
+}
+
 /* Find-in-document (Cmd+F): every match gets a soft lime highlight; the current
    one is solid lime with dark ink, on-brand and legible in light and dark. */
 .ProseMirror .search-match {

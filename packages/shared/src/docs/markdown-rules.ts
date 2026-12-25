@@ -1,4 +1,4 @@
-import type MarkdownIt from "markdown-it";
+import MarkdownIt from "markdown-it";
 import type Token from "markdown-it/lib/token.mjs";
 import cjkFriendly from "markdown-it-cjk-friendly";
 
@@ -8,6 +8,31 @@ import cjkFriendly from "markdown-it-cjk-friendly";
 
 /** `[^1]:` at the start of a line: a footnote, not the address of a link named `^1`. */
 const FOOTNOTE_DEFINITION = /^\[\^[^\]\s]+\]:/;
+
+/**
+ * The box an item of a to-do list opens with. An empty one has nothing after it:
+ * markdown-it takes the space off `- [ ] `, so the text is exactly `[ ]`.
+ */
+export const TASK_RE = /^\[([ xX])\](\s+|$)/;
+
+/**
+ * Which bare addresses are links: `https://…`, `www.…` and an email, as on
+ * GitHub. Left to guess, linkify-it takes any word that ends like a domain, so
+ * README.md became a link to a website in Moldova.
+ */
+function linkOnlyAddresses({ linkify }: MarkdownIt): void {
+  linkify.set({ fuzzyLink: false });
+  linkify.add("www.", {
+    validate: (text, pos, self) => {
+      const { src_domain, src_domain_root, src_port, src_host_terminator, src_path } = self.re as unknown as Record<string, string>;
+      const host = new RegExp(`^(?:(?:${src_domain})\\.)*${src_domain_root}${src_port}${src_host_terminator}${src_path}`, "i");
+      return host.exec(text.slice(pos))?.[0].length ?? 0;
+    },
+    normalize: (match) => {
+      match.url = `http://${match.url}`;
+    },
+  });
+}
 
 const BREAK_TAG = /<br\s*\/?>/i;
 
@@ -27,6 +52,7 @@ export function markbaseRules(md: MarkdownIt): void {
   // `**注意：**世界` is bold. CommonMark decides what `**` opens and closes by the
   // spaces around it, which Chinese and Japanese do not write.
   md.use(cjkFriendly);
+  linkOnlyAddresses(md);
 
   // CommonMark reads `[^1]: https://example.com` as a link's address and takes
   // the line out of the document, so saving deleted the footnote. It is a
@@ -46,4 +72,11 @@ export function markbaseRules(md: MarkdownIt): void {
       else if (inCell && tok.children) tok.children = withBreaks(tok.children, state.Token);
     }
   });
+}
+
+const { linkify } = new MarkdownIt().use(markbaseRules);
+
+/** The bare addresses in a text, as a published page links them. */
+export function addressesIn(text: string): Array<{ from: number; to: number; url: string }> {
+  return (linkify.match(text) ?? []).map((m) => ({ from: m.index, to: m.lastIndex, url: m.url }));
 }
