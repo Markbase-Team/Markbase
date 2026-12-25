@@ -56,13 +56,15 @@ export async function generateMetadata({
       images: [
         post.video
           ? { url: post.video.poster, width: post.video.width, height: post.video.height, alt: post.video.label }
-          : { url: BLOG_IMAGE.path, width: BLOG_IMAGE.width, height: BLOG_IMAGE.height, alt: "Markbase" },
+          : post.image
+            ? { url: post.image.src, width: post.image.width, height: post.image.height, alt: post.image.alt }
+            : { url: BLOG_IMAGE.path, width: BLOG_IMAGE.width, height: BLOG_IMAGE.height, alt: "Markbase" },
       ],
       ...(post.video
         ? { videos: [{ url: `${siteUrl()}${post.video.mp4}`, width: post.video.width, height: post.video.height, type: "video/mp4" }] }
         : {}),
     },
-    twitter: { card: post.video ? "summary_large_image" : "summary", title: post.title, description: post.summary },
+    twitter: { card: post.video || post.image ? "summary_large_image" : "summary", title: post.title, description: post.summary },
   };
 }
 
@@ -150,6 +152,21 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
                 {post.video.webm && <source src={post.video.webm} type="video/webm" />}
                 <source src={post.video.mp4} type="video/mp4" />
               </video>
+            </figure>
+          )}
+
+          {post.image && (
+            <figure className="max-w-3xl">
+              <a href={post.image.src}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  className="h-auto w-full rounded-[28px]"
+                  src={post.image.src}
+                  width={post.image.width}
+                  height={post.image.height}
+                  alt={post.image.alt}
+                />
+              </a>
             </figure>
           )}
 
