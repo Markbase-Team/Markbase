@@ -95,6 +95,22 @@ describe("blogPostingData", () => {
     expect(data).not.toHaveProperty("about");
     expect(data).not.toHaveProperty("keywords");
   });
+
+  it("names a post's author as a Person working for Markbase, with their profiles", () => {
+    const data = blogPostingData({ ...post, author: { name: "Ada", role: "founder", sameAs: ["https://example.com/ada"] } });
+    expect(data.author).toEqual({
+      "@type": "Person",
+      name: "Ada",
+      jobTitle: "founder",
+      worksFor: expect.objectContaining({ "@type": "Organization", name: "Markbase" }),
+      sameAs: ["https://example.com/ada"],
+    });
+  });
+
+  it("leaves out sameAs when the author has no profiles, and keeps Markbase as the author when there is none", () => {
+    expect(blogPostingData({ ...post, author: { name: "Ada", role: "founder" } }).author).not.toHaveProperty("sameAs");
+    expect(blogPostingData(post).author).toEqual(expect.objectContaining({ "@type": "Organization", name: "Markbase" }));
+  });
 });
 
 describe("blogPageData", () => {

@@ -1,8 +1,10 @@
 Claude Code does not remember your last session. Each new session starts with an empty context and reads a few files on the way in, mainly `CLAUDE.md`. So memory across sessions in Claude Code means one thing in practice: write what should carry over into a file Claude Code reads at the start, and keep that file current.
 
-## What Claude Code carries from one session to the next
+## What does Claude Code remember between sessions?
 
-- **Your `CLAUDE.md` files.** A project `CLAUDE.md` in the repository, and a personal one in `~/.claude/`, are loaded at the start of every session. A `CLAUDE.md` can pull in other files with `@path/to/file`, so a short one can point at longer documents.
+Anthropic's [Claude Code memory documentation](https://code.claude.com/docs/en/memory) describes the files it loads at startup. In short:
+
+- **Your `CLAUDE.md` files.** A project `CLAUDE.md` in the repository, and a personal one in `~/.claude/`, are loaded at the start of every session. From v2.1.277 a project `AGENTS.md` is read instead when there is no project `CLAUDE.md`. A `CLAUDE.md` can pull in other files with `@path/to/file`, so a short one can point at longer documents.
 - **Notes it keeps for itself.** Recent versions of Claude Code can save notes about a project as they work and read them back next time. They are useful for small facts, and they are private to your machine and your account.
 - **The code itself.** Claude Code can read your repository, commit history and anything else on disk. Everything it learns that way it learns again, each session.
 
@@ -10,7 +12,7 @@ What it does not carry: the conversation. The reasoning behind a decision, the a
 
 Long sessions have the same problem from the inside. When the context fills up, Claude Code compacts it into a summary, and details drop out of the summary. That is when it starts asking things you already answered.
 
-## What to write down, and where
+## What should you write down, and where?
 
 Not everything belongs in `CLAUDE.md`. It is loaded into every session, so a long one costs context and buries the rules that matter.
 
@@ -24,7 +26,7 @@ Not everything belongs in `CLAUDE.md`. It is loaded into every session, so a lon
 
 The last three change every week, and they are what you end up re-explaining. Keep them as separate documents, name them in `CLAUDE.md`, and tell Claude Code to update them when they change: *"When we change the plan or make a decision, update docs/plan.md before you finish."*
 
-## When files in the repository stop being enough
+## When do files in the repository stop being enough?
 
 Plan and decision files in the repository work well for one person and one agent. They strain in three situations:
 
@@ -66,7 +68,7 @@ Yes, if they read and write the same documents. Files in one repository work for
 
 ### Should memory go in CLAUDE.md or AGENTS.md?
 
-Rules for every agent can go in `AGENTS.md`, which Codex, Cursor and others read, with `CLAUDE.md` importing it so Claude Code reads the same thing. See [CLAUDE.md vs AGENTS.md](/blog/claude-md-vs-agents-md).
+Rules for every agent can go in `AGENTS.md`, which Codex, Cursor and others read. Recent Claude Code versions read it too when there is no `CLAUDE.md`; if you keep both, import `AGENTS.md` from `CLAUDE.md`. See [CLAUDE.md vs AGENTS.md](/blog/claude-md-vs-agents-md).
 
 ## Related reading
 

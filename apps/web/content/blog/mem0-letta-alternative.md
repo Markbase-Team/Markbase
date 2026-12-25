@@ -12,14 +12,14 @@ Mem0 and Letta give an agent memory: Mem0 extracts facts from conversations and 
 | Who changed what | Memory history | Agent state history | Every line credited to its person or agent |
 | Open source | Yes | Yes | Yes, Apache-2.0 |
 
-## What Mem0 and Letta are built for
+## What are Mem0 and Letta built for?
 
-- **Mem0 is a memory layer for apps you build.** Your agent sends it conversations, Mem0 uses a model to pull out facts worth keeping, such as a user's preferences, and your agent searches them before answering. It suits a support bot that should remember a customer, or an assistant that should remember a person across chats.
-- **Letta is a way to build agents with memory.** It grew out of the MemGPT research project. Agents built on it keep core memory in context and move older material to archival storage, editing both with tools as they run. It suits long-running agents you design and host yourself.
+- **[Mem0](https://github.com/mem0ai/mem0) is a memory layer for apps you build.** Your agent sends it conversations, Mem0 uses a model to pull out facts worth keeping, such as a user's preferences, and your agent searches them before answering. It suits a support bot that should remember a customer, or an assistant that should remember a person across chats.
+- **[Letta](https://docs.letta.com) is a way to build agents with memory.** It grew out of the [MemGPT research project](https://arxiv.org/abs/2310.08560). Agents built on it keep core memory in context and move older material to archival storage, editing both with tools as they run. It suits long-running agents you design and host yourself.
 
 Both are about one agent, or one application, remembering. Both expect you to write code against them.
 
-## Where memory isn't the right shape
+## When is agent memory the wrong tool?
 
 The questions teams using coding agents run into are different:
 
@@ -37,7 +37,7 @@ We wrote more about that difference in [Institutional memory for AI agents is no
 - **It shows who did what.** Each document records which agents read it and who wrote each line, and an agent's change can wait as a revision for a person to accept.
 - **It is for teams.** Shared vaults, roles, comments, share links and published pages.
 
-## When to choose which
+## Which one should you choose?
 
 | If you need | Choose |
 |---|---|
@@ -78,7 +78,7 @@ Markbase is free to use at markbase.so today. The code is open source under Apac
 
 ## Where this comes from
 
-Descriptions of Mem0 and Letta are from their own documentation and repositories as of December 2026. Markbase's details are our own. If a line about either product is wrong, write to us and it gets fixed. Markbase is not affiliated with Mem0 or Letta.
+Descriptions of Mem0 and Letta are from their own documentation and repositories as of December 2026: the [Mem0 repository](https://github.com/mem0ai/mem0), the [Letta documentation](https://docs.letta.com), the [Letta repository](https://github.com/letta-ai/letta) and the [MemGPT paper](https://arxiv.org/abs/2310.08560). Markbase's details are our own. If a line about either product is wrong, write to us and it gets fixed. Markbase is not affiliated with Mem0 or Letta.
 
 ## Related reading
 

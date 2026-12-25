@@ -38,7 +38,21 @@ export interface BlogPost {
   compares?: ComparedProduct[];
   /** The searches the post answers, for its structured data. */
   keywords?: string[];
+  /** The person who wrote it, shown under the title and named in its structured data. Without one the post is Markbase's. */
+  author?: BlogAuthor;
 }
+
+/** A post's writer: a person, so readers and AI answers know who stands behind it. */
+export interface BlogAuthor {
+  name: string;
+  /** Their role at Markbase, shown after the name ("founder"). */
+  role: string;
+  /** Their profiles elsewhere (LinkedIn, GitHub, X), for schema.org's sameAs. */
+  sameAs?: string[];
+}
+
+/** Jessie, who writes the notes on agent memory. */
+const JESSIE: BlogAuthor = { name: "Jessie Jia", role: "founder" };
 
 /** A product a comparison post is about, as schema.org names it. */
 export interface ComparedProduct {
@@ -82,6 +96,7 @@ export const BLOG_POSTS: BlogPost[] = [
   {
     slug: "shared-memory-for-ai-agents",
     kind: "Note",
+    author: JESSIE,
     title: "Shared memory for AI agents: one memory for Claude, Codex and Cursor",
     date: "2026-12-24",
     summary:
@@ -97,6 +112,7 @@ export const BLOG_POSTS: BlogPost[] = [
   {
     slug: "claude-code-memory-across-sessions",
     kind: "Note",
+    author: JESSIE,
     title: "Claude Code memory across sessions: what carries over and what to write down",
     date: "2026-12-24",
     summary:
@@ -111,6 +127,7 @@ export const BLOG_POSTS: BlogPost[] = [
   {
     slug: "claude-keeps-forgetting-context",
     kind: "Note",
+    author: JESSIE,
     title: "Why Claude keeps forgetting context, and how to stop re-explaining",
     date: "2026-12-24",
     summary:
@@ -126,15 +143,17 @@ export const BLOG_POSTS: BlogPost[] = [
   {
     slug: "claude-md-vs-agents-md",
     kind: "Note",
+    author: JESSIE,
     title: "CLAUDE.md vs AGENTS.md: which to write, and how to keep one copy",
     date: "2026-12-24",
     summary:
-      "CLAUDE.md is for Claude Code; AGENTS.md for Codex, Cursor and Copilot. What goes in each, and the one-line import that gives every agent the same rules.",
+      "Claude Code now reads AGENTS.md too, but not when a CLAUDE.md exists. What goes in each, the trap in that default, and how to keep one set of rules.",
     keywords: ["CLAUDE.md vs AGENTS.md", "CLAUDE.md", "AGENTS.md", "CLAUDE.md examples", "does Claude Code read AGENTS.md"],
   },
   {
     slug: "mem0-letta-alternative",
     kind: "Note",
+    author: JESSIE,
     title: "Mem0 and Letta alternatives (2026): when agents need documents, not memories",
     date: "2026-12-24",
     summary:
@@ -443,6 +462,17 @@ export function blogOrganization() {
   };
 }
 
+/** A post's author as schema.org sees it: a Person who works for Markbase. */
+export function blogAuthorData(author: BlogAuthor) {
+  return {
+    "@type": "Person",
+    name: author.name,
+    jobTitle: author.role,
+    worksFor: blogOrganization(),
+    ...(author.sameAs?.length ? { sameAs: author.sameAs } : {}),
+  };
+}
+
 /**
  * One post as a schema.org BlogPosting — used on the post's own page and for
  * each entry of the list's Blog, so both carry the same fields (Google's
@@ -461,7 +491,7 @@ export function blogPostingData(post: BlogPost) {
     dateModified: `${post.date}T00:00:00Z`,
     articleSection: post.kind,
     inLanguage: "en",
-    author: markbase,
+    author: post.author ? blogAuthorData(post.author) : markbase,
     publisher: markbase,
     url,
     mainEntityOfPage: { "@type": "WebPage", "@id": url },

@@ -130,6 +130,11 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
                 {post.kind}
               </span>
               <time dateTime={post.date}>{blogDate(post.date)}</time>
+              {post.author && (
+                <span>
+                  by <span className="font-medium text-zinc-900">{post.author.name}</span>, {post.author.role}
+                </span>
+              )}
             </div>
             <h1 className="mt-5 text-4xl leading-[1.05] font-bold tracking-tight sm:text-6xl">{post.title}</h1>
             {lead && <Markdown content={lead} className={`mt-6 ${SITE_PROSE} ${LEAD}`} />}

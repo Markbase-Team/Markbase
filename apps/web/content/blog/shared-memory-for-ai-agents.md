@@ -1,8 +1,8 @@
 Shared memory for AI agents is a place every agent reads before it starts and writes to when it learns something, so the next agent, in any tool, picks up where the last one stopped. The simplest version that works across Claude Code, Codex, Cursor and ChatGPT is not a database or a vector store. It is a folder of markdown documents that all of them can open.
 
-## Why agents don't share anything by default
+## Why don't AI agents share memory by default?
 
-Every agent session starts empty. Claude Code reads its `CLAUDE.md`, Codex reads `AGENTS.md`, Cursor reads its rules, and a chat in ChatGPT reads nothing at all. What one of them figured out an hour ago lives in a transcript the others will never see.
+Every agent session starts empty. Claude Code reads its `CLAUDE.md` ([Anthropic's memory docs](https://code.claude.com/docs/en/memory)), Codex reads [`AGENTS.md`](https://agents.md), Cursor reads its rules, and a chat in ChatGPT reads nothing at all. What one of them figured out an hour ago lives in a transcript the others will never see.
 
 That gets worse as soon as you run more than one:
 
@@ -10,7 +10,7 @@ That gets worse as soon as you run more than one:
 - **The handoff is a copy and paste.** You finish a plan in Claude, paste it into Cursor, and from then on the two copies drift apart.
 - **Each tool has its own memory, in its own format.** ChatGPT's memory, Claude's project knowledge and Cursor's rules don't read each other. Switching tools means starting over.
 
-## What shared memory needs to be
+## What does shared memory for agents need?
 
 - **Readable by every agent you use.** Not a plugin for one tool. Markdown is the one format every model reads and writes well, with nothing to translate.
 - **Written on purpose.** A transcript holds every position in an argument, including the wrong ones. Shared memory should hold the conclusion: the decision, the reason, and what to do next.
@@ -18,7 +18,7 @@ That gets worse as soon as you run more than one:
 - **Attributed.** When an agent changes the plan, you need to see which agent, for whom, and which lines, so a wrong turn can be traced and undone.
 - **Somewhere the agent already looks.** Knowledge an agent has to decide to go and search for gets skipped at exactly the moment it matters.
 
-## Ways teams do it today
+## How do teams share memory between agents today?
 
 | | Shared folder or repo | Memory API (mem0, Letta, Zep) | Markbase vault |
 |---|---|---|---|
@@ -28,11 +28,13 @@ That gets worse as soon as you run more than one:
 | Who changed what | Git blame, after a commit | Logs | Every line credited to its person or agent |
 | People can read it | Yes, in an editor | Through a dashboard | Yes, in the app, with comments and history |
 
-A git repository is a good start for one developer. It strains once agents outside the repo, like Claude in a browser or ChatGPT, need the same notes, and once several sessions edit the same file between commits. Memory APIs are built for an agent recalling facts about a user; they are a poor fit for a team's plans, decisions and runbooks. We compare them in more detail in [Mem0 and Letta alternatives](/blog/mem0-letta-alternative).
+A git repository is a good start for one developer. It strains once agents outside the repo, like Claude in a browser or ChatGPT, need the same notes, and once several sessions edit the same file between commits. Memory APIs such as [Mem0](https://github.com/mem0ai/mem0) and [Letta](https://docs.letta.com) are built for an agent recalling facts about a user; they are a poor fit for a team's plans, decisions and runbooks. We compare them in more detail in [Mem0 and Letta alternatives](/blog/mem0-letta-alternative).
 
-## How shared memory works in Markbase
+## How does shared memory work in Markbase?
 
 A Markbase vault is a synced folder of markdown documents. Agents reach it two ways, and both see the same documents.
+
+![Claude and ChatGPT connect to a Markbase vault over MCP, Claude Code, Codex and Cursor edit it as files on disk, and the team reviews it in the app](/blog/shared-memory-for-ai-agents.svg)
 
 - **As files on your disk.** The Mac app keeps the vault in a folder. Claude Code, Codex and Cursor edit it the way they edit code, with no key to hand out. The sync merges their edits with everyone else's.
 - **Over MCP, at one address.** Claude, ChatGPT and any agent that takes a remote MCP server connect to `markbase.so/mcp`. They can search, read, create and edit documents, and comment on them.

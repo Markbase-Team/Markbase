@@ -1,13 +1,13 @@
 Claude keeps forgetting context for two reasons. A new chat or session starts with nothing from the last one, and a long one gets summarized when it fills up, losing detail. Neither is a bug you can switch off. The fix is to stop keeping important context in the conversation at all, and keep it in a document Claude reads every time.
 
-## The two ways Claude forgets
+## Why does Claude forget context?
 
 - **Between conversations.** A new chat in Claude, or a new Claude Code session, does not see the previous one. Claude's memory features and project knowledge carry some things over, but not the details of what you worked out yesterday.
 - **Inside a long conversation.** Every model has a limit on how much text it can hold at once. Near that limit, Claude Code compacts the session into a summary and the Claude apps work from a shortened history. The summary keeps the gist and drops the specifics: the exact field name, the edge case you ruled out, the reason you chose one approach over another.
 
-There is a third, quieter version: **context rot**. Long before the limit, models pay less attention to things said far back in a long context. An instruction you gave two hours ago is technically still there and gets followed less reliably anyway.
+There is a third, quieter version: **context rot**. Long before the limit, models use long inputs less reliably. Chroma's [Context Rot study](https://research.trychroma.com/context-rot) tested 18 models, including Claude 4, GPT-4.1 and Gemini 2.5, and found their performance grows less reliable as input length grows, even on simple tasks. Earlier, the ["Lost in the Middle" paper](https://arxiv.org/abs/2307.03172) showed models recall information at the start and end of a long context better than in the middle. An instruction you gave two hours ago is technically still there and gets followed less reliably anyway.
 
-## Why re-explaining doesn't fix it
+## Why doesn't re-explaining fix it?
 
 The usual workaround is to paste the background in again. It works for one session and makes the problem worse over time:
 
@@ -15,7 +15,7 @@ The usual workaround is to paste the background in again. It works for one sessi
 - **It doesn't reach your other tools.** Explaining it to Claude doesn't tell Cursor, Codex or ChatGPT.
 - **It doesn't reach your team.** A teammate's agent starts from zero and makes the decision you already made, differently.
 
-## Keep context in documents, not in the chat
+## Where should context live instead of the chat?
 
 The context Claude keeps losing has a short list of types, and each one belongs in a document:
 
@@ -27,7 +27,7 @@ The context Claude keeps losing has a short list of types, and each one belongs 
 | What to do and not do | `CLAUDE.md` or `AGENTS.md` |
 | How to run, test and release | A runbook |
 
-Then make reading them automatic. In Claude Code, `CLAUDE.md` is loaded at the start of every session, so one line there does it: *"Read docs/plan.md and docs/decisions.md before starting. Update them before you finish."* In Claude's apps, put the same instruction in a project's instructions. More on what Claude Code carries over in [Claude Code memory across sessions](/blog/claude-code-memory-across-sessions).
+Then make reading them automatic. In Claude Code, `CLAUDE.md` is loaded at the start of every session ([Anthropic's docs](https://code.claude.com/docs/en/memory)), so one line there does it: *"Read docs/plan.md and docs/decisions.md before starting. Update them before you finish."* In Claude's apps, put the same instruction in a project's instructions. More on what Claude Code carries over in [Claude Code memory across sessions](/blog/claude-code-memory-across-sessions).
 
 ## Keep the documents where every agent can reach them
 

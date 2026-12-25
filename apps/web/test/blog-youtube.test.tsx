@@ -75,3 +75,19 @@ describe("the post page", () => {
     expect(await renderPost(post.slug)).not.toContain("youtube-nocookie.com");
   });
 });
+
+describe("a post's byline", () => {
+  async function renderPost(slug: string): Promise<string> {
+    const { default: BlogPostPage } = await import("@/app/blog/[slug]/page");
+    return renderToStaticMarkup(await BlogPostPage({ params: Promise.resolve({ slug }) }));
+  }
+
+  it("names the author under the title when the post has one, and nobody when it does not", async () => {
+    const withAuthor = BLOG_POSTS.find((p) => p.author)!;
+    const html = await renderPost(withAuthor.slug);
+    expect(html).toContain(withAuthor.author!.name);
+    expect(html).toContain(`, ${withAuthor.author!.role}`);
+    const without = BLOG_POSTS.find((p) => !p.author)!;
+    expect(await renderPost(without.slug)).not.toContain(withAuthor.author!.name);
+  });
+});
