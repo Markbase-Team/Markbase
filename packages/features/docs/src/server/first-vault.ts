@@ -32,11 +32,13 @@ async function welcomeInto(userId: string, vaultId: string): Promise<void> {
 /**
  * Create a vault the person named. An account's first one arrives with the
  * Welcome document in it; a later one does not, since its owner has seen it.
+ * Nor does one whose maker asks for none (`welcome`): a program's vault holds
+ * what the program puts there, and its dream would read the Welcome too.
  */
-export async function createVaultForAccount(userId: string, name: string): Promise<{ vault: VaultRow; first: boolean }> {
+export async function createVaultForAccount(userId: string, name: string, welcome = true): Promise<{ vault: VaultRow; first: boolean }> {
   const first = (await listVaultsForUser(userId)).length === 0;
   const vault = await createVault({ name, owner_id: userId });
-  if (first) await welcomeInto(userId, vault.id);
+  if (first && welcome) await welcomeInto(userId, vault.id);
   return { vault, first };
 }
 

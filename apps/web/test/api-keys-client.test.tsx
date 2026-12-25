@@ -31,7 +31,7 @@ afterEach(() => {
 
 describe("ApiKeysClient", () => {
   it("copies the install command, and a new key shown once", async () => {
-    render(<ApiKeysClient mcpUrl="https://markbase.so/mcp" />);
+    render(<ApiKeysClient instance="https://markbase.so" dream={false} />);
     fireEvent.click(screen.getByRole("button", { name: "Copy command" }));
     await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
     expect(String(writeText.mock.calls[0][0]).length).toBeGreaterThan(0);
@@ -46,5 +46,12 @@ describe("ApiKeysClient", () => {
     expect(gtag).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Copy" }));
     await waitFor(() => expect(writeText).toHaveBeenLastCalledWith("mbk_secret_1"));
+    expect(screen.queryByTestId("dream-api-guide")).toBeNull();
+  });
+
+  it("shows how to run a dream, on this instance, where there is one", async () => {
+    render(<ApiKeysClient instance="https://notes.example.com" dream />);
+    fireEvent.click(screen.getByRole("button", { name: "Copy: Make a vault" }));
+    await waitFor(() => expect(String(writeText.mock.lastCall?.[0])).toContain('MARKBASE="https://notes.example.com/api/v1"'));
   });
 });

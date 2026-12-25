@@ -851,6 +851,11 @@ const ONE_DEFINITION: { what: string; home: string; copy: RegExp }[] = [
     copy: /["'](?:dreams|dream_texts|finish_dream)["']/,
   },
   {
+    what: "the runs a vault's dream has had",
+    home: "packages/features/docs/src/server/dream-runs.ts",
+    copy: /["'`]dream_runs["'`]/,
+  },
+  {
     what: "what changed in a vault since its last dream",
     home: "packages/features/docs/src/server/dream-changes.ts",
     copy: /["'`](?:dream_changes|take_dream_changes|done_dream_changes)["'`]/,

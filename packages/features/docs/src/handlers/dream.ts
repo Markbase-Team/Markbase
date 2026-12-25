@@ -1,8 +1,9 @@
 import { answerFailure } from "@markbase/shared/failure";
-import { accountOf, KNOWLEDGE, PRIVATE_FOLDER, type DocDream, type VaultDream } from "@markbase/shared/docs";
+import { accountOf, type DocDream, type VaultDream } from "@markbase/shared/docs";
 import { instanceUrlOf } from "@markbase/server/instance-url";
 import { checkDream, docDreamOf, dreamSourceChanges, dreamSourceFiles, dreamSourceHistory, dreamSourcePages, isUuid, MOST_FOUND, readDreamSource, searchDreamSource, startDream, vaultOfReadKey, zerothConfigured } from "../server";
 import { endpoint, selfCheckedEndpoint } from "./define";
+import { dreamSourceUrl, refusal } from "./dream-runs";
 import { json } from "./respond";
 import { ownVault, vaultIn } from "./vaults";
 
@@ -47,7 +48,8 @@ export const startDreamEndpoint = endpoint({
   if ("error" in own) return own.error;
   if (!zerothConfigured()) return json({ error: "This instance has no dream set up." }, 404);
   try {
-    if (!(await startDream(own.vault, `${instanceUrlOf(req.headers)}/api/v1/dream`))) return json({ error: `There is nothing in ${KNOWLEDGE} to read. Write something, or move a document out of ${PRIVATE_FOLDER}, first.` }, 409);
+    const started = await startDream(own.vault, dreamSourceUrl(req));
+    if ("refused" in started) return refusal(started.refused);
     return json({ available: true, ...(await checkDream(id)) } satisfies VaultDream, 202);
   } catch (e) {
     return answerFailure("docs_startDream", e, { kind: "upstream" });
@@ -71,7 +73,7 @@ export const docDreamEndpoint = endpoint({
   return json({ available: true, ...dream, mine: author === accountOf(auth.actor) } satisfies DocDream);
 });
 
-// What a run of the dream reads. Zeroth calls these, with the key its run was
+// What a run of the dream reads, and where it says it is over. Zeroth calls these, with the key its run was
 // started with: it reads one vault, and stops working when the run ends.
 
 const RUN_ONLY = "The caller is a run of the dream, proven by the key it was started with; no account is behind the call.";
@@ -226,4 +228,26 @@ export const dreamFileHistoryEndpoint = selfCheckedEndpoint({
   if (before === undefined) return json({ error: "before is the older of an earlier answer." }, 400);
   const history = await dreamSourceHistory(vaultId, id, before ?? Infinity);
   return typeof history === "string" ? notThere(history) : json(history);
+});
+
+// POST { run } — the run is over: save what it found, without waiting for someone to ask.
+export const dreamDoneEndpoint = selfCheckedEndpoint({
+  id: "docs_dreamDone",
+  method: "POST",
+  path: "/dream/done",
+  capability: null,
+  scope: "write",
+  params: [{ name: "run", type: "string", description: "The run that ended.", required: true }],
+  summary: "Say a run of the dream is over; saved is false while there is more to save",
+  humanOnly: true,
+  why: "For Zeroth, with the key of its run.",
+}, RUN_ONLY, async (req) => {
+  // The key stops working once all of it is saved, so a second call for the same run is refused.
+  const vaultId = await vaultRead(req);
+  if (!vaultId) return noKey();
+  try {
+    return json({ saved: (await checkDream(vaultId)).state !== "running" });
+  } catch (e) {
+    return answerFailure("docs_dreamDone", e, { kind: "upstream" });
+  }
 });

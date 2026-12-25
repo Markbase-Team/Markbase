@@ -3,6 +3,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { configureSupabase } from "@markbase/server/supabase";
 import { getMarkdown } from "@markbase/shared/docs";
 import { serveSource } from "./source-server";
+import { unlimitedDreams } from "./unlimited-dreams";
 import type { Actor } from "../src/server/auth";
 import type { VaultRow } from "../src/server/vaults";
 
@@ -23,6 +24,7 @@ describe.skipIf(!URL || !KEY || !ZEROTH_URL)("a vault's dream (live)", () => {
   let owner: string;
   let source: string;
   let close: () => void;
+  let limitAgain: () => Promise<void>;
 
   const documents = () => admin.schema("docs").from("documents");
 
@@ -35,10 +37,13 @@ describe.skipIf(!URL || !KEY || !ZEROTH_URL)("a vault's dream (live)", () => {
     if (account.error) throw account.error;
     owner = account.data.user.id;
     me = { kind: "user", userId: owner, name: "Person" };
+    // One account, many vaults: past its free dream.
+    limitAgain = await unlimitedDreams(admin, owner);
   }, 30_000);
 
   afterAll(async () => {
     close?.();
+    await limitAgain?.();
     if (!owner) return;
     await documents().delete().eq("owner_id", owner);
     await admin.schema("docs").from("vaults").delete().eq("owner_id", owner);
@@ -59,7 +64,7 @@ describe.skipIf(!URL || !KEY || !ZEROTH_URL)("a vault's dream (live)", () => {
       }
     };
     const dream = async () => {
-      expect(await S.startDream(vault, source)).toBe(true);
+      expect(await S.startDream(vault, source)).toMatchObject({ already: false });
       return finish();
     };
     /** The dream's files by path, trashed ones left out. */
@@ -84,7 +89,7 @@ describe.skipIf(!URL || !KEY || !ZEROTH_URL)("a vault's dream (live)", () => {
   it("makes dream files that cite their documents, and leaves every human document as it was", async () => {
     const { vault, write, dream, files, humans } = await setup();
     expect(await S.checkDream(vault.id)).toEqual({ state: "never" });
-    expect(await S.startDream(vault, source)).toBe(false);
+    expect(await S.startDream(vault, source)).toEqual({ refused: "nothing_to_read" });
     const fleet = await write("Fleet", "- gpu-fleet/eval host: H200\n- k3s/api bind: public");
     await write("Empty", "");
     const before = await humans();
@@ -104,7 +109,7 @@ describe.skipIf(!URL || !KEY || !ZEROTH_URL)("a vault's dream (live)", () => {
     const { vault, write, dream, finish, files } = await setup();
     const pay = await write("Pay", "- people/pay: CANARY\n- money/pay: CANARY");
     await write("Keep", "- people/office: Riga");
-    expect(await S.startDream(vault, source)).toBe(true);
+    expect(await S.startDream(vault, source)).toMatchObject({ already: false });
     await S.setDocumentPath(pay, "Private/Pay.md");
     await finish();
     const made = await files();
@@ -123,7 +128,7 @@ describe.skipIf(!URL || !KEY || !ZEROTH_URL)("a vault's dream (live)", () => {
     // With a page from an earlier run its file goes to the trash; without one it was never made.
     if (first === "a later dream") await dream();
     const hide = async () => {
-      expect(await S.startDream(vault, source)).toBe(true);
+      expect(await S.startDream(vault, source)).toMatchObject({ already: false });
       await S.setDocumentPath(pay, "Private/Pay.md");
       await finish();
       expect([...(await files()).keys()]).toEqual(["dream/office.md"]);
@@ -182,7 +187,7 @@ describe.skipIf(!URL || !KEY || !ZEROTH_URL)("a vault's dream (live)", () => {
     const file = (await files()).get("dream/gpu-fleet.md")!;
     await setMarkdown(file.id, `Ask Sam first.\n\n${file.text}`);
     await write("More", "- gpu-fleet/count: 4");
-    expect(await S.startDream(vault, source)).toBe(true);
+    expect(await S.startDream(vault, source)).toMatchObject({ already: false });
     const during = (await files()).get("dream/gpu-fleet.md")!.text;
     await setMarkdown(file.id, during.replace("Ask Sam first.", "Ask Sam or Kim first."));
     await finish();
@@ -269,7 +274,7 @@ describe.skipIf(!URL || !KEY || !ZEROTH_URL)("a vault's dream (live)", () => {
       await S.setDocumentPath(pay, "Private/Pay.md");
       await dream();
     } else {
-      expect(await S.startDream(vault, source)).toBe(true);
+      expect(await S.startDream(vault, source)).toMatchObject({ already: false });
       await S.setDocumentPath(pay, "Private/Pay.md");
       await finish();
     }
@@ -292,7 +297,7 @@ describe.skipIf(!URL || !KEY || !ZEROTH_URL)("a vault's dream (live)", () => {
       const { id, text: first } = (await files()).get("dream/people.md")!;
       await setMarkdown(id, `Disputed, ask a person: the line below. One says CANARY. [Other](x): "8000"\n\n${first}`);
       if (when === "before the run") await S.setDocumentPath(pay, "Private/Pay.md");
-      expect(await S.startDream(vault, source)).toBe(true);
+      expect(await S.startDream(vault, source)).toMatchObject({ already: false });
       if (when === "during it") await S.setDocumentPath(pay, "Private/Pay.md");
       const before = await text(id);
       expect(change(before)).not.toBe(before);
@@ -313,7 +318,7 @@ describe.skipIf(!URL || !KEY || !ZEROTH_URL)("a vault's dream (live)", () => {
     await write("Fleet", "- gpu-fleet/eval host: H200");
     await S.startDream(vault, source);
     await admin.schema("docs").from("dreams").update({ run_id: null }).eq("vault_id", vault.id);
-    expect(await S.startDream(vault, source)).toBe(true);
+    expect(await S.startDream(vault, source)).toMatchObject({ already: false });
     expect(await finish()).toMatchObject({ error: null });
     expect([...(await files()).keys()]).toEqual(["dream/gpu-fleet.md"]);
     const { data } = await admin.schema("docs").from("dreams").select("run_id, read_key").eq("vault_id", vault.id);

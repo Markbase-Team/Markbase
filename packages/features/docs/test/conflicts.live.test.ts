@@ -3,6 +3,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { configureSupabase } from "@markbase/server/supabase";
 import { acceptedMarkdown, getMarkdown, listVersions, rejectRevisions, setMarkdown, setTracking } from "@markbase/shared/docs";
 import type { Actor } from "../src/server/auth";
+import { newRunNotes } from "../src/server/dream-runs";
 import type { ZerothFinding, ZerothTarget } from "../src/server/zeroth";
 
 // What becomes of the places a dream found two documents disagree, against a
@@ -45,7 +46,7 @@ describe.skipIf(!URL || !KEY)("disagreements between documents (live)", () => {
     const write = async (title: string, content: string, folder = "Knowledge") => (await S.createDocument({ title, content, owner_id: owner, by: me, vault_id: vault.id, path: `${folder}/${title}.md` })).id;
     const text = (id: string) => S.readDocCrdt(id, "", getMarkdown);
     const edit = (id: string, next: string) => S.editDocCrdt(id, "", { actor: me }, (doc) => setMarkdown(doc, next));
-    const apply = (findings: ZerothFinding[], unchecked: string[] = []) => C.applyFindings(vault.id, { findings, unchecked });
+    const apply = (findings: ZerothFinding[], unchecked: string[] = []) => C.applyFindings(vault.id, { findings, unchecked }, newRunNotes());
     const states = async () => {
       const { data, error } = await admin.schema("docs").from("dream_findings").select("finding_id, state").eq("vault_id", vault.id);
       if (error) throw error;

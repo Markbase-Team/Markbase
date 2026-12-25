@@ -11,6 +11,7 @@ import { applyFindings, dropConflictsFor, retrySkippedConflicts } from "./confli
 import { doneWithChanges, forgetOwnChanges, keepChanges, leftOfChanges, takeChanges } from "./dream-changes";
 import { deleteDreamPage, documentsToDream, dreamFiles, movedOutOfKnowledge, movedPage, saveDreamPage } from "./dream-files";
 import { memoryWithout } from "./dream-memory";
+import { addToRun, endRun, mayRun, newRunNotes, noteRun, type RunNotes, type RunRefusal } from "./dream-runs";
 import { isUuid } from "./dream-source";
 import { listVaultPeople } from "./vault-team";
 import { getVault, type VaultRow } from "./vaults";
@@ -86,16 +87,18 @@ export async function vaultOfReadKey(key: string): Promise<string | null> {
 
 /**
  * Start a run for a vault. `url` is where this instance answers the run's
- * reads. False when there is nothing in Knowledge to read. A run in progress
- * is left to go on.
+ * reads. A run in progress is left to go on (`already`).
  */
-export async function startDream(vault: VaultRow, url: string): Promise<boolean> {
+export async function startDream(vault: VaultRow, url: string): Promise<{ run: string; already: boolean } | { refused: "nothing_to_read" | RunRefusal }> {
   const made = await db().from("dreams").upsert({ vault_id: vault.id }, { onConflict: "vault_id", ignoreDuplicates: true });
   if (made.error) throw made.error;
   const dream = (await dreamOf(vault.id))!;
-  if (dream.run_id) return true;
+  if (dream.run_id) return { run: dream.run_id, already: true };
   const known = documentsIn(dream.memory);
-  if (known.length === 0 && !dream.started_at && !(await documentsToDream(vault.id)).some((d) => d.content.trim())) return false;
+  const toRead = async () => (await documentsToDream(vault.id)).filter((d) => d.content.trim()).length;
+  if (known.length === 0 && !dream.started_at && (await toRead()) === 0) return { refused: "nothing_to_read" };
+  const allowed = await mayRun(vault.owner_id, toRead);
+  if ("refused" in allowed) return allowed;
   const hidden = await madePrivate(vault.id, known);
   if (hidden.length > 0) await dropConflictsFor(vault.id, hidden);
   await retrySkippedConflicts(vault.id);
@@ -111,6 +114,29 @@ export async function startDream(vault: VaultRow, url: string): Promise<boolean>
   }
   const { error } = await db().from("dreams").update({ run_id: runId, error: null, saving_at: null, started_at: new Date().toISOString() }).eq("vault_id", vault.id);
   if (error) throw error;
+  await noteRun(runId, vault, allowed.free);
+  return { run: runId, already: false };
+}
+
+/**
+ * Stop a run that is going. False when there is nothing to stop: it is not
+ * the vault's run in progress, or it has ended and what it found is being
+ * saved. What it had not finished is on the next run's list.
+ */
+export async function stopDream(vaultId: string, runId: string): Promise<boolean> {
+  if ((await dreamOf(vaultId))?.run_id !== runId) return false;
+  const status = (await runOf(vaultId, runId))?.status;
+  if (status !== "queued" && status !== "running") return false;
+  const claim = await claimSaving(vaultId, runId);
+  if (!claim) return false;
+  try {
+    await zeroth.drop(vaultId, runId);
+    await endRun(runId, { status: "stopped", error: null });
+    const { error } = await db().from("dreams").update({ run_id: null, read_key: null, error: null, finished_at: new Date().toISOString() }).eq("vault_id", vaultId).eq("run_id", runId);
+    if (error) throw error;
+  } finally {
+    await letGo(vaultId, claim);
+  }
   return true;
 }
 
@@ -189,6 +215,11 @@ async function claimSaving(vaultId: string, runId: string): Promise<string | nul
   return data.length ? now.toISOString() : null;
 }
 
+/** Let another call take the saving. When this fails, one may once it is stale. */
+async function letGo(vaultId: string, claim: string): Promise<void> {
+  await db().from("dreams").update({ saving_at: null }).eq("vault_id", vaultId).eq("saving_at", claim);
+}
+
 /** The run, or null when Zeroth does not have it any more. */
 async function runOf(vaultId: string, id: string): Promise<ZerothRun | null> {
   try {
@@ -202,9 +233,9 @@ async function runOf(vaultId: string, id: string): Promise<ZerothRun | null> {
 /** The documents that these texts of pages cite. */
 const citedIn = (texts: readonly string[]) => texts.flatMap((text) => [...text.matchAll(/\]\(([0-9a-f-]{36})\)/g)].map((m) => m[1]).filter(isUuid));
 
-/** Save what a run found. Null when there is more to do: call again. Otherwise, what to remember. An agent gives nothing to remember, so what an earlier run gave stays. */
-async function saveResult(dream: DreamRow, result: ZerothResult | ZerothAgentResult): Promise<{ memory: ZerothMemory | null } | null> {
-  if (!(await applyFindings(dream.vault_id, result))) return null;
+/** Save what a run found. Null when there is more to do: call again. Otherwise, what to remember. An agent gives nothing to remember, so what an earlier run gave stays. What it did is added to `notes`. */
+async function saveResult(dream: DreamRow, result: ZerothResult | ZerothAgentResult, notes: RunNotes): Promise<{ memory: ZerothMemory | null } | null> {
+  if (!(await applyFindings(dream.vault_id, result, notes))) return null;
   // A run takes a while: a document it read may have been made private since. One
   // made private before it is not in its pages, but a person's edit may have kept its words.
   const agent = "done" in result;
@@ -232,17 +263,31 @@ export async function checkDream(vaultId: string): Promise<DreamStatus> {
   const claim = await claimSaving(vaultId, dream.run_id);
   if (!claim) return running;
   try {
-    const saved = run?.result ? await saveResult(dream, run.result) : { memory: dream.memory };
+    const notes = newRunNotes();
+    let saved: { memory: ZerothMemory | null } | null;
+    try {
+      saved = run?.result ? await saveResult(dream, run.result, notes) : { memory: dream.memory };
+    } finally {
+      await addToRun(dream.run_id, notes);
+    }
     if (!saved) return running;
     const failed = run?.result?.failed.length ?? 0;
     const endedBy = run?.result && "done" in run.result ? run.result.endedBy : null;
     // A run with no result and no reason was over so long ago that Zeroth let go of it.
     const reason = run?.error ?? (endedBy ? ENDED[endedBy] : failed ? `${failed} ${failed === 1 ? "document" : "documents"} could not be read. The next run tries again.` : run?.result ? null : "What the last run found was not saved in time. Run it again.");
+    await endRun(dream.run_id, {
+      status: run?.result ? "completed" : "failed",
+      error: reason,
+      ended_by: endedBy,
+      documents_read: run?.counts?.read ?? 0,
+      cost: run?.cost ?? null,
+      changed_pages: (run?.result?.pages ?? []).map(({ id, status }) => ({ id, status })),
+      failed_documents: run?.result?.failed ?? [],
+    });
     const { error } = await db().from("dreams").update({ run_id: null, read_key: null, memory: saved.memory, error: reason, finished_at: new Date().toISOString() }).eq("vault_id", vaultId).eq("run_id", dream.run_id);
     if (error) throw error;
   } finally {
-    // Left as it is when this fails: the next call may take over once it is stale.
-    await db().from("dreams").update({ saving_at: null }).eq("vault_id", vaultId).eq("saving_at", claim);
+    await letGo(vaultId, claim);
   }
   // Zeroth lets go of what is left on its own after a while.
   if (run) await zeroth.drop(vaultId, run.id).catch((e) => logFailure(`checkDream: the result of run ${run.id} is left over`, e, "upstream"));

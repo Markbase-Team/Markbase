@@ -17,7 +17,7 @@ const DOCS: DocMeta[] = [
 let docs = DOCS;
 let dream: (() => Promise<Response>) | null = null;
 const request = vi.fn(async (path: string, _init?: RequestInit): Promise<Response> => {
-  if (path.endsWith("/dream")) return dream!();
+  if (path.endsWith("/runs")) return dream!();
   return Response.json({ docs });
 });
 vi.mock("@markbase/shared/api-client", () => ({ api: { request: (path: string, init?: RequestInit) => request(path, init), json: vi.fn() } }));
@@ -179,6 +179,6 @@ describe("the sections of the tree", () => {
     const { SHARED_SCOPE } = await import("../../src/ui/scope");
     render(withNavigation(fakeNavigation(), <PromptProvider><VaultTree vaultId={SHARED_SCOPE} onOpenDoc={() => {}} /></PromptProvider>));
     await act(async () => {});
-    expect(request.mock.calls.some(([path]) => path.endsWith("/dream"))).toBe(false);
+    expect(request.mock.calls.some(([path]) => path.endsWith("/runs"))).toBe(false);
   });
 });

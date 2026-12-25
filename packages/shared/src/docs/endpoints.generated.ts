@@ -494,6 +494,11 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
         "name": "name",
         "type": "string",
         "required": true
+      },
+      {
+        "name": "welcome",
+        "type": "boolean",
+        "description": "false leaves out the Welcome document an account's first vault comes with."
       }
     ],
     "summary": "Create a vault"
@@ -1211,6 +1216,98 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     }
   },
   {
+    "id": "docs_startRun",
+    "method": "POST",
+    "path": "/vaults/:id/runs",
+    "capability": null,
+    "connectionAccess": "editor",
+    "scope": "write",
+    "summary": "Start a run of a vault's dream",
+    "humanOnly": true,
+    "why": "A dream costs money, so a person starts it, or a program they wrote."
+  },
+  {
+    "id": "docs_listRuns",
+    "method": "GET",
+    "path": "/vaults/:id/runs",
+    "capability": null,
+    "scope": "read",
+    "summary": "List the runs of a vault's dream, newest first",
+    "skill": {
+      "whenToUse": "To see when the dream last read a vault, whether a run is going, and how much each changed.",
+      "input": "(nothing)",
+      "output": "{ available, runs: [{ id, status: running | completed | failed | stopped, error, ended_by, started_at, ended_at, documents_read, pages_changed, findings: { new, resolved } }] }",
+      "example": "curl -s -H \"$AUTH\" -H \"$CLIENT\" \"$BASE/vaults/$VAULT_ID/runs\" | jq '.runs[0]'"
+    }
+  },
+  {
+    "id": "docs_readRun",
+    "method": "GET",
+    "path": "/vaults/:id/runs/:run",
+    "capability": null,
+    "scope": "read",
+    "summary": "Read one run of a vault's dream: how far it is, or what it changed",
+    "skill": {
+      "whenToUse": "To follow a run that is going, or to see which documents, pages and findings a finished one changed.",
+      "input": "(nothing)",
+      "output": "the run as docs_listRuns gives it, with progress: { stage, done, total } | null, changes: { documents: [{ id, title }], pages: [{ id, title, status }], findings: [id] } and failed: [{ id, title, error }]",
+      "example": "curl -s -H \"$AUTH\" -H \"$CLIENT\" \"$BASE/vaults/$VAULT_ID/runs/$RUN_ID\" | jq '.changes'"
+    }
+  },
+  {
+    "id": "docs_stopRun",
+    "method": "DELETE",
+    "path": "/vaults/:id/runs/:run",
+    "capability": null,
+    "connectionAccess": "editor",
+    "scope": "write",
+    "summary": "Stop a run of a vault's dream",
+    "humanOnly": true,
+    "why": "Who starts a dream stops it."
+  },
+  {
+    "id": "docs_listFindings",
+    "method": "GET",
+    "path": "/vaults/:id/findings",
+    "capability": null,
+    "scope": "read",
+    "summary": "List a vault's findings: where its dream saw two documents disagree",
+    "skill": {
+      "whenToUse": "To find outdated or conflicting facts across a vault, with the exact passages and what each should say. An open one waits for a person to choose; a changed one was corrected as a tracked change.",
+      "input": "(nothing)",
+      "output": "{ findings: [{ id, kind: conflict | outdated, state: open | changed | settled, reason, created_at, targets: [{ in: document | page, id, title, anchor: { exact, prefix, suffix, line } | null, new_text }], evidence: [{ in, id, title, anchor }] }] }",
+      "example": "curl -s -H \"$AUTH\" -H \"$CLIENT\" \"$BASE/vaults/$VAULT_ID/findings\" | jq '.findings[] | select(.state == \"open\")'"
+    }
+  },
+  {
+    "id": "docs_listPages",
+    "method": "GET",
+    "path": "/vaults/:id/pages",
+    "capability": null,
+    "scope": "read",
+    "summary": "List a vault's pages: what its dream keeps about each subject",
+    "skill": {
+      "whenToUse": "To get an overview of a vault before reading its documents: each page gathers what they say about one subject.",
+      "input": "(nothing)",
+      "output": "{ pages: [{ id, title, path, updated_at, url }] }",
+      "example": "curl -s -H \"$AUTH\" -H \"$CLIENT\" \"$BASE/vaults/$VAULT_ID/pages\" | jq '.pages[].title'"
+    }
+  },
+  {
+    "id": "docs_readPage",
+    "method": "GET",
+    "path": "/vaults/:id/pages/:page",
+    "capability": null,
+    "scope": "read",
+    "summary": "Read a vault's page: what its documents say about one subject, with sources",
+    "skill": {
+      "whenToUse": "To answer from what a whole vault says about a subject, with a source to quote for each line.",
+      "input": "(nothing)",
+      "output": "{ page: { id, title, path, updated_at, url, content } }",
+      "example": "curl -s -H \"$AUTH\" -H \"$CLIENT\" \"$BASE/vaults/$VAULT_ID/pages/$PAGE_ID\" | jq -r '.page.content'"
+    }
+  },
+  {
     "id": "docs_vaultDream",
     "method": "GET",
     "path": "/vaults/:id/dream",
@@ -1368,6 +1465,24 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "summary": "What happened to a file, for a run of the dream",
     "humanOnly": true,
     "why": "For Zeroth, with the key of its run; an agent asks docs_docTimeline."
+  },
+  {
+    "id": "docs_dreamDone",
+    "method": "POST",
+    "path": "/dream/done",
+    "capability": null,
+    "scope": "write",
+    "params": [
+      {
+        "name": "run",
+        "type": "string",
+        "description": "The run that ended.",
+        "required": true
+      }
+    ],
+    "summary": "Say a run of the dream is over; saved is false while there is more to save",
+    "humanOnly": true,
+    "why": "For Zeroth, with the key of its run."
   },
   {
     "id": "docs_conflicts",

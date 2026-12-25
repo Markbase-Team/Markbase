@@ -10,8 +10,11 @@
 // `worker-stopped` is the one that takes something away: our switch to shut
 // ticket workers down from the server, for the accounts it names or, turned on,
 // for everyone (see workerClaimHandler in packages/features/projects).
+// `unlimited-dreams` lifts the limit of one free dream (dream-runs.ts in
+// packages/features/docs/src/server) for the accounts it names. An account
+// without it gets the free one.
 
-export const FLAG_NAMES = ["runbooks", "worker-stopped"] as const;
+export const FLAG_NAMES = ["runbooks", "worker-stopped", "unlimited-dreams"] as const;
 
 export type FlagName = (typeof FLAG_NAMES)[number];
 
