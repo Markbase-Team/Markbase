@@ -1,5 +1,5 @@
 import type { Doc as YDoc } from "yjs";
-import { revisionsOf, type Revision } from "@markbase/shared/docs";
+import { ownHistory, revisionsOf, type Revision } from "@markbase/shared/docs";
 
 /** `viewer`'s revisions as an answer gives them: the list, whether tracking is on, and the text their ids are good for. */
 export interface RevisionsAnswer {
@@ -8,8 +8,8 @@ export interface RevisionsAnswer {
   base: string;
 }
 
-export function revisionsAnswer(doc: YDoc, viewer: string): RevisionsAnswer {
-  const { revisions, tracking, base } = revisionsOf(doc, viewer);
+export function revisionsAnswer(doc: YDoc, viewer: string, versions = ownHistory(doc)): RevisionsAnswer {
+  const { revisions, tracking, base } = revisionsOf(doc, viewer, versions);
   return { revisions, tracking, base };
 }
 

@@ -151,7 +151,7 @@ export {
   requireDocCapability,
 } from "./docs-auth";
 export type { EditResult, Writer } from "./doc-crdt";
-export { readDocCrdt, readDocWithArchive, editDocCrdt, personOf, versionCredit, indexPropertiesQuietly } from "./doc-crdt";
+export { oncePerDoc, readDocCrdt, readDocWithArchive, editDocCrdt, personOf, versionCredit, indexPropertiesQuietly } from "./doc-crdt";
 export { archivingOn, readArchive, withVersion, writeArchive } from "./version-archive";
 export { listedVersions, olderTimelineEvents, olderTimelineNeed, timelineAnswer, timelineNeed, versionsFrom, type TimelineAsk } from "./timeline";
 export { hookProvider, recordHookEvent, recordedDocReads } from "./doc-reads";

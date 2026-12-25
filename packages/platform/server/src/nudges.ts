@@ -13,6 +13,8 @@ import { supabase } from "./supabase";
 
 const TABLE = "sync_nudge_topics";
 const TOPIC_PREFIX = "nudge:";
+/** Accounts asked for in one query: the ids go in its URL, which has a limit. */
+const ACCOUNTS_AT_ONCE = 100;
 
 /** A new topic: a prefix and 32 random bytes. */
 function newTopic(): string {
@@ -57,9 +59,13 @@ export interface NudgeSender {
 const realtimeSender: NudgeSender = {
   topics: async (userIds) => {
     // Only accounts that have asked for a topic have anything listening.
-    const { data, error } = await supabase.from(TABLE).select("topic").in("user_id", userIds);
-    if (error) throw new Error(error.message);
-    return (data ?? []).map((row: { topic: string }) => row.topic);
+    const topics: string[] = [];
+    for (let i = 0; i < userIds.length; i += ACCOUNTS_AT_ONCE) {
+      const { data, error } = await supabase.from(TABLE).select("topic").in("user_id", userIds.slice(i, i + ACCOUNTS_AT_ONCE));
+      if (error) throw new Error(error.message);
+      topics.push(...(data ?? []).map((row: { topic: string }) => row.topic));
+    }
+    return topics;
   },
   send: async (topic, payload) => {
     const channel = supabase.channel(topic, { config: { private: false } });
