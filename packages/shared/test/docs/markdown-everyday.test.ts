@@ -38,6 +38,7 @@ describe("saving leaves the file as its author wrote it", () => {
     "a list from zero": "0. a\n1. b",
     "bold beside full-width punctuation": "**注意：**世界",
     "an escaped checkbox": "- \\[ ] a",
+    "a list of boxes and plain items": "- [ ] a\n- b\n  - [x] c\n  - d\n- [x] e",
   };
   for (const [name, markdown] of Object.entries(kept)) {
     it(name, () => expect(save(markdown)).toBe(markdown));
@@ -65,6 +66,23 @@ describe("reading", () => {
     expect(markdownToHtml("| a |\n|---|\n| x<br>y |")).toMatch(/x<br>\s*y/);
     expect(markdownToHtml("a <br> b")).toContain("&lt;br&gt;");
     expect(markdownToHtml("[^1]: https://e.com")).toContain("[^1]:");
+  });
+  it("a list that mixes boxes and plain items shows the boxes", () => {
+    const kinds: string[] = [];
+    markdownToDoc("- [ ] a\n- b\n\nafter").forEach((n) => kinds.push(n.type.name));
+    expect(kinds).toEqual(["taskList", "bulletList", "paragraph"]);
+  });
+  it("a published page draws the boxes of a to-do list", () => {
+    const html = markdownToHtml("- [ ] a\n- [x] **b**\n- c\n- \\[ ] d");
+    expect(html).toContain('<li class="task-item"><input type="checkbox" disabled> a</li>');
+    expect(html).toContain('<li class="task-item"><input type="checkbox" disabled checked> <strong>b</strong></li>');
+    expect(html).toContain("<li>c</li>");
+    expect(html).toContain("<li>[ ] d</li>");
+  });
+  it("a published page links addresses, not file names", () => {
+    expect(markdownToHtml("README.md main.py setup.sh")).not.toContain("<a");
+    expect(markdownToHtml("(www.e.com/a) x@e.com")).toContain('(<a href="http://www.e.com/a">www.e.com/a</a>) <a href="mailto:x@e.com">');
+    expect(markdownToHtml("https://e.com/a.")).toContain('<a href="https://e.com/a">https://e.com/a</a>.');
   });
   it("a mention with an escape in its name is one mention", () => {
     const doc = markdownToDoc("[@a\\_b](agent:1)");

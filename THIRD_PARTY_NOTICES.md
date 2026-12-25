@@ -24,5 +24,5 @@ the [CommonMark spec](https://spec.commonmark.org/0.31.2/) by John MacFarlane, a
 `gfm-0.29-extensions.json` those of the extensions in the
 [GitHub Flavored Markdown spec](https://github.github.com/gfm/). Both specs are
 under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Changed:
-only each example's markdown, number and section are kept, as JSON, with the
+only each example's markdown, HTML, number and section are kept, as JSON, with the
 specs' `→` written as a tab. They are test data and ship in no build.
