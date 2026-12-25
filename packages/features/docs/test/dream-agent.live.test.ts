@@ -146,7 +146,7 @@ describe.skipIf(!URL || !KEY || !ZEROTH_URL)("a vault's dream that an agent does
     const [north, south] = [await write("North", "The office is Riga."), await write("South", "The office is Oslo.")];
     await dream();
     expect(await text(plan)).toBe("The trial is 14 days.");
-    expect(await S.readDocCrdt(plan, "", acceptedMarkdown)).toBe("The trial is 30 days.");
+    expect(await S.readDocCrdt(plan, "", (doc) => acceptedMarkdown(doc, null))).toBe("The trial is 30 days.");
     expect(await S.conflictsOf(north)).toMatchObject([{ other: { docId: south } }]);
     // A run that says nothing of it leaves it open.
     await write("Other", "Words.");

@@ -1,3 +1,4 @@
+import { revisionsOf } from "@markbase/shared/docs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -174,7 +175,7 @@ describe.skipIf(!URL_ || !KEY)("a vault's runs, findings and pages (live)", () =
     });
     // The correction is there, as a change that can be rejected.
     expect((await call(H.readDocEndpoint, dev.me, { id: dev.docs.FAQ })).body.doc.content).toContain("Refunds take 30 days.");
-    expect(await S.readDocCrdt(dev.docs.FAQ, "", (doc) => S.revisionsOf(doc).revisions)).toHaveLength(1);
+    expect(await S.readDocCrdt(dev.docs.FAQ, "", (doc) => revisionsOf(doc, null).revisions)).toHaveLength(1);
 
     const { findings } = (await dev.at(H.listFindingsEndpoint)).body;
     expect(Object.fromEntries(findings.map((f: { id: string; state: string }) => [f.id, f.state]))).toEqual({ late: "changed", where: "open" });

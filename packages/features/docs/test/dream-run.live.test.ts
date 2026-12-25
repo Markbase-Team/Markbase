@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { configureSupabase } from "@markbase/server/supabase";
-import { getMarkdown } from "@markbase/shared/docs";
+import { getMarkdown, revisionsOf } from "@markbase/shared/docs";
 import { serveSource } from "./source-server";
 import { unlimitedDreams } from "./unlimited-dreams";
 import type { Actor } from "../src/server/auth";
@@ -162,7 +162,7 @@ describe.skipIf(!URL || !KEY || !ZEROTH_URL)("a vault's dream (live)", () => {
     expect(waiting.text).toMatch(/Not accepted yet: the line below\.\n+.*eval host is B300/);
 
     const { acceptRevisions } = await import("@markbase/shared/docs");
-    await S.editDocCrdt(id, "", { actor: me }, (doc) => acceptRevisions(doc, "all"));
+    await S.editDocCrdt(id, "", { actor: me }, (doc) => acceptRevisions(doc, "all", null));
     await dream();
     const now = (await files()).get("dream/gpu-fleet.md")!;
     expect(now.id).toBe(first.id);
@@ -333,7 +333,7 @@ describe.skipIf(!URL || !KEY || !ZEROTH_URL)("a vault's dream (live)", () => {
     await S.startDream(vault, source);
     await Promise.all([finish(), finish(), finish()]);
     expect(await text(old)).toContain("The trial is 14 days");
-    expect(await S.readDocCrdt(old, "", (doc) => S.revisionsOf(doc).revisions.length)).toBe(1);
+    expect(await S.readDocCrdt(old, "", (doc) => revisionsOf(doc, null).revisions.length)).toBe(1);
     expect(await S.conflictsOf(a)).toMatchObject([{ other: { docId: b } }]);
     expect([...(await files()).keys()]).toEqual(["dream/gpu-fleet.md"]);
 

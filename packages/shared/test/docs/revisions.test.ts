@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type * as Y from "yjs";
 import { createDoc, getMarkdown, setMarkdown } from "../../src/docs/crdt";
-import { checkpoint, listVersions, versionContents } from "../../src/docs/versions";
-import { foldEdit, noteVersion, readReview, writeReview } from "../../src/docs/review-state";
+import { checkpoint, ownHistory } from "../../src/docs/versions";
+import { foldEdit, similarity } from "../../src/docs/review-blocks";
+import { noteVersion, readReview, writeReview } from "../../src/docs/review-state";
 import {
   acceptRevisions,
   acceptedMarkdown,
@@ -11,8 +12,8 @@ import {
   pendingRevisions,
   rejectRevisions,
   RevisionError,
+  revisionsOf,
   setTracking,
-  similarity,
   textFingerprint,
   withoutRoundTrips,
   type Revision,
@@ -21,17 +22,13 @@ import type { TimelineVersion } from "../../src/docs/doc-events";
 
 const at = (n: number) => Date.parse("2026-12-10T09:00:00Z") + n * 60_000;
 
-function history(doc: Y.Doc): TimelineVersion[] {
-  const contents = versionContents(doc);
-  return listVersions(doc).map((v, index) => ({ ...v, index, content: contents[index] }));
+/** As someone who typed none of it sees it, unless `viewer` says who. */
+function pending(doc: Y.Doc, viewer: string | null = null) {
+  return revisionsOf(doc, viewer);
 }
 
-function pending(doc: Y.Doc) {
-  return pendingRevisions({ versions: history(doc), review: readReview(doc), markdown: getMarkdown(doc) });
-}
-
-function revisions(doc: Y.Doc): Revision[] {
-  return pending(doc).revisions;
+function revisions(doc: Y.Doc, viewer: string | null = null): Revision[] {
+  return pending(doc, viewer).revisions;
 }
 
 function idOf(doc: Y.Doc, test: (r: Revision) => boolean): string {
@@ -85,7 +82,7 @@ describe("the review state", () => {
     const doc = docWith(BASE);
     let writes = 0;
     doc.getMap("review").observe(() => writes++);
-    noteVersion(doc, BASE, BASE.replace("One.", "One more."), 0);
+    noteVersion(doc, BASE, BASE.replace("One.", "One more."), 0, null);
     expect(writes).toBe(0);
   });
 });
@@ -143,7 +140,7 @@ describe("pendingRevisions", () => {
 
   it("counts only what came after a block was last accepted", () => {
     const doc = docWith(BASE, [[BASE.replace("One.", "One A."), { author: "Sam" }]]);
-    acceptRevisions(doc, ["u1"]);
+    acceptRevisions(doc, ["u1"], null);
     expect(revisions(doc)).toEqual([]);
     setMarkdown(doc, BASE.replace("One.", "One B."));
     checkpoint(doc, { author: "Ana", at: at(5) });
@@ -158,7 +155,7 @@ describe("pendingRevisions", () => {
       [claude, { author: "Jessie" }],
     ]);
     // Three versions in the history, one revision: Claude's, with no warning.
-    expect(history(doc)).toHaveLength(4);
+    expect(ownHistory(doc)).toHaveLength(4);
     expect(revisions(doc)).toMatchObject([{ id: "u1", now: "One, reworded.", by: [{ name: "Yue's Claude" }], edits: 1, at: new Date(at(1)).toISOString() }]);
     expect(pending(doc).changes.units[0].churn).toBe(false);
     expect(pending(doc).history.get(1)!.map((t) => t.version)).toEqual([1]);
@@ -231,7 +228,7 @@ describe("acceptRevisions", () => {
   it("takes a changed block into the accepted text, leaving the others pending", () => {
     const next = BASE.replace("One.", "One changed.").replace("Two.", "Two changed.");
     const doc = docWith(BASE, [[next, { author: "Sam" }]]);
-    acceptRevisions(doc, ["u1", "u1"]);
+    acceptRevisions(doc, ["u1", "u1"], null);
     expect(readReview(doc)?.accepted).toBe(BASE.replace("One.", "One changed."));
     expect(revisions(doc).map((r) => r.id)).toEqual(["u2"]);
     expect(getMarkdown(doc)).toBe(next);
@@ -242,7 +239,7 @@ describe("acceptRevisions", () => {
     const doc = docWith(BASE, [[next, { author: "Sam" }]]);
     const ids = revisions(doc).map((r) => r.id);
     expect(ids).toEqual(["u1", "r3", "u5"]);
-    acceptRevisions(doc, ids);
+    acceptRevisions(doc, ids, null);
     expect(readReview(doc)?.accepted).toBe(next);
     expect(revisions(doc)).toEqual([]);
   });
@@ -252,58 +249,58 @@ describe("acceptRevisions", () => {
     checkpoint(doc, { author: "Yue" });
     setMarkdown(doc, "First.\n\nSecond.\n");
     checkpoint(doc, { author: "Sam" });
-    acceptRevisions(doc, ["u1"]);
+    acceptRevisions(doc, ["u1"], null);
     expect(readReview(doc)?.accepted).toBe("Second.\n");
-    acceptRevisions(doc, ["u0"]);
+    acceptRevisions(doc, ["u0"], null);
     expect(revisions(doc)).toEqual([]);
   });
 
   it("takes a removal of the only block, and of blocks at the end", () => {
     const doc = docWith("Only.\n", [["\n", { author: "Sam" }]]);
-    acceptRevisions(doc, ["r0"]);
+    acceptRevisions(doc, ["r0"], null);
     expect(readReview(doc)?.accepted).toBe("");
     const tail = docWith("A.\n\nB.\n\nC.\n", [["A.\n", { author: "Sam" }]]);
-    acceptRevisions(tail, ["r1"]);
+    acceptRevisions(tail, ["r1"], null);
     expect(readReview(tail)?.accepted).toBe("A.\n");
   });
 
   it("puts a new block where the text has it, before one removed after it, with a blank line between", () => {
     const doc = docWith("Old words.\n", [["Brand new.\n", { author: "Sam" }]]);
-    acceptRevisions(doc, ["u0"]);
+    acceptRevisions(doc, ["u0"], null);
     expect(readReview(doc)?.accepted).toBe("Brand new.\n\nOld words.\n");
   });
 
   it("adds a block above one whose change is accepted with it", () => {
     const doc = docWith("Alpha beta.\n", [["New top.\n\nAlpha beta gamma.\n", { author: "Sam" }]]);
     expect(revisions(doc).map((r) => r.id)).toEqual(["u0", "u1"]);
-    acceptRevisions(doc, ["u1", "u0"]);
+    acceptRevisions(doc, ["u1", "u0"], null);
     expect(readReview(doc)?.accepted).toBe("New top.\n\nAlpha beta gamma.\n");
   });
 
   it("keeps several blocks added side by side in their order", () => {
     const next = "# Plan\n\nOne.\n\nFirst new.\n\nSecond new.\n\nTwo.\n\n- a\n- b\n- c c\n- d d\n";
     const doc = docWith(BASE, [[next, { author: "Sam" }]]);
-    acceptRevisions(doc, revisions(doc).map((r) => r.id));
+    acceptRevisions(doc, revisions(doc).map((r) => r.id), null);
     expect(readReview(doc)?.accepted).toBe(next);
     expect(revisions(doc)).toEqual([]);
   });
 
   it("accepts everything at once, from the latest version on", () => {
     const doc = docWith(BASE, [[BASE.replace("One.", "One more."), { author: "Sam" }]]);
-    acceptRevisions(doc, "all");
+    acceptRevisions(doc, "all", null);
     expect(readReview(doc)).toEqual({ accepted: getMarkdown(doc), since: 1, tracking: true });
   });
 
   it("refuses an id that names no revision", () => {
     const doc = docWith(BASE, [[BASE.replace("One.", "One more."), { author: "Sam" }]]);
-    expect(() => acceptRevisions(doc, ["u9"])).toThrow(RevisionError);
-    expect(() => acceptRevisions(doc, ["r1"])).toThrow(/No revision r1/);
-    expect(() => acceptRevisions(doc, ["x"])).toThrow(RevisionError);
+    expect(() => acceptRevisions(doc, ["u9"], null)).toThrow(RevisionError);
+    expect(() => acceptRevisions(doc, ["r1"], null)).toThrow(/No revision r1/);
+    expect(() => acceptRevisions(doc, ["x"], null)).toThrow(RevisionError);
   });
 
   it("keeps the document's front matter on the accepted text", () => {
     const doc = docWith("---\na: 1\n---\nOne.\n", [["---\na: 2\n---\nOne more.\n", { author: "Sam" }]]);
-    acceptRevisions(doc, ["u0"]);
+    acceptRevisions(doc, ["u0"], null);
     expect(readReview(doc)?.accepted).toBe("---\na: 2\n---\nOne more.\n");
   });
 });
@@ -314,10 +311,10 @@ describe("rejectRevisions", () => {
     const next = "- one red apple\n- \n- three\n";
     const doc = docWith(text, [[next, { author: "Sam" }]]);
     expect(revisions(doc)).toMatchObject([{ id: "u1", kind: "changed", was: "- two green pears", now: "- " }]);
-    rejectRevisions(doc, ["u1"]);
+    rejectRevisions(doc, ["u1"], null);
     expect(getMarkdown(doc)).toBe(text);
     const kept = docWith(text, [[next, { author: "Sam" }]]);
-    acceptRevisions(kept, ["u1"]);
+    acceptRevisions(kept, ["u1"], null);
     expect(readReview(kept)?.accepted).toBe(next);
     expect(revisions(kept)).toEqual([]);
   });
@@ -333,44 +330,44 @@ describe("rejectRevisions", () => {
     const text = "Top.\n\n- one red apple\n- two green pears\n- three\n\nLast words here.\n\nEnd.\n";
     const next = "Top.\n\n- one red plum\n- new x\n- new y\n- three\n\nEnd.\n";
     const doc = docWith(text, [[next, { author: "Sam" }]]);
-    rejectRevisions(doc, revisions(doc).map((r) => r.id));
+    rejectRevisions(doc, revisions(doc).map((r) => r.id), null);
     expect(getMarkdown(doc)).toBe(text);
   });
 
   it("puts a paragraph back after a list item with a blank line, so it does not join the item", () => {
     const text = "- one red apple\n\nA paragraph.\n\nEnd.\n";
     const doc = docWith(text, [["- one red plum\n- new x\n\nEnd.\n", { author: "Sam" }]]);
-    rejectRevisions(doc, revisions(doc).map((r) => r.id));
+    rejectRevisions(doc, revisions(doc).map((r) => r.id), null);
     expect(getMarkdown(doc)).toBe(text);
   });
 
   it("puts a changed block back, takes an added one out, and restores a removed one", () => {
     const next = "# Plan\n\nNew top.\n\nOne changed.\n\n- a\n- b\n";
     const doc = docWith(BASE, [[next, { author: "Sam" }]]);
-    rejectRevisions(doc, [idOf(doc, (r) => r.kind === "added")]);
+    rejectRevisions(doc, [idOf(doc, (r) => r.kind === "added")], null);
     expect(getMarkdown(doc)).toBe("# Plan\n\nOne changed.\n\n- a\n- b\n");
-    rejectRevisions(doc, [idOf(doc, (r) => r.kind === "removed")]);
+    rejectRevisions(doc, [idOf(doc, (r) => r.kind === "removed")], null);
     expect(getMarkdown(doc)).toBe("# Plan\n\nOne changed.\n\nTwo.\n\n- a\n- b\n");
-    rejectRevisions(doc, [idOf(doc, (r) => r.kind === "changed")]);
+    rejectRevisions(doc, [idOf(doc, (r) => r.kind === "changed")], null);
     expect(getMarkdown(doc)).toBe(BASE);
     expect(revisions(doc)).toEqual([]);
   });
 
   it("restores blocks removed at the end, and takes out an added last block", () => {
     const doc = docWith("A.\n\nB.\n\nC.\n", [["A.\n", { author: "Sam" }]]);
-    rejectRevisions(doc, ["r1"]);
+    rejectRevisions(doc, ["r1"], null);
     expect(getMarkdown(doc)).toBe("A.\n\nB.\n\nC.\n");
     const added = docWith("A.\n", [["A.\n\nB.\n", { author: "Sam" }]]);
-    rejectRevisions(added, ["u1"]);
+    rejectRevisions(added, ["u1"], null);
     expect(getMarkdown(added)).toBe("A.\n");
     const only = docWith("", [["New.\n", { author: "Sam" }]]);
-    rejectRevisions(only, ["u0"]);
+    rejectRevisions(only, ["u0"], null);
     expect(getMarkdown(only)).toBe("");
   });
 
   it("writes the whole accepted text back for all, keeping the front matter as it is now", () => {
     const doc = docWith("---\na: 1\n---\nOne.\n", [["---\na: 2\n---\nOne more.\n\nDos.\n", { author: "Sam" }]]);
-    rejectRevisions(doc, "all");
+    rejectRevisions(doc, "all", null);
     expect(getMarkdown(doc)).toBe("---\na: 2\n---\nOne.\n");
   });
 });
@@ -378,7 +375,7 @@ describe("rejectRevisions", () => {
 describe("ensureReview, setTracking and acceptedMarkdown", () => {
   it("starts the state for a document with none, accepting what it says now", () => {
     const doc = createDoc("Draft.\n");
-    expect(acceptedMarkdown(doc)).toBe("Draft.\n");
+    expect(acceptedMarkdown(doc, null)).toBe("Draft.\n");
     expect(ensureReview(doc)).toEqual({ accepted: "Draft.\n", since: 0, tracking: true });
     expect(ensureReview(doc)).toEqual(readReview(doc));
   });
@@ -390,7 +387,7 @@ describe("ensureReview, setTracking and acceptedMarkdown", () => {
     setMarkdown(doc, getMarkdown(doc).replace("# Plan", "# Plan v2"));
     checkpoint(doc, { author: "Ana" });
     expect(revisions(doc).map((r) => r.now)).toEqual(["One more."]);
-    expect(acceptedMarkdown(doc)).toBe(BASE.replace("# Plan", "# Plan v2"));
+    expect(acceptedMarkdown(doc, null)).toBe(BASE.replace("# Plan", "# Plan v2"));
     setTracking(doc, true);
     expect(readReview(doc)?.tracking).toBe(true);
   });
@@ -404,17 +401,17 @@ describe("applyAcceptedEdit", () => {
     applyAcceptedEdit(doc, { quote: "costs 5", insert: "costs 9" });
     checkpoint(doc, { author: "Ana" });
     expect(getMarkdown(doc)).toBe("# Plan\n\nOne costs 9. Two is paid.\n\nThree more.\n");
-    expect(acceptedMarkdown(doc)).toBe(PLAN.replace("costs 5", "costs 9"));
+    expect(acceptedMarkdown(doc, null)).toBe(PLAN.replace("costs 5", "costs 9"));
     expect(revisions(doc).map((r) => r.now)).toEqual(["One costs 9. Two is paid.", "Three more."]);
   });
 
   it("leaves the edit to be looked at when its passage was not accepted itself, or is said twice", () => {
     const changed = docWith(PLAN, [[PLAN.replace("costs 5", "costs 7"), { author: "Sam" }]]);
     applyAcceptedEdit(changed, { quote: "costs 7", insert: "costs 9" });
-    expect(acceptedMarkdown(changed)).toBe(PLAN);
+    expect(acceptedMarkdown(changed, null)).toBe(PLAN);
     const twice = createDoc("Five.\n\nFive.\n");
     applyAcceptedEdit(twice, { quote: "Five.", insert: "Six." });
-    expect([getMarkdown(twice), acceptedMarkdown(twice)]).toEqual(["Six.\n\nFive.\n", "Five.\n\nFive.\n"]);
+    expect([getMarkdown(twice), acceptedMarkdown(twice, null)]).toEqual(["Six.\n\nFive.\n", "Five.\n\nFive.\n"]);
     expect(() => applyAcceptedEdit(twice, { quote: "Nine.", insert: "Ten." })).toThrow();
   });
 });

@@ -3,6 +3,8 @@ import {
   behindPublished,
   acceptedMarkdown,
   checkpoint,
+  recordEdits,
+  unrecordedEdits,
   archivedCount,
   listVersions,
   versionText,
@@ -16,7 +18,7 @@ import {
 import type { Actor } from "./auth";
 import { shownTo } from "./doc-images";
 import { withVersion } from "./version-archive";
-import { editDocCrdt, readDocCrdt, versionCredit } from "./doc-crdt";
+import { editDocCrdt, personOf, readDocCrdt, versionCredit } from "./doc-crdt";
 import { getDocument, type DocumentRow } from "./documents";
 
 const db = () => supabase.schema("docs");
@@ -69,13 +71,15 @@ async function pinPublished(
     );
     return pinned.result;
   }
+  const viewer = await personOf(by);
   const { result } = await editDocCrdt(docId, rowContent ?? "", { actor: by }, (y) => {
     // Recorded here rather than left to the seam, because the pin needs the
     // index of the version it records. The seam then has nothing new to add.
-    checkpoint(y, { ...versionCredit(by), label: PUBLISHED_LABEL });
-    // The accepted text: revisions nobody accepted stay off the public page.
+    if (versionCount(y) === 0) checkpoint(y, { ...versionCredit(by), label: PUBLISHED_LABEL });
+    else recordEdits(y, unrecordedEdits(y), { label: PUBLISHED_LABEL });
+    // The text as the publisher has it accepted: what waits for them stays off the public page.
     const index = versionCount(y) - 1;
-    pinText(y, index, acceptedMarkdown(y));
+    pinText(y, index, acceptedMarkdown(y, viewer));
     return index;
   });
   return result;

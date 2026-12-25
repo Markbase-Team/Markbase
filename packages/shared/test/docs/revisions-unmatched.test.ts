@@ -21,6 +21,6 @@ describe("blocks whose lines cannot be found", () => {
     checkpoint(doc, { author: "Sam" });
     const p = pendingRevisions({ versions: [], review: readReview(doc), markdown: getMarkdown(doc) });
     expect(p.revisions[0]).toMatchObject({ id: "u0", was: "One.", now: "One odd word." });
-    expect(() => acceptRevisions(doc, ["u0"])).toThrow(RevisionError);
+    expect(() => acceptRevisions(doc, ["u0"], null)).toThrow(RevisionError);
   });
 });

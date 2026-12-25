@@ -145,6 +145,14 @@ export function unitsOf(markdown: string): Unit[] {
   return out;
 }
 
+/**
+ * The paragraph the parser adds after a text that ends in anything else, such
+ * as a list. It is on no line of the text, and nobody wrote it.
+ */
+export function isAddedParagraph(unit: Unit | undefined): boolean {
+  return unit?.key === unitsOf("")[0].key;
+}
+
 /** A touch with the unit's key after it, so a unit put back as it was can be told from one only reworded. */
 export interface KeyedTouch extends ChangeTouch {
   key: string;
@@ -303,7 +311,7 @@ function replay(versions: readonly TimelineVersion[], baseline: TimelineVersion,
       pending = [];
       out.push(unit);
     };
-    const touch = (u: Unit): KeyedTouch => ({ version: step.version, at: step.at, actor: step.actor, text: u.text, key: u.key });
+    const touch = (u: Unit): KeyedTouch[] => (isAddedParagraph(u) ? [] : [{ version: step.version, at: step.at, actor: step.actor, text: u.text, key: u.key }]);
 
     const parts = diffArrays(state.map((u) => u.key), next.map((u) => u.key));
     let si = 0;
@@ -332,11 +340,11 @@ function replay(versions: readonly TimelineVersion[], baseline: TimelineVersion,
       for (let k = 0; k < rem.length; k++) {
         const old = rem[k];
         pending.push(...(anchored.get(old) ?? []));
-        if (k < paired) place({ ...old, key: add[k].key, text: add[k].text, touches: [...old.touches, touch(add[k])] });
+        if (k < paired) place({ ...old, key: add[k].key, text: add[k].text, touches: [...old.touches, ...touch(add[k])] });
         // Gone: a baseline unit is a removal to show; one added since was never seen, so is nothing.
         else if (old.was !== null) pending.push({ text: old.was, actor: step.actor, at: step.at });
       }
-      for (let k = paired; k < add.length; k++) place({ ...add[k], wasKey: null, was: null, touches: [touch(add[k])] });
+      for (let k = paired; k < add.length; k++) place({ ...add[k], wasKey: null, was: null, touches: touch(add[k]) });
     }
     pending.push(...(anchored.get(null) ?? []));
     if (pending.length) nextAnchored.set(null, pending);
@@ -353,8 +361,7 @@ export function nameFor(name: string, viewer: string | null | undefined): string
 
 /**
  * The changes as `viewer` should see them: the last check named "you" when it
- * was theirs. Their own changes stay marked, as in Word: a revision is one
- * until someone accepts it, whoever made it.
+ * was theirs.
  */
 export function changesFor(changes: InlineChanges, viewer: string | null | undefined): InlineChanges {
   if (!viewer || changes.from?.kind !== "check") return changes;

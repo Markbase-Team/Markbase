@@ -257,4 +257,34 @@ describe("hardening", () => {
     applyFastDiff(t, t.toString(), "stable\n"); // no-op
     expect(getMarkdown(doc)).toBe("stable\n");
   });
+
+  it("leaves the lines between two far-off changes alone", () => {
+    const doc = createDoc("\ntop\nmiddle 😀\nend");
+    const text = doc.getText("source");
+    const deltas: unknown[] = [];
+    text.observe((e) => deltas.push(e.delta));
+    setMarkdown(doc, "top\nmiddle 😀\nend\nnew");
+    expect(getMarkdown(doc)).toBe("top\nmiddle 😀\nend\nnew");
+    expect(deltas).toEqual([[{ delete: 1 }, { retain: 17 }, { insert: "\nnew" }]]);
+  });
+
+  it("lands on exactly the new text, whatever changed in it", () => {
+    const words = ["a", "b", "😀", "😢", "", "- x"];
+    let seed = 7;
+    const pick = (n: number): number => (seed = (seed * 48271) % 2147483647) % n;
+    const random = (): string => Array.from({ length: pick(8) }, () => words[pick(words.length)]).join("\n") + (pick(2) ? "\n" : "");
+    const doc = createDoc(random());
+    for (let i = 0; i < 2000; i++) {
+      const next = random();
+      setMarkdown(doc, next);
+      expect(getMarkdown(doc)).toBe(next);
+    }
+  });
+
+  it("rewrites a long text with nothing in common in one go", () => {
+    const text = (word: string): string => Array.from({ length: 5000 }, (_, i) => `${word} ${i}`).join("\n");
+    const doc = createDoc(text("old"));
+    setMarkdown(doc, text("new"));
+    expect(getMarkdown(doc)).toBe(text("new"));
+  });
 });

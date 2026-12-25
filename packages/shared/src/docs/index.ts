@@ -131,6 +131,7 @@ export {
 } from "./vault-sync";
 export { EditorBinding, EDITOR_ORIGIN, type EditorBridge } from "./editor-binding";
 export { VersionTracker } from "./version-tracker";
+export { noteTypist, recordEdits, unrecordedEdits, type UnrecordedEdit } from "./typists";
 export { openEditorDoc, type OpenedDoc } from "./editor-doc";
 export {
   addComment,
@@ -146,6 +147,7 @@ export {
 } from "./doc-comments";
 export {
   appendVersion,
+  ownHistory,
   checkpoint,
   listVersions,
   versionContent,
@@ -246,6 +248,7 @@ export {
   rejectRevisions,
   setTracking,
   ensureReview,
+  revisionsOf,
   acceptedMarkdown,
   RevisionError,
   textFingerprint,

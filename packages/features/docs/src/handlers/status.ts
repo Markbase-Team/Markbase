@@ -1,4 +1,4 @@
-import { baselineOf, docStatus, firstVersionOf, getMarkdown, inlineChanges, lineHistory, readReview, versionCount, type ActorRef, type TimelineWithChanges } from "@markbase/shared/docs";
+import { baselineOf, docStatus, firstVersionOf, getMarkdown, inlineChanges, lineHistory, readReview, revisionsOf, versionCount, type ActorRef, type TimelineWithChanges } from "@markbase/shared/docs";
 import {
   addConfirmation,
   atLeast,
@@ -9,9 +9,9 @@ import {
   olderTimelineEvents,
   olderTimelineNeed,
   ownerDisplayName,
+  personOf,
   readDocCrdt,
   readDocWithArchive,
-  revisionsOf,
   textAndChange,
   timelineAnswer,
   timelineNeed,
@@ -112,7 +112,7 @@ export const docTimelineEndpoint = endpoint({
   summary: "Timeline: what happened to the document, who last checked it, what changed since",
   skill: {
     whenToUse:
-      "To see what happened to a document before relying on it or changing it: every edit with its new text, every property change, who checked it and when, and the pull requests and incidents linked to it, with the tools' own times. changes_since counts what outdates the text since the last check; changed_blocks are the blocks of the text that changed since. changes says what changed in each block and who changed it: by default the pending revisions (track changes: every edit stays one until someone accepts or rejects it), or since version `since`, or since the last check with since=check.",
+      "To see what happened to a document before relying on it or changing it: every edit with its new text, every property change, who checked it and when, and the pull requests and incidents linked to it, with the tools' own times. changes_since counts what outdates the text since the last check; changed_blocks are the blocks of the text that changed since. changes says what changed in each block and who changed it: by default the pending revisions (track changes: every edit stays one until someone accepts or rejects it, except to the person who typed it), or since version `since`, or since the last check with since=check.",
     input: "?since=<version index> | check (optional); ?before=<version index> for the edits before the ones listed",
     output: "{ events: [{ id, kind, source, at, actor: { name, agent }, title?, ref?, url?, fields, link }], last_check: { id, by, name, at, version } | null, changes_since, changed_blocks: [number], changes: { mode, since, from, latest, created, units: [{ index, kind, was, authors, edits, churn }], removed: [{ before, texts, authors, at }], total }, review?: { tracking, base }, older? } — events list the newest 200 versions' edits; older, when set, is the version to ask ?before= with for the ones before. With ?before: { events, older? }",
     example: `curl -s -H "$AUTH" -H "$CLIENT" "$BASE/docs/$ID/timeline" | jq '{last_check, changes_since}'`,
@@ -127,7 +127,7 @@ export const docTimelineEndpoint = endpoint({
     const page = Number(before);
     return json(await readDocWithArchive(id, auth.doc.content, (doc, archived) => olderTimelineEvents(doc, archived, page), (doc) => olderTimelineNeed(doc, page)));
   }
-  const [confirmations, external, repository] = await Promise.all([listConfirmations(id), listDocEvents(id), githubRepositoryOf(auth.doc.vault_id)]);
+  const [confirmations, external, repository, viewer] = await Promise.all([listConfirmations(id), listDocEvents(id), githubRepositoryOf(auth.doc.vault_id), personOf(auth.actor)]);
   const named = await Promise.all(confirmations.map(async (c) => ({ ...c, name: await nameOf(c.by) })));
   const last = named.at(-1) ?? null;
   const since = asked === "check" ? "check" : asked !== null && /^\d+$/.test(asked) ? Number(asked) : null;
@@ -139,7 +139,7 @@ export const docTimelineEndpoint = endpoint({
       id,
       auth.doc.content,
       (doc, archived) => {
-        const { timeline, pending, listed, markdown } = timelineAnswer(doc, archived, { confirmations: named, external, repository });
+        const { timeline, pending, listed, markdown } = timelineAnswer(doc, archived, { viewer, confirmations: named, external, repository });
         // The marks: what is not accepted yet (track changes), unless the reader
         // asked from a version or the last check. Revisions are for those who can
         // accept them; a viewer reads the text as it stands.
@@ -153,7 +153,7 @@ export const docTimelineEndpoint = endpoint({
         const changes = inlineChanges({ versions, ...baseline, markdown, first: firstVersionOf(doc) });
         return { ...timeline, changes, ...review } satisfies TimelineWithChanges;
       },
-      (doc) => timelineNeed(doc, { checkVersion: last?.version ?? null, since: sinceVersion }),
+      (doc) => timelineNeed(doc, { viewer, checkVersion: last?.version ?? null, since: sinceVersion }),
     ),
   );
 });
@@ -179,6 +179,7 @@ export const lineHistoryEndpoint = endpoint({
   const unit = query.get("unit") ?? "";
   if ((since !== null && !/^\d+$/.test(since)) || !/^\d+$/.test(unit)) return json({ error: "Say unit, and since if you give it, as whole numbers." }, 400);
   const index = Number(unit);
+  const viewer = await personOf(auth.actor);
   const found = await readDocWithArchive(
     id,
     auth.doc.content,
@@ -188,12 +189,12 @@ export const lineHistoryEndpoint = endpoint({
         const versions = versionsFrom(doc, archived, Number(since), listed);
         return lineHistory({ versions, since: Number(since), markdown: getMarkdown(doc), first: firstVersionOf(doc) }, index);
       }
-      const review = readReview(doc);
-      const { changes, history } = revisionsOf(doc, review ? versionsFrom(doc, archived, review.since, listed) : listed);
+      const review = readReview(doc, viewer);
+      const { changes, history } = revisionsOf(doc, viewer, review ? versionsFrom(doc, archived, review.since, listed) : listed);
       const changed = changes.units.find((u) => u.index === index);
       return changed ? { was: changed.was, history: history.get(index)! } : null;
     },
-    (doc) => timelineNeed(doc, { checkVersion: null, since: since === null ? null : Number(since) }),
+    (doc) => timelineNeed(doc, { viewer, checkVersion: null, since: since === null ? null : Number(since) }),
   );
   return found ? json(found) : json({ error: "That block has no changes since then." }, 404);
 });

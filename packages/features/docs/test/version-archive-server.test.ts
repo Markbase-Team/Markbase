@@ -82,7 +82,8 @@ function textAt(v: number): string {
 function docWith(n: number): Y.Doc {
   const doc = createDoc();
   for (let v = 0; v < n; v++) appendVersion(doc, textAt(v));
-  acceptRevisions(doc, "all");
+  setMarkdown(doc, textAt(n - 1));
+  acceptRevisions(doc, "all", null);
   return doc;
 }
 

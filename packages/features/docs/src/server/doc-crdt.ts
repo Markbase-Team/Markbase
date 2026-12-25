@@ -6,13 +6,16 @@ import {
   checkpoint,
   createDoc,
   getMarkdown,
+  recordEdits,
   restore,
   snapshot,
+  unrecordedEdits,
   versionCount,
   type VersionCredit,
 } from "@markbase/shared/docs";
 import type { Actor } from "./auth";
 import { mirrorDocContent } from "./documents";
+import { ownerDisplayName } from "./owner-name";
 import { indexDocProperties } from "./properties";
 import { broadcastCrdt, loadCrdtSnapshot, saveCrdtSnapshot } from "./crdt-store";
 import { readArchive } from "./version-archive";
@@ -92,6 +95,15 @@ export function versionCredit(actor: Actor): VersionCredit {
 }
 
 /**
+ * The person an actor works for, by the name versions credit them with: whose
+ * revisions these are. An agent reads and reviews as its owner would.
+ */
+export async function personOf(actor: Actor): Promise<string> {
+  if (actor.kind !== "agent") return actor.name;
+  return actor.agent?.owner ?? ownerDisplayName(actor.userId);
+}
+
+/**
  * Open the doc's CRDT, run `fn` (which MUTATES the Y.Doc — e.g. `setMarkdown`,
  * `restoreVersion`), record what it changed as a version in `by`'s name, then
  * persist and broadcast.
@@ -122,8 +134,12 @@ export async function editDocCrdt<T>(
   const doc = existing ? restore(existing.state) : createDoc(seedMarkdown);
   try {
     const before = getMarkdown(doc);
+    const count = versionCount(doc);
+    const typed = unrecordedEdits(doc);
     const result = fn(doc);
     if (versionCount(doc) === 0 || getMarkdown(doc) !== before) {
+      // Text typed a moment ago has no version yet: it is its writer's, not `by`'s.
+      if (versionCount(doc) === count) recordEdits(doc, typed);
       checkpoint(doc, { ...versionCredit(by.actor), ...(by.label === undefined ? {} : { label: by.label }) });
     }
     const saved = await saveCrdtSnapshot(docId, snapshot(doc), { account: accountOf(by.actor) });
