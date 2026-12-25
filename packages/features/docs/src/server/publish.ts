@@ -72,7 +72,9 @@ async function pinPublished(
   const { result } = await editDocCrdt(docId, rowContent ?? "", { actor: by }, (y) => {
     // Recorded here rather than left to the seam, because the pin needs the
     // index of the version it records. The seam then has nothing new to add.
-    checkpoint(y, { ...versionCredit(by), label: PUBLISHED_LABEL });
+    // Publishing writes nothing: text an agent publishes before its version is
+    // recorded is not the agent's.
+    checkpoint(y, { ...(by.kind === "agent" && versionCount(y) > 0 ? {} : versionCredit(by)), label: PUBLISHED_LABEL });
     // The accepted text: revisions nobody accepted stay off the public page.
     const index = versionCount(y) - 1;
     pinText(y, index, acceptedMarkdown(y));

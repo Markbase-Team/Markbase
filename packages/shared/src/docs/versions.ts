@@ -301,7 +301,8 @@ export function appendVersion(
   else entry.full = markdown;
 
   doc.transact(() => {
-    noteVersion(doc, previous, markdown, count === 0 ? null : count - 1);
+    // No agent in it: a person's own edit, which is not tracked.
+    noteVersion(doc, previous, markdown, count === 0 ? null : count - 1, entry.agents === undefined);
     entries.push([entry]);
   });
   return true;

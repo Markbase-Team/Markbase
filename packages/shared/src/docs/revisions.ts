@@ -1,7 +1,8 @@
-// Track changes, Word style: every edit takes effect at once and stays marked
-// as a revision, for everyone and its author too, until someone accepts it
+// Track changes, Word style, for what agents write: their edit takes effect at
+// once and stays marked as a revision, for everyone, until someone accepts it
 // (it becomes the accepted text) or rejects it (the accepted text is written
-// back over it).
+// back over it). A person's own edit is accepted as they make it: nobody has
+// to review what they typed themselves. With tracking off, no edit is marked.
 //
 // A revision is a change unit (a top-level block, or one item of a top-level
 // list) whose text differs from the accepted text (review-state.ts). Who made
@@ -14,10 +15,9 @@
 // whole document back from its parse would reformat lines nobody touched.
 
 import * as Y from "yjs";
-import { diffArrays } from "diff";
 import { applyAnchoredEdit, type AnchoredEdit } from "./agent";
 import { getMarkdown, setMarkdown } from "./crdt";
-import { unitLineRanges, withFrontmatterOf, type LineRange } from "./markdown";
+import { withFrontmatterOf } from "./markdown";
 import { versionActor, type EventActor, type TimelineVersion } from "./doc-events";
 import {
   createdOf,
@@ -36,8 +36,11 @@ import {
   type UnitChangeKind,
   type VersionWriterAt,
 } from "./inline-changes";
-import { readReview, writeReview, type ReviewState } from "./review-state";
-import { versionCount } from "./versions";
+import { align, blocksOf, foldUntracked, sourceOf, spliceRevisions } from "./review-blocks";
+import { readFoldedText, readReview, writeFoldedText, writeReview, type ReviewState } from "./review-state";
+import { versionContent, versionCount } from "./versions";
+
+export { RevisionError } from "./review-blocks";
 
 export type RevisionKind = UnitChangeKind | "removed";
 
@@ -67,130 +70,6 @@ export interface PendingRevisions {
   revisions: Revision[];
   /** Each changed unit's history, by its index, for the popover that asks. */
   history: Map<number, ChangeTouch[]>;
-}
-
-/** A revision id that does not name one, or blocks that cannot be found in the source. */
-export class RevisionError extends Error {}
-
-/** The units of a markdown text, each with the lines it sits on. */
-interface Blocks {
-  units: Unit[];
-  /** Null when the lines could not be matched to the units: splicing is not safe then. */
-  ranges: LineRange[] | null;
-  lines: string[];
-}
-
-/** The key of the empty paragraph the parser adds after a text that ends in anything else. */
-const TRAILING = unitsOf("")[0]?.key;
-
-function blocksOf(markdown: string): Blocks {
-  let units = unitsOf(markdown);
-  const ranges = unitLineRanges(markdown);
-  if (units.length === ranges.length + 1 && units.at(-1)?.key === TRAILING) units = units.slice(0, -1);
-  return { units, ranges: units.length === ranges.length ? ranges : null, lines: markdown.split("\n") };
-}
-
-/** How the accepted units line up with the current ones. */
-interface Alignment {
-  /** Units of the current text that differ from the accepted one, by index, with their accepted counterpart. */
-  changed: { c: number; a: number | null; kind: UnitChangeKind }[];
-  /** Accepted units that are gone, by the index of the current unit they sat before. Consecutive. */
-  removed: Map<number, number[]>;
-  /** Each current unit's accepted counterpart, null for one that is new. */
-  aOf: (number | null)[];
-}
-
-/** Words shared, as a share of both units' words: 1 the same words, 0 none in common. */
-export function similarity(a: string, b: string): number {
-  const words = (t: string): string[] => t.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-  const x = words(a);
-  const y = words(b);
-  if (x.length + y.length === 0) return 1;
-  const left = new Map<string, number>();
-  for (const w of x) left.set(w, (left.get(w) ?? 0) + 1);
-  let common = 0;
-  for (const w of y) {
-    const n = left.get(w) ?? 0;
-    if (n > 0) {
-      common++;
-      left.set(w, n - 1);
-    }
-  }
-  return (2 * common) / (x.length + y.length);
-}
-
-/** Units at least this alike are one unit reworded; less, one removed and another added. */
-const SAME_UNIT = 0.4;
-
-const isItem = (u: Unit): boolean => /^\{"type":"(listItem|taskItem)"/.test(u.key);
-
-/** A list item with nothing in it: no words, and no image or other block either. */
-const isBlankItem = (u: Unit): boolean => isItem(u) && u.text === "" && !/"type":"(?!(listItem|taskItem|paragraph)")/.test(u.key);
-
-/**
- * How the accepted units line up with the current ones. In a stretch that
- * differs, a removed unit and an added one pair, in order, only when they are
- * alike enough to be one unit reworded: a paragraph deleted by one person and
- * another written in its place by an agent are two revisions, not one. A list
- * item left without its words pairs with the item that had them: that is one
- * line emptied, not one removed and a blank one added.
- */
-function align(accepted: readonly Unit[], current: readonly Unit[]): Alignment {
-  const parts = diffArrays(accepted.map((u) => u.key), current.map((u) => u.key));
-  const out: Alignment = { changed: [], removed: new Map(), aOf: [] };
-  let a = 0;
-  let c = 0;
-  for (let p = 0; p < parts.length; p++) {
-    const part = parts[p];
-    if (!part.added && !part.removed) {
-      for (let k = 0; k < part.value.length; k++) out.aOf[c++] = a++;
-      continue;
-    }
-    const rem: number[] = [];
-    const add: number[] = [];
-    while (p < parts.length && (parts[p].added || parts[p].removed)) {
-      for (let k = 0; k < parts[p].value.length; k++) (parts[p].removed ? rem : add).push(parts[p].removed ? a++ : c++);
-      p++;
-    }
-    p--;
-    let r = 0;
-    const alike = (ai: number, ci: number): boolean => similarity(accepted[ai].text, current[ci].text) >= SAME_UNIT;
-    for (const [n, ci] of add.entries()) {
-      // The next removed unit alike enough; the ones skipped on the way were removed before this one.
-      let k = rem.findIndex((ai, i) => i >= r && alike(ai, ci));
-      // Emptied: the next removed item, unless a later unit is that one reworded.
-      if (k === -1 && r < rem.length && isBlankItem(current[ci]) && isItem(accepted[rem[r]]) && !add.slice(n + 1).some((later) => alike(rem[r], later))) k = r;
-      if (k === -1) {
-        out.aOf[ci] = null;
-        out.changed.push({ c: ci, a: null, kind: "added" });
-        continue;
-      }
-      if (k > r) removedBefore(out, ci, rem.slice(r, k));
-      const ai = rem[k];
-      r = k + 1;
-      out.aOf[ci] = ai;
-      out.changed.push({ c: ci, a: ai, kind: accepted[ai].text === current[ci].text ? "format" : "changed" });
-    }
-    if (r < rem.length) removedBefore(out, c, rem.slice(r));
-  }
-  return out;
-}
-
-function removedBefore(out: Alignment, c: number, units: number[]): void {
-  out.removed.set(c, [...(out.removed.get(c) ?? []), ...units]);
-}
-
-/** The last line of a unit that is not blank, plus one. */
-function endOf(b: Blocks, i: number): number {
-  const r = b.ranges![i];
-  let e = r.end;
-  while (e > r.start + 1 && b.lines[e - 1].trim() === "") e--;
-  return e;
-}
-
-/** A unit's markdown; its words when its lines are not known. */
-function sourceOf(b: Blocks, i: number): string {
-  return b.ranges ? b.lines.slice(b.ranges[i].start, endOf(b, i)).join("\n") : b.units[i].text;
 }
 
 /**
@@ -307,82 +186,6 @@ function idOrder(id: string): number {
   return Number(id.slice(1)) * 2 + (id[0] === "u" ? 1 : 0);
 }
 
-/** One unit of a text being put together: whose lines it takes, and where it sits in each of the two texts. */
-interface Piece {
-  from: Blocks;
-  index: number;
-  /** Its index in the accepted text and in the current one; null where it is not. */
-  a: number | null;
-  c: number | null;
-}
-
-/** The line after the last one that is not blank: where the first unit of a text without any goes. */
-function endOfText(b: Blocks): number {
-  let e = b.lines.length;
-  while (e > 0 && b.lines[e - 1].trim() === "") e--;
-  return e;
-}
-
-/**
- * The lines between two units: as written where the two sit side by side, in
- * `target` first and then in `other`. Units that never met get a blank line,
- * unless both are list items: without one, a paragraph after an item would
- * become part of it.
- */
-function gapBetween(x: Piece, y: Piece, target: Blocks, other: Blocks, accepted: Blocks): string[] {
-  const at = (p: Piece, b: Blocks): number | null => (b === accepted ? p.a : p.c);
-  const asIn = (p: Piece, b: Blocks): boolean => p.from.units[p.index].key === b.units[at(p, b)!].key;
-  const beside = [target, other].filter((b) => at(x, b) !== null && at(y, b) === at(x, b)! + 1);
-  const b = beside.find((t) => asIn(x, t) && asIn(y, t)) ?? beside.at(0);
-  const gap = b ? b.lines.slice(endOf(b, at(x, b)!), b.ranges![at(y, b)!].start) : [];
-  if (gap.length > 0 || (b && asIn(x, b) && asIn(y, b))) return gap;
-  return isItem(x.from.units[x.index]) && isItem(y.from.units[y.index]) ? [] : [""];
-}
-
-/**
- * The text `ids` turn into, one way or the other. "accept": the accepted text
- * takes those revisions. "reject": the current text loses them. Both walk the
- * two texts side by side, in the order they are read, so several revisions
- * next to each other keep their order; every unit's lines are copied as
- * written.
- */
-function spliceRevisions(acceptedText: string, markdown: string, ids: readonly string[], way: "accept" | "reject"): string {
-  const accepted = blocksOf(acceptedText);
-  const current = blocksOf(markdown);
-  if (!accepted.ranges || !current.ranges) throw new RevisionError("Its blocks could not be found in the text. Accept or reject them all instead.");
-  const { changed, removed, aOf } = align(accepted.units, current.units);
-  const known = new Set([...changed.map((x) => `u${x.c}`), ...[...removed.keys()].map((c) => `r${c}`)]);
-  const unknown = ids.find((id) => !known.has(id));
-  if (unknown !== undefined) throw new RevisionError(`No revision ${unknown}. Read the document again for its revisions now.`);
-
-  const named = new Set(ids);
-  /** Whether a revision's new side is in the text being made. */
-  const takesNew = (id: string): boolean => named.has(id) === (way === "accept");
-  const pieces: Piece[] = [];
-  for (let c = 0; c <= current.units.length; c++) {
-    if (!takesNew(`r${c}`)) for (const a of removed.get(c) ?? []) pieces.push({ from: accepted, index: a, a, c: null });
-    if (c === current.units.length) break;
-    const a = aOf[c];
-    // A unit nobody changed is copied from the text being changed: the same words may be written another way in the other.
-    const fromNew = known.has(`u${c}`) ? takesNew(`u${c}`) : way === "reject";
-    if (fromNew) pieces.push({ from: current, index: c, a, c });
-    else if (a !== null) pieces.push({ from: accepted, index: a, a, c });
-  }
-
-  const [target, other] = way === "accept" ? [accepted, current] : [current, accepted];
-  const last = target.units.length - 1;
-  // What is above the first unit (the frontmatter) and below the last one stays.
-  const head = target.lines.slice(0, last < 0 ? endOfText(target) : target.ranges![0].start);
-  const tail = target.lines.slice(last < 0 ? endOfText(target) : endOf(target, last));
-  const out = [...head];
-  if (last < 0 && head.length > 0 && pieces.length > 0) out.push("");
-  pieces.forEach((p, i) => {
-    if (i > 0) out.push(...gapBetween(pieces[i - 1], p, target, other, accepted));
-    out.push(...p.from.lines.slice(p.from.ranges![p.index].start, endOf(p.from, p.index)));
-  });
-  return [...out, ...tail].join("\n");
-}
-
 /** The review state, started now for a document that has none: what it says now is accepted. */
 export function ensureReview(doc: Y.Doc): ReviewState {
   const review = readReview(doc);
@@ -392,15 +195,45 @@ export function ensureReview(doc: Y.Doc): ReviewState {
   return started;
 }
 
+/** The text `accepted` was last brought up to date with; null for a document with no versions. */
+function foldedText(doc: Y.Doc): string | null {
+  const count = versionCount(doc);
+  return count === 0 ? null : (readFoldedText(doc, count) ?? versionContent(doc, count - 1));
+}
+
+/**
+ * The review state with the text no version has recorded yet taken as
+ * accepted. A version is recorded once typing settles, minutes later, and
+ * until then nobody knows whose the text is: it is not marked. If an agent
+ * wrote it, it is a revision once its version says so. Everything that shows
+ * or settles revisions starts from this, so their ids name the same blocks.
+ */
+export function reviewNow(doc: Y.Doc): ReviewState | null {
+  const review = readReview(doc);
+  const folded = foldedText(doc);
+  if (!review || folded === null) return review;
+  return { ...review, accepted: foldUntracked(folded, review.accepted, getMarkdown(doc)) };
+}
+
+/** Write the accepted text, worked out from reviewNow while the document said `markdown`. */
+function writeAccepted(doc: Y.Doc, patch: { accepted: string; since?: number }, markdown: string): void {
+  const count = versionCount(doc);
+  doc.transact(() => {
+    writeReview(doc, patch);
+    // Text no version has yet went in too: the next version starts from here, not from the last one.
+    if (count > 0 && markdown !== foldedText(doc)) writeFoldedText(doc, markdown, count);
+  });
+}
+
 /** Accept revisions: their text becomes the accepted text. "all": everything the document says now. */
 export function acceptRevisions(doc: Y.Doc, ids: readonly string[] | "all"): void {
-  const review = ensureReview(doc);
+  const { accepted } = reviewNow(doc) ?? ensureReview(doc);
   const markdown = getMarkdown(doc);
   if (ids === "all") {
-    writeReview(doc, { accepted: markdown, since: Math.max(versionCount(doc) - 1, 0) });
+    writeAccepted(doc, { accepted: markdown, since: Math.max(versionCount(doc) - 1, 0) }, markdown);
     return;
   }
-  writeReview(doc, { accepted: withFrontmatterOf(spliceRevisions(review.accepted, markdown, ids, "accept"), markdown) });
+  writeAccepted(doc, { accepted: withFrontmatterOf(spliceRevisions(accepted, markdown, ids, "accept"), markdown) }, markdown);
 }
 
 /**
@@ -411,17 +244,18 @@ export function acceptRevisions(doc: Y.Doc, ids: readonly string[] | "all"): voi
  * when the document does not say it.
  */
 export function applyAcceptedEdit(doc: Y.Doc, edit: AnchoredEdit): void {
-  const { accepted } = ensureReview(doc);
+  const { accepted } = reviewNow(doc) ?? ensureReview(doc);
+  const before = getMarkdown(doc);
   applyAnchoredEdit(doc, edit);
   const parts = accepted.split(edit.quote);
-  if (parts.length === 2) writeReview(doc, { accepted: parts.join(edit.insert) });
+  if (parts.length === 2) writeAccepted(doc, { accepted: parts.join(edit.insert) }, before);
 }
 
 /** Reject revisions: the accepted text goes back in their place, as an edit. "all": the whole accepted text. */
 export function rejectRevisions(doc: Y.Doc, ids: readonly string[] | "all"): void {
-  const review = ensureReview(doc);
+  const { accepted } = reviewNow(doc) ?? ensureReview(doc);
   const markdown = getMarkdown(doc);
-  const next = ids === "all" ? review.accepted : spliceRevisions(review.accepted, markdown, ids, "reject");
+  const next = ids === "all" ? accepted : spliceRevisions(accepted, markdown, ids, "reject");
   setMarkdown(doc, withFrontmatterOf(next, markdown));
 }
 
@@ -433,7 +267,7 @@ export function setTracking(doc: Y.Doc, on: boolean): void {
 
 /** The text as accepted, with the document's frontmatter: what publishing shows. */
 export function acceptedMarkdown(doc: Y.Doc): string {
-  const review = readReview(doc);
+  const review = reviewNow(doc);
   const markdown = getMarkdown(doc);
   return review ? withFrontmatterOf(review.accepted, markdown) : markdown;
 }

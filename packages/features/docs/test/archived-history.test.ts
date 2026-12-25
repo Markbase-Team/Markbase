@@ -248,9 +248,11 @@ describe("a document with a long history through the API", () => {
   /** 450 versions, Ada's then Grace's, the last 50 not accepted. */
   function build(accept: boolean): Y.Doc {
     const doc = createDoc();
-    for (let v = 0; v < 400; v++) appendVersion(doc, textAt(v), { author: v < 300 ? "Ada" : "Grace" });
+    // Left waiting, the edits are agents': a person's own are no revisions.
+    const by = (author: string) => ({ author, ...(accept ? {} : { agents: ["claude"] }) });
+    for (let v = 0; v < 400; v++) appendVersion(doc, textAt(v), by(v < 300 ? "Ada" : "Grace"));
     if (accept) acceptRevisions(doc, "all");
-    for (let v = 400; v < 450; v++) appendVersion(doc, v === 449 ? textAt(v) + "\nAda's last line.\n" : textAt(v), { author: v === 449 ? "Ada" : "Grace" });
+    for (let v = 400; v < 450; v++) appendVersion(doc, v === 449 ? textAt(v) + "\nAda's last line.\n" : textAt(v), by(v === 449 ? "Ada" : "Grace"));
     setMarkdown(doc, textAt(449) + "\nAda's last line.\n");
     return doc;
   }

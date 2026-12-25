@@ -70,8 +70,8 @@ concurrently; re-read and re-apply. If you have a real question for the human,
 
 ## Text nobody has confirmed
 
-Every edit takes effect at once and stays marked until someone accepts or
-rejects it. When a document you read has some, the answer starts with
+Every edit takes effect at once. An agent's stays marked until someone accepts
+or rejects it; what a person types is not marked. When a document you read has some, the answer starts with
 `unconfirmed`: a note, and which passages (`revisions`, or `passages` when you
 may only view). Tell the person that text is unconfirmed and ask them before you
 rely on it. If you can edit the document, accept or reject it as they say.

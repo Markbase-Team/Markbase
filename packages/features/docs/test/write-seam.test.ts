@@ -49,6 +49,7 @@ vi.mock("../src/server/crdt-store", () => ({
 vi.mock("../src/server/documents", () => ({ mirrorDocContent: async () => undefined }));
 
 const { editDocCrdt } = await import("../src/server/doc-crdt");
+const { revisionsOf } = await import("../src/server/revisions");
 
 const CODEX: Actor = {
   kind: "agent",
@@ -113,6 +114,18 @@ describe("editDocCrdt records what it changed", () => {
 
     await editDocCrdt("d1", "", { actor: CODEX, label: "Published" }, () => undefined);
     expect(versionCount(stored("d1"))).toBe(1);
+  });
+
+  it("does not take text typed a moment ago into an agent's edit, nor track it", async () => {
+    await editDocCrdt("d1", "# Notes\n", { actor: JESSIE }, () => undefined);
+    const typed = stored("d1");
+    setMarkdown(typed, "# Notes\n\ntyped by Jessie\n", "editor");
+    snapshots.set("d1", snapshot(typed));
+
+    await editDocCrdt("d1", "", { actor: CODEX }, (doc) => setMarkdown(doc, "# Notes\n\ntyped by Jessie\n\nfrom Codex\n"));
+    const doc = stored("d1");
+    expect(listVersions(doc).map((v) => [v.author, v.agents])).toEqual([["Jessie", undefined], [undefined, undefined], ["Jessie", ["codex"]]]);
+    expect(revisionsOf(doc).revisions.map((r) => r.now)).toEqual(["from Codex"]);
   });
 
   it("keeps the label a caller gives the version", async () => {

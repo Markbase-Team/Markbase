@@ -29,7 +29,7 @@ export function TrackingSwitch({
       onClick={() => onChange(!on)}
       disabled={disabled}
       aria-pressed={on}
-      title={on ? "Edits are marked until someone accepts them" : "Edits are not marked"}
+      title={on ? "Agents' edits are marked until someone accepts them. Yours are not." : "Edits are not marked"}
       className={cn(
         "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md text-xs text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50",
         className,

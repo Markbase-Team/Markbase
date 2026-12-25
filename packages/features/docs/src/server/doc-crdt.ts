@@ -3,6 +3,7 @@ import {
   accountOf,
   type ArchivedVersion,
   type ArchiveRange,
+  appendVersion,
   checkpoint,
   createDoc,
   getMarkdown,
@@ -122,7 +123,14 @@ export async function editDocCrdt<T>(
   const doc = existing ? restore(existing.state) : createDoc(seedMarkdown);
   try {
     const before = getMarkdown(doc);
+    const versionsBefore = versionCount(doc);
     const result = fn(doc);
+    // An agent's edit on text typed a moment ago, no version of it yet: that
+    // text gets one of its own, in nobody's name, or it would be the agent's
+    // and wait for its own author to accept it.
+    if (by.actor.kind === "agent" && getMarkdown(doc) !== before && versionsBefore > 0 && versionCount(doc) === versionsBefore) {
+      appendVersion(doc, before);
+    }
     if (versionCount(doc) === 0 || getMarkdown(doc) !== before) {
       checkpoint(doc, { ...versionCredit(by.actor), ...(by.label === undefined ? {} : { label: by.label }) });
     }

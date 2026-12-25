@@ -73,11 +73,11 @@ beforeEach(() => {
   failWrite = false;
   doc = createDoc(TEXT);
   checkpoint(doc, { author: "Jessie" });
-  // Jessie's Claude rewords a line; Sam adds one.
+  // Jessie's Claude rewords a line; Sam's Codex adds one.
   setMarkdown(doc, TEXT.replace("Restart the worker.", "Restart the worker now."));
   checkpoint(doc, { author: "Jessie", agents: ["claude"] });
   setMarkdown(doc, getMarkdown(doc) + "\nPage the on-call.\n");
-  checkpoint(doc, { author: "Sam" });
+  checkpoint(doc, { author: "Sam", agents: ["codex"] });
 });
 
 describe("docs_readDoc", () => {
@@ -90,7 +90,7 @@ describe("docs_readDoc", () => {
       expect(body.revisions_base).toMatch(/^[0-9a-f]{8}$/);
       expect(body.revisions.map((r: { id: string; kind: string; was: string | null; now: string; by: { name: string }[] }) => [r.id, r.kind, r.was, r.now, r.by.map((b) => b.name)])).toEqual([
         ["u1", "changed", "Restart the worker.", "Restart the worker now.", ["Jessie's Claude"]],
-        ["u3", "added", null, "Page the on-call.", ["Sam"]],
+        ["u3", "added", null, "Page the on-call.", ["Sam's Codex"]],
       ]);
     }
   });
@@ -130,7 +130,7 @@ describe("docs_acceptRevisions and docs_rejectRevisions", () => {
     expect((await (await review(rejectRevisionsEndpoint, PERSON, { all: true, base })).json()).revisions).toEqual([]);
     expect(getMarkdown(doc)).toBe(TEXT);
     setMarkdown(doc, TEXT + "\nMore.\n");
-    checkpoint(doc, { author: "Sam" });
+    checkpoint(doc, { author: "Sam", agents: ["codex"] });
     ({ revisions_base: base } = await read());
     expect((await (await review(acceptRevisionsEndpoint, PERSON, { all: true, base })).json()).revisions).toEqual([]);
     expect(readReview(doc)?.accepted).toBe(TEXT + "\nMore.\n");
@@ -173,13 +173,26 @@ describe("docs_acceptRevisions and docs_rejectRevisions", () => {
   });
 });
 
+describe("what a person typed", () => {
+  it("is no revision and is kept by Reject all, before its version is recorded and after", async () => {
+    const typed = getMarkdown(doc) + "\nMy own line.\n";
+    setMarkdown(doc, typed);
+    expect((await read()).revisions.map((r: { id: string }) => r.id)).toEqual(["u1", "u3"]);
+    checkpoint(doc, { author: "Jessie" });
+    const { revisions, revisions_base: base } = await read();
+    expect(revisions.map((r: { id: string }) => r.id)).toEqual(["u1", "u3"]);
+    expect((await review(rejectRevisionsEndpoint, PERSON, { all: true, base })).status).toBe(200);
+    expect(getMarkdown(doc)).toBe(TEXT + "\nMy own line.\n");
+  });
+});
+
 describe("docs_setTracking", () => {
   it("turns tracking off and on; off, an edit is no revision and the pending ones stay", async () => {
     const off = await call(trackingEndpoint, AGENT, JSON.stringify({ on: false }));
     expect(off.status).toBe(200);
     expect((await off.json()).tracking).toBe(false);
     setMarkdown(doc, getMarkdown(doc).replace("# Runbook", "# Runbook v2"));
-    checkpoint(doc, { author: "Sam" });
+    checkpoint(doc, { author: "Sam", agents: ["codex"] });
     expect((await read()).revisions.map((r: { id: string }) => r.id)).toEqual(["u1", "u3"]);
     expect((await (await call(trackingEndpoint, PERSON, JSON.stringify({ on: true }))).json()).tracking).toBe(true);
   });
@@ -200,7 +213,7 @@ describe("an agent reading text nobody has confirmed", () => {
 
   const change = () => {
     setMarkdown(doc, TEXT.replace("Check the queue.", "Check the queue twice."));
-    checkpoint(doc, { author: "Jessie" });
+    checkpoint(doc, { author: "Jessie", agents: ["codex"] });
   };
 
   it("is told to ask the person, before anything else in the answer", async () => {
@@ -231,7 +244,7 @@ describe("an agent reading text nobody has confirmed", () => {
   it("is told nothing when everything is accepted, or when all a viewer could be told is what was removed", async () => {
     expect(await read(AGENT)).not.toHaveProperty("unconfirmed");
     setMarkdown(doc, "# Runbook\n\nRestart the worker.\n");
-    checkpoint(doc, { author: "Jessie" });
+    checkpoint(doc, { author: "Jessie", agents: ["codex"] });
     expect((await read(AGENT)).unconfirmed.note).toMatch(/1 change/);
     memberCapability = "viewer";
     expect(await read({ ...AGENT, ownerId: "user_9" })).not.toHaveProperty("unconfirmed");
@@ -239,7 +252,7 @@ describe("an agent reading text nobody has confirmed", () => {
 
   it("counts several", async () => {
     setMarkdown(doc, "# Runbook\n\nRestart the worker now.\n\nCheck the queue twice.\n");
-    checkpoint(doc, { author: "Jessie" });
+    checkpoint(doc, { author: "Jessie", agents: ["codex"] });
     expect((await read(AGENT)).unconfirmed.note).toMatch(/2 changes/);
   });
 });

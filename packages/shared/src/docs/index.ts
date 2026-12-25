@@ -246,6 +246,7 @@ export {
   rejectRevisions,
   setTracking,
   ensureReview,
+  reviewNow,
   acceptedMarkdown,
   RevisionError,
   textFingerprint,

@@ -1,5 +1,5 @@
 import type { Doc as YDoc } from "yjs";
-import { firstVersionOf, getMarkdown, pendingRevisions, readReview, type PendingRevisions, type Revision, type TimelineVersion, type VersionWriterAt } from "@markbase/shared/docs";
+import { firstVersionOf, getMarkdown, pendingRevisions, reviewNow, type PendingRevisions, type Revision, type TimelineVersion, type VersionWriterAt } from "@markbase/shared/docs";
 import { ownHistory } from "./doc-history";
 
 /**
@@ -15,7 +15,7 @@ export function revisionsOf(
   versions: readonly TimelineVersion[] = ownHistory(doc),
   first: VersionWriterAt | null = firstVersionOf(doc),
 ): PendingRevisions {
-  return pendingRevisions({ versions, review: readReview(doc), markdown: getMarkdown(doc), first });
+  return pendingRevisions({ versions, review: reviewNow(doc), markdown: getMarkdown(doc), first });
 }
 
 /** The revisions as an answer gives them: the list, whether tracking is on, and the text their ids are good for. */

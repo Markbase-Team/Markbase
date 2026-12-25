@@ -1,8 +1,8 @@
 "use client";
 
-// The revisions the editor marks (track changes, Word style: every edit takes
-// effect at once and stays marked, for everyone and its author too, until
-// someone accepts or rejects it), and what the bar does with them. The server
+// The revisions the editor marks (track changes, Word style: an agent's edit
+// takes effect at once and stays marked until someone accepts or rejects it;
+// a person's own is not marked), and what the bar does with them. The server
 // works them out (GET /docs/:id/timeline, `changes`); accepting and rejecting
 // are POST /docs/:id/revisions/accept and /reject, turning tracking off is
 // PUT /docs/:id/tracking, and each answer is followed by the timeline again.

@@ -68,8 +68,9 @@ export class VersionTracker {
    * Is a version due, and is it this client's to record? A change that
    * arrived under another origin was made elsewhere, on somebody else's
    * machine, and crediting it here is exactly the misattribution to avoid.
+   * `idleMs`: the quiet that means the writer is done, when not the usual.
    */
-  due(now: number = Date.now()): boolean {
+  due(now: number = Date.now(), idleMs?: number): boolean {
     if (!this.isOwn(this.lastOrigin)) return false;
     return shouldCheckpoint({
       now,
@@ -77,6 +78,7 @@ export class VersionTracker {
       lastVersionAt: this.lastAt,
       lastVersionContent: this.lastContent,
       content: getMarkdown(this.doc),
+      ...(idleMs === undefined ? {} : { idleMs }),
     });
   }
 

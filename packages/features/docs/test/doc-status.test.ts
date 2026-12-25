@@ -195,15 +195,17 @@ describe("docs_docTimeline", () => {
     expect(body.review).toEqual({ tracking: true, base: expect.stringMatching(/^[0-9a-f]{8}$/) });
   });
 
-  it("marks the revisions by default: every edit not accepted yet, whoever made it", async () => {
+  it("marks the revisions by default: every agent's edit not accepted yet, and no person's", async () => {
     setMarkdown(doc, TEXT.replace("Restart the worker.", "Restart the worker now."));
-    checkpoint(doc, { author: "Sam" });
+    checkpoint(doc, { author: "Sam", agents: ["codex"] });
     setMarkdown(doc, TEXT.replace("Restart the worker.", "Restart the worker now.\n\nThen check the queue."));
     checkpoint(doc, { author: "Jessie", agents: ["claude"] });
+    setMarkdown(doc, getMarkdown(doc) + "\nTyped by Jessie.\n");
+    checkpoint(doc, { author: "Jessie" });
     const body = await timeline();
     expect(body.changes).toMatchObject({ mode: "inline", since: 0, from: { kind: "review" } });
     expect(body.changes.units.map((u: { index: number; kind: string; authors: { name: string }[] }) => [u.index, u.kind, u.authors.map((a) => a.name)])).toEqual([
-      [1, "changed", ["Sam"]],
+      [1, "changed", ["Sam's Codex"]],
       [2, "added", ["Jessie's Claude"]],
     ]);
     // "Since last check" asks for the check alone: there is none, so nothing.

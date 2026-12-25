@@ -353,8 +353,7 @@ export function nameFor(name: string, viewer: string | null | undefined): string
 
 /**
  * The changes as `viewer` should see them: the last check named "you" when it
- * was theirs. Their own changes stay marked, as in Word: a revision is one
- * until someone accepts it, whoever made it.
+ * was theirs.
  */
 export function changesFor(changes: InlineChanges, viewer: string | null | undefined): InlineChanges {
   if (!viewer || changes.from?.kind !== "check") return changes;

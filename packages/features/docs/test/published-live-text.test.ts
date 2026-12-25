@@ -188,6 +188,25 @@ describe("publishedTabText", () => {
 const OWNER: Actor = { kind: "user", userId: "owner_1", name: "Jessie" };
 
 describe("publishing pins a version", () => {
+  it("publishes what a person typed a moment ago, whoever publishes it", async () => {
+    const { getPublishedTabs, publishDocument } = await import("../src/server/publish");
+    const { restore } = await import("@markbase/shared/docs/sync");
+    const { listVersions } = await import("@markbase/shared/docs");
+    const claude: Actor = { kind: "agent", userId: "owner_1", name: "Claude" };
+    for (const by of [OWNER, claude]) {
+      crdt.clear();
+      rows.splice(0, rows.length, row({ published_at: null, public_slug: null }));
+      crdt.set("d1", crdtOf("# Launch Post\n"));
+      const { slug } = await publishDocument("d1", OWNER);
+      const live = restore(crdt.get("d1")!);
+      setMarkdown(live, "# Launch Post\n\nTyped just now.\n", "editor");
+      crdt.set("d1", snapshot(live));
+      await publishDocument("d1", by);
+      expect((await getPublishedTabs(slug))?.tabs[0].content).toBe("# Launch Post\n\nTyped just now.\n");
+      expect(listVersions(restore(crdt.get("d1")!)).at(-1)?.agents).toBeUndefined();
+    }
+  });
+
   it("publishes the accepted text and keeps showing it after more edits", async () => {
     const { getPublishedTabs, publishDocument, publishVersions } = await import("../src/server/publish");
     rows.push(row({ published_at: null, public_slug: null }));
@@ -208,8 +227,11 @@ describe("publishing pins a version", () => {
     expect(state).toMatchObject({ version: 0, behind: true });
     expect(state.versions).toHaveLength(1);
 
-    // Publishing again takes a new version, but the page shows the accepted
-    // text: the edit is a revision nobody accepted yet (track changes).
+    // An agent's edit: publishing again takes a new version, but the page shows
+    // the accepted text: the edit is a revision nobody accepted yet (track changes).
+    const { checkpoint } = await import("@markbase/shared/docs");
+    checkpoint(live, { author: "Jessie", agents: ["claude"] });
+    crdt.set("d1", snap(live));
     const again = await publishDocument("d1", OWNER);
     expect(again.version).toBe(1);
     expect((await getPublishedTabs(slug))?.tabs[0].content).toBe("# Launch Post\n\nReady to ship.\n");

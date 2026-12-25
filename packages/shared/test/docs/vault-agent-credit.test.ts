@@ -88,6 +88,21 @@ describe("VaultSync agent credit", () => {
     vs.close();
   });
 
+  it("records an agent's version soon, so its edit is marked, and a person's once they settle", async () => {
+    const soon = Date.now() + 11_000;
+    const byAgent = await open(creditFrom({ [BY_CLAUDE]: "claude" }));
+    edit(byAgent.vs, byAgent.fs, BY_CLAUDE);
+    expect(byAgent.vs.maybeCheckpoint(Date.now())).toBe(false);
+    expect(byAgent.vs.maybeCheckpoint(soon)).toBe(true);
+    byAgent.vs.close();
+    const byPerson = await open(creditFrom({}));
+    edit(byPerson.vs, byPerson.fs, "# Note\n\nfirst\n");
+    byPerson.vs.maybeCheckpoint(settled());
+    edit(byPerson.vs, byPerson.fs, "# Note\n\nsecond\n");
+    expect(byPerson.vs.maybeCheckpoint(soon)).toBe(false);
+    byPerson.vs.close();
+  });
+
   it("gives text that was there before the agent's first write its own version", async () => {
     // The file was adopted with content and has no history yet.
     const { vs, fs } = await open(creditFrom({ [BY_CLAUDE]: "claude" }));

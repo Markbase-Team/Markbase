@@ -4,7 +4,7 @@ import { editDocCrdt, readDocCrdt, revisionsAnswer } from "../server";
 import { endpoint, type Endpoint } from "./define";
 import { json } from "./respond";
 
-// Track changes, Word style (shared/src/docs/revisions.ts). An edit takes
+// Track changes, Word style (shared/src/docs/revisions.ts). An agent's edit takes
 // effect at once and stays a revision until someone with edit access accepts
 // or rejects it, a person or an agent alike. docs_readDoc lists them.
 
@@ -81,10 +81,10 @@ export const trackingEndpoint = endpoint({
   path: "/docs/:id/tracking",
   capability: "editor",
   scope: "write",
-  params: [{ name: "on", type: "boolean", required: true, description: "Whether edits become revisions." }],
+  params: [{ name: "on", type: "boolean", required: true, description: "Whether agents' edits become revisions." }],
   summary: "Turn track changes on or off",
   skill: {
-    whenToUse: "Only when the person asks. Tracking is on by default: every edit stays a revision until someone accepts or rejects it.",
+    whenToUse: "Only when the person asks. Tracking is on by default: an agent's edit stays a revision until someone accepts or rejects it. What a person types is never one.",
     input: "{ on: boolean }",
     output: "{ revisions, tracking, base }",
     example: `curl -s -X PUT -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' -d '{"on":false}' "$BASE/docs/$ID/tracking"`,

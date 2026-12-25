@@ -82,6 +82,9 @@ function keepRejected(
   onConflict?.({ path, copy });
 }
 
+/** The quiet after an agent's write that means it is done, for recording its version: agents write in bursts. */
+const AGENT_IDLE_MS = 10_000;
+
 /**
  * Which agent wrote a file's content, if one did — asked for every change read
  * off the disk. `agent` is what is known now; `later` asks again, for a write
@@ -473,7 +476,10 @@ export class VaultSync {
     // nowhere: recording one would credit a fork with history the document
     // never gets. Versions start when the saves do.
     if (this.mode.readOnly) return false;
-    if (!this.versions.due(now)) return false;
+    // An agent's write is marked for review only once its version says it is an
+    // agent's, and typing in an open window would take the credit for it: soon.
+    const byAgent = this.pendingWrites.some((w) => (w.agent ?? w.later()) !== null);
+    if (!this.versions.due(now, byAgent ? AGENT_IDLE_MS : undefined)) return false;
     return this.recordVersion(now);
   }
 

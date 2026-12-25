@@ -185,7 +185,7 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "scope": "read",
     "summary": "Read one document (markdown + current version)",
     "skill": {
-      "whenToUse": "Always read before you edit — you quote from the current text. Every edit, yours included, takes effect at once and stays a revision until someone accepts or rejects it: `revisions` says what changed, when and by whom; `content` is the text as it stands. When there is `unconfirmed`, ask the person about that text before you rely on it.",
+      "whenToUse": "Always read before you edit — you quote from the current text. Every edit takes effect at once, and an agent's, yours included, stays a revision until someone accepts or rejects it (what a person types is accepted already): `revisions` says what changed, when and by whom; `content` is the text as it stands. When there is `unconfirmed`, ask the person about that text before you rely on it.",
       "input": "",
       "output": "{ doc: { id, title, url, content: markdown, version }, revisions: [{ id, kind: added | changed | format | removed, was, now, at, by: [{ name, agent }], edits }], tracking, revisions_base, unconfirmed?: { note, passages? }, capability }",
       "example": "curl -s -H \"$AUTH\" -H \"$CLIENT\" \"$BASE/docs/$ID\" | jq -r '.doc.content'"
@@ -866,7 +866,7 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "scope": "read",
     "summary": "Timeline: what happened to the document, who last checked it, what changed since",
     "skill": {
-      "whenToUse": "To see what happened to a document before relying on it or changing it: every edit with its new text, every property change, who checked it and when, and the pull requests and incidents linked to it, with the tools' own times. changes_since counts what outdates the text since the last check; changed_blocks are the blocks of the text that changed since. changes says what changed in each block and who changed it: by default the pending revisions (track changes: every edit stays one until someone accepts or rejects it), or since version `since`, or since the last check with since=check.",
+      "whenToUse": "To see what happened to a document before relying on it or changing it: every edit with its new text, every property change, who checked it and when, and the pull requests and incidents linked to it, with the tools' own times. changes_since counts what outdates the text since the last check; changed_blocks are the blocks of the text that changed since. changes says what changed in each block and who changed it: by default the pending revisions (track changes: an agent's edit stays one until someone accepts or rejects it), or since version `since`, or since the last check with since=check.",
       "input": "?since=<version index> | check (optional); ?before=<version index> for the edits before the ones listed",
       "output": "{ events: [{ id, kind, source, at, actor: { name, agent }, title?, ref?, url?, fields, link }], last_check: { id, by, name, at, version } | null, changes_since, changed_blocks: [number], changes: { mode, since, from, latest, created, units: [{ index, kind, was, authors, edits, churn }], removed: [{ before, texts, authors, at }], total }, review?: { tracking, base }, older? } — events list the newest 200 versions' edits; older, when set, is the version to ask ?before= with for the ones before. With ?before: { events, older? }",
       "example": "curl -s -H \"$AUTH\" -H \"$CLIENT\" \"$BASE/docs/$ID/timeline\" | jq '{last_check, changes_since}'"
@@ -1204,12 +1204,12 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
         "name": "on",
         "type": "boolean",
         "required": true,
-        "description": "Whether edits become revisions."
+        "description": "Whether agents' edits become revisions."
       }
     ],
     "summary": "Turn track changes on or off",
     "skill": {
-      "whenToUse": "Only when the person asks. Tracking is on by default: every edit stays a revision until someone accepts or rejects it.",
+      "whenToUse": "Only when the person asks. Tracking is on by default: an agent's edit stays a revision until someone accepts or rejects it. What a person types is never one.",
       "input": "{ on: boolean }",
       "output": "{ revisions, tracking, base }",
       "example": "curl -s -X PUT -H \"$AUTH\" -H \"$CLIENT\" -H 'content-type: application/json' -d '{\"on\":false}' \"$BASE/docs/$ID/tracking\""
