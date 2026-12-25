@@ -1,7 +1,8 @@
 import { answerFailure } from "@markbase/shared/failure";
 import { accountOf, KNOWLEDGE, PRIVATE_FOLDER, type DocDream, type VaultDream } from "@markbase/shared/docs";
-import { checkDream, docDreamOf, startDream, zerothConfigured } from "../server";
-import { endpoint } from "./define";
+import { instanceUrlOf } from "@markbase/server/instance-url";
+import { checkDream, docDreamOf, dreamSourceChanges, dreamSourceFiles, dreamSourceHistory, isUuid, MOST_FOUND, readDreamSource, searchDreamSource, startDream, vaultOfReadKey, zerothConfigured } from "../server";
+import { endpoint, selfCheckedEndpoint } from "./define";
 import { json } from "./respond";
 import { ownVault, vaultIn } from "./vaults";
 
@@ -41,12 +42,12 @@ export const startDreamEndpoint = endpoint({
   summary: "Start a vault's dream",
   humanOnly: true,
   why: "A dream costs money, so a person starts it.",
-}, async (_req, { id }, a) => {
+}, async (req, { id }, a) => {
   const own = await ownVault(id, a.actor.userId);
   if ("error" in own) return own.error;
   if (!zerothConfigured()) return json({ error: "This instance has no dream set up." }, 404);
   try {
-    if (!(await startDream(own.vault))) return json({ error: `There is nothing in ${KNOWLEDGE} to read. Write something, or move a document out of ${PRIVATE_FOLDER}, first.` }, 409);
+    if (!(await startDream(own.vault, `${instanceUrlOf(req.headers)}/api/v1/dream`))) return json({ error: `There is nothing in ${KNOWLEDGE} to read. Write something, or move a document out of ${PRIVATE_FOLDER}, first.` }, 409);
     return json({ available: true, ...(await checkDream(id)) } satisfies VaultDream, 202);
   } catch (e) {
     return answerFailure("docs_startDream", e, { kind: "upstream" });
@@ -68,4 +69,142 @@ export const docDreamEndpoint = endpoint({
   // With no dream, where a document is still says whether its team can open it.
   if (!zerothConfigured() && dream.kind !== "team") return json({ available: false } satisfies DocDream);
   return json({ available: true, ...dream, mine: author === accountOf(auth.actor) } satisfies DocDream);
+});
+
+// What a run of the dream reads. Zeroth calls these, with the key its run was
+// started with: it reads one vault, and stops working when the run ends.
+
+const RUN_ONLY = "The caller is a run of the dream, proven by the key it was started with; no account is behind the call.";
+
+/** The vault the caller's key reads, or null. */
+async function vaultRead(req: Request): Promise<string | null> {
+  const key = req.headers.get("authorization")?.match(/^Bearer (\S+)$/)?.[1];
+  return key ? vaultOfReadKey(key) : null;
+}
+
+const noKey = () => json({ error: "This key does not read a vault (any more)." }, 401);
+
+const notThere = (why: "deleted" | "refused") => (why === "deleted" ? json({ error: "This file was deleted." }, 410) : json({ error: "No such file for this run." }, 404));
+const badCursor = () => json({ error: "after is the next of an earlier answer." }, 400);
+
+// GET — the files that changed since the last run.
+export const dreamChangesEndpoint = selfCheckedEndpoint({
+  id: "docs_dreamChanges",
+  method: "GET",
+  path: "/dream/changes",
+  capability: null,
+  scope: "read",
+  params: [{ name: "after", type: "string", description: "The next of an earlier answer, for the files after it." }],
+  summary: "The files that changed since the last run of the dream",
+  humanOnly: true,
+  why: "For Zeroth, with the key of its run; an agent reads a document's timeline.",
+}, RUN_ONLY, async (req) => {
+  const vaultId = await vaultRead(req);
+  if (!vaultId) return noKey();
+  const after = new URL(req.url).searchParams.get("after");
+  if (after !== null && !isUuid(after)) return badCursor();
+  return json(await dreamSourceChanges(vaultId, after));
+});
+
+// GET — the files the run may read: the vault's Knowledge, and the dream's own pages.
+export const dreamFilesEndpoint = selfCheckedEndpoint({
+  id: "docs_dreamFiles",
+  method: "GET",
+  path: "/dream/files",
+  capability: null,
+  scope: "read",
+  params: [
+    { name: "folder", type: "string", description: "Only what is right inside this folder, with the folders in it. Empty for the top of the vault. Left out, the files of every folder." },
+    { name: "after", type: "string", description: "The next of an earlier answer, for the files after it." },
+  ],
+  summary: "The files a run of the dream reads, a folder at a time or all of them",
+  humanOnly: true,
+  why: "For Zeroth, with the key of its run; an agent lists documents with docs_listDocs.",
+}, RUN_ONLY, async (req) => {
+  const vaultId = await vaultRead(req);
+  if (!vaultId) return noKey();
+  const query = new URL(req.url).searchParams;
+  const after = query.get("after");
+  if (after !== null && !isUuid(after)) return badCursor();
+  return json(await dreamSourceFiles(vaultId, query.get("folder"), after));
+});
+
+// POST — the files closest to some words. A body, so that no text of a document is in a URL.
+export const dreamSearchEndpoint = selfCheckedEndpoint({
+  id: "docs_dreamSearch",
+  method: "POST",
+  path: "/dream/search",
+  capability: null,
+  scope: "read",
+  params: [
+    { name: "query", type: "string", description: "The words to look for: a question, a name, or a passage.", required: true },
+    { name: "kind", type: "string", description: "Only documents (document), or only the dream's pages (page)." },
+    { name: "limit", type: "number", description: `How many files, at most ${MOST_FOUND}. 10 when left out.` },
+  ],
+  summary: "Search the files a run of the dream reads, closest first",
+  humanOnly: true,
+  why: "For Zeroth, with the key of its run; an agent searches with docs_searchDocs.",
+}, RUN_ONLY, async (req) => {
+  const vaultId = await vaultRead(req);
+  if (!vaultId) return noKey();
+  const body: { query?: string; kind?: string; limit?: number } | null = await req.json().catch(() => null);
+  if (typeof body?.query !== "string") return json({ error: "Say what to look for, as query." }, 400);
+  const { query, kind = null, limit = 10 } = body;
+  if (kind !== null && kind !== "document" && kind !== "page") return json({ error: "kind is document or page." }, 400);
+  if (!Number.isInteger(limit) || limit < 1 || limit > MOST_FOUND) return json({ error: `limit is a whole number from 1 to ${MOST_FOUND}.` }, 400);
+  return json({ files: await searchDreamSource(vaultId, query, kind, limit) });
+});
+
+/** A whole number from 1, or null when it was not given. Undefined when it is something else. */
+function countIn(query: URLSearchParams, name: string): number | null | undefined {
+  const given = query.get(name);
+  if (given === null) return null;
+  return /^[1-9]\d{0,8}$/.test(given) ? Number(given) : undefined;
+}
+
+// GET — one of them, whole or in part, as it is now or as it was.
+export const dreamFileEndpoint = selfCheckedEndpoint({
+  id: "docs_dreamFile",
+  method: "GET",
+  path: "/dream/files/:id",
+  capability: null,
+  scope: "read",
+  params: [
+    { name: "version", type: "string", description: "A version an earlier read gave, or the number of one in the file's history, instead of the text as it is now." },
+    { name: "from", type: "number", description: "The first line to read, counted from 1." },
+    { name: "lines", type: "number", description: "How many lines to read." },
+  ],
+  summary: "Read a file for a run of the dream",
+  humanOnly: true,
+  why: "For Zeroth, with the key of its run; an agent reads a document with docs_readDoc.",
+}, RUN_ONLY, async (req, { id }) => {
+  const vaultId = await vaultRead(req);
+  if (!vaultId) return noKey();
+  const query = new URL(req.url).searchParams;
+  const [version, from, lines] = [query.get("version"), countIn(query, "from"), countIn(query, "lines")];
+  if (version !== null && !/^\d{1,9}(-[0-9a-f]{16})?$/.test(version)) return json({ error: "No such version of this file." }, 404);
+  if (from === undefined || lines === undefined) return json({ error: "from and lines are whole numbers from 1." }, 400);
+  const part = from === null && lines === null ? null : { from: from ?? 1, lines: lines ?? Infinity };
+  const file = await readDreamSource(vaultId, id, { version, part });
+  return typeof file === "string" ? notThere(file) : json(file);
+});
+
+// GET — what happened to one of them.
+export const dreamFileHistoryEndpoint = selfCheckedEndpoint({
+  id: "docs_dreamFileHistory",
+  method: "GET",
+  path: "/dream/files/:id/history",
+  capability: null,
+  scope: "read",
+  params: [{ name: "before", type: "number", description: "The older of an earlier answer, for the versions before it." }],
+  summary: "What happened to a file, for a run of the dream",
+  humanOnly: true,
+  why: "For Zeroth, with the key of its run; an agent asks docs_docTimeline.",
+}, RUN_ONLY, async (req, { id }) => {
+  const vaultId = await vaultRead(req);
+  if (!vaultId) return noKey();
+  const before = countIn(new URL(req.url).searchParams, "before");
+  if (before === undefined) return json({ error: "before is the older of an earlier answer." }, 400);
+  const history = await dreamSourceHistory(vaultId, id, before ?? Infinity);
+  return typeof history === "string" ? notThere(history) : json(history);
 });

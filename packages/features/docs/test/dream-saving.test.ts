@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ZerothRun } from "../src/server/zeroth";
+import type { ZerothMemory, ZerothRun } from "../src/server/zeroth";
 
 // Saving what a run left, one call at a time: what a call answers while there
 // is more to do, and that it lets go of the saving whatever happens.
@@ -21,30 +21,32 @@ const query: object = new Proxy({}, {
 });
 vi.mock("@markbase/server/supabase", () => ({ supabase: { schema: () => query } }));
 let run: Partial<ZerothRun>;
-vi.mock("../src/server/zeroth", () => ({ zeroth: { run: async () => run, pages: async () => [] } }));
-const applyCheck = vi.fn(async () => true);
-vi.mock("../src/server/conflicts", () => ({ applyCheck: () => applyCheck() }));
+vi.mock("../src/server/zeroth", () => ({ zeroth: { run: async () => run, drop: async () => {} } }));
+const applyFindings = vi.fn(async () => true);
+vi.mock("../src/server/conflicts", () => ({ applyFindings: () => applyFindings() }));
 const sendNudges = vi.fn(async () => 1);
 vi.mock("@markbase/server/nudges", () => ({ sendNudges: (...args: []) => sendNudges(...args) }));
 vi.mock("../src/server/vaults", () => ({ getVault: async () => ({ owner_id: "o" }) }));
 vi.mock("../src/server/vault-team", () => ({ listVaultPeople: async () => ["o", "m"] }));
-vi.mock("../src/server/dream-files", () => ({ dreamFiles: async () => new Map() }));
+vi.mock("../src/server/dream-files", () => ({ dreamFiles: async () => new Map(), movedOutOfKnowledge: async () => [] }));
 
 const { checkDream, withoutDocuments } = await import("../src/server/dream");
 
 const progress = { stage: "check" as const, done: 2, total: 2 };
-const DREAM = { vault_id: "v", project_id: "p", run_id: "r", error: null, started_at: "t0", finished_at: null };
-const check = { disagreements: [], failed: [], waiting: [] };
+const memory: ZerothMemory = { version: 1, dream: { docs: {}, pages: {}, moved: {} }, check: { docs: {}, pairs: {} }, pages: {} };
+const DREAM = { vault_id: "v", run_id: "r", read_key: "k", memory: null, error: null, started_at: "t0", finished_at: null };
 const ok = (data: object): Answer => ({ data, error: null });
 const refused: Answer = { data: null, error: new Error("refused") };
+/** What was written of the run that ended. */
+const ended = () => calls.flatMap(([name, arg]) => (name === "update" && "finished_at" in arg ? [arg] : []));
 const released = () => calls.some(([name, arg]) => name === "update" && "saving_at" in arg && (arg as { saving_at: string | null }).saving_at === null);
 
 beforeEach(() => {
-  // The dream, the claim, and that it has read no document that was made private.
-  answers = [ok(DREAM), ok([{ vault_id: "v" }]), ok([])];
+  // The dream, and the claim.
+  answers = [ok(DREAM), ok([{ vault_id: "v" }])];
   calls.length = 0;
-  applyCheck.mockReset().mockResolvedValue(true);
-  run = { status: "completed", progress, error: null, result: { dream: { failed: [] }, check } };
+  applyFindings.mockReset().mockResolvedValue(true);
+  run = { status: "completed", progress, error: null, result: { pages: [], findings: [], failed: [], unchecked: [], memory } };
 });
 
 describe("a page, when a document it cites was made private during the run", () => {
@@ -62,8 +64,11 @@ describe("a page, when a document it cites was made private during the run", () 
   });
   it("keeps the notes of a check that ran without that document", () => {
     const noted = `- Not accepted yet: the line below.\n${KEEP}`;
-    expect(withoutDocuments(noted, ["d1"], false)).toBe(noted);
-    expect(withoutDocuments(`${noted}\n${PAY}`, ["d1"], false)).toBe(noted);
+    expect(withoutDocuments(noted, ["d1"], new Set(["- Not accepted yet: the line below."]))).toBe(noted);
+    expect(withoutDocuments(`${noted}\n${PAY}`, ["d1"], new Set(["- Not accepted yet: the line below."]))).toBe(noted);
+  });
+  it("loses a note a person changed, or an older one, even then", () => {
+    expect(withoutDocuments(`- Not accepted yet: the line below, says Sam.\n${KEEP}`, ["d1"], new Set(["- Not accepted yet: the line below."]))).toBe(KEEP);
   });
   it.each([
     "Disputed, ask a person",
@@ -83,16 +88,27 @@ describe("a page, when a document it cites was made private during the run", () 
 
 describe("saving a run", () => {
   it("is still going while disagreements are left, and lets the next call go on", async () => {
-    applyCheck.mockResolvedValue(false);
+    applyFindings.mockResolvedValue(false);
     expect(await checkDream("v")).toEqual({ state: "running", startedAt: "t0", progress });
-    expect(calls.some(([name]) => name === "rpc")).toBe(false);
+    expect(ended()).toEqual([]);
+    expect(released()).toBe(true);
+  });
+
+  it.each([
+    ["taking the run's files off the list of changes", 0],
+    ["what is left of it", 1],
+    ["taking off what it wrote itself", 2],
+  ])("fails, and lets go, when the database refuses %s", async (_step, at) => {
+    answers.push(...Array.from({ length: at }, () => ok([])), refused);
+    await expect(checkDream("v")).rejects.toThrow("refused");
+    expect(ended()).toEqual([]);
     expect(released()).toBe(true);
   });
 
   it("is left to the call that has it", async () => {
     answers = [ok(DREAM), ok([])];
     expect(await checkDream("v")).toMatchObject({ state: "running" });
-    expect(applyCheck).not.toHaveBeenCalled();
+    expect(applyFindings).not.toHaveBeenCalled();
     answers = [ok(DREAM), refused];
     await expect(checkDream("v")).rejects.toThrow("refused");
   });
@@ -101,18 +117,21 @@ describe("saving a run", () => {
     [["a"], "1 document could not be read. The next run tries again."],
     [["a", "b"], "2 documents could not be read. The next run tries again."],
   ])("says what could not be read", async (ids, reason) => {
-    run.result!.dream.failed = ids.map((docId) => ({ docId, error: "x" }));
-    answers.push(ok({}), ok({}), ok({ ...DREAM, run_id: null, error: reason, finished_at: "t1" }));
+    run.result!.failed = ids.map((id) => ({ id, error: "x" }));
+    // The list of changes: done, what is left of it, and the dream's own taken off. Then the end, and letting go.
+    answers.push(ok({}), ok([]), ok({}), ok({}), ok({}), ok({ ...DREAM, run_id: null, error: reason, finished_at: "t1" }));
     expect(await checkDream("v")).toEqual({ state: "idle", finishedAt: "t1", error: reason });
-    expect(calls.find(([name]) => name === "rpc")?.[2]).toMatchObject({ failed: ids, all_failed: false, reason });
+    expect(ended()).toMatchObject([{ run_id: null, read_key: null, memory, error: reason }]);
   });
 
   it("ends a run that failed whole, and lets go when ending it fails", async () => {
     run = { status: "failed", progress: null, error: "No model.", result: null };
     answers.push(refused);
     await expect(checkDream("v")).rejects.toThrow("refused");
-    expect(applyCheck).not.toHaveBeenCalled();
-    expect(calls.find(([name]) => name === "rpc")?.[2]).toMatchObject({ failed: [], all_failed: true, reason: "No model." });
+    expect(applyFindings).not.toHaveBeenCalled();
+    // What it remembered stays, and so does its list of changes.
+    expect(ended()).toMatchObject([{ memory: null, error: "No model." }]);
+    expect(calls.some(([name]) => name === "rpc")).toBe(false);
     expect(released()).toBe(true);
   });
 });

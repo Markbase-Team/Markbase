@@ -3,7 +3,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { configureSupabase } from "@markbase/server/supabase";
 import { acceptedMarkdown, getMarkdown, listVersions, rejectRevisions, setMarkdown, setTracking } from "@markbase/shared/docs";
 import type { Actor } from "../src/server/auth";
-import type { ZerothCheck, ZerothDisagreement } from "../src/server/zeroth";
+import type { ZerothFinding, ZerothTarget } from "../src/server/zeroth";
 
 // What becomes of the places a dream found two documents disagree, against a
 // real Supabase. The disagreements are made up here, as Zeroth would report
@@ -45,7 +45,7 @@ describe.skipIf(!URL || !KEY)("disagreements between documents (live)", () => {
     const write = async (title: string, content: string, folder = "Knowledge") => (await S.createDocument({ title, content, owner_id: owner, by: me, vault_id: vault.id, path: `${folder}/${title}.md` })).id;
     const text = (id: string) => S.readDocCrdt(id, "", getMarkdown);
     const edit = (id: string, next: string) => S.editDocCrdt(id, "", { actor: me }, (doc) => setMarkdown(doc, next));
-    const apply = (disagreements: ZerothDisagreement[], over: Partial<ZerothCheck> = {}) => C.applyCheck(vault.id, { disagreements, failed: [], waiting: [], ...over });
+    const apply = (findings: ZerothFinding[], unchecked: string[] = []) => C.applyFindings(vault.id, { findings, unchecked });
     const states = async () => {
       const { data, error } = await admin.schema("docs").from("dream_findings").select("finding_id, state").eq("vault_id", vault.id);
       if (error) throw error;
@@ -54,12 +54,11 @@ describe.skipIf(!URL || !KEY)("disagreements between documents (live)", () => {
     return { vault, write, text, edit, apply, states };
   }
   type Said = [docId: string, quote: string, correction?: string];
-  const between = (kind: ZerothDisagreement["kind"], a: Said, b: Said, id = `f${n++}`): ZerothDisagreement => ({
-    id,
-    kind,
-    how: "They differ.",
-    sides: [a, b].map(([docId, exact, correction], i) => ({ docId, title: `T${i}`, role: kind === "conflict" ? "side" : i === 0 ? "outdated" : "cause", anchor: { exact }, ...(correction === undefined ? {} : { correction }) })),
-  });
+  /** For "outdated", the first is the outdated one. */
+  const between = (kind: "conflict" | "outdated", a: Said, b: Said, id = `f${n++}`): ZerothFinding => {
+    const [first, second] = [a, b].map(([docId, exact, newText], i): ZerothTarget => ({ in: "document", id: docId, title: `T${i}`, anchor: { exact, prefix: "", suffix: "", line: 1 }, ...(newText === undefined ? {} : { newText }) }));
+    return { id, kind, action: "change", reason: "They differ.", ...(kind === "conflict" ? { targets: [first, second], evidence: [] } : { targets: [first], evidence: [second] }) };
+  };
 
   it("corrects an outdated passage at once, as a change a person can reject, and never makes it again", async () => {
     const { write, text, apply, states } = await setup();
@@ -106,11 +105,11 @@ describe.skipIf(!URL || !KEY)("disagreements between documents (live)", () => {
   it("acts again on an open one once the change it rests on is accepted, and leaves a settled one", async () => {
     const { write, text, apply, states } = await setup();
     const [plan, now] = [await write("Plan", "Trial: 30 days."), await write("New", "Trial is 14 days.")];
-    const waiting = { ...between("conflict", [plan, "Trial: 30 days.", "Trial: 14 days."], [now, "Trial is 14 days."], "same"), how: "They differ. What New says is not accepted yet." };
+    const waiting = { ...between("conflict", [plan, "Trial: 30 days.", "Trial: 14 days."], [now, "Trial is 14 days."], "same"), reason: "They differ. What New says is not accepted yet." };
     const accepted = between("outdated", [plan, "Trial: 30 days.", "Trial: 14 days."], [now, "Trial is 14 days."], "same");
     await apply([waiting]);
     expect(await text(plan)).toBe("Trial: 30 days.");
-    await apply([{ ...waiting, how: "They differ." }]);
+    await apply([{ ...waiting, reason: "They differ." }]);
     expect(await C.conflictsOf(plan)).toMatchObject([{ reason: "They differ." }]);
     await apply([accepted]);
     expect(await text(plan)).toBe("Trial: 14 days.");
@@ -120,7 +119,7 @@ describe.skipIf(!URL || !KEY)("disagreements between documents (live)", () => {
     const seats = between("conflict", [a, "Seats: 5.", "Seats: 9."], [b, "Seats: 9."], "seats");
     await apply([seats]);
     await S.settleConflict((await C.conflictsOf(a))[0], "both", me);
-    await apply([{ ...seats, kind: "outdated", sides: [{ ...seats.sides[0], role: "outdated" }, { ...seats.sides[1], role: "cause" }] }]);
+    await apply([between("outdated", [a, "Seats: 5.", "Seats: 9."], [b, "Seats: 9."], "seats")]);
     expect(await text(a)).toBe("Seats: 5.");
     expect((await states()).seats).toBe("settled");
   }, 60_000);
@@ -198,7 +197,7 @@ describe.skipIf(!URL || !KEY)("disagreements between documents (live)", () => {
     await C.dropConflictsFor(vault.id, [b]);
     expect(await states()).toEqual({ [ac.id]: "open" });
     // Fixed, says the next run. It says nothing about a document it could not check.
-    await apply([], { failed: [{ docId: c, error: "x" }] });
+    await apply([], [c]);
     expect(await states()).toEqual({ [ac.id]: "open" });
     await apply([]);
     expect(await states()).toEqual({});
@@ -219,6 +218,16 @@ describe.skipIf(!URL || !KEY)("disagreements between documents (live)", () => {
     expect(await states()).toEqual({ [seen.id]: "open" });
     await S.setDocumentPath(open, "Private/Open.md");
     expect(await C.conflictsOf(a)).toEqual([]);
+  }, 60_000);
+
+  it("keeps every passage with what is around it, and waits for one that starts later", async () => {
+    const { vault, write, apply, states } = await setup();
+    const [a, b] = [await write("A", "X: 1."), await write("B", "X: 2.")];
+    const found = between("conflict", [a, "X: 1."], [b, "X: 2."]);
+    await apply([found, { ...between("outdated", [a, "X: 1.", "X: 2."], [b, "X: 2."]), from: "2999-01-01" }]);
+    expect(await states()).toEqual({ [found.id]: "open" });
+    const { data } = await admin.schema("docs").from("dream_findings").select("targets, evidence").eq("vault_id", vault.id).single();
+    expect(data).toEqual({ targets: found.targets, evidence: [] });
   }, 60_000);
 
   it("works through many, some at a time", async () => {
