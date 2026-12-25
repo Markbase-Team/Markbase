@@ -9,6 +9,8 @@ import { supabase } from "@markbase/server/supabase";
 // on the next run's list too.
 
 const TABLE = "dream_changes";
+/** Files of the list read at a time. */
+const BATCH = 1000;
 const db = () => supabase.schema("docs");
 
 /** A file on the list. `page_id`: the dream's own id of it, when it is one of its pages. */
@@ -36,6 +38,17 @@ export async function takenChanges(vaultId: string, after: string | null, limit:
   const { data, error } = await query;
   if (error) throw error;
   return data;
+}
+
+/** The documents on the run's list that are not in `done`, which names each file by the id the run knows it by. */
+export async function leftOfChanges(vaultId: string, done: ReadonlySet<string>): Promise<string[]> {
+  const left: string[] = [];
+  for (let after: string | null = null; ; ) {
+    const part: DreamChange[] = await takenChanges(vaultId, after, BATCH);
+    left.push(...part.filter((c) => !done.has(c.page_id ?? c.doc_id)).map((c) => c.doc_id));
+    if (part.length < BATCH) return left;
+    after = part.at(-1)!.doc_id;
+  }
 }
 
 /** The run is done with its list, but for the documents in `failed`. Returns the dream's pages still on it: a person changed them during the run. */

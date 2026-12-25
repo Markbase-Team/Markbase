@@ -1,7 +1,7 @@
 import { answerFailure } from "@markbase/shared/failure";
 import { accountOf, KNOWLEDGE, PRIVATE_FOLDER, type DocDream, type VaultDream } from "@markbase/shared/docs";
 import { instanceUrlOf } from "@markbase/server/instance-url";
-import { checkDream, docDreamOf, dreamSourceChanges, dreamSourceFiles, dreamSourceHistory, isUuid, MOST_FOUND, readDreamSource, searchDreamSource, startDream, vaultOfReadKey, zerothConfigured } from "../server";
+import { checkDream, docDreamOf, dreamSourceChanges, dreamSourceFiles, dreamSourceHistory, dreamSourcePages, isUuid, MOST_FOUND, readDreamSource, searchDreamSource, startDream, vaultOfReadKey, zerothConfigured } from "../server";
 import { endpoint, selfCheckedEndpoint } from "./define";
 import { json } from "./respond";
 import { ownVault, vaultIn } from "./vaults";
@@ -104,6 +104,25 @@ export const dreamChangesEndpoint = selfCheckedEndpoint({
   const after = new URL(req.url).searchParams.get("after");
   if (after !== null && !isUuid(after)) return badCursor();
   return json(await dreamSourceChanges(vaultId, after));
+});
+
+// GET — the dream's own pages, with the ones it is not to make again.
+export const dreamPagesEndpoint = selfCheckedEndpoint({
+  id: "docs_dreamPages",
+  method: "GET",
+  path: "/dream/pages",
+  capability: null,
+  scope: "read",
+  params: [{ name: "after", type: "string", description: "The next of an earlier answer, for the pages after it." }],
+  summary: "The dream's own pages, the ones a person deleted too",
+  humanOnly: true,
+  why: "For Zeroth, with the key of its run; an agent lists documents with docs_listDocs.",
+}, RUN_ONLY, async (req) => {
+  const vaultId = await vaultRead(req);
+  if (!vaultId) return noKey();
+  const after = new URL(req.url).searchParams.get("after");
+  if (after !== null && !isUuid(after)) return badCursor();
+  return json(await dreamSourcePages(vaultId, after));
 });
 
 // GET — the files the run may read: the vault's Knowledge, and the dream's own pages.

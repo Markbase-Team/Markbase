@@ -1,0 +1,174 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { configureSupabase } from "@markbase/server/supabase";
+import { acceptedMarkdown, getMarkdown, setMarkdown } from "@markbase/shared/docs";
+import { serveSource } from "./source-server";
+import type { Actor } from "../src/server/auth";
+import type { VaultRow } from "../src/server/vaults";
+
+// A vault's dream when an agent does it (ZEROTH_AGENT_LIMIT), against a real
+// Supabase and a real Zeroth on this machine. Zeroth's agent follows rules
+// here: a line "- page/key: value" goes on that page as "key is value", "The
+// trial is …" in two documents is reported when they differ, and what is open
+// about a document that says "Both are right" is settled. Each request costs
+// 0.10 dollars, and a conversation about 8 documents takes two. Runs only when
+// SUPABASE_URL, SUPABASE_KEY, ZEROTH_URL and ZEROTH_API_KEY are set.
+
+const { SUPABASE_URL: URL, SUPABASE_KEY: KEY, ZEROTH_URL } = process.env;
+
+describe.skipIf(!URL || !KEY || !ZEROTH_URL)("a vault's dream that an agent does (live)", () => {
+  const run = Date.now().toString(36);
+  let admin: SupabaseClient;
+  let S: typeof import("../src/server");
+  let me: Actor;
+  let owner: string;
+  let source: string;
+  let close: () => void;
+  const db = () => admin.schema("docs");
+
+  beforeAll(async () => {
+    process.env.ZEROTH_AGENT_LIMIT = "5";
+    configureSupabase(URL!, KEY!);
+    admin = createClient(URL!, KEY!, { auth: { persistSession: false } });
+    S = await import("../src/server");
+    ({ url: source, close } = await serveSource());
+    const account = await admin.auth.admin.createUser({ email: `agent-${run}@example.com`, password: `pw-${run}-Aa1!`, email_confirm: true });
+    if (account.error) throw account.error;
+    owner = account.data.user.id;
+    me = { kind: "user", userId: owner, name: "Person" };
+  }, 30_000);
+
+  afterAll(async () => {
+    close?.();
+    delete process.env.ZEROTH_AGENT_LIMIT;
+    if (!owner) return;
+    await db().from("documents").delete().eq("owner_id", owner);
+    await db().from("vaults").delete().eq("owner_id", owner);
+    await admin.auth.admin.deleteUser(owner);
+  });
+
+  async function setup() {
+    const vault: VaultRow = await S.createVault({ name: `Agent ${run}`, owner_id: owner });
+    const write = async (title: string, content: string) => (await S.createDocument({ title, content, owner_id: owner, by: me, vault_id: vault.id, path: `Knowledge/${title}.md` })).id;
+    const edit = (id: string, next: string) => S.editDocCrdt(id, "", { actor: me }, (doc) => setMarkdown(doc, next));
+    const text = (id: string) => S.readDocCrdt(id, "", getMarkdown);
+    const finish = async () => {
+      for (;;) {
+        const status = await S.checkDream(vault.id);
+        if (status.state !== "running") return status;
+        await new Promise((r) => setTimeout(r, 100));
+      }
+    };
+    const dream = async () => {
+      expect(await S.startDream(vault, source)).toBe(true);
+      return finish();
+    };
+    const files = async () => {
+      const { data, error } = await db().from("documents").select("id, path").eq("vault_id", vault.id).eq("is_dream", true).is("deleted_at", null).order("path");
+      if (error) throw error;
+      return new Map(await Promise.all(data.map(async (d) => [d.path as string, { id: d.id as string, text: await text(d.id) }] as const)));
+    };
+    /** What the next run will be told changed. */
+    const waiting = async () => {
+      const { data, error } = await db().from("dream_changes").select("doc_id").eq("vault_id", vault.id);
+      if (error) throw error;
+      return data.map((d) => d.doc_id as string);
+    };
+    return { vault, write, edit, text, dream, finish, files, waiting };
+  }
+
+  it("writes pages that cite their documents, and follows what changes and what is deleted", async () => {
+    const { vault, write, edit, dream, files, waiting } = await setup();
+    expect(await S.startDream(vault, source)).toBe(false);
+    const fleet = await write("Fleet", "- gpu/host: H200\n- k3s/bind: public");
+    const more = await write("More", "- gpu/count: 4");
+    expect(await dream()).toMatchObject({ state: "idle", error: null });
+    const made = await files();
+    expect([...made.keys()]).toEqual(["dream/gpu.md", "dream/k3s.md"]);
+    expect(made.get("dream/gpu.md")!.text).toBe(`- host is H200. [Fleet](${fleet}): "host: H200"\n- count is 4. [More](${more}): "count: 4"`);
+    expect(await waiting()).toEqual([]);
+
+    // Nothing changed: nothing is asked, and nothing is written.
+    await dream();
+    expect(await files()).toEqual(made);
+
+    await edit(fleet, "- gpu/host: B300");
+    await S.deleteDocument(more);
+    expect(await dream()).toMatchObject({ error: null });
+    const now = await files();
+    // Nobody has accepted the edit, so the page says so.
+    expect([...now.values()].map((f) => f.text)).toEqual([`- Not accepted yet: the line below.\n- host is B300. [Fleet](${fleet}): "host: B300"`]);
+    expect(now.get("dream/gpu.md")!.id).toBe(made.get("dream/gpu.md")!.id);
+  }, 60_000);
+
+  it("does not make a page again that a person deleted, and keeps what they wrote on another", async () => {
+    const { write, edit, dream, files } = await setup();
+    await write("Fleet", "- gpu/host: H200\n- k3s/bind: public");
+    await dream();
+    const made = await files();
+    await S.deleteDocument(made.get("dream/k3s.md")!.id);
+    await edit(made.get("dream/gpu.md")!.id, `Ask Sam first.\n\n${made.get("dream/gpu.md")!.text}`);
+    await write("More", "- k3s/nodes: 3\n- gpu/count: 4");
+    expect(await dream()).toMatchObject({ error: null });
+    const now = await files();
+    expect([...now.keys()]).toEqual(["dream/gpu.md"]);
+    expect(now.get("dream/gpu.md")!.text).toMatch(/^Ask Sam first\.\n[\s\S]*host is H200[\s\S]*count is 4/);
+  }, 60_000);
+
+  it("takes off its pages what a document said that was made private, before a run or during it", async () => {
+    const { vault, write, dream, finish, files, waiting } = await setup();
+    const pay = await write("Pay", "- people/pay: CANARY\n- money/pay: CANARY");
+    await write("Keep", "- people/office: Riga");
+    expect(await S.startDream(vault, source)).toBe(true);
+    await S.setDocumentPath(pay, "Private/Pay.md");
+    await finish();
+    expect([...(await files()).keys()]).toEqual(["dream/people.md"]);
+    expect([...(await files()).values()][0].text).not.toContain("CANARY");
+
+    const plan = await write("Plan", "- people/lead: SAMCANARY");
+    await dream();
+    expect((await files()).get("dream/people.md")!.text).toContain("SAMCANARY");
+    await S.setDocumentPath(plan, "Private/Plan.md");
+    await dream();
+    expect((await files()).get("dream/people.md")!.text).toMatch(/^- office is Riga\. [^\n]*$/);
+    expect(await waiting()).toEqual([]);
+  }, 60_000);
+
+  it("suggests a correction as a change a person can reject, and keeps a conflict open until it is settled", async () => {
+    const { write, edit, text, dream } = await setup();
+    const plan = await write("Plan", "The trial is 30 days.");
+    await write("Decisions", "The trial is 14 days.");
+    const [north, south] = [await write("North", "The office is Riga."), await write("South", "The office is Oslo.")];
+    await dream();
+    expect(await text(plan)).toBe("The trial is 14 days.");
+    expect(await S.readDocCrdt(plan, "", acceptedMarkdown)).toBe("The trial is 30 days.");
+    expect(await S.conflictsOf(north)).toMatchObject([{ other: { docId: south } }]);
+    // A run that says nothing of it leaves it open.
+    await write("Other", "Words.");
+    await dream();
+    expect(await S.conflictsOf(north)).toHaveLength(1);
+    // One that read it again and says it is over takes it away.
+    await edit(north, "The office is Riga.\n\nBoth are right.");
+    await dream();
+    expect(await S.conflictsOf(north)).toEqual([]);
+  }, 60_000);
+
+  it("stops at its spending limit, and the next run goes on with what is left", async () => {
+    const { write, dream, files, waiting } = await setup();
+    for (let i = 0; i < 20; i++) await write(`Doc ${i}`, `- page-${i}/key: ${i}`);
+    process.env.ZEROTH_AGENT_LIMIT = "0.35";
+    try {
+      expect(await dream()).toMatchObject({ state: "idle", error: expect.stringContaining("spending limit") });
+      expect((await files()).size).toBe(8);
+      expect(await waiting()).toHaveLength(12);
+      process.env.ZEROTH_AGENT_LIMIT = "0.05";
+      expect(await dream()).toMatchObject({ error: "The spending limit was reached before one document was done." });
+      expect(await waiting()).toHaveLength(12);
+    } finally {
+      process.env.ZEROTH_AGENT_LIMIT = "5";
+    }
+    expect(await dream()).toMatchObject({ error: null });
+    expect((await files()).size).toBe(20);
+    expect(await waiting()).toEqual([]);
+  }, 60_000);
+});

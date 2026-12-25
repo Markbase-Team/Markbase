@@ -4,7 +4,8 @@ import { acceptedMarkdown, archiveRanges, getMarkdown, inDreamFolder, inKnowledg
 import { linesOf } from "@markbase/shared/docs/markdown";
 import { readDocWithArchive } from "./doc-crdt";
 import { takenChanges } from "./dream-changes";
-import { dreamFile, filesToRead, isMovedPage, movedOutOfKnowledge, stillInKnowledge } from "./dream-files";
+import { conflictsOf } from "./conflicts";
+import { dreamFile, dreamPages, filesToRead, isMovedPage, movedOutOfKnowledge, stillInKnowledge } from "./dream-files";
 import { getDocument, type DocumentRow } from "./documents";
 import { searchVault, searchWords } from "./search-vault";
 import { olderTimelineEvents, olderTimelineNeed } from "./timeline";
@@ -47,6 +48,8 @@ export interface DreamSourceFile {
   /** Names this text, to read it again once the file has changed. */
   version: string;
   updatedAt: string;
+  /** The disagreements found on earlier runs that are still open, for a document read whole, as it is now. */
+  findings?: { id: string; reason: string; quote: string; other: { id: string; quote: string } }[];
 }
 
 export interface DreamSourceAsk {
@@ -93,6 +96,13 @@ export async function dreamSourceChanges(vaultId: string, after: string | null):
     return entry ? { ...entry, state: "changed" } : { id: row.page_id ?? row.doc_id, kind: row.page_id ? "page" : "document", state: states.get(row.doc_id)! };
   });
   return { files, next: data.length < PAGE ? null : ids.at(-1)! };
+}
+
+/** The dream's pages. `deleted`: a person deleted it, or it went into another, so its name is not for a new one. `next` is where the rest starts. */
+export async function dreamSourcePages(vaultId: string, after: string | null): Promise<{ files: (DreamSourceEntry & { deleted?: true })[]; next: string | null }> {
+  const pages = await dreamPages(vaultId, after, PAGE);
+  const files = pages.map((p) => ({ id: p.pageId, kind: "page" as const, title: titleOf(p), path: p.path, opens: p.content_head.slice(0, OPENS), updatedAt: p.updated_at, ...((p.deleted || isMovedPage(p.content_head)) && { deleted: true as const }) }));
+  return { files, next: pages.length < PAGE ? null : pages.at(-1)!.docId };
 }
 
 /** The files in a folder ("" is the vault), with the folders in it, or the files everywhere. `next` is where the rest starts. */
@@ -148,10 +158,15 @@ export async function readDreamSource(vaultId: string, id: string, ask: DreamSou
   if (!said || (at.kind === "page" && isMovedPage(said.text))) return "refused";
   const { text, acceptedText, version } = said;
   const file = { id, kind: at.kind, title: titleOf(at.row), version, updatedAt: at.row.updated_at };
-  if (!ask.part) return { ...file, text, ...(acceptedText === text ? {} : { acceptedText }) };
+  if (!ask.part) return { ...file, text, ...(acceptedText === text ? {} : { acceptedText }), ...(at.kind === "document" && ask.version === null && { findings: await openIn(vaultId, id) }) };
   const lines = linesOf(text);
   const { from, lines: many } = ask.part;
   return { ...file, text: lines.slice(from - 1, from - 1 + many).join("\n"), lines: lines.length, ...(acceptedText === text ? {} : { unaccepted: true }) };
+}
+
+/** What is open about a document. The run may read the other one too: `conflictsOf` gives no others. */
+async function openIn(vaultId: string, docId: string): Promise<DreamSourceFile["findings"]> {
+  return (await conflictsOf(docId)).filter((c) => c.vaultId === vaultId).map((c) => ({ id: c.id, reason: c.reason, quote: c.mine.quote, other: { id: c.other.docId, quote: c.other.quote } }));
 }
 
 const fingerprint = (text: string) => createHash("sha256").update(text).digest("hex").slice(0, 16);

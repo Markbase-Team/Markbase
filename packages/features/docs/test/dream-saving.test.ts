@@ -124,6 +124,22 @@ describe("saving a run", () => {
     expect(ended()).toMatchObject([{ run_id: null, read_key: null, memory, error: reason }]);
   });
 
+  it.each([
+    ["limit" as const, "The run reached its spending limit. The next run goes on from there."],
+    ["model" as const, "The model stopped answering. The next run goes on from there."],
+  ])("says why an agent ended before it was through (%s), and keeps what it was not through with", async (endedBy, reason) => {
+    run.result = { pages: [], findings: [], settled: [], done: ["d1", "p1"], failed: [], endedBy };
+    answers[0] = ok({ ...DREAM, memory });
+    const page = Array.from({ length: 1000 }, (_, i) => ({ doc_id: `x${i}`, page_id: null }));
+    // The list of changes, in two parts. Then as for any run.
+    answers.push(ok(page), ok([{ doc_id: "d1", page_id: null }, { doc_id: "f1", page_id: "p1" }, { doc_id: "f2", page_id: "p2" }]), ok({}), ok([]), ok({}), ok({}), ok({}), ok({ ...DREAM, run_id: null, error: reason, finished_at: "t1" }));
+    expect(await checkDream("v")).toMatchObject({ state: "idle", error: reason });
+    const [, , args] = calls.find(([name]) => name === "rpc")!;
+    expect((args as { failed: string[] }).failed).toEqual([...page.map((c) => c.doc_id), "f2"]);
+    // An agent gives nothing to remember: what the fixed steps did stays theirs.
+    expect(ended()).toMatchObject([{ memory, error: reason }]);
+  });
+
   it("ends a run that failed whole, and lets go when ending it fails", async () => {
     run = { status: "failed", progress: null, error: "No model.", result: null };
     answers.push(refused);

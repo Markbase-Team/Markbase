@@ -1259,6 +1259,23 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "why": "For Zeroth, with the key of its run; an agent reads a document's timeline."
   },
   {
+    "id": "docs_dreamPages",
+    "method": "GET",
+    "path": "/dream/pages",
+    "capability": null,
+    "scope": "read",
+    "params": [
+      {
+        "name": "after",
+        "type": "string",
+        "description": "The next of an earlier answer, for the pages after it."
+      }
+    ],
+    "summary": "The dream's own pages, the ones a person deleted too",
+    "humanOnly": true,
+    "why": "For Zeroth, with the key of its run; an agent lists documents with docs_listDocs."
+  },
+  {
     "id": "docs_dreamFiles",
     "method": "GET",
     "path": "/dream/files",

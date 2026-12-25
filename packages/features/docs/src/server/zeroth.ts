@@ -70,12 +70,25 @@ export interface ZerothResult {
   memory: ZerothMemory;
 }
 
+/** What a run found when an agent did it (`ZEROTH_AGENT_LIMIT`). It reads what it chooses, so it says what it is through with, and nothing of the rest. */
+export interface ZerothAgentResult {
+  pages: ZerothPage[];
+  /** Only the new ones: an earlier one holds until it is in `settled`. */
+  findings: ZerothFinding[];
+  settled: string[];
+  /** Of the files that changed, the ones it is through with, by document or page id. */
+  done: string[];
+  failed: { id: string; error: string }[];
+  /** Why it ended before it was through with all of them. */
+  endedBy: "limit" | "model" | null;
+}
+
 export interface ZerothRun {
   id: string;
   status: "queued" | "running" | "completed" | "failed";
   progress: { stage: "dream" | "lint" | "check"; done: number; total: number } | null;
   error: string | null;
-  result: ZerothResult | null;
+  result: ZerothResult | ZerothAgentResult | null;
 }
 
 /** Zeroth answered with an error. */
@@ -93,6 +106,15 @@ export class ZerothError extends Error {
 /** Is a Zeroth set up for this instance? Without one there is no dream. */
 export const zerothConfigured = (): boolean => Boolean(process.env.ZEROTH_URL && process.env.ZEROTH_API_KEY);
 
+/** Dollars a run may spend when an agent does it. Null, when it is not set: Zeroth's fixed steps do the runs. */
+function agentLimit(): number | null {
+  const given = process.env.ZEROTH_AGENT_LIMIT;
+  if (!given) return null;
+  const limit = Number(given);
+  if (!(limit > 0)) throw new Error("ZEROTH_AGENT_LIMIT is the dollars a run may spend, a number above 0");
+  return limit;
+}
+
 async function call<T>(method: string, vault: string, path: string, body?: object): Promise<T> {
   if (!zerothConfigured()) throw new Error("ZEROTH_URL and ZEROTH_API_KEY are not set");
   const res = await fetchWithTimeout(`${process.env.ZEROTH_URL!.replace(/\/$/, "")}/v1/vaults/${vault}/runs${path}`, {
@@ -108,7 +130,10 @@ async function call<T>(method: string, vault: string, path: string, body?: objec
 
 export const zeroth = {
   /** Start a run of a vault. `source` is where it reads the vault, and the key it reads it with. */
-  start: (vault: string, source: { url: string; key: string }, memory: ZerothMemory | null) => call<ZerothRun>("POST", vault, "", { source, memory }),
+  start: (vault: string, source: { url: string; key: string }, memory: ZerothMemory | null) => {
+    const limit = agentLimit();
+    return call<ZerothRun>("POST", vault, "", { source, memory, ...(limit !== null && { agent: { limit } }) });
+  },
   run: (vault: string, id: string) => call<ZerothRun>("GET", vault, `/${id}`),
   /** Forget a run's result, once it is saved. */
   drop: (vault: string, id: string) => call<void>("DELETE", vault, `/${id}`),

@@ -163,6 +163,38 @@ describe.skipIf(!URL || !KEY)("what a run of the dream reads (live)", () => {
     expect((await changes())[page]).toBe("deleted");
   }, 60_000);
 
+  it("lists the dream's pages, and says which names are not for a new one", async () => {
+    const { vault, begin, ask } = await setup();
+    const page = (title: string, content: string) => {
+      const id = crypto.randomUUID();
+      return S.saveDreamPage(vault.id, { id, title, content, path: `dream/${title}.md` }).then(() => id);
+    };
+    const [kept, moved, gone] = [await page("trial", "14 days."), await page("old", "This page moved to [[trial]]."), await page("gone", "x")];
+    await S.deleteDreamPage(vault.id, gone);
+    await begin();
+    const { files, next } = (await ask<{ files: (DreamSourceEntry & { deleted?: true })[]; next: string | null }>("/pages")).body;
+    expect(next).toBeNull();
+    expect(Object.fromEntries(files.map((f) => [f.id, f.deleted]))).toEqual({ [kept]: undefined, [moved]: true, [gone]: true });
+    expect(files.find((f) => f.id === kept)).toMatchObject({ kind: "page", title: "trial", path: "dream/trial.md", opens: "14 days." });
+    const last = (await db().from("documents").select("id").eq("vault_id", vault.id).eq("is_dream", true).order("id")).data!.at(-1)!.id;
+    expect((await ask(`/pages?after=${last}`)).body).toEqual({ files: [], next: null });
+    expect((await ask("/pages?after=x")).status).toBe(400);
+    expect((await ask("/pages", undefined, `${vault.id}.wrong`)).status).toBe(401);
+  }, 60_000);
+
+  it("says with a document what is still open about it", async () => {
+    const { vault, write, begin, read } = await setup();
+    const [a, b] = [await write("A", "The office is Riga."), await write("B", "The office is Oslo.")];
+    await begin();
+    const row = { vault_id: vault.id, finding_id: "f1", kind: "conflict", doc_id: a, quote: "The office is Riga.", other_id: b, other_quote: "The office is Oslo.", reason: "They differ.", state: "open" };
+    expect((await db().from("dream_findings").insert(row)).error).toBeNull();
+    expect((await read(b)).body.findings).toEqual([{ id: "f1", reason: "They differ.", quote: "The office is Oslo.", other: { id: a, quote: "The office is Riga." } }]);
+    expect((await read(b, "?lines=1")).body).not.toHaveProperty("findings");
+    // Not one with a document the run may not read any more.
+    await S.setDocumentPath(a, "Private/A.md");
+    expect((await read(b)).body.findings).toEqual([]);
+  }, 60_000);
+
   it("finds the closest files, documents or pages, and none that is private", async () => {
     const { vault, write, begin, search, ask } = await setup();
     await write("Pricing", "The trial is 14 days.");
@@ -192,7 +224,8 @@ describe.skipIf(!URL || !KEY)("what a run of the dream reads (live)", () => {
     const { vault, write, edit, begin, read, ask } = await setup();
     const id = await write("Plan", "one\n\ntwo\n\nthree");
     await begin();
-    const first = (await read(id)).body;
+    const { findings, ...first } = (await read(id)).body;
+    expect(findings).toEqual([]);
     expect(first).toMatchObject({ id, kind: "document", title: "Plan", text: "one\n\ntwo\n\nthree" });
     expect(first).not.toHaveProperty("acceptedText");
     expect((await read(id, "?from=3&lines=1")).body).toEqual({ ...first, text: "two", lines: 5 });

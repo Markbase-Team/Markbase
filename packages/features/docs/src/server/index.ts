@@ -181,6 +181,6 @@ export { deleteDreamPage, docDreamOf, hiddenFromTeam, editAsDream, saveDreamPage
 export { revisionsAnswer, revisionsOf, unconfirmedOf, type RevisionsAnswer, type Unconfirmed } from "./revisions";
 export { restoreFromTrash, trashOf } from "./trash";
 export { checkDream, startDream, vaultOfReadKey } from "./dream";
-export { dreamSourceChanges, dreamSourceFiles, dreamSourceHistory, isUuid, MOST_FOUND, readDreamSource, searchDreamSource } from "./dream-source";
+export { dreamSourceChanges, dreamSourceFiles, dreamSourceHistory, dreamSourcePages, isUuid, MOST_FOUND, readDreamSource, searchDreamSource } from "./dream-source";
 export { conflictsOf, openConflict, settleConflict, type ConflictOf, type ConflictSide } from "./conflicts";
 export { zerothConfigured } from "./zeroth";
