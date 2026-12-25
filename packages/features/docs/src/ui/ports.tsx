@@ -232,7 +232,9 @@ export type AgentSignInEvent =
   /** The code pasted was not this sign-in's, which goes on waiting. */
   | { type: "bad-code"; error: string }
   | { type: "output"; text: string }
-  | { type: "done"; ok: boolean; error?: string };
+  | { type: "done"; ok: boolean; error?: string }
+  /** They signed out, from the app's Settings. */
+  | { type: "signed-out" };
 
 /** Signing in to Claude from the page, for the onboarding's connect step and the chat. One sign-in runs at a time. */
 export interface AgentSignInPort {

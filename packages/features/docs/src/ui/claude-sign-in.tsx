@@ -197,6 +197,7 @@ export function useClaudeSignedIn(agent: AgentPort | null): { signedIn: boolean 
     void ask();
     const off = port.onEvent((e) => {
       if (e.type === "done" && e.ok) setSignedIn(true);
+      if (e.type === "signed-out") setSignedIn(false);
     });
     return () => {
       live = false;

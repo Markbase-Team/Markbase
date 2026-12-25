@@ -3411,7 +3411,12 @@ function registerOrganizeIpc(): void {
 
 function registerClaudeAuthIpc(): void {
   ipcMain.handle("claude-auth:status", () => claudeAuthStatus());
-  ipcMain.handle("claude-auth:logout", () => claudeLogout());
+  ipcMain.handle("claude-auth:logout", async (e) => {
+    const res = await claudeLogout();
+    // The chat in the same window hears of it with everything else about signing in.
+    if (res.ok && !e.sender.isDestroyed()) e.sender.send("claude-auth:login-event", { type: "signed-out" });
+    return res;
+  });
 
   ipcMain.on("claude-auth:login", (e, arg: { mode: "subscription" | "console" }) => {
     login?.cancel(); // never two flows racing for one stdin

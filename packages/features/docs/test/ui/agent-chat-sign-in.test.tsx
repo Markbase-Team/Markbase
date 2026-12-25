@@ -44,6 +44,10 @@ it("signed out: no message can be typed, and the sign-in opens here", async () =
   emit({ type: "done", ok: true });
   await waitFor(() => expect(screen.queryByText("Sign in to Claude")).toBeNull());
   expect(box().disabled).toBe(false);
+  // And out again, from Settings.
+  emit({ type: "signed-out" });
+  expect(screen.getByRole("button", { name: "Sign in to Claude" })).toBeTruthy();
+  expect(box().disabled).toBe(true);
 });
 
 it("signed out behind its back: the message comes back to the box, with the sign-in, not an error code", async () => {

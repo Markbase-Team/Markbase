@@ -100,8 +100,7 @@ Signed in as the invited account (desktop app, on the instance):
 3. Create a second vault and **pick** a folder that already belongs to the
    first (`~/Markbase/Team notes`). Expect: the refusal dialog ("This folder
    is already linked to another vault…") **at the pick**, the dialog's inline
-   "That folder can't hold this vault. Pick another, or leave it to the
-   default.", and **no vault created** yet. Pressing Create afterwards makes
+   "You can also leave it to the default.", and **no vault created** yet. Pressing Create afterwards makes
    the vault at its default folder.
 4. Create a document in each vault; expect the markdown file to appear in the
    folder within a few seconds, and an edit to the file to show in the app.
