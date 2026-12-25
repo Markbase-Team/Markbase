@@ -8,13 +8,13 @@ import { DREAM_FOLDER, getMarkdown, type DreamStatus } from "@markbase/shared/do
 import { linesOf } from "@markbase/shared/docs/markdown";
 import { readDocCrdt } from "./doc-crdt";
 import { applyFindings, dropConflictsFor, retrySkippedConflicts } from "./conflicts";
-import { doneWithChanges, forgetOwnChanges, keepChanges, takeChanges } from "./dream-changes";
+import { doneWithChanges, forgetOwnChanges, keepChanges, leftOfChanges, takeChanges } from "./dream-changes";
 import { deleteDreamPage, documentsToDream, dreamFiles, movedOutOfKnowledge, movedPage, saveDreamPage } from "./dream-files";
 import { memoryWithout } from "./dream-memory";
 import { isUuid } from "./dream-source";
 import { listVaultPeople } from "./vault-team";
 import { getVault, type VaultRow } from "./vaults";
-import { zeroth, ZerothError, type ZerothMemory, type ZerothPage, type ZerothResult, type ZerothRun } from "./zeroth";
+import { zeroth, ZerothError, type ZerothAgentResult, type ZerothMemory, type ZerothPage, type ZerothResult, type ZerothRun } from "./zeroth";
 
 // A vault's dream, from Markbase's side.
 //
@@ -32,6 +32,12 @@ const db = () => supabase.schema("docs");
 const CHUNK = 50;
 /** How long a call may save a run's results before another may take over: longer than a request can run. */
 const SAVING_MS = 10 * 60_000;
+
+/** Why an agent's run is over with documents left, as a person reads it. */
+const ENDED = {
+  limit: "The run reached its spending limit. The next run goes on from there.",
+  model: "The model stopped answering. The next run goes on from there.",
+};
 
 interface DreamRow {
   vault_id: string;
@@ -89,7 +95,7 @@ export async function startDream(vault: VaultRow, url: string): Promise<boolean>
   const dream = (await dreamOf(vault.id))!;
   if (dream.run_id) return true;
   const known = documentsIn(dream.memory);
-  if (known.length === 0 && !(await documentsToDream(vault.id)).some((d) => d.content.trim())) return false;
+  if (known.length === 0 && !dream.started_at && !(await documentsToDream(vault.id)).some((d) => d.content.trim())) return false;
   const hidden = await madePrivate(vault.id, known);
   if (hidden.length > 0) await dropConflictsFor(vault.id, hidden);
   await retrySkippedConflicts(vault.id);
@@ -193,18 +199,25 @@ async function runOf(vaultId: string, id: string): Promise<ZerothRun | null> {
   }
 }
 
-/** Save what a run found. Null when there is more to do: call again. Otherwise, what to remember. */
-async function saveResult(dream: DreamRow, result: ZerothResult): Promise<ZerothMemory | null> {
+/** The documents that these texts of pages cite. */
+const citedIn = (texts: readonly string[]) => texts.flatMap((text) => [...text.matchAll(/\]\(([0-9a-f-]{36})\)/g)].map((m) => m[1]).filter(isUuid));
+
+/** Save what a run found. Null when there is more to do: call again. Otherwise, what to remember. An agent gives nothing to remember, so what an earlier run gave stays. */
+async function saveResult(dream: DreamRow, result: ZerothResult | ZerothAgentResult): Promise<{ memory: ZerothMemory | null } | null> {
   if (!(await applyFindings(dream.vault_id, result))) return null;
   // A run takes a while: a document it read may have been made private since. One
   // made private before it is not in its pages, but a person's edit may have kept its words.
-  const leaveOut = await madePrivate(dream.vault_id, [...documentsIn(result.memory), ...documentsIn(dream.memory)]);
+  const agent = "done" in result;
+  const knew = agent ? citedIn([...result.pages.flatMap((p) => (p.status === "live" ? [p.text] : [])), ...[...(await dreamFiles(dream.vault_id)).values()].map((f) => f.content)]) : documentsIn(result.memory);
+  const leaveOut = await madePrivate(dream.vault_id, [...knew, ...documentsIn(dream.memory)]);
   if (leaveOut.length > 0) await dropConflictsFor(dream.vault_id, leaveOut);
-  const read = new Set(documentsIn(result.memory));
-  const edited = await doneWithChanges(dream.vault_id, result.failed.map((f) => f.id).filter(isUuid));
-  const { rewritten, gone } = await savePages(dream.vault_id, result.pages, leaveOut, new Set(leaveOut.some((id) => read.has(id)) ? [] : result.memory.dream.marks));
+  const read = new Set(knew);
+  const left = agent ? await leftOfChanges(dream.vault_id, new Set(result.done)) : result.failed.map((f) => f.id).filter(isUuid);
+  const edited = await doneWithChanges(dream.vault_id, left);
+  const { rewritten, gone } = await savePages(dream.vault_id, result.pages, leaveOut, new Set(agent || leaveOut.some((id) => read.has(id)) ? [] : result.memory.dream.marks));
   await forgetOwnChanges(dream.vault_id, edited);
-  return memoryWithout(result.memory, leaveOut, rewritten, gone);
+  const memory = agent ? dream.memory : result.memory;
+  return { memory: memory && memoryWithout(memory, leaveOut, rewritten, gone) };
 }
 
 /** How a vault's dream is going. A run that has ended is saved first, over as many calls as it takes. */
@@ -219,12 +232,13 @@ export async function checkDream(vaultId: string): Promise<DreamStatus> {
   const claim = await claimSaving(vaultId, dream.run_id);
   if (!claim) return running;
   try {
-    const memory = run?.result ? await saveResult(dream, run.result) : dream.memory;
-    if (run?.result && !memory) return running;
+    const saved = run?.result ? await saveResult(dream, run.result) : { memory: dream.memory };
+    if (!saved) return running;
     const failed = run?.result?.failed.length ?? 0;
+    const endedBy = run?.result && "done" in run.result ? run.result.endedBy : null;
     // A run with no result and no reason was over so long ago that Zeroth let go of it.
-    const reason = run?.error ?? (failed ? `${failed} ${failed === 1 ? "document" : "documents"} could not be read. The next run tries again.` : run?.result ? null : "What the last run found was not saved in time. Run it again.");
-    const { error } = await db().from("dreams").update({ run_id: null, read_key: null, memory, error: reason, finished_at: new Date().toISOString() }).eq("vault_id", vaultId).eq("run_id", dream.run_id);
+    const reason = run?.error ?? (endedBy ? ENDED[endedBy] : failed ? `${failed} ${failed === 1 ? "document" : "documents"} could not be read. The next run tries again.` : run?.result ? null : "What the last run found was not saved in time. Run it again.");
+    const { error } = await db().from("dreams").update({ run_id: null, read_key: null, memory: saved.memory, error: reason, finished_at: new Date().toISOString() }).eq("vault_id", vaultId).eq("run_id", dream.run_id);
     if (error) throw error;
   } finally {
     // Left as it is when this fails: the next call may take over once it is stale.

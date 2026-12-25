@@ -6,7 +6,7 @@ import { editDocCrdt, readDocCrdt } from "./doc-crdt";
 import { getDocument, type DocumentRow } from "./documents";
 import { editAsDream, stillInKnowledge } from "./dream-files";
 import { nudgeDocText } from "./sync-nudges";
-import type { ZerothFinding, ZerothPlace, ZerothResult, ZerothTarget } from "./zeroth";
+import type { ZerothAgentResult, ZerothFinding, ZerothPlace, ZerothResult, ZerothTarget } from "./zeroth";
 
 // What becomes of each place a dream found two documents disagree.
 //
@@ -172,10 +172,11 @@ async function stillRead(vaultId: string, docIds: readonly string[]): Promise<Se
  * Act on what a run found, some at a time. False when there is more to do:
  * call again. An open one is acted on again when the run says something else of
  * it, as when a change it rests on has been accepted. The last call also drops the open conflicts the run no longer
- * found, because someone fixed a side.
+ * found, because someone fixed a side. An agent does not look at all of them
+ * again, so there only the ones it says are `settled` go.
  */
-export async function applyFindings(vaultId: string, { findings, unchecked }: Pick<ZerothResult, "findings" | "unchecked">): Promise<boolean> {
-  const reported = disagreementsIn(findings);
+export async function applyFindings(vaultId: string, result: Pick<ZerothResult, "findings" | "unchecked"> | Pick<ZerothAgentResult, "findings" | "settled">): Promise<boolean> {
+  const reported = disagreementsIn(result.findings);
   const read = await stillRead(vaultId, [...new Set(reported.flatMap((d) => [d.side.id, d.other.id]))]);
   const found = reported.filter((d) => read.has(d.side.id) && read.has(d.other.id));
   const done = new Map<string, Pick<Row, "kind" | "reason" | "state">>();
@@ -193,16 +194,25 @@ export async function applyFindings(vaultId: string, { findings, unchecked }: Pi
   if (left.length > PER_CALL) return false;
 
   const known = new Set(found.map((d) => d.finding.id));
+  if ("settled" in result) {
+    await dropOpen(vaultId, result.settled.filter((id) => !known.has(id)));
+    return true;
+  }
   // What an unchecked document disagrees with was not reported, which says nothing about it.
-  const notRead = new Set(unchecked);
+  const notRead = new Set(result.unchecked);
   const { data, error } = await db().select("finding_id, doc_id, other_id").eq("vault_id", vaultId).eq("state", "open");
   if (error) throw error;
   const fixed = (data as Pick<Row, "finding_id" | "doc_id" | "other_id">[]).filter((r) => !known.has(r.finding_id) && !notRead.has(r.doc_id) && !notRead.has(r.other_id));
-  await inIds(fixed.map((r) => r.finding_id), async (ids) => {
-    const gone = await db().delete().eq("vault_id", vaultId).eq("state", "open").in("finding_id", ids);
-    if (gone.error) throw gone.error;
-  });
+  await dropOpen(vaultId, fixed.map((r) => r.finding_id));
   return true;
+}
+
+/** Drop these conflicts, where a person has not settled them. */
+async function dropOpen(vaultId: string, ids: readonly string[]): Promise<void> {
+  await inIds(ids, async (some) => {
+    const { error } = await db().delete().eq("vault_id", vaultId).eq("state", "open").in("finding_id", some);
+    if (error) throw error;
+  });
 }
 
 /** Try again the ones whose text had moved on: the next run reads it as it is now. */

@@ -183,6 +183,15 @@ export async function filesToRead(vaultId: string, docIds: readonly string[]): P
   );
 }
 
+/** The dream's pages, trashed ones included, in order of their document's id, from `after` on. */
+export async function dreamPages(vaultId: string, after: string | null, limit: number): Promise<{ docId: string; pageId: string; title: string; path: string; content_head: string; updated_at: string; deleted: boolean }[]> {
+  let query = supabase.schema("docs").from("documents").select("id, dream_page_id, title, path, content_head, updated_at, deleted_at").eq("vault_id", vaultId).eq("is_dream", true).not("dream_page_id", "is", null).order("id").limit(limit);
+  if (after) query = query.gt("id", after);
+  const { data, error } = await query;
+  if (error) throw error;
+  return data.map(({ id, dream_page_id, title, path, content_head, updated_at, deleted_at }) => ({ docId: id, pageId: dream_page_id, title, path: path ?? pathFollowingTitle(null, title), content_head, updated_at, deleted: deleted_at !== null }));
+}
+
 /** The dream's file for a page, a trashed one included. */
 export async function dreamFile(vaultId: string, pageId: string): Promise<(DocumentRow & { deleted_at: string | null }) | null> {
   const { data, error } = await supabase
