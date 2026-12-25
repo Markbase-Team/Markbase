@@ -3,6 +3,7 @@ import markdownItMark from "markdown-it-mark";
 import type Token from "markdown-it/lib/token.mjs";
 import { isVideoSrc, videoPlayerAttrs } from "./media";
 import { citationQuotesAt, citationTitle, isCitationTarget } from "./citations";
+import { markbaseRules } from "./markdown-rules";
 import { WIKI_EMBED_TOKEN, wikiEmbedPlugin } from "./wiki-embed";
 
 // Lightweight markdown → HTML for the public published page. No tiptap here, so
@@ -10,7 +11,8 @@ import { WIKI_EMBED_TOKEN, wikiEmbedPlugin } from "./wiki-embed";
 // default preset gives GFM tables + strikethrough; linkify auto-links URLs.
 const md = MarkdownIt({ html: false, linkify: true, typographer: true })
   .use(markdownItMark)
-  .use(wikiEmbedPlugin);
+  .use(wikiEmbedPlugin)
+  .use(markbaseRules);
 
 // A ```mermaid fence becomes a placeholder carrying its source, for the client to
 // draw. It cannot be drawn here: mermaid measures text to lay a diagram out, so

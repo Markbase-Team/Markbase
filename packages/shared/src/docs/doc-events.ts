@@ -1,4 +1,5 @@
 import { diffArrays } from "diff";
+import { asSeen } from "./inline-nesting";
 import type { JSONValue } from "./types";
 import { linesOf, markdownToDoc, splitFrontmatter } from "./markdown";
 import { meaningOf, type Confirmation, type VersionText } from "./doc-status";
@@ -343,7 +344,7 @@ export function forEachChangeUnit(
 /** The change units of a markdown text, each as a comparable string. */
 function blocksOf(markdown: string): string[] {
   const out: string[] = [];
-  forEachChangeUnit(markdownToDoc(markdown), (unit) => out.push(JSON.stringify(unit.node.toJSON())));
+  forEachChangeUnit(asSeen(markdownToDoc(markdown)), (unit) => out.push(JSON.stringify(unit.node.toJSON())));
   return out;
 }
 

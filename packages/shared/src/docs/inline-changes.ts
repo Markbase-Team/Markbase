@@ -1,4 +1,5 @@
 import { diffArrays } from "diff";
+import { asSeen } from "./inline-nesting";
 import { markdownToDoc } from "./markdown";
 import { forEachChangeUnit, versionActor, type ChangeUnit, type EventActor, type Timeline, type TimelineVersion } from "./doc-events";
 
@@ -139,7 +140,7 @@ export function unitsOf(markdown: string): Unit[] {
     return kept;
   }
   const out: Unit[] = [];
-  forEachChangeUnit(markdownToDoc(markdown), (unit) => out.push({ key: JSON.stringify(unit.node.toJSON()), text: unitText(unit.node) }));
+  forEachChangeUnit(asSeen(markdownToDoc(markdown)), (unit) => out.push({ key: JSON.stringify(unit.node.toJSON()), text: unitText(unit.node) }));
   unitsCache.set(markdown, out);
   if (unitsCache.size > UNITS_KEPT) unitsCache.delete(unitsCache.keys().next().value!);
   return out;
