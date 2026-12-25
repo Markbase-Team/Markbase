@@ -16,7 +16,7 @@ const LISTED = 100;
 /** An account may try the dream once, on a vault of this many documents at most. */
 export const FREE_DOCUMENTS = 15;
 /** Free runs a day, over all accounts: what the free ones may cost us together. */
-const FREE_RUNS_A_DAY = 20;
+const FREE_RUNS_A_DAY = 3;
 const DAY_MS = 24 * 60 * 60_000;
 
 export interface DreamRunRow {
