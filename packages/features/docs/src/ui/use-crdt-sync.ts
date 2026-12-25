@@ -10,7 +10,8 @@ import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import type { Editor } from "@tiptap/react";
 import type * as Y from "yjs";
 import {
-  docJsonToMarkdown,
+  docSchema,
+  docToMarkdown,
   EditorBinding,
   EDITOR_ORIGIN,
   VersionTracker,
@@ -125,7 +126,7 @@ export function useCrdtSync(
       if (undoRef) undoRef.current = undo;
 
       const bridge = {
-        readMarkdown: (): string => docJsonToMarkdown(editor.getJSON() as DocJSON),
+        readMarkdown: (): string => docToMarkdown(docSchema.nodeFromJSON(editor.getJSON())),
         // The highlights of the comments go with the content that is replaced,
         // so the threads are given again, each with its passage as it reads now.
         writeContent: (d: DocJSON): void => {
