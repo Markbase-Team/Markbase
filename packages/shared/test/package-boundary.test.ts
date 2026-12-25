@@ -850,6 +850,16 @@ const ONE_DEFINITION: { what: string; home: string; copy: RegExp }[] = [
     home: "packages/features/docs/src/server/dream.ts",
     copy: /["'](?:dreams|dream_texts|finish_dream)["']/,
   },
+  {
+    what: "what changed in a vault since its last dream",
+    home: "packages/features/docs/src/server/dream-changes.ts",
+    copy: /["'`](?:dream_changes|take_dream_changes|done_dream_changes)["'`]/,
+  },
+  {
+    what: "a search of a vault that ranks",
+    home: "packages/features/docs/src/server/search-vault.ts",
+    copy: /["'`]search_vault["'`]/,
+  },
 ];
 
 function dependsOnShared(dir: string): boolean {

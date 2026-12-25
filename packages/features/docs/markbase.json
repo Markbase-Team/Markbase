@@ -21,7 +21,8 @@
     "/dashboard/documents",
     "/api/v1/docs",
     "/api/v1/vaults",
-    "/api/v1/assets"
+    "/api/v1/assets",
+    "/api/v1/dream"
   ],
   "centre": [
     "markdown"
