@@ -97,18 +97,24 @@ describe("blogPostingData", () => {
   });
 
   it("names a post's author as a Person working for Markbase, with their profiles", () => {
-    const data = blogPostingData({ ...post, author: { name: "Ada", role: "founder", sameAs: ["https://example.com/ada"] } });
+    const data = blogPostingData({
+      ...post,
+      author: { name: "Ada", role: "founder", photo: "/blog/ada.jpg", sameAs: ["https://example.com/ada"] },
+    });
     expect(data.author).toEqual({
       "@type": "Person",
       name: "Ada",
       jobTitle: "founder",
       worksFor: expect.objectContaining({ "@type": "Organization", name: "Markbase" }),
+      image: "https://markbase.so/blog/ada.jpg",
       sameAs: ["https://example.com/ada"],
     });
   });
 
   it("leaves out sameAs when the author has no profiles, and keeps Markbase as the author when there is none", () => {
-    expect(blogPostingData({ ...post, author: { name: "Ada", role: "founder" } }).author).not.toHaveProperty("sameAs");
+    const bare = blogPostingData({ ...post, author: { name: "Ada", role: "founder" } }).author;
+    expect(bare).not.toHaveProperty("sameAs");
+    expect(bare).not.toHaveProperty("image");
     expect(blogPostingData(post).author).toEqual(expect.objectContaining({ "@type": "Organization", name: "Markbase" }));
   });
 });

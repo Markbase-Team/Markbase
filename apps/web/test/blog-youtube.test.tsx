@@ -87,6 +87,7 @@ describe("a post's byline", () => {
     const html = await renderPost(withAuthor.slug);
     expect(html).toContain(withAuthor.author!.name);
     expect(html).toContain(`, ${withAuthor.author!.role}`);
+    expect(html).toContain(`src="${withAuthor.author!.photo}"`);
     const without = BLOG_POSTS.find((p) => !p.author)!;
     expect(await renderPost(without.slug)).not.toContain(withAuthor.author!.name);
   });

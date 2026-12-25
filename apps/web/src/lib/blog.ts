@@ -47,12 +47,19 @@ export interface BlogAuthor {
   name: string;
   /** Their role at Markbase, shown after the name ("founder"). */
   role: string;
+  /** Their photo, a file under public/ served from this path, shown beside the name. */
+  photo?: string;
   /** Their profiles elsewhere (LinkedIn, GitHub, X), for schema.org's sameAs. */
   sameAs?: string[];
 }
 
 /** Jessie, who writes the notes on agent memory. */
-const JESSIE: BlogAuthor = { name: "Jessie", role: "founder" };
+const JESSIE: BlogAuthor = {
+  name: "Jessie",
+  role: "founder",
+  photo: "/blog/jessie.jpg",
+  sameAs: ["https://x.com/jessie_markbase"],
+};
 
 /** A product a comparison post is about, as schema.org names it. */
 export interface ComparedProduct {
@@ -469,6 +476,7 @@ export function blogAuthorData(author: BlogAuthor) {
     name: author.name,
     jobTitle: author.role,
     worksFor: blogOrganization(),
+    ...(author.photo ? { image: `${siteUrl()}${author.photo}` } : {}),
     ...(author.sameAs?.length ? { sameAs: author.sameAs } : {}),
   };
 }
