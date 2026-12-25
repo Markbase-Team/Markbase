@@ -131,7 +131,8 @@ export function pendingRevisions(input: RevisionsInput): PendingRevisions {
 
   const accepted = blocksOf(review.accepted);
   const { changed, removed: gone } = align(accepted.units, current.units);
-  const touches = touchesSince(versions, review.since, markdown) ?? [];
+  // Only a changed block is asked who touched it, and that reads every version.
+  const touches = changed.length > 0 ? (touchesSince(versions, review.since, markdown) ?? []) : [];
 
   const units: UnitChange[] = [];
   const revisions: Revision[] = [];

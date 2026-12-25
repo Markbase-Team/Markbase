@@ -7,4 +7,6 @@
 //
 // "timeline" is the document's history too: every change to the text, each
 // opening its version, beside the checks and linked events.
-export type PanelTab = "timeline" | "analytics" | "comments" | "claude";
+//
+// "live" is who is writing in the document right now (live-panel.tsx).
+export type PanelTab = "timeline" | "analytics" | "comments" | "live" | "claude";

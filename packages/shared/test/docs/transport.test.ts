@@ -191,3 +191,21 @@ describe("SyncSession: a client that missed edits", () => {
     warn.mockRestore();
   });
 });
+
+describe("SyncSession: a missed update", () => {
+  it("fetches what it missed as soon as an update made on it arrives", async () => {
+    const store = new FakeStore(), bus = new FakeBus();
+    const server = createDoc("one\n");
+    await store.save("gap", snapshot(server));
+    const reader = await SyncSession.open("gap", createDoc(), store, bus);
+    const updates: Uint8Array[] = [];
+    server.on("update", (u: Uint8Array) => updates.push(u));
+    setMarkdown(server, "one two\n");
+    setMarkdown(server, "one two three\n");
+    await store.save("gap", snapshot(server));
+
+    bus.publish("gap", updates[1]); // the first never arrived
+    await vi.waitFor(() => expect(getMarkdown(reader.doc)).toBe("one two three\n"));
+    reader.close();
+  });
+});

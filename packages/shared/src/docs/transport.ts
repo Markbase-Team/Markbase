@@ -114,7 +114,12 @@ export class SyncSession {
     let session: SyncSession | null = null;
     const unsubscribe = pubsub.subscribe(
       docId,
-      (update) => Y.applyUpdate(doc, update, REMOTE),
+      (update) => {
+        Y.applyUpdate(doc, update, REMOTE);
+        // Yjs holds back an update made on one this replica never got. The
+        // text stops moving here until the missing one is fetched.
+        if (doc.store.pendingStructs !== null) void session?.catchUp();
+      },
       () => void session?.catchUp()
     );
 
