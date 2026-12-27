@@ -76,9 +76,9 @@ export function toolTitle(tool: { name: string; description: string }): string {
   return title.length > 0 && title.length <= 64 ? title : tool.name;
 }
 
-/** Does this write only add something, leaving what exists as it was? Creating and adding do; anything else changes or removes. */
+/** Does this write leave what exists as it was? Creating and adding do, and so does showing people something; anything else changes or removes. */
 function additive(tool: { name: string }): boolean {
-  return /_(create|add)[A-Z]/.test(tool.name);
+  return /_(create|add|show)[A-Z]/.test(tool.name);
 }
 
 /** The MCP annotations an agent's app shows and decides permissions by. */

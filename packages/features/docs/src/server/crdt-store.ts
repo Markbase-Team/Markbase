@@ -9,6 +9,7 @@ import {
   bytesEqual,
   mergeSnapshot,
   retryingDb,
+  type AgentActivity,
   type DbResult,
 } from "@markbase/shared/docs";
 
@@ -154,8 +155,16 @@ let pubsub: SupabaseDocPubSub | null = null;
  * snapshot load.
  */
 export function broadcastCrdt(docId: string, update: Uint8Array): Promise<void> {
-  if (!pubsub) pubsub = new SupabaseDocPubSub(supabase);
-  return pubsub.publish(docId, update);
+  return channels().publish(docId, update);
+}
+
+/** Tell whoever has the document open what an agent is doing in it. Never rejects, and nothing is stored. */
+export function broadcastActivity(docId: string, activity: AgentActivity): Promise<void> {
+  return channels().tellActivity(docId, activity);
+}
+
+function channels(): SupabaseDocPubSub {
+  return (pubsub ??= new SupabaseDocPubSub(supabase));
 }
 
 export interface CrdtChange {

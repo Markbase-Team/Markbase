@@ -38,6 +38,7 @@ import {
   reviveForFile,
   setDocumentPath,
   setMemberPath,
+  showAgent,
   editDocCrdt,
   getVault,
   hiddenFromTeam,
@@ -310,6 +311,8 @@ export const readDocEndpoint = endpoint({
           doc_json: emptyDocJson(),
           review: null,
         }),
+    // Whoever has the page open sees the agent arrive, before it changes anything.
+    derive && showAgent(id, auth, "reading"),
   ]);
   const unconfirmed = derived.review && forAnAgent ? unconfirmedOf(derived.review.revisions, canReview) : null;
   const review = {

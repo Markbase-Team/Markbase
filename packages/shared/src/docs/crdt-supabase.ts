@@ -19,6 +19,8 @@
 // Realtime at all; see crdt-api.ts.
 
 import type { RealtimeChannel, SupabaseClient } from "@supabase/supabase-js";
+import type { Json } from "../json";
+import { agentActivity, type AgentActivity } from "./agent-activity";
 import type { DocPubSub } from "./transport";
 
 export {
@@ -50,10 +52,13 @@ export function docTopic(docId: string): string {
 }
 
 const UPDATE_EVENT = "update";
+/** What an agent is doing (agent-activity.ts), beside the edits and never stored. */
+const ACTIVITY_EVENT = "agent";
 
 /** Relay Yjs updates over a Supabase Realtime broadcast channel per document. */
 export class SupabaseDocPubSub implements DocPubSub {
   private readonly channels = new Map<string, RealtimeChannel>();
+  private readonly watching = new Map<string, Set<(activity: AgentActivity) => void>>();
 
   // The client is always handed in: the browser passes its session client, the
   // server its secret-key one. This file runs in both, so it names neither.
@@ -85,7 +90,22 @@ export class SupabaseDocPubSub implements DocPubSub {
    * silent miss looked, for a while, like live update not working at all.
    */
   async publish(docId: string, update: Uint8Array): Promise<void> {
-    await sendOn(this.ensure(docId), docId, { u: bytesToBase64(update) });
+    await sendOn(this.ensure(docId), docId, UPDATE_EVENT, { u: bytesToBase64(update) });
+  }
+
+  /** Say what an agent is doing in the document. Never rejects; one that is lost is only not seen. */
+  async tellActivity(docId: string, activity: AgentActivity): Promise<void> {
+    await sendOn(this.ensure(docId), docId, ACTIVITY_EVENT, activity);
+  }
+
+  /** Hear what agents are doing in a document. It joins nothing: they come while `subscribe` has the channel open. */
+  onActivity(docId: string, heard: (activity: AgentActivity) => void): () => void {
+    const all = this.watching.get(docId) ?? new Set();
+    this.watching.set(docId, all.add(heard));
+    return () => {
+      all.delete(heard);
+      if (all.size === 0 && this.watching.get(docId) === all) this.watching.delete(docId);
+    };
   }
 
   subscribe(docId: string, onUpdate: (update: Uint8Array) => void, onJoined?: () => void): () => void {
@@ -98,6 +118,10 @@ export class SupabaseDocPubSub implements DocPubSub {
       ch.on("broadcast", { event: UPDATE_EVENT }, (msg: { payload: { u: string } }) =>
         onUpdate(base64ToBytes(msg.payload.u))
       );
+      ch.on("broadcast", { event: ACTIVITY_EVENT }, (msg: { payload: Json }) => {
+        const activity = agentActivity(msg.payload);
+        if (activity) for (const heard of this.watching.get(docId) ?? []) heard(activity);
+      });
       ch.subscribe((status) => {
         if (stopped || current !== ch) return;
         if (status === "SUBSCRIBED") {
@@ -133,16 +157,17 @@ function rejoinDelay(closes: number): number {
 async function sendOn(
   ch: RealtimeChannel,
   docId: string,
-  payload: { u: string }
+  event: string,
+  payload: object
 ): Promise<void> {
   const say = (why: string) =>
     console.warn(`[crdt] broadcast for ${docId} on ${ch.topic} did not go out: ${why}`);
   try {
     if (ch.state === "joined") {
-      const status = await ch.send({ type: "broadcast", event: UPDATE_EVENT, payload });
+      const status = await ch.send({ type: "broadcast", event, payload });
       if (status !== "ok") say(status);
     } else {
-      await ch.httpSend(UPDATE_EVENT, payload);
+      await ch.httpSend(event, payload);
     }
   } catch (e) {
     say(e instanceof Error ? e.message : String(e));

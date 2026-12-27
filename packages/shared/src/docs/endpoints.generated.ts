@@ -272,6 +272,38 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     }
   },
   {
+    "id": "docs_showWork",
+    "method": "POST",
+    "path": "/docs/:id/working",
+    "capability": "editor",
+    "scope": "write",
+    "params": [
+      {
+        "name": "doing",
+        "type": "string",
+        "required": true,
+        "description": "`thinking`, `writing`, or `gone` when you have finished on this page."
+      },
+      {
+        "name": "quote",
+        "type": "string",
+        "description": "The passage you are at, exactly as in the document. Your cursor is shown there."
+      },
+      {
+        "name": "draft",
+        "type": "string",
+        "description": "While you write: all you have so far of the text that will follow `quote`. Shown as you send it, not saved."
+      }
+    ],
+    "summary": "Show people on the page what you are doing",
+    "skill": {
+      "whenToUse": "Optional. People with the document open see your name and cursor. Reading and editing show by themselves; call this before you think for a while about a passage, so they see where you are, and with `gone` when you have finished. It changes nothing in the document.",
+      "input": "{ doing: \"thinking\" | \"writing\" | \"gone\", quote?: string, draft?: markdown }",
+      "output": "{ ok: true }",
+      "example": "curl -s -X POST -H \"$AUTH\" -H \"$CLIENT\" -H 'content-type: application/json' \\\n  -d '{\"doing\":\"thinking\",\"quote\":\"Status: draft\"}' \"$BASE/docs/$ID/working\""
+    }
+  },
+  {
     "id": "docs_restoreDoc",
     "method": "POST",
     "path": "/docs/:id/restore",

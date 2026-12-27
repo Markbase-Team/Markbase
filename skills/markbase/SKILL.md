@@ -98,6 +98,7 @@ Each endpoint lists the **minimum role** it needs. Roles are ranked `owner > edi
 | `PATCH  $BASE/docs/:id` | editor | Rename a document |
 | `DELETE $BASE/docs/:id` | owner | Delete a whole document (all its tabs) |
 | `POST   $BASE/docs/:id/edits` | editor | Edit a passage (quote → insert) — the only way to change a doc |
+| `POST   $BASE/docs/:id/working` | editor | Show people on the page what you are doing |
 | `POST   $BASE/docs/:id/restore` | editor | Restore a past version (appended as a new edit) |
 | `GET    $BASE/docs/:id/comments` | viewer | List comments |
 | `POST   $BASE/docs/:id/comments` | commenter | Comment on a passage / ask the human a question |
@@ -206,6 +207,18 @@ curl -s -H "$AUTH" -H "$CLIENT" "$BASE/docs/$ID" | jq -r '.doc.content'
 ```bash
 curl -s -X POST -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' \
   -d '{"quote":"Status: draft","insert":"Status: **ready**"}' "$BASE/docs/$ID/edits"
+```
+
+### Show people on the page what you are doing
+`POST /docs/:id/working` · role: **editor** · scope: write
+
+- **When:** Optional. People with the document open see your name and cursor. Reading and editing show by themselves; call this before you think for a while about a passage, so they see where you are, and with `gone` when you have finished. It changes nothing in the document.
+- **Input:** `{ doing: "thinking" | "writing" | "gone", quote?: string, draft?: markdown }`
+- **Output:** { ok: true }
+
+```bash
+curl -s -X POST -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' \
+  -d '{"doing":"thinking","quote":"Status: draft"}' "$BASE/docs/$ID/working"
 ```
 
 ### Restore a past version (appended as a new edit)

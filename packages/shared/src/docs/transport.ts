@@ -14,6 +14,7 @@
 // can't loop between clients.
 
 import * as Y from "yjs";
+import type { AgentActivity } from "./agent-activity";
 import { namesAdded, refNames } from "../asset-refs";
 import { snapshot } from "./sync";
 import { getMarkdown, type Origin } from "./crdt";
@@ -50,6 +51,8 @@ export interface DocPubSub {
    * with a cursor) never calls it.
    */
   subscribe(docId: string, onUpdate: (update: Uint8Array) => void, onJoined?: () => void): () => void;
+  /** Hear what agents are doing in a document that is subscribed to. A transport that polls for edits hears nothing and leaves it out. */
+  onActivity?(docId: string, heard: (activity: AgentActivity) => void): () => void;
 }
 
 const REMOTE: Origin = "remote";

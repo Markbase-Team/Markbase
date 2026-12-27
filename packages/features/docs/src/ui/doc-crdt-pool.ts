@@ -20,6 +20,7 @@ import type * as Y from "yjs";
 import {
   openEditorDoc,
   createUndoManager,
+  type AgentActivity,
   type DocStore,
   type DocPubSub,
 } from "@markbase/shared/docs";
@@ -295,6 +296,12 @@ class DocCrdtPool {
     slot.lastUsed = Date.now();
     slot.evicted = false;
     return slot.opening;
+  }
+
+  /** Hear what agents are doing in an open document. On the desktop and for a guest, whose edits come by polling, nothing is heard. */
+  onActivity(docId: string, heard: (activity: AgentActivity) => void): () => void {
+    if (isLocalDocId(docId)) return () => {};
+    return this.transport.pubsub.onActivity?.(docId, heard) ?? (() => {});
   }
 
   /** Release one use of `docId`. The doc stays warm until the LRU evicts it. */

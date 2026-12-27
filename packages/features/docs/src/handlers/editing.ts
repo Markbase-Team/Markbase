@@ -1,6 +1,6 @@
 import { answerFailure } from "@markbase/shared/failure";
-import { accountOf, applyAnchoredEdit, setMarkdown, versionText } from "@markbase/shared/docs";
-import { editDocCrdt, withVersion } from "../server";
+import { accountOf, applyAnchoredEdit, DRAFT_LIMIT, setMarkdown, versionText } from "@markbase/shared/docs";
+import { editDocCrdt, showAgent, withVersion } from "../server";
 import { endpoint } from "./define";
 import { docLink } from "./doc-link";
 import { json } from "./respond";
@@ -45,6 +45,8 @@ export const editDocEndpoint = endpoint({
   const quote = body.quote;
   const insert = body.insert;
 
+  // Said while the edit is being saved, so a reader's eye is at the passage when it changes.
+  const shown = showAgent(id, auth, "writing", { quote });
   try {
     // The seam records the edit as a version in the actor's name, so /history
     // and "Who wrote it" see it even for a doc no browser has open.
@@ -57,11 +59,57 @@ export const editDocEndpoint = endpoint({
       // edit.
       applyAnchoredEdit(doc, { quote, insert });
     });
+    await shown;
   } catch (e) {
+    await shown;
+    await showAgent(id, auth, "here");
     // A quote that no longer matches is a client error, not a server fault.
     return answerFailure("docs_editDoc", e, { expected: { matching: /anchor not found/i, status: 422 } });
   }
   return json({ ok: true, url: docLink(req, accountOf(auth.actor), auth.doc, auth.team) });
+});
+
+// POST — an agent says what it is doing between a read and an edit, which
+// nothing else can tell. It goes to whoever has the document open and is
+// stored nowhere. `draft` is how text can be seen as it is written: an edit
+// arrives whole, so an agent that streams its answer sends what it has so far.
+export const showWorkEndpoint = endpoint({
+  id: "docs_showWork",
+  method: "POST",
+  path: "/docs/:id/working",
+  capability: "editor",
+  scope: "write",
+  params: [
+    { name: "doing", type: "string", required: true, description: "`thinking`, `writing`, or `gone` when you have finished on this page." },
+    { name: "quote", type: "string", description: "The passage you are at, exactly as in the document. Your cursor is shown there." },
+    { name: "draft", type: "string", description: "While you write: all you have so far of the text that will follow `quote`. Shown as you send it, not saved." },
+  ],
+  summary: "Show people on the page what you are doing",
+  skill: {
+    whenToUse:
+      "Optional. People with the document open see your name and cursor. Reading and editing show by themselves; call this before you think for a while about a passage, so they see where you are, and with `gone` when you have finished. It changes nothing in the document.",
+    input: '{ doing: "thinking" | "writing" | "gone", quote?: string, draft?: markdown }',
+    output: "{ ok: true }",
+    example: `curl -s -X POST -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' \\
+  -d '{"doing":"thinking","quote":"Status: draft"}' "$BASE/docs/$ID/working"`,
+  },
+}, async (req, { id }, auth) => {
+  let body: { doing?: string; quote?: string; draft?: string } = {};
+  try {
+    body = await req.json();
+  } catch {
+    return json({ error: "Invalid JSON" }, 400);
+  }
+  const { doing, quote, draft } = body;
+  if (doing !== "thinking" && doing !== "writing" && doing !== "gone") {
+    return json({ error: "doing must be thinking, writing or gone" }, 400);
+  }
+  if ((quote !== undefined && typeof quote !== "string") || (draft !== undefined && typeof draft !== "string")) {
+    return json({ error: "quote and draft must be strings" }, 400);
+  }
+  if (draft && draft.length > DRAFT_LIMIT) return json({ error: `draft is over ${DRAFT_LIMIT} characters` }, 400);
+  await showAgent(id, auth, doing, { quote, draft });
+  return json({ ok: true });
 });
 
 // POST { version } — make a past CRDT version the new head by writing its
