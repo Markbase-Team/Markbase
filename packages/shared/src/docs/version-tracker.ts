@@ -1,7 +1,7 @@
 import * as Y from "yjs";
 import { getMarkdown, observeMarkdown, type Origin } from "./crdt";
 import { CATCH_UP_ORIGIN } from "./transport";
-import { noteTypist, recordEdits, unrecordedEdits } from "./typists";
+import { keepTypist, noteTypist, recordEdits, unrecordedEdits } from "./typists";
 import { appendVersion, listVersions, shouldCheckpoint, versionContent, versionCount, type VersionCredit } from "./versions";
 
 // When a client that holds a live Y.Doc should cut a version, and the one rule
@@ -48,7 +48,8 @@ export class VersionTracker {
     } catch {
       // keep going regardless — content matters more than its history
     }
-    this.detach = observeMarkdown(doc, (origin) => {
+    const letGo = keepTypist(doc);
+    const unobserve = observeMarkdown(doc, (origin) => {
       // Text this client had missed, fetched late: an edit made here before it
       // came is still this client's to record.
       if (origin === CATCH_UP_ORIGIN) return;
@@ -57,6 +58,10 @@ export class VersionTracker {
       const name = this.isOwn(origin) ? this.typist() : undefined;
       if (name) noteTypist(this.doc, name);
     });
+    this.detach = () => {
+      unobserve();
+      letGo();
+    };
   }
 
   /** When the last version was recorded; null when the document has none. */

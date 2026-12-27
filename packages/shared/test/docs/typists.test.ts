@@ -216,4 +216,50 @@ describe("the version tracker of an editor", () => {
     expect(tracker.due(later)).toBe(false);
     tracker.stop();
   });
+
+  /** Jessie's editor and the server's copy, which has what she typed up to `saved`. */
+  function typingWhileSaved(saved: string, since: string) {
+    const editor = docWith();
+    const tracker = new VersionTracker(editor, "editor", () => "Jessie");
+    setMarkdown(editor, saved, "editor");
+    const server = new Y.Doc();
+    Y.applyUpdate(server, Y.encodeStateAsUpdate(editor));
+    setMarkdown(editor, since, "editor");
+    return { editor, server, tracker };
+  }
+  const agentEdits = (server: Y.Doc) => {
+    recordEdits(server, unrecordedEdits(server));
+    setMarkdown(server, getMarkdown(server).replace("- one", "- one, by Claude"));
+    checkpoint(server, CLAUDE);
+  };
+
+  it("keeps the typist's name on what they typed after the text an agent's edit was made on", () => {
+    // The end of a word, a new line, and a line taken out again.
+    const cases = [
+      [LIST + "- a line sav\n", LIST + "- a line saved\n"],
+      [LIST + "- mine\n", LIST + "- mine\n- mine too\n"],
+      [LIST + "- mine\n", LIST],
+    ];
+    for (const [saved, since] of cases) {
+      const { editor, server, tracker } = typingWhileSaved(saved, since);
+      agentEdits(server);
+      Y.applyUpdate(editor, Y.encodeStateAsUpdate(server), "remote");
+      expect(waiting(editor, "Jessie")).toEqual([["- one, by Claude", "Jessie's Claude"]]);
+      expect(new Set(waiting(editor, "Sam").map(([, by]) => by))).not.toContain("Someone");
+      // And so for anyone who hears of it, and in the version that comes next.
+      Y.applyUpdate(server, Y.encodeStateAsUpdate(editor));
+      expect(waiting(server, "Sam")).toEqual(waiting(editor, "Sam"));
+      recordEdits(server, unrecordedEdits(server));
+      expect(credits(server)).not.toContain(null);
+      tracker.stop();
+    }
+  });
+
+  it("lets the name go when the version has all they typed", () => {
+    const { editor, server, tracker } = typingWhileSaved(LIST + "- mine\n", LIST + "- mine\n");
+    agentEdits(server);
+    Y.applyUpdate(editor, Y.encodeStateAsUpdate(server), "remote");
+    expect(editor.getMap("typists").size).toBe(0);
+    tracker.stop();
+  });
 });

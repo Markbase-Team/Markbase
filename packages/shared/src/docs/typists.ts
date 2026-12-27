@@ -9,7 +9,8 @@
 // Yjs keeps, for every character, the client that inserted it. So an editor
 // writes down once whose client it is, and the new text can be told apart,
 // block by block, by anyone holding the document. The names go once a version
-// is recorded: by then the history says who wrote what.
+// is recorded: by then the history says who wrote what. An editor that had
+// written more by the time it hears of that puts its name back (keepTypist).
 
 import * as Y from "yjs";
 import { getMarkdown, markdownClients } from "./crdt";
@@ -28,6 +29,24 @@ export function noteTypist(doc: Y.Doc, name: string): void {
   const map = typists(doc);
   const client = String(doc.clientID);
   if (map.get(client) !== name) map.set(client, name);
+}
+
+/**
+ * Keep this client's name while it has typing no version holds. A version
+ * recorded elsewhere, as for an agent's edit on the server, is of the text
+ * that was saved there, and takes every name with it: what was typed here
+ * since would be nobody's. Returns what stops it.
+ */
+export function keepTypist(doc: Y.Doc): () => void {
+  const map = typists(doc);
+  const client = String(doc.clientID);
+  const onChange = (event: Y.YMapEvent<string>): void => {
+    const gone = event.changes.keys.get(client);
+    if (gone?.action !== "delete" || versionCount(doc) === 0) return;
+    if (versionContent(doc, versionCount(doc) - 1) !== getMarkdown(doc)) noteTypist(doc, gone.oldValue as string);
+  };
+  map.observe(onChange);
+  return () => map.unobserve(onChange);
 }
 
 /** Whether `part` is `whole` with some characters taken out. */
