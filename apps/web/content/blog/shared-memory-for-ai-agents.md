@@ -77,4 +77,4 @@ Markbase is free to use at markbase.so today. The code is open source under Apac
 
 ## Related reading
 
-[Institutional memory for AI agents is not memory](/blog/institutional-memory-for-ai-agents) on why the written record beats recall, and [what an xAI engineer's agent org teaches us about shared state](/blog/agent-org-shared-state) for a fleet of 200 agents run on one shared store. For setup details see [Agents](/docs/agents) in the docs.
+[Institutional memory for AI agents is not memory](/blog/institutional-memory-for-ai-agents) on why the written record beats recall, and [what an xAI engineer's agent org teaches us about shared state](/blog/agent-org-shared-state) for a fleet of 200 agents run on one shared store. For what happens as the documents pile up, see [what 1,200 team docs look like underneath](/blog/what-team-docs-look-like-underneath). For setup details see [Agents](/docs/agents) in the docs.
