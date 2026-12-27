@@ -10,7 +10,7 @@ import { pageMetadata } from "@/lib/seo";
 
 export const metadata: Metadata = pageMetadata({
   path: "/play",
-  title: "Turf War | Markbase",
+  title: "Infinite Turf War | Markbase",
   description: "Five teams, one live page, no start time. Take a square, leave a line, come back and see what survived.",
 });
 
@@ -23,7 +23,7 @@ async function watchToken(docId: string, ownerId: string): Promise<string> {
   return (open ?? (await createLink({ docId, mode: "guest", capability: "viewer", createdBy: ownerId }))).token;
 }
 
-// Turf War (@markbase/shared/docs/turf-war): the game's page, for anyone. The
+// Infinite Turf War (@markbase/shared/docs/turf-war): the game's page, for anyone. The
 // address does not change, so it is the one to put in an email.
 export default async function PlayPage() {
   const docId = turfWarDoc();

@@ -27,7 +27,7 @@ import { showAtWork } from "./show-agent";
 import { botLine, lineIsFit } from "./turf-war-lines";
 import { getUserDisplay } from "./users";
 
-// Turf War's server half: making a move on the game's page.
+// Infinite Turf War's server half: making a move on the game's page.
 //
 // The rules are @markbase/shared/docs/turf-war. A move is written into the
 // page like any edit, in the player's name, so everyone who has it open sees a
@@ -83,13 +83,13 @@ async function safeSquares(docId: string, before = Number.MAX_SAFE_INTEGER): Pro
 
 async function pageText(docId: string): Promise<{ owner: string; seed: string; text: string }> {
   const doc = await getDocument(docId);
-  if (!doc) throw new Error("the Turf War page is gone");
+  if (!doc) throw new Error("the Infinite Turf War page is gone");
   return { owner: doc.owner_id, seed: doc.content, text: await readDocCrdt(docId, doc.content, getMarkdown) };
 }
 
 /** Change the page in the game's own name: not a player, so no cursor shows. */
 async function keepPage(docId: string, page: { owner: string; seed: string }, change: (text: string) => string): Promise<void> {
-  await editDocCrdt(docId, page.seed, { actor: { kind: "user", userId: page.owner, name: "Turf War" } }, (doc) => {
+  await editDocCrdt(docId, page.seed, { actor: { kind: "user", userId: page.owner, name: "Infinite Turf War" } }, (doc) => {
     const text = getMarkdown(doc);
     const next = change(text);
     if (next !== text) setMarkdown(doc, next);

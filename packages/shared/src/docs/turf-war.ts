@@ -1,4 +1,4 @@
-// Turf War: a game on one Markbase page that never stops.
+// Infinite Turf War: a game on one Markbase page that never stops.
 //
 // The page is the whole game: the board is a table in it, and so are the
 // lines players leave and the days that were won. This file is the rules, as
@@ -224,7 +224,7 @@ export function newTurfPage(now: number): string {
   const row = (r: string): string => `| ${[...COLS].map((c) => `${r}${c}${held.get(r + c) ?? EMPTY}`).join(" | ")} |`;
   const [head, ...rest] = [...ROWS].map(row);
   const teams = TURF_TEAMS.map((t) => `- ${t.sign} **${t.name}**: ${t.about}`).join("\n");
-  return `# Turf War
+  return `# Infinite Turf War
 
 Five teams, one page, no start time. Playing for ${turfDay(now)}.
 
@@ -232,7 +232,7 @@ ${head}
 |${" --- |".repeat(COLS.length)}
 ${rest.join("\n")}
 
-${LINES}- **Turf War:** The board is open.
+${LINES}- **Infinite Turf War:** The board is open.
 
 ${DAYS}
 ## The teams

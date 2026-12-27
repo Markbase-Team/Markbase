@@ -1,4 +1,4 @@
--- Turf War (packages/shared/src/docs/turf-war.ts): who took which square of
+-- Infinite Turf War (packages/shared/src/docs/turf-war.ts): who took which square of
 -- the game's page, and when. The page itself says who holds what now; this is
 -- what the rules need besides: how many squares a player took this hour, which
 -- squares are safe, and what became of a player's squares while they were away.

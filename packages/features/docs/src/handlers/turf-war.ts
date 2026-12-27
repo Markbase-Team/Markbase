@@ -6,12 +6,12 @@ import { endpoint, selfCheckedEndpoint, type AllowedOnDoc } from "./define";
 import { docLink } from "./doc-link";
 import { json } from "./respond";
 
-// Turf War, the game on one public page (@markbase/shared/docs/turf-war). A
+// Infinite Turf War, the game on one public page (@markbase/shared/docs/turf-war). A
 // person plays on /play, through these. An agent needs none of them: it reads
 // the page and edits it, and an edit of that page is a move (agentTurfMove,
 // called by docs_editDoc).
 
-const NO_GAME = () => json({ error: "There is no Turf War here." }, 404);
+const NO_GAME = () => json({ error: "There is no game here." }, 404);
 
 export const readTurfWarEndpoint = selfCheckedEndpoint({
   id: "docs_readTurfWar",
@@ -42,7 +42,7 @@ export const takeTurfSquareEndpoint = endpoint({
     { name: "line", type: "string", description: "A line for everyone to read." },
     { name: "name", type: "string", description: "What to call you on the page." },
   ],
-  summary: "Take a square in Turf War",
+  summary: "Take a square in Infinite Turf War",
   humanOnly: true,
   why: "The game page's own call. An agent plays by reading and editing the page.",
 }, async (req, _params, { actor }) => {

@@ -284,7 +284,7 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
         "description": "What to call you on the page."
       }
     ],
-    "summary": "Take a square in Turf War",
+    "summary": "Take a square in Infinite Turf War",
     "humanOnly": true,
     "why": "The game page's own call. An agent plays by reading and editing the page."
   },

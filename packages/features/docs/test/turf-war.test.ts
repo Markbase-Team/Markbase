@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CALLER_HEADER, serializeCaller, type Caller } from "@markbase/shared/auth";
 import { createDoc, getMarkdown, newTurfPage, setMarkdown, turfBoard, turfLines } from "@markbase/shared/docs";
 
-// Turf War through the endpoints a player's browser and agent call: who may
+// Infinite Turf War through the endpoints a player's browser and agent call: who may
 // move, what an edit of the page may do, and that the page is all it touches.
 // The table is a small stand-in for docs.turf_moves; the page is a real Y.Doc.
 
@@ -47,7 +47,7 @@ function query() {
 }
 
 vi.mock("@markbase/server/supabase", () => ({ supabase: { schema: () => ({ from: () => query() }) } }));
-vi.mock("../src/server/documents", () => ({ getDocument: async (id: string) => ({ id, owner_id: "host", content: "", title: "Turf War" }) }));
+vi.mock("../src/server/documents", () => ({ getDocument: async (id: string) => ({ id, owner_id: "host", content: "", title: "Infinite Turf War" }) }));
 vi.mock("../src/server/members", () => ({ getDocAccess: async () => (capability ? { capability, team: false } : null), teamDocs: async () => new Set() }));
 vi.mock("../src/server/users", () => ({ getUserDisplay: async (id: string) => ({ name: id === "sam" ? "Sam Rivera" : null, email: `${id}@example.com` }) }));
 vi.mock("../src/server/owner-name", () => ({ ownerDisplayName: async (id: string) => id }));

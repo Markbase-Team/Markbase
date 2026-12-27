@@ -1,4 +1,4 @@
-// Make the page Turf War is played on, and print its id for TURF_WAR_DOC.
+// Make the page Infinite Turf War is played on, and print its id for TURF_WAR_DOC.
 //
 //   MARKBASE_URL=https://… MARKBASE_API_KEY=… npx tsx scripts/new-turf-war.mts
 //
@@ -18,7 +18,7 @@ async function call<T>(method: string, path: string, body: object): Promise<T> {
   return (await res.json()) as T;
 }
 
-const { doc } = await call<{ doc: { id: string } }>("POST", "/docs", { title: "Turf War", content: newTurfPage(Date.now()) });
+const { doc } = await call<{ doc: { id: string } }>("POST", "/docs", { title: "Infinite Turf War", content: newTurfPage(Date.now()) });
 // Nobody reviews a move: without this every read would carry every change since the start.
 await call("PUT", `/docs/${doc.id}/tracking`, { on: false });
 console.log(doc.id);
