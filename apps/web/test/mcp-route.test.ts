@@ -5,19 +5,27 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // is checked is how the route tells a 2026-07-28 request from an earlier one
 // and what it answers each with.
 
+// The embed is off unless a test turns it on; who may use it is the real rule.
+const embed = vi.hoisted(() => ({ on: false }));
+
 const events: [string | null, string, string | undefined][] = [];
 
 vi.mock("@/lib/agent-auth", () => ({
   authenticateAgent: vi.fn(async () => ({ ok: true, via: "key", ownerId: "u1", keyId: "k1", scopes: ["read"] })),
 }));
 vi.mock("@/lib/instance-url", () => ({ instanceUrl: async () => "https://markbase.test" }));
-vi.mock("@/lib/embed", () => ({ embedEnabled: () => false, claudeCardHost: () => "card.test" }));
+vi.mock("@/lib/embed", async (original) => ({
+  ...(await original<typeof import("../src/lib/embed")>()),
+  embedEnabled: () => embed.on,
+  claudeCardHost: () => "card.test",
+}));
 vi.mock("@/lib/user-analytics", () => ({
   noteMcpEvent: (_caller: object, client: string | null, event: string, asked?: string) => events.push([client, event, asked]),
 }));
 vi.mock("@markbase/server/caller", () => ({ offersToken: () => true, forwardedCaller: (c: object) => c }));
 
 const route = await import("../src/app/mcp/route");
+const { authenticateAgent } = await import("@/lib/agent-auth");
 
 const META = {
   "io.modelcontextprotocol/protocolVersion": "2026-07-28",
@@ -52,6 +60,7 @@ vi.stubGlobal("fetch", async (input: string | URL | Request, init?: RequestInit)
 });
 
 beforeEach(() => {
+  embed.on = false;
   events.length = 0;
   startReads.length = 0;
   startAnswer = async () => {
@@ -176,5 +185,29 @@ describe("the account's vault overview in the instructions", () => {
     await route.POST(post({ jsonrpc: "2.0", id: 2, method: "tools/list", params: { _meta: META } }, modern("tools/list")));
     await route.POST(post([{ jsonrpc: "2.0", id: 1, method: "ping" }]));
     expect(startReads).toHaveLength(0);
+  });
+});
+
+describe("the embed's tools", () => {
+  async function toolNames(capability: string | null): Promise<string[]> {
+    const caller = { ok: true, via: "api_key", ownerId: "u1", key: { id: "k1", capability, scopes: ["read", "write"] } };
+    vi.mocked(authenticateAgent).mockResolvedValueOnce(caller as Awaited<ReturnType<typeof authenticateAgent>>);
+    const res = await route.POST(post({ jsonrpc: "2.0", id: 1, method: "tools/list" }));
+    return (await res.json()).result.tools.map((tool: { name: string }) => tool.name);
+  }
+
+  it("are offered to a connection with full access, and to no other", async () => {
+    embed.on = true;
+    expect(await toolNames(null)).toEqual(expect.arrayContaining(["me_openApp", "me_embedSession"]));
+    for (const capability of ["editor", "commenter", "viewer"]) {
+      const names = await toolNames(capability);
+      expect(names).toContain("docs_readDoc");
+      expect(names).not.toContain("me_openApp");
+      expect(names).not.toContain("me_embedSession");
+    }
+  });
+
+  it("are offered to nobody while the embed is off", async () => {
+    expect(await toolNames(null)).not.toContain("me_openApp");
   });
 });
