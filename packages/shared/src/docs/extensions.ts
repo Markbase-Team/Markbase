@@ -12,6 +12,7 @@ import { Highlight } from "@tiptap/extension-highlight";
 import { Code } from "@tiptap/extension-code";
 import { Extension, Mark, Node, type Extensions } from "@tiptap/core";
 import { AS_WRITTEN } from "./inline-nesting";
+import { addressesIn } from "./markdown-rules";
 
 // Indent paragraphs/headings with Tab (Shift-Tab outdents). Inside a list, Tab
 // still nests the item. The indent is a block attribute rendered as left padding.
@@ -101,6 +102,15 @@ export const StrikeShortcut = Extension.create({
     return {
       "Mod-Shift-x": () => this.editor.commands.toggleStrike(),
     };
+  },
+});
+
+// Markdown cannot write an underline. Left unbound, Cmd/Ctrl+U would reach the
+// browser, which underlines editable text by itself.
+export const NoUnderline = Extension.create({
+  name: "noUnderline",
+  addKeyboardShortcuts() {
+    return { "Mod-u": () => true, "Mod-U": () => true };
   },
 });
 
@@ -226,6 +236,9 @@ export const docExtensions: Extensions = [
     undoRedo: false,
     // Replaced below by one that combines with other marks.
     code: false,
+    // Markdown has no underline, so there was no way to write one: a document
+    // that held one (⌘U, or a paste from Google Docs) was saved as empty.
+    underline: false,
   }),
   InlineCode,
   AsWritten,
@@ -238,6 +251,9 @@ export const docExtensions: Extensions = [
     // reference must open the document, not leave the app.
     openOnClick: false,
     autolink: true,
+    // The same addresses a published page links. Left to guess, typing README.md
+    // saved a link to a website of that name.
+    shouldAutoLink: (url) => addressesIn(url).some((a) => a.from === 0 && a.to === url.length),
     defaultProtocol: "https",
     // Tiptap validates hrefs too, and `file` is not in its default allow-list —
     // so even once markdown-it produces the link, the mark would be dropped here.
@@ -277,5 +293,6 @@ export const docExtensions: Extensions = [
   Highlight,
   Indent,
   StrikeShortcut,
+  NoUnderline,
   Mention,
 ];

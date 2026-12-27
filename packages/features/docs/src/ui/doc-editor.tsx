@@ -51,6 +51,7 @@ import type * as Y from "yjs";
 import { useCrdtSync } from "./use-crdt-sync";
 import { YUndo } from "./y-undo";
 import { BareLinks } from "./bare-links";
+import { INPUT_RULES, TypedMarkdown } from "./typed-markdown";
 import { WikiLink, type OpenWikiLink } from "./wiki-link";
 import { CitationChip, citationAt } from "./citation-chip";
 import { useVaultMedia } from "./use-vault-media";
@@ -306,6 +307,8 @@ export const DocEditor = forwardRef<
        is built once and must not capture the render it was built in. */
     extensions: [
       ...docExtensions,
+      // `**bold**`, `[link](url)`, `- [ ] `… typed as text become what they mean.
+      TypedMarkdown,
       Placeholder.configure({
         placeholder: "Write, '/' for blocks, '@' to mention an agent…",
       }),
@@ -338,6 +341,7 @@ export const DocEditor = forwardRef<
       CitationChip,
     ],
     /* eslint-enable react-hooks/refs */
+    enableInputRules: INPUT_RULES,
     content: initialDoc,
     editorProps: {
       attributes: { class: "prose prose-sm max-w-none min-h-full" },

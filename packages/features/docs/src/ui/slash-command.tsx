@@ -76,6 +76,8 @@ const SlashMenu = forwardRef<MenuHandle, MenuProps>(function SlashMenu(
   useEffect(() => setIndex(0), [items]);
   useImperativeHandle(ref, () => ({
     onKeyDown: ({ event }) => {
+      // Nothing to pick, as after "see /usr": the keys are the editor's.
+      if (items.length === 0) return false;
       if (event.key === "ArrowUp") {
         setIndex((i) => (i + items.length - 1) % items.length);
         return true;
@@ -85,7 +87,7 @@ const SlashMenu = forwardRef<MenuHandle, MenuProps>(function SlashMenu(
         return true;
       }
       if (event.key === "Enter" && !isComposingKey(event)) {
-        if (items[index]) onSelect(items[index]);
+        onSelect(items[index]);
         return true;
       }
       return false;

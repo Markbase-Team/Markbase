@@ -454,6 +454,11 @@ const parser = new MarkdownParser(docSchema, md, {
 
 // ---- Public API ------------------------------------------------------------
 
+/** One line's tokens as the document's parser reads them: what typing it should show. */
+export function inlineTokens(line: string): Token[] {
+  return md.parseInline(line, {})[0]?.children ?? [];
+}
+
 // markdown-it (CommonMark) parses "- [ ] todo" as a normal bullet item with the
 // literal text "[ ] todo". Convert those items into interactive
 // taskList/taskItem nodes, stripping the "[ ] "/"[x] " prefix. A list that mixes

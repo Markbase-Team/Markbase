@@ -40,6 +40,7 @@ export {
   emptyDoc,
   emptyDocJson,
   docJsonIsValid,
+  inlineTokens,
   deriveTitle,
   isUntitled,
   leadingH1,

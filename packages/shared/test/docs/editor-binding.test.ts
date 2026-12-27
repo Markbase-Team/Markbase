@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { createDoc, getMarkdown, setMarkdown } from "../../src/docs/crdt";
 import { docJsonToMarkdown } from "../../src/docs/markdown";
 import { EditorBinding, type EditorBridge } from "../../src/docs/editor-binding";
@@ -65,6 +65,25 @@ describe("EditorBinding", () => {
     // CRDT still holds the remote text exactly once (no duplication).
     expect(ed.writes).toBe(1);
     expect(getMarkdown(doc)).toBe("base\nremote line\n");
+    b.destroy();
+  });
+
+  it("keeps the saved text when the editor's content cannot be written", () => {
+    const doc = createDoc("# Kept\n");
+    const ed = new FakeEditor("# Kept\n");
+    const b = new EditorBinding(doc, ed);
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const read = vi.spyOn(ed, "readMarkdown").mockImplementation(() => {
+      throw new Error("no way to write this");
+    });
+    b.editorChanged();
+    expect(getMarkdown(doc)).toBe("# Kept\n");
+    expect(log).toHaveBeenCalledOnce();
+    read.mockRestore();
+    log.mockRestore();
+    ed.content = "# Kept\n\nmore\n";
+    b.editorChanged();
+    expect(getMarkdown(doc)).toBe("# Kept\n\nmore\n");
     b.destroy();
   });
 });

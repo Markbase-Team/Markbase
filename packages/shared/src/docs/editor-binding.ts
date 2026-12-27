@@ -23,7 +23,7 @@ export const EDITOR_ORIGIN: Origin = "editor";
 
 /** How the binding reads from / writes to a concrete editor. */
 export interface EditorBridge {
-  /** The editor's current content, serialized to markdown. */
+  /** The editor's current content, serialized to markdown. Throws when it cannot be written. */
   readMarkdown(): string;
   /** Replace the editor's content from a derived ProseMirror doc. */
   writeContent(doc: DocJSON): void;
@@ -66,7 +66,16 @@ export class EditorBinding {
   /** Call when the editor's content changed (the user typed). */
   editorChanged(): void {
     if (this.applyingRemote) return; // this fired from our own writeContent
-    const shown = this.bridge.readMarkdown();
+    let shown: string;
+    try {
+      shown = this.bridge.readMarkdown();
+    } catch (e) {
+      // Something markdown cannot hold. The last saved text stays, and the next
+      // edit that can be written saves everything: writing "" would erase the
+      // document for everyone who has it open.
+      console.error("[docs] this edit could not be saved as markdown:", e);
+      return;
+    }
     setMarkdown(this.doc, this.lens ? this.lens.toStorage(shown) : shown, EDITOR_ORIGIN);
   }
 
