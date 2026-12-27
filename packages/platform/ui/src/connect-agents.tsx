@@ -5,16 +5,17 @@ import { ChevronRight, Code, MessageSquare, Terminal } from "lucide-react";
 import { connectOptions, optionsFor, type ConnectOption } from "@markbase/shared/connect-links";
 import { AgentLogo, hasAgentLogo } from "./agent-logo";
 import { usePhone } from "./use-phone";
-import { ConnectAgentSteps } from "./connect-agent-steps";
+import { ConnectAgentSteps, openAgentPage } from "./connect-agent-steps";
 
-const ICONS = { "Custom connector": MessageSquare, "Connectors directory": MessageSquare, CLI: Terminal, IDE: Code } as const;
+const ICONS = { "Custom connector": MessageSquare, Plugin: MessageSquare, CLI: Terminal, IDE: Code } as const;
 
 function iconFor(option: ConnectOption) {
   return ICONS[option.caption as keyof typeof ICONS] ?? Code;
 }
 
 // A button per agent; pressing one shows how to connect it (ConnectAgentSteps,
-// the same steps as the Connections tab's dialog) under the list.
+// the same steps as the Connections tab's dialog) under the list, and opens
+// the listing of an agent that has one.
 // `mcpUrl` is this instance's /mcp address. Used in the docs, the dashboard's
 // API keys page and after a first vault is created.
 //
@@ -60,6 +61,7 @@ export function ConnectAgents({
                   onClick={() => {
                     onAction?.(option.id);
                     setPicked(option);
+                    openAgentPage(option);
                   }}
                   className={`flex w-full items-center gap-3 rounded-xl border bg-card px-4 py-3 text-left text-card-foreground transition hover:border-foreground/50 active:scale-[0.99] ${current ? "border-foreground" : ""}`}
                 >

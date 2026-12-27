@@ -12,6 +12,7 @@
 // applied to a Y.Text; line-based diff3), written fresh here, not copied.
 
 import * as Y from "yjs";
+import { diffArrays } from "diff";
 import { diff3Merge } from "node-diff3";
 import { markdownToDoc } from "./markdown";
 import type { DocJSON } from "./types";
@@ -29,10 +30,49 @@ function sourceText(doc: Y.Doc): Y.Text {
 const isHigh = (c: number): boolean => c >= 0xd800 && c <= 0xdbff;
 const isLow = (c: number): boolean => c >= 0xdc00 && c <= 0xdfff;
 
+/** Past this many differing lines, telling them apart costs more than it keeps. */
+const MAX_LINE_EDITS = 500;
+
 /**
- * Mutate `ytext` so it equals `next`, replacing only the differing middle span
- * and leaving the common prefix + suffix untouched — so their CRDT identity
- * survives and a concurrent edit elsewhere merges cleanly instead of clobbering.
+ * Mutate `ytext` so it equals `next`, replacing only the lines that differ, and
+ * in each stretch of them only its differing middle. What stays keeps its CRDT
+ * identity: a concurrent edit in it merges cleanly instead of being clobbered,
+ * and it stays its writer's (typists.ts). One write can differ in two far-off
+ * places, as when an editor drops a blank line at the top while someone types
+ * at the end; the text in between is not the typist's.
+ */
+export function applyFastDiff(ytext: Y.Text, current: string, next: string): void {
+  if (current === next) return;
+  const { pre, removed, inserted } = differingMiddle(current, next);
+  const lines = (text: string): string[] => text.split(/(?<=\n)/);
+  const parts =
+    removed.includes("\n") && inserted.includes("\n") ? diffArrays(lines(removed), lines(inserted), { maxEditLength: MAX_LINE_EDITS }) : undefined;
+  if (!parts) {
+    replaceAt(ytext, pre, removed, inserted);
+    return;
+  }
+  let at = pre;
+  for (let i = 0; i < parts.length; i++) {
+    let was = "";
+    let now = "";
+    for (; i < parts.length && (parts[i].removed || parts[i].added); i++) {
+      if (parts[i].removed) was += parts[i].value.join("");
+      else now += parts[i].value.join("");
+    }
+    const middle = differingMiddle(was, now);
+    replaceAt(ytext, at + middle.pre, middle.removed, middle.inserted);
+    at += now.length + (parts[i]?.value.join("").length ?? 0);
+  }
+}
+
+function replaceAt(ytext: Y.Text, at: number, removed: string, inserted: string): void {
+  if (removed) ytext.delete(at, removed.length);
+  if (inserted) ytext.insert(at, inserted);
+}
+
+/**
+ * What differs between two texts once their common start (`pre` long) and end
+ * are taken off.
  *
  * Boundaries are snapped to code-point edges: Yjs stores a Y.Text as items and
  * CANNOT split a surrogate pair across an item boundary, so a delete/insert that
@@ -40,9 +80,7 @@ const isLow = (c: number): boolean => c >= 0xdc00 && c <= 0xdfff;
  * corrupt the text into lone surrogates. Backing the prefix/suffix off any split
  * pair guarantees every delete/insert operates on whole code points.
  */
-export function applyFastDiff(ytext: Y.Text, current: string, next: string): void {
-  if (current === next) return;
-
+function differingMiddle(current: string, next: string): { pre: number; removed: string; inserted: string } {
   const maxPre = Math.min(current.length, next.length);
   let pre = 0;
   while (pre < maxPre && current.charCodeAt(pre) === next.charCodeAt(pre)) pre++;
@@ -60,10 +98,7 @@ export function applyFastDiff(ytext: Y.Text, current: string, next: string): voi
     suf--;
   }
 
-  const delLen = current.length - pre - suf;
-  const insStr = next.slice(pre, next.length - suf);
-  if (delLen > 0) ytext.delete(pre, delLen);
-  if (insStr) ytext.insert(pre, insStr);
+  return { pre, removed: current.slice(pre, current.length - suf), inserted: next.slice(pre, next.length - suf) };
 }
 
 /** A Y.Doc seeded with markdown as its source of truth. */
@@ -76,6 +111,15 @@ export function createDoc(markdown = ""): Y.Doc {
 /** The document's markdown, verbatim. This is the source of truth. */
 export function getMarkdown(doc: Y.Doc): string {
   return sourceText(doc).toString();
+}
+
+/** The Yjs client that inserted each character of the markdown, by its offset. */
+export function markdownClients(doc: Y.Doc): number[] {
+  const out: number[] = [];
+  for (let item = sourceText(doc)._start; item !== null; item = item.right) {
+    if (!item.deleted && item.countable) for (let i = 0; i < item.length; i++) out.push(item.id.client);
+  }
+  return out;
 }
 
 /**

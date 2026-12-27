@@ -23,12 +23,12 @@ export const listCommentsEndpoint = endpoint({
   capability: "viewer",
   scope: "read",
   summary: "List comments",
-}, async (_req, { id }) => {
-  return json({ comments: await listComments(id) });
+}, async (_req, _params, auth) => {
+  return json({ comments: await listComments(auth.doc) });
 });
 
 // POST — add a comment or reply (commenter+). A root comment carries
-// { body, quotedText, from, to, version }; a reply carries { body, parentId }.
+// { body, quotedText }; a reply carries { body, parentId }.
 export const addCommentEndpoint = endpoint({
   id: "docs_addComment",
   method: "POST",
@@ -54,9 +54,6 @@ export const addCommentEndpoint = endpoint({
     body?: string;
     parentId?: string;
     quotedText?: string;
-    from?: number;
-    to?: number;
-    version?: number;
   } = {};
   try {
     body = await req.json();
@@ -68,15 +65,13 @@ export const addCommentEndpoint = endpoint({
   }
 
   const comment = await createComment({
-    docId: id,
+    doc: auth.doc,
     parentId: typeof body.parentId === "string" ? body.parentId : null,
     quotedText: typeof body.quotedText === "string" ? body.quotedText : "",
-    anchorFrom: typeof body.from === "number" ? body.from : 0,
-    anchorTo: typeof body.to === "number" ? body.to : 0,
-    anchorVersion: typeof body.version === "number" ? body.version : 0,
     body: body.body.trim(),
     author: auth.actor,
   });
+  if (!comment) return json({ error: "There is no comment with that id on this document." }, 404);
 
   await dispatchMentions({
     docId: id,
@@ -99,7 +94,7 @@ export const resolveCommentEndpoint = endpoint({
     { name: "resolved", type: "boolean", required: true, description: "true to resolve, false to reopen." },
   ],
   summary: "Resolve / unresolve a comment",
-}, async (req, { id, cid }) => {
+}, async (req, { cid }, auth) => {
   let body: { resolved?: boolean } = {};
   try {
     body = await req.json();
@@ -109,7 +104,9 @@ export const resolveCommentEndpoint = endpoint({
   if (typeof body.resolved !== "boolean") {
     return json({ error: "resolved (boolean) required" }, 400);
   }
-  await setCommentResolved(id, cid, body.resolved);
+  if (!(await setCommentResolved(auth.doc, cid, body.resolved, auth.actor))) {
+    return json({ error: "There is no comment with that id on this document." }, 404);
+  }
   return json({ ok: true });
 });
 

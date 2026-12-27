@@ -35,3 +35,78 @@ export interface DocConflict {
   /** What this person can choose here. Keeping a side changes the other's text, so it takes edit access there and words to put in. */
   choices: ConflictChoice[];
 }
+
+// What the API says of a vault's runs, findings and pages. Everyone who starts
+// a dream goes by these: the app, the command line, MCP and developers with a
+// key (handlers/dream-runs.ts). They are written the way they are sent.
+
+/** `running` until what the run found is saved. */
+export type DreamRunStatus = "running" | "completed" | "failed" | "stopped";
+
+/** A run, in a list of them. */
+export interface DreamRunSummary {
+  id: string;
+  status: DreamRunStatus;
+  /** Why it did not finish, or what it could not read, in words for a person. */
+  error: string | null;
+  /** What cut a completed run short. Null when nothing did. */
+  ended_by: "limit" | "model" | null;
+  started_at: string;
+  ended_at: string | null;
+  documents_read: number;
+  pages_changed: number;
+  findings: { new: number; resolved: number };
+}
+
+export type DreamPageStatus = "live" | "merged" | "archived" | "removed";
+
+/** One run, with what it changed. Documents and pages that are gone, or were made private since, are left out. */
+export interface DreamRunDetail extends DreamRunSummary {
+  /** How far a running one is. Null before it says, and once it has ended. */
+  progress: { stage: "dream" | "lint" | "check"; done: number; total: number } | null;
+  changes: {
+    /** People's documents it corrected, each as a tracked change to accept or reject. */
+    documents: { id: string; title: string }[];
+    pages: { id: string; title: string; status: DreamPageStatus }[];
+    /** The ids of the findings it was the first to report. */
+    findings: string[];
+  };
+  /** Documents it could not read. The next run tries them again. */
+  failed: { id: string; title: string; error: string }[];
+}
+
+/** A vault's runs, newest first. Not available: this instance has no Zeroth. */
+export interface DreamRuns {
+  available: boolean;
+  runs: DreamRunSummary[];
+}
+
+/** A passage a finding is about, or a whole document when `anchor` is null. */
+export interface DreamPassage {
+  in: "document" | "page";
+  id: string;
+  title: string;
+  anchor: { exact: string; prefix: string; suffix: string; line: number } | null;
+}
+
+/** Two documents that disagree, as the last run that read them found it. */
+export interface DreamFinding {
+  id: string;
+  /** outdated: the first target is overtaken by the other document. conflict: nothing says which stands. */
+  kind: "conflict" | "outdated";
+  /** open: a person has yet to choose. changed: the dream corrected the text, as a tracked change. settled: a person chose. */
+  state: "open" | "changed" | "settled";
+  reason: string;
+  created_at: string;
+  /** Where to change something. `new_text`: what the passage should say if the other document stands. */
+  targets: (DreamPassage & { new_text: string | null })[];
+  evidence: DreamPassage[];
+}
+
+/** A page the dream keeps. `id` is a document's: every call about a document works on it. */
+export interface DreamPageSummary {
+  id: string;
+  title: string;
+  path: string;
+  updated_at: string;
+}

@@ -1,7 +1,8 @@
 import * as Y from "yjs";
 import { getMarkdown, observeMarkdown, type Origin } from "./crdt";
 import { CATCH_UP_ORIGIN } from "./transport";
-import { checkpoint, listVersions, shouldCheckpoint, versionContent, versionCount, type VersionCredit } from "./versions";
+import { noteTypist, recordEdits, unrecordedEdits } from "./typists";
+import { appendVersion, listVersions, shouldCheckpoint, versionContent, versionCount, type VersionCredit } from "./versions";
 
 // When a client that holds a live Y.Doc should cut a version, and the one rule
 // that keeps it honest: only for changes that came in under ITS origin.
@@ -33,7 +34,9 @@ export class VersionTracker {
    */
   constructor(
     private readonly doc: Y.Doc,
-    private readonly ownOrigin: Origin
+    private readonly ownOrigin: Origin,
+    /** For an editor: whose typing arrives under `ownOrigin`. */
+    private readonly typist: () => string | undefined = () => undefined
   ) {
     try {
       const already = versionCount(doc);
@@ -51,6 +54,8 @@ export class VersionTracker {
       if (origin === CATCH_UP_ORIGIN) return;
       this.lastEditAt = Date.now();
       this.lastOrigin = origin;
+      const name = this.isOwn(origin) ? this.typist() : undefined;
+      if (name) noteTypist(this.doc, name);
     });
   }
 
@@ -83,15 +88,18 @@ export class VersionTracker {
   /**
    * Record the document as it stands, credited as `credit` says, at `now` —
    * the one clock, so what the version says and what the next tracker resumes
-   * from agree. False when there is nothing new.
+   * from agree. What an editor's typist wrote is theirs, in a version of its
+   * own; in an editor, text nobody is known to have typed is credited to
+   * nobody. False when there is nothing new.
    */
   record(credit: VersionCredit, now: number = Date.now()): boolean {
     const content = getMarkdown(this.doc);
-    const recorded = checkpoint(this.doc, { ...credit, at: now });
-    if (recorded) {
-      this.lastAt = now;
-      this.lastContent = content;
-    }
+    const recorded = versionCount(this.doc) === 0
+      ? appendVersion(this.doc, content, { ...credit, at: now })
+      : recordEdits(this.doc, unrecordedEdits(this.doc), { unknown: this.typist() ? {} : credit, at: now });
+    if (recorded) this.lastAt = now;
+    // Someone else may have recorded it first: it is recorded either way.
+    this.lastContent = content;
     return recorded;
   }
 

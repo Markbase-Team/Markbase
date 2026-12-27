@@ -331,7 +331,7 @@ export function NewVaultForm({
       // Nothing is kept: Create goes to the default folder unless another one
       // is picked.
       setFolder(null);
-      setError(`${picked.refused} Pick another, or leave it to the default.`);
+      setError(`${picked.refused} You can also leave it to the default.`);
     }
   }
 

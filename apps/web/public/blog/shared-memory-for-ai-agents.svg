@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 480" width="960" height="480" role="img" aria-labelledby="t d">
+  <title id="t">One shared memory for every agent</title>
+  <desc id="d">Claude and ChatGPT connect to a Markbase vault over MCP. Claude Code, Codex and Cursor read and edit the same vault as files on disk. The team reads, comments and reviews in the Markbase app. Every edit merges and is credited to the agent or person who made it.</desc>
+  <style>
+    .box { fill: #ffffff; stroke: #18181b; stroke-width: 2; }
+    .vault { fill: #e5ff6e; stroke: #18181b; stroke-width: 2; }
+    .name { font: 600 20px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #18181b; }
+    .small { font: 400 15px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #52525b; }
+    .label { font: 600 14px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #18181b; }
+    .line { stroke: #18181b; stroke-width: 2; fill: none; }
+    .doc { fill: #ffffff; stroke: #18181b; stroke-width: 1.5; }
+  </style>
+  <rect width="960" height="480" fill="#fafafa"/>
+
+  <!-- chat agents, left -->
+  <rect class="box" x="40" y="70" width="220" height="70" rx="14"/>
+  <text class="name" x="150" y="112" text-anchor="middle">Claude</text>
+  <rect class="box" x="40" y="170" width="220" height="70" rx="14"/>
+  <text class="name" x="150" y="212" text-anchor="middle">ChatGPT</text>
+  <text class="small" x="150" y="275" text-anchor="middle">chat apps</text>
+
+  <!-- coding agents, right -->
+  <rect class="box" x="700" y="40" width="220" height="64" rx="14"/>
+  <text class="name" x="810" y="79" text-anchor="middle">Claude Code</text>
+  <rect class="box" x="700" y="124" width="220" height="64" rx="14"/>
+  <text class="name" x="810" y="163" text-anchor="middle">Codex</text>
+  <rect class="box" x="700" y="208" width="220" height="64" rx="14"/>
+  <text class="name" x="810" y="247" text-anchor="middle">Cursor</text>
+  <text class="small" x="810" y="300" text-anchor="middle">coding agents</text>
+
+  <!-- vault, centre -->
+  <rect class="vault" x="350" y="90" width="260" height="200" rx="20"/>
+  <text class="name" x="480" y="130" text-anchor="middle">Markbase vault</text>
+  <text class="small" x="480" y="154" text-anchor="middle" fill="#3f3f46">markdown documents</text>
+  <rect class="doc" x="380" y="172" width="200" height="30" rx="6"/>
+  <text class="small" x="396" y="192" fill="#18181b">plan.md</text>
+  <rect class="doc" x="380" y="208" width="200" height="30" rx="6"/>
+  <text class="small" x="396" y="228" fill="#18181b">decisions.md</text>
+  <rect class="doc" x="380" y="244" width="200" height="30" rx="6"/>
+  <text class="small" x="396" y="264" fill="#18181b">runbook.md</text>
+
+  <!-- connections -->
+  <path class="line" d="M260 105 C 310 105, 310 160, 350 160"/>
+  <path class="line" d="M260 205 C 310 205, 310 200, 350 200"/>
+  <text class="label" x="268" y="152">MCP</text>
+
+  <path class="line" d="M700 72 C 650 72, 650 150, 610 150"/>
+  <path class="line" d="M700 156 C 660 156, 660 190, 610 190"/>
+  <path class="line" d="M700 240 C 650 240, 650 230, 610 230"/>
+  <text class="label" x="622" y="128">files on disk</text>
+
+  <!-- team, bottom -->
+  <rect class="box" x="370" y="370" width="220" height="70" rx="14"/>
+  <text class="name" x="480" y="402" text-anchor="middle">Your team</text>
+  <text class="small" x="480" y="425" text-anchor="middle">read, comment, review</text>
+  <path class="line" d="M480 290 L 480 370"/>
+  <text class="label" x="492" y="336">the app</text>
+
+  <text class="small" x="40" y="440">Edits merge. Every line is credited</text>
+  <text class="small" x="40" y="460">to the agent or person who wrote it.</text>
+</svg>

@@ -40,7 +40,28 @@ export interface BlogPost {
   compares?: ComparedProduct[];
   /** The searches the post answers, for its structured data. */
   keywords?: string[];
+  /** The person who wrote it, shown under the title and named in its structured data. Without one the post is Markbase's. */
+  author?: BlogAuthor;
 }
+
+/** A post's writer: a person, so readers and AI answers know who stands behind it. */
+export interface BlogAuthor {
+  name: string;
+  /** Their role at Markbase, shown after the name ("founder"). */
+  role: string;
+  /** Their photo, a file under public/ served from this path, shown beside the name. */
+  photo?: string;
+  /** Their profiles elsewhere (LinkedIn, GitHub, X), for schema.org's sameAs. */
+  sameAs?: string[];
+}
+
+/** Jessie, who writes the notes on agent memory. */
+const JESSIE: BlogAuthor = {
+  name: "Jessie",
+  role: "founder",
+  photo: "/blog/jessie.jpg",
+  sameAs: ["https://x.com/jessie_markbase"],
+};
 
 /** A product a comparison post is about, as schema.org names it. */
 export interface ComparedProduct {
@@ -94,7 +115,7 @@ export const BLOG_POSTS: BlogPost[] = [
     slug: "what-team-docs-look-like-underneath",
     kind: "Note",
     title: "What 1,200 team docs look like underneath",
-    date: "2026-12-24",
+    date: "2026-12-27",
     summary:
       "We modeled one team's docs and drew the result: 1,200 documents feeding 300 pages through thousands of agent threads. Nobody can keep that in sync by hand, so we are building Markbase to do it.",
     image: {
@@ -104,6 +125,77 @@ export const BLOG_POSTS: BlogPost[] = [
       alt: "A graph of one modeled team in Markbase. 1,200 small purple and orange circles, the knowledge docs, line the edge. Thin lines run from them to 300 blue circles, the dream docs, with System design, Roadmap, Sales playbook and Help center among the largest. Lime lines run down to the blue circles from an index of seven areas, from Product to People.",
     },
     keywords: ["team knowledge graph", "keep documentation up to date", "AI knowledge management", "internal wiki for AI agents"],
+  },
+  {
+    slug: "shared-memory-for-ai-agents",
+    kind: "Note",
+    author: JESSIE,
+    title: "Shared memory for AI agents: one memory for Claude, Codex and Cursor",
+    date: "2026-12-24",
+    summary:
+      "How to give Claude, Codex, Cursor and ChatGPT one memory they all read and update, so what one agent learns the next one knows. Documents beat a vector store.",
+    keywords: [
+      "shared memory for AI agents",
+      "shared memory for coding agents",
+      "share context between agents",
+      "Claude Code share context between agents",
+      "multi-agent shared memory",
+    ],
+  },
+  {
+    slug: "claude-code-memory-across-sessions",
+    kind: "Note",
+    author: JESSIE,
+    title: "Claude Code memory across sessions: what carries over and what to write down",
+    date: "2026-12-24",
+    summary:
+      "Claude Code starts every session fresh. What it reads on the way in, what it forgets, and where to keep plans so the next session picks up where you stopped.",
+    keywords: [
+      "Claude Code memory across sessions",
+      "Claude memory across sessions",
+      "Claude Code persistent memory",
+      "Claude Code remember previous session",
+    ],
+  },
+  {
+    slug: "claude-keeps-forgetting-context",
+    kind: "Note",
+    author: JESSIE,
+    title: "Why Claude keeps forgetting context, and how to stop re-explaining",
+    date: "2026-12-24",
+    summary:
+      "Claude forgets between chats, and long sessions get summarized until details drop out. Why it happens, what context rot is, and how to stop re-explaining.",
+    keywords: [
+      "Claude keeps forgetting",
+      "Claude keeps forgetting context",
+      "Claude keeps losing context",
+      "Claude Code loses context",
+      "context rot",
+    ],
+  },
+  {
+    slug: "claude-md-vs-agents-md",
+    kind: "Note",
+    author: JESSIE,
+    title: "CLAUDE.md vs AGENTS.md: which to write, and how to keep one copy",
+    date: "2026-12-24",
+    summary:
+      "Claude Code now reads AGENTS.md too, but not when a CLAUDE.md exists. What goes in each, the trap in that default, and how to keep one set of rules.",
+    keywords: ["CLAUDE.md vs AGENTS.md", "CLAUDE.md", "AGENTS.md", "CLAUDE.md examples", "does Claude Code read AGENTS.md"],
+  },
+  {
+    slug: "mem0-letta-alternative",
+    kind: "Note",
+    author: JESSIE,
+    title: "Mem0 and Letta alternatives (2026): when agents need documents, not memories",
+    date: "2026-12-24",
+    summary:
+      "Mem0 and Letta give one agent memory. For plans and decisions that Claude Code, Cursor and ChatGPT all read and update, a shared document vault fits better.",
+    compares: [
+      { name: "Mem0", url: "https://mem0.ai" },
+      { name: "Letta", url: "https://www.letta.com" },
+    ],
+    keywords: ["Mem0 alternative", "Letta alternative", "Mem0 vs Letta", "agent memory for teams", "AI agent memory"],
   },
   {
     slug: "claude-project-linked-folder",
@@ -403,6 +495,18 @@ export function blogOrganization() {
   };
 }
 
+/** A post's author as schema.org sees it: a Person who works for Markbase. */
+export function blogAuthorData(author: BlogAuthor) {
+  return {
+    "@type": "Person",
+    name: author.name,
+    jobTitle: author.role,
+    worksFor: blogOrganization(),
+    ...(author.photo ? { image: `${siteUrl()}${author.photo}` } : {}),
+    ...(author.sameAs?.length ? { sameAs: author.sameAs } : {}),
+  };
+}
+
 /**
  * One post as a schema.org BlogPosting — used on the post's own page and for
  * each entry of the list's Blog, so both carry the same fields (Google's
@@ -421,7 +525,7 @@ export function blogPostingData(post: BlogPost) {
     dateModified: `${post.date}T00:00:00Z`,
     articleSection: post.kind,
     inLanguage: "en",
-    author: markbase,
+    author: post.author ? blogAuthorData(post.author) : markbase,
     publisher: markbase,
     url,
     mainEntityOfPage: { "@type": "WebPage", "@id": url },

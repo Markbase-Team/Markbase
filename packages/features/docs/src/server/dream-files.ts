@@ -1,10 +1,9 @@
 import { supabase } from "@markbase/server/supabase";
-import { applyAnchoredEdit, checkpoint, getMarkdown, inKnowledge, inPrivate, isPrivate, setMarkdown, splitFrontmatter, threeWayMerge, versionCount, withFrontmatterOf, type AnchoredEdit, type VaultKind } from "@markbase/shared/docs";
+import { applyAnchoredEdit, checkpoint, getMarkdown, inKnowledge, inPrivate, isPrivate, readReview, setMarkdown, splitFrontmatter, threeWayMerge, versionCount, withFrontmatterOf, type AnchoredEdit, type VaultKind } from "@markbase/shared/docs";
 import { collapseToPrimary } from "@markbase/shared/docs/tab-group";
 import type { Actor } from "./auth";
 import { editDocCrdt, readDocCrdt } from "./doc-crdt";
 import { createDocument, deleteDocument, getDocument, pathFollowingTitle, renameDocument, setDocumentPath, type DocumentRow } from "./documents";
-import { revisionsOf } from "./revisions";
 import { nudgeDocText } from "./sync-nudges";
 import { getVault } from "./vaults";
 
@@ -35,6 +34,11 @@ export interface DreamPage {
   path: string;
   /** The file's text the dream worked from. Given one, what a person changed since is kept. */
   base?: string;
+  /**
+   * Takes out what the page may not say any more, whosever text it is in.
+   * `old`: the text is from before the run. Null when nothing else is left.
+   */
+  clean?: (text: string, old: boolean) => string | null;
 }
 
 /** Rows read at a time: they carry their text. */
@@ -143,17 +147,66 @@ export async function movedOutOfKnowledge(vaultId: string, docIds: string[]): Pr
   return rows.filter((d) => d.vault_id !== vaultId || !inKnowledge(places.get(d.id)!.path, kind)).map((d) => d.id);
 }
 
-/** Of these documents, the ones the vault's dream reads now. */
-export async function stillInKnowledge(vaultId: string, docIds: string[]): Promise<string[]> {
-  const { data, error } = await supabase.schema("docs").from("documents").select("id, path, tab_group_id, position, created_at").eq("vault_id", vaultId).in("id", docIds).eq("is_dream", false).is("deleted_at", null);
+/** Of these documents, the ones the vault's dream reads now, with where each is. */
+export async function stillInKnowledge(vaultId: string, docIds: string[]): Promise<Map<string, string>> {
+  const { data, error } = await supabase.schema("docs").from("documents").select("id, title, path, tab_group_id, position, created_at").eq("vault_id", vaultId).in("id", docIds).eq("is_dream", false).is("deleted_at", null);
   if (error) throw error;
-  if (data.length === 0) return [];
+  if (data.length === 0) return new Map();
   const [places, kind] = await Promise.all([placesInDatabase(data as Placed[]), kindOf(vaultId)]);
-  return data.map((d) => d.id as string).filter((id) => inKnowledge(places.get(id)!.path, kind));
+  const read = data.filter((d) => inKnowledge(places.get(d.id)!.path, kind));
+  return new Map(read.map((d) => [d.id as string, places.get(d.id)!.path ?? pathFollowingTitle(null, d.title)]));
+}
+
+/** What a list says of a file the dream may read. */
+export interface FileToRead {
+  title: string;
+  path: string;
+  /** How its text begins. */
+  content_head: string;
+  updated_at: string;
+  /** The dream's own id of it, when it is one of its pages. */
+  pageId: string | null;
+}
+
+/** Of these documents, the ones a run of the dream may read now: the vault's Knowledge, and its own pages. */
+export async function filesToRead(vaultId: string, docIds: readonly string[]): Promise<Map<string, FileToRead>> {
+  if (docIds.length === 0) return new Map();
+  const { data, error } = await supabase.schema("docs").from("documents").select("id, title, path, updated_at, is_dream, dream_page_id, content_head").eq("vault_id", vaultId).is("deleted_at", null).in("id", docIds);
+  if (error) throw error;
+  const places = await stillInKnowledge(vaultId, data.filter((d) => !d.is_dream).map((d) => d.id));
+  return new Map(
+    data.flatMap(({ id, title, path, updated_at, is_dream, dream_page_id, content_head }) => {
+      const place = is_dream ? dream_page_id && (path ?? pathFollowingTitle(null, title)) : places.get(id);
+      return place ? [[id as string, { title, path: place, content_head, updated_at, pageId: is_dream ? dream_page_id : null }]] : [];
+    }),
+  );
+}
+
+/** The dream's pages, trashed ones included, in order of their document's id, from `after` on. */
+export async function dreamPages(vaultId: string, after: string | null, limit: number): Promise<{ docId: string; pageId: string; title: string; path: string; content_head: string; updated_at: string; deleted: boolean }[]> {
+  let query = supabase.schema("docs").from("documents").select("id, dream_page_id, title, path, content_head, updated_at, deleted_at").eq("vault_id", vaultId).eq("is_dream", true).not("dream_page_id", "is", null).order("id").limit(limit);
+  if (after) query = query.gt("id", after);
+  const { data, error } = await query;
+  if (error) throw error;
+  return data.map(({ id, dream_page_id, title, path, content_head, updated_at, deleted_at }) => ({ docId: id, pageId: dream_page_id, title, path: path ?? pathFollowingTitle(null, title), content_head, updated_at, deleted: deleted_at !== null }));
+}
+
+/** Every page of the dream's that is not in the trash, in order of its path. `moved`: merged into another, so its file only says where it went. */
+export async function livePages(vaultId: string): Promise<(Omit<Awaited<ReturnType<typeof dreamPages>>[number], "deleted" | "content_head"> & { moved: boolean })[]> {
+  const pages: Awaited<ReturnType<typeof dreamPages>> = [];
+  for (let after: string | null = null; ; after = pages.at(-1)!.docId) {
+    const some = await dreamPages(vaultId, after, BATCH);
+    pages.push(...some);
+    if (some.length < BATCH) break;
+  }
+  return pages
+    .filter((p) => !p.deleted)
+    .map(({ docId, pageId, title, path, updated_at, content_head }) => ({ docId, pageId, title, path, updated_at, moved: isMovedPage(content_head ?? "") }))
+    .sort((a, b) => a.path.localeCompare(b.path));
 }
 
 /** The dream's file for a page, a trashed one included. */
-async function fileOf(vaultId: string, pageId: string): Promise<(DocumentRow & { deleted_at: string | null }) | null> {
+export async function dreamFile(vaultId: string, pageId: string): Promise<(DocumentRow & { deleted_at: string | null }) | null> {
   const { data, error } = await supabase
     .schema("docs")
     .from("documents")
@@ -166,9 +219,13 @@ async function fileOf(vaultId: string, pageId: string): Promise<(DocumentRow & {
   return data as (DocumentRow & { deleted_at: string | null }) | null;
 }
 
+/** What the file of a page that was merged into another says. */
+export const movedPage = (slug: string) => `This page moved to [[${slug}]].`;
+export const isMovedPage = (text: string) => /^This page moved to \[\[[^\]]+\]\]\.$/.test(text.trim());
+
 /** Write a page to its file, made the first time. */
 export async function saveDreamPage(vaultId: string, page: DreamPage): Promise<SavedDreamPage> {
-  const file = await fileOf(vaultId, page.id);
+  const file = await dreamFile(vaultId, page.id);
   if (file?.deleted_at) return { outcome: "trashed" };
 
   if (!file) {
@@ -194,7 +251,8 @@ export async function saveDreamPage(vaultId: string, page: DreamPage): Promise<S
   const next = (now: string) => {
     if (page.base === undefined) return page.content;
     const merged = threeWayMerge(page.base, now, page.content);
-    return merged.conflict ? now : merged.text;
+    const text = merged.conflict ? now : merged.text;
+    return page.clean ? (page.clean(text, merged.conflict) ?? page.content) : text;
   };
   const edited = await readDocCrdt(file.id, file.content, (doc) => next(getMarkdown(doc)) !== getMarkdown(doc));
   if (edited) {
@@ -205,7 +263,7 @@ export async function saveDreamPage(vaultId: string, page: DreamPage): Promise<S
 
 /** Move a page's file to the trash. False when the page has no file there to delete. */
 export async function deleteDreamPage(vaultId: string, pageId: string): Promise<boolean> {
-  const file = await fileOf(vaultId, pageId);
+  const file = await dreamFile(vaultId, pageId);
   if (!file || file.deleted_at) return false;
   await deleteDocument(file.id);
   return true;
@@ -238,7 +296,7 @@ export async function editAsDream(vaultId: string, docId: string, edit: Anchored
     await editDocCrdt(docId, row.content, { actor: dream(row.owner_id), ...(label && { label }) }, (doc) => {
       // A document's first version is never a revision, so the text as it was must be one before the dream's.
       if (versionCount(doc) === 0) checkpoint(doc, {});
-      if (!revisionsOf(doc).tracking) throw new Refused("not_tracked");
+      if (readReview(doc)?.tracking === false) throw new Refused("not_tracked");
       const before = getMarkdown(doc);
       try {
         applyAnchoredEdit(doc, edit);

@@ -94,7 +94,7 @@ export function MountVaultForm({
       setError(null);
     } else if (picked.refused) {
       setFolder(null);
-      setError(`${picked.refused} Pick another, or leave it to the default.`);
+      setError(`${picked.refused} You can also leave it to the default.`);
     }
   };
 

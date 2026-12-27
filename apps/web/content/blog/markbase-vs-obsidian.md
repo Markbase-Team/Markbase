@@ -97,7 +97,7 @@ The web app runs in any browser. The desktop app, which mounts a vault as a fold
 
 ## Related comparisons
 
-Markbase against the other tools people weigh it with: [Markbase vs Notion](/blog/markbase-vs-notion), for teams choosing between a folder of files and a workspace of blocks, and [Markbase vs OpenKnowledge](/blog/markbase-vs-openknowledge), for Inkeep's local, git-backed editor. For the vault model itself, see [Vaults](/docs/vaults) and [Agents](/docs/agents) in the docs.
+Markbase against the other tools people weigh it with: [Markbase vs Notion](/blog/markbase-vs-notion), for teams choosing between a folder of files and a workspace of blocks, and [Markbase vs OpenKnowledge](/blog/markbase-vs-openknowledge), for Inkeep's local, git-backed editor. For the vault model itself, see [Vaults](/docs/vaults) and [Agents](/docs/agents) in the docs. And for agent memory tools, see [Mem0 and Letta alternatives](/blog/mem0-letta-alternative).
 
 ## Where this comes from
 

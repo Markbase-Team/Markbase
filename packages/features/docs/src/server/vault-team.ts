@@ -6,7 +6,6 @@ import { ownerDisplayName } from "./owner-name";
 import { getUserDisplay } from "./users";
 import { getVault, isInVault, type VaultRow } from "./vaults";
 import { settleImages } from "./vault-team-images";
-import { zeroth } from "./zeroth";
 
 // Who is in a team's vault: the invites, joining, leaving, and turning one
 // person's vault into a team's and back. What must happen whole or not at all
@@ -131,12 +130,9 @@ export async function makeTeamVault(vault: VaultRow, choices: SharedChoice[]): P
   const share = choices
     .filter((c) => c.path === null || inKnowledge(c.path, "personal"))
     .map((c) => ({ id: c.id, from: c.path, to: intoKnowledge(c.path ?? `${titles.get(c.id) ?? "untitled"}.md`, "team") }));
-  const { data: project, error } = await db().rpc("make_team_vault", { vault: vault.id, owner: vault.owner_id, share });
+  const { error } = await db().rpc("make_team_vault", { vault: vault.id, owner: vault.owner_id, share });
   if (error?.code === "55006") return false;
   if (error) throw error;
-  // It holds what the dream read, private files included. Nothing points to it
-  // any more, so failing to delete it does not undo what was done.
-  if (project) await zeroth.deleteProject(project as string).catch((e) => logFailure(`makeTeamVault: Zeroth project ${project} is left over`, e, "upstream"));
   return true;
 }
 

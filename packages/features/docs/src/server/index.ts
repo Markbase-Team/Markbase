@@ -68,7 +68,7 @@ export {
   type VaultPerson,
 } from "./vault-team";
 export { assetsForDocument, docAssetsForTeam, assetsForPerson } from "./vault-team-images";
-export { seedWelcomeDoc, WELCOME_DOC_PATH } from "./welcome";
+export { seedWelcomeDoc } from "./welcome";
 export { createVaultForAccount, ensureFirstVault, DEFAULT_VAULT_NAME } from "./first-vault";
 export {
   getUserDisplay,
@@ -151,7 +151,7 @@ export {
   requireDocCapability,
 } from "./docs-auth";
 export type { EditResult, Writer } from "./doc-crdt";
-export { readDocCrdt, readDocWithArchive, editDocCrdt, versionCredit, indexPropertiesQuietly } from "./doc-crdt";
+export { oncePerDoc, readDocCrdt, readDocWithArchive, editDocCrdt, personOf, versionCredit, indexPropertiesQuietly } from "./doc-crdt";
 export { archivingOn, readArchive, withVersion, writeArchive } from "./version-archive";
 export { listedVersions, olderTimelineEvents, olderTimelineNeed, timelineAnswer, timelineNeed, versionsFrom, type TimelineAsk } from "./timeline";
 export { hookProvider, recordHookEvent, recordedDocReads } from "./doc-reads";
@@ -176,10 +176,12 @@ export { linkEvent, type DocLink } from "./resolve-events";
 export { indexDocProperties } from "./properties";
 export { queryDocuments } from "./query-documents";
 export { findSavedView, listSavedViews, saveView, type SavedView, type SavedViewEntry } from "./saved-views";
-export { ownHistory, textAndChange } from "./doc-history";
-export { deleteDreamPage, docDreamOf, hiddenFromTeam, editAsDream, saveDreamPage, type DreamEdit, type DreamPage, type SavedDreamPage } from "./dream-files";
-export { revisionsAnswer, revisionsOf, unconfirmedOf, type RevisionsAnswer, type Unconfirmed } from "./revisions";
+export { textAndChange } from "./doc-history";
+export { deleteDreamPage, docDreamOf, filesToRead, hiddenFromTeam, editAsDream, livePages, saveDreamPage, type DreamEdit, type DreamPage, type SavedDreamPage } from "./dream-files";
+export { revisionsAnswer, unconfirmedOf, type RevisionsAnswer, type Unconfirmed } from "./revisions";
 export { restoreFromTrash, trashOf } from "./trash";
-export { checkDream, startDream } from "./dream";
-export { conflictsOf, openConflict, settleConflict, type ConflictOf, type ConflictSide } from "./conflicts";
+export { checkDream, startDream, stopDream, vaultOfReadKey } from "./dream";
+export { FREE_DOCUMENTS, runOfVault, runsOf, type DreamRunRow, type RunRefusal } from "./dream-runs";
+export { dreamSourceChanges, dreamSourceFiles, dreamSourceHistory, dreamSourcePages, isUuid, MOST_FOUND, readDreamSource, searchDreamSource } from "./dream-source";
+export { conflictsOf, findingsOf, openConflict, settleConflict, type ConflictOf, type ConflictSide } from "./conflicts";
 export { zerothConfigured } from "./zeroth";

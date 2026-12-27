@@ -107,6 +107,7 @@ describe("VaultSync agent credit", () => {
     expect(vs.maybeCheckpoint(settled())).toBe(true);
     const [v] = listVersions(vs.doc);
     expect(v.agents).toBeUndefined();
+    expect(v.onDisk).toBe(true); // it may have been an agent that did not say so
     expect(versionCreditText(v)).toBe("Jessie");
     vs.close();
   });

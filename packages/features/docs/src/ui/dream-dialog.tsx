@@ -3,26 +3,44 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Loader2, MoonStar } from "lucide-react";
 import { api } from "@markbase/shared/api-client";
-import { inKnowledge, isPrivate, KNOWLEDGE, PRIVATE_FOLDER, type VaultDream, type VaultKind } from "@markbase/shared/docs";
+import { inKnowledge, isPrivate, KNOWLEDGE, PRIVATE_FOLDER, type DreamRunDetail, type DreamRuns, type DreamRunSummary, type VaultKind } from "@markbase/shared/docs";
 import { Button } from "@markbase/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@markbase/ui/dialog";
 import { RelativeTime } from "@markbase/ui/relative-time";
 import { refreshDocList } from "./doc-list-fetch";
 import type { VaultMeta } from "./new-vault-modal";
-import { vaultDreamPath } from "./use-has-dream";
+import { dreamRunsPath } from "./use-has-dream";
 
 // A vault's dream: start one, and see how it is going. A run takes minutes to
-// hours and goes on with this window closed; its files are saved the next
-// time anyone asks how it went, which this window does while it is open.
+// hours and goes on with this window closed; its files are saved when it ends.
+// It asks the calls anyone with a key can (handlers/dream-runs.ts).
 
 /** Milliseconds between asks while a run is going. */
 const ASK_EVERY_MS = 3000;
 
+/** The vault's newest run. How far it is comes with the run itself, not with the list. */
+type LastRun = Pick<DreamRunSummary, "id" | "status" | "error" | "ended_at"> & Partial<Pick<DreamRunDetail, "progress">>;
+
+/** What the window knows of the dream. */
+interface Dream {
+  available: boolean;
+  run: LastRun | null;
+}
+
+/** Ask how the dream is going: a run in progress by its id, which also saves one that has ended, or else the newest there is. */
+async function askDream(vaultId: string, going: string | null): Promise<Dream> {
+  if (going) return { available: true, run: await api.json<DreamRunDetail>(dreamRunsPath(vaultId, going), { cache: "no-store" }) };
+  const { available, runs } = await api.json<DreamRuns>(dreamRunsPath(vaultId), { cache: "no-store" });
+  const run = runs[0] ?? null;
+  return run?.status === "running" ? askDream(vaultId, run.id) : { available, run };
+}
+
 /** What the window says about the dream, in one line. */
-export function dreamLine(dream: Extract<VaultDream, { available: true }>): string {
-  if (dream.state === "never") return "Nothing has been read yet.";
-  if (dream.state === "idle") return dream.error ?? "The dream files are up to date with the last run.";
-  const p = dream.progress;
+export function dreamLine(run: LastRun | null): string {
+  if (!run) return "Nothing has been read yet.";
+  if (run.status === "stopped") return "The last run was stopped.";
+  if (run.status !== "running") return run.error ?? "The dream files are up to date with the last run.";
+  const p = run.progress;
   if (!p) return "Getting ready";
   if (p.stage === "check") return p.done < p.total ? `Compared ${p.done} of ${p.total} changed documents` : "Saving what it found";
   return p.stage === "dream" && p.done < p.total ? `Read ${p.done} of ${p.total} changed documents` : "Tidying the dream files";
@@ -63,8 +81,7 @@ function FirstDream({ vaultId, kind }: { vaultId: string; kind: VaultKind }) {
 }
 
 export function DreamDialog({ vault, onClose, onFiles }: { vault: VaultMeta; onClose: () => void; /** A run ended: the vault's files may have changed. */ onFiles: () => void }) {
-  const url = vaultDreamPath(vault.id);
-  const [dream, setDream] = useState<VaultDream | null>(null);
+  const [dream, setDream] = useState<Dream | null>(null);
   const [error, setError] = useState<string | null>(null);
   /** Counts the asks that failed: one that fails as the last one did calls for another too. */
   const [failures, setFailures] = useState(0);
@@ -75,21 +92,21 @@ export function DreamDialog({ vault, onClose, onFiles }: { vault: VaultMeta; onC
   const files = useRef(onFiles);
   files.current = onFiles;
 
-  const show = useCallback((next: VaultDream) => {
-    const running = next.available && next.state === "running";
+  const show = useCallback((next: Dream) => {
+    const running = next.run?.status === "running";
     if (wasRunning.current && !running) files.current();
     wasRunning.current = running;
     setDream(next);
     setError(null);
   }, []);
 
+  const going = dream?.run?.status === "running" ? dream.run.id : null;
   // Each answer sets the next ask: only while a run is going, or after a failed ask.
   useEffect(() => {
-    if (dream && !error && !(dream.available && dream.state === "running")) return;
+    if (dream && !error && !going) return;
     let live = true;
     const ask = () =>
-      api
-        .json<VaultDream>(url, { cache: "no-store" })
+      askDream(vault.id, going)
         .then((next) => live && show(next))
         .catch((e: Error) => {
           if (!live) return;
@@ -101,22 +118,26 @@ export function DreamDialog({ vault, onClose, onFiles }: { vault: VaultMeta; onC
       live = false;
       clearTimeout(timer);
     };
-  }, [url, dream, error, show, failures]);
+  }, [vault.id, going, dream, error, show, failures]);
 
   async function start() {
     setStarting(true);
     setRefused(null);
     try {
-      show(await api.json<VaultDream>(url, { method: "POST" }));
+      const { id, status } = await api.json<Pick<DreamRunSummary, "id" | "status">>(dreamRunsPath(vault.id), { method: "POST" });
+      show({ available: true, run: { id, status, error: null, ended_at: null } });
     } catch (e) {
-      setRefused(e instanceof Error && e.message ? e.message : "Couldn't start the dream.");
+      // Someone else in another window may have started one: follow theirs.
+      const now = await askDream(vault.id, null).catch(() => null);
+      if (now?.run?.status === "running") show(now);
+      else setRefused(e instanceof Error && e.message ? e.message : "Couldn't start the dream.");
     } finally {
       setStarting(false);
     }
   }
 
-  const running = dream?.available === true && dream.state === "running";
-  const first = dream?.available === true && dream.state === "never";
+  const running = going !== null;
+  const first = dream?.available === true && !dream.run;
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="gap-5" data-testid="dream-dialog">
@@ -135,10 +156,10 @@ export function DreamDialog({ vault, onClose, onFiles }: { vault: VaultMeta; onC
           <>
             <div className="text-sm" role="status">
               {!dream && !error && <Loader2 className="size-4 animate-spin text-muted-foreground" aria-label="Loading" />}
-              {dream && (first ? <FirstDream vaultId={vault.id} kind={vault.kind ?? "personal"} /> : <p>{dreamLine(dream)}</p>)}
-              {dream?.state === "idle" && dream.finishedAt && (
+              {dream && (first ? <FirstDream vaultId={vault.id} kind={vault.kind ?? "personal"} /> : <p>{dreamLine(dream.run)}</p>)}
+              {dream?.run?.ended_at && (
                 <p className="text-muted-foreground">
-                  Last run <RelativeTime value={dream.finishedAt} />
+                  Last run <RelativeTime value={dream.run.ended_at} />
                 </p>
               )}
               {running && <p className="text-muted-foreground">You can close this window. The dream goes on.</p>}

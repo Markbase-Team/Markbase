@@ -131,6 +131,7 @@ export {
 } from "./vault-sync";
 export { EditorBinding, EDITOR_ORIGIN, type EditorBridge } from "./editor-binding";
 export { VersionTracker } from "./version-tracker";
+export { noteTypist, recordEdits, unrecordedEdits, type UnrecordedEdit } from "./typists";
 export { openEditorDoc, type OpenedDoc } from "./editor-doc";
 export {
   addComment,
@@ -146,6 +147,7 @@ export {
 } from "./doc-comments";
 export {
   appendVersion,
+  ownHistory,
   checkpoint,
   listVersions,
   versionContent,
@@ -193,6 +195,18 @@ export {
   type HistoryTotals,
   type VersionStep,
 } from "./history-totals";
+export {
+  LIVE_FOR_MS,
+  liveView,
+  movesAfter,
+  teamOf,
+  teamsIn,
+  teamsWithLines,
+  type LiveTeam,
+  type LiveView,
+  type LiveWriter,
+  type Move,
+} from "./live-writers";
 export {
   addAgentReads,
   mergeAgentReads,
@@ -246,6 +260,7 @@ export {
   rejectRevisions,
   setTracking,
   ensureReview,
+  revisionsOf,
   acceptedMarkdown,
   RevisionError,
   textFingerprint,
@@ -357,5 +372,6 @@ export {
   type ViewSpec,
 } from "./views";
 export type { TrashedDoc, VaultTrash } from "./trash";
-export type { ConflictChoice, DocConflict, DocDream, DreamStatus, VaultDream } from "./dream";
+export type { ConflictChoice, DocConflict, DocDream, DreamFinding, DreamPageStatus, DreamPageSummary, DreamPassage, DreamRunDetail, DreamRuns, DreamRunStatus, DreamRunSummary, DreamStatus, VaultDream } from "./dream";
 export { DREAM_FOLDER, inDreamFolder, inKnowledge, inPrivate, intoKnowledge, intoPrivate, isPrivate, KNOWLEDGE, knowledgeOnceVault, PRIVATE_FOLDER, type VaultKind } from "./knowledge";
+export { TOUR_DOC_PATH, TOUR_FAQ_TITLE, TOUR_LINK_LINE, TOUR_OUTDATED_LINE } from "./tour";

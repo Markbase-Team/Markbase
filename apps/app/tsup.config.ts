@@ -30,7 +30,7 @@ export default defineConfig({
   // and is packed into the app's node_modules like the others.
   external: ["electron", "node-pty", "@anthropic-ai/claude-agent-sdk", "electron-updater"],
   // The docs package imports SKILL.md-style raw text; inline it as a string.
-  // The onboarding screen is inlined the same way, and the tray icon as a data
+  // The organize window's page is inlined the same way, and the tray icon as a data
   // URL, so the built main.js carries its own UI and there is no asset to copy
   // into the app bundle separately.
   esbuildOptions(options) {

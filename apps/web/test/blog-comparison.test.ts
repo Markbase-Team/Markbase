@@ -95,6 +95,28 @@ describe("blogPostingData", () => {
     expect(data).not.toHaveProperty("about");
     expect(data).not.toHaveProperty("keywords");
   });
+
+  it("names a post's author as a Person working for Markbase, with their profiles", () => {
+    const data = blogPostingData({
+      ...post,
+      author: { name: "Ada", role: "founder", photo: "/blog/ada.jpg", sameAs: ["https://example.com/ada"] },
+    });
+    expect(data.author).toEqual({
+      "@type": "Person",
+      name: "Ada",
+      jobTitle: "founder",
+      worksFor: expect.objectContaining({ "@type": "Organization", name: "Markbase" }),
+      image: "https://markbase.so/blog/ada.jpg",
+      sameAs: ["https://example.com/ada"],
+    });
+  });
+
+  it("leaves out sameAs when the author has no profiles, and keeps Markbase as the author when there is none", () => {
+    const bare = blogPostingData({ ...post, author: { name: "Ada", role: "founder" } }).author;
+    expect(bare).not.toHaveProperty("sameAs");
+    expect(bare).not.toHaveProperty("image");
+    expect(blogPostingData(post).author).toEqual(expect.objectContaining({ "@type": "Organization", name: "Markbase" }));
+  });
 });
 
 describe("blogPageData", () => {
@@ -127,6 +149,7 @@ describe("the comparison posts", () => {
 
   it("each have a table, a FAQ with answers, the products they compare and keywords", () => {
     expect(comparisons.map((p) => p.slug)).toEqual([
+      "mem0-letta-alternative",
       "markbase-vs-notion",
       "markbase-vs-obsidian",
       "markbase-vs-openknowledge",

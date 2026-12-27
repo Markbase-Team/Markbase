@@ -8,6 +8,7 @@ import { isDesktopApp } from "@markbase/shared/host";
 import { AgentLogo, hasAgentLogo } from "@markbase/ui/agent-logo";
 import { useConnectedAgents } from "@markbase/ui/agents";
 import { ConnectAgentDialog } from "@markbase/ui/connect-agent-dialog";
+import { openAgentPage } from "@markbase/ui/connect-agent-steps";
 import { ConnectButton, Connected, ConnectionRow } from "@markbase/ui/connection-row";
 import { RelativeTime } from "@markbase/ui/relative-time";
 import { connectedFirst, ConnectionList, ConnectionPage } from "./connection-page";
@@ -75,7 +76,13 @@ function Agents() {
                     <DisconnectAgent option={option} />
                   </span>
                 ) : (
-                  <ConnectButton name={option.name} onClick={() => setAgentDialog(option)} />
+                  <ConnectButton
+                    name={option.name}
+                    onClick={() => {
+                      setAgentDialog(option);
+                      openAgentPage(option);
+                    }}
+                  />
                 )
               }
             />

@@ -193,8 +193,8 @@ export function versionText(archived: readonly ArchivedVersion[], doc: Y.Doc, in
 
 /** A step as the timeline and track changes read versions. */
 export function timelineVersion(step: VersionStep): TimelineVersion {
-  const { index, at, author, agents, mixed } = step.meta;
-  return { index, at, content: step.content, author, agents, mixed };
+  const { index, at, author, agents, mixed, onDisk } = step.meta;
+  return { index, at, content: step.content, author, agents, mixed, ...(onDisk && { onDisk }) };
 }
 
 /**

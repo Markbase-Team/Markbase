@@ -4,6 +4,7 @@ import { vi } from "vitest";
 import {
   DocsPortsProvider,
   browserDocsPorts,
+  type AgentSignInEvent,
   type DefaultOpenerPort,
   type DocsPorts,
   type FolderCheck,
@@ -41,6 +42,22 @@ export function fakeDefaultOpenerPort(over: Partial<DefaultOpenerPort> = {}): De
     markOffered: vi.fn(async () => {}),
     accept: vi.fn(async () => true),
     ...over,
+  };
+}
+
+/** Signing in to Claude on a desktop; `emit` says how it is going. */
+export function fakeSignIn(loggedIn = false) {
+  const heard = new Set<(e: AgentSignInEvent) => void>();
+  return {
+    status: vi.fn(async () => ({ loggedIn })),
+    start: vi.fn(),
+    submitCode: vi.fn(),
+    cancel: vi.fn(),
+    onEvent: (cb: (e: AgentSignInEvent) => void) => {
+      heard.add(cb);
+      return () => void heard.delete(cb);
+    },
+    emit: (e: AgentSignInEvent) => heard.forEach((cb) => cb(e)),
   };
 }
 

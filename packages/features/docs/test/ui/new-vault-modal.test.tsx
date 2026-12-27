@@ -202,7 +202,7 @@ describe("NewVaultForm on desktop", () => {
     fireEvent.click(screen.getByText("Change"));
     expect(await screen.findByText("/picked")).toBeTruthy();
     fireEvent.click(screen.getByText("Change"));
-    expect(await screen.findByText("It sits inside another vault. Pick another, or leave it to the default.")).toBeTruthy();
+    expect(await screen.findByText("It sits inside another vault. You can also leave it to the default.")).toBeTruthy();
     expect(screen.getByText("~/Markbase/<name>")).toBeTruthy();
     fireEvent.click(screen.getByText("Change"));
     await waitFor(() => expect(chooseFolder).toHaveBeenCalledTimes(3));

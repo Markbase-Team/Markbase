@@ -72,6 +72,7 @@
     "@supabase/ssr": "^0.10.3",
     "@supabase/supabase-js": "^2.106.2",
     "@tiptap/core": "^3.22.3",
+    "@tiptap/extension-code": "^3.22.3",
     "@tiptap/extension-highlight": "3.27.1",
     "@tiptap/extension-image": "^3.22.3",
     "@tiptap/extension-link": "^3.22.3",
@@ -85,6 +86,7 @@
     "diff": "^7.0.0",
     "js-yaml": "^4.1.0",
     "markdown-it": "^14.1.0",
+    "markdown-it-cjk-friendly": "^3.0.0",
     "markdown-it-mark": "^4.0.0",
     "node-diff3": "^3.2.1",
     "prosemirror-markdown": "^1.13.1",
@@ -95,7 +97,7 @@
   "devDependencies": {
     "@seriousme/openapi-schema-validator": "^2.12.0",
     "@types/js-yaml": "^4.0.9",
-    "@types/markdown-it": "^14.1.2",
+    "@types/markdown-it": "^14.2.0",
     "@vitest/coverage-v8": "2.1.9",
     "typescript": "^5.6.3",
     "vitest": "^2.1.8"

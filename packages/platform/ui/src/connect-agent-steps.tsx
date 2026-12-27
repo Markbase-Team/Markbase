@@ -9,6 +9,15 @@ import { ConnectPrompts } from "./connect-prompts";
 import { CopyField } from "./copy-field";
 
 /**
+ * An agent connected on a web page (Markbase's listing in Claude's directory)
+ * goes there on the press that picks it: there is nothing to do here first.
+ * The steps stay on screen, with a button that opens the page again.
+ */
+export function openAgentPage(option: ConnectOption) {
+  if (option.kind === "page" && option.href) window.open(option.href, "_blank", "noopener,noreferrer");
+}
+
+/**
  * How to connect one agent, once it is picked: the one definition, shown the
  * same in onboarding and on the Connections tab. In order: the command or the
  * address to copy, the button that opens the agent (its app link, its page,
@@ -68,7 +77,7 @@ export function ConnectAgentSteps({ option, openLink }: { option: ConnectOption;
             onClick={() => setByHand(true)}
             className="block text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
           >
-            Didn&apos;t open? Set up by hand
+            {option.fallback.label ?? "Didn't open? Set up by hand"}
           </button>
         ))}
       <ConnectPrompts option={option} openLink={openLink} />

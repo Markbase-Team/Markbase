@@ -16,7 +16,7 @@ import type { SavedInstance } from "@markbase/local/vault";
 // relaunch, and the new process comes up on the new instance the way a launch
 // after `markbase instance <url>` always has.
 
-/** What the onboarding page shows about where this app points. */
+/** What Settings shows about where this app points. */
 export interface InstanceStatus {
   /** Where the window and the daemons talk to, as this process was launched. */
   appUrl: string;

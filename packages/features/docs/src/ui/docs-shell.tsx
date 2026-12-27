@@ -30,8 +30,9 @@ import { NewVaultModal, type VaultMeta } from "./new-vault-modal";
 import { FOCUS_KEY, VAULTS_URL } from "./vault-focus";
 import { isSpecialTab, specialTitle } from "./special-tabs";
 import { useOnboardingFlow } from "./onboarding-flow";
+import { TOUR_DOC_PATH } from "@markbase/shared/docs/tour";
 import { useEmbedMode } from "./embed-mode";
-import { VaultEmptyState, VaultLoadError } from "./vault-empty-state";
+import { VaultEmptyState, VaultLoadError, VaultSettingUp } from "./vault-empty-state";
 import { SHARED_SCOPE, isSharedScope } from "./scope";
 import { DocsStoreProvider, preloadDocWorkspaces } from "./docs-store";
 import { DocsWorkspace } from "./docs-workspace";
@@ -214,6 +215,8 @@ export function DocsShell({
   // The focused vault's docs (id + path + title) — the lookup table for resolving
   // `[[wiki-links]]` to a doc to open. Kept fresh by the title-sync effect below.
   const [vaultDocs, setVaultDocs] = useState<WikiDoc[]>([]);
+  // The vault that list has been read for: before it has, "not there" means nothing.
+  const [docsReadFor, setDocsReadFor] = useState<string | null>(null);
   // The same docs' titles, readable from callbacks that must not change identity
   // every time the list does.
   const titlesRef = useRef<Map<string, string>>(new Map());
@@ -586,6 +589,7 @@ export function DocsShell({
         .then((d) => {
           if (cancelled) return;
           const docs = d.docs ?? [];
+          setDocsReadFor(focusedVaultId);
           const sig = docs
             .map((x) => `${x.id}:${x.path ?? ""}:${x.title}`)
             .sort()
@@ -857,7 +861,12 @@ export function DocsShell({
     [focus]
   );
   // Onboarding (./onboarding-flow): the steps, the modal, the menu's vault picker.
-  const { dialogs: onboardingDialogs, onCreatedVault } = useOnboardingFlow({
+  // The tour's document can be opened once the vault's tabs are back: restoring
+  // them would put it away again.
+  const tourReady = focusedVaultId !== null && docsReadFor === focusedVaultId && tabsVault === focusedVaultId;
+  const tourDoc = tourReady ? ((!sharedFocused && vaultDocs.find((d) => d.path === TOUR_DOC_PATH)) || null) : undefined;
+  const openTourDoc = useCallback((doc: { id: string; title: string }) => openDoc(doc.id, doc.title), [openDoc]);
+  const { dialogs: onboardingDialogs, onCreatedVault, settingUp } = useOnboardingFlow({
     vaultsPort: ports.vaults,
     defaultOpenerPort: ports.defaultOpener,
     vaults,
@@ -866,6 +875,10 @@ export function DocsShell({
     embed,
     isDesktop,
     addCreatedVault,
+    userId,
+    tourDoc,
+    openTourDoc,
+    onTourDoc: !!tourDoc && activeId === tourDoc.id,
   });
 
   const onDeletedVault = useCallback(
@@ -961,7 +974,7 @@ export function DocsShell({
             onNewDoc={() => {}}
           />
           <div className="min-h-0 flex-1 overflow-y-auto">
-            <VaultEmptyState onNewVault={() => setModalOpen(true)} />
+            {settingUp ? <VaultSettingUp /> : <VaultEmptyState onNewVault={() => setModalOpen(true)} />}
           </div>
           <NewVaultModal
             open={modalOpen}

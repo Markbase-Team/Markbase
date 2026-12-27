@@ -49,8 +49,11 @@ import {
   setCurrentSession,
   subscribeCurrentSession,
 } from "./agent-session-store";
+import { Button } from "@markbase/ui/button";
+import { MAC_DOWNLOAD_URL } from "@markbase/shared/downloads";
 import { isDesktopApp } from "@markbase/shared/host";
 import { useStickToBottom } from "./stick-to-bottom";
+import { ClaudeSignInDialog, useClaudeSignedIn } from "./claude-sign-in";
 import { useDocsPorts } from "./ports";
 
 // The native agent chat, docked on the right of the workspace. On desktop it
@@ -245,7 +248,12 @@ export function AgentChatDock({
   // value as it is when the reply lands, not as it was when the effect ran.
   const runningRef = useRef(false);
   // Null in a browser: the panel then says the chat needs the desktop app.
-  const { agent } = useDocsPorts();
+  const { agent, links } = useDocsPorts();
+  // Signed out, there is nobody to send to: the panel offers the sign-in instead.
+  const { signedIn, lost } = useClaudeSignedIn(agent);
+  const [signingIn, setSigningIn] = useState(false);
+  const signedOut = signedIn === false;
+  const signInLost = useLatest(lost);
   // Read when a turn ENDS, not when the subscription below was made. The panel
   // follows you between documents (the workspace hosts one for all of them), so
   // the document changes under a live conversation — and it must not be a
@@ -407,13 +415,20 @@ export function AgentChatDock({
     if (!res.ok) {
       runningRef.current = false;
       setRunning(false);
+      if (res.error === "claude-not-connected") {
+        // It was never sent: back into the box, for once they are signed in.
+        setTurns((prev) => prev.slice(0, -2));
+        setInput((typed) => typed || message);
+        signInLost.current();
+        return;
+      }
       setFatal(
         res.error === "vault-not-mounted"
           ? "This vault isn't mounted on this machine."
           : res.error ?? "Couldn't start the agent."
       );
     }
-  }, [agent, sessionId, vaultId, docId, docPath, theme.workingWords, activeSelection, stick]);
+  }, [agent, sessionId, vaultId, docId, docPath, theme.workingWords, activeSelection, stick, signInLost]);
 
   /**
    * The composer's submit. While a run is in flight the message is QUEUED rather
@@ -422,20 +437,20 @@ export function AgentChatDock({
    */
   const submit = useCallback(() => {
     const message = input.trim();
-    if (!message || !agent) return;
+    if (!message || !agent || signedOut) return;
     setInput("");
     if (running) {
       setQueue((q) => [...q, message]);
       return;
     }
     void sendMessage(message);
-  }, [input, running, agent, sendMessage]);
+  }, [input, running, agent, signedOut, sendMessage]);
 
   // Drain one queued message when the run ends. One at a time and in order: each
   // needs the previous run's session id to resume from, which only exists once
   // that run has finished.
   useEffect(() => {
-    if (running || queue.length === 0) return;
+    if (running || signedOut || queue.length === 0) return;
     const [next, ...rest] = queue;
     // Both in the async body: taking the message off the queue synchronously
     // while effects flush costs a render pass, and the send that follows is
@@ -444,7 +459,7 @@ export function AgentChatDock({
       setQueue(rest);
       await sendMessage(next);
     })();
-  }, [running, queue, sendMessage]);
+  }, [running, signedOut, queue, sendMessage]);
 
   const stop = useCallback(() => {
     agent?.chat.cancel(sessionId);
@@ -559,8 +574,15 @@ export function AgentChatDock({
           )}
           {turns.length === 0 && !fatal && !loadingSession && (
             <p className="mt-8 text-center text-sm text-muted-foreground">
-              {desktopReady ? theme.greeting : "Native agent chat runs in the Markbase desktop app."}
+              {signedOut ? "Sign in to Claude to chat about your documents here." : desktopReady ? theme.greeting : "Native agent chat runs in the Markbase desktop app."}
             </p>
+          )}
+          {!desktopReady && (
+            <div className="flex justify-center font-sans">
+              <Button asChild variant="accent">
+                <a href={MAC_DOWNLOAD_URL}>Download the Mac app</a>
+              </Button>
+            </div>
           )}
           {turns.map((turn, i) => (
             <TurnView
@@ -572,6 +594,15 @@ export function AgentChatDock({
             />
           ))}
           {fatal && <FailureNotice text={fatal} />}
+          {agent && signedOut && (
+            <div className="flex flex-col items-center gap-3 font-sans">
+              {turns.length > 0 && <p className="text-center text-sm text-muted-foreground">Claude is signed out. Sign in to go on.</p>}
+              <Button type="button" variant="accent" onClick={() => setSigningIn(true)}>
+                Sign in to Claude
+              </Button>
+              <ClaudeSignInDialog port={agent.signIn} openExternal={links.openExternal} open={signingIn} onClose={() => setSigningIn(false)} />
+            </div>
+          )}
         </div>
       </div>
 
@@ -645,11 +676,13 @@ export function AgentChatDock({
             placeholder={
               !desktopReady
                 ? "Open in the desktop app to chat"
+                : signedOut
+                  ? "Sign in to Claude to chat"
                 : running
                   ? "Reply now — it sends when the agent finishes (Esc to stop)"
                   : "Message the agent…"
             }
-            disabled={!desktopReady}
+            disabled={!desktopReady || signedOut}
             className="max-h-40 min-h-6 w-full resize-none overflow-y-auto bg-transparent outline-none placeholder:text-muted-foreground disabled:opacity-60"
           />
           {/* Composer toolbar: past-chats + new-chat on the left, send on the right. */}
@@ -712,7 +745,7 @@ export function AgentChatDock({
             {(!running || input.trim()) && (
               <button
                 type="submit"
-                disabled={!input.trim() || !desktopReady}
+                disabled={!input.trim() || !desktopReady || signedOut}
                 className="grid size-8 shrink-0 place-items-center rounded-lg transition hover:brightness-95 disabled:opacity-40"
                 style={{ backgroundColor: theme.accent, color: theme.accentFg }}
                 aria-label={running ? "Queue reply" : "Send"}

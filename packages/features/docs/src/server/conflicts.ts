@@ -1,12 +1,13 @@
 import { logFailure } from "@markbase/shared/failure";
 import { supabase } from "@markbase/server/supabase";
-import { offsetForQuote, getMarkdown, applyAcceptedEdit, pinnedVersion, type ConflictChoice } from "@markbase/shared/docs";
+import { offsetForQuote, getMarkdown, applyAcceptedEdit, pinnedVersion, type ConflictChoice, type DreamFinding, type DreamPassage } from "@markbase/shared/docs";
 import type { Actor } from "./auth";
 import { editDocCrdt, readDocCrdt } from "./doc-crdt";
 import { getDocument, type DocumentRow } from "./documents";
-import { editAsDream, stillInKnowledge } from "./dream-files";
+import { editAsDream, livePages, stillInKnowledge } from "./dream-files";
+import type { RunNotes } from "./dream-runs";
 import { nudgeDocText } from "./sync-nudges";
-import type { ZerothCheck, ZerothDisagreement } from "./zeroth";
+import type { ZerothAgentResult, ZerothFinding, ZerothPlace, ZerothResult, ZerothTarget } from "./zeroth";
 
 // What becomes of each place a dream found two documents disagree.
 //
@@ -26,6 +27,8 @@ const db = () => supabase.schema("docs").from(TABLE);
 const PER_CALL = 20;
 /** Ids named in one query. */
 const IDS = 50;
+/** Rows read at a time. */
+const ROWS = 500;
 /** The most conflicts one document's page is told about. */
 const PER_DOC = 100;
 
@@ -58,6 +61,9 @@ interface Row {
   other_correction: string | null;
   reason: string;
   state: "open" | "changed" | "settled" | "skipped";
+  /** Every passage it is about, with its whole anchor. Null in a row from before these were kept, or that no run found. */
+  targets: ZerothTarget[] | null;
+  evidence: ZerothPlace[] | null;
 }
 
 async function inIds(ids: readonly string[], work: (some: string[]) => Promise<void>): Promise<void> {
@@ -71,52 +77,114 @@ async function showsLiveText(row: DocumentRow): Promise<boolean> {
   return data.length > 0 && (await readDocCrdt(row.id, row.content, pinnedVersion)) === null;
 }
 
-/** Whether the dream has corrected this passage before, for this document or another it disagrees with. */
-async function correctedBefore(vaultId: string, side: ConflictSide): Promise<boolean> {
-  const { data, error } = await db().select("quote").eq("vault_id", vaultId).eq("doc_id", side.docId).eq("state", "changed");
+/**
+ * What became of the dream's earlier corrections to this document. "changed":
+ * it has corrected this passage before, for this document or another it
+ * disagrees with. "gone": it put in what the same passage of the other document
+ * says, and that is not in the text any more, because a person rejected it.
+ * Rejecting can bring back words the dream never saw, those from before an edit
+ * that was itself not accepted, so the passage alone does not tell.
+ */
+async function correctedBefore(vaultId: string, side: ConflictSide, other: ConflictSide, text: string): Promise<"changed" | "gone" | null> {
+  const { data, error } = await db().select("quote, correction, other_id, other_quote").eq("vault_id", vaultId).eq("doc_id", side.docId).eq("state", "changed");
   if (error) throw error;
-  return (data as { quote: string }[]).some((r) => r.quote === side.quote);
+  const rows = data as Pick<Row, "quote" | "correction" | "other_id" | "other_quote">[];
+  if (rows.some((r) => r.quote === side.quote)) return "changed";
+  return rows.some((r) => r.other_id === other.docId && r.other_quote === other.quote && r.correction !== null && offsetForQuote(text, r.correction) === null) ? "gone" : null;
 }
 
-/** Correct the outdated passage. `open` when only a person can: no safe wording, nobody could reject it, or it would change a public page. */
-async function correct(vaultId: string, side: ConflictSide, source: string): Promise<Row["state"]> {
+/** Correct the outdated passage. `open` when only a person can: no safe wording, nobody could reject it, it would change a public page, or they rejected it before. */
+async function correct(vaultId: string, side: ConflictSide, other: ConflictSide, source: string, notes: RunNotes): Promise<Row["state"]> {
   if (side.correction === null) return "open";
-  if (await correctedBefore(vaultId, side)) return "changed";
   const row = await getDocument(side.docId);
   if (!row) return "skipped";
+  const before = await correctedBefore(vaultId, side, other, await readDocCrdt(row.id, row.content, getMarkdown));
+  if (before) return before === "changed" ? "changed" : "open";
   if (await showsLiveText(row)) return "open";
   const outcome = await editAsDream(vaultId, side.docId, { quote: side.quote, insert: side.correction }, `Updated from ${source}`);
-  if (outcome === "edited") return "changed";
+  if (outcome === "edited") {
+    notes.documents.add(side.docId);
+    return "changed";
+  }
   return outcome === "moved_on" || outcome === "not_found" ? "skipped" : "open";
 }
 
-/** Act on one disagreement and keep what was done. */
-async function applyOne(vaultId: string, found: ZerothDisagreement): Promise<void> {
-  const at = found.sides[1].role === "outdated" ? 1 : 0;
-  const [side, other] = [found.sides[at], found.sides[1 - at]];
+/** A finding about two documents that disagree, with the first passage of each. */
+interface Disagreement {
+  finding: ZerothFinding;
+  kind: Row["kind"];
+  /** The outdated one, when one is. */
+  side: ZerothTarget;
+  other: ZerothTarget;
+}
+
+/** The places two documents disagree, among what a run found. One that starts on a later day waits for it. */
+function disagreementsIn(findings: readonly ZerothFinding[]): Disagreement[] {
+  return findings.flatMap((finding) => {
+    if ((finding.kind !== "conflict" && finding.kind !== "outdated") || finding.from) return [];
+    const [side] = finding.targets;
+    const other = [...finding.targets, ...finding.evidence].find((p) => p.id !== side.id)!;
+    return [{ finding, kind: finding.kind, side, other }];
+  });
+}
+
+/** Act on one disagreement and keep what was done. One that was open before (`again`) may have been settled by a person since: theirs stands. */
+async function applyOne(vaultId: string, { finding, kind, side, other }: Disagreement, again: boolean, notes: RunNotes): Promise<void> {
+  if (again) {
+    const { data, error } = await db().select("finding_id").eq("vault_id", vaultId).eq("finding_id", finding.id).eq("state", "open");
+    if (error) throw error;
+    if (data.length === 0) return;
+  }
   const row: Omit<Row, "state"> = {
     vault_id: vaultId,
-    finding_id: found.id,
-    kind: found.kind,
-    doc_id: side.docId,
-    quote: side.anchor.exact,
-    correction: side.correction ?? null,
-    other_id: other.docId,
-    other_quote: other.anchor.exact,
-    other_correction: other.correction ?? null,
-    reason: found.how,
+    finding_id: finding.id,
+    kind,
+    doc_id: side.id,
+    quote: side.anchor!.exact,
+    correction: side.newText ?? null,
+    other_id: other.id,
+    other_quote: other.anchor!.exact,
+    other_correction: other.newText ?? null,
+    reason: finding.reason,
+    targets: finding.targets,
+    evidence: finding.evidence,
   };
   let state: Row["state"] = "open";
-  if (found.kind === "outdated") {
+  if (kind === "outdated") {
     try {
-      state = await correct(vaultId, { docId: row.doc_id, quote: row.quote, correction: row.correction }, other.title);
+      state = await correct(vaultId, { docId: row.doc_id, quote: row.quote, correction: row.correction }, { docId: row.other_id, quote: row.other_quote, correction: row.other_correction }, other.title, notes);
     } catch (e) {
       // One document that cannot be changed must not keep the rest of the run from being saved.
       logFailure("correcting an outdated passage", e);
       state = "skipped";
     }
   }
-  const { error } = await db().upsert({ ...row, state }, { onConflict: "vault_id,finding_id" });
+  const { error } = again
+    ? await db().update({ ...row, state }).eq("vault_id", vaultId).eq("finding_id", finding.id).eq("state", "open")
+    : await db().upsert({ ...row, state }, { onConflict: "vault_id,finding_id" });
+  if (error) throw error;
+  if (!again && state !== "skipped") notes.findings.add(finding.id);
+}
+
+/** Record a disagreement nobody's dream found: the one a new account's first documents arrive with. A person settles it like any other. */
+export async function openConflictBetween(vaultId: string, found: { id: string; reason: string; sides: [ConflictSide, ConflictSide] }): Promise<void> {
+  const [side, other] = found.sides;
+  const row: Row = {
+    vault_id: vaultId,
+    finding_id: found.id,
+    kind: "conflict",
+    doc_id: side.docId,
+    quote: side.quote,
+    correction: side.correction,
+    other_id: other.docId,
+    other_quote: other.quote,
+    other_correction: other.correction,
+    reason: found.reason,
+    state: "open",
+    targets: null,
+    evidence: null,
+  };
+  const { error } = await db().upsert(row, { onConflict: "vault_id,finding_id" });
   if (error) throw error;
 }
 
@@ -124,41 +192,58 @@ async function applyOne(vaultId: string, found: ZerothDisagreement): Promise<voi
 async function stillRead(vaultId: string, docIds: readonly string[]): Promise<Set<string>> {
   const read = new Set<string>();
   await inIds(docIds, async (some) => {
-    for (const id of await stillInKnowledge(vaultId, some)) read.add(id);
+    for (const id of (await stillInKnowledge(vaultId, some)).keys()) read.add(id);
   });
   return read;
 }
 
 /**
  * Act on what a run found, some at a time. False when there is more to do:
- * call again. The last call also drops the open conflicts the run no longer
- * found, because someone fixed a side.
+ * call again. An open one is acted on again when the run says something else of
+ * it, as when a change it rests on has been accepted. The last call also drops the open conflicts the run no longer
+ * found, because someone fixed a side. An agent does not look at all of them
+ * again, so there only the ones it says are `settled` go. What it did is added
+ * to `notes`.
  */
-export async function applyCheck(vaultId: string, check: ZerothCheck): Promise<boolean> {
-  const read = await stillRead(vaultId, [...new Set(check.disagreements.flatMap((d) => d.sides.map((s) => s.docId)))]);
-  const found = check.disagreements.filter((d) => d.sides.every((s) => read.has(s.docId)));
-  const done = new Set<string>();
-  await inIds(found.map((d) => d.id), async (ids) => {
-    const { data, error } = await db().select("finding_id").eq("vault_id", vaultId).in("finding_id", ids);
+export async function applyFindings(vaultId: string, result: Pick<ZerothResult, "findings" | "unchecked"> | Pick<ZerothAgentResult, "findings" | "settled">, notes: RunNotes): Promise<boolean> {
+  const reported = disagreementsIn(result.findings);
+  const read = await stillRead(vaultId, [...new Set(reported.flatMap((d) => [d.side.id, d.other.id]))]);
+  const found = reported.filter((d) => read.has(d.side.id) && read.has(d.other.id));
+  const done = new Map<string, Pick<Row, "kind" | "reason" | "state">>();
+  await inIds(found.map((d) => d.finding.id), async (ids) => {
+    const { data, error } = await db().select("finding_id, kind, reason, state").eq("vault_id", vaultId).in("finding_id", ids);
     if (error) throw error;
-    for (const r of data as { finding_id: string }[]) done.add(r.finding_id);
+    for (const r of data as Pick<Row, "finding_id" | "kind" | "reason" | "state">[]) done.set(r.finding_id, r);
   });
-  const left = found.filter((d) => !done.has(d.id));
+  const left = found.filter((d) => {
+    const row = done.get(d.finding.id);
+    return !row || (row.state === "open" && (row.kind !== d.kind || row.reason !== d.finding.reason));
+  });
   // One after another: two of them may be about the same document.
-  for (const d of left.slice(0, PER_CALL)) await applyOne(vaultId, d);
+  for (const d of left.slice(0, PER_CALL)) await applyOne(vaultId, d, done.has(d.finding.id), notes);
   if (left.length > PER_CALL) return false;
 
-  const known = new Set(found.map((d) => d.id));
+  const known = new Set(found.map((d) => d.finding.id));
+  if ("settled" in result) {
+    await dropOpen(vaultId, result.settled.filter((id) => !known.has(id)), notes);
+    return true;
+  }
   // What an unchecked document disagrees with was not reported, which says nothing about it.
-  const unchecked = new Set([...check.failed.map((f) => f.docId), ...check.waiting]);
+  const notRead = new Set(result.unchecked);
   const { data, error } = await db().select("finding_id, doc_id, other_id").eq("vault_id", vaultId).eq("state", "open");
   if (error) throw error;
-  const fixed = (data as Pick<Row, "finding_id" | "doc_id" | "other_id">[]).filter((r) => !known.has(r.finding_id) && !unchecked.has(r.doc_id) && !unchecked.has(r.other_id));
-  await inIds(fixed.map((r) => r.finding_id), async (ids) => {
-    const gone = await db().delete().eq("vault_id", vaultId).eq("state", "open").in("finding_id", ids);
-    if (gone.error) throw gone.error;
-  });
+  const fixed = (data as Pick<Row, "finding_id" | "doc_id" | "other_id">[]).filter((r) => !known.has(r.finding_id) && !notRead.has(r.doc_id) && !notRead.has(r.other_id));
+  await dropOpen(vaultId, fixed.map((r) => r.finding_id), notes);
   return true;
+}
+
+/** Drop these conflicts, where a person has not settled them, and count them in `notes`. */
+async function dropOpen(vaultId: string, ids: readonly string[], notes: RunNotes): Promise<void> {
+  await inIds(ids, async (some) => {
+    const { data, error } = await db().delete().eq("vault_id", vaultId).eq("state", "open").in("finding_id", some).select("finding_id");
+    if (error) throw error;
+    notes.resolved += data.length;
+  });
 }
 
 /** Try again the ones whose text had moved on: the next run reads it as it is now. */
@@ -173,6 +258,52 @@ export async function dropConflictsFor(vaultId: string, docIds: readonly string[
     const { error } = await db().delete().eq("vault_id", vaultId).in(column, [...docIds]);
     if (error) throw error;
   }
+}
+
+/** A row's passages as they were kept, or as much as a row from before that says. */
+function passagesOf(row: Row, titles: ReadonlyMap<string, string>): Pick<DreamFinding, "targets" | "evidence"> {
+  const passage = ({ in: where, id, title, anchor }: ZerothPlace): DreamPassage => ({ in: where, id, title: titles.get(id) ?? title, anchor: anchor && { exact: anchor.exact, prefix: anchor.prefix, suffix: anchor.suffix, line: anchor.line } });
+  const quoted = (id: string, exact: string, newText: string | null): ZerothTarget => ({ in: "document", id, title: "", anchor: { exact, prefix: "", suffix: "", line: 0 }, ...(newText !== null && { newText }) });
+  const targets = row.targets ?? [quoted(row.doc_id, row.quote, row.correction), quoted(row.other_id, row.other_quote, row.other_correction)];
+  return { targets: targets.map((t) => ({ ...passage(t), new_text: t.newText ?? null })), evidence: (row.evidence ?? []).map(passage) };
+}
+
+/**
+ * What the dream found in a vault, newest first: every place two documents
+ * disagree, and what became of it. Only between documents that are in
+ * Knowledge now, and as the last run that read them found it: a passage
+ * someone has fixed since is there until the next run.
+ */
+export async function findingsOf(vaultId: string): Promise<DreamFinding[]> {
+  const rows: (Row & { created_at: string })[] = [];
+  for (let from = 0; ; from += ROWS) {
+    const { data, error } = await db().select("*").eq("vault_id", vaultId).neq("state", "skipped").order("created_at", { ascending: false }).order("finding_id").range(from, from + ROWS - 1);
+    if (error) throw error;
+    rows.push(...(data as typeof rows));
+    if (data.length < ROWS) break;
+  }
+  const pages = new Map((await livePages(vaultId)).map((p) => [p.pageId, p]));
+  const placesIn = (row: Row) => [...(row.targets ?? []), ...(row.evidence ?? [])];
+  const read = await stillRead(vaultId, [...new Set(rows.flatMap((r) => [r.doc_id, r.other_id, ...placesIn(r).flatMap((p) => (p.in === "document" ? [p.id] : []))]))]);
+  const titles = new Map<string, string>();
+  await inIds([...read], async (some) => {
+    const { data, error } = await supabase.schema("docs").from("documents").select("id, title").in("id", some);
+    if (error) throw error;
+    for (const d of data) titles.set(d.id, d.title);
+  });
+  return rows.flatMap((row) => {
+    // Nothing of a document made private since, not even its title.
+    if (!read.has(row.doc_id) || !read.has(row.other_id) || placesIn(row).some((p) => p.in === "document" && !read.has(p.id))) return [];
+    const { targets, evidence } = passagesOf(row, titles);
+    // A page is known outside by its document.
+    const there = <P extends DreamPassage>(places: P[]): P[] =>
+      places.flatMap((p) => {
+        if (p.in === "document") return [p];
+        const page = pages.get(p.id);
+        return page ? [{ ...p, id: page.docId, title: page.title }] : [];
+      });
+    return [{ id: row.finding_id, kind: row.kind, state: row.state as DreamFinding["state"], reason: row.reason, created_at: row.created_at, targets: there(targets), evidence: there(evidence) }];
+  });
 }
 
 /** A row as `docId`, one of its two documents, sees it. */
@@ -221,8 +352,8 @@ export async function openConflict(docId: string, id: string): Promise<ConflictO
 /**
  * Settle a conflict the way a person chose. Keeping a side writes what it
  * says into the other document, as that person's edit, and already accepted:
- * they just chose it, and the next dream reads accepted text. False when the text
- * moved on in the meantime: nothing was changed.
+ * they just chose it, so no dream should call it "not accepted yet". False when
+ * the text moved on in the meantime: nothing was changed.
  */
 export async function settleConflict(conflict: ConflictOf, choice: ConflictChoice, by: Extract<Actor, { userId: string }>): Promise<boolean> {
   if (choice !== "both") {

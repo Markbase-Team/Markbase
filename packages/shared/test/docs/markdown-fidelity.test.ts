@@ -44,6 +44,9 @@ describe("markdown round-trip — lossless (stable fixed point)", () => {
     "nested ordered": "1. a\n   1. b",
     "task list": "- [ ] todo\n- [x] done",
     emoji: "# 🚀 Ship",
+    table: "| A | B |\n| --- | --- |\n| 1 | 2 |",
+    "backslash escape": "a \\* b",
+    "multi-line blockquote": "> line one\n> line two",
   };
   for (const [name, md] of Object.entries(stable)) {
     it(name, () => expect(roundTrip(md)).toBe(md));
@@ -54,14 +57,9 @@ describe("markdown round-trip — normalizing (content preserved, syntax rewritt
   // These don't lose text, but the markdown changes shape, so every edit to such
   // a block re-diffs the whole block. Pinned so a converter change is noticed.
   const cases: Array<[string, string, string]> = [
-    ["table gains a trailing newline", "| A | B |\n| --- | --- |\n| 1 | 2 |", "| A | B |\n| --- | --- |\n| 1 | 2 |\n"],
     ["hard-break spaces become backslash", "line one  \nline two", "line one\\\nline two"],
     ["setext heading becomes ATX", "A\n===", "# A"],
-    ["backslash escape is dropped", "a \\* b", "a * b"],
     ["trailing spaces are trimmed", "line with trail  ", "line with trail"],
-    // A soft break inside a blockquote is one CommonMark paragraph; both forms
-    // render identically, so the words survive — only the source break moves.
-    ["multi-line blockquote joins its soft break", "> line one\n> line two", "> line one line two"],
   ];
   for (const [name, input, expected] of cases) {
     it(name, () => expect(roundTrip(input)).toBe(expected));

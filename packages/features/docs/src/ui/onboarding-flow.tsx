@@ -5,15 +5,18 @@ import { api } from "@markbase/shared/api-client";
 import { OnboardingDialog, type OnboardingStep } from "./onboarding-dialog";
 import { MountVaultDialog } from "./mount-vault-form";
 import { SHARED_SCOPE } from "./scope";
+import { OnboardingTour } from "./onboarding-tour";
 import type { DefaultOpenerPort, DefaultOpenerStatus, VaultsPort } from "./ports";
 import type { VaultMeta } from "./new-vault-modal";
 
 // Which onboarding steps a person gets, where they are, and the vault picker
 // the app menu asks for — the documents shell's part of ./onboarding-dialog.
 //
-// One modal, in steps. First a vault: "create" for an account with none,
-// "mount" on a Mac that has no vault as files yet (offered once per machine).
-// Then "connect" for an account that has never seen Connect an agent,
+// First a vault: "vault" makes one for a new account on the website, without
+// asking; "create" asks for its name (and on a Mac its folder); "mount" is for a
+// Mac that has no vault as files yet (offered once per machine). Then the
+// "tour" of the account's first document, before anything is asked of them, for
+// whoever has yet to see the connect step. Then "connect" for an account that has never seen Connect an agent,
 // remembered per account (GET /api/v1/me/profile's connect_modal_seen), so
 // once per person, not once per device. Last, on the desktop, "opener":
 // opening markdown files with the app, offered once per machine (the host
@@ -41,6 +44,8 @@ let connectSeenThisPage: boolean | null = null;
 let mountOfferRecorded = false;
 /** This Mac has been told it was offered the "opener" step. */
 let openerOfferRecorded = false;
+/** The first vault has been asked for. */
+let makingVault = false;
 const listeners = new Set<() => void>();
 
 function setOnboarding(next: Onboarding): void {
@@ -59,6 +64,18 @@ function useOnboardingState(): Onboarding {
   );
 }
 
+/** Whether the tour is showing: the agent button then opens the panel, and the connect step follows. */
+export function useInTour(): boolean {
+  const onboarding = useOnboardingState();
+  return onboarding?.steps[onboarding.index] === "tour";
+}
+
+/** Show the connect step now, for whoever asked for it. Nothing when a step is showing already. */
+export function requestConnect(): void {
+  if (onboardingState) return;
+  setOnboarding({ steps: ["connect"], index: 0, afterFirstVault: false, opener: "skip" });
+}
+
 /** A fresh page, for tests: nothing decided, nothing seen, nothing open. */
 export function resetOnboardingForTests(): void {
   onboardingState = null;
@@ -66,6 +83,7 @@ export function resetOnboardingForTests(): void {
   connectSeenThisPage = null;
   mountOfferRecorded = false;
   openerOfferRecorded = false;
+  makingVault = false;
   listeners.clear();
 }
 
@@ -79,9 +97,11 @@ export function planOnboarding(input: {
   /** Desktop only; "skip" in a browser. */
   opener: DefaultOpenerStatus;
 }): OnboardingStep[] {
-  const connect: OnboardingStep[] = input.connectSeen ? [] : ["connect"];
+  const connect: OnboardingStep[] = input.connectSeen ? [] : ["tour", "connect"];
   const opener: OnboardingStep[] = input.opener === "skip" ? [] : ["opener"];
-  if (input.noVaults) return ["create", ...connect, ...opener];
+  // On the website there is nothing to ask about a first vault. One who has been
+  // here before and has none deleted it, and is asked.
+  if (input.noVaults) return [input.machine === null && !input.connectSeen ? "vault" : "create", ...connect, ...opener];
   const offerMount =
     input.machine !== null && !input.machine.offered && input.machine.mountedCount === 0 && input.mountChoices > 0;
   return [...(offerMount ? (["mount"] as const) : []), ...connect, ...opener];
@@ -96,6 +116,10 @@ export function useOnboardingFlow({
   embed,
   isDesktop,
   addCreatedVault,
+  userId,
+  tourDoc,
+  openTourDoc,
+  onTourDoc,
 }: {
   vaultsPort: VaultsPort | null;
   defaultOpenerPort: DefaultOpenerPort | null;
@@ -106,7 +130,15 @@ export function useOnboardingFlow({
   isDesktop: boolean;
   /** Put a vault made in the create step into the shell's list. */
   addCreatedVault: (vault: VaultMeta) => void;
+  userId: string | null;
+  /** The document the tour happens in; null when the vault has none, undefined until its documents are known. */
+  tourDoc: { id: string; title: string } | null | undefined;
+  openTourDoc: (doc: { id: string; title: string }) => void;
+  /** It is the document on the screen. */
+  onTourDoc: boolean;
 }): {
+  /** The account's first vault is on its way: a moment of nothing to show. */
+  settingUp: boolean;
   /** The onboarding modal and the menu's vault picker, for the shell to render. */
   dialogs: ReactNode;
   /** For the "New vault" dialog: a vault made there brings the connect step. */
@@ -219,6 +251,34 @@ export function useOnboardingFlow({
     setOnboarding(o.index + 1 < o.steps.length ? { ...o, index: o.index + 1 } : null);
   }, []);
 
+  // The vault a new account on the website gets. If it cannot be made, they are
+  // asked to make it, where what went wrong can be said.
+  useEffect(() => {
+    if (step !== "vault" || makingVault) return;
+    makingVault = true;
+    api.json<{ vault: VaultMeta }>("/api/v1/me/first-vault", { method: "POST" }).then(
+      ({ vault }) => {
+        addCreatedVault(vault);
+        next();
+      },
+      () => {
+        const o = onboardingState;
+        if (o) setOnboarding({ ...o, steps: o.steps.map((s) => (s === "vault" ? "create" : s)) });
+      }
+    );
+  }, [step, addCreatedVault, next]);
+
+  // The tour needs its document. An account from before it, or one that
+  // deleted it, goes straight on.
+  const tourDocId = tourDoc?.id;
+  useEffect(() => {
+    if (step !== "tour" || tourDoc === undefined) return;
+    if (tourDoc) openTourDoc(tourDoc);
+    else next();
+    // Once per document, not each time the list is read again: they may have opened another since.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, tourDoc === undefined, tourDocId, next]);
+
   const onCreatedVault = useCallback(
     (vault: VaultMeta) => {
       addCreatedVault(vault);
@@ -249,6 +309,9 @@ export function useOnboardingFlow({
 
   const dialogs = (
     <>
+      {step === "tour" && tourDoc && (
+        <OnboardingTour userId={userId} surface={isDesktop ? "desktop" : "web"} docTitle={tourDoc.title} onDoc={onTourDoc} onDone={next} />
+      )}
       <OnboardingDialog
         steps={onboarding?.steps ?? null}
         index={onboarding?.index ?? 0}
@@ -270,5 +333,6 @@ export function useOnboardingFlow({
     </>
   );
 
-  return { dialogs, onCreatedVault };
+  const settingUp = !embed && noVaults && vaultsPort === null && (step === "vault" || (!onboardingDecided && connectSeen === null));
+  return { dialogs, onCreatedVault, settingUp };
 }

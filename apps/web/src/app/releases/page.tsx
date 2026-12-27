@@ -1,5 +1,5 @@
 import { Markdown } from "@markbase/ui/markdown";
-import { MAC_DOWNLOAD_URL, MAC_FIRST_OPEN_NOTE } from "@markbase/shared/downloads";
+import { DOWNLOAD_PAGE, MAC_FIRST_OPEN_NOTE } from "@markbase/shared/downloads";
 import { SiteHeader } from "@/components/site-header";
 import { pageMetadata } from "@/lib/seo";
 
@@ -20,7 +20,7 @@ export const metadata = pageMetadata({
 const CONTENT = `# Releases
 
 The Markbase desktop app for macOS (Apple silicon).
-[Download the latest](${MAC_DOWNLOAD_URL}).${MAC_FIRST_OPEN_NOTE ? ` ${MAC_FIRST_OPEN_NOTE}` : ""}
+[Download the latest](${DOWNLOAD_PAGE}).${MAC_FIRST_OPEN_NOTE ? ` ${MAC_FIRST_OPEN_NOTE}` : ""}
 
 ## 2.2.0
 

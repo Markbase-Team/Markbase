@@ -850,6 +850,21 @@ const ONE_DEFINITION: { what: string; home: string; copy: RegExp }[] = [
     home: "packages/features/docs/src/server/dream.ts",
     copy: /["'](?:dreams|dream_texts|finish_dream)["']/,
   },
+  {
+    what: "the runs a vault's dream has had",
+    home: "packages/features/docs/src/server/dream-runs.ts",
+    copy: /["'`]dream_runs["'`]/,
+  },
+  {
+    what: "what changed in a vault since its last dream",
+    home: "packages/features/docs/src/server/dream-changes.ts",
+    copy: /["'`](?:dream_changes|take_dream_changes|done_dream_changes)["'`]/,
+  },
+  {
+    what: "a search of a vault that ranks",
+    home: "packages/features/docs/src/server/search-vault.ts",
+    copy: /["'`]search_vault["'`]/,
+  },
 ];
 
 function dependsOnShared(dir: string): boolean {
@@ -926,5 +941,46 @@ describe("the brand's lime has one definition", () => {
       }
     }
     expect(found.sort()).toEqual([]);
+  });
+});
+
+/**
+ * Files that report to Google Analytics past the shared helpers, as
+ * "packages/…/file.ts".
+ *
+ * There is one way to each: a sign-up or an agent connected goes from the
+ * server, through @markbase/server/analytics/ga (Measurement Protocol, tied to
+ * the browser's GA visitor); the property id is `GA_MEASUREMENT_ID` in
+ * @markbase/shared/analytics/ga. Reported from the page, GA heard about 17 of
+ * 27 sign-ups in the fortnight to 2026-12-24. Looked for in every package and
+ * app source: the Measurement Protocol address, or the property id spelled out.
+ */
+const GA_BY_HAND = /google-analytics\.com\/mp\/collect|["'`]G-0BYMHHF3LY["'`]/;
+const GA_HOMES = ["packages/platform/server/src/analytics/ga.ts", "packages/shared/src/analytics/ga.ts"];
+
+function filesReportingToGaByHand(): string[] {
+  const roots = [...Object.values(PKG_DIR).map((d) => join(d, "src")), join(REPO, "apps")];
+  const found: string[] = [];
+  for (const root of roots) {
+    for (const f of sourceFiles(root)) {
+      const rel = f.slice(REPO.length + 1);
+      if (GA_HOMES.includes(rel) || rel.includes("/test/") || rel.includes("/.next/")) continue;
+      const code = readFileSync(f, "utf8")
+        .split("\n")
+        .filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l))
+        .join("\n");
+      if (GA_BY_HAND.test(code)) found.push(rel);
+    }
+  }
+  return [...new Set(found)].sort();
+}
+
+describe("one way to Google Analytics", () => {
+  it("only the GA modules post to the Measurement Protocol or spell out the property", () => {
+    expect(filesReportingToGaByHand()).toEqual([]);
+  });
+
+  it("and they are still there to do it", () => {
+    expect(GA_HOMES.map((f) => GA_BY_HAND.test(readFileSync(join(REPO, f), "utf8")))).toEqual([true, true]);
   });
 });

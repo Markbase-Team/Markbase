@@ -1,6 +1,6 @@
 "use client";
 
-import { CloudOff, Library, Plus, RotateCw } from "lucide-react";
+import { CloudOff, Library, Loader2, Plus, RotateCw } from "lucide-react";
 import { Button } from "@markbase/ui/button";
 
 /**
@@ -32,6 +32,16 @@ export function VaultLoadError({ onRetry }: { onRetry: () => void }) {
         <RotateCw className="size-4" />
         Try again
       </Button>
+    </div>
+  );
+}
+
+/** While a new account's first vault is made for it: a second or two. */
+export function VaultSettingUp() {
+  return (
+    <div className="flex min-h-full items-center justify-center gap-2 text-sm text-muted-foreground" role="status">
+      <Loader2 className="size-4 animate-spin" />
+      Setting up your documents…
     </div>
   );
 }

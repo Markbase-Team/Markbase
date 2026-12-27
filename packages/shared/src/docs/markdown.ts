@@ -1,4 +1,4 @@
-import { Node, Fragment } from "@tiptap/pm/model";
+import { Node, Fragment, type Mark } from "@tiptap/pm/model";
 import { load as yamlLoad, dump as yamlDump, CORE_SCHEMA } from "js-yaml";
 
 // Front matter is read and written with YAML's core schema: no timestamp type,
@@ -7,6 +7,7 @@ import { load as yamlLoad, dump as yamlDump, CORE_SCHEMA } from "js-yaml";
 // changed what people wrote and, west of UTC, the day it meant.
 const YAML_OPTIONS = { schema: CORE_SCHEMA } as const;
 import MarkdownIt from "markdown-it";
+import type Token from "markdown-it/lib/token.mjs";
 import markdownItMark from "markdown-it-mark";
 import {
   MarkdownParser,
@@ -16,6 +17,8 @@ import {
 } from "prosemirror-markdown";
 import { docSchema } from "./schema";
 import { MENTION_HREF_PREFIX } from "./extensions";
+import { AS_WRITTEN, nestInline } from "./inline-nesting";
+import { markbaseRules, TASK_RE } from "./markdown-rules";
 import { WIKI_EMBED_TOKEN, wikiEmbedPlugin, type WikiEmbedMeta } from "./wiki-embed";
 import type { DocJSON, JSONValue } from "./types";
 
@@ -42,15 +45,122 @@ function backticksFor(node: Node, side: number): string {
   return result;
 }
 
-const serializer = new MarkdownSerializer(
+/** What the serializer keeps while it writes, which its types leave out. */
+interface WriterState {
+  out: string;
+  delim: string;
+  closed: Node | null;
+  inTightList: boolean;
+  flushClose(size?: number): void;
+}
+const writer = (state: MarkdownSerializerState): WriterState => state as unknown as WriterState;
+
+/** The lists written with `-`. */
+const DASHED = new Set(["bulletList", "taskList"]);
+
+/**
+ * A list, each item's lines indented by the width of its own marker.
+ * `state.renderList` takes one width for all of them, so a list that reached 10
+ * had its first nine numbers pushed right by a space.
+ */
+function renderList(state: MarkdownSerializerState, list: Node, marker: (index: number) => string): void {
+  const w = writer(state);
+  const before = w.closed?.type.name;
+  if (before === list.type.name) w.flushClose(3);
+  // Boxes and plain items of one list: see transformTaskLists.
+  else if (before && DASHED.has(before) && DASHED.has(list.type.name)) w.flushClose(1);
+  else if (w.inTightList) w.flushClose(1);
+  const outer = w.inTightList;
+  w.inTightList = true;
+  list.forEach((item, _offset, i) => {
+    if (i > 0) w.flushClose(1);
+    const first = marker(i);
+    state.wrapBlock(" ".repeat(first.length), first, list, () => state.render(item, list, i));
+  });
+  w.inTightList = outer;
+}
+
+/**
+ * A list item without the empty paragraph it opens with, when more follows. The
+ * schema wants a paragraph first, so the parser adds one to `- # Title`; written
+ * out it is a blank line, and what comes after that is outside the list.
+ */
+function withoutEmptyStart(item: Node): Node {
+  let from = 0;
+  while (from < item.childCount - 1 && item.child(from).type.name === "paragraph" && item.child(from).childCount === 0) from++;
+  if (from === 0) return item;
+  const rest: Node[] = [];
+  item.forEach((child, _offset, i) => {
+    if (i >= from) rest.push(child);
+  });
+  return item.copy(Fragment.fromArray(rest));
+}
+
+/** A fence longer than any run of backticks in the code, so none of them closes it. */
+function fenceFor(code: string, info: string): string {
+  if (info.includes("`")) {
+    const longest = Math.max(2, ...(code.match(/~+/g) ?? []).map((run) => run.length));
+    return "~".repeat(longest + 1);
+  }
+  const longest = Math.max(2, ...(code.match(/`+/g) ?? []).map((run) => run.length));
+  return "`".repeat(longest + 1);
+}
+
+/** A heading is one line: a line break in it, of either kind, is a space. */
+function onOneLine(heading: Node): Node {
+  const children: Node[] = [];
+  heading.forEach((child) => {
+    const wraps = child.marks.some((m) => m.type.name === AS_WRITTEN && m.attrs.source === "\n");
+    if (child.type.name === "hardBreak") children.push(docSchema.text(" ", child.marks));
+    else children.push(wraps ? child.mark(child.marks.filter((m) => m.type.name !== AS_WRITTEN)) : child);
+  });
+  return heading.copy(Fragment.fromArray(children));
+}
+
+/** A table cell as markdown: one line, `<br>` for each break, and no `|` that would end it. */
+function cellMarkdown(cell: Node): string {
+  return serializer
+    .serialize(cell, SERIALIZE_OPTIONS)
+    .trim()
+    .replace(/\\\n|\n+/g, "<br>")
+    .replace(/\|/g, "\\|");
+}
+
+const COLUMN_RULE: Record<string, string> = { left: ":---", center: ":---:", right: "---:" };
+
+/** The address in `[text](address)`: brackets only around spaces, `\(` only for a parenthesis without its pair. */
+function linkAddress(href: string): string {
+  if (/\s/.test(href)) return `<${href.replace(/\s*\n\s*/g, " ").replace(/[<>]/g, "\\$&")}>`;
+  let depth = 0;
+  for (const char of href) {
+    if (char === "(") depth++;
+    else if (char === ")" && --depth < 0) break;
+  }
+  return depth === 0 ? href : href.replace(/[()]/g, "\\$&");
+}
+
+const linkTitle = (title: unknown): string => (title ? ` "${String(title).replace(/"/g, '\\"')}"` : "");
+
+/** Is this link its own address, written `<https://example.com>`? */
+function isAutolink(mark: Mark, parent: Node, index: number): boolean {
+  const text = parent.child(index).text;
+  if (!text || mark.attrs.title || !AUTOLINK_RE.test(text)) return false;
+  const alone = (i: number) => i < 0 || i >= parent.childCount || !mark.isInSet(parent.child(i).marks);
+  if (!alone(index - 1) || !alone(index + 1) || parent.child(index).marks.some((m) => m.type.name === "code")) return false;
+  const href = String(mark.attrs.href);
+  return href === text || href === md.normalizeLink(text) || href === `mailto:${text}`;
+}
+const AUTOLINK_RE = /^([a-z][a-z0-9+.-]{1,31}:[^\s<>]*|[\w.!#$%&'*+/=?^`{|}~-]+@[\w-]+(\.[\w-]+)*)$/i;
+
+const serializer: MarkdownSerializer = new MarkdownSerializer(
   {
     paragraph(state, node) {
-      state.renderInline(node);
+      state.renderInline(nestInline(node));
       state.closeBlock(node);
     },
     heading(state, node) {
       state.write(state.repeat("#", node.attrs.level) + " ");
-      state.renderInline(node, false);
+      state.renderInline(nestInline(onOneLine(node)), false);
       state.closeBlock(node);
     },
     blockquote(state, node) {
@@ -59,34 +169,35 @@ const serializer = new MarkdownSerializer(
     codeBlock(state, node) {
       const lang =
         typeof node.attrs.language === "string" ? node.attrs.language : "";
-      state.write("```" + lang + "\n");
-      state.text(node.textContent, false);
-      state.ensureNewLine();
-      state.write("```");
+      const code = node.textContent;
+      const fence = fenceFor(code, lang);
+      state.write(fence + lang + "\n");
+      for (const line of code === "" ? [] : code.split("\n")) {
+        // A blank line stays blank inside a list or a quote, with no spaces added.
+        if (line) state.write(line + "\n");
+        else writer(state).out += writer(state).delim.trimEnd() + "\n";
+      }
+      state.write(fence);
       state.closeBlock(node);
     },
-    horizontalRule(state, node) {
-      state.write("---");
+    horizontalRule(state, node, parent, index) {
+      // `- ---` is a rule itself, not a list item holding one.
+      state.write(parent.type.name === "listItem" && index === 0 ? "***" : "---");
       state.closeBlock(node);
     },
     bulletList(state, node) {
-      state.renderList(node, "  ", () => "- ");
+      renderList(state, node, () => "- ");
     },
     orderedList(state, node) {
       const start =
         typeof node.attrs.start === "number" ? node.attrs.start : 1;
-      const maxW = String(start + node.childCount - 1).length;
-      const space = state.repeat(" ", maxW + 2);
-      state.renderList(node, space, (i: number) => {
-        const nStr = String(start + i);
-        return state.repeat(" ", maxW - nStr.length) + nStr + ". ";
-      });
+      renderList(state, node, (i) => `${start + i}. `);
     },
     listItem(state, node) {
-      state.renderContent(node);
+      state.renderContent(withoutEmptyStart(node));
     },
     taskList(state, node) {
-      state.renderList(node, "  ", () => "- ");
+      renderList(state, node, () => "- ");
     },
     taskItem(state, node) {
       state.write(node.attrs.checked ? "[x] " : "[ ] ");
@@ -96,14 +207,17 @@ const serializer = new MarkdownSerializer(
       const rows: string[][] = [];
       node.forEach((row) => {
         const cells: string[] = [];
-        row.forEach((cell) => cells.push(cell.textContent.trim()));
+        row.forEach((cell) => cells.push(cellMarkdown(cell)));
         rows.push(cells);
       });
       if (rows.length === 0) return;
       const [header, ...body] = rows;
-      state.write("| " + header.join(" | ") + " |\n");
-      state.write("| " + header.map(() => "---").join(" | ") + " |\n");
-      for (const r of body) state.write("| " + r.join(" | ") + " |\n");
+      const rules: string[] = [];
+      node.firstChild?.forEach((cell) => rules.push(COLUMN_RULE[String(cell.attrs.align)] ?? "---"));
+      [header, rules, ...body].forEach((cells, i) => {
+        if (i > 0) state.ensureNewLine();
+        state.write("| " + cells.join(" | ") + " |");
+      });
       state.closeBlock(node);
     },
     tableRow() {},
@@ -118,10 +232,7 @@ const serializer = new MarkdownSerializer(
       }
       const alt = state.esc(String(node.attrs.alt ?? ""));
       const src = String(node.attrs.src ?? "");
-      const title = node.attrs.title
-        ? ' "' + String(node.attrs.title).replace(/"/g, '\\"') + '"'
-        : "";
-      state.write(`![${alt}](${src}${title})`);
+      state.write(`![${alt}](${linkAddress(src)}${linkTitle(node.attrs.title)})`);
     },
     hardBreak(state, node, parent, index) {
       for (let i = index + 1; i < parent.childCount; i++) {
@@ -157,7 +268,13 @@ const serializer = new MarkdownSerializer(
       mixable: true,
       expelEnclosingWhitespace: true,
     },
-    link: defaultMarkdownSerializer.marks.link,
+    link: {
+      open: (_state, mark, parent, index) => (isAutolink(mark, parent, index) ? "<" : "["),
+      close: (_state, mark, parent, index) =>
+        // At the end of a line `index` is past the last node; the link ends at the one before.
+        isAutolink(mark, parent, index - 1) ? ">" : `](${linkAddress(String(mark.attrs.href ?? ""))}${linkTitle(mark.attrs.title)})`,
+      mixable: true,
+    },
     code: {
       open(_state: MarkdownSerializerState, _mark, parent, index) {
         return backticksFor(parent.child(index), -1);
@@ -167,7 +284,8 @@ const serializer = new MarkdownSerializer(
       },
       escape: false,
     },
-  }
+  },
+  { hardBreakNodeName: "hardBreak" }
 );
 
 // ---- Parser (markdown -> doc) ----------------------------------------------
@@ -175,7 +293,54 @@ const serializer = new MarkdownSerializer(
 const md = MarkdownIt("commonmark", { html: false })
   .enable(["table", "strikethrough"])
   .use(markdownItMark)
-  .use(wikiEmbedPlugin);
+  .use(wikiEmbedPlugin)
+  .use(markbaseRules);
+
+/** The token of a character that was not typed as it shows: see `AsWritten`. */
+const AS_WRITTEN_TOKEN = "as_written";
+
+// Before text_join, which turns `\*`, `&nbsp;` and the like into plain text and
+// forgets how they were written. A break inside a paragraph shows as a space.
+md.core.ruler.before("text_join", AS_WRITTEN_TOKEN, (state) => {
+  for (const block of state.tokens) {
+    let inMention = false;
+    for (const tok of block.children ?? []) {
+      // A mention is one node made from its link's text, which has no marks.
+      if (tok.type === "link_open") inMention = !!tok.attrGet("href")?.startsWith(MENTION_HREF_PREFIX);
+      else if (tok.type === "link_close") inMention = false;
+      if (inMention) continue;
+      if (tok.type === "softbreak") {
+        tok.type = AS_WRITTEN_TOKEN;
+        tok.content = " ";
+        tok.markup = "\n";
+      } else if (tok.type === "text_special" && tok.markup !== tok.content) {
+        tok.type = AS_WRITTEN_TOKEN;
+      }
+    }
+  }
+});
+
+// `*(*a*)*` is italic inside italic, which the editor holds as one. The parser
+// ends a mark at the first token that closes it, so the inner pair is left out.
+md.core.ruler.push("nested_marks", (state) => {
+  for (const block of state.tokens) {
+    if (!block.children) continue;
+    const depth: Record<string, number> = {};
+    block.children = block.children.filter((tok) => {
+      if (!/^(em|strong|s|mark)_(open|close)$/.test(tok.type)) return true;
+      if (tok.nesting === 1) return (depth[tok.tag] = (depth[tok.tag] ?? 0) + 1) === 1;
+      return --depth[tok.tag] === 0;
+    });
+  }
+});
+
+/** The words of an image's description: `![a *b*](…)` describes it as "a b". */
+const wordsOf = (tokens: Token[] | null): string =>
+  (tokens ?? []).map((t) => (t.type === "image" ? wordsOf(t.children) : t.type === "hardbreak" ? " " : t.content)).join("");
+
+const cellAlign = (tok: Token): { align: string | null } => ({
+  align: /text-align:(left|center|right)/.exec(tok.attrGet("style") ?? "")?.[1] ?? null,
+});
 
 /**
  * Allow `file:` links; keep refusing the ones that can execute.
@@ -227,7 +392,7 @@ const parser = new MarkdownParser(docSchema, md, {
   bullet_list: { block: "bulletList" },
   ordered_list: {
     block: "orderedList",
-    getAttrs: (tok) => ({ start: Number(tok.attrGet("start") ?? 1) || 1 }),
+    getAttrs: (tok) => ({ start: Number(tok.attrGet("start") ?? 1) }),
   },
   heading: {
     block: "heading",
@@ -245,7 +410,7 @@ const parser = new MarkdownParser(docSchema, md, {
     getAttrs: (tok) => ({
       src: tok.attrGet("src"),
       title: tok.attrGet("title") || null,
-      alt: (tok.children?.[0] && tok.children[0].content) || null,
+      alt: wordsOf(tok.children) || null,
     }),
   },
   // `![[diagram.png|300]]`: the same image node, marked with its `|…` so it is
@@ -261,13 +426,18 @@ const parser = new MarkdownParser(docSchema, md, {
     }),
   },
   hardbreak: { node: "hardBreak" },
+  [AS_WRITTEN_TOKEN]: {
+    mark: AS_WRITTEN,
+    getAttrs: (tok) => ({ text: tok.content, source: tok.markup }),
+    noCloseToken: true,
+  },
   // GFM tables. thead/tbody are structural wrappers with no schema node.
   table: { block: "table" },
   thead: { ignore: true },
   tbody: { ignore: true },
   tr: { block: "tableRow" },
-  th: { block: "tableHeader" },
-  td: { block: "tableCell" },
+  th: { block: "tableHeader", getAttrs: cellAlign },
+  td: { block: "tableCell", getAttrs: cellAlign },
   em: { mark: "italic" },
   strong: { mark: "bold" },
   s: { mark: "strike" },
@@ -285,22 +455,19 @@ const parser = new MarkdownParser(docSchema, md, {
 // ---- Public API ------------------------------------------------------------
 
 // markdown-it (CommonMark) parses "- [ ] todo" as a normal bullet item with the
-// literal text "[ ] todo". Convert bullet lists whose items are all checkboxes
-// into interactive taskList/taskItem nodes, stripping the "[ ] "/"[x] " prefix.
-// The trailing \s+ is optional because an EMPTY checkbox has nothing after it.
-// docToMarkdown writes one as "- [ ] " and markdown-it strips that trailing
-// space, leaving the item's text as exactly "[ ]". Requiring whitespace there
-// meant a checkbox you had not typed into yet failed to parse back — and since
-// a list only becomes a taskList when EVERY item is one, a single empty box
-// turned the whole list, filled items and all, into plain bullets showing the
-// literal text "[ ]". GitHub renders a bare "- [ ]" as an empty checkbox too.
-const TASK_RE = /^\[([ xX])\](\s+|$)/;
-
+// literal text "[ ] todo". Convert those items into interactive
+// taskList/taskItem nodes, stripping the "[ ] "/"[x] " prefix. A list that mixes
+// them with plain items becomes a taskList and a bulletList side by side, since
+// the schema has no list that holds both; renderList writes them back as one.
 function isTaskItem(item: Node): boolean {
   if (item.type.name !== "listItem") return false;
   const para = item.firstChild;
   return (
-    !!para && para.type.name === "paragraph" && TASK_RE.test(para.textContent)
+    !!para &&
+    para.type.name === "paragraph" &&
+    TASK_RE.test(para.textContent) &&
+    // `\[ ]` is the text "[ ]", which is what its author escaped it for.
+    !para.firstChild?.marks.some((m) => m.type.name === AS_WRITTEN)
   );
 }
 
@@ -335,15 +502,25 @@ function toTaskItem(item: Node): Node {
 function transformTaskLists(node: Node): Node {
   if (node.isText || node.isLeaf) return node;
   const children: Node[] = [];
-  node.forEach((child) => children.push(transformTaskLists(child)));
-  if (
-    node.type.name === "bulletList" &&
-    children.length > 0 &&
-    children.every(isTaskItem)
-  ) {
-    return docSchema.node("taskList", null, children.map(toTaskItem));
-  }
+  node.forEach((child) => {
+    const next = transformTaskLists(child);
+    children.push(...(next.type.name === "bulletList" ? splitTasks(next) : [next]));
+  });
   return node.copy(Fragment.fromArray(children));
+}
+
+/** A bullet list as the runs of boxes and of plain items it is made of. */
+function splitTasks(list: Node): Node[] {
+  const runs: Array<{ tasks: boolean; items: Node[] }> = [];
+  list.forEach((item) => {
+    const tasks = isTaskItem(item);
+    const last = runs.at(-1);
+    if (last?.tasks === tasks) last.items.push(item);
+    else runs.push({ tasks, items: [item] });
+  });
+  return runs.map(({ tasks, items }) =>
+    tasks ? docSchema.node("taskList", null, items.map(toTaskItem)) : list.copy(Fragment.fromArray(items))
+  );
 }
 
 // The editor keeps a trailing paragraph so the cursor can rest after the last

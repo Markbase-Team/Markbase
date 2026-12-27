@@ -106,8 +106,8 @@ describe("ConnectAgentDialog", () => {
   it("opens Claude's directory for markbase.so", () => {
     render(<ConnectAgentDialog option={hosted("claude")} onClose={() => {}} />);
     fireEvent.click(screen.getByRole("button", { name: "Open Claude" }));
-    expect(opened).toEqual(["https://claude.ai/directory/markbase"]);
-    expect(dialog("claude").textContent).toContain("Choose Connect, then sign in.");
+    expect(opened).toEqual(["https://claude.ai/plugins/id/plugin_01FsFmEim5BcogisbMdc24DK?via=directory"]);
+    expect(dialog("claude").textContent).toContain("Add the plugin, then connect Markbase and sign in.");
   });
 
   it("hands an app link to openLink, with the by-hand setup behind a link", () => {

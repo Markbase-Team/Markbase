@@ -185,6 +185,8 @@ function App() {
         onSignedOut={() => void load()}
         instance={bridge.instance}
         agents={bridge.agents}
+        claude={bridge.claude}
+        openExternal={bridge.openExternal}
         onOpenSettings={bridge.onOpenSettings}
       />
       <SidebarInset className="min-w-0">

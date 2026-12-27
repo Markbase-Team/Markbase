@@ -28,6 +28,8 @@ export interface CommentView {
   body: string;
   authorName: string;
   authorId: string | null;
+  /** An agent said it, on that account. */
+  agent: boolean;
   at: number;
   resolved: boolean;
   /** Current text at the anchor, or the stored quote when orphaned. Roots only. */
@@ -36,6 +38,13 @@ export interface CommentView {
   range: { from: number; to: number } | null;
   orphaned: boolean;
   replies: CommentView[];
+}
+
+/** Who says it. `agent`: an agent, on the account of `userId`. */
+export interface CommentAuthor {
+  name: string;
+  userId?: string | null;
+  agent?: boolean;
 }
 
 function log(doc: Y.Doc): Y.Array<Y.Map<CommentValue>> {
@@ -83,6 +92,8 @@ interface RawComment {
   body: string;
   authorName: string;
   authorId: string | null;
+  /** An agent said it, on that account. */
+  agent: boolean;
   at: number;
   resolved: boolean;
   anchor: CrdtAnchor | null;
@@ -97,20 +108,24 @@ function read(doc: Y.Doc): RawComment[] {
       body: str(m, "body"),
       authorName: str(m, "authorName"),
       authorId: strOrNull(m, "authorId"),
+      agent: bool(m, "agent"),
       at: num(m, "at"),
       resolved: bool(m, "resolved"),
       anchor: anchorOf(m),
     }));
 }
 
-/** Anchor a NEW comment over `[from, to)` of the markdown source and store it. */
+/**
+ * Store a NEW comment, anchored over `[from, to)` of the markdown source.
+ * Without a range it is about the document as a whole.
+ */
 export function addComment(
   doc: Y.Doc,
   input: {
-    from: number;
-    to: number;
+    from?: number;
+    to?: number;
     body: string;
-    author: { name: string; userId?: string | null };
+    author: CommentAuthor;
     id?: string;
     at?: number;
   }
@@ -119,10 +134,11 @@ export function addComment(
   const id = input.id ?? newId();
   m.set("id", id);
   m.set("parentId", null);
-  m.set("anchor", createAnchor(doc, input.from, input.to));
+  m.set("anchor", input.from === undefined || input.to === undefined ? null : createAnchor(doc, input.from, input.to));
   m.set("body", input.body);
   m.set("authorName", input.author.name);
   m.set("authorId", input.author.userId ?? null);
+  if (input.author.agent) m.set("agent", true);
   m.set("resolved", false);
   m.set("at", input.at ?? Date.now());
   log(doc).push([m]);
@@ -135,7 +151,7 @@ export function addReply(
   input: {
     parentId: string;
     body: string;
-    author: { name: string; userId?: string | null };
+    author: CommentAuthor;
     id?: string;
     at?: number;
   }
@@ -148,6 +164,7 @@ export function addReply(
   m.set("body", input.body);
   m.set("authorName", input.author.name);
   m.set("authorId", input.author.userId ?? null);
+  if (input.author.agent) m.set("agent", true);
   m.set("resolved", false);
   m.set("at", input.at ?? Date.now());
   log(doc).push([m]);
@@ -196,6 +213,7 @@ export function listCommentThreads(doc: Y.Doc): CommentView[] {
       body: c.body,
       authorName: c.authorName,
       authorId: c.authorId,
+      agent: c.agent,
       at: c.at,
       resolved: c.resolved,
       quote,

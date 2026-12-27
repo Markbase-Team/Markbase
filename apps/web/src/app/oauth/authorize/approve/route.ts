@@ -7,6 +7,9 @@ import { instanceUrl } from "@/lib/instance-url";
 import { oauthSecret } from "@/lib/mcp-oauth";
 import { getCurrentUser } from "@/lib/supabase/server";
 import { recordFunnelEvent } from "@markbase/server/analytics/funnel/events-store";
+import { gaVisitor, reportAgentConnect } from "@markbase/server/analytics/ga";
+import { cookies } from "next/headers";
+import { afterResponse } from "@/lib/after-response";
 import "@/lib/funnels";
 
 export const runtime = "nodejs";
@@ -82,6 +85,8 @@ export async function POST(req: Request) {
       source: "mcp",
       props: { client: checked.client.name.slice(0, 40) },
     });
+    const visitor = gaVisitor(await cookies(), user.id);
+    afterResponse(() => reportAgentConnect(visitor, "connector", checked.client.name));
     try {
       const { created } = await ensureFirstVault(user.id);
       if (created) await recordFunnelEvent(user.id, { name: "vault.provision", source: "mcp", props: {} });

@@ -1,172 +1,118 @@
-import { markdownToDoc, docToMarkdown, deriveTitle } from "@markbase/shared/docs/markdown";
-import { getMarkdown, setMarkdown } from "@markbase/shared/docs";
-import { FIRST_PROMPT } from "@markbase/shared/connect-links";
-import { createDocument } from "./documents";
-import { editDocCrdt } from "./doc-crdt";
-import { createComment } from "./comments";
+import { TOUR_DOC_PATH, TOUR_FAQ_TITLE, TOUR_LINK_LINE, TOUR_OUTDATED_LINE, getMarkdown, setMarkdown } from "@markbase/shared/docs";
 import type { Actor } from "./auth";
+import { createComment } from "./comments";
+import { openConflictBetween } from "./conflicts";
+import { editDocCrdt } from "./doc-crdt";
+import { createDocument } from "./documents";
 
 /**
- * Who the welcome document and its sample comments are from: Markbase, as an
- * agent on the new account — the way any agent is "someone's agent".
+ * Who a new account's first documents are from: Markbase, as an agent on the
+ * account, the way any agent is "someone's agent".
  */
 const markbase = (userId: string): Actor => ({ kind: "agent", userId, name: "Markbase" });
-/** The agent whose edit the Welcome document arrives with, shown as "Markbase's Claude". */
-const markbaseClaude = (userId: string): Actor => ({ kind: "agent", userId, name: "Claude", agent: { owner: "Markbase", tool: "claude" } });
+/** The agent whose edits and comment they arrive with, shown as "Markbase's Claude". */
+const markbaseClaude = (userId: string): Actor => ({ kind: "agent", userId, name: "Markbase's Claude", agent: { owner: "Markbase", tool: "claude" } });
 
-// The first document a new account sees: a copy of its own, in its first
-// vault (see seedWelcomeDoc). It is a normal document — fully editable and
-// deletable, and the text says so.
+// The documents a new account's first vault arrives with: one that shows what
+// an agent does to a document, and a second for it to link to and disagree
+// with. They are the account's own, ordinary documents, to edit or delete, and
+// everything in them is real: tracked changes to accept, a conflict to settle,
+// a comment to answer. The tour (ui/onboarding-tour.tsx) points at them in turn.
 //
-// It used to be ONE shared document for everybody, with each new user granted
-// commenter access on first sign-in. That document was hard-deleted at some
-// point (the text invites its owner to delete it) and the pointer to it in
-// docs.app_config was left dangling, so every account that signed up after
-// that received nothing — and the desktop app's sign-in never reached the
-// seeding route at all. A copy in the account's own vault has neither problem:
-// it arrives as a file in the folder they just mounted, and nobody else can
-// take it away.
-const WELCOME_MARKDOWN = `# Welcome to Markbase 👋
+// There used to be ONE shared welcome document for everybody. It was deleted
+// at some point and every account after that received nothing. A copy in the
+// account's own vault has no such problem.
 
-This is your first document — **Google Docs for markdown**, that your AI agents can read and write too. Edit it, or delete it — it's yours.
+const CONFLICT = { here: "Invites go out on March 1.", there: "Invites go out on February 24." };
+const COMMENTED = "The invite page is ready to share.";
 
-## Try it
+/** The document's name is its file's, so `[[Beta FAQ]]` finds it. */
+const FAQ_PATH = `${TOUR_FAQ_TITLE}.md`;
+export const FAQ_MARKDOWN = `# ${TOUR_FAQ_TITLE}
 
-Click anywhere and start typing. Press **/** for a menu of blocks — headings, lists, tables, and more. Everything saves automatically, with full version history.
+## When will I hear back?
 
-## What makes it special
+${CONFLICT.there}
 
-- **Edit by chatting.** Connect an agent and just say *"tighten the intro"* — it makes precise, minimal edits instead of rewriting the whole thing.
-- **Vaults.** A vault is one folder of markdown that syncs both ways — keep it next to your code, and your team and its agents read and write the same files.
-- **Comments.** Highlight any passage and leave a comment — ask a question, flag a blocker, or reply in a thread. Agents can comment too (say, to ask you to clarify) and mark them resolved when the point is settled.
-- **History.** Every change is versioned — roll back to any past version anytime.
-- **Share.** Invite people or hand out a link — they can read, comment, or edit.
-- **Publish to web.** Turn any doc into a public page in one click — clean, server-rendered HTML that's great for **SEO** (Google) and **GEO** (AI answers like ChatGPT, Perplexity, and Claude). You decide when to publish or take it back offline.
+## How many people can join?
 
-## Connect an agent (~1 minute)
+${TOUR_OUTDATED_LINE} 80 people.
+`;
 
-Open **Connections** in the sidebar, press **Connect** beside your agent (Claude, ChatGPT, Codex, Cursor and more) and follow its steps. Then send it this:
+export const WELCOME_MARKDOWN = `# What you can do with Markbase
 
-> ${FIRST_PROMPT}
+Each example below is live. Follow the pointer to try it.
 
-## Safe by design 🔒
+## Ask your agent to add missing links
 
-An agent only ever sees documents you own or are shared on — never anyone else's. Want to limit one? Give its key a **viewer** or **commenter** ceiling in the dashboard → API keys.
+${TOUR_LINK_LINE} in the ${TOUR_FAQ_TITLE}.
 
----
+## Keep content up to date
 
-Done reading? **Delete this doc** anytime with the trash icon on the documents list — it won't come back.
+${TOUR_OUTDATED_LINE} 50 people.
+
+## Catch conflicts between documents
+
+${CONFLICT.here}
+
+## Ask your agent to merge similar content
+
+We email testers news every Friday.
+
+Every Friday, testers get an email with news.
+
+## Ask your agent to delete unused parts
+
+${COMMENTED}
+
+TODO: decide if we need an invite page.
 `;
 
 /**
- * The edit an agent makes to the Welcome document right after it is made, so a
- * new account meets track changes in use: the intro reworded and a paragraph
- * added, both marked until the person accepts or rejects them. Each pair is a
- * passage of WELCOME_MARKDOWN and what the agent puts there.
+ * What an agent does to the document right after it is made, so that a new
+ * account meets track changes in use. Each is a passage of WELCOME_MARKDOWN and
+ * what the agent puts there.
  */
 export const WELCOME_AGENT_EDIT: { was: string; now: string }[] = [
-  {
-    was: "This is your first document — **Google Docs for markdown**, that your AI agents can read and write too. Edit it, or delete it — it's yours.",
-    now: "Your first document: **Google Docs for markdown** that your AI agents read and write too. It's yours to edit or delete.",
-  },
-  {
-    was: "## Try it\n",
-    now: "## Try it\n\n**An agent just made two edits here**: this paragraph and the one above. Click the label under each to **Accept** it, or **Reject** it to put the original back. Every edit an agent makes works this way.\n",
-  },
+  { was: `in the ${TOUR_FAQ_TITLE}.`, now: `in the [[${TOUR_FAQ_TITLE}]].` },
+  { was: "50 people", now: "80 people" },
+  { was: "\nEvery Friday, testers get an email with news.\n", now: "" },
+  { was: "\nTODO: decide if we need an invite page.\n", now: "" },
 ];
 
-/** The Welcome document's text once the agent has made its edit. */
+/** The document's text once the agent has made its edits. */
 export function welcomeAfterAgentEdit(markdown: string): string {
   return WELCOME_AGENT_EDIT.reduce((text, { was, now }) => text.replace(was, now), markdown);
 }
 
-// Real comments seeded on the welcome doc — a new user sees the comment feature
-// in action, and each one explains a feature. { needle } is the bullet text the
-// comment anchors to.
-const SEED_COMMENTS: { needle: string; body: string }[] = [
-  {
-    needle: "Comments",
-    body: `💬 Comments are the perfect place for an agent to weigh in without changing the document directly — leave a question, a suggestion, or a note here instead of editing the text, so you stay in control of the doc and decide what to act on.`,
-  },
-];
-
-type PMNode = ReturnType<typeof markdownToDoc>;
-
-// First position range where `needle` appears in the doc's text, in ProseMirror
-// coordinates — used to anchor a seeded comment to its bullet.
-function findAnchor(
-  doc: PMNode,
-  needle: string
-): { from: number; to: number } | null {
-  let hit: { from: number; to: number } | null = null;
-  doc.descendants((node, pos) => {
-    if (hit) return false;
-    if (node.isText && node.text) {
-      const i = node.text.indexOf(needle);
-      if (i >= 0) {
-        hit = { from: pos + i, to: pos + i + needle.length };
-        return false;
-      }
-    }
-    return true;
-  });
-  return hit;
-}
-
-// The seeded sample comments (from "Markbase"), anchored to their bullets.
-async function seedComments(
-  doc: PMNode,
-  docId: string,
-  version: number,
-  by: Actor
-): Promise<void> {
-  for (const { needle, body } of SEED_COMMENTS) {
-    try {
-      const anchor = findAnchor(doc, needle);
-      await createComment({
-        docId,
-        quotedText: needle,
-        anchorFrom: anchor?.from ?? 0,
-        anchorTo: anchor?.to ?? 0,
-        anchorVersion: version,
-        body,
-        author: by,
-      });
-    } catch {
-      // Non-fatal — skip this sample comment.
-    }
-  }
-}
-
-/** Where the copy lands in the vault folder. */
-export const WELCOME_DOC_PATH = "Welcome to Markbase.md";
-
 /**
- * Put a Welcome document into `vaultId`, owned by `userId`.
+ * Put the first documents into `vaultId`, owned by `userId`.
  *
- * Called when an account creates its FIRST vault — the one moment a new
- * account has somewhere for a document to live, and the moment it is looking
- * at an empty folder. Not on sign-in (there is no vault yet) and not for a
- * second vault (the person has seen it). An agent's edit and the sample
- * comments are seeded on it, so track changes and comments are met in use
- * rather than described.
+ * Called when an account gets its FIRST vault: the one moment it has somewhere
+ * for a document to live, and is looking at an empty folder. Not on sign-in
+ * (there is no vault yet) and not for a second vault (they have seen it).
  */
 export async function seedWelcomeDoc(userId: string, vaultId: string): Promise<void> {
-  const doc = markdownToDoc(WELCOME_MARKDOWN);
-  const row = await createDocument({
-    title: deriveTitle(WELCOME_MARKDOWN) ?? "Welcome",
-    content: docToMarkdown(doc),
-    owner_id: userId,
-    // Its first version is Markbase's, like its comments — not the new
-    // account's, whose idle ticker would otherwise claim the text.
-    by: markbase(userId),
-    vault_id: vaultId,
-    path: WELCOME_DOC_PATH,
+  // Their first version is Markbase's, not the new account's, whose idle
+  // ticker would otherwise claim the text.
+  const made = { owner_id: userId, by: markbase(userId), vault_id: vaultId };
+  const faq = await createDocument({ ...made, title: TOUR_FAQ_TITLE, content: FAQ_MARKDOWN, path: FAQ_PATH });
+  const doc = await createDocument({ ...made, title: TOUR_DOC_PATH.replace(/\.md$/, ""), content: WELCOME_MARKDOWN, path: TOUR_DOC_PATH });
+  // Then the agent's edits, as a second version in its name: tracking is on for
+  // a new document, so they show as revisions to accept or reject.
+  await editDocCrdt(doc.id, doc.content, { actor: markbaseClaude(userId) }, (y) => setMarkdown(y, welcomeAfterAgentEdit(getMarkdown(y))));
+  await createComment({
+    doc,
+    quotedText: COMMENTED,
+    body: "Is this the final invite page? If so, I can link it here.",
+    author: markbaseClaude(userId),
   });
-  // Then the agent's edit, as a second version in its name: tracking is on for
-  // a new document, so it shows as revisions to accept or reject.
-  const { markdown } = await editDocCrdt(row.id, row.content, { actor: markbaseClaude(userId) }, (y) =>
-    setMarkdown(y, welcomeAfterAgentEdit(getMarkdown(y)))
-  );
-  await seedComments(markdownToDoc(markdown), row.id, row.version, markbase(userId));
+  await openConflictBetween(vaultId, {
+    id: "first-documents",
+    reason: "They give different dates for the beta invites.",
+    sides: [
+      { docId: doc.id, quote: CONFLICT.here, correction: CONFLICT.there },
+      { docId: faq.id, quote: CONFLICT.there, correction: CONFLICT.here },
+    ],
+  });
 }

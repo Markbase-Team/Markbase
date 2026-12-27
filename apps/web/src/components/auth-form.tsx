@@ -39,7 +39,7 @@ const COPY: Record<
   },
   signup: {
     title: "Create your account",
-    subtitle: "Run your dev business from your phone",
+    subtitle: "Docs you and your agents edit together",
     submit: "Create account",
     pending: "Creating account…",
     passwordAutoComplete: "new-password",

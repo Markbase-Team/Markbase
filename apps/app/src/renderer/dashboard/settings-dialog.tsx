@@ -10,13 +10,14 @@ import {
 } from "@markbase/ui/dialog";
 import { DisplayNameField } from "@markbase/ui/display-name-field";
 import { JoinLinkField } from "@markbase/ui/join-link";
-import type { AgentsBridge, InstanceBridge } from "../../preload";
+import type { AgentsBridge, ClaudeBridge, InstanceBridge } from "../../preload";
+import { ClaudeAccount } from "./claude-account";
 import { ConnectAgents } from "./connect-agents";
 import type { InstanceStatus } from "../../instance";
 
 // Settings: who this app is signed in as, which instance it is on, — on a
-// team's instance — how to invite the rest of the team, and connecting the
-// agents on this Mac to the document tools.
+// team's instance — how to invite the rest of the team, the Claude account the
+// sidebar chats with, and connecting the agents on this Mac to the document tools.
 //
 // The instance is shown, not changed, here. Moving the app is what a join
 // link does (markbase://connect, see ../../instance.ts) and what `markbase
@@ -38,6 +39,8 @@ export function SettingsDialog({
   userName,
   instance,
   agents,
+  claude,
+  openExternal,
   signOut,
   onSignedOut,
 }: {
@@ -46,6 +49,8 @@ export function SettingsDialog({
   userName: string;
   instance: InstanceBridge;
   agents: AgentsBridge;
+  claude: ClaudeBridge;
+  openExternal: (url: string) => void;
   signOut: () => Promise<void>;
   onSignedOut: () => void;
 }) {
@@ -90,6 +95,8 @@ export function SettingsDialog({
         </section>
 
         {status && !status.isDefault && <JoinLinkField />}
+
+        <ClaudeAccount claude={claude} openExternal={openExternal} />
 
         <ConnectAgents agents={agents} />
 

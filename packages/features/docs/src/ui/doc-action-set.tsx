@@ -1,20 +1,23 @@
 "use client";
 
 import { useState } from "react";
-import { Bot, ChevronDown, Download, Globe, MoreHorizontal, Share2 } from "lucide-react";
+import { Bot, ChevronDown, Download, Plug, Globe, MoreHorizontal, Share2 } from "lucide-react";
 import { docJsonToMarkdown, combineTabMarkdown, docFileSlug, getMarkdown } from "@markbase/shared/docs";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@markbase/ui/dropdown-menu";
 import { cn } from "@markbase/ui/utils";
 import { ComingSoonBadge } from "@markbase/ui/coming-soon";
 import { downloadMarkdown } from "./download-doc";
 import { useEmbedMode } from "./embed-mode";
+import { useConnectedAgents } from "@markbase/ui/agents";
 import { AGENTS, useAgentLauncher } from "./agent-launcher";
+import { requestConnect, useInTour } from "./onboarding-flow";
 import { PublishDialog, publishLabel, usePublish } from "./publish-button";
 import { useDocFetch } from "./doc-client";
 import { docCrdtPool } from "./doc-crdt-pool";
@@ -79,7 +82,9 @@ export function DocActionSet({
         {hint && <span className="mr-1 text-xs text-muted-foreground">{hint}</span>}
         {isOwner && vaultId && <KnowledgeButton docId={docId} vaultId={vaultId} />}
         {(isOwner || showDownload) && (
-          <DropdownMenu>
+          // Not modal: a click elsewhere closes it and also does what it was
+          // for. The tour goes from this open menu to the timeline's button.
+          <DropdownMenu modal={false}>
             <DropdownMenuTrigger asChild>
               <button
                 type="button"
@@ -121,11 +126,19 @@ export function DocActionSet({
   );
 }
 
+
+const agentButton = (active: boolean) =>
+  cn("inline-flex items-center gap-0.5 rounded-md p-1.5 transition-colors", active ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground");
+
 /**
  * The "open this doc in an agent" menu — Claude Code opens the embedded right
- * panel (`onOpenAgentPanel`); every other agent launches externally in the
+ * panel (`onOpenAgentPanel`), "Connect an agent" the connect step; every other agent launches externally in the
  * vault's folder. Rendered in the top-strip header beside the panel tabs. Hidden
  * when there's no launcher or vault (e.g. the guest page).
+ *
+ * Where nothing in the menu could be used (a browser runs no agent, and none is
+ * connected) there is no menu: the button goes straight to connecting one. In
+ * the tour it opens the panel, and the tour goes on to the connect step.
  */
 export function AgentMenu({
   vaultId,
@@ -146,7 +159,28 @@ export function AgentMenu({
   onOpenAgentPanel?: () => void;
 }) {
   const launcher = useAgentLauncher();
+  const connected = useConnectedAgents();
+  const inTour = useInTour();
+  // Inside an AI app's card the person is in their agent already.
+  const embed = useEmbedMode();
   if (!launcher || !vaultId) return null;
+  const nothingToOpen = !embed && launcher.mode === "cloud" && connected?.length === 0;
+  if (inTour || nothingToOpen) {
+    return (
+      <button
+        type="button"
+        aria-label="Open in agent"
+        title="Connect an agent"
+        className={agentButton(active)}
+        onClick={() => {
+          onOpenAgentPanel?.();
+          requestConnect();
+        }}
+      >
+        <Bot className="size-4" />
+      </button>
+    );
+  }
   const label =
     launcher.mode === "local"
       ? "Open in this vault's folder"
@@ -158,12 +192,7 @@ export function AgentMenu({
           type="button"
           aria-label="Open in agent"
           title={label}
-          className={cn(
-            "inline-flex items-center gap-0.5 rounded-md p-1.5 transition-colors",
-            active
-              ? "bg-muted text-foreground"
-              : "text-muted-foreground hover:bg-muted hover:text-foreground"
-          )}
+          className={agentButton(active)}
         >
           <Bot className="size-4" />
           <ChevronDown className="size-3 opacity-60" />
@@ -188,6 +217,15 @@ export function AgentMenu({
             {a.comingSoon && <ComingSoonBadge className="ml-auto" />}
           </DropdownMenuItem>
         ))}
+        {!embed && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={requestConnect}>
+              <Plug className="size-4" />
+              Connect an agent
+            </DropdownMenuItem>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );

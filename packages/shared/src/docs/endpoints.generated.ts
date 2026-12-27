@@ -185,7 +185,7 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "scope": "read",
     "summary": "Read one document (markdown + current version)",
     "skill": {
-      "whenToUse": "Always read before you edit — you quote from the current text. Every edit, yours included, takes effect at once and stays a revision until someone accepts or rejects it: `revisions` says what changed, when and by whom; `content` is the text as it stands. When there is `unconfirmed`, ask the person about that text before you rely on it.",
+      "whenToUse": "Always read before you edit — you quote from the current text. Every edit, yours included, takes effect at once and stays a revision until someone accepts or rejects it: `revisions` says what changed, when and by whom, without what the person you work for typed themselves; `content` is the text as it stands. When there is `unconfirmed`, ask the person about that text before you rely on it.",
       "input": "",
       "output": "{ doc: { id, title, url, content: markdown, version }, revisions: [{ id, kind: added | changed | format | removed, was, now, at, by: [{ name, agent }], edits }], tracking, revisions_base, unconfirmed?: { note, passages? }, capability }",
       "example": "curl -s -H \"$AUTH\" -H \"$CLIENT\" \"$BASE/docs/$ID\" | jq -r '.doc.content'"
@@ -494,6 +494,11 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
         "name": "name",
         "type": "string",
         "required": true
+      },
+      {
+        "name": "welcome",
+        "type": "boolean",
+        "description": "false leaves out the Welcome document an account's first vault comes with."
       }
     ],
     "summary": "Create a vault"
@@ -861,7 +866,7 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "scope": "read",
     "summary": "Timeline: what happened to the document, who last checked it, what changed since",
     "skill": {
-      "whenToUse": "To see what happened to a document before relying on it or changing it: every edit with its new text, every property change, who checked it and when, and the pull requests and incidents linked to it, with the tools' own times. changes_since counts what outdates the text since the last check; changed_blocks are the blocks of the text that changed since. changes says what changed in each block and who changed it: by default the pending revisions (track changes: every edit stays one until someone accepts or rejects it), or since version `since`, or since the last check with since=check.",
+      "whenToUse": "To see what happened to a document before relying on it or changing it: every edit with its new text, every property change, who checked it and when, and the pull requests and incidents linked to it, with the tools' own times. changes_since counts what outdates the text since the last check; changed_blocks are the blocks of the text that changed since. changes says what changed in each block and who changed it: by default the pending revisions (track changes: every edit stays one until someone accepts or rejects it, except to the person who typed it), or since version `since`, or since the last check with since=check.",
       "input": "?since=<version index> | check (optional); ?before=<version index> for the edits before the ones listed",
       "output": "{ events: [{ id, kind, source, at, actor: { name, agent }, title?, ref?, url?, fields, link }], last_check: { id, by, name, at, version } | null, changes_since, changed_blocks: [number], changes: { mode, since, from, latest, created, units: [{ index, kind, was, authors, edits, churn }], removed: [{ before, texts, authors, at }], total }, review?: { tracking, base }, older? } — events list the newest 200 versions' edits; older, when set, is the version to ask ?before= with for the ones before. With ?before: { events, older? }",
       "example": "curl -s -H \"$AUTH\" -H \"$CLIENT\" \"$BASE/docs/$ID/timeline\" | jq '{last_check, changes_since}'"
@@ -1204,10 +1209,102 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     ],
     "summary": "Turn track changes on or off",
     "skill": {
-      "whenToUse": "Only when the person asks. Tracking is on by default: every edit stays a revision until someone accepts or rejects it.",
+      "whenToUse": "Only when the person asks. Tracking is on by default: every edit stays a revision until someone accepts or rejects it, except to the person who typed it.",
       "input": "{ on: boolean }",
       "output": "{ revisions, tracking, base }",
       "example": "curl -s -X PUT -H \"$AUTH\" -H \"$CLIENT\" -H 'content-type: application/json' -d '{\"on\":false}' \"$BASE/docs/$ID/tracking\""
+    }
+  },
+  {
+    "id": "docs_startRun",
+    "method": "POST",
+    "path": "/vaults/:id/runs",
+    "capability": null,
+    "connectionAccess": "editor",
+    "scope": "write",
+    "summary": "Start a run of a vault's dream",
+    "humanOnly": true,
+    "why": "A dream costs money, so a person starts it, or a program they wrote."
+  },
+  {
+    "id": "docs_listRuns",
+    "method": "GET",
+    "path": "/vaults/:id/runs",
+    "capability": null,
+    "scope": "read",
+    "summary": "List the runs of a vault's dream, newest first",
+    "skill": {
+      "whenToUse": "To see when the dream last read a vault, whether a run is going, and how much each changed.",
+      "input": "(nothing)",
+      "output": "{ available, runs: [{ id, status: running | completed | failed | stopped, error, ended_by, started_at, ended_at, documents_read, pages_changed, findings: { new, resolved } }] }",
+      "example": "curl -s -H \"$AUTH\" -H \"$CLIENT\" \"$BASE/vaults/$VAULT_ID/runs\" | jq '.runs[0]'"
+    }
+  },
+  {
+    "id": "docs_readRun",
+    "method": "GET",
+    "path": "/vaults/:id/runs/:run",
+    "capability": null,
+    "scope": "read",
+    "summary": "Read one run of a vault's dream: how far it is, or what it changed",
+    "skill": {
+      "whenToUse": "To follow a run that is going, or to see which documents, pages and findings a finished one changed.",
+      "input": "(nothing)",
+      "output": "the run as docs_listRuns gives it, with progress: { stage, done, total } | null, changes: { documents: [{ id, title }], pages: [{ id, title, status }], findings: [id] } and failed: [{ id, title, error }]",
+      "example": "curl -s -H \"$AUTH\" -H \"$CLIENT\" \"$BASE/vaults/$VAULT_ID/runs/$RUN_ID\" | jq '.changes'"
+    }
+  },
+  {
+    "id": "docs_stopRun",
+    "method": "DELETE",
+    "path": "/vaults/:id/runs/:run",
+    "capability": null,
+    "connectionAccess": "editor",
+    "scope": "write",
+    "summary": "Stop a run of a vault's dream",
+    "humanOnly": true,
+    "why": "Who starts a dream stops it."
+  },
+  {
+    "id": "docs_listFindings",
+    "method": "GET",
+    "path": "/vaults/:id/findings",
+    "capability": null,
+    "scope": "read",
+    "summary": "List a vault's findings: where its dream saw two documents disagree",
+    "skill": {
+      "whenToUse": "To find outdated or conflicting facts across a vault, with the exact passages and what each should say. An open one waits for a person to choose; a changed one was corrected as a tracked change.",
+      "input": "(nothing)",
+      "output": "{ findings: [{ id, kind: conflict | outdated, state: open | changed | settled, reason, created_at, targets: [{ in: document | page, id, title, anchor: { exact, prefix, suffix, line } | null, new_text }], evidence: [{ in, id, title, anchor }] }] }",
+      "example": "curl -s -H \"$AUTH\" -H \"$CLIENT\" \"$BASE/vaults/$VAULT_ID/findings\" | jq '.findings[] | select(.state == \"open\")'"
+    }
+  },
+  {
+    "id": "docs_listPages",
+    "method": "GET",
+    "path": "/vaults/:id/pages",
+    "capability": null,
+    "scope": "read",
+    "summary": "List a vault's pages: what its dream keeps about each subject",
+    "skill": {
+      "whenToUse": "To get an overview of a vault before reading its documents: each page gathers what they say about one subject.",
+      "input": "(nothing)",
+      "output": "{ pages: [{ id, title, path, updated_at, url }] }",
+      "example": "curl -s -H \"$AUTH\" -H \"$CLIENT\" \"$BASE/vaults/$VAULT_ID/pages\" | jq '.pages[].title'"
+    }
+  },
+  {
+    "id": "docs_readPage",
+    "method": "GET",
+    "path": "/vaults/:id/pages/:page",
+    "capability": null,
+    "scope": "read",
+    "summary": "Read a vault's page: what its documents say about one subject, with sources",
+    "skill": {
+      "whenToUse": "To answer from what a whole vault says about a subject, with a source to quote for each line.",
+      "input": "(nothing)",
+      "output": "{ page: { id, title, path, updated_at, url, content } }",
+      "example": "curl -s -H \"$AUTH\" -H \"$CLIENT\" \"$BASE/vaults/$VAULT_ID/pages/$PAGE_ID\" | jq -r '.page.content'"
     }
   },
   {
@@ -1240,6 +1337,152 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "summary": "Whether the dream wrote this document, or reads it",
     "humanOnly": true,
     "why": "What the app shows under a document; an agent sees where a document is in the list."
+  },
+  {
+    "id": "docs_dreamChanges",
+    "method": "GET",
+    "path": "/dream/changes",
+    "capability": null,
+    "scope": "read",
+    "params": [
+      {
+        "name": "after",
+        "type": "string",
+        "description": "The next of an earlier answer, for the files after it."
+      }
+    ],
+    "summary": "The files that changed since the last run of the dream",
+    "humanOnly": true,
+    "why": "For Zeroth, with the key of its run; an agent reads a document's timeline."
+  },
+  {
+    "id": "docs_dreamPages",
+    "method": "GET",
+    "path": "/dream/pages",
+    "capability": null,
+    "scope": "read",
+    "params": [
+      {
+        "name": "after",
+        "type": "string",
+        "description": "The next of an earlier answer, for the pages after it."
+      }
+    ],
+    "summary": "The dream's own pages, the ones a person deleted too",
+    "humanOnly": true,
+    "why": "For Zeroth, with the key of its run; an agent lists documents with docs_listDocs."
+  },
+  {
+    "id": "docs_dreamFiles",
+    "method": "GET",
+    "path": "/dream/files",
+    "capability": null,
+    "scope": "read",
+    "params": [
+      {
+        "name": "folder",
+        "type": "string",
+        "description": "Only what is right inside this folder, with the folders in it. Empty for the top of the vault. Left out, the files of every folder."
+      },
+      {
+        "name": "after",
+        "type": "string",
+        "description": "The next of an earlier answer, for the files after it."
+      }
+    ],
+    "summary": "The files a run of the dream reads, a folder at a time or all of them",
+    "humanOnly": true,
+    "why": "For Zeroth, with the key of its run; an agent lists documents with docs_listDocs."
+  },
+  {
+    "id": "docs_dreamSearch",
+    "method": "POST",
+    "path": "/dream/search",
+    "capability": null,
+    "scope": "read",
+    "params": [
+      {
+        "name": "query",
+        "type": "string",
+        "description": "The words to look for: a question, a name, or a passage.",
+        "required": true
+      },
+      {
+        "name": "kind",
+        "type": "string",
+        "description": "Only documents (document), or only the dream's pages (page)."
+      },
+      {
+        "name": "limit",
+        "type": "number",
+        "description": "How many files, at most 50. 10 when left out."
+      }
+    ],
+    "summary": "Search the files a run of the dream reads, closest first",
+    "humanOnly": true,
+    "why": "For Zeroth, with the key of its run; an agent searches with docs_searchDocs."
+  },
+  {
+    "id": "docs_dreamFile",
+    "method": "GET",
+    "path": "/dream/files/:id",
+    "capability": null,
+    "scope": "read",
+    "params": [
+      {
+        "name": "version",
+        "type": "string",
+        "description": "A version an earlier read gave, or the number of one in the file's history, instead of the text as it is now."
+      },
+      {
+        "name": "from",
+        "type": "number",
+        "description": "The first line to read, counted from 1."
+      },
+      {
+        "name": "lines",
+        "type": "number",
+        "description": "How many lines to read."
+      }
+    ],
+    "summary": "Read a file for a run of the dream",
+    "humanOnly": true,
+    "why": "For Zeroth, with the key of its run; an agent reads a document with docs_readDoc."
+  },
+  {
+    "id": "docs_dreamFileHistory",
+    "method": "GET",
+    "path": "/dream/files/:id/history",
+    "capability": null,
+    "scope": "read",
+    "params": [
+      {
+        "name": "before",
+        "type": "number",
+        "description": "The older of an earlier answer, for the versions before it."
+      }
+    ],
+    "summary": "What happened to a file, for a run of the dream",
+    "humanOnly": true,
+    "why": "For Zeroth, with the key of its run; an agent asks docs_docTimeline."
+  },
+  {
+    "id": "docs_dreamDone",
+    "method": "POST",
+    "path": "/dream/done",
+    "capability": null,
+    "scope": "write",
+    "params": [
+      {
+        "name": "run",
+        "type": "string",
+        "description": "The run that ended.",
+        "required": true
+      }
+    ],
+    "summary": "Say a run of the dream is over; saved is false while there is more to save",
+    "humanOnly": true,
+    "why": "For Zeroth, with the key of its run."
   },
   {
     "id": "docs_conflicts",

@@ -138,8 +138,8 @@ beforeEach(async () => {
   confirmations = [];
   const doc = createDoc();
   for (let v = 0; v < 130; v++) appendVersion(doc, textAt(v), { author: v < 60 ? "Ada" : "Grace" });
-  acceptRevisions(doc, "all");
   setMarkdown(doc, textAt(129));
+  acceptRevisions(doc, "all", null);
   all = versionContents(doc);
   await saveCrdtSnapshot("doc_1", snapshot(doc));
   expect(archivedCount(stored())).toBe(80);
@@ -249,7 +249,10 @@ describe("a document with a long history through the API", () => {
   function build(accept: boolean): Y.Doc {
     const doc = createDoc();
     for (let v = 0; v < 400; v++) appendVersion(doc, textAt(v), { author: v < 300 ? "Ada" : "Grace" });
-    if (accept) acceptRevisions(doc, "all");
+    if (accept) {
+      setMarkdown(doc, textAt(399));
+      acceptRevisions(doc, "all", null);
+    }
     for (let v = 400; v < 450; v++) appendVersion(doc, v === 449 ? textAt(v) + "\nAda's last line.\n" : textAt(v), { author: v === 449 ? "Ada" : "Grace" });
     setMarkdown(doc, textAt(449) + "\nAda's last line.\n");
     return doc;

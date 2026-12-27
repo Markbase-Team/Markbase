@@ -2,12 +2,12 @@
 import "./setup";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { DocDream, VaultDream } from "@markbase/shared/docs";
+import type { DocDream, DreamRunDetail, DreamRuns } from "@markbase/shared/docs";
 
 // The Dream window follows a run while it is open and tells the shell when it
 // ends; the button in a document's header moves it into and out of Private.
 
-const json = vi.fn<(path: string, init?: RequestInit) => Promise<VaultDream>>();
+const json = vi.fn<(path: string, init?: RequestInit) => Promise<Partial<DreamRunDetail> | DreamRuns>>();
 vi.mock("@markbase/shared/api-client", () => ({ api: { json: (path: string, init?: RequestInit) => json(path, init), request: (path: string) => request(path) } }));
 /** The document list. */
 const request = vi.fn<(path: string) => Promise<Response>>();
@@ -20,7 +20,11 @@ const { DreamDialog, dreamLine } = await import("../../src/ui/dream-dialog");
 const { KnowledgeButton } = await import("../../src/ui/knowledge-button");
 const { fetchDocList, invalidateDocLists } = await import("../../src/ui/doc-list-fetch");
 
-const running = (done: number, total: number): VaultDream => ({ available: true, state: "running", startedAt: null, progress: { stage: "dream", done, total } });
+type Run = Parameters<typeof dreamLine>[0] & object;
+const running = (done: number, total: number): Run => ({ id: "r1", status: "running", error: null, ended_at: null, progress: { stage: "dream", done, total } });
+const ended = (error: string | null = null, ended_at: string | null = null): Run => ({ id: "r1", status: "completed", error, ended_at });
+/** The vault's runs, as the list answers. */
+const list = (...runs: Run[]) => ({ available: true, runs }) as DreamRuns;
 const tick = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 
 describe("the Dream window", () => {
@@ -44,7 +48,7 @@ describe("the Dream window", () => {
   afterEach(() => vi.useRealTimers());
 
   it("starts a dream, follows it, and says when its files are there", async () => {
-    json.mockResolvedValueOnce({ available: true, state: "never" });
+    json.mockResolvedValueOnce(list());
     await open();
     // Before anything is read: how much would be, and how to keep a file out.
     expect(request).toHaveBeenCalledWith("/api/v1/docs?vault=v1");
@@ -54,19 +58,20 @@ describe("the Dream window", () => {
     await tick(10_000);
     expect(json).toHaveBeenCalledTimes(1);
 
-    json.mockResolvedValueOnce(running(0, 3));
+    json.mockResolvedValueOnce({ id: "r1", status: "running" });
     fireEvent.click(button());
     await tick(0);
-    expect(json).toHaveBeenLastCalledWith("/api/v1/vaults/v1/dream", { method: "POST" });
-    expect(screen.getByText("Read 0 of 3 changed documents")).toBeTruthy();
+    expect(json).toHaveBeenLastCalledWith("/api/v1/vaults/v1/runs", { method: "POST" });
+    expect(screen.getByText("Getting ready")).toBeTruthy();
     expect(button().disabled).toBe(true);
 
     json.mockResolvedValueOnce(running(2, 3));
     await tick(3000);
+    expect(json).toHaveBeenLastCalledWith("/api/v1/vaults/v1/runs/r1", { cache: "no-store" });
     expect(screen.getByText("Read 2 of 3 changed documents")).toBeTruthy();
     expect(onFiles).not.toHaveBeenCalled();
 
-    json.mockResolvedValueOnce({ available: true, state: "idle", finishedAt: new Date().toISOString(), error: null });
+    json.mockResolvedValueOnce(ended(null, new Date().toISOString()));
     await tick(3000);
     expect(onFiles).toHaveBeenCalledTimes(1);
     expect(button().disabled).toBe(false);
@@ -77,7 +82,7 @@ describe("the Dream window", () => {
   });
 
   it("says how far comparing the documents is", () => {
-    const at = (stage: "dream" | "lint" | "check", done: number) => dreamLine({ available: true, state: "running", startedAt: null, progress: { stage, done, total: 3 } });
+    const at = (stage: "dream" | "lint" | "check", done: number) => dreamLine({ ...running(0, 3), progress: { stage, done, total: 3 } });
     expect(at("check", 1)).toBe("Compared 1 of 3 changed documents");
     expect(at("check", 3)).toBe("Saving what it found");
     expect(at("lint", 1)).toBe("Tidying the dream files");
@@ -88,21 +93,31 @@ describe("the Dream window", () => {
     request.mockRejectedValue(new Error("Offline"));
     await open();
     expect(screen.getByText("Offline")).toBeTruthy();
-    json.mockResolvedValueOnce({ available: true, state: "never" });
+    json.mockResolvedValueOnce(list());
     await tick(3000);
     expect(screen.queryByText("Offline")).toBeNull();
     // The list did not come either: the words without the numbers.
     expect(screen.getByTestId("first-dream").textContent).toMatch(/everything in Knowledge\. .*never reads Private\./);
-    json.mockRejectedValueOnce(new Error(""));
+    json.mockRejectedValueOnce(new Error("")).mockResolvedValueOnce(list());
     fireEvent.click(button());
     await tick(0);
     await tick(10_000);
     expect(screen.getByText("Couldn't start the dream.")).toBeTruthy();
-    expect(json).toHaveBeenCalledTimes(3);
+    expect(json).toHaveBeenCalledTimes(4);
+  });
+
+  it("follows the run someone started in another window", async () => {
+    json.mockResolvedValueOnce(list(ended()));
+    await open();
+    json.mockRejectedValueOnce(new Error("A run of this vault is going.")).mockResolvedValueOnce(list(running(0, 0))).mockResolvedValueOnce(running(1, 3));
+    fireEvent.click(button());
+    await tick(0);
+    expect(screen.getByText("Read 1 of 3 changed documents")).toBeTruthy();
+    expect(screen.queryByText("A run of this vault is going.")).toBeNull();
   });
 
   it("counts the files there are now, not the ones in a list read before", async () => {
-    json.mockResolvedValueOnce({ available: true, state: "never" });
+    json.mockResolvedValueOnce(list());
     request.mockResolvedValueOnce(Response.json({ docs: [] }));
     await fetchDocList("/api/v1/docs?vault=v1");
     await open();
@@ -110,14 +125,14 @@ describe("the Dream window", () => {
   });
 
   it("goes on asking however often it fails the same way", async () => {
-    json.mockResolvedValueOnce(running(0, 3)).mockRejectedValue(new Error("Offline"));
+    json.mockResolvedValueOnce(list(running(0, 3))).mockResolvedValueOnce(running(0, 3)).mockRejectedValue(new Error("Offline"));
     await open();
     for (let i = 0; i < 5; i++) await tick(3000);
-    expect(json).toHaveBeenCalledTimes(6);
+    expect(json).toHaveBeenCalledTimes(7);
   });
 
   it("says when there is no dream here, and drops an answer that comes after it closed", async () => {
-    json.mockResolvedValueOnce({ available: false });
+    json.mockResolvedValueOnce({ available: false, runs: [] });
     const first = await open();
     expect(screen.getByText("The dream is not set up here.")).toBeTruthy();
     first.unmount();
@@ -125,7 +140,7 @@ describe("the Dream window", () => {
     const second = await open();
     expect(screen.getByText("Couldn't ask how the dream is going.")).toBeTruthy();
     second.unmount();
-    for (const late of [() => Promise.resolve(running(0, 1)), () => Promise.reject(new Error("Offline"))]) {
+    for (const late of [() => Promise.resolve(list(ended())), () => Promise.reject(new Error("Offline"))]) {
       json.mockImplementationOnce(() => new Promise((r) => setTimeout(r, 1000)).then(late));
       const closed = await open();
       closed.unmount();
@@ -135,12 +150,12 @@ describe("the Dream window", () => {
   });
 
   it("puts each state in a line", () => {
-    const line = (d: VaultDream) => (d.available ? dreamLine(d) : null);
-    expect(line({ available: true, state: "idle", finishedAt: null, error: "Two documents could not be read." })).toBe("Two documents could not be read.");
-    expect(line({ available: true, state: "never" })).toBe("Nothing has been read yet.");
-    expect(line({ available: true, state: "idle", finishedAt: null, error: null })).toMatch(/up to date/);
-    expect(line({ available: true, state: "running", startedAt: null, progress: null })).toBe("Getting ready");
-    expect(line(running(3, 3))).toBe("Tidying the dream files");
+    expect(dreamLine(ended("Two documents could not be read."))).toBe("Two documents could not be read.");
+    expect(dreamLine(null)).toBe("Nothing has been read yet.");
+    expect(dreamLine(ended())).toMatch(/up to date/);
+    expect(dreamLine({ ...ended(), status: "stopped" })).toBe("The last run was stopped.");
+    expect(dreamLine({ ...running(0, 0), progress: null })).toBe("Getting ready");
+    expect(dreamLine(running(3, 3))).toBe("Tidying the dream files");
   });
 });
 

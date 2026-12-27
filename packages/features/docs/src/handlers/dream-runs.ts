@@ -1,0 +1,249 @@
+import { answerFailure } from "@markbase/shared/failure";
+import { getMarkdown, KNOWLEDGE, PRIVATE_FOLDER, type DreamFinding, type DreamPageSummary, type DreamRunDetail, type DreamRuns, type DreamRunSummary } from "@markbase/shared/docs";
+import { instanceUrlOf } from "@markbase/server/instance-url";
+import { checkDream, filesToRead, findingsOf, FREE_DOCUMENTS, getDocument, isUuid, livePages, readDocCrdt, runOfVault, runsOf, startDream, stopDream, zerothConfigured, type DreamRunRow, type RunRefusal } from "../server";
+import { endpoint } from "./define";
+import { docLink } from "./doc-link";
+import { json } from "./respond";
+import { ownVault, vaultIn } from "./vaults";
+
+// A vault's dream, for everyone who runs one: the app, the command line, an
+// agent, or a developer with a key. Start a run, follow it, and read what it
+// changed, what it found and the pages it keeps. Anyone in the vault may read
+// them; its owner starts and stops runs, which cost money.
+
+/** Where this instance answers a run's reads. */
+export const dreamSourceUrl = (req: Request): string => `${instanceUrlOf(req.headers)}/api/v1/dream`;
+
+const REFUSALS: Record<"nothing_to_read" | RunRefusal, [string, number]> = {
+  nothing_to_read: [`There is nothing in ${KNOWLEDGE} to read. Write something, or move a document out of ${PRIVATE_FOLDER}, first.`, 409],
+  free_run_used: ["This account has had its free dream. Contact us to run more.", 402],
+  too_many_documents: [`The free dream reads up to ${FREE_DOCUMENTS} documents, and this vault has more. Use a smaller vault, or contact us.`, 402],
+  too_many_today: ["Today's free dreams are used up. Try again tomorrow.", 429],
+};
+
+/** Why a dream did not start, with a `code` for a program. */
+export function refusal(why: "nothing_to_read" | RunRefusal): Response {
+  const [error, status] = REFUSALS[why];
+  return json({ error, code: why }, status);
+}
+
+const noDream = () => json({ error: "This instance has no dream set up." }, 404);
+const noRun = () => json({ error: "This vault has no such run." }, 404);
+const noPage = () => json({ error: "The dream has no such page in this vault." }, 404);
+
+const summaryOf = (row: DreamRunRow): DreamRunSummary => ({
+  id: row.id,
+  status: row.status,
+  error: row.error,
+  ended_by: row.ended_by,
+  started_at: row.started_at,
+  ended_at: row.ended_at,
+  documents_read: row.documents_read,
+  pages_changed: row.changed_pages.length,
+  findings: { new: row.new_findings.length, resolved: row.resolved_findings },
+});
+
+/** A run with what it changed, by the names things have now. */
+async function detailOf(vaultId: string, row: DreamRunRow, progress: DreamRunDetail["progress"]): Promise<DreamRunDetail> {
+  const [files, pages] = await Promise.all([filesToRead(vaultId, [...new Set([...row.changed_documents, ...row.failed_documents.map((f) => f.id).filter(isUuid)])]), livePages(vaultId)]);
+  const byPage = new Map(pages.map((p) => [p.pageId, p]));
+  return {
+    ...summaryOf(row),
+    progress,
+    changes: {
+      documents: row.changed_documents.flatMap((id) => (files.has(id) ? [{ id, title: files.get(id)!.title }] : [])),
+      pages: row.changed_pages.flatMap(({ id, status }) => {
+        const page = byPage.get(id);
+        return page ? [{ id: page.docId, title: page.title, status }] : [];
+      }),
+      findings: row.new_findings,
+    },
+    failed: row.failed_documents.flatMap(({ id, error }) => (files.has(id) ? [{ id, title: files.get(id)!.title, error }] : [])),
+  };
+}
+
+// POST — start a run. A run in progress is named, not joined.
+export const startRunEndpoint = endpoint({
+  id: "docs_startRun",
+  method: "POST",
+  path: "/vaults/:id/runs",
+  capability: null,
+  connectionAccess: "editor",
+  scope: "write",
+  summary: "Start a run of a vault's dream",
+  humanOnly: true,
+  why: "A dream costs money, so a person starts it, or a program they wrote.",
+}, async (req, { id }, a) => {
+  const own = await ownVault(id, a.actor.userId);
+  if ("error" in own) return own.error;
+  if (!zerothConfigured()) return noDream();
+  try {
+    const started = await startDream(own.vault, dreamSourceUrl(req));
+    if ("refused" in started) return refusal(started.refused);
+    if (started.already) return json({ error: "A run of this vault is going.", code: "already_running", run_id: started.run }, 409);
+    return json({ id: started.run, status: "running" } satisfies Pick<DreamRunSummary, "id" | "status">, 202);
+  } catch (e) {
+    return answerFailure("docs_startRun", e, { kind: "upstream" });
+  }
+});
+
+// GET — the vault's runs.
+export const listRunsEndpoint = endpoint({
+  id: "docs_listRuns",
+  method: "GET",
+  path: "/vaults/:id/runs",
+  capability: null,
+  scope: "read",
+  summary: "List the runs of a vault's dream, newest first",
+  skill: {
+    whenToUse: "To see when the dream last read a vault, whether a run is going, and how much each changed.",
+    input: "(nothing)",
+    output: "{ available, runs: [{ id, status: running | completed | failed | stopped, error, ended_by, started_at, ended_at, documents_read, pages_changed, findings: { new, resolved } }] }",
+    example: `curl -s -H "$AUTH" -H "$CLIENT" "$BASE/vaults/$VAULT_ID/runs" | jq '.runs[0]'`,
+  },
+}, async (_req, { id }, a) => {
+  const at = await vaultIn(id, a.actor.userId);
+  if ("error" in at) return at.error;
+  if (!zerothConfigured()) return json({ available: false, runs: [] } satisfies DreamRuns);
+  try {
+    return json({ available: true, runs: (await runsOf(id)).map(summaryOf) } satisfies DreamRuns);
+  } catch (e) {
+    return answerFailure("docs_listRuns", e);
+  }
+});
+
+// GET — one run. Asking about one that has just ended saves what it found.
+export const readRunEndpoint = endpoint({
+  id: "docs_readRun",
+  method: "GET",
+  path: "/vaults/:id/runs/:run",
+  capability: null,
+  scope: "read",
+  summary: "Read one run of a vault's dream: how far it is, or what it changed",
+  skill: {
+    whenToUse: "To follow a run that is going, or to see which documents, pages and findings a finished one changed.",
+    input: "(nothing)",
+    output: "the run as docs_listRuns gives it, with progress: { stage, done, total } | null, changes: { documents: [{ id, title }], pages: [{ id, title, status }], findings: [id] } and failed: [{ id, title, error }]",
+    example: `curl -s -H "$AUTH" -H "$CLIENT" "$BASE/vaults/$VAULT_ID/runs/$RUN_ID" | jq '.changes'`,
+  },
+}, async (_req, { id, run }, a) => {
+  const at = await vaultIn(id, a.actor.userId);
+  if ("error" in at) return at.error;
+  if (!isUuid(run)) return noRun();
+  try {
+    let row = await runOfVault(id, run);
+    if (!row) return noRun();
+    let progress: DreamRunDetail["progress"] = null;
+    if (row.status === "running") {
+      const now = await checkDream(id);
+      if (now.state === "running") progress = now.progress;
+      else row = (await runOfVault(id, run)) ?? row;
+    }
+    return json((await detailOf(id, row, progress)) satisfies DreamRunDetail);
+  } catch (e) {
+    return answerFailure("docs_readRun", e, { kind: "upstream" });
+  }
+});
+
+// DELETE — stop a run that is going. It stays in the list.
+export const stopRunEndpoint = endpoint({
+  id: "docs_stopRun",
+  method: "DELETE",
+  path: "/vaults/:id/runs/:run",
+  capability: null,
+  connectionAccess: "editor",
+  scope: "write",
+  summary: "Stop a run of a vault's dream",
+  humanOnly: true,
+  why: "Who starts a dream stops it.",
+}, async (_req, { id, run }, a) => {
+  const own = await ownVault(id, a.actor.userId);
+  if ("error" in own) return own.error;
+  if (!isUuid(run)) return noRun();
+  try {
+    if (!(await runOfVault(id, run))) return noRun();
+    if (!(await stopDream(id, run))) return json({ error: "This run is over.", code: "already_over" }, 409);
+    return json({ id: run, status: "stopped" } satisfies Pick<DreamRunSummary, "id" | "status">);
+  } catch (e) {
+    return answerFailure("docs_stopRun", e, { kind: "upstream" });
+  }
+});
+
+// GET — every place the dream found two documents of the vault disagree.
+export const listFindingsEndpoint = endpoint({
+  id: "docs_listFindings",
+  method: "GET",
+  path: "/vaults/:id/findings",
+  capability: null,
+  scope: "read",
+  summary: "List a vault's findings: where its dream saw two documents disagree",
+  skill: {
+    whenToUse: "To find outdated or conflicting facts across a vault, with the exact passages and what each should say. An open one waits for a person to choose; a changed one was corrected as a tracked change.",
+    input: "(nothing)",
+    output: "{ findings: [{ id, kind: conflict | outdated, state: open | changed | settled, reason, created_at, targets: [{ in: document | page, id, title, anchor: { exact, prefix, suffix, line } | null, new_text }], evidence: [{ in, id, title, anchor }] }] }",
+    example: `curl -s -H "$AUTH" -H "$CLIENT" "$BASE/vaults/$VAULT_ID/findings" | jq '.findings[] | select(.state == "open")'`,
+  },
+}, async (_req, { id }, a) => {
+  const at = await vaultIn(id, a.actor.userId);
+  if ("error" in at) return at.error;
+  try {
+    return json({ findings: await findingsOf(id) } satisfies { findings: DreamFinding[] });
+  } catch (e) {
+    return answerFailure("docs_listFindings", e);
+  }
+});
+
+// GET — the pages the dream keeps about the vault.
+export const listPagesEndpoint = endpoint({
+  id: "docs_listPages",
+  method: "GET",
+  path: "/vaults/:id/pages",
+  capability: null,
+  scope: "read",
+  summary: "List a vault's pages: what its dream keeps about each subject",
+  skill: {
+    whenToUse: "To get an overview of a vault before reading its documents: each page gathers what they say about one subject.",
+    input: "(nothing)",
+    output: "{ pages: [{ id, title, path, updated_at, url }] }",
+    example: `curl -s -H "$AUTH" -H "$CLIENT" "$BASE/vaults/$VAULT_ID/pages" | jq '.pages[].title'`,
+  },
+}, async (req, { id }, a) => {
+  const at = await vaultIn(id, a.actor.userId);
+  if ("error" in at) return at.error;
+  try {
+    const pages = (await livePages(id)).filter((p) => !p.moved);
+    return json({ pages: pages.map(({ docId: page, title, path, updated_at }) => ({ id: page, title, path, updated_at, url: docLink(req, a.actor.userId, { id: page, owner_id: at.vault.owner_id, vault_id: id }, at.role === "member") }) satisfies DreamPageSummary & { url: string }) });
+  } catch (e) {
+    return answerFailure("docs_listPages", e);
+  }
+});
+
+// GET — one of them, with its text.
+export const readPageEndpoint = endpoint({
+  id: "docs_readPage",
+  method: "GET",
+  path: "/vaults/:id/pages/:page",
+  capability: null,
+  scope: "read",
+  summary: "Read a vault's page: what its documents say about one subject, with sources",
+  skill: {
+    whenToUse: "To answer from what a whole vault says about a subject, with a source to quote for each line.",
+    input: "(nothing)",
+    output: "{ page: { id, title, path, updated_at, url, content } }",
+    example: `curl -s -H "$AUTH" -H "$CLIENT" "$BASE/vaults/$VAULT_ID/pages/$PAGE_ID" | jq -r '.page.content'`,
+  },
+}, async (req, { id, page: pageId }, a) => {
+  const at = await vaultIn(id, a.actor.userId);
+  if ("error" in at) return at.error;
+  try {
+    const page = (await livePages(id)).find((p) => p.docId === pageId);
+    const row = page && (await getDocument(page.docId));
+    if (!page || !row) return noPage();
+    const { title, path, updated_at } = page;
+    const content = await readDocCrdt(row.id, row.content, getMarkdown);
+    return json({ page: { id: row.id, title, path, updated_at, url: docLink(req, a.actor.userId, row, at.role === "member"), content } });
+  } catch (e) {
+    return answerFailure("docs_readPage", e);
+  }
+});

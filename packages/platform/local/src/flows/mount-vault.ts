@@ -102,10 +102,9 @@ export type MountVaultResult =
  */
 function refusal(verdict: Exclude<MountVerdict, { ok: true }>): string {
   if (verdict.reason === "other-vault") {
-    return (
-      "That folder already belongs to another vault. Pick an empty folder, " +
-      "or one belonging to the vault you chose."
-    );
+    // Both, because the marker is all that was read: the vault may be this
+    // account's, another's, or one that is no longer synced here.
+    return "This folder is already linked to another vault, in this account or a different one. Pick another folder.";
   }
   const { clashName, clashDir } = verdict;
   switch (verdict.relation) {

@@ -14,7 +14,7 @@ export const appFunnel = defineFunnelEvents(
   "account.sign_in",
   /** An agent was given a key: through a connector ("mcp") or made in the dashboard ("web"). props.provider when known. */
   "agent.connect",
-  /** The server made an account's first vault for it, because it signed up through a connector and never opened the app. */
+  /** The server made an account's first vault for it: on the website ("web"), or because it signed up through a connector and never opened the app ("mcp"). */
   "vault.provision",
   /**
    * Someone opened the app: in the browser ("web"), the desktop app

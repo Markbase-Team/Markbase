@@ -9,6 +9,7 @@ import {
   emptyDocJson,
   getMarkdown,
   markdownToDoc,
+  ownHistory,
   retitleLeadingH1,
   setMarkdown,
   accountOf,
@@ -28,6 +29,8 @@ import {
   listSharedDocumentsForUser,
   listTabs,
   ownerDisplayName,
+  oncePerDoc,
+  personOf,
   pathFollowingTitle,
   readDocCrdt,
   removeMember,
@@ -248,6 +251,10 @@ export const createDocEndpoint = endpoint({
   return json({ doc: { ...(viaMcp(req) ? forAgent(created) : created), url: docLink(req, a.actor.userId, created) } }, 201);
 });
 
+// The same for everyone who reads the document at once (readDocCrdt).
+const docJsonOf = oncePerDoc(derivedDoc);
+const historyOf = oncePerDoc(ownHistory);
+
 // GET — the document: its markdown and the editor's first frame (doc_json),
 // both derived from the CRDT, and the caller's capability.
 export const readDocEndpoint = endpoint({
@@ -259,7 +266,7 @@ export const readDocEndpoint = endpoint({
   summary: "Read one document (markdown + current version)",
   skill: {
     whenToUse:
-      "Always read before you edit — you quote from the current text. Every edit, yours included, takes effect at once and stays a revision until someone accepts or rejects it: `revisions` says what changed, when and by whom; `content` is the text as it stands. When there is `unconfirmed`, ask the person about that text before you rely on it.",
+      "Always read before you edit — you quote from the current text. Every edit, yours included, takes effect at once and stays a revision until someone accepts or rejects it: `revisions` says what changed, when and by whom, without what the person you work for typed themselves; `content` is the text as it stands. When there is `unconfirmed`, ask the person about that text before you rely on it.",
     input: "",
     output: '{ doc: { id, title, url, content: markdown, version }, revisions: [{ id, kind: added | changed | format | removed, was, now, at, by: [{ name, agent }], edits }], tracking, revisions_base, unconfirmed?: { note, passages? }, capability }',
     example: `curl -s -H "$AUTH" -H "$CLIENT" "$BASE/docs/$ID" | jq -r '.doc.content'`,
@@ -282,6 +289,7 @@ export const readDocEndpoint = endpoint({
   const derive = new URL(req.url).searchParams.get("derive") !== "0";
   const canReview = atLeast(auth.capability, "editor");
   const forAnAgent = viaMcp(req) || auth.actor.kind === "agent";
+  const viewer = await personOf(auth.actor);
 
   // An agent's read is counted for the document's "Read by agents" tally with
   // no line here: every call to this endpoint is recorded as it is answered
@@ -291,11 +299,11 @@ export const readDocEndpoint = endpoint({
     derive
       ? readDocCrdt(id, auth.doc.content, (doc) => ({
           content: getMarkdown(doc),
-          doc_json: derivedDoc(doc),
+          doc_json: docJsonOf(doc),
           // Track changes: what is not accepted yet, and who did it. For
           // those who can edit; a viewer reads the text as it stands, and
           // their agent is told which of it nobody has confirmed.
-          review: canReview || forAnAgent ? revisionsAnswer(doc) : null,
+          review: canReview || forAnAgent ? revisionsAnswer(doc, viewer, historyOf(doc)) : null,
         }))
       : Promise.resolve({
           content: auth.doc.content,

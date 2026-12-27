@@ -499,7 +499,8 @@ export class VaultSync {
     return this.versions.record(
       {
         ...(this.author === null ? {} : { author: this.author }),
-        ...(agents.length > 0 ? { agents, mixed: person } : {}),
+        // No agent said it wrote the file. It may still have been one, so it is not the author's own typing.
+        ...(agents.length > 0 ? { agents, mixed: person } : { onDisk: true }),
       },
       now
     );

@@ -188,6 +188,25 @@ describe("publishedTabText", () => {
 const OWNER: Actor = { kind: "user", userId: "owner_1", name: "Jessie" };
 
 describe("publishing pins a version", () => {
+  it("publishes what the publisher typed, and not what a teammate did", async () => {
+    const { getPublishedTabs, publishDocument } = await import("../src/server/publish");
+    const { restore } = await import("@markbase/shared/docs/sync");
+    const { listVersions, noteTypist } = await import("@markbase/shared/docs");
+    for (const [name, shown] of [[OWNER.name, "# Launch Post\n\nTyped just now.\n"], ["Sam", "# Launch Post\n"]]) {
+      crdt.clear();
+      rows.splice(0, rows.length, row({ published_at: null, public_slug: null }));
+      crdt.set("d1", crdtOf("# Launch Post\n"));
+      const { slug } = await publishDocument("d1", OWNER);
+      const live = restore(crdt.get("d1")!);
+      noteTypist(live, name);
+      setMarkdown(live, "# Launch Post\n\nTyped just now.\n", "editor");
+      crdt.set("d1", snapshot(live));
+      await publishDocument("d1", OWNER);
+      expect((await getPublishedTabs(slug))?.tabs[0].content).toBe(shown);
+      expect(listVersions(restore(crdt.get("d1")!)).at(-1)).toMatchObject({ author: name, label: "Published" });
+    }
+  });
+
   it("publishes the accepted text and keeps showing it after more edits", async () => {
     const { getPublishedTabs, publishDocument, publishVersions } = await import("../src/server/publish");
     rows.push(row({ published_at: null, public_slug: null }));
@@ -218,7 +237,7 @@ describe("publishing pins a version", () => {
     // Accepted, it is published the next time.
     const { acceptRevisions } = await import("@markbase/shared/docs");
     const reviewed = restore(crdt.get("d1")!);
-    acceptRevisions(reviewed, "all");
+    acceptRevisions(reviewed, "all", null);
     crdt.set("d1", snap(reviewed));
     expect((await publishDocument("d1", OWNER)).version).toBe(1);
     expect((await getPublishedTabs(slug))?.tabs[0].content).toContain("half-finished thought");

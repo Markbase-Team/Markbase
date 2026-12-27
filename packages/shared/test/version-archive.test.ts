@@ -3,6 +3,8 @@ import * as Y from "yjs";
 import {
   acceptRevisions,
   appendVersion,
+  ownHistory,
+  setMarkdown,
   archiveOldVersions,
   archivedCount,
   ArchivedVersionError,
@@ -55,6 +57,12 @@ function docWith(n: number): Y.Doc {
   return doc;
 }
 
+/** Accept everything, with the document saying what its last version does. */
+function acceptAll(doc: Y.Doc): void {
+  setMarkdown(doc, ownHistory(doc).at(-1)!.content);
+  acceptRevisions(doc, "all", null);
+}
+
 /**
  * A document with `n` versions by three writers, some of them only
  * cosmetic, some setting a property: what line credit, status and the
@@ -69,7 +77,7 @@ function mixedDoc(n: number): Y.Doc {
     const props = v % 11 === 10 ? `---\nstatus: draft${v}\n---\n\n` : "";
     appendVersion(doc, props + body, who);
   }
-  acceptRevisions(doc, "all");
+  acceptAll(doc);
   return doc;
 }
 
@@ -88,7 +96,7 @@ describe("archiveOldVersions", () => {
 
   it("moves the oldest out at a keyframe, keeps the newest, and every index stays where it was", () => {
     const doc = docWith(130);
-    acceptRevisions(doc, "all");
+    acceptAll(doc);
     const before = versionContents(doc);
 
     const archived = archiveOldVersions(doc);
@@ -143,7 +151,7 @@ describe("archiveOldVersions", () => {
     const doc = mixedDoc(260);
     const once = archiveOldVersions(doc);
     for (let v = 260; v < 420; v++) appendVersion(doc, textAt(v), { author: v % 2 ? "Bo" : "Cy" });
-    acceptRevisions(doc, "all");
+    acceptAll(doc);
     const credit = lineCredit(doc);
     const changed = lastMeaningfulChangeOf(doc);
     const counted = changesThrough(doc, once.length);
@@ -176,7 +184,7 @@ describe("archiveOldVersions", () => {
 
   it("shrinks what the CRDT carries", () => {
     const doc = docWith(400);
-    acceptRevisions(doc, "all");
+    acceptAll(doc);
     const size = snapshot(doc).length;
     archiveOldVersions(doc);
     expect(snapshot(doc).length).toBeLessThan(size / 3);
@@ -189,7 +197,7 @@ describe("archiveOldVersions", () => {
     expect(archiveOldVersions(doc)).toEqual([]);
 
     // Accepted at 120: the cut stops at the keyframe at or before it.
-    acceptRevisions(doc, "all");
+    acceptAll(doc);
     for (let v = 150; v < 160; v++) appendVersion(doc, textAt(v));
     const review = readReview(doc)!;
     expect(review.since).toBe(149);
@@ -201,7 +209,7 @@ describe("archiveOldVersions", () => {
 
   it("counts since in the whole history on a later archive too", () => {
     const doc = docWith(260);
-    acceptRevisions(doc, "all");
+    acceptAll(doc);
     expect(readReview(doc)!.since).toBe(259);
     archiveOldVersions(doc);
     expect(archivedCount(doc)).toBe(200);
@@ -214,13 +222,13 @@ describe("archiveOldVersions", () => {
 
   it("archives nothing when no keyframe is in reach", () => {
     const doc = docWith(130);
-    acceptRevisions(doc, "all");
+    acceptAll(doc);
     expect(archiveOldVersions(doc, { keep: 125, at: 100 })).toEqual([]);
   });
 
   it("writes a pinned version's text into the pin before it goes", () => {
     const doc = docWith(130);
-    acceptRevisions(doc, "all");
+    acceptAll(doc);
     pinVersion(doc, 5);
     expect(pinnedText(doc)).toBeNull();
     archiveOldVersions(doc);
@@ -231,13 +239,13 @@ describe("archiveOldVersions", () => {
 
   it("leaves a pin alone when it already has its text or is not archived", () => {
     const doc = docWith(130);
-    acceptRevisions(doc, "all");
+    acceptAll(doc);
     pinText(doc, 5, "chosen text");
     archiveOldVersions(doc);
     expect(pinnedText(doc)).toBe("chosen text");
 
     const recent = docWith(130);
-    acceptRevisions(recent, "all");
+    acceptAll(recent);
     pinVersion(recent, 120);
     archiveOldVersions(recent);
     expect(pinnedText(recent)).toBeNull();
@@ -248,7 +256,7 @@ describe("archiveOldVersions", () => {
 describe("reading the archive", () => {
   function archivedDoc(): { doc: Y.Doc; archived: ArchivedVersion[]; all: string[] } {
     const doc = docWith(130);
-    acceptRevisions(doc, "all");
+    acceptAll(doc);
     const all = versionContents(doc);
     return { doc, archived: archiveOldVersions(doc), all };
   }
@@ -397,7 +405,7 @@ describe("archivedCount", () => {
 describe("a document whose old versions were archived", () => {
   it("is followed by the version tracker from its newest version", () => {
     const doc = docWith(130);
-    acceptRevisions(doc, "all");
+    acceptAll(doc);
     archiveOldVersions(doc);
     const tracker = new VersionTracker(doc, "me");
     expect(tracker.lastVersionContent).toBe(textAt(129));

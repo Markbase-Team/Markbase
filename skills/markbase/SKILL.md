@@ -71,7 +71,7 @@ concurrently; re-read and re-apply. If you have a real question for the human,
 ## Text nobody has confirmed
 
 Every edit takes effect at once and stays marked until someone accepts or
-rejects it. When a document you read has some, the answer starts with
+rejects it, except to the person who typed it. When a document you read has some, the answer starts with
 `unconfirmed`: a note, and which passages (`revisions`, or `passages` when you
 may only view). Tell the person that text is unconfirmed and ask them before you
 rely on it. If you can edit the document, accept or reject it as they say.
@@ -130,6 +130,11 @@ Each endpoint lists the **minimum role** it needs. Roles are ranked `owner > edi
 | `POST   $BASE/docs/:id/revisions/accept` | editor | Accept revisions: keep the text, drop the mark |
 | `POST   $BASE/docs/:id/revisions/reject` | editor | Reject revisions: put the accepted text back |
 | `PUT    $BASE/docs/:id/tracking` | editor | Turn track changes on or off |
+| `GET    $BASE/vaults/:id/runs` | signed-in | List the runs of a vault's dream, newest first |
+| `GET    $BASE/vaults/:id/runs/:run` | signed-in | Read one run of a vault's dream: how far it is, or what it changed |
+| `GET    $BASE/vaults/:id/findings` | signed-in | List a vault's findings: where its dream saw two documents disagree |
+| `GET    $BASE/vaults/:id/pages` | signed-in | List a vault's pages: what its dream keeps about each subject |
+| `GET    $BASE/vaults/:id/pages/:page` | signed-in | Read a vault's page: what its documents say about one subject, with sources |
 | `GET    $BASE/vaults/:id/trash` | owner | Your documents in a vault's trash, newest first |
 | `POST   $BASE/docs/:id/untrash` | owner | Take a deleted document out of the trash |
 | `GET    $BASE/me` | signed-in | Whose key this is: the owner's id and name, and the connection |
@@ -184,7 +189,7 @@ curl -s -X POST -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' \
 ### Read one document (markdown + current version)
 `GET /docs/:id` · role: **viewer** · scope: read
 
-- **When:** Always read before you edit — you quote from the current text. Every edit, yours included, takes effect at once and stays a revision until someone accepts or rejects it: `revisions` says what changed, when and by whom; `content` is the text as it stands. When there is `unconfirmed`, ask the person about that text before you rely on it.
+- **When:** Always read before you edit — you quote from the current text. Every edit, yours included, takes effect at once and stays a revision until someone accepts or rejects it: `revisions` says what changed, when and by whom, without what the person you work for typed themselves; `content` is the text as it stands. When there is `unconfirmed`, ask the person about that text before you rely on it.
 - **Output:** { doc: { id, title, url, content: markdown, version }, revisions: [{ id, kind: added | changed | format | removed, was, now, at, by: [{ name, agent }], edits }], tracking, revisions_base, unconfirmed?: { note, passages? }, capability }
 
 ```bash
@@ -282,7 +287,7 @@ curl -s -X POST -H "$AUTH" -H "$CLIENT" "$BASE/docs/$ID/verify"
 ### Timeline: what happened to the document, who last checked it, what changed since
 `GET /docs/:id/timeline` · role: **viewer** · scope: read
 
-- **When:** To see what happened to a document before relying on it or changing it: every edit with its new text, every property change, who checked it and when, and the pull requests and incidents linked to it, with the tools' own times. changes_since counts what outdates the text since the last check; changed_blocks are the blocks of the text that changed since. changes says what changed in each block and who changed it: by default the pending revisions (track changes: every edit stays one until someone accepts or rejects it), or since version `since`, or since the last check with since=check.
+- **When:** To see what happened to a document before relying on it or changing it: every edit with its new text, every property change, who checked it and when, and the pull requests and incidents linked to it, with the tools' own times. changes_since counts what outdates the text since the last check; changed_blocks are the blocks of the text that changed since. changes says what changed in each block and who changed it: by default the pending revisions (track changes: every edit stays one until someone accepts or rejects it, except to the person who typed it), or since version `since`, or since the last check with since=check.
 - **Input:** `?since=<version index> | check (optional); ?before=<version index> for the edits before the ones listed`
 - **Output:** { events: [{ id, kind, source, at, actor: { name, agent }, title?, ref?, url?, fields, link }], last_check: { id, by, name, at, version } | null, changes_since, changed_blocks: [number], changes: { mode, since, from, latest, created, units: [{ index, kind, was, authors, edits, churn }], removed: [{ before, texts, authors, at }], total }, review?: { tracking, base }, older? } — events list the newest 200 versions' edits; older, when set, is the version to ask ?before= with for the ones before. With ?before: { events, older? }
 
@@ -383,12 +388,67 @@ curl -s -X POST -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' \
 ### Turn track changes on or off
 `PUT /docs/:id/tracking` · role: **editor** · scope: write
 
-- **When:** Only when the person asks. Tracking is on by default: every edit stays a revision until someone accepts or rejects it.
+- **When:** Only when the person asks. Tracking is on by default: every edit stays a revision until someone accepts or rejects it, except to the person who typed it.
 - **Input:** `{ on: boolean }`
 - **Output:** { revisions, tracking, base }
 
 ```bash
 curl -s -X PUT -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' -d '{"on":false}' "$BASE/docs/$ID/tracking"
+```
+
+### List the runs of a vault's dream, newest first
+`GET /vaults/:id/runs` · role: **signed-in** · scope: read
+
+- **When:** To see when the dream last read a vault, whether a run is going, and how much each changed.
+- **Input:** `(nothing)`
+- **Output:** { available, runs: [{ id, status: running | completed | failed | stopped, error, ended_by, started_at, ended_at, documents_read, pages_changed, findings: { new, resolved } }] }
+
+```bash
+curl -s -H "$AUTH" -H "$CLIENT" "$BASE/vaults/$VAULT_ID/runs" | jq '.runs[0]'
+```
+
+### Read one run of a vault's dream: how far it is, or what it changed
+`GET /vaults/:id/runs/:run` · role: **signed-in** · scope: read
+
+- **When:** To follow a run that is going, or to see which documents, pages and findings a finished one changed.
+- **Input:** `(nothing)`
+- **Output:** the run as docs_listRuns gives it, with progress: { stage, done, total } | null, changes: { documents: [{ id, title }], pages: [{ id, title, status }], findings: [id] } and failed: [{ id, title, error }]
+
+```bash
+curl -s -H "$AUTH" -H "$CLIENT" "$BASE/vaults/$VAULT_ID/runs/$RUN_ID" | jq '.changes'
+```
+
+### List a vault's findings: where its dream saw two documents disagree
+`GET /vaults/:id/findings` · role: **signed-in** · scope: read
+
+- **When:** To find outdated or conflicting facts across a vault, with the exact passages and what each should say. An open one waits for a person to choose; a changed one was corrected as a tracked change.
+- **Input:** `(nothing)`
+- **Output:** { findings: [{ id, kind: conflict | outdated, state: open | changed | settled, reason, created_at, targets: [{ in: document | page, id, title, anchor: { exact, prefix, suffix, line } | null, new_text }], evidence: [{ in, id, title, anchor }] }] }
+
+```bash
+curl -s -H "$AUTH" -H "$CLIENT" "$BASE/vaults/$VAULT_ID/findings" | jq '.findings[] | select(.state == "open")'
+```
+
+### List a vault's pages: what its dream keeps about each subject
+`GET /vaults/:id/pages` · role: **signed-in** · scope: read
+
+- **When:** To get an overview of a vault before reading its documents: each page gathers what they say about one subject.
+- **Input:** `(nothing)`
+- **Output:** { pages: [{ id, title, path, updated_at, url }] }
+
+```bash
+curl -s -H "$AUTH" -H "$CLIENT" "$BASE/vaults/$VAULT_ID/pages" | jq '.pages[].title'
+```
+
+### Read a vault's page: what its documents say about one subject, with sources
+`GET /vaults/:id/pages/:page` · role: **signed-in** · scope: read
+
+- **When:** To answer from what a whole vault says about a subject, with a source to quote for each line.
+- **Input:** `(nothing)`
+- **Output:** { page: { id, title, path, updated_at, url, content } }
+
+```bash
+curl -s -H "$AUTH" -H "$CLIENT" "$BASE/vaults/$VAULT_ID/pages/$PAGE_ID" | jq -r '.page.content'
 ```
 
 ### Your documents in a vault's trash, newest first

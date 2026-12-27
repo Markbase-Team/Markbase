@@ -4,7 +4,7 @@ import { api } from "@markbase/shared/api-client";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useDocsPorts } from "./ports";
 import { CachedCopyBadge, useCachedCopy } from "./use-cached-copy";
-import { Activity, ChartColumn, ChevronDown, ChevronUp, Code2, Eye, MessageSquare, Search, X } from "lucide-react";
+import { Activity, ChartColumn, ChevronDown, ChevronUp, Code2, Eye, MessageSquare, Radio, Search, X } from "lucide-react";
 import { ClaudeMark } from "./claude-mark";
 import {
   getMarkdown,
@@ -31,6 +31,8 @@ import { CommentsPanel } from "./comments-panel";
 import { DocAnalytics } from "./doc-analytics";
 import { quoteProbe, useQuoteJump } from "./quote-jump";
 import { DocTimeline } from "./doc-timeline";
+import { LivePanel } from "./live-panel";
+import { useLiveWriters } from "./use-live-writers";
 import { useDocTimeline } from "./use-doc-timeline";
 import { useConflicts } from "./use-conflicts";
 import { useInlineChanges, type ReviewWay } from "./use-inline-changes";
@@ -152,24 +154,6 @@ export function DocView({
   const editable = capability === "owner" || capability === "editor";
   const canComment = editable || capability === "commenter";
   const isGuest = Boolean(shareToken);
-
-  /**
-   * Open the agent panel — connecting Claude first, if it isn't yet.
-   *
-   * This is the moment the app first NEEDS Claude, so it's the moment to ask. On
-   * the desktop the shell answers `ready:false` and raises its own sign-in window;
-   * we leave the panel shut so the user isn't looking at a chat box that cannot
-   * answer them. On the web there is no agent port and this is a plain tab
-   * switch, exactly as before.
-   */
-  const ports = useDocsPorts();
-  const openClaudePanel = async (): Promise<void> => {
-    if (ports.agent) {
-      const { ready } = await ports.agent.ensureReady();
-      if (!ready) return;
-    }
-    onPanelTabChange("claude");
-  };
 
   // Which version is open in the main area (CRDT history), or null while editing.
   const [previewIndex, setPreviewIndex] = useState<number | null>(null);
@@ -407,6 +391,7 @@ export function DocView({
   // the versions alone, and only while it is the tab open.
   const fromServer = !isGuest && timeline.available;
   const versionsHere = useDocVersions(activeTabId, showAside && panelTab === "timeline" && !fromServer);
+  const live = useLiveWriters(activeTabId, showAside && panelTab === "live");
   const changeView = useInlineChanges(activeTabId, timeline.timeline, userName, timeline.refresh);
   // Accepting every revision is reading the text and standing by it: it is
   // also the check the Timeline shows, so nobody confirms twice.
@@ -678,10 +663,13 @@ export function DocView({
                   >
                     <MessageSquare className="size-4" />
                   </TabButton>
+                  <TabButton active={panelTab === "live"} onClick={() => onPanelTabChange("live")} label="Live">
+                    <Radio className="size-4" />
+                  </TabButton>
                   {!isGuest && vaultId && (
                     <TabButton
                       active={panelTab === "claude"}
-                      onClick={() => void openClaudePanel()}
+                      onClick={() => onPanelTabChange("claude")}
                       label="Claude Code"
                     >
                       <ClaudeMark className="size-4" />
@@ -727,6 +715,8 @@ export function DocView({
                   ) : panelTab === "analytics" ? (
                     // The ACTIVE subtab's document: reads and line credit are per file.
                     <DocAnalytics key={activeTabId} docId={activeTabId} />
+                  ) : panelTab === "live" ? (
+                    <LivePanel live={live} />
                   ) : (
                     <CommentsPanel
                       key={activeTabId}
