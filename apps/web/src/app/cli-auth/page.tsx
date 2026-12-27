@@ -76,6 +76,12 @@ export default async function CliAuthPage({
                   You&apos;ll be signed in as{" "}
                   <span className="font-medium text-foreground">{user.email}</span>.
                 </>
+              ) : framing.markdream ? (
+                <>
+                  Markdream on this computer will read the vaults of{" "}
+                  <span className="font-medium text-foreground">{user.email}</span>{" "}
+                  that you run it on, and save what it finds there.
+                </>
               ) : (
                 <>
                   Authorize the worker and agents on this machine to act as{" "}
@@ -90,13 +96,14 @@ export default async function CliAuthPage({
               <input type="hidden" name="claude" value={claudeVersion} />
               <input type="hidden" name="desktop" value={wantSession ? "1" : ""} />
               <input type="hidden" name="confirm" value={wantsConfirm ? "1" : ""} />
+              <input type="hidden" name="app" value={framing.markdream ? "markdream" : ""} />
 
               {/* Desktop: nothing to decide — finish automatically. */}
               {framing.autoFinish && <AutoApprove formId="approve-form" />}
 
               {/* CLI-only: a capability ceiling for agents, and the Claude note.
                   Neither applies to a user signing into their own account. */}
-              {!wantSession && (
+              {!wantSession && !framing.markdream && (
                 <>
                   {!claudeVersion && (
                     <p className="mb-6 rounded-lg border border-amber-300 bg-amber-50 p-3 text-left text-xs text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300">
@@ -115,7 +122,7 @@ export default async function CliAuthPage({
                 type="submit"
                 className="mt-6 w-full rounded-lg bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground transition hover:brightness-95 active:scale-[0.98]"
               >
-                {wantSession ? "Signing you in…" : "Authorize this device"}
+                {wantSession ? "Signing you in…" : framing.markdream ? "Connect" : "Authorize this device"}
               </button>
             </form>
             <p className="mt-4 text-xs text-muted-foreground">

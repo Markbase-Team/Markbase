@@ -75,9 +75,11 @@ export interface DreamRunDetail extends DreamRunSummary {
   failed: { id: string; title: string; error: string }[];
 }
 
-/** A vault's runs, newest first. Not available: this instance has no Markdream. */
+/** A vault's runs, newest first. Not available: this instance has no Markdream, and its owner never ran one on their computer. */
 export interface DreamRuns {
   available: boolean;
+  /** Can this instance do a run? When it can't, the vault's owner does them with the markdream command. */
+  starts: boolean;
   runs: DreamRunSummary[];
 }
 
