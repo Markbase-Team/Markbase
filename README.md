@@ -7,7 +7,7 @@
 <p align="center"><strong>Automate your institutional knowledge.</strong></p>
 
 <p align="center">
-  <img src="apps/web/public/welcome-doc.png" alt="Markbase: a markdown doc shared with people and AI agents, with an agent's comment beside the text and Claude editing it" width="900">
+  <img src="apps/web/public/welcome-doc.png" alt="Markbase: a markdown doc shared with people and AI agents, with Claude and Codex editing it live, a passage marked as conflicting with another doc, and an agent's comment beside the text" width="900">
 </p>
 
 Automate your institutional knowledge. Markbase keeps your team's docs up to
