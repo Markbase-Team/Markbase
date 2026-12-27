@@ -14,11 +14,15 @@ name: Migrate
 # A migration that destroys data (drop table, drop column, a column's type,
 # set not null, truncate; scripts/destructive-migrations.mjs is the
 # definition) is applied in the `Production` environment, after the tables it
-# touches are dumped to a run artifact. With a required reviewer on that
-# environment the run pauses in Actions until a person approves it.
+# touches are dumped, encrypted, to a run artifact. With a required reviewer
+# on that environment the run pauses in Actions until a person approves it.
+# Anyone can download the artifacts of a public repository, so the dump is
+# encrypted with the secret BACKUP_PASSPHRASE before it is written to disk, and
+# without that secret such a migration is not applied at all. SELF-HOSTING.md,
+# "Migrations before the code", says how to make one and open a backup.
 #
-# One repository secret, SUPABASE_DB_URL: the production database's
-# connection string, as the session pooler URI (port 5432), since the direct
+# Every migration needs one repository secret, SUPABASE_DB_URL: the production
+# database's connection string, as the session pooler URI (port 5432), since the direct
 # host is IPv6 only and GitHub's runners have no IPv6. Without it the
 # migration jobs skip and "Database ready" still passes, so a fork or a
 # self-hosted copy deploys as it always did. The Vercel side is a project
@@ -126,6 +130,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # First, so a missing passphrase stops the run before anything is read
+      # from the database or changed in it.
+      - name: Is there a passphrase to encrypt the backup with?
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: bash scripts/encrypt-backup.sh --check
+
       # pg_dump has to be at least the server's version. The runner's own is
       # behind the Postgres Supabase runs, so the current client comes from
       # postgresql.org's repository.
@@ -141,9 +152,14 @@ jobs:
       # Schema and data of every table the destructive statements name, as
       # they are right before the push. A table that is already gone (a
       # migration written as `drop table if exists` for one dropped by hand)
-      # has nothing to dump and is said so.
+      # has nothing to dump and is said so. The dump goes straight into the
+      # encryption: `backup` is uploaded whole, so nothing readable is ever in
+      # it. `shell: bash` turns pipefail on, so a pg_dump that fails part-way
+      # fails the step.
       - name: Back up the tables the migrations touch
+        shell: bash
         env:
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
           TABLES: ${{ needs.plan.outputs.tables }}
         run: |
           mkdir -p backup
@@ -158,7 +174,8 @@ jobs:
           if [ "${#args[@]}" -eq 0 ]; then
             echo "None of the tables these migrations touch exist in the database; nothing to dump." | tee backup/README.txt
           else
-            pg_dump "$SUPABASE_DB_URL" --no-owner --no-privileges "${args[@]}" > "backup/tables-before-$GITHUB_SHA.sql"
+            pg_dump "$SUPABASE_DB_URL" --no-owner --no-privileges "${args[@]}" \
+              | bash scripts/encrypt-backup.sh "backup/tables-before-$GITHUB_SHA.sql.gpg"
             ls -l backup
           fi
 
