@@ -22,6 +22,7 @@ create table docs.turf_teams (
   doc_id  uuid not null references docs.documents (id) on delete cascade,
   sign    text not null,
   user_id uuid not null references auth.users (id) on delete cascade,
+  started timestamptz not null default now(),
   primary key (doc_id, sign),
   unique (doc_id, user_id)
 );

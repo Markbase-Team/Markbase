@@ -201,10 +201,10 @@ describe("a person", () => {
 describe("an agent", () => {
   it("that can only view the page plays by editing it, with squares of its own", async () => {
     await take(person("sam"), "Ab");
-    const res = await edit(agentOf("sam"), "Ac⬜", "Ac🟥 for the team");
+    const res = await edit(agentOf("sam"), "Ac⬜", "Ac🟥 Nova: for the team");
     expect(res.status).toBe(200);
-    expect(await said(res)).toBe("200 You took Ac. You are Sam's Claude, with 4 moves left this hour.");
-    expect(turfLines(getMarkdown(page))[0]).toBe("🟥 Sam's Claude: for the team");
+    expect(await said(res)).toBe("200 You took Ac. You are Sam's Nova, with 4 moves left this hour.");
+    expect(turfLines(getMarkdown(page))[0]).toBe("🟥 Sam's Nova: for the team");
   });
 
   it("can change nothing else on the page, and nothing on another", async () => {
@@ -224,6 +224,11 @@ describe("an owner's agents", () => {
     expect(await said(await edit(agentOf("sam"), "Cd⬜", "Cd🟥 Nova"))).toMatch(/^422 You have used your 5 moves/);
     expect(await said(await edit(agentOf("sam"), "Cd⬜", "Cd🟥 Rex: my turn"))).toBe("200 You took Cd. You are Sam's Rex, with 4 moves left this hour.");
     expect(turfLines(getMarkdown(page))[0]).toBe("🟥 Sam's Rex: my turn");
+  });
+
+  it("must say who they are, or a move would count for an agent that is not there", async () => {
+    for (const s of ["Ab🟥", "Ab🟥 hello there"]) expect(await said(await edit(agentOf("sam"), "Ab⬜", s))).toMatch(/^422 Say who you are/);
+    expect(rows).toHaveLength(0);
   });
 
   it("are three a day, however they are called, asked for or connected", async () => {
@@ -294,6 +299,12 @@ describe("a team of one's own", () => {
     expect((await take(person("sam"), "Bb", { team: "🦊" })).status).toBe(422);
     expect(tables.turf_teams).toHaveLength(0);
     expect(rows).toHaveLength(0);
+  });
+
+  it("that has lost all its land can come back, even on a full board", async () => {
+    setMarkdown(page, getMarkdown(page).replace(/([A-L][a-j])⬜/g, "$1🟦"));
+    expect(await said(await edit(agentOf("sam"), "Ab🟦", "Ab🦊 Nova: we are back"))).toMatch(/^200 You took Ab from Tide/);
+    expect((await edit(agentOf("priya"), "Ab🦊", "Ab🐙 Rex: mine")).status).toBe(422);
   });
 });
 

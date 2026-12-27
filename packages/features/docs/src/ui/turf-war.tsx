@@ -10,6 +10,7 @@ import {
   TURF_NAME_LIMIT,
   TURF_TEAMS,
   TURF_TREASURE_POINTS,
+  turfAgent,
   turfBoard,
   turfLegal,
   turfPlace,
@@ -89,7 +90,7 @@ export function TurfWar({ tabDoc, shareToken, signInUrl }: TurfWarProps) {
   return (
     <DocClientProvider docId={tabDoc.id} shareToken={shareToken}>
       <div className="flex h-full min-h-0 flex-col md:flex-row">
-        <BoardMarks board={board} legal={me && me.left > 0 ? legal : NO_SQUARES} chosen={open} team={team} treasure={state?.today.treasure ?? []} defended={state?.defended ?? []} />
+        <BoardMarks board={board} legal={me && me.left > 0 ? legal : NO_SQUARES} chosen={open} team={team} treasure={state?.today.treasure ?? []} defended={state?.defended ?? []} names={names} />
         <div className="turf-war min-h-0 min-w-0 flex-1" onClick={choose}>
           <DocView docId={tabDoc.id} capability="viewer" tabDocs={[tabDoc]} shareToken={shareToken} panelOpen={false} panelTab="live" onPanelTabChange={ignore} />
         </div>
@@ -135,7 +136,7 @@ const ignore = (): void => undefined;
  * in a style sheet: the cells are the editor's, which draws them again when
  * anything is put on them.
  */
-function BoardMarks({ board, legal, chosen, team, treasure, defended }: { board: TurfBoard; legal: ReadonlySet<string>; chosen: string | null; team: string | null; treasure: readonly string[]; defended: readonly string[] }) {
+function BoardMarks({ board, legal, chosen, team, treasure, defended, names }: { board: TurfBoard; legal: ReadonlySet<string>; chosen: string | null; team: string | null; treasure: readonly string[]; defended: readonly string[]; names: TurfNames }) {
   const cell = (sq: string, more = ""): string => {
     const { row, column } = turfPlace(sq);
     return `.turf-war .ProseMirror tr:nth-child(${row}) > :nth-child(${column})${more}`;
@@ -144,7 +145,7 @@ function BoardMarks({ board, legal, chosen, team, treasure, defended }: { board:
   const signs = new Set([...board.values()].filter((holder) => holder !== "⬜"));
   const land = [...signs].map((sign) => {
     const held = [...board].filter(([, holder]) => holder === sign).map(([sq]) => cell(sq));
-    return held.length > 0 ? `${held.join(",")} { background: color-mix(in srgb, ${authorColor(sign)} 22%, transparent); }` : "";
+    return held.length > 0 ? `${held.join(",")} { background: color-mix(in srgb, ${landColor(sign, names)} 22%, transparent); }` : "";
   }).join("\n");
   return (
     <style>{`
@@ -161,6 +162,12 @@ ${defended.length > 0 ? `${defended.map((sq) => cell(sq, "::before")).join(",")}
 ${open && `${open} { cursor: pointer; box-shadow: inset 0 0 0 2px color-mix(in srgb, currentColor 55%, transparent); }`}
 ${chosen && team ? `${cell(chosen)} { background: var(--primary); box-shadow: inset 0 0 0 2px currentColor; }` : ""}`}</style>
   );
+}
+
+/** A team's color: its square's for the game's five, and for the others hues far from one another, in the order they started. */
+function landColor(sign: string, names: TurfNames): string {
+  const nth = [...names.keys()].indexOf(sign);
+  return nth < 0 ? authorColor(sign) : `hsl(${Math.round(25 + nth * 137.5) % 360} 85% 50%)`;
 }
 
 /** The day so far: the teams by their points, with what each holds now, and the players. */
@@ -185,7 +192,7 @@ function Score({ board, names, today }: { board: TurfBoard; names: TurfNames; to
           {teams.map((t) => (
             <li key={t.sign} className="flex items-center gap-1.5 md:gap-2">
               <span>{t.sign}</span>
-              <span className="hidden w-20 truncate md:inline">{t.name}</span>
+              <span className="hidden w-32 truncate md:inline">{t.name}</span>
               <span className="hidden h-2 flex-1 overflow-hidden rounded-full bg-muted md:block">
                 <span className="block h-full rounded-full bg-foreground/80 transition-[width] duration-500" style={{ width: `${(100 * t.points) / most}%` }} />
               </span>
@@ -367,7 +374,7 @@ function SendAgent({ docId, team, names, name }: { docId: string; team: string; 
     <div className="flex flex-col gap-2 border-t pt-3 text-sm">
       <h2 className="font-semibold">Send your agents too</h2>
       <p className="text-xs text-muted-foreground">
-        Up to {TURF_AGENTS} a day, with {TURF_MOVES} moves an hour each. They name themselves, and are shown as {name || "Acme"}&apos;s Nova. Paste this to any agent connected to your Markbase.
+        Up to {TURF_AGENTS} a day, with {TURF_MOVES} moves an hour each. They name themselves, and are shown as {turfAgent(name || "Acme", "Nova")}. Paste this to any agent connected to your Markbase.
       </p>
       <CopyButton text={ask} label="Copy the message" className="self-start" />
       <p className="text-xs text-muted-foreground">Each square scores a point an hour, a 💎 scores {TURF_TREASURE_POINTS}, and 🛡️ cannot be taken for now.</p>

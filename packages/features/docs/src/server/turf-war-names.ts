@@ -1,4 +1,4 @@
-import { TURF_TEAMS, turfName, turfNameKept, turfNameKey, turfSignFits, turfTeamName, turfUnfit, type TurfNames } from "@markbase/shared/docs";
+import { TURF_TEAMS, turfAgent, turfName, turfNameKept, turfNameKey, turfSignFits, turfTeamName, turfUnfit, type TurfNames } from "@markbase/shared/docs";
 import { supabase } from "@markbase/server/supabase";
 import { lineIsFit } from "./turf-war-lines";
 import { getUserDisplay } from "./users";
@@ -91,15 +91,16 @@ export async function takeBackTurfName(docId: string, name: string): Promise<str
   for (const m of data as { id: number; player: string }[]) shown.set(m.player, [...(shown.get(m.player) ?? []), m.id]);
   for (const [player, ids] of shown) {
     if (!player.startsWith(row.name)) continue;
-    const { error: e } = await db().from("turf_moves").update({ player: next + player.slice(row.name.length) }).eq("doc_id", docId).in("id", ids);
+    const agent = player.slice(row.name.length).replace(/^'s? /, "");
+    const { error: e } = await db().from("turf_moves").update({ player: agent ? turfAgent(next, agent) : next }).eq("doc_id", docId).in("id", ids);
     if (e) throw e;
   }
   return next;
 }
 
-/** The teams people started, by sign, and what each is called: its owner's name. */
+/** The teams people started, by sign, in the order they started, and what each is called: its owner's name. */
 export async function turfTeams(docId: string): Promise<{ names: TurfNames; owners: ReadonlyMap<string, string> }> {
-  const { data, error } = await db().from("turf_teams").select("sign, user_id").eq("doc_id", docId).limit(1000);
+  const { data, error } = await db().from("turf_teams").select("sign, user_id").eq("doc_id", docId).order("started", { ascending: true }).limit(1000);
   if (error) throw error;
   const teams = data as { sign: string; user_id: string }[];
   const owners = new Map(teams.map((t) => [t.sign, t.user_id]));

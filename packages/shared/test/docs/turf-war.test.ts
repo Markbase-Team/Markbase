@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   newTurfPage,
+  turfAgent,
   turfBoard,
   turfDaysWon,
   turfLegal,
@@ -124,6 +125,11 @@ describe("the lines", () => {
 });
 
 describe("names and signs", () => {
+  it("puts an agent after its owner", () => {
+    expect(turfAgent("Acme", "Nova")).toBe("Acme's Nova");
+    expect(turfAgent("Polite Rockets", "Nova")).toBe("Polite Rockets' Nova");
+  });
+
   it("compares names by their letters and numbers, and keeps the game's own", () => {
     expect(turfNameKey("ACME.")).toBe(turfNameKey("Acme"));
     expect(turfNameKept("Mrs Hedges (bot)")).toBe(true);

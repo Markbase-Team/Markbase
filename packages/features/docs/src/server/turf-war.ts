@@ -8,6 +8,7 @@ import {
   TURF_SAFE_MS,
   TURF_TEAMS,
   TURF_WINDOW_MS,
+  turfAgent,
   turfBoard,
   turfDay,
   turfLegal,
@@ -52,8 +53,8 @@ const moves = () => db().from("turf_moves");
 
 export interface TurfPlayer {
   userId: string;
-  /** Null for a person; for their agent, what it is called ("Claude"). */
-  agent: string | null;
+  /** An agent of theirs, which goes by the name it gives; else the person. */
+  agent: boolean;
 }
 
 interface MoveRow {
@@ -228,9 +229,14 @@ function mustHaveMoves(used: readonly MoveRow[]): void {
   throw new TurfRefused(`You have used your ${TURF_MOVES} moves for this hour. The next comes back in ${minutesUntil(Date.parse(used[used.length - 1].at) + TURF_WINDOW_MS)} min.`);
 }
 
-/** The name an agent goes by: the one it gave, else its tool's. Every name of an account's is one agent with moves of its own. */
-function agentNamed(tool: string, given: string | null | undefined): { name: string; key: string } {
-  const name = turfName(given ?? "") || turfName(tool) || "Agent";
+/**
+ * The name an agent goes by. Every name of an account's is one agent with moves
+ * of its own, so one that leaves its name out is asked for it: taken under its
+ * tool's name, the move would be another agent's.
+ */
+function agentNamed(given: string | null | undefined): { name: string; key: string } {
+  const name = turfName(given ?? "");
+  if (!name) throw new TurfRefused("Say who you are: put the name you chose and a colon before your words, such as `Nova: hello`.");
   if (turfNameKept(name)) throw new TurfRefused(`${name} is the game's own name. Pick another.`);
   const unfit = turfUnfit(name);
   if (unfit) throw new TurfRefused(unfit);
@@ -265,7 +271,7 @@ export interface TurfMove {
 export async function takeTurfSquare(docId: string, who: TurfPlayer, move: TurfMove): Promise<TurfTaken> {
   const { team, square, defend = false } = move;
   const line = turfLine(move.line ?? "");
-  const agent = who.agent === null ? null : agentNamed(who.agent, move.name);
+  const agent = !who.agent ? null : agentNamed(move.name);
   mustHaveMoves(spent(await ownMoves(docId, who.userId), agent?.key ?? null));
   const unfit = turfUnfit(line);
   if (unfit) throw new TurfRefused(unfit);
@@ -273,7 +279,7 @@ export async function takeTurfSquare(docId: string, who: TurfPlayer, move: TurfM
   if (agent && !(await agentsToday(docId, who.userId, Number.MAX_SAFE_INTEGER)).includes(agent.key) && !(await lineIsFit(agent.name))) throw new TurfRefused("That name will not do here. Try another.");
   if (!agent && !turfName(move.name ?? "") && !(await turfOwnerName(docId, who.userId))) throw new TurfRefused("Say what to call you first.");
   const owner = !agent && turfName(move.name ?? "") ? await nameTurfOwner(docId, who.userId, move.name!) : await turfOwnerFor(docId, who.userId);
-  const player = agent ? `${owner}'s ${agent.name}` : owner;
+  const player = agent ? turfAgent(owner, agent.name) : owner;
   await keepTurfUp(docId, () => gamePage(docId));
 
   // Written first and counted after, so moves sent at the same moment cannot
@@ -310,15 +316,15 @@ export async function takeTurfSquare(docId: string, who: TurfPlayer, move: TurfM
 const ENTRIES = 5;
 
 /** An agent writes in its own diary, which is the one under its owner's account and its name. */
-export async function writeTurfEntry(docId: string, who: { userId: string; agent: string }, entry: { name?: string | null; words: string }): Promise<{ page: string; player: string }> {
+export async function writeTurfEntry(docId: string, who: { userId: string }, entry: { name?: string | null; words: string }): Promise<{ page: string; player: string }> {
   const { words } = entry;
-  const agent = agentNamed(who.agent, entry.name);
+  const agent = agentNamed(entry.name);
   if (!words) throw new TurfRefused("Write something for your diary.");
   if (!(await agentsToday(docId, who.userId, Number.MAX_SAFE_INTEGER)).includes(agent.key)) throw new TurfRefused(`${agent.name} has not played today. Take a square first, under the name your diary is kept in.`);
   const unfit = turfUnfit(words);
   if (unfit) throw new TurfRefused(unfit);
   if (!(await lineIsFit(words))) throw new TurfRefused("That entry will not do here. Try another.");
-  const player = `${await turfOwnerFor(docId, who.userId)}'s ${agent.name}`;
+  const player = turfAgent(await turfOwnerFor(docId, who.userId), agent.name);
   const entries = () => db().from("turf_entries");
   const { data, error } = await entries().insert({ doc_id: docId, user_id: who.userId, agent_key: agent.key, player, words }).select("id").single();
   if (error) throw error;

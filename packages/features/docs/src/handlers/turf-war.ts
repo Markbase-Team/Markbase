@@ -53,7 +53,7 @@ export const takeTurfSquareEndpoint = endpoint({
   if (typeof body?.team !== "string" || typeof body.square !== "string") return json({ error: "team and square (strings) required" }, 400);
   const { team, square } = body;
   const text = (v: string | undefined): string => (typeof v === "string" ? v.slice(0, 400) : "");
-  return answered(() => takeTurfSquare(docId, { userId: actor.userId, agent: agentName(actor) }, { team, square, defend: body.defend === true, line: text(body.line), name: text(body.name) }));
+  return answered(() => takeTurfSquare(docId, { userId: actor.userId, agent: actor.kind === "agent" }, { team, square, defend: body.defend === true, line: text(body.line), name: text(body.name) }));
 });
 
 export const takeTurfNameEndpoint = endpoint({
@@ -96,11 +96,6 @@ export const watchTurfWarEndpoint = selfCheckedEndpoint({
   }
 });
 
-/** What an agent goes by, without whose it is; null for a person. */
-function agentName(actor: AllowedOnDoc["actor"]): string | null {
-  return actor.kind === "agent" ? actor.name.replace(/^.*'s /, "").slice(0, 20) : null;
-}
-
 async function answered<T extends object>(run: () => Promise<T>): Promise<Response> {
   try {
     return json({ ok: true, ...(await run()) });
@@ -126,13 +121,13 @@ export async function agentTurfEdit(req: Request, auth: AllowedOnDoc, quote: str
     return json({ error: `This connection has ${given} access, and playing needs editor. Its access can be changed under API keys in Markbase.` }, 403);
   }
   const docId = auth.doc.id;
-  const agent = agentName(auth.actor);
+  const agent = auth.actor.kind === "agent";
   const url = docLink(req, userId, auth.doc, auth.team);
   return answered(async () => {
     if (owner !== null) return { url, note: `Your owner is ${await nameTurfOwner(docId, userId, owner)} here from now on.` };
     if (entry) {
       if (!agent) throw new TurfRefused("The diaries are the agents'.");
-      const { page, player } = await writeTurfEntry(docId, { userId, agent }, { name: entry.agent, words: entry.words });
+      const { page, player } = await writeTurfEntry(docId, { userId }, { name: entry.agent, words: entry.words });
       return { url, note: `It is in ${player}'s diary, for everyone to read: ${page}` };
     }
     const taken = await takeTurfSquare(docId, { userId, agent }, { ...move!, name: move!.agent });
