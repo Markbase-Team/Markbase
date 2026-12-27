@@ -136,6 +136,7 @@ Each endpoint lists the **minimum role** it needs. Roles are ranked `owner > edi
 | `GET    $BASE/vaults/:id/findings` | signed-in | List a vault's findings: where its dream saw two documents disagree |
 | `GET    $BASE/vaults/:id/pages` | signed-in | List a vault's pages: what its dream keeps about each subject |
 | `GET    $BASE/vaults/:id/pages/:page` | signed-in | Read a vault's page: what its documents say about one subject, with sources |
+| `GET    $BASE/docs/changes` | signed-in | Show the person what you changed, to accept or reject |
 | `GET    $BASE/vaults/:id/trash` | owner | Your documents in a vault's trash, newest first |
 | `POST   $BASE/docs/:id/untrash` | owner | Take a deleted document out of the trash |
 | `GET    $BASE/me` | signed-in | Whose key this is: the owner's id and name, and the connection |
@@ -200,7 +201,7 @@ curl -s -H "$AUTH" -H "$CLIENT" "$BASE/docs/$ID" | jq -r '.doc.content'
 ### Edit a passage (quote → insert) — the only way to change a doc
 `POST /docs/:id/edits` · role: **editor** · scope: write
 
-- **When:** Every change to an existing document. `quote` matches the rendered text (no markdown syntax — `ready`, not `**ready**`); `insert` is markdown whose structure is preserved (inline marks merge; headings/lists become real blocks). To add, quote an anchor line and repeat it at the start of `insert`.
+- **When:** Every change to an existing document. `quote` matches the rendered text (no markdown syntax — `ready`, not `**ready**`); `insert` is markdown whose structure is preserved (inline marks merge; headings/lists become real blocks). To add, quote an anchor line and repeat it at the start of `insert`. After the last edit of a request, call `docs_showChanges` once.
 - **Input:** `{ quote: string (rendered text), insert: markdown }`
 - **Output:** { ok: true, url }  ·  422 if the quote didn’t match
 
@@ -462,6 +463,17 @@ curl -s -H "$AUTH" -H "$CLIENT" "$BASE/vaults/$VAULT_ID/pages" | jq '.pages[].ti
 
 ```bash
 curl -s -H "$AUTH" -H "$CLIENT" "$BASE/vaults/$VAULT_ID/pages/$PAGE_ID" | jq -r '.page.content'
+```
+
+### Show the person what you changed, to accept or reject
+`GET /docs/changes` · role: **signed-in** · scope: read
+
+- **When:** Once per request, after your last edit, with every document you edited. Not after each edit, and not for a document you only created. An app that shows cards draws the changes with Accept and Reject, so do not list them again in your reply.
+- **Input:** `ids: ["…", "…"]`
+- **Output:** { documents: [{ id, title, url, base, lines: [{ id, kind, parts: [{ value, added?, removed? }], removed, by, conflicts }], others }], not_shown: [id] }
+
+```bash
+curl -s -G -H "$AUTH" -H "$CLIENT" --data-urlencode 'ids=["'"$ID"'"]' "$BASE/docs/changes"
 ```
 
 ### Your documents in a vault's trash, newest first
