@@ -101,14 +101,16 @@ describe("the rail's Documents, from the Connections tab", () => {
 });
 
 describe("the shell's notice", () => {
-  it("sits above the vault switcher, and stays with the sidebar closed", async () => {
+  it("sits above the vault switcher, and comes and goes with the sidebar", async () => {
     render(shell("connections"));
     const switcher = await screen.findByRole("button", { name: "Personal" });
     const notice = screen.getByText("an update waits");
     expect(notice.compareDocumentPosition(switcher) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(notice.closest("aside")).toBe(switcher.closest("aside"));
-    act(() => void window.dispatchEvent(new KeyboardEvent("keydown", { key: "\\", metaKey: true })));
-    expect(screen.queryByRole("button", { name: "Personal" })).toBeNull();
-    expect(screen.getAllByText("an update waits")).toHaveLength(1);
+    const toggle = () => act(() => void window.dispatchEvent(new KeyboardEvent("keydown", { key: "\\", metaKey: true })));
+    toggle();
+    expect(screen.queryByText("an update waits")).toBeNull();
+    toggle();
+    expect(screen.getByText("an update waits")).toBeTruthy();
   });
 });

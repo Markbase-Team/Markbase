@@ -4,7 +4,8 @@ import type { UpdatesBridge } from "../../preload";
 
 // The card above the vault switcher while an update waits. The notifications
 // stop after two (../../updater.ts); this stays until they restart, so it has
-// no close button. The documents surface places it (DocsShell's `notice`).
+// no close button. The documents surface places it in its sidebar (DocsShell's
+// `notice`), so it is out of sight while the sidebar is closed.
 
 /** The version a restart would install, or null when none is waiting. */
 export function useWaitingUpdate(updates: UpdatesBridge): string | null {
