@@ -382,7 +382,7 @@ export interface TurfNews extends TurfTally {
 export function turfPaper(news: TurfNews): string {
   const { day, teams, players, crowd, moves, raider, square, lines, entries, game } = news;
   const list = (rows: readonly string[]): string => rows.map((r, i) => `${i + 1}. ${r}`).join("\n");
-  const quoted = (said: TurfNews["lines"]): string => said.map((l) => `> ${l.words}\n>\n> ${l.player}`).join("\n\n");
+  const quoted = (said: TurfNews["lines"]): string => said.map((l) => `- **${l.player}:** ${l.words}`).join("\n");
   const winners = firsts(teams).map((t) => t.name);
   const happened = [
     `${count(crowd, "player")} made ${count(moves, "move")}.`,

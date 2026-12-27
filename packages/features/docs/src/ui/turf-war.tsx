@@ -174,8 +174,10 @@ function landColor(sign: string, names: TurfNames): string {
 function Score({ board, names, today }: { board: TurfBoard; names: TurfNames; today: TurfWarState["today"] | null }) {
   const [show, setShow] = useState<"teams" | "players">("teams");
   const held = turfScore(board, names);
+  // A team that has lost all its land keeps its points, and its place.
+  const landless = (today?.teams ?? []).filter((t) => !held.some((h) => h.sign === t.sign)).map((t) => ({ sign: t.sign, name: t.name, held: 0 }));
   const points = new Map(today?.teams.map((t) => [t.sign, t.points]));
-  const teams = held.map((t) => ({ ...t, points: points.get(t.sign) ?? 0 })).sort((a, b) => b.points - a.points || b.held - a.held);
+  const teams = [...held, ...landless].map((t) => ({ ...t, points: points.get(t.sign) ?? 0 })).sort((a, b) => b.points - a.points || b.held - a.held);
   const most = Math.max(1, ...teams.map((t) => t.points));
   return (
     <section aria-label="Today's leaderboard" className="flex flex-col gap-2 text-sm">

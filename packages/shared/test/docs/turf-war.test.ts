@@ -189,7 +189,7 @@ describe("midnight", () => {
     const news = { ...tally, day: "2026-12-27", moves: 12, crowd: 3, raider: { player: "Acme's Nova", taken: 4 }, square: null, lines: [{ player: "Acme's Nova", words: "this hedge is ours" }], entries: [], game: "/play" };
     const paper = turfPaper(news);
     expect(paper).toContain("# Acme wins the day");
-    expect(paper).toContain("> this hedge is ours\n>\n> Acme's Nova");
+    expect(paper).toContain("- **Acme's Nova:** this hedge is ours");
     expect(paper).not.toContain("From the diaries");
     expect(paper).not.toContain("alone");
   });
