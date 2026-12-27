@@ -48,6 +48,7 @@ const NOT_KEPT: ReadonlySet<string> = new Set([
   // The text it changes is often another document's, so settling nudges for itself (nudgeDocText).
   "docs_settleConflict",
   "docs_startDream",
+  "docs_showWork",
 ]);
 
 /** The nudges a call calls for: none when it changed nothing a sync keeps. */

@@ -4,7 +4,8 @@
 // is one, with its writer and its time, so whoever has the document open can
 // tell who is live with no presence service, and an agent that never holds a
 // connection still counts. "Live" is then an exact claim: it wrote here within
-// the last LIVE_FOR_MS. One that only reads is not seen.
+// the last LIVE_FOR_MS. One that reads, thinks or is about to write is known
+// only while someone listens: that is agent-activity.ts.
 
 import type * as Y from "yjs";
 import { currentTotals } from "./history-totals";
@@ -24,8 +25,19 @@ export interface Move {
   now: string;
 }
 
-/** The edits recorded after version `after` that the document still holds, oldest first. */
-export function movesAfter(doc: Y.Doc, after: number): Move[] {
+/** One recorded edit with the whole text on either side of it. */
+export interface WholeEdit {
+  index: number;
+  at: number;
+  writer: string;
+  /** Whether an agent made it, and nobody else had a hand in it. */
+  byAgent: boolean;
+  before: string;
+  after: string;
+}
+
+/** The edits recorded after version `after` that the document still holds, oldest first, with the text around each. */
+export function editsAfter(doc: Y.Doc, after: number): WholeEdit[] {
   const base = archivedCount(doc);
   const entries = storedVersions(doc);
   const first = Math.max(after + 1 - base, 0);
@@ -35,11 +47,18 @@ export function movesAfter(doc: Y.Doc, after: number): Move[] {
   while (from > 0 && entries[from].full === undefined) from--;
   const texts = contentsOf(entries.slice(from));
   return entries.slice(first).flatMap((entry, i) => {
-    const writer = versionCreditText(entry as VersionEntry);
+    const credit = entry as VersionEntry;
+    const writer = versionCreditText(credit);
     if (writer === null || base + first + i === 0) return [];
     const at = first + i - from;
-    return [{ index: base + first + i, at: entry.at, writer, ...firstChange(at > 0 ? texts[at - 1] : texts[at], texts[at]) }];
+    const byAgent = (credit.agents?.length ?? 0) > 0 && !credit.mixed;
+    return [{ index: base + first + i, at: entry.at, writer, byAgent, before: at > 0 ? texts[at - 1] : texts[at], after: texts[at] }];
   });
+}
+
+/** The edits recorded after version `after` that the document still holds, oldest first. */
+export function movesAfter(doc: Y.Doc, after: number): Move[] {
+  return editsAfter(doc, after).map((e) => ({ index: e.index, at: e.at, writer: e.writer, ...firstChange(e.before, e.after) }));
 }
 
 /** The first words that differ between two texts; a table's cells are words too. */

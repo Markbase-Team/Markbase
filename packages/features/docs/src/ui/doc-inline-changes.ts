@@ -4,7 +4,7 @@ import type { EditorState, Transaction } from "@tiptap/pm/state";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { relativeTime } from "@markbase/ui/relative-time";
-import { diffTokens, forEachChangeUnit, unitText, unitWords, type ChangeTouch, type EventActor, type RemovedRun, type TextRun, type UnitChange } from "@markbase/shared/docs";
+import { diffTokens, forEachChangeUnit, teamOf, unitText, unitWords, type ChangeTouch, type EventActor, type RemovedRun, type TextRun, type UnitChange } from "@markbase/shared/docs";
 
 // The revisions (track changes: what nobody accepted yet), marked in the text
 // itself and never written into the document: ProseMirror decorations only.
@@ -67,7 +67,12 @@ const marksKey = new PluginKey<ChangeMarks | null>("docInlineChanges");
 /** Colors an author keeps across documents, picked from their name. */
 const PALETTE = ["#9cb800", "#3b82f6", "#a855f7", "#f97316", "#14b8a6", "#ec4899"] as const;
 
+/** A team's agents (live-writers.ts) are the color of the square they go by, in shades white text can be read on. */
+const TEAM_COLOR: Readonly<Record<string, string>> = { "🟥": "#dc2626", "🟧": "#ea580c", "🟨": "#ca8a04", "🟩": "#16a34a", "🟦": "#2563eb", "🟪": "#9333ea", "🟫": "#92400e" };
+
 export function authorColor(name: string): string {
+  const team = TEAM_COLOR[teamOf(name) ?? ""];
+  if (team) return team;
   let h = 0;
   for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
   return PALETTE[h % PALETTE.length];

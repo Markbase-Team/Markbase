@@ -196,6 +196,16 @@ export {
   type VersionStep,
 } from "./history-totals";
 export {
+  AgentsHere,
+  agentActivity,
+  DRAFT_LIMIT,
+  QUOTE_LIMIT,
+  type AgentActivity,
+  type AgentDoing,
+  type AgentHere,
+} from "./agent-activity";
+export {
+  editsAfter,
   LIVE_FOR_MS,
   liveView,
   movesAfter,
@@ -206,6 +216,7 @@ export {
   type LiveView,
   type LiveWriter,
   type Move,
+  type WholeEdit,
 } from "./live-writers";
 export {
   addAgentReads,

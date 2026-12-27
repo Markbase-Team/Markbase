@@ -1,7 +1,8 @@
 "use client";
 
+import { teamOf } from "@markbase/shared/docs";
 import { cn } from "@markbase/ui/utils";
-import type { LiveWriter, Move } from "@markbase/shared/docs";
+import type { AgentHere, LiveWriter, Move } from "@markbase/shared/docs";
 import type { LiveWriters } from "./use-live-writers";
 
 // Who is live in a document, for one writer or for hundreds: a count, the
@@ -15,9 +16,13 @@ const NAMED = 100;
 /** What a move replaced is shown up to this length, as a square's is; a longer text would push the new one out of sight. */
 const SHORT = 12;
 
-export function LivePanel({ live }: { live: LiveWriters | null }) {
+export function LivePanel({ live, agents = [] }: { live: LiveWriters | null; agents?: readonly AgentHere[] }) {
   if (!live) return <p className="p-2 text-sm text-muted-foreground">Opening the document…</p>;
-  const { writers, teams, latest, now } = live;
+  const { teams, latest, now } = live;
+  const doing = new Map(agents.map((a) => [a.name, a.doing]));
+  // An agent that has only read, or thought, is live too.
+  const wrote = new Set(live.writers.map((w) => w.name));
+  const writers = [...live.writers, ...agents.filter((a) => !wrote.has(a.name)).map(quietWriter)];
   // Bars are drawn against the leader's, so a close race still shows.
   const most = teams[0]?.held ?? 0;
   return (
@@ -30,7 +35,7 @@ export function LivePanel({ live }: { live: LiveWriters | null }) {
           </span>
           {writers.length} live
         </p>
-        <p className="mt-1 text-xs text-muted-foreground">Edited this page in the last 2 minutes</p>
+        <p className="mt-1 text-xs text-muted-foreground">At work on this page in the last 2 minutes</p>
       </div>
 
       {teams.length > 0 && (
@@ -56,7 +61,7 @@ export function LivePanel({ live }: { live: LiveWriters | null }) {
       {writers.length > 0 && (
         <ul className="flex flex-wrap gap-1" aria-label="Live now">
           {writers.map((w) => (
-            <WriterTile key={w.name} writer={w} lit={now - w.lastAt < LIT_MS} named={writers.length <= NAMED} />
+            <WriterTile key={w.name} writer={w} lit={now - w.lastAt < LIT_MS} named={writers.length <= NAMED} doing={doing.get(w.name) ?? null} />
           ))}
         </ul>
       )}
@@ -77,7 +82,13 @@ export function LivePanel({ live }: { live: LiveWriters | null }) {
   );
 }
 
-function WriterTile({ writer, lit, named }: { writer: LiveWriter; lit: boolean; named: boolean }) {
+/** An agent that is here and has written nothing, as a writer with no moves. */
+function quietWriter({ name }: AgentHere): LiveWriter {
+  const team = teamOf(name);
+  return { name, short: team ? name.slice(team.length).trim() : name, team, lastAt: 0, moves: 0 };
+}
+
+function WriterTile({ writer, lit, named, doing }: { writer: LiveWriter; lit: boolean; named: boolean; doing: AgentHere["doing"] }) {
   return (
     <li
       title={writer.name}
@@ -87,6 +98,7 @@ function WriterTile({ writer, lit, named }: { writer: LiveWriter; lit: boolean; 
       )}
     >
       {named ? `${writer.team ?? ""} ${writer.short}`.trim() : (writer.team ?? writer.short)}
+      {named && doing && <span className="opacity-70"> · {doing}</span>}
     </li>
   );
 }

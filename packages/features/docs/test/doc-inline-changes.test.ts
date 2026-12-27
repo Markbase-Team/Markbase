@@ -342,6 +342,9 @@ describe("chip words and colors", () => {
   it("gives a name the same color every time", () => {
     expect(authorColor("Sam")).toBe(authorColor("Sam"));
     expect(authorColor("")).toMatch(/^#/);
+    // A team has one color.
+    expect(authorColor("🟥 Blaze 01")).toBe(authorColor("🟥 Blaze 07"));
+    expect(authorColor("🟥 Blaze 01")).not.toBe(authorColor("🟦 Tide 01"));
   });
 
   it("says what happened to a line, with the name unless the run above has it", () => {
