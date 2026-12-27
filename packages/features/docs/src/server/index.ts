@@ -133,7 +133,6 @@ export {
   ORPHAN_GRACE_MS,
   hashBytes,
   objectKey,
-  ASSET_BUCKET,
   ASSET_URL_TTL_SECONDS,
   type AssetRow,
 } from "./assets";

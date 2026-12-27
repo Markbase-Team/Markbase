@@ -73,6 +73,7 @@ describe("DocEditor paste and drop of media", () => {
     const editor = await mounted();
     const { view } = editor;
     const mov = new File(["x"], "Screen Recording.mov", { type: "video/quicktime" });
+    vi.spyOn(view, "posAtCoords").mockReturnValue({ pos: 1, inside: 0 }); // jsdom has no layout
     expect(view.someProp("handleDrop", (f) => f(view, drop([mov]), Slice.empty, false))).toBe(true);
     await waitFor(() => expect(uploads).toEqual(["Screen Recording.mov"]));
 

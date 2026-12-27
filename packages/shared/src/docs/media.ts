@@ -350,6 +350,17 @@ export class MediaRegistry {
   }
 }
 
+/** The storage bucket every vault's files are in. */
+export const ASSET_BUCKET = "vault-assets";
+
+/**
+ * Is this `src` a signed URL to a vault's file? It stops working within the
+ * hour, so a document must never keep one: what it keeps is the file's path.
+ */
+export function isSignedAssetUrl(src: string): boolean {
+  return stripQuery(src).includes(`/object/sign/${ASSET_BUCKET}/`);
+}
+
 /** A stored object as the bucket lists it. */
 export interface StoredObject {
   /** The object's name within the vault's prefix — its sha256. */

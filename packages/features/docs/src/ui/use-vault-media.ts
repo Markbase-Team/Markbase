@@ -22,7 +22,7 @@
 import { api } from "@markbase/shared/api-client";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { docAssetsPath, MediaRegistry, uploadAssetFile, type AssetUploadPorts, type MarkdownLens } from "@markbase/shared/docs";
+import { docAssetsPath, isImageTarget, isSignedAssetUrl, isVideoTarget, MediaRegistry, uploadAssetFile, type AssetUploadPorts, type MarkdownLens } from "@markbase/shared/docs";
 import { useLatest } from "@markbase/ui/latest-ref";
 import { useDocFetch } from "./doc-client";
 import { isLocalDocId } from "./local-file-crdt";
@@ -47,6 +47,10 @@ export interface VaultMedia {
    * nothing was uploaded, and the person has been told why.
    */
   upload: (file: File) => Promise<string | null>;
+  /** Is this `src` a file of another document, which this one has to `copyIn` to keep? */
+  isForeign: (src: string) => boolean;
+  /** Upload another document's file into this one's vault, and return the URL to show, as `upload` does. */
+  copyIn: (src: string, name: string | null) => Promise<string | null>;
   /**
    * Is this editor `src` a video? Asked of the registry, because a signed URL
    * names the stored object by its hash and carries no extension.
@@ -61,6 +65,13 @@ export interface VaultMedia {
    * wrong. Callers re-derive when this changes.
    */
   version: number;
+}
+
+/** A name for a copied file: its description, which for a pasted one is its file name, with the type's extension. */
+function fileNameFor(name: string | null, type: string): string {
+  if (name && (isImageTarget(name) || isVideoTarget(name))) return name;
+  const ext = { "image/jpeg": "jpg", "image/svg+xml": "svg", "video/quicktime": "mov" }[type] ?? type.split("/")[1] ?? "png";
+  return `${name || "image"}.${ext}`;
 }
 
 /**
@@ -150,7 +161,28 @@ export function useVaultMedia(vaultId: string | null, docId: string): VaultMedia
     [vaultId, docId, registryRef]
   );
 
+  const isForeign = useCallback(
+    (src: string) => isSignedAssetUrl(src) && registryRef.current.pathForUrl(src) === null,
+    [registryRef]
+  );
+
+  // A copy, even in one vault: the file may be someone else's, or in a folder
+  // this document's readers cannot see.
+  const copyIn = useCallback(
+    async (src: string, name: string | null): Promise<string | null> => {
+      const data = vaultId
+        ? await fetch(src).then((res) => (res.ok ? res.blob() : null), () => null)
+        : null;
+      if (!data) {
+        toast.error(`Couldn't copy ${name || "an image"} here. Copy it again from the other document.`);
+        return null;
+      }
+      return upload(new File([data], fileNameFor(name, data.type), { type: data.type }));
+    },
+    [vaultId, upload]
+  );
+
   const isVideo = useCallback((src: string) => registryRef.current.isVideo(src), [registryRef]);
 
-  return { lens, upload, isVideo, ready, version };
+  return { lens, upload, isForeign, copyIn, isVideo, ready, version };
 }
