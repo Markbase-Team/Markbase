@@ -65,6 +65,7 @@ function shell(doc: string) {
             idFromPath: (path) => path.split("/")[3] ?? null,
           }}
           ports={browserDocsPorts}
+          notice={<p>an update waits</p>}
         >
           <div />
         </DocsShell>
@@ -96,5 +97,20 @@ describe("the rail's Documents, from the Connections tab", () => {
     act(() => window.history.pushState(null, "", "/dashboard/documents"));
     await waitFor(() => expect(showing()).toBe("nothing"));
     await waitFor(() => expect(window.location.pathname + window.location.search).toBe("/dashboard/documents?vault=v2"));
+  });
+});
+
+describe("the shell's notice", () => {
+  it("sits above the vault switcher, and comes and goes with the sidebar", async () => {
+    render(shell("connections"));
+    const switcher = await screen.findByRole("button", { name: "Personal" });
+    const notice = screen.getByText("an update waits");
+    expect(notice.compareDocumentPosition(switcher) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(notice.closest("aside")).toBe(switcher.closest("aside"));
+    const toggle = () => act(() => void window.dispatchEvent(new KeyboardEvent("keydown", { key: "\\", metaKey: true })));
+    toggle();
+    expect(screen.queryByText("an update waits")).toBeNull();
+    toggle();
+    expect(screen.getByText("an update waits")).toBeTruthy();
   });
 });

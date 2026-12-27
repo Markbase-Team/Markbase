@@ -2111,6 +2111,14 @@ function buildMenu(): void {
 /** Set on launch; null until then and in development builds it stays inactive. */
 let updater: Updater | null = null;
 
+/** The updater's state changed: the menus and the main window's banner show it. */
+function showUpdateState(): void {
+  buildMenu();
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (!win.isDestroyed()) win.webContents.send("markbase:update-waiting-changed", updater?.waiting() ?? null);
+  }
+}
+
 
 // What a window is painted with before its page has drawn a frame. Electron's
 // default is white, so a window whose page is still loading — or never loads —
@@ -3520,7 +3528,7 @@ app.whenReady().then(async () => {
   // Updates download in the background and wait for the person to restart.
   updater = startUpdater({
     log: logVault,
-    onChange: buildMenu,
+    onChange: showUpdateState,
     beforeRestart: noteQuitRequested,
   });
   // Find out where to listen. With no key yet it asks again later; polling
@@ -3584,6 +3592,10 @@ app.whenReady().then(async () => {
    * it comes back without anything here having to remember it.
    */
   ipcMain.handle("markbase:unmounted-vaults", (): string[] => readUnmountedVaults());
+
+  // The update waiting for a restart, for the main window's banner.
+  ipcMain.handle("markbase:update-waiting", (): string | null => updater?.waiting() ?? null);
+  ipcMain.on("markbase:update-restart", () => updater?.restart());
 
   // The Shared Vault's forks, for the banner on a forked document. Both texts
   // come from the daemon in this process — the cloud's from its shadow, the

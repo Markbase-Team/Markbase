@@ -2,10 +2,13 @@
 //
 // The app looks for a new release a little after launch and every few hours
 // after that, and downloads it in the background. When it is ready the person
-// is told once, by a notification, and the app menu and the tray keep a
-// "Restart to Update" item until they take it. Nothing restarts on its own: an
+// is told by a notification, and the main window's banner, the app menu and the
+// tray offer the restart until they take it. Releases are daily, so only the
+// first two versions in a row are notified; after that the banner is enough. Nothing restarts on its own: an
 // update put off is installed the next time they quit (autoInstallOnAppQuit)
-// and is there on the next launch.
+// and is there on the next launch. While it waits the app keeps looking, and a
+// newer release takes its place, so however long the app has been open one
+// restart lands on the latest version.
 //
 // A notification, NOT a dialog. A dialog with no parent window takes the
 // keyboard the moment it appears, so someone typing in a document who presses
@@ -19,7 +22,7 @@
 // Each release carries latest-mac.yml and the zip it names; Squirrel.Mac
 // installs from the zip, never the DMG. See apps/app/README.md.
 
-import { app, dialog, Notification, type MenuItemConstructorOptions } from "electron";
+import { app, autoUpdater as squirrel, dialog, Notification, type MenuItemConstructorOptions } from "electron";
 import { autoUpdater, type UpdateInfo } from "electron-updater";
 import {
   UPDATE_CHECK_INTERVAL_MS,
@@ -32,7 +35,7 @@ import {
 
 export interface UpdaterDeps {
   log: (message: string) => void;
-  /** The state changed: rebuild whatever shows it (the app menu). */
+  /** The state changed: rebuild whatever shows it (the app menu, the banner). */
   onChange: () => void;
   /**
    * Called just before quitAndInstall. Squirrel closes every window BEFORE
@@ -48,11 +51,20 @@ export interface Updater {
   state: () => UpdateState;
   /** The menu item for the current state, or null when the updater is off. */
   menuItem: () => UpdateMenuItem | null;
+  /**
+   * The version the window's banner offers, or null for no banner. It includes
+   * one still being unpacked, so the banner does not blink out while a newer
+   * version replaces the one waiting; a restart asked for then waits for it.
+   */
+  waiting: () => string | null;
   /** Look now. `manual` answers even when there is nothing new. */
   check: (manual: boolean) => void;
   /** Ask, then quit and relaunch into the downloaded update. */
   restart: () => void;
 }
+
+/** How many versions in a row are notified before only the banner says so. */
+const MAX_NOTICES = 2;
 
 export function startUpdater(deps: UpdaterDeps): Updater {
   let state: UpdateState = { kind: "idle" };
@@ -66,12 +78,15 @@ export function startUpdater(deps: UpdaterDeps): Updater {
       active: false,
       state: () => state,
       menuItem: () => null,
+      waiting: () => null,
       check: () => {},
       restart: () => {},
     };
   }
 
-  autoUpdater.autoDownload = true;
+  // Downloaded from "update-available" below instead, which skips the version
+  // already waiting: electron-updater would hand it to Squirrel again.
+  autoUpdater.autoDownload = false;
   autoUpdater.autoInstallOnAppQuit = true;
   autoUpdater.allowPrerelease = false;
   autoUpdater.logger = {
@@ -90,16 +105,23 @@ export function startUpdater(deps: UpdaterDeps): Updater {
   // A check the person asked for gets an answer either way; the background ones
   // stay quiet unless there is something to restart into.
   let manualCheck = false;
-  // One "ready" notification per version, not one per periodic check.
-  let announced: string | null = null;
+  // Notifications shown since launch. Quitting installs what is waiting, so a
+  // launch is as long as anyone can go without updating.
+  let notices = 0;
   // Held so it is not collected — a collected notification drops its click.
   let notice: Notification | null = null;
+  // The version Squirrel is unpacking. It deletes the update that was waiting
+  // before it unpacks the next one, so until it is done there is nothing to
+  // restart into.
+  let staging: string | null = null;
+  // They said Restart Now while a newer version was being unpacked.
+  let restartWhenReady = false;
 
   autoUpdater.on("checking-for-update", () => {
     if (state.kind !== "ready") set({ kind: "checking" });
   });
   autoUpdater.on("update-not-available", () => {
-    set({ kind: "idle" });
+    if (state.kind !== "ready") set({ kind: "idle" });
     if (manualCheck) {
       manualCheck = false;
       void dialog.showMessageBox({
@@ -110,6 +132,10 @@ export function startUpdater(deps: UpdaterDeps): Updater {
     }
   });
   autoUpdater.on("update-available", (info: UpdateInfo) => {
+    if (state.kind === "ready" && state.version === info.version) {
+      manualCheck = false;
+      return;
+    }
     if (manualCheck) {
       manualCheck = false;
       // They just clicked Check for Updates, so a dialog is what they expect.
@@ -119,7 +145,13 @@ export function startUpdater(deps: UpdaterDeps): Updater {
         detail: "It's downloading. You'll be told when it's ready.",
       });
     }
-    set({ kind: "downloading", version: info.version, percent: 0 });
+    // An update already waiting can still be restarted into while the newer one
+    // downloads.
+    if (state.kind !== "ready") set({ kind: "downloading", version: info.version, percent: 0 });
+    autoUpdater.downloadUpdate().catch((err: Error) => {
+      // Reported through the "error" event as well, like a failed check.
+      deps.log(`updater: download failed: ${err.message}`);
+    });
   });
   autoUpdater.on("download-progress", (p: { percent: number }) => {
     if (state.kind !== "downloading") return;
@@ -131,19 +163,34 @@ export function startUpdater(deps: UpdaterDeps): Updater {
     set({ ...state, percent: p.percent });
   });
   autoUpdater.on("update-downloaded", (info: UpdateInfo) => {
-    set({ kind: "ready", version: info.version });
-    if (announced === info.version || !Notification.isSupported()) return;
-    announced = info.version;
+    staging = info.version;
+    set({ kind: "downloading", version: info.version, percent: 100 });
+  });
+  squirrel.on("update-downloaded", () => {
+    if (staging === null) return;
+    const version = staging;
+    staging = null;
+    set({ kind: "ready", version });
+    if (restartWhenReady) {
+      restartNow();
+      return;
+    }
+    if (notices === MAX_NOTICES || !Notification.isSupported()) return;
+    notices += 1;
+    // The one for the version this replaced, if it is still in Notification Center.
+    notice?.close();
     notice = new Notification({
-      title: `Markbase ${info.version} is ready`,
+      title: `Markbase ${version} is ready`,
       body: "Click to restart and update. It also installs when you quit.",
     });
-    notice.on("click", () => askToRestart(info.version));
+    notice.on("click", askToRestart);
     notice.show();
   });
   autoUpdater.on("error", (err: Error) => {
     deps.log(`updater error: ${err.message}`);
-    // A failed check after an update is ready leaves the update ready.
+    staging = null;
+    restartWhenReady = false;
+    // A failed check or download after an update is ready leaves the update ready.
     if (state.kind !== "ready") set({ kind: "error", message: err.message });
     if (manualCheck) {
       manualCheck = false;
@@ -156,8 +203,9 @@ export function startUpdater(deps: UpdaterDeps): Updater {
   });
 
   const check = (manual: boolean): void => {
-    // Busy, or already holding an update: a new check would only restart it.
-    if (state.kind === "checking" || state.kind === "downloading" || state.kind === "ready") return;
+    // Busy: a new check would only restart it. Holding an update is not busy;
+    // there may be a newer one.
+    if (state.kind === "checking" || state.kind === "downloading") return;
     manualCheck = manual;
     autoUpdater.checkForUpdates().catch((err: Error) => {
       // Reported through the "error" event as well; this only keeps the
@@ -166,12 +214,20 @@ export function startUpdater(deps: UpdaterDeps): Updater {
     });
   };
 
+  const restartNow = (): void => {
+    deps.beforeRestart();
+    autoUpdater.quitAndInstall();
+  };
+
   // Asked only from a click (the notification, or the menu item), so the
   // person is looking at it. A file window with unsaved edits still holds the
-  // quit until they are written (see openViewer in main.ts). Once an update
-  // is ready it stays ready until the app quits, so there is nothing to
-  // re-check here.
-  const askToRestart = (version: string): void => {
+  // quit until they are written (see openViewer in main.ts). A newer version
+  // can take the waiting one's place while the question is open; the answer
+  // then restarts into that one, once it is ready.
+  const waiting = (): string | null => staging ?? (state.kind === "ready" ? state.version : null);
+  const askToRestart = (): void => {
+    const version = waiting();
+    if (version === null) return;
     void dialog
       .showMessageBox({
         type: "info",
@@ -183,8 +239,8 @@ export function startUpdater(deps: UpdaterDeps): Updater {
       })
       .then(({ response }) => {
         if (response !== 0) return;
-        deps.beforeRestart();
-        autoUpdater.quitAndInstall();
+        if (state.kind === "ready") restartNow();
+        else if (staging !== null) restartWhenReady = true;
       });
   };
 
@@ -196,10 +252,9 @@ export function startUpdater(deps: UpdaterDeps): Updater {
     state: () => state,
     menuItem: () => updateMenuItem(state),
     check,
-    // From the menu item, which offers it only once an update is ready.
-    restart: () => {
-      if (state.kind === "ready") askToRestart(state.version);
-    },
+    waiting,
+    // From the menu item or the banner, which offer it only with an update waiting.
+    restart: askToRestart,
   };
 }
 

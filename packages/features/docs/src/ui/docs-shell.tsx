@@ -185,6 +185,7 @@ export function DocsShell({
   userName,
   routing,
   ports,
+  notice,
 }: {
   children: React.ReactNode;
   userId: string | null;
@@ -193,6 +194,9 @@ export function DocsShell({
   routing: DocsRouting;
   /** What this shell's machine can do for the surface. See ./ports. */
   ports: DocsPorts;
+  /** A card this shell keeps above the vault switcher (the desktop's waiting
+   *  update). It is part of the sidebar, so closing that hides it. */
+  notice?: React.ReactNode;
 }) {
   const { docUrl, idFromPath } = routing;
   const { push, refresh, pathname, searchParams } = useNavigation();
@@ -1034,6 +1038,7 @@ export function DocsShell({
               onUnmounted={onUnmountedVault}
               onFilesChanged={onFilesChanged}
               onTeamChanged={onTeamChanged}
+              notice={notice}
             />
           </div>
         )}

@@ -95,6 +95,15 @@ export interface AgentsBridge {
  *  the onboarding's last step asks main what there is to offer. */
 export type DefaultOpenerBridge = DefaultOpenerPort;
 
+/** The update waiting for a restart (see ../updater.ts), for the window's banner. */
+export interface UpdatesBridge {
+  /** The version a restart would install, or null when none is waiting. */
+  waiting(): Promise<string | null>;
+  onChanged(cb: (version: string | null) => void): () => void;
+  /** Ask, natively, then quit and open again in the new version. */
+  restart(): void;
+}
+
 /** The file this viewer window was opened on, and the way to write it back. */
 export interface FileBridge extends LocalFilePort {
   /** Answered per window: several .md files can be open at once, and main tells
@@ -152,6 +161,7 @@ export interface DashboardBridge extends BridgeBase {
   onOpenSettings(cb: () => void): () => void;
   defaultOpener: DefaultOpenerBridge;
   agents: AgentsBridge;
+  updates: UpdatesBridge;
 }
 
 /** A loose `.md` file, opened. Nothing but the file and the editor. */
@@ -286,6 +296,12 @@ const defaultOpener: DefaultOpenerBridge = {
   status: () => ipcRenderer.invoke("markbase:default-opener-status"),
   markOffered: () => ipcRenderer.invoke("markbase:default-opener-offered"),
   accept: () => ipcRenderer.invoke("markbase:default-opener-accept"),
+};
+
+const updates: UpdatesBridge = {
+  waiting: () => ipcRenderer.invoke("markbase:update-waiting"),
+  onChanged: (cb) => on<string | null>("markbase:update-waiting-changed", cb),
+  restart: () => ipcRenderer.send("markbase:update-restart"),
 };
 
 const instance: InstanceBridge = {
@@ -499,6 +515,7 @@ function bridgeFor(kind: WindowKind): MarkbaseBridge {
         onOpenSettings: (cb) => on<void>("markbase:open-settings", () => cb()),
         defaultOpener,
         agents,
+        updates,
       };
     case "viewer":
       return { kind, isDesktop: true, openExternal, file };
