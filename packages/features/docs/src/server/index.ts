@@ -184,4 +184,4 @@ export { checkDream, startDream, stopDream, vaultOfReadKey } from "./dream";
 export { FREE_DOCUMENTS, runOfVault, runsOf, type DreamRunRow, type RunRefusal } from "./dream-runs";
 export { dreamSourceChanges, dreamSourceFiles, dreamSourceHistory, dreamSourcePages, isUuid, MOST_FOUND, readDreamSource, searchDreamSource } from "./dream-source";
 export { conflictsOf, findingsOf, openConflict, settleConflict, type ConflictOf, type ConflictSide } from "./conflicts";
-export { zerothConfigured } from "./zeroth";
+export { markdreamConfigured } from "./markdream";

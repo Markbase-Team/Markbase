@@ -4,10 +4,10 @@ import { configureSupabase } from "@markbase/server/supabase";
 import { acceptedMarkdown, getMarkdown, listVersions, rejectRevisions, revisionsOf, setMarkdown, setTracking } from "@markbase/shared/docs";
 import type { Actor } from "../src/server/auth";
 import { newRunNotes } from "../src/server/dream-runs";
-import type { ZerothFinding, ZerothTarget } from "../src/server/zeroth";
+import type { MarkdreamFinding, MarkdreamTarget } from "../src/server/markdream";
 
 // What becomes of the places a dream found two documents disagree, against a
-// real Supabase. The disagreements are made up here, as Zeroth would report
+// real Supabase. The disagreements are made up here, as Markdream would report
 // them. Runs only when SUPABASE_URL and SUPABASE_KEY are set; skips in plain CI.
 
 const { SUPABASE_URL: URL, SUPABASE_KEY: KEY } = process.env;
@@ -46,7 +46,7 @@ describe.skipIf(!URL || !KEY)("disagreements between documents (live)", () => {
     const write = async (title: string, content: string, folder = "Knowledge") => (await S.createDocument({ title, content, owner_id: owner, by: me, vault_id: vault.id, path: `${folder}/${title}.md` })).id;
     const text = (id: string) => S.readDocCrdt(id, "", getMarkdown);
     const edit = (id: string, next: string) => S.editDocCrdt(id, "", { actor: me }, (doc) => setMarkdown(doc, next));
-    const apply = (findings: ZerothFinding[], unchecked: string[] = []) => C.applyFindings(vault.id, { findings, unchecked }, newRunNotes());
+    const apply = (findings: MarkdreamFinding[], unchecked: string[] = []) => C.applyFindings(vault.id, { findings, unchecked }, newRunNotes());
     const states = async () => {
       const { data, error } = await admin.schema("docs").from("dream_findings").select("finding_id, state").eq("vault_id", vault.id);
       if (error) throw error;
@@ -56,8 +56,8 @@ describe.skipIf(!URL || !KEY)("disagreements between documents (live)", () => {
   }
   type Said = [docId: string, quote: string, correction?: string];
   /** For "outdated", the first is the outdated one. */
-  const between = (kind: "conflict" | "outdated", a: Said, b: Said, id = `f${n++}`): ZerothFinding => {
-    const [first, second] = [a, b].map(([docId, exact, newText], i): ZerothTarget => ({ in: "document", id: docId, title: `T${i}`, anchor: { exact, prefix: "", suffix: "", line: 1 }, ...(newText === undefined ? {} : { newText }) }));
+  const between = (kind: "conflict" | "outdated", a: Said, b: Said, id = `f${n++}`): MarkdreamFinding => {
+    const [first, second] = [a, b].map(([docId, exact, newText], i): MarkdreamTarget => ({ in: "document", id: docId, title: `T${i}`, anchor: { exact, prefix: "", suffix: "", line: 1 }, ...(newText === undefined ? {} : { newText }) }));
     return { id, kind, action: "change", reason: "They differ.", ...(kind === "conflict" ? { targets: [first, second], evidence: [] } : { targets: [first], evidence: [second] }) };
   };
 

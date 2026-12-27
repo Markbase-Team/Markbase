@@ -8,7 +8,7 @@ import type { VaultRow } from "../src/server/vaults";
 import { serveSource } from "./source-server";
 
 // The tools a run of the dream reads a vault with, over HTTP against a real
-// Supabase. No Zeroth: the test holds the run's key itself. Runs only when
+// Supabase. No Markdream: the test holds the run's key itself. Runs only when
 // SUPABASE_URL and SUPABASE_KEY are set; skips in plain CI.
 
 const { SUPABASE_URL: URL, SUPABASE_KEY: KEY } = process.env;

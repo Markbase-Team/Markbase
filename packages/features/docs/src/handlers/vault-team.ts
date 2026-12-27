@@ -12,7 +12,7 @@ import {
   makeTeamVault,
   removeFromVault,
   withdrawVaultInvite,
-  zerothConfigured,
+  markdreamConfigured,
   type SharedChoice,
   type VaultInvite,
 } from "../server";
@@ -95,7 +95,7 @@ export const inviteToVaultEndpoint = endpoint({
     const choices = choicesOf(body.share);
     if (!choices) return json({ error: "The first invite makes this a team vault. Choose what to share first." }, 409);
     // A run that has ended is saved first; one still going has to end.
-    if (zerothConfigured()) await checkDream(id);
+    if (markdreamConfigured()) await checkDream(id);
     if (!(await makeTeamVault(own.vault, choices))) return json({ error: "The dream is running. Invite them when it has finished." }, 409);
   }
   return json({ invite: linkTo(req, await inviteToVault(id, email, a.actor.userId)) }, 201);
