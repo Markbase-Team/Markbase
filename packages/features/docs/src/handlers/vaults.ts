@@ -6,6 +6,7 @@ import {
   createVaultForAccount,
   deleteVault,
   getVault,
+  getDocument,
   githubRepositoryOf,
   knownInVault,
   listDocumentsForUser,
@@ -13,6 +14,7 @@ import {
   listVaultsForUser,
   renameVault,
   roleInVault,
+  turfWarDoc,
   userCanSeeVault,
   type VaultRole,
   type VaultRow,
@@ -216,6 +218,9 @@ export const deleteVaultEndpoint = endpoint({
   // own check (one "not found" for both) stays as the belt to these braces.
   const own = await ownVault(id, a.actor.userId);
   if ("error" in own) return own.error;
+  // It would take the game's page with it, which no agent may change.
+  const game = a.actor.kind === "agent" ? turfWarDoc() : null;
+  if (game && (await getDocument(game))?.vault_id === id) return json({ error: "Infinite Turf War is played in this vault, so only its owner can delete it, in Markbase." }, 403);
 
   try {
     await deleteVault(id, a.actor.userId);

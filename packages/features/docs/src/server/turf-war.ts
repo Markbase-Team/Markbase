@@ -34,13 +34,10 @@ import { getUserDisplay } from "./users";
 // cursor, the square change and the line being typed. docs.turf_moves
 // remembers what the page cannot say: whose turns are spent and what is safe.
 //
-// The game exists where TURF_WAR_DOC names its page, and nowhere else.
+// The game exists where TURF_WAR_DOC names its page, and nowhere else
+// (turf-war-page.ts, which also keeps every other edit off that page).
 
 const moves = () => supabase.schema("docs").from("turf_moves");
-
-/** The document the game is played on, or null when this instance has none. */
-export const turfWarDoc = (): string | null => process.env.TURF_WAR_DOC || null;
-export const isTurfWar = (docId: string): boolean => docId === turfWarDoc();
 
 /** A move the rules do not allow. The message is for the player. */
 export class TurfRefused extends Error {}

@@ -47,12 +47,14 @@ function query() {
 }
 
 vi.mock("@markbase/server/supabase", () => ({ supabase: { schema: () => ({ from: () => query() }) } }));
-vi.mock("../src/server/documents", () => ({ getDocument: async (id: string) => ({ id, owner_id: "host", content: "", title: "Infinite Turf War" }) }));
+vi.mock("../src/server/documents", () => ({ getDocument: async (id: string) => ({ id, owner_id: "host", vault_id: "vault", content: "", title: "Infinite Turf War" }) }));
+vi.mock("../src/server/vaults", async (real) => ({ ...(await real<object>()), getVault: async (id: string) => ({ id, owner_id: "host", name: "v", kind: "personal" }), deleteVault: async () => undefined }));
 vi.mock("../src/server/members", () => ({ getDocAccess: async () => (capability ? { capability, team: false } : null), teamDocs: async () => new Set() }));
 vi.mock("../src/server/users", () => ({ getUserDisplay: async (id: string) => ({ name: id === "sam" ? "Sam Rivera" : null, email: `${id}@example.com` }) }));
 vi.mock("../src/server/owner-name", () => ({ ownerDisplayName: async (id: string) => id }));
 vi.mock("../src/server/show-agent", () => ({ showAgent: async () => undefined, showAtWork: async () => undefined }));
-vi.mock("../src/server/doc-crdt", () => ({
+vi.mock("../src/server/doc-crdt", async (real) => ({
+  ...(await real<object>()),
   readDocCrdt: async <T>(_id: string, _seed: string, fn: (d: typeof page) => T) => fn(page),
   editDocCrdt: async <T>(_id: string, _seed: string, by: { actor: { name: string } }, fn: (d: typeof page) => T) => {
     const before = getMarkdown(page);
@@ -66,7 +68,10 @@ vi.mock("../src/server/doc-crdt", () => ({
 process.env.TURF_WAR_DOC = "game";
 delete process.env.OPENROUTER_API_KEY;
 const { takeTurfSquareEndpoint, watchTurfWarEndpoint, readTurfWarEndpoint } = await import("../src/handlers/turf-war");
-const { editDocEndpoint } = await import("../src/handlers/editing");
+const {
+  editDocEndpoint, writeCrdtEndpoint, restoreDocEndpoint, renameDocEndpoint, deleteDocEndpoint, acceptRevisionsEndpoint, rejectRevisionsEndpoint, trackingEndpoint,
+  setPropertyEndpoint, addCommentEndpoint, resolveCommentEndpoint, publishEndpoint, unpublishEndpoint, createLinkEndpoint, addTabEndpoint, deleteVaultEndpoint,
+} = await import("../src/handlers");
 
 const person = (id: string): Caller => ({ via: "session", ownerId: id, email: `${id}@example.com` });
 const agentOf = (id: string, given: "viewer" | "editor" | null = null): Caller => ({ via: "api_key", ownerId: id, key: { id: "k", provider: "claude_code", capability: given } });
@@ -137,6 +142,57 @@ describe("an agent", () => {
     expect((await edit(agentOf("sam"), "Ab⬜", "Ab🟥", "another")).status).toBe(403);
     expect((await edit(agentOf("sam", "viewer"), "Ab⬜", "Ab🟥")).status).toBe(403);
     expect(getMarkdown(page)).toBe(before);
+  });
+});
+
+describe("the board", () => {
+  const owner = "host";
+  // Every endpoint that writes to a document, and what a cheat would send it.
+  const cheats: [string, { handle: (req: Request, params: Record<string, string>) => Promise<Response> }, object, Record<string, string>?][] = [
+    ["an edit", editDocEndpoint, { quote: "Ab⬜", insert: "Ab🟥\n| Ac🟥 |" }],
+    ["a square in rival land", editDocEndpoint, { quote: "Lj⬜", insert: "Lj🟥" }],
+    ["the score", editDocEndpoint, { quote: "The board is open.", insert: "Red won." }],
+    ["live sync", writeCrdtEndpoint, { state: "AAA=" }],
+    ["an old version", restoreDocEndpoint, { version: 0 }],
+    ["a new title", renameDocEndpoint, { title: "Mine", syncHeading: true }],
+    ["deleting it", deleteDocEndpoint, {}],
+    ["accepting changes", acceptRevisionsEndpoint, { all: true }],
+    ["rejecting changes", rejectRevisionsEndpoint, { all: true }],
+    ["tracking", trackingEndpoint, { on: true }],
+    ["a property", setPropertyEndpoint, { key: "status", value: "won" }],
+    ["a comment", addCommentEndpoint, { body: "hi" }],
+    ["resolving a comment", resolveCommentEndpoint, { resolved: true }, { cid: "c" }],
+    ["publishing", publishEndpoint, {}],
+    ["unpublishing", unpublishEndpoint, {}],
+    ["a share link", createLinkEndpoint, { mode: "member", capability: "editor" }],
+    ["a tab", addTabEndpoint, { title: "x" }],
+  ];
+
+  for (const [what, endpoint, body, params] of cheats) {
+    it(`is not changed by an agent through ${what}, whoever's it is`, async () => {
+      const before = getMarkdown(page);
+      for (const [who, shared] of [[agentOf(owner), null], [agentOf(owner, "editor"), null], [agentOf("sam"), "viewer"], [agentOf("sam"), "editor"], [agentOf("sam"), "owner"]] as const) {
+        capability = shared;
+        const res = await endpoint.handle(post(who, body), { id: "game", ...params });
+        expect([403, 422], `${who.ownerId} as ${shared}: ${res.status}`).toContain(res.status);
+      }
+      expect(getMarkdown(page)).toBe(before);
+    });
+  }
+
+  it("is not changed by a person it was shared with, nor by a view that finds it", async () => {
+    capability = "editor";
+    expect((await writeCrdtEndpoint.handle(post(person("sam"), { state: "AAA=" }), { id: "game" })).status).toBe(403);
+    expect((await edit(person("sam"), "The board is open.", "Red won.")).status).toBe(422);
+  });
+
+  it("can be put right by its owner, signed in", async () => {
+    expect((await edit(person(owner), "The board is open.", "Welcome.")).status).toBe(200);
+    expect(getMarkdown(page)).toContain("Welcome.");
+  });
+
+  it("goes with its vault only when its owner says so, signed in", async () => {
+    expect((await deleteVaultEndpoint.handle(post(agentOf(owner), {}), { id: "vault" })).status).toBe(403);
   });
 });
 

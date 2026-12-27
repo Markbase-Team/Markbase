@@ -18,7 +18,8 @@ async function call<T>(method: string, path: string, body: object): Promise<T> {
   return (await res.json()) as T;
 }
 
-const { doc } = await call<{ doc: { id: string } }>("POST", "/docs", { title: "Infinite Turf War", content: newTurfPage(Date.now()) });
+// In Private, so that the dream of its vault does not read what strangers write there.
+const { doc } = await call<{ doc: { id: string } }>("POST", "/docs", { title: "Infinite Turf War", path: "Private/Infinite Turf War.md", content: newTurfPage(Date.now()) });
 // Nobody reviews a move: without this every read would carry every change since the start.
 await call("PUT", `/docs/${doc.id}/tracking`, { on: false });
 console.log(doc.id);
