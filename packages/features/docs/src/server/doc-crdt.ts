@@ -1,3 +1,4 @@
+import * as Y from "yjs";
 import type { Doc as YDoc } from "yjs";
 import {
   accountOf,
@@ -17,7 +18,9 @@ import type { Actor } from "./auth";
 import { mirrorDocContent } from "./documents";
 import { ownerDisplayName } from "./owner-name";
 import { indexDocProperties } from "./properties";
-import { broadcastCrdt, loadCrdtSnapshot, saveCrdtSnapshot } from "./crdt-store";
+import { refNames } from "@markbase/shared/asset-refs";
+import { afterLostRace, broadcastCrdt, loadCrdtSnapshot, SAVE_ATTEMPTS, saveCrdtSnapshot, type CrdtSaveResult } from "./crdt-store";
+import { InTurn } from "./in-turn";
 import { readArchive } from "./version-archive";
 
 // The external agent HTTP API edits the SAME CRDT Y.Doc the browser editor and
@@ -33,19 +36,55 @@ import { readArchive } from "./version-archive";
  * Open the doc's CRDT, run `fn` against it, and close — read-only. No snapshot is
  * written, so an unseeded doc is simply derived from `seedMarkdown` (its row
  * content); the first WRITE is what seeds the cloud CRDT.
+ *
+ * Readers of one document who ask while it is being opened share the next
+ * opening (in-turn.ts): the snapshot each is given was loaded after it asked.
+ * The Y.Doc is theirs together, so `fn` must not change it, and what `fn`
+ * works out from the document alone is worked out once (`oncePerDoc`).
  */
-export async function readDocCrdt<T>(
-  docId: string,
-  seedMarkdown: string,
-  fn: (doc: YDoc) => T
-): Promise<T> {
-  const existing = await loadCrdtSnapshot(docId);
-  const doc = existing ? restore(existing.state) : createDoc(seedMarkdown);
+export function readDocCrdt<T>(docId: string, seedMarkdown: string, fn: (doc: YDoc) => T): Promise<T> {
+  return new Promise((resolve, reject) => {
+    reads.add(docId, { seedMarkdown, fn, done: resolve as (r: unknown) => void, failed: reject });
+  });
+}
+
+interface Read {
+  seedMarkdown: string;
+  fn: (doc: YDoc) => unknown;
+  done: (result: unknown) => void;
+  failed: (why: unknown) => void;
+}
+
+/** The most readers one opening serves. */
+const READS_AT_ONCE = 200;
+
+const reads = new InTurn<Read>(async (docId, batch) => {
+  let doc: YDoc | null = null;
   try {
-    return fn(doc);
+    const existing = await loadCrdtSnapshot(docId);
+    doc = existing ? restore(existing.state) : createDoc(batch[0].seedMarkdown);
+    for (const { fn, done, failed } of batch) {
+      try {
+        done(fn(doc));
+      } catch (why) {
+        failed(why);
+      }
+    }
+  } catch (why) {
+    for (const { failed } of batch) failed(why);
   } finally {
-    doc.destroy();
+    doc?.destroy();
   }
+}, READS_AT_ONCE);
+
+/** `work`, done once for each Y.Doc however many readers share it. For what depends on nothing but the document. */
+export function oncePerDoc<T>(work: (doc: YDoc) => T): (doc: YDoc) => T {
+  const results = new WeakMap<YDoc, { value: T }>();
+  return (doc) => {
+    let hit = results.get(doc);
+    if (!hit) results.set(doc, (hit = { value: work(doc) }));
+    return hit.value;
+  };
 }
 
 /**
@@ -118,47 +157,192 @@ export async function personOf(actor: Actor): Promise<string> {
  * first write to a document that has none — creation is a write of nothing
  * onto the seed, and the seed is the creator's.
  *
- * The save is a merge with a compare-and-swap (crdt-store.ts), so anything
- * persisted since we opened — a human edit that landed mid-request — is kept,
- * and two edits racing each other both land. The Realtime broadcast is
- * best-effort; live clients also reconcile from the snapshot on their next
- * load, so a missed broadcast only delays convergence, never loses the edit.
+ * Edits of one document that arrive together are saved together (in-turn.ts),
+ * each made on the text the one before it left and recorded as its own writer's
+ * version. So `fn` sees the newest text, and may run again: when it was made on
+ * a snapshot someone else has since replaced, the edits are made again on that
+ * one. It must change nothing but the Y.Doc it is given.
+ *
+ * The Realtime broadcast is best-effort; live clients also reconcile from the
+ * snapshot when they find they missed something, so a missed broadcast only
+ * delays convergence, never loses the edit.
  */
-export async function editDocCrdt<T>(
+export function editDocCrdt<T>(
   docId: string,
   seedMarkdown: string,
   by: Writer,
   fn: (doc: YDoc) => T
 ): Promise<EditResult<T>> {
-  const existing = await loadCrdtSnapshot(docId);
-  const doc = existing ? restore(existing.state) : createDoc(seedMarkdown);
+  return new Promise((resolve, reject) => {
+    edits.add(docId, {
+      seedMarkdown,
+      by,
+      fn,
+      done: resolve as (r: EditResult<unknown>) => void,
+      failed: reject,
+    });
+  });
+}
+
+/** An edit waiting its turn. */
+interface Edit {
+  seedMarkdown: string;
+  by: Writer;
+  fn: (doc: YDoc) => unknown;
+  done: (result: EditResult<unknown>) => void;
+  failed: (why: unknown) => void;
+}
+
+/** The most edits one save carries. */
+const EDITS_AT_ONCE = 100;
+
+const edits = new InTurn<Edit>(saveEdits, EDITS_AT_ONCE);
+
+/** Make these edits, save them, and tell each how it went. Never rejects. */
+async function saveEdits(docId: string, batch: Edit[]): Promise<void> {
+  let left = batch;
   try {
-    const before = getMarkdown(doc);
-    const count = versionCount(doc);
-    const typed = unrecordedEdits(doc);
-    const result = fn(doc);
-    if (versionCount(doc) === 0 || getMarkdown(doc) !== before) {
-      // Text typed a moment ago has no version yet: it is its writer's, not `by`'s.
-      if (versionCount(doc) === count) recordEdits(doc, typed);
-      checkpoint(doc, { ...versionCredit(by.actor), ...(by.label === undefined ? {} : { label: by.label }) });
+    for (let lost = 0; left.length > 0; ) {
+      const existing = await loadCrdtSnapshot(docId);
+      const made = makeEdits(existing?.state ?? null, left);
+      try {
+        for (const { edit, why } of made.refused) edit.failed(why);
+        left = left.filter((e) => !made.refused.some((r) => r.edit === e));
+        if (made.done.length === 0) continue;
+        // Whose save it is only matters for the images it changes, and edits
+        // that change them are never saved with another account's (makeEdits).
+        const by = { account: accountOf(made.done[0].edit.by.actor) };
+        const saved =
+          (await saveCrdtSnapshot(docId, snapshot(made.doc), by, existing)) ?? (await alreadySaved(docId, made.doc));
+        if (saved === null) {
+          if (++lost >= SAVE_ATTEMPTS) throw new Error(`saving the snapshot for ${docId}: lost the race ${lost} times`);
+          await afterLostRace(lost);
+          continue;
+        }
+        // Saved: whatever fails from here on, these edits are not made again.
+        left = left.filter((e) => !made.done.some((d) => d.edit === e));
+        try {
+          await tellAndMirror(docId, saved, getMarkdown(made.doc));
+          for (const { edit, result, markdown } of made.done) edit.done({ result, markdown });
+        } catch (e) {
+          for (const { edit } of made.done) edit.failed(e);
+        }
+      } finally {
+        made.doc.destroy();
+      }
     }
-    const saved = await saveCrdtSnapshot(docId, snapshot(doc), { account: accountOf(by.actor) });
-    // Awaited: this runs in a request handler on a serverless runtime, and a
-    // function that returns while the broadcast is still in flight may be
-    // frozen before it leaves. Never rejects — publish reports its own
-    // failures — so the edit, already saved, is answered either way. The whole
-    // merged state goes out, not just the delta: a peer that missed an earlier
-    // broadcast catches up from this one.
-    if (saved.changed) await broadcastCrdt(docId, saved.state);
-    const markdown = getMarkdown(doc);
-    // Keep the row's searchable copy and the property index in step (the CRDT
-    // is the truth; these are derived from it).
-    await mirrorDocContent(docId, markdown);
-    await indexPropertiesQuietly(docId, markdown);
-    return { result, markdown };
-  } finally {
-    doc.destroy();
+  } catch (e) {
+    for (const edit of left) edit.failed(e);
   }
+}
+
+/**
+ * After a save that found the snapshot replaced: was it replaced by this very
+ * save? One whose answer was lost on the way is sent again (retryingDb) and
+ * then loses to itself, and its edits must not be made a second time.
+ */
+async function alreadySaved(docId: string, doc: YDoc): Promise<CrdtSaveResult | null> {
+  const stored = await loadCrdtSnapshot(docId);
+  if (!stored) return null;
+  const held = Y.decodeStateVector(Y.encodeStateVectorFromUpdate(stored.state)).get(doc.clientID) ?? 0;
+  const ours = Y.getState(doc.store, doc.clientID);
+  return ours > 0 && held >= ours ? { version: stored.version, changed: true, delta: null, state: stored.state } : null;
+}
+
+interface MadeEdits {
+  /** The document with the edits in `done`. */
+  doc: YDoc;
+  done: { edit: Edit; result: unknown; markdown: string }[];
+  /** The edits that threw. An edit in neither list is for the next save. */
+  refused: { edit: Edit; why: unknown }[];
+}
+
+/**
+ * Make each edit in turn on the snapshot. One that throws is refused alone, and
+ * leaves nothing of itself behind: if it had already changed the document, the
+ * others are made again without it.
+ */
+function makeEdits(state: Uint8Array | null, batch: Edit[]): MadeEdits {
+  const accounts = new Set(batch.map((e) => accountOf(e.by.actor)));
+  const refused: MadeEdits["refused"] = [];
+  let todo = batch;
+  for (;;) {
+    const doc = state ? restore(state) : createDoc(batch[0].seedMarkdown);
+    const done: MadeEdits["done"] = [];
+    let touched = false;
+    doc.on("update", () => (touched = true));
+    const again = (next: Edit[]): void => {
+      todo = next;
+      doc.destroy();
+    };
+    let restart = false;
+    for (const [i, edit] of todo.entries()) {
+      touched = false;
+      const before = getMarkdown(doc);
+      let result: unknown;
+      try {
+        result = makeEdit(doc, edit);
+      } catch (why) {
+        refused.push({ edit, why });
+        if (!touched) continue;
+        again(todo.filter((e) => e !== edit));
+        restart = true;
+        break;
+      }
+      const markdown = getMarkdown(doc);
+      if (accounts.size > 1 && todo.length > 1 && changesImages(before, markdown)) {
+        // Saved on its own, in its own account's name: the ones before it now, it next.
+        again(i === 0 ? [edit] : todo.slice(0, i));
+        restart = true;
+        break;
+      }
+      done.push({ edit, result, markdown });
+    }
+    if (!restart) return { doc, done, refused };
+    // What was refused is refused once: it is not in `todo` any more, or it is
+    // met again and must not be listed twice.
+    for (let i = refused.length - 1; i >= 0; i--) if (todo.includes(refused[i].edit)) refused.splice(i, 1);
+  }
+}
+
+/** One edit, recorded as a version in its writer's name. */
+function makeEdit(doc: YDoc, { by, fn }: Edit): unknown {
+  const before = getMarkdown(doc);
+  const count = versionCount(doc);
+  const typed = unrecordedEdits(doc);
+  const result = fn(doc);
+  if (versionCount(doc) === 0 || getMarkdown(doc) !== before) {
+    // Text typed a moment ago has no version yet: it is its writer's, not `by`'s.
+    if (versionCount(doc) === count) recordEdits(doc, typed);
+    checkpoint(doc, { ...versionCredit(by.actor), ...(by.label === undefined ? {} : { label: by.label }) });
+  }
+  return result;
+}
+
+/** Whether an edit changes which images the text names (doc-images.ts). */
+function changesImages(before: string, after: string): boolean {
+  if (before === after || (!before.includes("![") && !after.includes("!["))) return false;
+  return refNames(before).sort().join("\n") !== refNames(after).sort().join("\n");
+}
+
+/** A saved state up to this size is broadcast whole; a larger one as what the save added. */
+const BROADCAST_WHOLE = 64 * 1024;
+
+/** After a save: tell live peers, and bring the row's copies of the text up to date. */
+async function tellAndMirror(docId: string, saved: CrdtSaveResult, markdown: string): Promise<void> {
+  // Awaited: this runs in a request handler on a serverless runtime, and a
+  // function that returns while the broadcast is still in flight may be
+  // frozen before it leaves. Never rejects — publish reports its own
+  // failures — so the edit, already saved, is answered either way. A small
+  // document goes out whole, so a peer that missed an earlier broadcast
+  // catches up from this one. A large one would be over Realtime's limit on a
+  // message, and a peer that missed something finds the gap and asks
+  // (SyncSession).
+  if (saved.changed) await broadcastCrdt(docId, saved.delta && saved.state.length > BROADCAST_WHOLE ? saved.delta : saved.state);
+  // Keep the row's searchable copy and the property index in step (the CRDT
+  // is the truth; these are derived from it).
+  await mirrorDocContent(docId, markdown);
+  await indexPropertiesQuietly(docId, markdown);
 }
 
 /**

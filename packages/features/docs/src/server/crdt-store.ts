@@ -28,7 +28,12 @@ const TABLE = "doc_crdt";
 const db = () => supabase.schema("docs").from(TABLE);
 
 /** How many lost races a save tolerates before it reports one. */
-const SAVE_ATTEMPTS = 6;
+export const SAVE_ATTEMPTS = 12;
+
+/** Wait a little, and not as long as the others that lost the same race, before trying again. */
+export function afterLostRace(attempt: number): Promise<void> {
+  return new Promise((r) => setTimeout(r, Math.random() * Math.min(20 * 2 ** attempt, 500)));
+}
 
 interface Row {
   state: string;
@@ -71,53 +76,72 @@ const LOST = Symbol("lost the race");
  *
  * `by` is whose save it is, which decides whether the images it adds are shown
  * to anyone but the document's owner (doc-images.ts). Left out, they are not.
+ *
+ * With `onto`, what `incoming` was made from (null: no snapshot yet), it is
+ * saved only onto that: null back means someone else saved first, nothing was
+ * written, and the caller makes its change again on the newer text. Without it
+ * a lost race is merged and tried again here.
  */
-export async function saveCrdtSnapshot(docId: string, incoming: Uint8Array, by: Saver = NOBODY): Promise<CrdtSaveResult> {
+export async function saveCrdtSnapshot(docId: string, incoming: Uint8Array, by?: Saver): Promise<CrdtSaveResult>;
+export async function saveCrdtSnapshot(docId: string, incoming: Uint8Array, by: Saver, onto: CrdtSnapshot | null): Promise<CrdtSaveResult | null>;
+export async function saveCrdtSnapshot(docId: string, incoming: Uint8Array, by: Saver = NOBODY, onto?: CrdtSnapshot | null): Promise<CrdtSaveResult | null> {
+  if (onto !== undefined) return saveOnto(docId, incoming, by, onto, await imagesHeld(docId));
   for (let attempt = 0; attempt < SAVE_ATTEMPTS; attempt++) {
+    if (attempt > 0) await afterLostRace(attempt);
     const [existing, held] = await Promise.all([loadCrdtSnapshot(docId), imagesHeld(docId)]);
-    const merged = mergeSnapshot(existing?.state ?? null, incoming);
-    if (existing && !merged.changed) {
-      // Someone who heard this edit live may have saved it first.
-      if (by.images?.length) await keepImages(docId, held, by, existing.state, existing.state);
-      return { version: existing.version, changed: false, delta: null, state: existing.state };
-    }
-    // The oldest versions go to the archive on the way in (version-archive.ts).
-    // The delta is worked out again, so live peers drop them too.
-    const archived = await archiveBeforeSave(docId, merged.state);
-    // Re-encoded, what the merge added may turn out to be nothing.
-    if (existing && archived && bytesEqual(archived, existing.state)) {
-      return { version: existing.version, changed: false, delta: null, state: existing.state };
-    }
-    const state = archived ?? merged.state;
-    await keepImages(docId, held, by, existing?.state ?? null, state);
-    const delta = archived && existing ? Y.diffUpdate(archived, Y.encodeStateVectorFromUpdate(existing.state)) : (archived ?? merged.delta);
-    const version = (existing?.version ?? 0) + 1;
-    const row = {
-      state: bytesToBase64(state),
-      version,
-      updated_at: new Date().toISOString(),
-    };
-    const outcome = existing
-      ? await retryingDb<typeof LOST | null>(`saving the snapshot for ${docId}`, async () => {
-          // Zero rows updated means someone else got there first.
-          const res = await db()
-            .update(row)
-            .eq("doc_id", docId)
-            .eq("version", existing.version)
-            .select("version");
-          return { ...res, data: res.error ? null : res.data.length === 0 ? LOST : null };
-        })
-      : await retryingDb<typeof LOST | null>(`seeding the snapshot for ${docId}`, async () => {
-          const res = await db().insert({ doc_id: docId, ...row });
-          // 23505: a row appeared since we looked. Not an error — a race.
-          if (res.error?.code === "23505") return { data: LOST, error: null, status: res.status };
-          return { data: null, error: res.error, status: res.status } as DbResult<typeof LOST | null>;
-        });
-    if (outcome !== LOST) {
-      return { version, changed: true, delta, state };
-    }
+    const saved = await saveOnto(docId, incoming, by, existing, held);
+    if (saved) return saved;
   }
   throw new Error(`saving the snapshot for ${docId}: lost the race ${SAVE_ATTEMPTS} times`);
+}
+
+/** One try at a save: null when the stored snapshot is no longer `existing`. */
+async function saveOnto(
+  docId: string,
+  incoming: Uint8Array,
+  by: Saver,
+  existing: CrdtSnapshot | null,
+  held: Awaited<ReturnType<typeof imagesHeld>>
+): Promise<CrdtSaveResult | null> {
+  const merged = mergeSnapshot(existing?.state ?? null, incoming);
+  if (existing && !merged.changed) {
+    // Someone who heard this edit live may have saved it first.
+    if (by.images?.length) await keepImages(docId, held, by, existing.state, existing.state);
+    return { version: existing.version, changed: false, delta: null, state: existing.state };
+  }
+  // The oldest versions go to the archive on the way in (version-archive.ts).
+  // The delta is worked out again, so live peers drop them too.
+  const archived = await archiveBeforeSave(docId, merged.state);
+  // Re-encoded, what the merge added may turn out to be nothing.
+  if (existing && archived && bytesEqual(archived, existing.state)) {
+    return { version: existing.version, changed: false, delta: null, state: existing.state };
+  }
+  const state = archived ?? merged.state;
+  await keepImages(docId, held, by, existing?.state ?? null, state);
+  const delta = archived && existing ? Y.diffUpdate(archived, Y.encodeStateVectorFromUpdate(existing.state)) : (archived ?? merged.delta);
+  const version = (existing?.version ?? 0) + 1;
+  const row = {
+    state: bytesToBase64(state),
+    version,
+    updated_at: new Date().toISOString(),
+  };
+  const outcome = existing
+    ? await retryingDb<typeof LOST | null>(`saving the snapshot for ${docId}`, async () => {
+        // Zero rows updated means someone else got there first.
+        const res = await db()
+          .update(row)
+          .eq("doc_id", docId)
+          .eq("version", existing.version)
+          .select("version");
+        return { ...res, data: res.error ? null : res.data.length === 0 ? LOST : null };
+      })
+    : await retryingDb<typeof LOST | null>(`seeding the snapshot for ${docId}`, async () => {
+        const res = await db().insert({ doc_id: docId, ...row });
+        // 23505: a row appeared since we looked. Not an error — a race.
+        if (res.error?.code === "23505") return { data: LOST, error: null, status: res.status };
+        return { data: null, error: res.error, status: res.status } as DbResult<typeof LOST | null>;
+      });
+  return outcome === LOST ? null : { version, changed: true, delta, state };
 }
 
 /** One channel set per process; channels are keyed by document inside it. */
