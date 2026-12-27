@@ -1,6 +1,6 @@
-In a file list, 1,200 documents look tidy. Draw what each one feeds and you get the picture below. Every team that writes things down is building one of these, and agents are making it grow much faster.
+A team's documents form a graph: each plan, note and guide feeds other pages that repeat what it says. When one changes, the pages that repeat it go out of date. The picture below draws that graph for a team with 1,200 docs, which is more than anyone can keep in sync by hand.
 
-## How to read it
+## How to read the graph
 
 - **Purple and orange circles are what people and agents write.** 1,200 knowledge docs: plans and notes in purple, guides and references in orange.
 - **Blue circles are what Markbase writes.** 300 dream docs, each a short page on one subject, such as the roadmap, the sales playbook or the help center. The more docs that feed a page, the bigger its circle.
@@ -9,7 +9,9 @@ In a file list, 1,200 documents look tidy. Draw what each one feeds and you get 
 
 This is a model of one team, not a customer's workspace. The 1,200 docs and 300 pages are our estimate for a company with all seven of those areas.
 
-## One edit, four stale pages
+## Why do team docs go out of date?
+
+Because one fact lives in many documents, and an edit changes only one of them.
 
 Say finance cuts the annual discount from 20% to 15% and updates the pricing doc. The sales playbook still says 20%. So do the objections sheet, a help center article and the demo script. Nobody did anything wrong. The person who made the edit had no way to see the other four.
 
@@ -17,7 +19,7 @@ With a few dozen docs, someone on the team remembers where else a number lives. 
 
 Agents raise the stakes twice. They write plans, specs and notes all day, so the pile grows faster than anyone can read it. They also believe what they read. A person might notice that the playbook looks old. An agent quotes the 20% to a customer.
 
-## The job nobody has time for
+## Who keeps a team's docs up to date?
 
 Some companies hire for this. A knowledge manager keeps the internal wiki accurate, and a technical writer keeps the public docs in step with the product. Most teams have neither, so the upkeep falls to whoever notices, and that stops working when things move this fast.
 
@@ -36,3 +38,33 @@ Public docs get one more safeguard. A page you have published to the web stays a
 Dreams are running in our own tests and are not switched on in Markbase yet. We will say so here when they are.
 
 The part underneath works now. Markbase keeps your team's docs as markdown files that people and agents edit together, with a history of who wrote each line. [Start a vault](https://markbase.so) with the docs you have, and they will be in place when dreams arrive.
+
+## Frequently asked questions
+
+### What is a team knowledge graph?
+
+A map of how a team's documents depend on each other. Each document is a point, and each line shows that one page uses what another one says. It shows which pages to check when a fact changes, which a list of files does not.
+
+### Why does documentation go out of date?
+
+The same fact is written in several places, and the person who changes it in one rarely knows about the others. The more documents a team has, the more copies get missed. Agents that write documents all day add to the pile.
+
+### How do you keep team documentation up to date?
+
+Keep each fact in one document and link to it instead of copying it. Give every document an owner. When a decision changes, search for the old value and fix every page that repeats it. Tell your agents to update the document they worked from before they finish. These habits help, and they get harder to keep as the number of documents grows.
+
+### Can AI agents keep a company wiki up to date?
+
+They can do much of the work: read what changed, find the pages it affects and propose the edit. Two things keep that safe. Each fact should point to its source, and a person should be able to see and reject any change. Agents should not guess when two documents disagree.
+
+### Does Markbase update docs automatically today?
+
+Not yet. Dreams, the part of Markbase that does this, are still in testing. Today people and agents edit the same markdown documents in Markbase, with version history and credit for every line.
+
+### Is the graph real data?
+
+No. It is a model of one team, and the 1,200 documents and 300 pages in it are estimates.
+
+## Related reading
+
+[Shared memory for AI agents](/blog/shared-memory-for-ai-agents) covers how several agents can work from the same documents, and [Institutional memory for AI agents is not memory](/blog/institutional-memory-for-ai-agents) explains why the written record matters more than recall. To connect your own agents, see [Agents](/docs/agents) in the docs.

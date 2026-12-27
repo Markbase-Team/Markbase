@@ -114,17 +114,24 @@ export const BLOG_POSTS: BlogPost[] = [
   {
     slug: "what-team-docs-look-like-underneath",
     kind: "Note",
-    title: "What 1,200 team docs look like underneath",
+    author: JESSIE,
+    title: "What 1,200 team docs look like underneath, and why they go out of date",
     date: "2026-12-27",
     summary:
-      "We modeled one team's docs and drew the result: 1,200 documents feeding 300 pages through thousands of agent threads. Nobody can keep that in sync by hand, so we are building Markbase to do it.",
+      "A model of one team's 1,200 docs and the thousands of links under them. Why team documentation goes out of date, and what keeping it in sync will take.",
     image: {
       src: "/blog/what-team-docs-look-like-underneath.jpg",
       width: 1600,
       height: 2133,
       alt: "A graph of one modeled team in Markbase. 1,200 small purple and orange circles, the knowledge docs, line the edge. Thin lines run from them to 300 blue circles, the dream docs, with System design, Roadmap, Sales playbook and Help center among the largest. Lime lines run down to the blue circles from an index of seven areas, from Product to People.",
     },
-    keywords: ["team knowledge graph", "keep documentation up to date", "AI knowledge management", "internal wiki for AI agents"],
+    keywords: [
+      "team knowledge graph",
+      "keep documentation up to date",
+      "why documentation goes out of date",
+      "AI knowledge management",
+      "AI agents update company wiki",
+    ],
   },
   {
     slug: "shared-memory-for-ai-agents",
@@ -456,7 +463,12 @@ export function blogPath(slug?: string): string {
  * crawlers among them.
  */
 export function blogMarkdownDocument(post: BlogPost, markdown: string): string {
-  return `# ${post.title}\n\n_${blogDate(post.date)} · ${post.kind}_\n\n${markdown.trim()}\n`;
+  const { image } = post;
+  // The post's picture goes where the page shows it: under the lead, before the first section.
+  const body = image
+    ? markdown.replace(/^## /m, (heading) => `![${image.alt}](${siteUrl()}${image.src})\n\n${heading}`)
+    : markdown;
+  return `# ${post.title}\n\n_${blogDate(post.date)} · ${post.kind}_\n\n${body.trim()}\n`;
 }
 
 /** The image a post is shown with where one is wanted and it has none of its own: search results, share cards. */
