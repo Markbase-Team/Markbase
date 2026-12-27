@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -58,12 +58,16 @@ describe("the pictures", () => {
     expect(html).toContain(`alt="${SITE_SCREENSHOT.alt}"`);
   });
 
-  it("play the screenshot as a loop of the same size, and keep it still for reduced motion", async () => {
+  it("load a small still with the page, and leave the loop for after", async () => {
     const gif = readFileSync(join(PUBLIC, SITE_SCREENSHOT.motionUrl));
     expect(gif.toString("latin1", 0, 6)).toBe("GIF89a");
     expect({ width: gif.readUInt16LE(6), height: gif.readUInt16LE(8) }).toEqual({ width: SITE_SCREENSHOT.width, height: SITE_SCREENSHOT.height });
     const html = await landingHtml();
-    expect(html).toMatch(new RegExp(`<source[^>]*srcSet="${SITE_SCREENSHOT.motionUrl}"[^>]*media="\\(prefers-reduced-motion: no-preference\\)"`, "i"));
+    expect(html).not.toContain(SITE_SCREENSHOT.motionUrl);
+    expect(html.split(`srcSet="${SITE_SCREENSHOT.webp}"`)).toHaveLength(3);
+    for (const file of SITE_SCREENSHOT.webp.split(", ").map((s) => s.split(" ")[0])) {
+      expect(statSync(join(PUBLIC, file)).size).toBeLessThan(200_000);
+    }
   });
 
   it("are the app's screenshot in the structured data", async () => {
