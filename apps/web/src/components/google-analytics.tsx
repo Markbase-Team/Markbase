@@ -2,6 +2,7 @@
 
 import Script from "next/script";
 import { useEffect, useSyncExternalStore } from "react";
+import { DOWNLOAD_PAGE, MAC_DOWNLOAD_URL } from "@markbase/shared/downloads";
 import { isMacDownload, reportMacDownload } from "@markbase/shared/analytics/ga";
 import { shouldTrackThisPage } from "@/lib/analytics-hosts";
 
@@ -26,10 +27,16 @@ function startGtag(id: string): void {
 /** Where the page runs does not change while it is open. */
 const noSubscription = () => () => {};
 
-/** A click on any link to the Mac app, wherever on the site it is. */
+/**
+ * A click on any link to the Mac app, wherever on the site it is. The site's
+ * buttons lead to the page that starts the download, and count here, where
+ * the button's text is known; that page's own start is not reported again.
+ */
 function onClick(event: MouseEvent): void {
   const link = event.target instanceof Element ? event.target.closest("a") : null;
-  if (link && isMacDownload(link.href)) reportMacDownload(link.href, link.textContent);
+  if (!link) return;
+  if (isMacDownload(link.href)) reportMacDownload(link.href, link.textContent);
+  else if (link.origin === window.location.origin && link.pathname === DOWNLOAD_PAGE) reportMacDownload(MAC_DOWNLOAD_URL, link.textContent);
 }
 
 /**

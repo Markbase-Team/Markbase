@@ -4,6 +4,7 @@ import type { NudgeKind } from "@markbase/shared/sync-nudges";
 import { sendNudges } from "@markbase/server/nudges";
 import { getDocument } from "./documents";
 import { listMembers } from "./members";
+import { Shared } from "./in-turn";
 import { listVaultPeople } from "./vault-team";
 
 // Which accounts' syncs to nudge after a write, and with what kind of change.
@@ -72,15 +73,28 @@ async function docAccounts(docId: string): Promise<string[]> {
 /**
  * Nudge everyone who has a document that its text changed, for a change that
  * is not the write of a call about that document: the dream's correction, a
- * conflict settled from the other side. Never throws.
+ * conflict settled from the other side. `writer` is the account that changed
+ * it, when it may not be one of them. Never throws.
  */
-export async function nudgeDocText(docId: string): Promise<void> {
-  try {
-    await sendNudges(await docAccounts(docId), "content");
-  } catch (err) {
-    console.warn(`[nudges] ${docId}: ${err instanceof Error ? err.message : String(err)}`);
-  }
+export function nudgeDocText(docId: string, writer?: string): Promise<void> {
+  const writers = textWriters.get(docId) ?? new Set();
+  textWriters.set(docId, writers);
+  if (writer) writers.add(writer);
+  return textNudges.run(docId, async () => {
+    const wrote = [...(textWriters.get(docId) ?? [])];
+    textWriters.delete(docId);
+    try {
+      await sendNudges([...wrote, ...(await docAccounts(docId))], "content");
+    } catch (err) {
+      console.warn(`[nudges] ${docId}: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  });
 }
+
+/** A nudge says only that the text changed, so the edits made while one goes out share the next. */
+const textNudges = new Shared();
+/** Who made the edits the next nudge of a document is for. */
+const textWriters = new Map<string, Set<string>>();
 
 /**
  * Nudge the syncs a call's write concerns. Never throws; a nudge that does not
@@ -93,6 +107,7 @@ export async function nudgeAfterWrite(call: EndpointCall): Promise<void> {
   if (!caller) return;
   try {
     const onDoc = call.def.path.startsWith("/docs/:id") ? call.params.id : undefined;
+    if (onDoc && kinds.length === 1 && kinds[0] === "content") return await nudgeDocText(onDoc, caller.ownerId);
     const accounts = onDoc ? [caller.ownerId, ...(await docAccounts(onDoc))] : [caller.ownerId];
     for (const kind of kinds) await sendNudges(accounts, kind);
   } catch (err) {

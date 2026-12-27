@@ -9,6 +9,7 @@ import {
   emptyDocJson,
   getMarkdown,
   markdownToDoc,
+  ownHistory,
   retitleLeadingH1,
   setMarkdown,
   accountOf,
@@ -28,6 +29,7 @@ import {
   listSharedDocumentsForUser,
   listTabs,
   ownerDisplayName,
+  oncePerDoc,
   personOf,
   pathFollowingTitle,
   readDocCrdt,
@@ -249,6 +251,10 @@ export const createDocEndpoint = endpoint({
   return json({ doc: { ...(viaMcp(req) ? forAgent(created) : created), url: docLink(req, a.actor.userId, created) } }, 201);
 });
 
+// The same for everyone who reads the document at once (readDocCrdt).
+const docJsonOf = oncePerDoc(derivedDoc);
+const historyOf = oncePerDoc(ownHistory);
+
 // GET — the document: its markdown and the editor's first frame (doc_json),
 // both derived from the CRDT, and the caller's capability.
 export const readDocEndpoint = endpoint({
@@ -293,11 +299,11 @@ export const readDocEndpoint = endpoint({
     derive
       ? readDocCrdt(id, auth.doc.content, (doc) => ({
           content: getMarkdown(doc),
-          doc_json: derivedDoc(doc),
+          doc_json: docJsonOf(doc),
           // Track changes: what is not accepted yet, and who did it. For
           // those who can edit; a viewer reads the text as it stands, and
           // their agent is told which of it nobody has confirmed.
-          review: canReview || forAnAgent ? revisionsAnswer(doc, viewer) : null,
+          review: canReview || forAnAgent ? revisionsAnswer(doc, viewer, historyOf(doc)) : null,
         }))
       : Promise.resolve({
           content: auth.doc.content,
