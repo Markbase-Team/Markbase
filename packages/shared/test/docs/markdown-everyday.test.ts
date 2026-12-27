@@ -102,6 +102,9 @@ describe("reading", () => {
     expect(excerpt("a <u>b</u> c")).toBe("a b c");
     expect(docExcerpt("a <u>b</u> c")).toBe("a b c");
   });
+  it("an underline inside an underline is one underline", () => {
+    expect(save("<u>a <u>b</u> c</u>")).toBe("<u>a b c</u>");
+  });
   it("many tags without a pair do not take long", () => {
     const start = performance.now();
     markdownToDoc("<u>".repeat(5000));

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import "./ui/setup";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Editor } from "@tiptap/core";
 import { docSchema, docToMarkdown, markdownToDoc, type DocJSON } from "@markbase/shared/docs";
@@ -265,36 +265,76 @@ describe("keys", () => {
   });
 });
 
-// Whatever the menus offer, a button or an entry added later included.
+// What each entry of the menus makes, saved. A new one has to be added here too.
+const EMPTY_TABLE = ["|  |  |  |", "| --- | --- | --- |", "|  |  |  |", "|  |  |  |"].join("\n");
+
+const TOOLBAR: Record<string, string> = {
+  Bold: "one **two** three",
+  Italic: "one *two* three",
+  "Underline (⌘/Ctrl+U)": "one <u>two</u> three",
+  Strikethrough: "one ~~two~~ three",
+  Highlight: "one ==two== three",
+  Code: "one `two` three",
+  "Normal text": "one two three",
+  "Heading 1": "# one two three",
+  "Heading 2": "## one two three",
+  "Bullet list": "- one two three",
+  "Numbered list": "1. one two three",
+  "Task list": "- [ ] one two three",
+  Table: `one\n\n${EMPTY_TABLE}\n\nthree`,
+};
+const LINK = "Link (⌘/Ctrl+K)"; // Opens a box: see link-shortcut.test.tsx.
+
+const SLASH: Record<string, string | RegExp> = {
+  "Normal text": "one",
+  "Heading 1": "# one",
+  "Heading 2": "## one",
+  "Heading 3": "### one",
+  "Bullet list": "- one",
+  "Numbered list": "1. one",
+  "Task list": "- [ ] one",
+  Quote: "> one",
+  "Code block": "```\none\n```",
+  Table: `one\n\n${EMPTY_TABLE}`,
+  Divider: "one\n\n---",
+  Date: /^one\w+ \d+, \d{4}$/,
+};
+
 describe("the menus", () => {
   // Markdown drops the spaces at the ends of a line.
   const trimmed = (of: string | Editor) => shown(of).replace(/" +| +"/g, '"');
+  const firstPart = (editor: Editor) => saved(editor).replace(/\n\nend$/, "").replace(/ +$/gm, "").replace(/^ +/gm, "");
 
-  it("every button of the toolbar is still there when the document is opened again", async () => {
-    const start = async () => {
-      const editor = await open("one two three\n\nend");
-      editor.commands.focus();
-      editor.commands.setTextSelection({ from: 5, to: 8 });
-      const bold = await waitFor(() => screen.getByLabelText("Bold"));
-      return { editor, buttons: [...bold.parentElement!.querySelectorAll("button")] };
-    };
-    const labels = (await start()).buttons.map((b) => b.getAttribute("aria-label")!);
-    expect(labels.length).toBeGreaterThan(10);
-    // The link's opens a box: see link-shortcut.test.tsx.
-    for (const label of labels.filter((l) => !l.startsWith("Link"))) {
-      cleanup();
-      const { editor, buttons } = await start();
-      const before = shown(editor);
-      fireEvent.click(buttons.find((b) => b.getAttribute("aria-label") === label)!);
-      expect(trimmed(saved(editor)), label).toBe(trimmed(editor));
-      if (label !== "Normal text") expect(shown(editor), label).not.toBe(before);
-    }
+  /** "Normal text" has something to do only on a line that is not. */
+  const start = (label: string, line: string) => `${label === "Normal text" ? "# " : ""}${line}\n\nend`;
+
+  async function withToolbar(label = ""): Promise<{ editor: Editor; toolbar: HTMLElement }> {
+    const editor = await open(start(label, "one two three"));
+    editor.commands.focus();
+    editor.commands.setTextSelection({ from: 5, to: 8 });
+    return { editor, toolbar: await waitFor(() => screen.getByLabelText("Bold").parentElement!) };
+  }
+
+  it("have no entry that is not tested here", async () => {
+    const { toolbar } = await withToolbar();
+    const labels = [...toolbar.querySelectorAll("button")].map((b) => b.getAttribute("aria-label"));
+    expect(labels.sort()).toEqual([...Object.keys(TOOLBAR), LINK].sort());
+    expect(SLASH_ITEMS.map((item) => item.title).sort()).toEqual(Object.keys(SLASH).sort());
   });
 
-  it.each(SLASH_ITEMS.map((item) => [item.title, item] as const))("/%s is still there when the document is opened again", async (_title, item) => {
-    const editor = await open("one\n\ntwo");
+  it.each(Object.entries(TOOLBAR))("the button %s is saved, and there when the document is opened again", async (label, savedAs) => {
+    const { editor, toolbar } = await withToolbar(label);
+    fireEvent.click(within(toolbar).getByLabelText(label));
+    expect(firstPart(editor)).toBe(savedAs);
+    expect(trimmed(saved(editor))).toBe(trimmed(editor));
+  });
+
+  it.each(Object.entries(SLASH))("/%s is saved, and there when the document is opened again", async (title, savedAs) => {
+    const editor = await open(start(title, "one"));
     editor.commands.setTextSelection(4);
-    item.run(editor, { from: 4, to: 4 });
+    SLASH_ITEMS.find((item) => item.title === title)!.run(editor, { from: 4, to: 4 });
+    if (typeof savedAs === "string") expect(firstPart(editor)).toBe(savedAs);
+    else expect(firstPart(editor)).toMatch(savedAs);
     expect(trimmed(saved(editor))).toBe(trimmed(editor));
   });
 });
