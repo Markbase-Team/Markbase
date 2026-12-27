@@ -46,7 +46,7 @@ Each example below is live. Follow the pointer to try it.
 
 ## Ask your agent to add missing links
 
-${TOUR_LINK_LINE}.
+${TOUR_LINK_LINE} about dates and open spots.
 
 ## Keep content up to date
 
@@ -85,8 +85,10 @@ export const WELCOME_AGENT_EDIT: { was: string; now: string }[] = [
  * document, so that a new account sees an agent at work, not only what it did.
  */
 export const WELCOME_LIVE_EDIT = {
-  was: `${TOUR_LINK_LINE}.`,
-  now: `${TOUR_LINK_LINE} about dates and open spots in the [[${TOUR_FAQ_TITLE}]].`,
+  was: `${TOUR_LINK_LINE} about dates and open spots.`,
+  // Only adds words, in the middle of the line: beside a full stop, the word
+  // before it would show as replaced.
+  now: `${TOUR_LINK_LINE} in the [[${TOUR_FAQ_TITLE}]] about dates and open spots.`,
 };
 
 /** How long its cursor stands at the passage, thinking and then writing, before the words come. */

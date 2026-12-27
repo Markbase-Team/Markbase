@@ -8,7 +8,10 @@ import { authorColor } from "./doc-inline-changes";
 /** How many agents have a circle of their own; the rest are a number. */
 const CIRCLES = 4;
 
-/** The agents on this page, above it. A click on one goes to where it is. */
+/**
+ * The agents on this page, above it. A click on one goes to where it is. In a
+ * narrow column there is room for the circles alone; the cursor has the name.
+ */
 export function AgentsHereBar({ agents, onGoTo }: { agents: readonly AgentHere[]; onGoTo: (name: string) => void }) {
   if (agents.length === 0) return null;
   // Those doing something first.
@@ -33,7 +36,7 @@ export function AgentsHereBar({ agents, onGoTo }: { agents: readonly AgentHere[]
           </li>
         ))}
       </ul>
-      <span className={cn("truncate text-xs text-muted-foreground", !only && "tabular-nums")}>
+      <span className={cn("truncate text-xs text-muted-foreground @max-lg:hidden", !only && "tabular-nums")}>
         {only ? `${only.name}${only.doing ? ` · ${only.doing}` : ""}` : `${agents.length} agents here`}
       </span>
     </div>

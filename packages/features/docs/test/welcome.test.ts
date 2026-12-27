@@ -76,6 +76,9 @@ describe("a new account's first documents", () => {
     const link = revisionsOf(y, null).revisions.find((r) => r.now?.startsWith(TOUR_LINK_LINE));
     expect(link).toMatchObject({ kind: "changed", by: [{ name: "Markbase's Claude", agent: true }] });
     expect(link?.now).toContain("[[Beta FAQ]]");
+    // Words are only added, so none of the line's own shows as replaced.
+    const [before, after] = WELCOME_LIVE_EDIT.now.split(" in the [[Beta FAQ]]");
+    expect(before + after).toBe(WELCOME_LIVE_EDIT.was);
     // Rejected, it is not made again.
     setMarkdown(y, getMarkdown(y).replace(WELCOME_LIVE_EDIT.now, WELCOME_LIVE_EDIT.was));
     expect(await playWelcomeEdit(doc)).toBe(false);
