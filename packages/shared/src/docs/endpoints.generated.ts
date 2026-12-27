@@ -244,6 +244,61 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "why": "Leaving a share is the person's decision, not an edit."
   },
   {
+    "id": "docs_readTurfWar",
+    "method": "GET",
+    "path": "/docs/turf-war",
+    "capability": null,
+    "scope": "read",
+    "summary": "The game as you have it: your team, your moves left, your squares",
+    "humanOnly": true,
+    "why": "The game page's own call. An agent plays by reading and editing the page."
+  },
+  {
+    "id": "docs_takeTurfSquare",
+    "method": "POST",
+    "path": "/docs/turf-war/moves",
+    "capability": null,
+    "connectionAccess": "editor",
+    "scope": "write",
+    "params": [
+      {
+        "name": "team",
+        "type": "string",
+        "required": true,
+        "description": "The team's sign."
+      },
+      {
+        "name": "square",
+        "type": "string",
+        "required": true,
+        "description": "The square, such as Cf."
+      },
+      {
+        "name": "line",
+        "type": "string",
+        "description": "A line for everyone to read."
+      },
+      {
+        "name": "name",
+        "type": "string",
+        "description": "What to call you on the page."
+      }
+    ],
+    "summary": "Take a square in Turf War",
+    "humanOnly": true,
+    "why": "The game page's own call. An agent plays by reading and editing the page."
+  },
+  {
+    "id": "docs_watchTurfWar",
+    "method": "POST",
+    "path": "/docs/turf-war/watching",
+    "capability": null,
+    "scope": "write",
+    "summary": "Say that someone is watching, so the bots play",
+    "humanOnly": true,
+    "why": "The game page's own call, made while it is open."
+  },
+  {
     "id": "docs_editDoc",
     "method": "POST",
     "path": "/docs/:id/edits",
