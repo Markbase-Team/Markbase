@@ -1474,7 +1474,7 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     ],
     "summary": "The files that changed since the last run of the dream",
     "humanOnly": true,
-    "why": "For Zeroth, with the key of its run; an agent reads a document's timeline."
+    "why": "For Markdream, with the key of its run; an agent reads a document's timeline."
   },
   {
     "id": "docs_dreamPages",
@@ -1491,7 +1491,7 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     ],
     "summary": "The dream's own pages, the ones a person deleted too",
     "humanOnly": true,
-    "why": "For Zeroth, with the key of its run; an agent lists documents with docs_listDocs."
+    "why": "For Markdream, with the key of its run; an agent lists documents with docs_listDocs."
   },
   {
     "id": "docs_dreamFiles",
@@ -1513,7 +1513,7 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     ],
     "summary": "The files a run of the dream reads, a folder at a time or all of them",
     "humanOnly": true,
-    "why": "For Zeroth, with the key of its run; an agent lists documents with docs_listDocs."
+    "why": "For Markdream, with the key of its run; an agent lists documents with docs_listDocs."
   },
   {
     "id": "docs_dreamSearch",
@@ -1541,7 +1541,7 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     ],
     "summary": "Search the files a run of the dream reads, closest first",
     "humanOnly": true,
-    "why": "For Zeroth, with the key of its run; an agent searches with docs_searchDocs."
+    "why": "For Markdream, with the key of its run; an agent searches with docs_searchDocs."
   },
   {
     "id": "docs_dreamFile",
@@ -1568,7 +1568,7 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     ],
     "summary": "Read a file for a run of the dream",
     "humanOnly": true,
-    "why": "For Zeroth, with the key of its run; an agent reads a document with docs_readDoc."
+    "why": "For Markdream, with the key of its run; an agent reads a document with docs_readDoc."
   },
   {
     "id": "docs_dreamFileHistory",
@@ -1585,7 +1585,7 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     ],
     "summary": "What happened to a file, for a run of the dream",
     "humanOnly": true,
-    "why": "For Zeroth, with the key of its run; an agent asks docs_docTimeline."
+    "why": "For Markdream, with the key of its run; an agent asks docs_docTimeline."
   },
   {
     "id": "docs_dreamDone",
@@ -1603,7 +1603,7 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     ],
     "summary": "Say a run of the dream is over; saved is false while there is more to save",
     "humanOnly": true,
-    "why": "For Zeroth, with the key of its run."
+    "why": "For Markdream, with the key of its run."
   },
   {
     "id": "docs_conflicts",

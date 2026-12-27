@@ -1,7 +1,7 @@
 import { answerFailure } from "@markbase/shared/failure";
 import { getMarkdown, KNOWLEDGE, PRIVATE_FOLDER, type DreamFinding, type DreamPageSummary, type DreamRunDetail, type DreamRuns, type DreamRunSummary } from "@markbase/shared/docs";
 import { instanceUrlOf } from "@markbase/server/instance-url";
-import { checkDream, filesToRead, findingsOf, FREE_DOCUMENTS, getDocument, isUuid, livePages, readDocCrdt, runOfVault, runsOf, startDream, stopDream, zerothConfigured, type DreamRunRow, type RunRefusal } from "../server";
+import { checkDream, filesToRead, findingsOf, FREE_DOCUMENTS, getDocument, isUuid, livePages, readDocCrdt, runOfVault, runsOf, startDream, stopDream, markdreamConfigured, type DreamRunRow, type RunRefusal } from "../server";
 import { endpoint } from "./define";
 import { docLink } from "./doc-link";
 import { json } from "./respond";
@@ -77,7 +77,7 @@ export const startRunEndpoint = endpoint({
 }, async (req, { id }, a) => {
   const own = await ownVault(id, a.actor.userId);
   if ("error" in own) return own.error;
-  if (!zerothConfigured()) return noDream();
+  if (!markdreamConfigured()) return noDream();
   try {
     const started = await startDream(own.vault, dreamSourceUrl(req));
     if ("refused" in started) return refusal(started.refused);
@@ -105,7 +105,7 @@ export const listRunsEndpoint = endpoint({
 }, async (_req, { id }, a) => {
   const at = await vaultIn(id, a.actor.userId);
   if ("error" in at) return at.error;
-  if (!zerothConfigured()) return json({ available: false, runs: [] } satisfies DreamRuns);
+  if (!markdreamConfigured()) return json({ available: false, runs: [] } satisfies DreamRuns);
   try {
     return json({ available: true, runs: (await runsOf(id)).map(summaryOf) } satisfies DreamRuns);
   } catch (e) {

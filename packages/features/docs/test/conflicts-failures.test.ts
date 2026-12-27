@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ConflictOf } from "../src/server/conflicts";
 import type { DocumentRow } from "../src/server/documents";
-import type { ZerothFinding, ZerothTarget } from "../src/server/zeroth";
+import type { MarkdreamFinding, MarkdreamTarget } from "../src/server/markdream";
 
 // The database refusing, at each step of handling what a dream found: the
 // error is thrown, for the next call to try again, and never read as "none".
@@ -37,8 +37,8 @@ const { newRunNotes } = await import("../src/server/dream-runs");
 
 const ok = (...data: object[]): Answer => ({ data, error: null });
 const refused: Answer = { data: null, error: new Error("refused") };
-const place = (id: string, exact: string, newText?: string): ZerothTarget => ({ in: "document", id, title: id, anchor: { exact, prefix: "", suffix: "", line: 1 }, ...(newText === undefined ? {} : { newText }) });
-const found = (kind: "conflict" | "outdated"): { findings: ZerothFinding[]; unchecked: string[] } => ({
+const place = (id: string, exact: string, newText?: string): MarkdreamTarget => ({ in: "document", id, title: id, anchor: { exact, prefix: "", suffix: "", line: 1 }, ...(newText === undefined ? {} : { newText }) });
+const found = (kind: "conflict" | "outdated"): { findings: MarkdreamFinding[]; unchecked: string[] } => ({
   findings: [{ id: "f", kind, action: "change", reason: "", ...(kind === "conflict" ? { targets: [place("a", "1"), place("b", "2")], evidence: [] } : { targets: [place("b", "2", "1")], evidence: [place("a", "1")] }) }],
   unchecked: [],
 });

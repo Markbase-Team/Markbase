@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CALLER_HEADER, serializeCaller, type Caller } from "@markbase/shared/auth";
-import { ZerothError } from "../src/server/zeroth";
+import { MarkdreamError } from "../src/server/markdream";
 
 // The dream over the API: a vault's owner starts one and asks how it goes.
 // And the folder it does not read: an agent's tool cannot take a document out.
@@ -14,9 +14,9 @@ const checkDream = vi.fn();
 const setDocumentPath = vi.fn(async () => {});
 const convertFolderToVault = vi.fn(async () => ({ vault: VAULT, moved: 1 }));
 
-vi.mock("../src/server/zeroth", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../src/server/zeroth")>()),
-  zerothConfigured: () => configured,
+vi.mock("../src/server/markdream", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/server/markdream")>()),
+  markdreamConfigured: () => configured,
 }));
 vi.mock("../src/server/dream", () => ({ startDream: (v: object, url: string) => startDream(v, url), checkDream: (id: string) => checkDream(id), vaultOfReadKey: async (key: string) => (key === "key_of_vault_1" ? "vault_1" : null) }));
 vi.mock("../src/server/dream-files", async (importOriginal) => ({
@@ -79,7 +79,7 @@ describe("the calls everyone runs a dream with", () => {
       startDream.mockResolvedValue({ refused });
       expect(await call(startRunEndpoint, PERSON, "vault_1")).toEqual({ status, body: { code: refused, error: expect.any(String) } });
     }
-    startDream.mockRejectedValue(new ZerothError(500, "down", null));
+    startDream.mockRejectedValue(new MarkdreamError(500, "down", null));
     expect((await call(startRunEndpoint, PERSON, "vault_1")).status).toBe(502);
   });
 
@@ -97,7 +97,7 @@ describe("the calls everyone runs a dream with", () => {
     expect(startDream).not.toHaveBeenCalled();
   });
 
-  it("saves a run when Zeroth says it is over, and only for its key", async () => {
+  it("saves a run when Markdream says it is over, and only for its key", async () => {
     const done = (key?: string) => dreamDoneEndpoint.handle(new Request("https://markbase.so/api/v1/dream/done", { method: "POST", ...(key && { headers: { authorization: `Bearer ${key}` } }) }), {});
     expect((await done()).status).toBe(401);
     expect((await done("other")).status).toBe(401);
@@ -106,7 +106,7 @@ describe("the calls everyone runs a dream with", () => {
     expect(await (await done("key_of_vault_1")).json()).toEqual({ saved: false });
     checkDream.mockResolvedValueOnce({ state: "idle", finishedAt: "t", error: null });
     expect(await (await done("key_of_vault_1")).json()).toEqual({ saved: true });
-    checkDream.mockRejectedValueOnce(new ZerothError(500, "down", null));
+    checkDream.mockRejectedValueOnce(new MarkdreamError(500, "down", null));
     expect((await done("key_of_vault_1")).status).toBe(502);
   });
 });
@@ -145,9 +145,9 @@ describe("a vault's dream", () => {
     expect(answer.body.error).toMatch(/nothing in Knowledge/);
   });
 
-  it("says a service did not answer when Zeroth does not", async () => {
-    startDream.mockRejectedValue(new ZerothError(500, "down", null));
-    checkDream.mockRejectedValue(new ZerothError(500, "down", null));
+  it("says a service did not answer when Markdream does not", async () => {
+    startDream.mockRejectedValue(new MarkdreamError(500, "down", null));
+    checkDream.mockRejectedValue(new MarkdreamError(500, "down", null));
     expect((await call(startDreamEndpoint, PERSON, "vault_1")).status).toBe(502);
     expect((await call(vaultDreamEndpoint, PERSON, "vault_1")).status).toBe(502);
   });

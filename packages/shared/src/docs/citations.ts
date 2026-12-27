@@ -1,11 +1,11 @@
 // A citation: a link to a document followed by the exact words it rests on,
-// `[GPU machines](infra/gpus.md): "eval host: H200"`. Agent memory (Zeroth's
+// `[GPU machines](infra/gpus.md): "eval host: H200"`. Agent memory (Markdream's
 // dream) writes every line this way, so a reader can check a line against its
 // source. People read the link; the quote is for checking. The editor and the
 // published page draw the link as a chip and keep the quote for its tooltip,
 // and both ask this module where a citation's quotes are.
 //
-// The syntax is Zeroth's: after the link, an optional colon, then one quote in
+// The syntax is Markdream's: after the link, an optional colon, then one quote in
 // straight double quotes with no line break. Further quotes may follow, each
 // after a comma or a space: `: "first", "second"`.
 

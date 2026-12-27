@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ZerothMemory, ZerothRun } from "../src/server/zeroth";
+import type { MarkdreamMemory, MarkdreamRun } from "../src/server/markdream";
 
 // Saving what a run left, one call at a time: what a call answers while there
 // is more to do, and that it lets go of the saving whatever happens.
@@ -20,8 +20,8 @@ const query: object = new Proxy({}, {
   },
 });
 vi.mock("@markbase/server/supabase", () => ({ supabase: { schema: () => query } }));
-let run: Partial<ZerothRun>;
-vi.mock("../src/server/zeroth", () => ({ zeroth: { run: async () => run, drop: async () => {} } }));
+let run: Partial<MarkdreamRun>;
+vi.mock("../src/server/markdream", () => ({ markdream: { run: async () => run, drop: async () => {} } }));
 const applyFindings = vi.fn(async () => true);
 vi.mock("../src/server/conflicts", () => ({ applyFindings: () => applyFindings() }));
 const sendNudges = vi.fn(async () => 1);
@@ -33,7 +33,7 @@ vi.mock("../src/server/dream-files", () => ({ dreamFiles: async () => new Map(),
 const { checkDream, withoutDocuments } = await import("../src/server/dream");
 
 const progress = { stage: "check" as const, done: 2, total: 2 };
-const memory: ZerothMemory = { version: 1, dream: { docs: {}, pages: {}, moved: {} }, check: { docs: {}, pairs: {} }, pages: {} };
+const memory: MarkdreamMemory = { version: 1, dream: { docs: {}, pages: {}, moved: {} }, check: { docs: {}, pairs: {} }, pages: {} };
 const DREAM = { vault_id: "v", run_id: "r", read_key: "k", memory: null, error: null, started_at: "t0", finished_at: null };
 const ok = (data: object): Answer => ({ data, error: null });
 const refused: Answer = { data: null, error: new Error("refused") };

@@ -7,7 +7,7 @@ import { getDocument, type DocumentRow } from "./documents";
 import { editAsDream, livePages, stillInKnowledge } from "./dream-files";
 import type { RunNotes } from "./dream-runs";
 import { nudgeDocText } from "./sync-nudges";
-import type { ZerothAgentResult, ZerothFinding, ZerothPlace, ZerothResult, ZerothTarget } from "./zeroth";
+import type { MarkdreamAgentResult, MarkdreamFinding, MarkdreamPlace, MarkdreamResult, MarkdreamTarget } from "./markdream";
 
 // What becomes of each place a dream found two documents disagree.
 //
@@ -16,7 +16,7 @@ import type { ZerothAgentResult, ZerothFinding, ZerothPlace, ZerothResult, Zerot
 // nothing says which one stands, neither text is touched: the passage is
 // marked in both documents until a person chooses (a conflict that is open).
 //
-// Zeroth reports a disagreement on every run until one side is fixed, so what
+// Markdream reports a disagreement on every run until one side is fixed, so what
 // was done is kept: a correction a person rejected is not made again, and a
 // conflict they settled is not shown again.
 
@@ -62,8 +62,8 @@ interface Row {
   reason: string;
   state: "open" | "changed" | "settled" | "skipped";
   /** Every passage it is about, with its whole anchor. Null in a row from before these were kept, or that no run found. */
-  targets: ZerothTarget[] | null;
-  evidence: ZerothPlace[] | null;
+  targets: MarkdreamTarget[] | null;
+  evidence: MarkdreamPlace[] | null;
 }
 
 async function inIds(ids: readonly string[], work: (some: string[]) => Promise<void>): Promise<void> {
@@ -111,15 +111,15 @@ async function correct(vaultId: string, side: ConflictSide, other: ConflictSide,
 
 /** A finding about two documents that disagree, with the first passage of each. */
 interface Disagreement {
-  finding: ZerothFinding;
+  finding: MarkdreamFinding;
   kind: Row["kind"];
   /** The outdated one, when one is. */
-  side: ZerothTarget;
-  other: ZerothTarget;
+  side: MarkdreamTarget;
+  other: MarkdreamTarget;
 }
 
 /** The places two documents disagree, among what a run found. One that starts on a later day waits for it. */
-function disagreementsIn(findings: readonly ZerothFinding[]): Disagreement[] {
+function disagreementsIn(findings: readonly MarkdreamFinding[]): Disagreement[] {
   return findings.flatMap((finding) => {
     if ((finding.kind !== "conflict" && finding.kind !== "outdated") || finding.from) return [];
     const [side] = finding.targets;
@@ -205,7 +205,7 @@ async function stillRead(vaultId: string, docIds: readonly string[]): Promise<Se
  * again, so there only the ones it says are `settled` go. What it did is added
  * to `notes`.
  */
-export async function applyFindings(vaultId: string, result: Pick<ZerothResult, "findings" | "unchecked"> | Pick<ZerothAgentResult, "findings" | "settled">, notes: RunNotes): Promise<boolean> {
+export async function applyFindings(vaultId: string, result: Pick<MarkdreamResult, "findings" | "unchecked"> | Pick<MarkdreamAgentResult, "findings" | "settled">, notes: RunNotes): Promise<boolean> {
   const reported = disagreementsIn(result.findings);
   const read = await stillRead(vaultId, [...new Set(reported.flatMap((d) => [d.side.id, d.other.id]))]);
   const found = reported.filter((d) => read.has(d.side.id) && read.has(d.other.id));
@@ -262,8 +262,8 @@ export async function dropConflictsFor(vaultId: string, docIds: readonly string[
 
 /** A row's passages as they were kept, or as much as a row from before that says. */
 function passagesOf(row: Row, titles: ReadonlyMap<string, string>): Pick<DreamFinding, "targets" | "evidence"> {
-  const passage = ({ in: where, id, title, anchor }: ZerothPlace): DreamPassage => ({ in: where, id, title: titles.get(id) ?? title, anchor: anchor && { exact: anchor.exact, prefix: anchor.prefix, suffix: anchor.suffix, line: anchor.line } });
-  const quoted = (id: string, exact: string, newText: string | null): ZerothTarget => ({ in: "document", id, title: "", anchor: { exact, prefix: "", suffix: "", line: 0 }, ...(newText !== null && { newText }) });
+  const passage = ({ in: where, id, title, anchor }: MarkdreamPlace): DreamPassage => ({ in: where, id, title: titles.get(id) ?? title, anchor: anchor && { exact: anchor.exact, prefix: anchor.prefix, suffix: anchor.suffix, line: anchor.line } });
+  const quoted = (id: string, exact: string, newText: string | null): MarkdreamTarget => ({ in: "document", id, title: "", anchor: { exact, prefix: "", suffix: "", line: 0 }, ...(newText !== null && { newText }) });
   const targets = row.targets ?? [quoted(row.doc_id, row.quote, row.correction), quoted(row.other_id, row.other_quote, row.other_correction)];
   return { targets: targets.map((t) => ({ ...passage(t), new_text: t.newText ?? null })), evidence: (row.evidence ?? []).map(passage) };
 }
