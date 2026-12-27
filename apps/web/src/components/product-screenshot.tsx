@@ -12,7 +12,8 @@ import { SITE_SCREENSHOT } from "@/lib/seo";
 
 /** Whether this visitor should get the loop at all. */
 function wantsMotion(): boolean {
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return false;
+  // jsdom, which the page's tests run in, has neither of the two.
+  if (typeof IntersectionObserver === "undefined" || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return false;
   const { connection } = navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } };
   return !connection?.saveData && !/2g|3g/.test(connection?.effectiveType ?? "");
 }
