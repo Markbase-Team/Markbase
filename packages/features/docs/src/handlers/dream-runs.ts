@@ -1,7 +1,7 @@
 import { answerFailure } from "@markbase/shared/failure";
 import { getMarkdown, KNOWLEDGE, PRIVATE_FOLDER, type DreamFinding, type DreamPageSummary, type DreamRunDetail, type DreamRuns, type DreamRunSummary } from "@markbase/shared/docs";
 import { instanceUrlOf } from "@markbase/server/instance-url";
-import { checkDream, filesToRead, findingsOf, FREE_DOCUMENTS, getDocument, isUuid, livePages, readDocCrdt, runOfVault, runsOf, startDream, startOwnDream, stopDream, markdreamConfigured, type DreamRunRow, type RunRefusal } from "../server";
+import { checkDream, filesToRead, findingsOf, FREE_DOCUMENTS, getDocument, hasDream, isUuid, livePages, readDocCrdt, runOfVault, runsOf, startDream, startOwnDream, stopDream, markdreamConfigured, type DreamRunRow, type RunRefusal } from "../server";
 import { endpoint } from "./define";
 import { docLink } from "./doc-link";
 import { json } from "./respond";
@@ -123,15 +123,15 @@ export const listRunsEndpoint = endpoint({
   skill: {
     whenToUse: "To see when the dream last read a vault, whether a run is going, and how much each changed.",
     input: "(nothing)",
-    output: "{ available, runs: [{ id, status: running | completed | failed | stopped, error, ended_by, started_at, ended_at, documents_read, pages_changed, findings: { new, resolved } }] }",
+    output: "{ available, starts, runs: [{ id, status: running | completed | failed | stopped, error, ended_by, started_at, ended_at, documents_read, pages_changed, findings: { new, resolved } }] }",
     example: `curl -s -H "$AUTH" -H "$CLIENT" "$BASE/vaults/$VAULT_ID/runs" | jq '.runs[0]'`,
   },
 }, async (_req, { id }, a) => {
   const at = await vaultIn(id, a.actor.userId);
   if ("error" in at) return at.error;
-  if (!markdreamConfigured()) return json({ available: false, runs: [] } satisfies DreamRuns);
   try {
-    return json({ available: true, runs: (await runsOf(id)).map(summaryOf) } satisfies DreamRuns);
+    const [available, runs] = await Promise.all([hasDream(id), runsOf(id)]);
+    return json({ available, starts: markdreamConfigured(), runs: runs.map(summaryOf) } satisfies DreamRuns);
   } catch (e) {
     return answerFailure("docs_listRuns", e);
   }

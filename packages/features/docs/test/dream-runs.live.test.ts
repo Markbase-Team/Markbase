@@ -1,7 +1,7 @@
 import { revisionsOf } from "@markbase/shared/docs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { configureSupabase } from "@markbase/server/supabase";
 import { CALLER_HEADER, serializeCaller, type Caller } from "@markbase/shared/auth";
@@ -130,7 +130,7 @@ describe.skipIf(!URL_ || !KEY)("a vault's runs, findings and pages (live)", () =
     const dev = await developer({ Policy: "Refunds take 30 days.", FAQ: "Refunds take 14 days.\n\nWe are in Riga.", Office: "We are in Oslo." });
     // Nothing but what the developer put there.
     expect((await call(H.listDocsEndpoint, dev.me, {}, undefined, `?vault=${dev.id}`)).body.docs).toHaveLength(3);
-    expect((await dev.at(H.listRunsEndpoint)).body).toEqual({ available: true, runs: [] });
+    expect((await dev.at(H.listRunsEndpoint)).body).toEqual({ available: true, starts: true, runs: [] });
 
     const started = await dev.start();
     expect(started).toEqual({ status: 202, body: { id: expect.any(String), status: "running" } });
@@ -245,6 +245,20 @@ describe.skipIf(!URL_ || !KEY)("a vault's runs, findings and pages (live)", () =
     const nothing = { pages: [], findings: [], settled: [], done: [], failed: [], endedBy: null };
     /** The dream a vault has, as the database keeps it. */
     const dreamAt = async (id: string) => (await admin.schema("docs").from("dreams").select("run_id, read_key, started_at").eq("vault_id", id).single()).data!;
+
+    it("gives the vault a dream where Markbase has none to run", async () => {
+      const dev = await developer({ Policy: "Refunds take 30 days." });
+      vi.stubEnv("MARKDREAM_URL", "");
+      try {
+        expect((await dev.at(H.listRunsEndpoint)).body).toEqual({ available: false, starts: false, runs: [] });
+        const { id: run, source } = (await own(dev)).body;
+        expect((await call(H.dreamResultEndpoint, source.key, {}, { run, error: "The model did not answer." })).body).toEqual({ saved: true });
+        expect((await dev.at(H.listRunsEndpoint)).body).toMatchObject({ available: true, starts: false, runs: [{ id: run, status: "failed" }] });
+        expect((await dev.start()).status).toBe(404);
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
 
     it("reads the vault with the key it is given, and saves what it found with it", async () => {
       const dev = await developer({ Policy: "Refunds take 30 days.", FAQ: "Refunds take 14 days." });

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CALLER_HEADER, serializeCaller, type Caller } from "@markbase/shared/auth";
+import type { DreamRunRow } from "../src/server/dream-runs";
 import { MarkdreamError } from "../src/server/markdream";
 
 // The dream over the API: a vault's owner starts one and asks how it goes.
@@ -21,9 +22,16 @@ vi.mock("../src/server/markdream", async (importOriginal) => ({
   markdreamConfigured: () => configured,
 }));
 vi.mock("../src/server/dream", () => ({ startDream: (v: object, url: string) => startDream(v, url), checkDream: (id: string) => checkDream(id), startOwnDream: () => startOwnDream(), saveOwnDream: () => saveOwnDream(), vaultOfReadKey: async (key: string) => (key === "key_of_vault_1" ? "vault_1" : null) }));
+// Runs the vault had, when this instance can do none itself.
+let ran: DreamRunRow[] = [];
+vi.mock("../src/server/dream-runs", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/server/dream-runs")>()),
+  hasDream: async () => configured || ran.length > 0,
+  runsOf: async () => ran,
+}));
 vi.mock("../src/server/dream-files", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/server/dream-files")>()),
-  docDreamOf: async () => ({ written: false, id: "doc_1", path: "Diary.md", kind: "personal", author: "owner_1" }),
+  docDreamOf: async () => ({ written: false, id: "doc_1", path: "Diary.md", kind: "personal", author: "owner_1", vault: "vault_1" }),
 }));
 vi.mock("../src/server/vaults", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/server/vaults")>()),
@@ -63,6 +71,7 @@ async function call(endpoint: typeof vaultDreamEndpoint, caller: Caller, id: str
 
 beforeEach(() => {
   configured = true;
+  ran = [];
   startDream.mockReset().mockResolvedValue({ run: "r1", already: false });
   checkDream.mockReset().mockResolvedValue({ state: "never" });
   setDocumentPath.mockClear();
@@ -88,7 +97,16 @@ describe("the calls everyone runs a dream with", () => {
   it("says when there is none on this instance", async () => {
     configured = false;
     expect((await call(startRunEndpoint, PERSON, "vault_1")).status).toBe(404);
-    expect(await call(listRunsEndpoint, PERSON, "vault_1")).toEqual({ status: 200, body: { available: false, runs: [] } });
+    expect(await call(listRunsEndpoint, PERSON, "vault_1")).toEqual({ status: 200, body: { available: false, starts: false, runs: [] } });
+  });
+
+  it("shows the runs its owner did on their computer, where the instance can do none", async () => {
+    configured = false;
+    ran = [{ id: RUN, vault_id: "vault_1", status: "completed", error: null, ended_by: null, started_at: "2026-12-27T10:00:00Z", ended_at: "2026-12-27T10:05:00Z", documents_read: 2, changed_documents: [], changed_pages: [], new_findings: [], resolved_findings: 0, failed_documents: [] }];
+    expect((await call(listRunsEndpoint, PERSON, "vault_1")).body).toMatchObject({ available: true, starts: false, runs: [{ id: RUN, status: "completed" }] });
+    expect((await call(vaultDreamEndpoint, PERSON, "vault_1")).body).toEqual({ available: true, state: "never" });
+    expect((await call(docDreamEndpoint, PERSON, "doc_1")).body.available).toBe(true);
+    expect((await call(startRunEndpoint, PERSON, "vault_1")).status).toBe(404);
   });
 
   it("is the vault's people's, and its owner's to start", async () => {
