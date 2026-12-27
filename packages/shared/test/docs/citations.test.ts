@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { citationQuotesAt, citationTitle, isCitationTarget } from "../../src/docs/citations";
 
-// What makes a link a citation: Zeroth's `[title](doc): "quote"`, read from
+// What makes a link a citation: Markdream's `[title](doc): "quote"`, read from
 // the text right after the link.
 
 describe("citationQuotesAt", () => {

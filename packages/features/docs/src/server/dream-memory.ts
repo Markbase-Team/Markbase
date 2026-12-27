@@ -1,4 +1,4 @@
-import type { ZerothMemory } from "./zeroth";
+import type { MarkdreamMemory } from "./markdream";
 
 /**
  * What the dream remembers, without the documents in `docIds`: as if it had
@@ -7,7 +7,7 @@ import type { ZerothMemory } from "./zeroth";
  * they said, and `gone` the ones nothing was left of. A page that is gone this
  * way was not deleted by a person: another document may need one of its name.
  */
-export function memoryWithout(memory: ZerothMemory, docIds: readonly string[], rewritten: readonly string[], gone: readonly string[]): ZerothMemory {
+export function memoryWithout(memory: MarkdreamMemory, docIds: readonly string[], rewritten: readonly string[], gone: readonly string[]): MarkdreamMemory {
   if (docIds.length === 0) return memory;
   const { dream, check, pages } = structuredClone(memory);
   for (const id of docIds) {
