@@ -110,6 +110,89 @@ describe("deleting the bullet under an image", () => {
   });
 });
 
+describe("Backspace at the start of a list item with an image", () => {
+  const SECOND = "![b](https://x.example/b.png)";
+  /** Into the line that holds the image `alt`, before it. */
+  function caretBefore(editor: Editor, alt: string): void {
+    editor.state.doc.descendants((node, pos) => void (node.attrs.alt === alt && editor.commands.setTextSelection(pos)));
+  }
+  /** The lists of the saved document, opened again. */
+  const reopened = (): string => markdownToDoc(getMarkdown(stored)).toString();
+
+  it.each([
+    ["numbers", "1. ", "2. ", "orderedList(listItem"],
+    ["bullets", "- ", "- ", "bulletList(listItem"],
+    ["to-dos", "- [ ] ", "- [ ] ", "taskList(taskItem"],
+  ])("puts both images in the item above, in %s, and saves them there", async (_kind, one, two, list) => {
+    const pad = " ".repeat(one.startsWith("1") ? 3 : 2);
+    const editor = await open(`${one}two\n\n${pad}${IMG}\n${two}${SECOND}\n`);
+    caretBefore(editor, "b");
+    press(editor, "Backspace");
+    const joined = `${list}(paragraph("two"), paragraph(image), paragraph(image)))`;
+    expect(outline(editor)).toContain(joined);
+    expect(reopened()).toContain(joined);
+    expect(getMarkdown(stored).indexOf("a.png")).toBeLessThan(getMarkdown(stored).indexOf("b.png"));
+  });
+
+  it("moves every image of the item in one press", async () => {
+    const editor = await open(`1. one\n2. two\n3. ${IMG}\n\n   ${SECOND}\n`);
+    caretBefore(editor, "a");
+    press(editor, "Backspace");
+    const joined = 'orderedList(listItem(paragraph("one")), listItem(paragraph("two"), paragraph(image), paragraph(image)))';
+    expect(outline(editor)).toContain(joined);
+    expect(reopened()).toContain(joined);
+  });
+
+  it.each([
+    ["numbers", "1. ", "orderedList(listItem"],
+    ["bullets", "- ", "bulletList(listItem"],
+    ["to-dos", "- [ ] ", "taskList(taskItem"],
+  ])("puts an image right under the list in its last item, in %s, and saves it there", async (_kind, marker, list) => {
+    const editor = await open(`${marker}${IMG}\n\n${SECOND}\n\nafter\n`);
+    caretBefore(editor, "b");
+    press(editor, "Backspace");
+    const joined = `${list}(paragraph(image), paragraph(image))), paragraph("after")`;
+    expect(outline(editor)).toContain(joined);
+    expect(reopened()).toContain(joined);
+    expect(editor.state.selection.$from.nodeAfter?.attrs.alt).toBe("b");
+  });
+
+  it("does the same from an empty line above the image", async () => {
+    const editor = await open(`1. ${IMG}\n2. x\n\n   ${SECOND}\n`);
+    empty(editor, "x");
+    press(editor, "Backspace");
+    expect(outline(editor)).toContain("orderedList(listItem(paragraph(image), paragraph(image)))");
+  });
+
+  it("takes the place of an empty item above", async () => {
+    const editor = await open(`1. one\n2. \n3. ${IMG}\n4. four\n`);
+    caretBefore(editor, "a");
+    press(editor, "Backspace");
+    const list = 'orderedList(listItem(paragraph("one")), listItem(paragraph(image)), listItem(paragraph("four")))';
+    expect(outline(editor)).toContain(list);
+    expect(reopened()).toContain(list);
+  });
+
+  it("deletes an empty line under an image without taking the item out of the list", async () => {
+    const editor = await open(`- ${IMG}\n\n  x\n`);
+    empty(editor, "x");
+    press(editor, "Backspace");
+    expect(outline(editor)).toContain("bulletList(listItem(paragraph(image)))");
+    expect(editor.state.selection.$from.nodeBefore?.type.name).toBe("image");
+  });
+
+  it("leaves an item of words, and the first item, to come out of the list", async () => {
+    const editor = await open(`- ${IMG}\n- x\n`);
+    caretAfter(editor, "x");
+    editor.commands.setTextSelection(editor.state.selection.from - 1);
+    press(editor, "Backspace");
+    expect(outline(editor)).toMatch(/^doc\(bulletList\(listItem\(paragraph\(image\)\)\), paragraph\("x"\)/);
+    caretBefore(editor, "a");
+    press(editor, "Backspace");
+    expect(outline(editor)).toMatch(/^doc\(paragraph\(image\), paragraph\("x"\)/);
+  });
+});
+
 describe("the caret around an image", () => {
   const screenshot = () => new File(["x"], "shot.png", { type: "image/png" });
   async function paste(editor: Editor): Promise<void> {
