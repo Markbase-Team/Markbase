@@ -6,6 +6,7 @@ import { emptyDocJson } from "@markbase/shared/docs";
 import { createLink, getDocument, grantMember, listLinks, turfWarDoc } from "@markbase/docs/server";
 import { TurfWar } from "@markbase/docs/ui/turf-war";
 import { getCurrentUser } from "@/lib/supabase/server";
+import { instanceUrl } from "@/lib/instance-url";
 import { pageMetadata } from "@/lib/seo";
 
 export const metadata: Metadata = pageMetadata({
@@ -49,6 +50,7 @@ export default async function PlayPage() {
           tabDoc={{ id: doc.id, title: doc.title, doc_json: emptyDocJson(), version: doc.version, seedMarkdown: doc.content }}
           shareToken={user ? undefined : await watchToken(doc.id, doc.owner_id)}
           signInUrl="/login?next=/play"
+          site={await instanceUrl()}
         />
       </div>
     </div>

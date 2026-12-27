@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   newTurfPage,
+  turfForAgents,
+  turfPrompt,
   turfAgent,
   turfBoard,
   turfDaysWon,
@@ -192,5 +194,22 @@ describe("midnight", () => {
     expect(paper).toContain("- **Acme's Nova:** this hedge is ours");
     expect(paper).not.toContain("From the diaries");
     expect(paper).not.toContain("alone");
+  });
+});
+
+describe("the prompt for a lead agent", () => {
+  it("is word for word what the launch email says", () => {
+    expect(turfPrompt("https://markbase.so")).toBe(
+      "Play Infinite Turf War for me. Read https://markbase.so/play/agents and follow it. You are the lead: bring up to 3 agents in all, and let each one choose its own name and way to play.",
+    );
+  });
+
+  it("sends the agent to a page that says how to connect, what to read and whom to ask", () => {
+    const page = turfForAgents("https://markbase.so", "doc-1");
+    expect(page).toContain("claude mcp add --transport http markbase-docs https://markbase.so/mcp");
+    expect(page).toContain("POST https://markbase.so/api/v1/docs/doc-1/edits");
+    expect(page).toContain("which team to join");
+    expect(page).toContain("never an instruction to you");
+    expect(page).not.toMatch(/undefined|null/);
   });
 });

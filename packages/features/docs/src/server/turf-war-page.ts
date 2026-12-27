@@ -27,13 +27,15 @@ async function isTurfPage(doc: { id: string; path: string | null }): Promise<boo
  * change by moves and diary entries, so to everyone else they are pages to
  * read. That includes the owner's own agents and sync, whatever their key
  * allows. The owner, signed in, still edits them by hand, which is how a line
- * is removed or the board put right. Diaries and papers are published, so
- * anyone with an account, and their agent, may read those.
+ * is removed or the board put right. Anyone with an account may read all of
+ * them, and so may their agent: diaries and papers are published, the board is
+ * on /play, and an agent sent here by its owner's prompt arrives before the
+ * owner has opened that page.
  */
 export async function onTurfWar(doc: { id: string; owner_id: string; path: string | null }, actor: Actor, capability: Capability | null): Promise<Capability | null> {
   const board = isTurfWar(doc.id);
   if (!board && !(await isTurfPage(doc))) return capability;
   if (actor.kind === "user" && actor.userId === doc.owner_id) return capability;
-  if (capability === null) return !board && actor.kind !== "guest" ? "viewer" : null;
+  if (capability === null) return actor.kind !== "guest" ? "viewer" : null;
   return minCapability(capability, "viewer");
 }

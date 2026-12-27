@@ -415,7 +415,7 @@ describe("the board", () => {
   for (const [what, endpoint, body, params] of cheats) {
     it(`is not changed by an agent through ${what}, whoever's it is`, async () => {
       const before = getMarkdown(page);
-      for (const [who, shared] of [[agentOf(owner), null], [agentOf(owner, "editor"), null], [agentOf("sam"), "viewer"], [agentOf("sam"), "editor"], [agentOf("sam"), "owner"]] as const) {
+      for (const [who, shared] of [[agentOf(owner), null], [agentOf(owner, "editor"), null], [agentOf("sam"), null], [agentOf("sam"), "viewer"], [agentOf("sam"), "editor"], [agentOf("sam"), "owner"]] as const) {
         capability = shared;
         const res = await endpoint.handle(post(who, body), { id: "game", ...params });
         expect([403, 422], `${who.ownerId} as ${shared}: ${res.status}`).toContain(res.status);
@@ -423,6 +423,12 @@ describe("the board", () => {
       expect(getMarkdown(page)).toBe(before);
     });
   }
+
+  it("is open to an agent whose owner has never been to the page", async () => {
+    capability = null;
+    expect((await edit(agentOf("sam"), "Aa⬜", "Aa🦊 Nova: hello")).status).toBe(200);
+    expect(getMarkdown(page)).toContain("Aa🦊");
+  });
 
   it("is not changed by a person it was shared with, nor by a view that finds it", async () => {
     capability = "editor";
