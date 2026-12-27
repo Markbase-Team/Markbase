@@ -29,7 +29,7 @@ vi.mock("../../src/ui/doc-list-fetch", () => ({
   subscribeDocLists: () => () => {},
   invalidateDocLists: () => {},
 }));
-vi.mock("../../src/ui/active-doc", () => ({ useIsActiveDoc: (id: string) => id === "d1" }));
+vi.mock("../../src/ui/active-doc", () => ({ useIsActiveDoc: (id: string) => id === "d1", useActiveDocId: () => null }));
 vi.mock("@markbase/ui/navigation", () => ({ useNavigation: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }) }));
 vi.mock("@markbase/ui/prompt-dialog", () => ({ usePrompt: () => vi.fn(async () => null) }));
 // --- fork banner ------------------------------------------------------------
