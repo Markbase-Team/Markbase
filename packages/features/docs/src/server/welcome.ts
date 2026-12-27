@@ -143,7 +143,8 @@ export async function playWelcomeEdit(doc: { id: string; content: string; owner_
   const waiting = await readDocCrdt(doc.id, doc.content, (y) => getMarkdown(y).includes(was) && !editsAfter(y, -1).some((e) => e.after.includes(now)));
   if (!waiting) return false;
   const actor = markbaseClaude(doc.owner_id);
-  const show = (doing: "thinking" | "writing") => showAgent(doc.id, { actor, capability: "editor" }, doing, { quote: was });
+  // Its cursor stands at the end of the quote, where the words will come.
+  const show = (doing: "thinking" | "writing") => showAgent(doc.id, { actor, capability: "editor" }, doing, { quote: TOUR_LINK_LINE });
   await show("thinking");
   await wait(THINKS_MS);
   await show("writing");

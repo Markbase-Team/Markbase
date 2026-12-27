@@ -72,7 +72,7 @@ describe("a new account's first documents", () => {
     const y = docs.get(doc.id)!;
     expect(getMarkdown(y)).toContain(WELCOME_LIVE_EDIT.was);
     expect(await playWelcomeEdit(doc)).toBe(true);
-    expect(shown).toEqual(["thinking", "writing"].map((doing) => ({ who: "Markbase's Claude", doing, quote: WELCOME_LIVE_EDIT.was })));
+    expect(shown).toEqual(["thinking", "writing"].map((doing) => ({ who: "Markbase's Claude", doing, quote: TOUR_LINK_LINE })));
     const link = revisionsOf(y, null).revisions.find((r) => r.now?.startsWith(TOUR_LINK_LINE));
     expect(link).toMatchObject({ kind: "changed", by: [{ name: "Markbase's Claude", agent: true }] });
     expect(link?.now).toContain("[[Beta FAQ]]");
