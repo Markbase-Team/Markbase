@@ -224,8 +224,11 @@ class Cursors {
       node.classList.toggle("doc-agent-cursor--unnamed", s.agents.length > NAMED && !writing && a.doing === null);
       node.dataset.doing = a.doing ?? "";
       const label = a.doing ? `${a.name} · ${a.doing}` : a.name;
-      const flag = node.firstElementChild!;
+      const flag = node.firstElementChild as HTMLElement;
       if (flag.textContent !== label) flag.textContent = label;
+      // Near the right edge (a phone), the name moves left to stay on the page.
+      const over = box.x - origin.left + flag.offsetWidth - origin.width;
+      flag.style.left = `${-Math.max(0, over)}px`;
     }
     for (const [name, node] of this.drawn) {
       if (seen.has(name)) continue;

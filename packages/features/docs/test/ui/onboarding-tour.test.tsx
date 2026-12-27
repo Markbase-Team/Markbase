@@ -33,7 +33,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const tour = (over: Partial<Parameters<typeof OnboardingTour>[0]> = {}) => <OnboardingTour userId="u1" surface="web" docTitle="The doc" onDoc onDone={() => {}} {...over} />;
+const tour = (over: Partial<Parameters<typeof OnboardingTour>[0]> = {}) => <OnboardingTour userId="u1" surface="web" docTitle="The doc" onDoc playEdit={async () => {}} onDone={() => {}} {...over} />;
 const $ = (selector: string) => page.querySelector(selector)!;
 const openChange = (line: string) => {
   const change = [...page.querySelectorAll(".doc-change")].find((c) => c.textContent?.includes(line))!;
@@ -80,6 +80,31 @@ describe("OnboardingTour", () => {
     expect(track).toHaveBeenLastCalledWith("tour.finish", "web", { step: "agents" });
     expect(startOfTour("u1")).toBe(0);
   }, 15_000);
+
+  it("has the agent make its edit while they watch, then points at it", async () => {
+    const link = [...page.querySelectorAll(".doc-change")].find((c) => c.textContent?.includes(TOUR_LINK_LINE))!;
+    const line = document.createElement("p");
+    line.textContent = `${TOUR_LINK_LINE}.`;
+    link.replaceWith(line);
+    let arrive = () => {};
+    const playEdit = vi.fn(() => new Promise<void>((done) => (arrive = done)));
+    render(tour({ playEdit }));
+    await waitFor(() => expect(playEdit).toHaveBeenCalledTimes(1));
+    expect(track.mock.calls).toEqual([["tour.start", "web", { step: "link" }]]);
+    expect(screen.queryByText("Your agent added a missing link")).toBeNull();
+    line.replaceWith(link);
+    act(arrive);
+    await at("link", "Your agent added a missing link");
+    expect(playEdit).toHaveBeenCalledTimes(1);
+    expect(track.mock.calls.filter((c) => c[0] === "tour.start")).toHaveLength(1);
+  });
+
+  it("goes on to the next change at once when that edit cannot be made", async () => {
+    const link = [...page.querySelectorAll(".doc-change")].find((c) => c.textContent?.includes(TOUR_LINK_LINE))!;
+    link.outerHTML = `<p>${TOUR_LINK_LINE}.</p>`;
+    render(tour({ playEdit: () => Promise.reject(new Error("offline")) }));
+    await at("outdated", "It keeps old facts up to date");
+  });
 
   it("points back at a change whose panel was closed before it was accepted", async () => {
     render(tour());

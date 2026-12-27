@@ -47,5 +47,9 @@ describe.skipIf(!URL || !KEY)("a new account's first documents (live)", () => {
     expect(threads).toHaveLength(1);
     expect(threads[0]).toMatchObject({ agent: true, authorName: "Markbase's Claude" });
     expect(threads[0].range).not.toBeNull();
+    // The edit the agent keeps for the tour: made once.
+    const doc = (await S.getDocument(tour.id))!;
+    expect(await S.playWelcomeEdit(doc)).toBe(true);
+    expect(await S.playWelcomeEdit(doc)).toBe(false);
   }, 60_000);
 });

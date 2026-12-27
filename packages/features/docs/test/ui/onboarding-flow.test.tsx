@@ -68,7 +68,7 @@ function Harness(props: {
     // An account whose vault has no tour document in it, unless a test says so.
     tourDoc: "tourDoc" in props ? props.tourDoc : null,
     openTourDoc: props.openTourDoc ?? (() => {}),
-    onTourDoc: true,
+    onTourDoc: true, playTourEdit: async () => {},
   });
   return (
     <>

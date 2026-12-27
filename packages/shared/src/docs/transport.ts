@@ -193,13 +193,16 @@ export class SyncSession {
    * anything that speaks for the whole document, such as recording a version.
    * True when it now holds everything saved; false when the store could not
    * be asked, and it may be behind.
+   *
+   * `live` is for an edit known to have been made this moment: it is shown
+   * like one the channel delivered, not as something heard of late.
    */
-  async catchUp(): Promise<boolean> {
+  async catchUp({ live = false } = {}): Promise<boolean> {
     if (this.closed) return false;
     try {
       const newer = await (this.store.loadNewer ? this.store.loadNewer(this.docId) : this.store.load(this.docId));
       if (this.closed) return false;
-      if (newer) Y.applyUpdate(this.doc, newer, CATCH_UP_ORIGIN);
+      if (newer) Y.applyUpdate(this.doc, newer, live ? REMOTE : CATCH_UP_ORIGIN);
       return true;
     } catch (e) {
       console.warn(`[crdt] ${this.docId} may be behind: ${e instanceof Error ? e.message : String(e)}`);
