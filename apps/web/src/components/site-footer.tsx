@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import { MAC_DOWNLOAD_URL } from "@markbase/shared/downloads";
+import { DOWNLOAD_PAGE } from "@markbase/shared/downloads";
 import { StayInTouchForm } from "@/components/stay-in-touch";
 import { comparisonLinks } from "@/lib/comparisons";
 import { LISTINGS, joinerBefore } from "@/lib/listings";
@@ -15,7 +15,7 @@ const PRODUCT: [string, string][] = [
   ["Docs", "/docs"],
   ["Releases", "/releases"],
   ["Blog", "/blog"],
-  ["Mac app", MAC_DOWNLOAD_URL],
+  ["Mac app", DOWNLOAD_PAGE],
   ["Get started", "/login"],
 ];
 
@@ -74,7 +74,7 @@ export function SiteFooter() {
   );
 }
 
-/** One column of links; a link off the site (the Mac download) is a plain anchor. */
+/** One column of links; a link off the site is a plain anchor. */
 function FooterCol({ title, links }: { title: string; links: [string, string][] }) {
   const style = "text-sm text-zinc-600 transition hover:text-zinc-900";
   return (

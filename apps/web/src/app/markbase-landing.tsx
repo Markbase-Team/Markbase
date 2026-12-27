@@ -16,7 +16,7 @@ import { SiteFooter } from "@/components/site-footer";
 import { PartnerLandingBanner } from "@/components/partner";
 import { MARKDOWNLIST_URL } from "@/lib/listings";
 
-import { MAC_DOWNLOAD_URL, MAC_FIRST_OPEN_NOTE, REPO_URL } from "@markbase/shared/downloads";
+import { DOWNLOAD_PAGE, MAC_DOWNLOAD_URL, MAC_FIRST_OPEN_NOTE, REPO_URL } from "@markbase/shared/downloads";
 import { COMPARISONS } from "@/lib/comparisons";
 import { latestMacVersion } from "@/lib/latest-release";
 import { SITE_DESCRIPTION, SITE_DISAMBIGUATION, SITE_HEADLINE, SITE_PROFILES, SITE_SCREENSHOT, SITE_TAGLINE } from "@/lib/seo";
@@ -240,7 +240,7 @@ export async function MarkbaseLanding() {
                 <Link href="/login" className={ghostBtn}>
                   Get started <ArrowRight className="size-4" />
                 </Link>
-                <DownloadButton version={version} />
+                <DownloadButton href={DOWNLOAD_PAGE} version={version} />
               </div>
               {MAC_FIRST_OPEN_NOTE && <p className="max-w-sm text-xs text-zinc-500">{MAC_FIRST_OPEN_NOTE}</p>}
             </div>
@@ -527,7 +527,7 @@ export async function MarkbaseLanding() {
               <Link href="/login" className={ghostBtn}>
                 Get started <ArrowRight className="size-4" />
               </Link>
-              <DownloadButton version={version} />
+              <DownloadButton href={DOWNLOAD_PAGE} version={version} />
             </div>
             {MAC_FIRST_OPEN_NOTE && (
               <p className="max-w-sm text-center text-xs text-zinc-500">{MAC_FIRST_OPEN_NOTE}</p>
@@ -578,7 +578,14 @@ function LandingNav() {
             GitHub
           </a>
         </div>
-        <DownloadButton size="sm" />
+        {/* The app is for Mac only, so a phone's width gets the web app instead. */}
+        <Link
+          href="/login"
+          className="inline-flex h-9 items-center justify-center rounded-full bg-zinc-900 px-4 text-sm font-semibold text-white transition hover:bg-zinc-800 md:hidden"
+        >
+          Get started
+        </Link>
+        <DownloadButton href={DOWNLOAD_PAGE} size="sm" className="hidden md:inline-flex" />
       </nav>
     </div>
   );
