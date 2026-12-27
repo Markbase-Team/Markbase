@@ -268,15 +268,21 @@ export async function MarkbaseLanding() {
               {/* unoptimized: the <img> then carries the plain /welcome-doc.png
                   address rather than an optimizer URL, so a crawler or an AI
                   answer that picks the picture up gets one that stays valid. */}
-              <Image
-                src={SITE_SCREENSHOT.url}
-                alt={SITE_SCREENSHOT.alt}
-                width={SITE_SCREENSHOT.width}
-                height={SITE_SCREENSHOT.height}
-                priority
-                unoptimized
-                className="h-auto w-full"
-              />
+              <picture>
+                {/* The agents at work, for whoever has not asked for less motion.
+                    Its first frame is the still. No preload: it would fetch both. */}
+                <source srcSet={SITE_SCREENSHOT.motionUrl} type="image/gif" media="(prefers-reduced-motion: no-preference)" />
+                <Image
+                  src={SITE_SCREENSHOT.url}
+                  alt={SITE_SCREENSHOT.alt}
+                  width={SITE_SCREENSHOT.width}
+                  height={SITE_SCREENSHOT.height}
+                  loading="eager"
+                  fetchPriority="high"
+                  unoptimized
+                  className="h-auto w-full"
+                />
+              </picture>
             </div>
           </div>
         </div>
