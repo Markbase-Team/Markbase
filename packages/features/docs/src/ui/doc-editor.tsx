@@ -36,6 +36,7 @@ import {
   Strikethrough,
   Table as TableIcon,
   Type,
+  Underline,
   Unlink,
 } from "lucide-react";
 import {
@@ -674,6 +675,9 @@ export const DocEditor = forwardRef<
           </TB>
           <TB label="Italic" active={editor.isActive("italic")} onClick={() => editor.chain().focus().toggleItalic().run()}>
             <Italic className="size-4" />
+          </TB>
+          <TB label="Underline (⌘/Ctrl+U)" active={editor.isActive("underline")} onClick={() => editor.chain().focus().toggleUnderline().run()}>
+            <Underline className="size-4" />
           </TB>
           <TB label="Strikethrough" active={editor.isActive("strike")} onClick={() => editor.chain().focus().toggleStrike().run()}>
             <Strikethrough className="size-4" />

@@ -65,6 +65,7 @@ function renderInline(text) {
     s = s.replace(/(^|[^*\w])\*([^*\n]+)\*(?![*\w])/g, "$1<em>$2</em>");
     s = s.replace(/(^|[^_\w])_([^_\n]+)_(?![_\w])/g, "$1<em>$2</em>");
     s = s.replace(/~~([^~\n]+)~~/g, "<del>$1</del>");
+    s = s.replace(/&lt;u&gt;([^\n]+?)&lt;\/u&gt;/gi, "<u>$1</u>");
     out += s;
   }
   return out;

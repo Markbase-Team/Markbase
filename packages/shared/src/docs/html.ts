@@ -142,6 +142,7 @@ export function excerpt(markdown: string, max = 155): string {
     .replace(/!\[[^\]]*\]\([^)]*\)/g, "") // images
     .replace(/!\[\[[^\]\n]*\]\]/g, "") // Obsidian embeds
     .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1") // links → their text
+    .replace(/<\/?u>/gi, "") // underline
     .replace(/[#>*_`~]+/g, " ") // md punctuation
     .replace(/\s+/g, " ")
     .trim();

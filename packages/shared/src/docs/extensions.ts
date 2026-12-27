@@ -10,7 +10,10 @@ import { TaskList } from "@tiptap/extension-task-list";
 import { TaskItem } from "@tiptap/extension-task-item";
 import { Highlight } from "@tiptap/extension-highlight";
 import { Code } from "@tiptap/extension-code";
+import { Underline } from "@tiptap/extension-underline";
 import { Extension, Mark, Node, type Extensions } from "@tiptap/core";
+import { Fragment, Slice, type Node as PMNode } from "@tiptap/pm/model";
+import { Plugin } from "@tiptap/pm/state";
 import { AS_WRITTEN } from "./inline-nesting";
 import { addressesIn } from "./markdown-rules";
 
@@ -105,12 +108,24 @@ export const StrikeShortcut = Extension.create({
   },
 });
 
-// Markdown cannot write an underline. Left unbound, Cmd/Ctrl+U would reach the
-// browser, which underlines editable text by itself.
-export const NoUnderline = Extension.create({
-  name: "noUnderline",
-  addKeyboardShortcuts() {
-    return { "Mod-u": () => true, "Mod-U": () => true };
+// Written `<u>words</u>` (see markdown-rules.ts). A link pasted from Google Docs
+// or a web page comes with an underline of its own, which every link here has
+// already, so it is not saved as one.
+const LinkedUnderline = Underline.extend({
+  addProseMirrorPlugins() {
+    const without = (content: Fragment): Fragment => {
+      const nodes: PMNode[] = [];
+      content.forEach((node) => {
+        const linked = node.marks.some((m) => m.type.name === "link");
+        nodes.push(linked ? node.mark(node.marks.filter((m) => m.type !== this.type)) : node.isText ? node : node.copy(without(node.content)));
+      });
+      return Fragment.fromArray(nodes);
+    };
+    return [
+      new Plugin({
+        props: { transformPasted: (slice) => new Slice(without(slice.content), slice.openStart, slice.openEnd) },
+      }),
+    ];
   },
 });
 
@@ -236,8 +251,7 @@ export const docExtensions: Extensions = [
     undoRedo: false,
     // Replaced below by one that combines with other marks.
     code: false,
-    // Markdown has no underline, so there was no way to write one: a document
-    // that held one (⌘U, or a paste from Google Docs) was saved as empty.
+    // Added below, without the underline of pasted links.
     underline: false,
   }),
   InlineCode,
@@ -293,6 +307,6 @@ export const docExtensions: Extensions = [
   Highlight,
   Indent,
   StrikeShortcut,
-  NoUnderline,
+  LinkedUnderline,
   Mention,
 ];
