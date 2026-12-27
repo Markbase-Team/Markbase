@@ -1,7 +1,9 @@
 import { describe, it, expect } from "vitest";
 import { markdownToDoc, docToMarkdown } from "../../src/docs/markdown";
 import { asSeen } from "../../src/docs/inline-nesting";
-import { markdownToHtml } from "../../src/docs/html";
+import { excerpt, markdownToHtml } from "../../src/docs/html";
+import { docExcerpt } from "../../src/docs/excerpt";
+import { VIEW_LIB_JS } from "../../src/docs/apps/page";
 import { changedBlocks } from "../../src/docs/doc-events";
 import { docSchema } from "../../src/docs/schema";
 
@@ -38,6 +40,10 @@ describe("saving leaves the file as its author wrote it", () => {
     "a list from zero": "0. a\n1. b",
     "bold beside full-width punctuation": "**注意：**世界",
     "an escaped checkbox": "- \\[ ] a",
+    "an underline": "a <u>b **c** `</u>` [d](e)</u> f<u>g</u>",
+    "an underline that ends on a space": "<u>a </u>b",
+    "underlines in other blocks": "# <u>a</u>\n\n- [ ] <u>b</u>\n\n| <u>c</u> |\n| --- |",
+    "tags that are not an underline": "<u>a <u></u> \\<u>b</u> `<u>c</u>` <b>d</b> <u class=\"x\">e</u>",
     "a list of boxes and plain items": "- [ ] a\n- b\n  - [x] c\n  - d\n- [x] e",
   };
   for (const [name, markdown] of Object.entries(kept)) {
@@ -89,6 +95,18 @@ describe("reading", () => {
     expect(doc.firstChild!.childCount).toBe(1);
     expect(doc.firstChild!.firstChild!.attrs.label).toBe("a_b");
   });
+  it("an underline is one in the editor, on a published page and in a card, and only words in an excerpt", () => {
+    expect(first("a <U>b</U>")).toContain('"underline"');
+    expect(markdownToHtml("a <u>b *c*</u> <b>d</b>")).toContain("a <u>b <em>c</em></u> &lt;b&gt;d&lt;/b&gt;");
+    expect(new Function(`${VIEW_LIB_JS}; return renderInline("<u>b</u> <b>d</b>")`)()).toBe("<u>b</u> &lt;b&gt;d&lt;/b&gt;");
+    expect(excerpt("a <u>b</u> c")).toBe("a b c");
+    expect(docExcerpt("a <u>b</u> c")).toBe("a b c");
+  });
+  it("many tags without a pair do not take long", () => {
+    const start = performance.now();
+    markdownToDoc("<u>".repeat(5000));
+    expect(performance.now() - start).toBeLessThan(2000);
+  });
   it("a paragraph wrapped at other words is not a change to what it says", () => {
     expect(changedBlocks("one two\nthree\n", "one\ntwo three\n")).toEqual([]);
   });
@@ -100,6 +118,9 @@ describe("writing what the editor can hold and markdown cannot", () => {
   });
   it("marks that overlap are closed and opened again, never on a space", () => {
     expect(write(p(text("a ", "bold"), text("b", "bold", "italic"), text(" c", "italic")))).toBe("**a *b*** *c*");
+  });
+  it("underline goes outside a mark as long as it, which could not close beside its tag", () => {
+    expect(write(p(text("x"), text("a", "bold", "underline"), text("y")))).toBe("x<u>**a**</u>y");
   });
   it("a break in a heading is a space", () => {
     expect(write({ type: "heading", attrs: { level: 1 }, content: [text("a"), { type: "hardBreak" }, text("b")] })).toBe("# a b");
