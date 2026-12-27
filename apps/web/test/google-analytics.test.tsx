@@ -85,6 +85,16 @@ describe("GoogleAnalytics", () => {
     expect(events()).toHaveLength(1);
   });
 
+  it("reports a click that leads to the download page as the download, once", async () => {
+    document.body.innerHTML = `<a id="dl" href="/download">Download for Mac</a><a id="elsewhere" href="https://example.com/download">Download</a>`;
+    render(<GoogleAnalytics id="G-TEST" />);
+    await waitFor(() => expect(queued().length).toBeGreaterThan(1));
+    for (const id of ["dl", "elsewhere"]) document.getElementById(id)!.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    expect(events()).toEqual([
+      ["event", "file_download", { file_extension: "dmg", file_name: "Markbase-arm64.dmg", link_url: MAC_DOWNLOAD_URL, link_text: "Download for Mac" }],
+    ]);
+  });
+
   it("loads nothing inside the desktop app", async () => {
     setUserAgent(`${UA} MarkbaseDesktop/2.2.5`);
     const { queryAllByTestId } = render(<GoogleAnalytics id="G-TEST" />);

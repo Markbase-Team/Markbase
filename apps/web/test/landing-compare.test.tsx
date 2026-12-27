@@ -82,7 +82,7 @@ describe("the site footer", () => {
     expect(html.match(/<footer/g)).toHaveLength(1);
     expect(footer(html).startsWith(shared)).toBe(true);
     expect(shared).toContain('id="stay-in-touch"');
-    expect(shared).toMatch(/<a href="https:\/\/[^"]+" class="[^"]*">Mac app<\/a>/);
+    expect(shared).toMatch(/<a class="[^"]*" href="\/download">Mac app<\/a>/);
     expect(shared).toContain('href="/login">Get started<');
   });
 });

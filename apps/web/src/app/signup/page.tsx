@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { DEFAULT_APP_URL } from "@markbase/shared/instance";
 import { AuthForm } from "@/components/auth-form";
+import { CommunityRow } from "@/components/community-links";
 import { InstanceSwitcher } from "@/components/instance-switcher";
 import { inDesktopApp } from "@/lib/desktop";
 import { instanceUrl } from "@/lib/instance-url";
@@ -43,6 +44,7 @@ export default async function SignupPage({
       <main className="flex flex-1 items-center justify-center px-4 py-12">
         <div className="w-full max-w-sm">
           <AuthForm mode="signup" next={target} googleEnabled={providers.google} />
+          {!desktop && <CommunityRow />}
           {desktop && <InstanceSwitcher appUrl={url} />}
         </div>
       </main>
