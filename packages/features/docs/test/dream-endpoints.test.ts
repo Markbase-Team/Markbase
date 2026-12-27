@@ -11,6 +11,8 @@ const ROW = { id: "doc_1", title: "Diary", owner_id: "owner_1", tab_group_id: "d
 let configured = true;
 const startDream = vi.fn();
 const checkDream = vi.fn();
+const startOwnDream = vi.fn();
+const saveOwnDream = vi.fn();
 const setDocumentPath = vi.fn(async () => {});
 const convertFolderToVault = vi.fn(async () => ({ vault: VAULT, moved: 1 }));
 
@@ -18,7 +20,7 @@ vi.mock("../src/server/markdream", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/server/markdream")>()),
   markdreamConfigured: () => configured,
 }));
-vi.mock("../src/server/dream", () => ({ startDream: (v: object, url: string) => startDream(v, url), checkDream: (id: string) => checkDream(id), vaultOfReadKey: async (key: string) => (key === "key_of_vault_1" ? "vault_1" : null) }));
+vi.mock("../src/server/dream", () => ({ startDream: (v: object, url: string) => startDream(v, url), checkDream: (id: string) => checkDream(id), startOwnDream: () => startOwnDream(), saveOwnDream: () => saveOwnDream(), vaultOfReadKey: async (key: string) => (key === "key_of_vault_1" ? "vault_1" : null) }));
 vi.mock("../src/server/dream-files", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/server/dream-files")>()),
   docDreamOf: async () => ({ written: false, id: "doc_1", path: "Diary.md", kind: "personal", author: "owner_1" }),
@@ -44,8 +46,8 @@ vi.mock("@markbase/server/db/agent-sessions", async (importOriginal) => ({
   claimAgentSession: async () => null,
 }));
 
-const { vaultDreamEndpoint, startDreamEndpoint, docDreamEndpoint, dreamDoneEndpoint } = await import("../src/handlers/dream");
-const { listFindingsEndpoint, listPagesEndpoint, listRunsEndpoint, readPageEndpoint, readRunEndpoint, startRunEndpoint, stopRunEndpoint } = await import("../src/handlers/dream-runs");
+const { vaultDreamEndpoint, startDreamEndpoint, docDreamEndpoint, dreamDoneEndpoint, dreamResultEndpoint } = await import("../src/handlers/dream");
+const { listFindingsEndpoint, listPagesEndpoint, listRunsEndpoint, readPageEndpoint, readRunEndpoint, startOwnRunEndpoint, startRunEndpoint, stopRunEndpoint } = await import("../src/handlers/dream-runs");
 const { createDocEndpoint, renameDocEndpoint } = await import("../src/handlers/documents");
 const { convertFolderToVaultEndpoint } = await import("../src/handlers/vaults");
 
@@ -90,11 +92,22 @@ describe("the calls everyone runs a dream with", () => {
   });
 
   it("is the vault's people's, and its owner's to start", async () => {
-    for (const endpoint of [startRunEndpoint, stopRunEndpoint, listRunsEndpoint, readRunEndpoint, listFindingsEndpoint, listPagesEndpoint, readPageEndpoint]) {
+    for (const endpoint of [startRunEndpoint, startOwnRunEndpoint, stopRunEndpoint, listRunsEndpoint, readRunEndpoint, listFindingsEndpoint, listPagesEndpoint, readPageEndpoint]) {
       expect((await call(endpoint, OTHER, "vault_1")).status, endpoint.def.id).toBe(403);
       expect((await call(endpoint, PERSON, "vault_x")).status, endpoint.def.id).toBe(404);
     }
     expect(startDream).not.toHaveBeenCalled();
+  });
+
+  it("keeps the detail of a failure of an own run out of the answer", async () => {
+    startOwnDream.mockRejectedValueOnce(new Error("relation docs.dreams"));
+    const started = await call(startOwnRunEndpoint, PERSON, "vault_1");
+    expect(started.status).toBe(500);
+    saveOwnDream.mockRejectedValueOnce(new Error("relation docs.dreams"));
+    const handed = await dreamResultEndpoint.handle(new Request("https://markbase.so/api/v1/dream/result", { method: "POST", headers: { authorization: "Bearer key_of_vault_1" }, body: JSON.stringify({ run: RUN, error: "x" }) }), {});
+    expect(handed.status).toBe(500);
+    expect(JSON.stringify([started.body, await handed.json()])).not.toContain("relation");
+    expect((await call(startOwnRunEndpoint, { via: "api_key", ownerId: "owner_1", key: { id: "k", provider: "unknown", capability: "viewer" } }, "vault_1")).status).toBe(403);
   });
 
   it("saves a run when Markdream says it is over, and only for its key", async () => {

@@ -29,6 +29,12 @@ export interface AuthorizeRequest {
   desktop?: boolean;
   /** Mint the key inert, to be confirmed once it has arrived at the loopback. */
   confirm?: boolean;
+  /**
+   * The markdream command, which its owner runs to dream over a vault. The page
+   * then says what it will do, with no capability to pick: it needs exactly
+   * "editor". markdream is a repository of its own and builds this URL itself.
+   */
+  app?: "markdream";
 }
 
 /** The URL to open for `req`, on the app at `appUrl` (trailing slash or not). */
@@ -39,6 +45,7 @@ export function authorizeUrl(appUrl: string, req: AuthorizeRequest): string {
   if (req.claudeVersion) params.set("claude", req.claudeVersion);
   if (req.desktop) params.set("desktop", "1");
   if (req.confirm) params.set("confirm", "1");
+  if (req.app) params.set("app", req.app);
   return `${appUrl.replace(/\/+$/, "")}${AUTHORIZE_PATH}?${params.toString()}`;
 }
 
@@ -50,12 +57,15 @@ export interface AuthorizeQuery {
   claude?: string;
   desktop?: string;
   confirm?: string;
+  app?: string;
 }
 
 /** How the page should present itself for one request. */
 export interface AuthorizeFraming {
   /** A person signing into their own app (see AuthorizeRequest.desktop). */
   desktop: boolean;
+  /** The markdream command (see AuthorizeRequest.app). */
+  markdream: boolean;
   /** Submit without asking: nothing to decide for a desktop sign-in. */
   autoFinish: boolean;
   /** The page's heading. */
@@ -88,10 +98,12 @@ export function signedOutRedirect(query: AuthorizeQuery): string {
 /** What the authorize page reads out of its query. */
 export function authorizeFraming(query: AuthorizeQuery): AuthorizeFraming {
   const desktop = query.desktop === "1";
+  const markdream = !desktop && query.app === "markdream";
   return {
     desktop,
+    markdream,
     autoFinish: desktop,
-    title: desktop ? "Sign in to Markbase" : "Connect the markbase CLI",
+    title: desktop ? "Sign in to Markbase" : markdream ? "Connect markdream" : "Connect the markbase CLI",
     confirm: query.confirm === "1",
     claudeVersion: query.claude?.trim().slice(0, 100) ?? "",
   };

@@ -23,14 +23,14 @@ vi.mock("@markbase/server/supabase", () => ({ supabase: { schema: () => query } 
 let run: Partial<MarkdreamRun>;
 vi.mock("../src/server/markdream", () => ({ markdream: { run: async () => run, drop: async () => {} } }));
 const applyFindings = vi.fn(async () => true);
-vi.mock("../src/server/conflicts", () => ({ applyFindings: () => applyFindings() }));
+vi.mock("../src/server/conflicts", () => ({ applyFindings: () => applyFindings(), retrySkippedConflicts: async () => Promise.reject(new Error("refused")) }));
 const sendNudges = vi.fn(async () => 1);
 vi.mock("@markbase/server/nudges", () => ({ sendNudges: (...args: []) => sendNudges(...args) }));
 vi.mock("../src/server/vaults", () => ({ getVault: async () => ({ owner_id: "o" }) }));
 vi.mock("../src/server/vault-team", () => ({ listVaultPeople: async () => ["o", "m"] }));
 vi.mock("../src/server/dream-files", () => ({ dreamFiles: async () => new Map(), movedOutOfKnowledge: async () => [] }));
 
-const { checkDream, withoutDocuments } = await import("../src/server/dream");
+const { checkDream, startOwnDream, withoutDocuments } = await import("../src/server/dream");
 
 const progress = { stage: "check" as const, done: 2, total: 2 };
 const memory: MarkdreamMemory = { version: 1, dream: { docs: {}, pages: {}, moved: {} }, check: { docs: {}, pairs: {} }, pages: {} };
@@ -83,6 +83,20 @@ describe("a page, when a document it cites was made private during the run", () 
   });
   it("is not saved when nothing else is on it", () => {
     expect(withoutDocuments(`## Facts\n${PAY}`, ["d1"])).toBeNull();
+  });
+});
+
+describe("a run its owner does", () => {
+  const VAULT = { id: "v", owner_id: "o" } as Parameters<typeof startOwnDream>[0];
+  const idle = ok({ ...DREAM, run_id: null });
+  it("is one of two that were started at the same time", async () => {
+    answers = [ok({}), idle, idle, ok([]), ok({ ...DREAM, run_id: "theirs" })];
+    expect(await startOwnDream(VAULT)).toEqual({ going: "theirs" });
+  });
+  it("is given up when it can't be made ready, so the next one can start", async () => {
+    answers = [ok({}), idle, idle, ok([{ vault_id: "v" }])];
+    await expect(startOwnDream(VAULT)).rejects.toThrow("refused");
+    expect(ended()).toEqual([{ run_id: null, read_key: null, started_at: "t0" }]);
   });
 });
 

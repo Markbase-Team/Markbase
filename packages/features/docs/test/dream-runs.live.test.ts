@@ -240,6 +240,84 @@ describe.skipIf(!URL_ || !KEY)("a vault's runs, findings and pages (live)", () =
     expect((await dev.read(run)).body).toMatchObject({ status: "completed", ended_by: "limit", error: expect.stringContaining("spending limit"), failed: [{ id: dev.docs.B, title: "B" }] });
   }, 60_000);
 
+  describe("that its owner does, with markdream on their own computer", () => {
+    const own = (dev: Awaited<ReturnType<typeof developer>>) => dev.at(H.startOwnRunEndpoint);
+    const nothing = { pages: [], findings: [], settled: [], done: [], failed: [], endedBy: null };
+    /** The dream a vault has, as the database keeps it. */
+    const dreamAt = async (id: string) => (await admin.schema("docs").from("dreams").select("run_id, read_key, started_at").eq("vault_id", id).single()).data!;
+
+    it("reads the vault with the key it is given, and saves what it found with it", async () => {
+      const dev = await developer({ Policy: "Refunds take 30 days.", FAQ: "Refunds take 14 days." });
+      const started = await own(dev);
+      expect(started).toEqual({ status: 201, body: { id: expect.any(String), source: { url: expect.stringMatching(/^http.*\/api\/v1\/dream$/), key: expect.stringContaining(dev.id) } } });
+      const { id: run, source } = started.body;
+      // The service knows nothing of it, and nobody else starts one meanwhile.
+      expect(runs.has(run)).toBe(false);
+      expect(await own(dev)).toMatchObject({ status: 409, body: { code: "already_running", run_id: run } });
+      expect(await dev.start()).toMatchObject({ status: 409, body: { run_id: run } });
+      expect((await dev.read(run)).body).toMatchObject({ status: "running", progress: null });
+      expect((await call(H.dreamChangesEndpoint, source.key)).body.files).toHaveLength(2);
+      expect((await call(H.dreamDoneEndpoint, source.key, {}, { run })).body).toEqual({ saved: false });
+
+      const result = {
+        ...nothing,
+        done: [dev.docs.Policy, dev.docs.FAQ],
+        pages: [{ id: crypto.randomUUID(), status: "live", slug: "refunds", title: "Refunds", text: `Refunds take 30 days. [Policy](${dev.docs.Policy}): "Refunds take 30 days."` }],
+        findings: [{ id: "late", kind: "outdated", action: "change", reason: "The policy is newer.", targets: [passage(dev.docs.FAQ, "Refunds take 14 days.", "Refunds take 30 days.")], evidence: [passage(dev.docs.Policy, "Refunds take 30 days.")] }],
+      };
+      expect((await call(H.dreamResultEndpoint, "x", {}, { run, result })).status).toBe(401);
+      expect((await call(H.dreamResultEndpoint, source.key, {}, { run, result: {} })).status).toBe(400);
+      expect((await call(H.dreamResultEndpoint, source.key, {}, { run: crypto.randomUUID(), result })).status).toBe(409);
+      expect(await call(H.dreamResultEndpoint, source.key, {}, { run, result, cost: 0.4 })).toEqual({ status: 200, body: { saved: true } });
+      // Its key was for that run alone.
+      expect((await call(H.dreamResultEndpoint, source.key, {}, { run, result })).status).toBe(401);
+      expect((await call(H.dreamFilesEndpoint, source.key)).status).toBe(401);
+      expect((await dev.read(run)).body).toMatchObject({ status: "completed", documents_read: 2, pages_changed: 1, findings: { new: 1 }, changes: { documents: [{ id: dev.docs.FAQ }] } });
+      expect((await call(H.readDocEndpoint, dev.me, { id: dev.docs.FAQ })).body.doc.content).toContain("Refunds take 30 days.");
+
+      // It costs us nothing, so the free one is still there, and the service does it as before.
+      const { id: next } = (await dev.start()).body;
+      expect(runs.has(next)).toBe(true);
+      finish(next, {});
+      expect((await dev.read(next)).body.status).toBe("completed");
+    }, 60_000);
+
+    it("saves a long result over several calls", async () => {
+      const many = Array.from({ length: 25 }, (_, i) => i);
+      const dev = await developer({ A: many.map((i) => `fact ${i} is one.`).join("\n\n"), B: many.map((i) => `fact ${i} is two.`).join("\n\n") });
+      const { id: run, source } = (await own(dev)).body;
+      const result = { ...nothing, findings: many.map((i) => ({ id: `f${i}`, kind: "conflict", action: "change", reason: "They differ.", targets: [passage(dev.docs.A, `fact ${i} is one.`), passage(dev.docs.B, `fact ${i} is two.`)], evidence: [] })) };
+      expect((await call(H.dreamResultEndpoint, source.key, {}, { run, result })).body).toEqual({ saved: false });
+      expect((await call(H.dreamResultEndpoint, source.key, {}, { run, result })).body).toEqual({ saved: true });
+      expect((await dev.read(run)).body.findings).toEqual({ new: 25, resolved: 0 });
+    }, 60_000);
+
+    it("ends when it failed, when it is stopped, and a day after a computer went quiet", async () => {
+      const dev = await developer({ A: "one" });
+      const first = (await own(dev)).body;
+      expect((await call(H.dreamResultEndpoint, first.source.key, {}, { run: first.id, error: "No model." })).body).toEqual({ saved: true });
+      expect((await dev.read(first.id)).body).toMatchObject({ status: "failed", error: "No model." });
+      const second = (await own(dev)).body;
+      // What the first did not get to is there for the second.
+      expect((await call(H.dreamChangesEndpoint, second.source.key)).body.files).toHaveLength(1);
+      expect((await dev.at(H.stopRunEndpoint, { run: second.id })).body.status).toBe("stopped");
+      expect((await call(H.dreamChangesEndpoint, second.source.key)).status).toBe(401);
+      const third = (await own(dev)).body;
+      await admin.schema("docs").from("dreams").update({ started_at: "2026-01-01T00:00:00Z" }).eq("vault_id", dev.id);
+      const fourth = await own(dev);
+      expect(fourth.status).toBe(201);
+      expect((await dev.read(third.id)).body).toMatchObject({ status: "failed", error: expect.stringContaining("never finished") });
+      expect((await call(H.dreamChangesEndpoint, third.source.key)).status).toBe(401);
+    }, 60_000);
+
+    it("is the owner's to start, once there is something to read, and leaves nothing behind when it can't", async () => {
+      const dev = await developer({});
+      expect(await own(dev)).toMatchObject({ status: 409, body: { code: "nothing_to_read" } });
+      expect((await dev.at(H.startOwnRunEndpoint, {}, { via: "session", ownerId: await account(), email: "x@example.com" } as Caller)).status).toBe(403);
+      expect(await dreamAt(dev.id)).toEqual({ run_id: null, read_key: null, started_at: null });
+    }, 60_000);
+  });
+
   it("stops one, and keeps it in the list", async () => {
     const dev = await developer({ A: "one" });
     const { id: run } = (await dev.start()).body;

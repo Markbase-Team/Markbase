@@ -1,7 +1,7 @@
 import { answerFailure } from "@markbase/shared/failure";
 import { getMarkdown, KNOWLEDGE, PRIVATE_FOLDER, type DreamFinding, type DreamPageSummary, type DreamRunDetail, type DreamRuns, type DreamRunSummary } from "@markbase/shared/docs";
 import { instanceUrlOf } from "@markbase/server/instance-url";
-import { checkDream, filesToRead, findingsOf, FREE_DOCUMENTS, getDocument, isUuid, livePages, readDocCrdt, runOfVault, runsOf, startDream, stopDream, markdreamConfigured, type DreamRunRow, type RunRefusal } from "../server";
+import { checkDream, filesToRead, findingsOf, FREE_DOCUMENTS, getDocument, isUuid, livePages, readDocCrdt, runOfVault, runsOf, startDream, startOwnDream, stopDream, markdreamConfigured, type DreamRunRow, type RunRefusal } from "../server";
 import { endpoint } from "./define";
 import { docLink } from "./doc-link";
 import { json } from "./respond";
@@ -85,6 +85,30 @@ export const startRunEndpoint = endpoint({
     return json({ id: started.run, status: "running" } satisfies Pick<DreamRunSummary, "id" | "status">, 202);
   } catch (e) {
     return answerFailure("docs_startRun", e, { kind: "upstream" });
+  }
+});
+
+// POST — start a run that the owner does with markdream on their own computer. The key it is given reads the vault until the run ends, and hands in its result.
+export const startOwnRunEndpoint = endpoint({
+  id: "docs_startOwnRun",
+  method: "POST",
+  path: "/vaults/:id/own-runs",
+  capability: null,
+  connectionAccess: "editor",
+  scope: "write",
+  summary: "Start a run of a vault's dream that you do yourself, with markdream on your computer",
+  humanOnly: true,
+  why: "For the markdream command, which its owner runs: a dream costs them money.",
+}, async (req, { id }, a) => {
+  const own = await ownVault(id, a.actor.userId);
+  if ("error" in own) return own.error;
+  try {
+    const started = await startOwnDream(own.vault);
+    if ("refused" in started) return refusal(started.refused);
+    if ("going" in started) return json({ error: "A run of this vault is going.", code: "already_running", run_id: started.going }, 409);
+    return json({ id: started.run, source: { url: dreamSourceUrl(req), key: started.key } }, 201);
+  } catch (e) {
+    return answerFailure("docs_startOwnRun", e);
   }
 });
 

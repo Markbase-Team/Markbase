@@ -1269,6 +1269,17 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "why": "A dream costs money, so a person starts it, or a program they wrote."
   },
   {
+    "id": "docs_startOwnRun",
+    "method": "POST",
+    "path": "/vaults/:id/own-runs",
+    "capability": null,
+    "connectionAccess": "editor",
+    "scope": "write",
+    "summary": "Start a run of a vault's dream that you do yourself, with markdream on your computer",
+    "humanOnly": true,
+    "why": "For the markdream command, which its owner runs: a dream costs them money."
+  },
+  {
     "id": "docs_listRuns",
     "method": "GET",
     "path": "/vaults/:id/runs",
@@ -1525,6 +1536,39 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "summary": "Say a run of the dream is over; saved is false while there is more to save",
     "humanOnly": true,
     "why": "For Markdream, with the key of its run."
+  },
+  {
+    "id": "docs_dreamResult",
+    "method": "POST",
+    "path": "/dream/result",
+    "capability": null,
+    "scope": "write",
+    "params": [
+      {
+        "name": "run",
+        "type": "string",
+        "description": "The run that ended.",
+        "required": true
+      },
+      {
+        "name": "result",
+        "type": "json",
+        "description": "What markdream gave. Left out when there is nothing."
+      },
+      {
+        "name": "error",
+        "type": "string",
+        "description": "Why there is no result, for a person."
+      },
+      {
+        "name": "cost",
+        "type": "number",
+        "description": "Dollars the run spent, when that is known."
+      }
+    ],
+    "summary": "Hand in what your own run of the dream found; saved is false while there is more to save",
+    "humanOnly": true,
+    "why": "For the markdream command, with the key of its run."
   },
   {
     "id": "docs_conflicts",

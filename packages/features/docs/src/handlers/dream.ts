@@ -1,7 +1,8 @@
 import { answerFailure } from "@markbase/shared/failure";
+import type { Json } from "@markbase/shared/json";
 import { accountOf, type DocDream, type VaultDream } from "@markbase/shared/docs";
 import { instanceUrlOf } from "@markbase/server/instance-url";
-import { checkDream, docDreamOf, dreamSourceChanges, dreamSourceFiles, dreamSourceHistory, dreamSourcePages, isUuid, MOST_FOUND, readDreamSource, searchDreamSource, startDream, vaultOfReadKey, markdreamConfigured } from "../server";
+import { checkDream, docDreamOf, dreamSourceChanges, dreamSourceFiles, dreamSourceHistory, dreamSourcePages, isUuid, MOST_FOUND, OwnRunError, readDreamSource, readOwnRun, saveOwnDream, searchDreamSource, startDream, vaultOfReadKey, markdreamConfigured } from "../server";
 import { endpoint, selfCheckedEndpoint } from "./define";
 import { dreamSourceUrl, refusal } from "./dream-runs";
 import { json } from "./respond";
@@ -249,5 +250,35 @@ export const dreamDoneEndpoint = selfCheckedEndpoint({
     return json({ saved: (await checkDream(vaultId)).state !== "running" });
   } catch (e) {
     return answerFailure("docs_dreamDone", e, { kind: "upstream" });
+  }
+});
+
+// POST — what a run its owner did has found. Sent again, the same, while saved is false.
+export const dreamResultEndpoint = selfCheckedEndpoint({
+  id: "docs_dreamResult",
+  method: "POST",
+  path: "/dream/result",
+  capability: null,
+  scope: "write",
+  params: [
+    { name: "run", type: "string", description: "The run that ended.", required: true },
+    { name: "result", type: "json", description: "What markdream gave. Left out when there is nothing." },
+    { name: "error", type: "string", description: "Why there is no result, for a person." },
+    { name: "cost", type: "number", description: "Dollars the run spent, when that is known." },
+  ],
+  summary: "Hand in what your own run of the dream found; saved is false while there is more to save",
+  humanOnly: true,
+  why: "For the markdream command, with the key of its run.",
+}, RUN_ONLY, async (req) => {
+  // As with done, the key stops working once all of it is saved.
+  const vaultId = await vaultRead(req);
+  if (!vaultId) return noKey();
+  try {
+    const { run, ...ended } = readOwnRun((await req.json().catch(() => null)) as Json);
+    const saved = await saveOwnDream(vaultId, run, ended);
+    return saved === null ? json({ error: "This is not a run you do yourself, or it is over." }, 409) : json({ saved });
+  } catch (e) {
+    if (e instanceof OwnRunError) return json({ error: e.message }, 400);
+    return answerFailure("docs_dreamResult", e);
   }
 });
