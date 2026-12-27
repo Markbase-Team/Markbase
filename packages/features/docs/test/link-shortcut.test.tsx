@@ -94,4 +94,23 @@ describe("Mod+K", () => {
     pressK(await open(markdown, 2, 2, editable));
     expect(screen.queryByPlaceholderText("https://…")).toBeNull();
   });
+
+  it("the toolbar's button opens the box too, and Apply saves the address", async () => {
+    const editor = await open("one two", 1);
+    // The toolbar shows on a selection, in an editor with the focus.
+    editor.commands.focus();
+    editor.commands.setTextSelection({ from: 1, to: 4 });
+    fireEvent.click(await screen.findByLabelText("Link (⌘/Ctrl+K)"));
+    fireEvent.change(await box(), { target: { value: "b.md" } });
+    fireEvent.click(screen.getByLabelText("Apply"));
+    expect(saved(editor)).toBe("[one](b.md) two");
+  });
+
+  it("Remove link takes the link off and keeps its words", async () => {
+    const editor = await open("[one](a.md) two", 1, 4);
+    pressK(editor);
+    await box();
+    fireEvent.click(screen.getByLabelText("Remove link"));
+    expect(saved(editor)).toBe("one two");
+  });
 });

@@ -117,6 +117,6 @@ NULL column, from the insert and from the schema in one PR; the code
 deployed, the migration did not run, and every document create failed for
 nine hours (https://github.com/Markbase-Team/Markbase/pull/114 has the
 account). A migration that drops, retypes, truncates or adds `not null` gets
-its tables dumped by `migrate.yml` before it runs
+its tables dumped, encrypted, by `migrate.yml` before it runs
 (`scripts/destructive-migrations.mjs` is the definition), and its PR says
 which release removed the last reader.

@@ -29,8 +29,8 @@ const lib: ViewLib = new Function(`${VIEW_LIB_JS}; return { escapeHtml, safeHref
 
 describe("what a card draws from a document's text", () => {
   it("escapes markup, wherever it sits", () => {
-    const html = lib.renderMarkdown('# <script>alert(1)</script>\n\nA <img src=x onerror=alert(1)> b\n\n- <b>item</b>\n\n| <i>h</i> |\n| --- |\n| <u>c</u> |');
-    expect(html).not.toMatch(/<(script|img|b|i|u)[\s>]/);
+    const html = lib.renderMarkdown('# <script>alert(1)</script>\n\nA <img src=x onerror=alert(1)> b\n\n- <b>item</b>\n\n| <i>h</i> |\n| --- |\n| <s>c</s> <u onclick=alert(1)>d</u> |');
+    expect(html).not.toMatch(/<(script|img|b|i|s|u)[\s>]/);
     expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
   });
 

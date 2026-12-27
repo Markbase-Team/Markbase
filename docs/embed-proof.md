@@ -17,7 +17,7 @@
 
 1. Either the person presses **"Open full page"** on a document card, or the agent calls **`me_openApp`** (`GET /api/v1/me/embed/app?doc=<id>`) and Claude draws the **app card** (`ui://markbase/app`, `packages/shared/src/docs/apps/app-app.ts`). Both frame the app the same way.
 2. The card asks to go full page (`ui/request-display-mode`). In Claude that is the panel beside the conversation.
-3. The card calls **`me_embedSession`** through the host (`POST /api/v1/me/embed/session`), with the connector's key. The tool is listed for the card only (`_meta.ui.visibility: ["app"]`), so its answer never reaches the model. The answer is `https://<instance>/embed?code=…`. The code is a Supabase magic-link token (single use) sealed with the account and the document. It opens for 60 seconds (`sealEmbedCode` in `packages/platform/server/src/mcp-oauth.ts`). Only a connector's key may ask; a browser session is refused.
+3. The card calls **`me_embedSession`** through the host (`POST /api/v1/me/embed/session`), with the connector's key. The tool is listed for the card only (`_meta.ui.visibility: ["app"]`), so its answer never reaches the model. The answer is `https://<instance>/embed?code=…`. The code is a Supabase magic-link token (single use) sealed with the account and the document. It opens for 60 seconds (`sealEmbedCode` in `packages/platform/server/src/mcp-oauth.ts`). Only a connector's key with full access may ask (`maySignInFrame` in `apps/web/src/lib/embed.ts`); a key with a lower ceiling and a browser session are refused, and the MCP server does not offer the embed to such a key.
 4. The card frames that address. **`/embed`** opens the code, turns the token into a session and checks it is the right account, then redirects to the document with `?embed=1`.
    - The session cookies are `SameSite=None; Secure; Partitioned` (CHIPS). They live in that frame, under the site that framed it, apart from the person's own markbase.so session.
    - A marker cookie, `mb-embed` (partitioned, httpOnly), tells the server to keep writing cookies that way for requests from that frame (`packages/shared/src/embed-cookies.ts`).
@@ -44,7 +44,7 @@ So the cards now do three things:
 
 ## The flag
 
-All of it is off unless **`MARKBASE_EMBED_FRAME_ANCESTORS`** is set: the sites allowed to frame the app. For Claude, set it to **`claude`**. The app then allows `https://claude.ai` and this server's own card host, derived from `APP_URL` the same way Claude derives it. Avoid the `https://*.claudemcpcontent.com` wildcard: it would let every connector's cards frame markbase.so. Unset, as in production today:
+All of it is off unless **`MARKBASE_EMBED_FRAME_ANCESTORS`** is set: the sites allowed to frame the app. For Claude, set it to **`claude`**. The app then allows `https://claude.ai` and this server's own card host, derived from `APP_URL` the same way Claude derives it. Avoid the `https://*.claudemcpcontent.com` wildcard: it would let every connector's cards frame markbase.so. Unset:
 
 - `X-Frame-Options: SAMEORIGIN` stays as it is.
 - `/embed` and `/api/v1/me/embed/*` answer 404.
@@ -126,7 +126,7 @@ To switch it off, unset the variable and deploy.
 
 ## Still open
 
-- **Security review of the hand-off.** It grants a real session for a minute, once. It is never logged, it is only for a connector's key, and its answer is card-only. It still needs a second look before it is more than an experiment.
+- **Security review of the hand-off.** It grants a real session for a minute, once. It is never logged, it is only for a connector's key with full access, and its answer is card-only. It still needs a second look before it is more than an experiment.
 - **Getting markbase.so allowed** for the Markbase connector in Claude (above).
 - **Server-side session refresh in the frame.** The browser client refreshes the session itself. A refresh that happens on the server writes embed cookies only because of the marker; a frame open for more than an hour is untested.
 - **Firefox**, on a machine where it launches.

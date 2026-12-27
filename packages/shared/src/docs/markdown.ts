@@ -280,6 +280,8 @@ const serializer: MarkdownSerializer = new MarkdownSerializer(
       mixable: true,
       expelEnclosingWhitespace: true,
     },
+    // Tags, not delimiters: a space just inside them is fine.
+    underline: { open: "<u>", close: "</u>", mixable: true },
     link: {
       open: (_state, mark, parent, index) => (isAutolink(mark, parent, index) ? "<" : "["),
       close: (_state, mark, parent, index) =>
@@ -339,7 +341,7 @@ md.core.ruler.push("nested_marks", (state) => {
     if (!block.children) continue;
     const depth: Record<string, number> = {};
     block.children = block.children.filter((tok) => {
-      if (!/^(em|strong|s|mark)_(open|close)$/.test(tok.type)) return true;
+      if (!/^(em|strong|s|mark|u)_(open|close)$/.test(tok.type)) return true;
       if (tok.nesting === 1) return (depth[tok.tag] = (depth[tok.tag] ?? 0) + 1) === 1;
       return --depth[tok.tag] === 0;
     });
@@ -454,6 +456,7 @@ const parser = new MarkdownParser(docSchema, md, {
   strong: { mark: "bold" },
   s: { mark: "strike" },
   mark: { mark: "highlight" },
+  u: { mark: "underline" },
   link: {
     mark: "link",
     getAttrs: (tok) => ({

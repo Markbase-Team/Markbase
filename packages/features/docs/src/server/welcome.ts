@@ -1,9 +1,10 @@
-import { TOUR_DOC_PATH, TOUR_FAQ_TITLE, TOUR_LINK_LINE, TOUR_OUTDATED_LINE, getMarkdown, setMarkdown } from "@markbase/shared/docs";
+import { TOUR_DOC_PATH, TOUR_FAQ_TITLE, TOUR_LINK_LINE, TOUR_OUTDATED_LINE, editsAfter, getMarkdown, setMarkdown } from "@markbase/shared/docs";
 import type { Actor } from "./auth";
 import { createComment } from "./comments";
 import { openConflictBetween } from "./conflicts";
-import { editDocCrdt } from "./doc-crdt";
+import { editDocCrdt, readDocCrdt } from "./doc-crdt";
 import { createDocument } from "./documents";
+import { showAgent } from "./show-agent";
 
 /**
  * Who a new account's first documents are from: Markbase, as an agent on the
@@ -45,7 +46,7 @@ Each example below is live. Follow the pointer to try it.
 
 ## Ask your agent to add missing links
 
-${TOUR_LINK_LINE} in the ${TOUR_FAQ_TITLE}.
+${TOUR_LINK_LINE} about dates and open spots.
 
 ## Keep content up to date
 
@@ -74,11 +75,26 @@ TODO: decide if we need an invite page.
  * what the agent puts there.
  */
 export const WELCOME_AGENT_EDIT: { was: string; now: string }[] = [
-  { was: `in the ${TOUR_FAQ_TITLE}.`, now: `in the [[${TOUR_FAQ_TITLE}]].` },
   { was: "50 people", now: "80 people" },
   { was: "\nEvery Friday, testers get an email with news.\n", now: "" },
   { was: "\nTODO: decide if we need an invite page.\n", now: "" },
 ];
+
+/**
+ * The one edit the agent has not made yet: it makes it when the tour opens the
+ * document, so that a new account sees an agent at work, not only what it did.
+ */
+export const WELCOME_LIVE_EDIT = {
+  was: `${TOUR_LINK_LINE} about dates and open spots.`,
+  // Only adds words, in the middle of the line: beside a full stop, the word
+  // before it would show as replaced.
+  now: `${TOUR_LINK_LINE} in the [[${TOUR_FAQ_TITLE}]] about dates and open spots.`,
+};
+
+/** How long its cursor stands at the passage, thinking and then writing, before the words come. */
+const THINKS_MS = 1_200;
+const WRITES_MS = 600;
+const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
 /** The document's text once the agent has made its edits. */
 export function welcomeAfterAgentEdit(markdown: string): string {
@@ -115,4 +131,24 @@ export async function seedWelcomeDoc(userId: string, vaultId: string): Promise<v
       { docId: faq.id, quote: CONFLICT.there, correction: CONFLICT.here },
     ],
   });
+}
+
+/**
+ * Have the agent make its live edit in `docId`, where whoever has it open sees
+ * it: its cursor first, then the words. Once per document: false when the edit
+ * was made before (it may have been rejected since) or its passage is gone.
+ */
+export async function playWelcomeEdit(doc: { id: string; content: string; owner_id: string }): Promise<boolean> {
+  const { was, now } = WELCOME_LIVE_EDIT;
+  const waiting = await readDocCrdt(doc.id, doc.content, (y) => getMarkdown(y).includes(was) && !editsAfter(y, -1).some((e) => e.after.includes(now)));
+  if (!waiting) return false;
+  const actor = markbaseClaude(doc.owner_id);
+  // Its cursor stands at the end of the quote, where the words will come.
+  const show = (doing: "thinking" | "writing") => showAgent(doc.id, { actor, capability: "editor" }, doing, { quote: TOUR_LINK_LINE });
+  await show("thinking");
+  await wait(THINKS_MS);
+  await show("writing");
+  await wait(WRITES_MS);
+  await editDocCrdt(doc.id, doc.content, { actor }, (y) => setMarkdown(y, getMarkdown(y).replace(was, now)));
+  return true;
 }

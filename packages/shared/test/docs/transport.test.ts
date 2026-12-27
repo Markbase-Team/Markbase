@@ -182,6 +182,15 @@ describe("SyncSession: a client that missed edits", () => {
     session.close();
   });
 
+  it("shows an edit made this moment like one the channel brought", async () => {
+    const { session } = await behind();
+    const origins: unknown[] = [];
+    session.doc.on("update", (_u: Uint8Array, origin: unknown) => origins.push(origin));
+    expect(await session.catchUp({ live: true })).toBe(true);
+    expect(origins).toEqual(["remote"]);
+    session.close();
+  });
+
   it("says so when it cannot ask", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const { session, offline } = await behind();

@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { documentPath } from "@markbase/shared/document-url";
+import type { Caller } from "@markbase/server/caller";
 
 // The embed experiment's switch (docs/embed-proof.md): the real app framed
 // full page inside an AI app's card. On only where MARKBASE_EMBED_FRAME_ANCESTORS
@@ -8,6 +9,18 @@ import { documentPath } from "@markbase/shared/document-url";
 
 export function embedEnabled(): boolean {
   return Boolean(process.env.MARKBASE_EMBED_FRAME_ANCESTORS?.trim());
+}
+
+/**
+ * May this caller be handed a sign-in for the frame? The frame is signed in as
+ * the person, with everything they can do, so only a key that already has all
+ * of that may ask: full access, no ceiling, read and write. Both the hand-off
+ * and what the MCP server offers ask this.
+ */
+export function maySignInFrame(caller: Caller): boolean {
+  if (!caller.ok || caller.via !== "api_key") return false;
+  const { capability, scopes } = caller.key;
+  return (capability === null || capability === "owner") && scopes.includes("read") && scopes.includes("write");
 }
 
 /** A document id as it may sit in an address. */

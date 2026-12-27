@@ -46,7 +46,7 @@ type SlashItem = {
   run: (editor: Editor, range: Range) => void;
 };
 
-const ITEMS: SlashItem[] = [
+export const SLASH_ITEMS: SlashItem[] = [
   { title: "Normal text", icon: Type, run: (e, r) => e.chain().focus().deleteRange(r).setParagraph().run() },
   { title: "Heading 1", icon: Heading1, run: (e, r) => e.chain().focus().deleteRange(r).setNode("heading", { level: 1 }).run() },
   { title: "Heading 2", icon: Heading2, run: (e, r) => e.chain().focus().deleteRange(r).setNode("heading", { level: 2 }).run() },
@@ -128,7 +128,7 @@ export const SlashCommand = Extension.create({
         char: "/",
         startOfLine: false,
         items: ({ query }) =>
-          ITEMS.filter((i) =>
+          SLASH_ITEMS.filter((i) =>
             i.title.toLowerCase().includes(query.toLowerCase())
           ).slice(0, 12),
         command: ({ editor, range, props }) => props.run(editor, range),

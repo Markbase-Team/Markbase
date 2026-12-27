@@ -136,11 +136,19 @@ function typedLink(line: string): Typed | null {
   return null;
 }
 
+function typedUnderline(line: string): Typed | null {
+  if (!/<\/u>$/i.test(line) || inOpenCode(line)) return null;
+  const start = line.toLowerCase().lastIndexOf("<u>");
+  if (start === -1 || !isWhole(tokensFrom(line, start), ["u"])) return null;
+  return { kind: "marks", start, from: start + 3, to: line.length - 4, marks: [{ type: "underline" }] };
+}
+
 /** What the last character of `line` completes, if anything. Offsets are into `line`. */
 export function typedMarkdown(line: string): Typed | null {
   const last = line.at(-1);
   if (last === "`") return typedCode(line);
   if (last === ")") return typedLink(line);
+  if (last === ">") return typedUnderline(line);
   return last && "*_~=".includes(last) ? typedDelimiter(line) : null;
 }
 
@@ -163,7 +171,7 @@ function lineBefore(block: PMNode, end: number): string {
 const inlineRule = new InputRule({
   // The match is the character typed; the line is read from the document, where
   // an image or a mention is one position and not the words it shows.
-  find: (text) => (/[`*_~=)]$/.test(text) ? { index: text.length - 1, text: text.slice(-1) } : null),
+  find: (text) => (/[`*_~=)>]$/.test(text) ? { index: text.length - 1, text: text.slice(-1) } : null),
   handler: ({ state, range, match }) => {
     if (range.from > range.to) return null;
     const $from = state.doc.resolve(range.from);

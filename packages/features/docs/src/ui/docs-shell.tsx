@@ -31,6 +31,8 @@ import { FOCUS_KEY, VAULTS_URL } from "./vault-focus";
 import { isSpecialTab, specialTitle } from "./special-tabs";
 import { useOnboardingFlow } from "./onboarding-flow";
 import { TOUR_DOC_PATH } from "@markbase/shared/docs/tour";
+import { playTourEdit } from "./tour-edit";
+import { docCrdtPool } from "./doc-crdt-pool";
 import { useEmbedMode } from "./embed-mode";
 import { VaultEmptyState, VaultLoadError, VaultSettingUp } from "./vault-empty-state";
 import { SHARED_SCOPE, isSharedScope } from "./scope";
@@ -185,6 +187,7 @@ export function DocsShell({
   userName,
   routing,
   ports,
+  notice,
 }: {
   children: React.ReactNode;
   userId: string | null;
@@ -193,6 +196,9 @@ export function DocsShell({
   routing: DocsRouting;
   /** What this shell's machine can do for the surface. See ./ports. */
   ports: DocsPorts;
+  /** A card this shell keeps above the vault switcher (the desktop's waiting
+   *  update). It is part of the sidebar, so closing that hides it. */
+  notice?: React.ReactNode;
 }) {
   const { docUrl, idFromPath } = routing;
   const { push, refresh, pathname, searchParams } = useNavigation();
@@ -866,6 +872,7 @@ export function DocsShell({
   const tourReady = focusedVaultId !== null && docsReadFor === focusedVaultId && tabsVault === focusedVaultId;
   const tourDoc = tourReady ? ((!sharedFocused && vaultDocs.find((d) => d.path === TOUR_DOC_PATH)) || null) : undefined;
   const openTourDoc = useCallback((doc: { id: string; title: string }) => openDoc(doc.id, doc.title), [openDoc]);
+  const playLiveEdit = useCallback((docId: string) => playTourEdit(docId, docCrdtPool(ports)), [ports]);
   const { dialogs: onboardingDialogs, onCreatedVault, settingUp } = useOnboardingFlow({
     vaultsPort: ports.vaults,
     defaultOpenerPort: ports.defaultOpener,
@@ -879,6 +886,7 @@ export function DocsShell({
     tourDoc,
     openTourDoc,
     onTourDoc: !!tourDoc && activeId === tourDoc.id,
+    playTourEdit: playLiveEdit,
   });
 
   const onDeletedVault = useCallback(
@@ -1034,6 +1042,7 @@ export function DocsShell({
               onUnmounted={onUnmountedVault}
               onFilesChanged={onFilesChanged}
               onTeamChanged={onTeamChanged}
+              notice={notice}
             />
           </div>
         )}

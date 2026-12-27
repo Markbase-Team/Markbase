@@ -1,6 +1,6 @@
 import { answerFailure } from "@markbase/shared/failure";
 import { accountOf, applyAnchoredEdit, DRAFT_LIMIT, setMarkdown, versionText } from "@markbase/shared/docs";
-import { atLeast, editDocCrdt, isTurfWar, showAgent, withVersion } from "../server";
+import { atLeast, editDocCrdt, isTurfWar, playWelcomeEdit, showAgent, withVersion } from "../server";
 import { endpoint } from "./define";
 import { docLink } from "./doc-link";
 import { json } from "./respond";
@@ -120,6 +120,25 @@ export const showWorkEndpoint = endpoint({
   if (draft && draft.length > DRAFT_LIMIT) return json({ error: `draft is over ${DRAFT_LIMIT} characters` }, 400);
   await showAgent(id, auth, doing, { quote, draft });
   return json({ ok: true });
+});
+
+// POST — the tour of a new account's first document has opened it: its agent
+// makes the edit that was kept for this moment (server/welcome.ts).
+export const playTourEditEndpoint = endpoint({
+  id: "docs_playTourEdit",
+  method: "POST",
+  path: "/docs/:id/tour-edit",
+  capability: "owner",
+  scope: "write",
+  summary: "Have the first document's agent make its live edit, once",
+  humanOnly: true,
+  why: "Part of the app's own tour for a new account; an agent makes its own edits with docs_editDoc.",
+}, async (_req, _params, auth) => {
+  try {
+    return json({ played: await playWelcomeEdit(auth.doc) });
+  } catch (e) {
+    return answerFailure("docs_playTourEdit", e);
+  }
 });
 
 // POST { version } — make a past CRDT version the new head by writing its

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import "./ui/setup";
-import { cleanup, render, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Editor } from "@tiptap/core";
 import { docSchema, docToMarkdown, markdownToDoc, type DocJSON } from "@markbase/shared/docs";
@@ -14,9 +14,14 @@ vi.mock("../src/ui/use-vault-media", () => ({
   useVaultMedia: () => ({ lens: undefined, version: 0, ready: true, upload: async () => null, isVideo: () => false }),
 }));
 vi.mock("@markbase/ui/use-agent-sessions", () => ({ useAgentSessions: () => ({ sessions: [], loading: false }) }));
-vi.mock("../src/ui/ports", () => ({ useDocsPorts: () => ({ links: { openExternal: () => {} }, crdt: null, localFile: null, vaults: null }) }));
+vi.mock("../src/ui/ports", () => {
+  // One object: a new one for each render would have the panels render for ever.
+  const ports = { links: { openExternal: () => {} }, crdt: null, localFile: null, vaults: null };
+  return { useDocsPorts: () => ports };
+});
 
 const { DocEditor } = await import("../src/ui/doc-editor");
+const { SLASH_ITEMS } = await import("../src/ui/slash-command");
 
 // jsdom lays nothing out, and scrolling to the cursor asks where it is.
 Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
@@ -135,6 +140,9 @@ describe("typed inside a line", () => {
     // One inside another.
     "***a*** b", ["___a___ b", "***a*** b"], ["**_a_** b", "***a*** b"], ["_**a**_ b", "***a*** b"],
     "**a *b* c** d", "*a **b** c* d", ["~~**a**~~ b", "**~~a~~** b"], "**~~a~~** b", ["==**a**== b", "**==a==** b"], "**`a`** b", "**`a`**: b",
+    // Underline, which markdown writes as a tag.
+    "<u>a</u> b", ["<U>a</U> b", "<u>a</u> b"], "a<u>b</u>c", "<u>a *b*</u> c", ["**<u>a</u>** b", "<u>**a**</u> b"], "- <u>a</u> b",
+    "`<u>a</u>` b", "<u></u> a", "<b>a</b> c", "a</u> b", "a > b",
     // Several on a line, and in other blocks.
     "**a** **b** *c* `d` e", "# **a** b", "- **a**: b", "- [ ] **a** b", "> *a* b",
     // Code keeps what is in it, and one with a backtick in it waits for its own end.
@@ -212,6 +220,7 @@ describe("keys", () => {
     ["b", {}, "**hello** world"],
     ["i", {}, "*hello* world"],
     ["e", {}, "`hello` world"],
+    ["u", {}, "<u>hello</u> world"],
     ["s", shift, "~~hello~~ world"],
     ["x", shift, "~~hello~~ world"],
     ["h", shift, "==hello== world"],
@@ -231,18 +240,12 @@ describe("keys", () => {
     expect(saved(editor)).toBe("hello world");
   });
 
-  it("Mod+U changes nothing: markdown has no underline", async () => {
-    const editor = await open("hello world");
-    editor.commands.setTextSelection({ from: 1, to: 6 });
-    expect(press(editor, "u", { ctrlKey: true })).toBe(true);
-    expect(saved(editor)).toBe("hello world");
-  });
-
-  it("an underline pasted from another app is left behind", async () => {
+  it("an underline pasted from another app is kept, but not the one of a link", async () => {
     const editor = await open("kept");
     editor.commands.focus("end");
-    editor.view.pasteHTML('<p><u>a</u> <span style="text-decoration: underline">b</span></p>', new Event("paste") as ClipboardEvent);
-    expect(saved(editor)).toBe("kepta b");
+    const under = 'style="text-decoration: underline"';
+    editor.view.pasteHTML(`<p><u>a</u> <span ${under}>b</span> <a href="https://e.com"><span ${under}>c</span></a></p>`, new Event("paste") as ClipboardEvent);
+    expect(saved(editor)).toBe("kept<u>a</u> <u>b</u> [c](https://e.com)");
   });
 
   it("Tab and Shift+Tab nest an item and bring it back", async () => {
@@ -259,5 +262,79 @@ describe("keys", () => {
     await waitFor(() => expect(document.querySelector('[style*="z-index: 50"]')).not.toBeNull());
     type(editor, "\nb");
     expect(saved(editor)).toBe("see /usr\n\nb");
+  });
+});
+
+// What each entry of the menus makes, saved. A new one has to be added here too.
+const EMPTY_TABLE = ["|  |  |  |", "| --- | --- | --- |", "|  |  |  |", "|  |  |  |"].join("\n");
+
+const TOOLBAR: Record<string, string> = {
+  Bold: "one **two** three",
+  Italic: "one *two* three",
+  "Underline (⌘/Ctrl+U)": "one <u>two</u> three",
+  Strikethrough: "one ~~two~~ three",
+  Highlight: "one ==two== three",
+  Code: "one `two` three",
+  "Normal text": "one two three",
+  "Heading 1": "# one two three",
+  "Heading 2": "## one two three",
+  "Bullet list": "- one two three",
+  "Numbered list": "1. one two three",
+  "Task list": "- [ ] one two three",
+  Table: `one\n\n${EMPTY_TABLE}\n\nthree`,
+};
+const LINK = "Link (⌘/Ctrl+K)"; // Opens a box: see link-shortcut.test.tsx.
+
+const SLASH: Record<string, string | RegExp> = {
+  "Normal text": "one",
+  "Heading 1": "# one",
+  "Heading 2": "## one",
+  "Heading 3": "### one",
+  "Bullet list": "- one",
+  "Numbered list": "1. one",
+  "Task list": "- [ ] one",
+  Quote: "> one",
+  "Code block": "```\none\n```",
+  Table: `one\n\n${EMPTY_TABLE}`,
+  Divider: "one\n\n---",
+  Date: /^one\w+ \d+, \d{4}$/,
+};
+
+describe("the menus", () => {
+  // Markdown drops the spaces at the ends of a line.
+  const trimmed = (of: string | Editor) => shown(of).replace(/" +| +"/g, '"');
+  const firstPart = (editor: Editor) => saved(editor).replace(/\n\nend$/, "").replace(/ +$/gm, "").replace(/^ +/gm, "");
+
+  /** "Normal text" has something to do only on a line that is not. */
+  const start = (label: string, line: string) => `${label === "Normal text" ? "# " : ""}${line}\n\nend`;
+
+  async function withToolbar(label = ""): Promise<{ editor: Editor; toolbar: HTMLElement }> {
+    const editor = await open(start(label, "one two three"));
+    editor.commands.focus();
+    editor.commands.setTextSelection({ from: 5, to: 8 });
+    return { editor, toolbar: await waitFor(() => screen.getByLabelText("Bold").parentElement!) };
+  }
+
+  it("have no entry that is not tested here", async () => {
+    const { toolbar } = await withToolbar();
+    const labels = [...toolbar.querySelectorAll("button")].map((b) => b.getAttribute("aria-label"));
+    expect(labels.sort()).toEqual([...Object.keys(TOOLBAR), LINK].sort());
+    expect(SLASH_ITEMS.map((item) => item.title).sort()).toEqual(Object.keys(SLASH).sort());
+  });
+
+  it.each(Object.entries(TOOLBAR))("the button %s is saved, and there when the document is opened again", async (label, savedAs) => {
+    const { editor, toolbar } = await withToolbar(label);
+    fireEvent.click(within(toolbar).getByLabelText(label));
+    expect(firstPart(editor)).toBe(savedAs);
+    expect(trimmed(saved(editor))).toBe(trimmed(editor));
+  });
+
+  it.each(Object.entries(SLASH))("/%s is saved, and there when the document is opened again", async (title, savedAs) => {
+    const editor = await open(start(title, "one"));
+    editor.commands.setTextSelection(4);
+    SLASH_ITEMS.find((item) => item.title === title)!.run(editor, { from: 4, to: 4 });
+    if (typeof savedAs === "string") expect(firstPart(editor)).toBe(savedAs);
+    else expect(firstPart(editor)).toMatch(savedAs);
+    expect(trimmed(saved(editor))).toBe(trimmed(editor));
   });
 });
