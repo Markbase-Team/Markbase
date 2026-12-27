@@ -37,6 +37,7 @@ import { useAgentsHere } from "./use-agents-here";
 import { useLiveWriters } from "./use-live-writers";
 import { useDocTimeline } from "./use-doc-timeline";
 import { useConflicts } from "./use-conflicts";
+import { useLiveRevisions } from "./use-live-revisions";
 import { useInlineChanges, type ReviewWay } from "./use-inline-changes";
 import { usePanelOverlay } from "./use-panel-overlay";
 import type { PanelTab } from "./panel-tabs";
@@ -395,7 +396,9 @@ export function DocView({
   const versionsHere = useDocVersions(activeTabId, showAside && panelTab === "timeline" && !fromServer);
   const live = useLiveWriters(activeTabId, showAside && panelTab === "live");
   const agents = useAgentsHere(activeTabId, !isLocalDocId(activeTabId));
-  const changeView = useInlineChanges(activeTabId, timeline.timeline, userName, timeline.refresh);
+  // Only who may review has marks, and the server says who may.
+  const liveRevisions = useLiveRevisions(timeline.timeline?.review ? timeline.ydoc : null, userName);
+  const changeView = useInlineChanges(activeTabId, timeline.timeline, userName, timeline.refresh, liveRevisions);
   // Accepting every revision is reading the text and standing by it: it is
   // also the check the Timeline shows, so nobody confirms twice.
   const acceptAndCheck = useMemo(

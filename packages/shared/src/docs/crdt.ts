@@ -147,9 +147,9 @@ export function derivedDoc(doc: Y.Doc): DocJSON {
  * transaction's origin, so a caller can ignore edits it made itself (the
  * editor-binding loop guard). Returns an unsubscribe function.
  */
-export function observeMarkdown(doc: Y.Doc, cb: (origin: Origin) => void): () => void {
+export function observeMarkdown(doc: Y.Doc, cb: (origin: Origin, event: Y.YTextEvent) => void): () => void {
   const text = sourceText(doc);
-  const handler = (_e: Y.YTextEvent, txn: Y.Transaction): void => cb(txn.origin as Origin);
+  const handler = (event: Y.YTextEvent, txn: Y.Transaction): void => cb(txn.origin as Origin, event);
   text.observe(handler);
   return () => text.unobserve(handler);
 }
