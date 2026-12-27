@@ -5,7 +5,7 @@ import type { DocumentRow } from "./documents";
 /** The API answers at most this many rows at once. */
 const ROWS = 1000;
 
-type Row = LinkableDoc & { updated_at: string; tab_group_id: string; position: number; content?: string };
+type Row = LinkableDoc & { updated_at: string; tab_group_id: string; position: number; /** Only when it was asked for. */ content?: string };
 
 /** `text` as a LIKE pattern inside a PostgREST filter. */
 function containing(text: string): string {
@@ -16,18 +16,20 @@ function containing(text: string): string {
 /** The documents of a vault this person can open; with `naming`, those whose text has one of these in it, and that text. */
 async function rowsOf(vaultId: string, userId: string, naming?: string[]): Promise<Row[]> {
   const rows: Row[] = [];
-  for (let from = 0; ; from += ROWS) {
+  let got: Row[];
+  do {
     let query = supabase
       .schema("docs")
       .rpc("visible_documents", { me: userId, vault: vaultId })
       .select(`id,title,path,updated_at,tab_group_id,position${naming ? ",content" : ""}`)
       .is("deleted_at", null);
     if (naming) query = query.or(naming.map(containing).join(","));
-    const { data, error } = await query.order("id").range(from, from + ROWS - 1);
+    const { data, error } = await query.order("id").range(rows.length, rows.length + ROWS - 1);
     if (error) throw error;
-    rows.push(...(data as unknown as Row[]));
-    if (data.length < ROWS) return rows;
-  }
+    got = data as unknown as Row[];
+    rows.push(...got);
+  } while (got.length === ROWS);
+  return rows;
 }
 
 /**
@@ -61,7 +63,7 @@ export async function linkedDocs(
   };
   for (const ref of docRefsIn(doc.content)) add(resolve(ref), "to");
   for (const row of mentioning) {
-    if (docRefsIn(row.content ?? "").some((ref) => resolve(ref)?.id === doc.id)) add(row, "from");
+    if (docRefsIn(row.content!).some((ref) => resolve(ref)?.id === doc.id)) add(row, "from");
   }
   const every = [...linked.values()].sort(
     (a, b) => Number(b.to && b.from) - Number(a.to && a.from) || b.updated_at.localeCompare(a.updated_at),

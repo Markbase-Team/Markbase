@@ -52,7 +52,7 @@ export function LinkedSection({ docId, title, left, onOpenDoc }: { docId: string
   const shown = linked.total > SHOWN + 1 ? linked.docs.slice(0, SHOWN) : linked.docs;
   return (
     <li ref={section} className="mb-2 list-none pt-0.5 pr-1" style={{ paddingLeft: `${left}px` }} data-testid="linked-files">
-      {/* As thin and as grey as a folder's line: the lime is the open file's alone. */}
+      {/* As thin and as grey as a folder's line. */}
       <div className="border-l pl-1.5">
         <button
           type="button"
@@ -62,7 +62,7 @@ export function LinkedSection({ docId, title, left, onOpenDoc }: { docId: string
             if (folded) removeLocal(FOLDED_KEY);
             else writeLocalJson(FOLDED_KEY, true);
           }}
-          className="flex h-6 w-full items-center gap-1 rounded-md px-1.5 text-left text-xs text-muted-foreground hover:bg-muted"
+          className="flex h-6 w-full items-center gap-1 rounded-sm px-1.5 text-left text-xs text-muted-foreground hover:bg-muted"
         >
           <span>Linked files</span>
           <span className="tabular-nums">{linked.total.toLocaleString()}</span>
@@ -76,7 +76,7 @@ export function LinkedSection({ docId, title, left, onOpenDoc }: { docId: string
                   type="button"
                   title={doc.path ?? undefined}
                   onClick={(e) => onOpenDoc(doc.id, doc.title, intentFromClick(e))}
-                  className="flex h-7 w-full items-center gap-1.5 rounded-md px-1.5 text-left text-[13px] text-foreground/80 hover:bg-muted"
+                  className="flex h-7 w-full items-center gap-1.5 rounded-sm px-1.5 text-left text-[13px] text-foreground/80 hover:bg-muted"
                 >
                   <Direction doc={doc} />
                   <span className="min-w-0 flex-1 truncate">{doc.title || "Untitled"}</span>
@@ -88,7 +88,7 @@ export function LinkedSection({ docId, title, left, onOpenDoc }: { docId: string
                 <button
                   type="button"
                   onClick={() => setAll(true)}
-                  className="flex h-7 w-full items-center rounded-md px-1.5 text-left text-[13px] font-medium hover:bg-muted"
+                  className="flex h-7 w-full items-center rounded-sm px-1.5 text-left text-[13px] font-medium hover:bg-muted"
                 >
                   See all {linked.total.toLocaleString()}
                 </button>

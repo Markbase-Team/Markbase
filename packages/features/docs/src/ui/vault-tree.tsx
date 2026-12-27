@@ -604,10 +604,8 @@ export function VaultTree({
         data-doc-row={doc.id}
         className={cn(
           "group flex items-center",
-          // The open document wears the brand lime, faintly: "you are here"
-          // without competing with the title.
-          active ? "bg-primary/35 dark:bg-primary/15" : "hover:bg-muted",
-          dense && "mr-1 rounded-md",
+          active ? "bg-selected" : "hover:bg-muted",
+          dense && "my-0.5 mr-1 rounded-sm",
           drag?.path === p && "opacity-50"
         )}
         style={dense ? { marginLeft: `${rowStart(depth)}px` } : undefined}
@@ -635,13 +633,13 @@ export function VaultTree({
           }}
           className={cn(
             "flex min-w-0 flex-1 text-left",
-            dense ? "items-center py-1.5 pr-1.5 text-sm" : "items-center py-3 pr-4 text-muted-foreground"
+            dense ? "items-center py-1 pr-1.5 text-sm" : "items-center py-3 pr-4 text-muted-foreground"
           )}
           style={{ paddingLeft: `${indent}px` }}
         >
           {dense ? (
             // One line, so many fit. How it opens is a hover away.
-            <span className={cn("min-w-0 flex-1 truncate", active ? "font-medium" : "text-foreground/80")}>{doc.title || "Untitled"}</span>
+            <span className={cn("min-w-0 flex-1 truncate", active ? "font-semibold" : "text-foreground/80")}>{doc.title || "Untitled"}</span>
           ) : (
             <>
               <span className="min-w-0 flex-1 truncate">{doc.title || "Untitled"}</span>
@@ -704,7 +702,7 @@ export function VaultTree({
               <div
                 className={cn(
                   "group flex items-center",
-                  dense && "mr-1 rounded-md",
+                  dense && "my-1 mr-1 rounded-sm",
                   dropTarget === f.path ? "bg-primary/30" : "hover:bg-muted"
                 )}
                 style={dense ? { marginLeft: `${rowStart(depth)}px` } : undefined}
@@ -736,7 +734,7 @@ export function VaultTree({
                   aria-expanded={open}
                   className={cn(
                     "flex min-w-0 flex-1 items-center gap-2 text-left",
-                    dense ? "py-1.5 pr-1.5 text-sm font-medium" : "py-2 pr-2 text-muted-foreground"
+                    dense ? "py-1 pr-1.5 text-sm font-medium" : "py-2 pr-2 text-muted-foreground"
                   )}
                   style={{ paddingLeft: `${dense ? 6 : 16 + depth * 20}px` }}
                 >

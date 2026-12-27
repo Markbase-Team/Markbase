@@ -7,6 +7,9 @@ describe("docRefsIn", () => {
   it("reads wiki links and markdown links, each once", () => {
     expect(docRefsIn("[[Plan]] [[Plan|the plan]] [[a/Notes#Top]] [x](../b/My%20File.md) [y](<c d.md>)")).toEqual(["Plan", "a/Notes", "../b/My File.md", "c d.md"]);
   });
+  it("keeps an address that is not properly escaped as it is written", () => {
+    expect(docRefsIn("[x](100%.md)")).toEqual(["100%.md"]);
+  });
   it("leaves out images, web addresses, headings and code", () => {
     expect(docRefsIn("![[pic.png]] ![p](p.png) [w](https://a.b/c) [m](mailto:a@b.c) [h](#top) `[[code]]`\n```\n[[fence]]\n```\n")).toEqual([]);
   });

@@ -101,6 +101,33 @@ describe("a long list", () => {
     expect(screen.getByText("Deep")).toBeTruthy();
   });
 
+  it("ignores a stored arrangement that is not one", async () => {
+    localStorage.setItem("mb:collapsedFolders:v1", '{"Work":true}');
+    await show();
+    expect(screen.queryByText("Plan")).toBeNull();
+    cleanup();
+    localStorage.setItem("mb:collapsedFolders:v1", '["Home",7]');
+    await show();
+    expect([screen.queryByText("Rent"), screen.queryByText("Plan") !== null]).toEqual([null, true]);
+  });
+
+  it("shows another vault as that one was arranged", async () => {
+    docs = FEW;
+    localStorage.setItem("mb:collapsedFolders:v2", '["Work"]');
+    const tree = (vaultId: string) => withNavigation(fakeNavigation(), <PromptProvider><VaultTree vaultId={vaultId} variant="sidebar" onOpenDoc={onOpenDoc} /></PromptProvider>);
+    const { rerender } = render(tree("v1"));
+    await screen.findByText("Plan");
+    rerender(tree("v2"));
+    await act(async () => {});
+    expect(screen.queryByText("Plan")).toBeNull();
+  });
+
+  it("names a document that has no title", async () => {
+    docs = [...FEW, { ...doc("blank", "Blank.md"), title: "" }];
+    await show();
+    expect(screen.getByText("Untitled")).toBeTruthy();
+  });
+
   it("scrolls to a document opened out of sight, and stays put for one in sight", async () => {
     await show();
     const at = (top: number) => ({ top, bottom: top + 32 }) as DOMRect;
@@ -111,6 +138,10 @@ describe("a long list", () => {
     expect(scrolled).not.toHaveBeenCalled();
     await openDoc("home");
     expect(scrolled).toHaveBeenCalledWith({ block: "center" });
+    // A browser without scrollIntoView stays where it is.
+    Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+    await openDoc("plan");
+    await openDoc("home");
     rect.mockRestore();
   });
 
@@ -201,6 +232,7 @@ describe("the open document's linked files", () => {
   });
 
   it("start on the side that has some, and say when the other has none", async () => {
+    docs = MANY.map((d) => (d.id === "plan" ? { ...d, title: "" } : d));
     linked = Array.from({ length: 7 }, (_, i) => linkedDoc(i, { to: false, from: true, title: i ? `Linked ${i}` : "" }));
     const dialog = await openAll();
     await dialog.findByText("Linked 1");
