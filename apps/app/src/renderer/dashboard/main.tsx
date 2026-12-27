@@ -16,6 +16,7 @@ import { shell } from "../shell";
 import { desktopDocsPorts } from "./desktop-ports";
 import { DesktopNavigation } from "./desktop-navigation";
 import { DesktopRail } from "./desktop-rail";
+import { UPDATE_BANNER_HEIGHT, UpdateBanner, useWaitingUpdate } from "./update-banner";
 import "./dashboard.css";
 
 // The app, rendered here rather than fetched from the site.
@@ -74,7 +75,7 @@ function Resting() {
 
 function Centered({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex h-svh w-full flex-col items-center justify-center gap-3 px-6 text-center">
+    <div className="flex h-[calc(100svh-var(--app-notice-h,0px))] w-full flex-col items-center justify-center gap-3 px-6 text-center">
       {children}
     </div>
   );
@@ -125,6 +126,7 @@ function signIn(): void {
 
 function App() {
   const [phase, setPhase] = useState<Phase>({ kind: "loading" });
+  const update = useWaitingUpdate(bridge.updates);
 
   const load = useCallback(async () => {
     setPhase({ kind: "loading" });
@@ -174,10 +176,17 @@ function App() {
     // starts it below the header row. `--traffic-light-inset` is what a
     // feature's header row reserves for the macOS traffic lights: they span the
     // first 76px of the window, the rail's cap covers the first 3rem (48px) of
-    // that, so the header beside it owes the remaining 28px.
+    // that, so the header beside it owes the remaining 28px. `--app-notice-h`
+    // is the row the update banner takes at the bottom, off the surface's height.
     <SidebarProvider
       open={false}
-      style={{ "--app-header-h": "2.75rem", "--traffic-light-inset": "28px" } as React.CSSProperties}
+      style={
+        {
+          "--app-header-h": "2.75rem",
+          "--traffic-light-inset": "28px",
+          "--app-notice-h": update ? UPDATE_BANNER_HEIGHT : "0px",
+        } as React.CSSProperties
+      }
     >
       <DesktopRail
         userName={phase.me.owner_name}
@@ -191,6 +200,7 @@ function App() {
       />
       <SidebarInset className="min-w-0">
         <Surface me={phase.me} />
+        {update && <UpdateBanner version={update} onRestart={bridge.updates.restart} />}
       </SidebarInset>
     </SidebarProvider>
   );

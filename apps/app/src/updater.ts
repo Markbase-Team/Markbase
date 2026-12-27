@@ -2,8 +2,9 @@
 //
 // The app looks for a new release a little after launch and every few hours
 // after that, and downloads it in the background. When it is ready the person
-// is told once, by a notification, and the app menu and the tray keep a
-// "Restart to Update" item until they take it. Nothing restarts on its own: an
+// is told by a notification, and the main window's banner, the app menu and the
+// tray offer the restart until they take it. Releases are daily, so only the
+// first two versions in a row are notified; after that the banner is enough. Nothing restarts on its own: an
 // update put off is installed the next time they quit (autoInstallOnAppQuit)
 // and is there on the next launch. While it waits the app keeps looking, and a
 // newer release takes its place, so however long the app has been open one
@@ -34,7 +35,7 @@ import {
 
 export interface UpdaterDeps {
   log: (message: string) => void;
-  /** The state changed: rebuild whatever shows it (the app menu). */
+  /** The state changed: rebuild whatever shows it (the app menu, the banner). */
   onChange: () => void;
   /**
    * Called just before quitAndInstall. Squirrel closes every window BEFORE
@@ -50,11 +51,20 @@ export interface Updater {
   state: () => UpdateState;
   /** The menu item for the current state, or null when the updater is off. */
   menuItem: () => UpdateMenuItem | null;
+  /**
+   * The version the window's banner offers, or null for no banner. It includes
+   * one still being unpacked, so the banner does not blink out while a newer
+   * version replaces the one waiting; a restart asked for then waits for it.
+   */
+  waiting: () => string | null;
   /** Look now. `manual` answers even when there is nothing new. */
   check: (manual: boolean) => void;
   /** Ask, then quit and relaunch into the downloaded update. */
   restart: () => void;
 }
+
+/** How many versions in a row are notified before only the banner says so. */
+const MAX_NOTICES = 2;
 
 export function startUpdater(deps: UpdaterDeps): Updater {
   let state: UpdateState = { kind: "idle" };
@@ -68,6 +78,7 @@ export function startUpdater(deps: UpdaterDeps): Updater {
       active: false,
       state: () => state,
       menuItem: () => null,
+      waiting: () => null,
       check: () => {},
       restart: () => {},
     };
@@ -94,8 +105,9 @@ export function startUpdater(deps: UpdaterDeps): Updater {
   // A check the person asked for gets an answer either way; the background ones
   // stay quiet unless there is something to restart into.
   let manualCheck = false;
-  // One "ready" notification per version, not one per periodic check.
-  let announced: string | null = null;
+  // Notifications shown since launch. Quitting installs what is waiting, so a
+  // launch is as long as anyone can go without updating.
+  let notices = 0;
   // Held so it is not collected — a collected notification drops its click.
   let notice: Notification | null = null;
   // The version Squirrel is unpacking. It deletes the update that was waiting
@@ -163,8 +175,8 @@ export function startUpdater(deps: UpdaterDeps): Updater {
       restartNow();
       return;
     }
-    if (announced === version || !Notification.isSupported()) return;
-    announced = version;
+    if (notices === MAX_NOTICES || !Notification.isSupported()) return;
+    notices += 1;
     // The one for the version this replaced, if it is still in Notification Center.
     notice?.close();
     notice = new Notification({
@@ -212,12 +224,14 @@ export function startUpdater(deps: UpdaterDeps): Updater {
   // quit until they are written (see openViewer in main.ts). A newer version
   // can take the waiting one's place while the question is open; the answer
   // then restarts into that one, once it is ready.
+  const waiting = (): string | null => staging ?? (state.kind === "ready" ? state.version : null);
   const askToRestart = (): void => {
-    if (state.kind !== "ready") return;
+    const version = waiting();
+    if (version === null) return;
     void dialog
       .showMessageBox({
         type: "info",
-        message: `Restart to update to Markbase ${state.version}?`,
+        message: `Restart to update to Markbase ${version}?`,
         detail: "Markbase will quit and open again. Or keep working: it installs the next time you quit.",
         buttons: ["Restart Now", "Later"],
         defaultId: 0,
@@ -238,7 +252,8 @@ export function startUpdater(deps: UpdaterDeps): Updater {
     state: () => state,
     menuItem: () => updateMenuItem(state),
     check,
-    // From the menu item, which offers it only once an update is ready.
+    waiting,
+    // From the menu item or the banner, which offer it only with an update waiting.
     restart: askToRestart,
   };
 }

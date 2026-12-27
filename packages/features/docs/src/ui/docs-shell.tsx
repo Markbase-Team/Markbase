@@ -939,7 +939,7 @@ export function DocsShell({
   // The list failed and nothing is mounted here: an outage, not an empty account.
   if (!loadingVaults && vaults.length === 0 && !sharedExists && vaultsError) {
     return (
-      <div className="flex h-svh w-full flex-col">
+      <div className="flex h-[calc(100svh-var(--app-notice-h,0px))] w-full flex-col">
         <DocsHeader
           isDesktop={isDesktop}
           canCreate={false}
@@ -965,7 +965,7 @@ export function DocsShell({
   if (!loadingVaults && vaults.length === 0 && !sharedExists) {
     return (
       <DocsPortsProvider value={ports}>
-        <div className="flex h-svh w-full flex-col">
+        <div className="flex h-[calc(100svh-var(--app-notice-h,0px))] w-full flex-col">
           <DocsHeader
             isDesktop={isDesktop}
             canCreate={false}
@@ -993,7 +993,7 @@ export function DocsShell({
     <DocsRoutingProvider value={routing}>
     <AgentLauncherProvider>
     <DocsStoreProvider>
-      <div className="flex h-svh w-full min-w-0">
+      <div className="flex h-[calc(100svh-var(--app-notice-h,0px))] w-full min-w-0">
         {/* The sidebar column: its header and its tree in ONE container, so
             the header is exactly the column's width wherever this surface is
             mounted — with the web shell's icon rail beside it, or (desktop app)

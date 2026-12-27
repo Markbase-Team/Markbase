@@ -10,6 +10,9 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 let answer: { status: number; body: { error?: string; owner_id?: string; owner_name?: string } } | "bridge down" = { status: 401, body: { error: "Invalid API key." } };
 const signIn = vi.fn(async () => {});
+let waiting: string | null = null;
+let tellUpdate: (version: string | null) => void = () => {};
+const restart = vi.fn();
 
 vi.mock("@markbase/ui/flags", () => ({ useFlag: () => false, useFlags: () => [] }));
 vi.mock("@markbase/docs/ui", () => ({ DocsShell: () => <p>documents surface</p> }));
@@ -50,6 +53,14 @@ beforeAll(async () => {
       instance: {},
       agents: {},
       onOpenSettings: () => noop,
+      updates: {
+        waiting: async () => waiting,
+        onChanged: (cb: (version: string | null) => void) => {
+          tellUpdate = cb;
+          return noop;
+        },
+        restart,
+      },
     },
   });
   document.body.innerHTML = '<div id="root"></div>';
@@ -83,5 +94,23 @@ describe("the main window when the API answers /api/v1/me", () => {
     answer = "bridge down";
     render(rendered!);
     expect(await screen.findByText("bridge down")).toBeTruthy();
+  });
+});
+
+describe("the update banner", () => {
+  it("shows an update that was ready before the page, follows a newer one, and goes only when none waits", async () => {
+    answer = { status: 200, body: { owner_id: "u1", owner_name: "Ada" } };
+    waiting = "2.3.0";
+    render(rendered!);
+    expect(await screen.findByText("Markbase 2.3.0 is ready to install.")).toBeTruthy();
+    // Nothing to close it with: Restart is its one button.
+    const banner = screen.getByText("Markbase 2.3.0 is ready to install.").parentElement!;
+    expect(banner.querySelectorAll("button")).toHaveLength(1);
+    act(() => tellUpdate("2.4.0"));
+    expect(screen.getByText("Markbase 2.4.0 is ready to install.")).toBeTruthy();
+    act(() => screen.getByRole("button", { name: "Restart to update" }).click());
+    expect(restart).toHaveBeenCalledTimes(1);
+    act(() => tellUpdate(null));
+    expect(screen.queryByText(/is ready to install/)).toBeNull();
   });
 });

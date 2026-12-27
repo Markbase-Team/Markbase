@@ -110,6 +110,7 @@ describe("startUpdater", () => {
     const { u } = start();
     expect(u.active).toBe(false);
     expect(u.menuItem()).toBeNull();
+    expect(u.waiting()).toBeNull();
     expect(u.state()).toEqual({ kind: "idle" });
     u.check(true);
     u.restart();
@@ -224,8 +225,8 @@ describe("startUpdater", () => {
     // ...but not while Squirrel swaps them, when neither is there.
     updater.emit("update-downloaded", { version: "2.4.0" });
     expect(u.menuItem()?.enabled).toBe(false);
-    u.restart();
-    expect(fake.showMessageBox).not.toHaveBeenCalled();
+    // The banner does not blink out meanwhile: it moves to the new version.
+    expect(u.waiting()).toBe("2.4.0");
     squirrel.emit("update-downloaded");
     expect(u.menuItem()?.label).toBe("Restart to Update to 2.4.0");
     expect(fake.notices.map((n) => [n.opts.title, n.closed])).toEqual([
@@ -235,6 +236,14 @@ describe("startUpdater", () => {
     u.restart();
     await answered();
     expect(updater.quitAndInstall).toHaveBeenCalledTimes(1);
+  });
+
+  it("notifies two versions in a row, then leaves it to the banner", () => {
+    const { u } = start();
+    expect(u.waiting()).toBeNull();
+    for (const version of ["2.3.0", "2.4.0", "2.5.0", "2.6.0"]) arrive(version);
+    expect(fake.notices.map((n) => n.opts.title)).toEqual(["Markbase 2.3.0 is ready", "Markbase 2.4.0 is ready"]);
+    expect(u.waiting()).toBe("2.6.0");
   });
 
   it("a newer release that fails to download leaves the one waiting; one that fails to unpack is tried again", async () => {
@@ -250,6 +259,7 @@ describe("startUpdater", () => {
     updater.emit("update-downloaded", { version: "2.4.0" });
     updater.emit("error", new Error("disk full"));
     // Squirrel deleted 2.3.0 to make room, so it is not offered.
+    expect(u.waiting()).toBeNull();
     expect(u.state()).toEqual({ kind: "error", message: "disk full" });
     u.check(false);
     expect(updater.checkForUpdates).toHaveBeenCalledTimes(1);
