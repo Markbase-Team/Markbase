@@ -40,8 +40,8 @@ import type { CrdtPort, DocsPorts, LocalFilePort } from "./ports";
 export interface DocSession {
   /** Write anything a debounce is holding. */
   flush(): void;
-  /** Fetch anything missed. False when it could not ask, and the document may be behind. */
-  catchUp(): Promise<boolean>;
+  /** Fetch anything missed. False when it could not ask, and the document may be behind. `live`: what it fetches was made this moment. */
+  catchUp(how?: { live?: boolean }): Promise<boolean>;
   /** Stop syncing. Anything pending is written first. */
   close(): void;
 }
