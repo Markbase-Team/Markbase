@@ -1,8 +1,8 @@
 import { ArrowRight } from "lucide-react";
 import { COMMUNITY_LINKS, type CommunityId } from "@/lib/community";
 
-// The community links in two sizes: cards for a page about them (/download),
-// and one quiet row under the sign-in form. They open in a new tab, so the
+// The community links in three sizes: cards for a page about them (/download),
+// one quiet row under the sign-in form, and bare icons in the site's footer. They open in a new tab, so the
 // page they are on, a form half filled in, stays.
 
 /** The brand marks, from Simple Icons (CC0); lucide has none. */
@@ -65,5 +65,26 @@ export function CommunityRow() {
         ))}
       </ul>
     </section>
+  );
+}
+
+export function CommunityIcons() {
+  return (
+    <ul aria-label="Community" className="mt-3 -ml-2 flex">
+      {COMMUNITY_LINKS.map(({ id, name, href }) => (
+        <li key={id}>
+          <a
+            href={href}
+            target="_blank"
+            rel="noopener"
+            aria-label={name}
+            title={name}
+            className="flex size-9 items-center justify-center rounded-lg text-zinc-600 transition hover:bg-zinc-100 hover:text-zinc-900"
+          >
+            <BrandIcon id={id} className="size-[18px]" />
+          </a>
+        </li>
+      ))}
+    </ul>
   );
 }

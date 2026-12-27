@@ -6,7 +6,7 @@ import { MAC_DOWNLOAD_URL } from "@markbase/shared/downloads";
 import { DEFAULT_APP_URL } from "@markbase/shared/instance";
 
 // The community links: after a download, and under the hosted sign-in and
-// sign-up. And the way there: the landing's buttons lead to /download.
+// sign-up, and in the footer. And the way there: the landing's buttons lead to /download.
 
 const MAC = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15";
 const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) Mobile/15E148 Safari/604.1";
@@ -31,6 +31,8 @@ const { StartDownload } = await import("@/app/download/start-download");
 const { default: LoginPage } = await import("@/app/login/page");
 const { default: SignupPage } = await import("@/app/signup/page");
 const { MarkbaseLanding } = await import("@/app/markbase-landing");
+
+const { SiteFooter } = await import("@/components/site-footer");
 
 const X = "https://x.com/MarkbaseSo";
 
@@ -86,6 +88,13 @@ describe("sign-in and sign-up", () => {
     for (const html of await pages()) expect(html).not.toContain(X);
     Object.assign(at, { ua: MAC, url: "https://docs.acme.internal" });
     for (const html of await pages()) expect(html).not.toContain(X);
+  });
+});
+
+describe("the site's footer", () => {
+  it("links every community place, each icon with its name", () => {
+    const { getByRole } = render(<SiteFooter />);
+    for (const { name, href } of COMMUNITY_LINKS) expect(getByRole("link", { name }).getAttribute("href")).toBe(href);
   });
 });
 
