@@ -63,6 +63,7 @@ import { applyLink, LinkShortcut } from "./link-shortcut";
 import { MermaidBlock } from "./mermaid-block";
 import { VideoEmbed } from "./video-embed";
 import { ImageKeys } from "./image-keys";
+import { ListBackspace } from "./list-backspace";
 import { copiedMarkdown } from "./copied-markdown";
 import { hasForeign, pasteWithForeign } from "./foreign-images";
 import { cn } from "@markbase/ui/utils";
@@ -376,6 +377,8 @@ export const DocEditor = forwardRef<
       VideoEmbed.configure({ isVideo: (src) => mediaRef.current.isVideo(src) }),
       // Backspace beside an image selects it before it deletes it.
       ImageKeys,
+      // Backspace before an image in a list joins it to the item above.
+      ListBackspace,
       DocSearchHighlight,
       // What changed since the reader's baseline, marked in the text.
       DocInlineChanges,

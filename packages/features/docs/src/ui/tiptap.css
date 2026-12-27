@@ -613,19 +613,28 @@ a[href^="agent:"] {
   color: var(--foreground, #111);
 }
 
+/* An image or video sits in its line, as markdown has it, at the line's top.
+   Drawn as a block (prose's own choice), it left an empty line under itself, and
+   in a list that line took the bullet: an image looked like it had an empty item
+   below it, and Backspace there acted on the image. */
+.ProseMirror img:not(.ProseMirror-separator),
+.ProseMirror video.doc-video {
+  display: inline-block;
+  vertical-align: top;
+  margin: 0.25em 0;
+}
+
 /* A selected image or video: the next Backspace deletes it (see image-keys.ts). */
 .ProseMirror img.ProseMirror-selectednode,
 .ProseMirror video.ProseMirror-selectednode {
-  outline: 2px solid var(--ring);
+  outline: 3px solid var(--foreground);
   outline-offset: 2px;
 }
 
 /* `![clip](assets/clip.mp4)` plays in place (see video-embed.ts). */
 .ProseMirror video.doc-video {
-  display: block;
   max-width: 100%;
   max-height: 70vh;
-  margin: 0.75em 0;
   border-radius: 0.5rem;
   background: #000;
 }
