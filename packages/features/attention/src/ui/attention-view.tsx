@@ -59,7 +59,7 @@ const PRIORITIES: {
 }[] = [
   { value: "high", label: "High", pill: "bg-red-100 text-red-700", dot: "bg-red-500" },
   { value: "medium", label: "Medium", pill: "bg-blue-100 text-blue-700", dot: "bg-blue-500" },
-  { value: "low", label: "Low", pill: "bg-slate-100 text-slate-600", dot: "bg-slate-400" },
+  { value: "low", label: "Low", pill: "bg-muted text-muted-foreground", dot: "bg-muted-foreground/60" },
 ];
 
 const stopDrag = (e: React.PointerEvent) => e.stopPropagation();
