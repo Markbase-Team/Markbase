@@ -4,7 +4,7 @@ import type { DreamPageStatus, DreamRunStatus, DreamRunSummary } from "@markbase
 
 // Every run a vault's dream has had, and what each changed: docs.dream_runs.
 //
-// Zeroth forgets a result once it is saved, so what a run did is noted here
+// Markdream forgets a result once it is saved, so what a run did is noted here
 // while it is saved, over as many calls as that takes. Ids only: a title or a
 // text would still be here after its document was made private.
 

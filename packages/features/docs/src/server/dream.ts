@@ -15,7 +15,7 @@ import { addToRun, endRun, mayRun, newRunNotes, noteRun, type RunNotes, type Run
 import { isUuid } from "./dream-source";
 import { listVaultPeople } from "./vault-team";
 import { getVault, type VaultRow } from "./vaults";
-import { zeroth, ZerothError, type ZerothAgentResult, type ZerothMemory, type ZerothPage, type ZerothResult, type ZerothRun } from "./zeroth";
+import { markdream, MarkdreamError, type MarkdreamAgentResult, type MarkdreamMemory, type MarkdreamPage, type MarkdreamResult, type MarkdreamRun } from "./markdream";
 
 // A vault's dream, from Markbase's side.
 //
@@ -44,7 +44,7 @@ interface DreamRow {
   vault_id: string;
   run_id: string | null;
   read_key: string | null;
-  memory: ZerothMemory | null;
+  memory: MarkdreamMemory | null;
   error: string | null;
   started_at: string | null;
   finished_at: string | null;
@@ -57,7 +57,7 @@ async function dreamOf(vaultId: string): Promise<DreamRow | null> {
 }
 
 /** The documents a run knew of. */
-const documentsIn = (memory: ZerothMemory | null | undefined) => (memory ? [...Object.keys(memory.dream.docs), ...Object.keys(memory.dream.pending ?? {})] : []);
+const documentsIn = (memory: MarkdreamMemory | null | undefined) => (memory ? [...Object.keys(memory.dream.docs), ...Object.keys(memory.dream.pending ?? {})] : []);
 
 /** Of these documents, the ones a person has since moved out of Knowledge: what the dream quoted from them must go. */
 async function madePrivate(vaultId: string, docIds: readonly string[]): Promise<string[]> {
@@ -105,10 +105,10 @@ export async function startDream(vault: VaultRow, url: string): Promise<{ run: s
   await takeChanges(vault.id);
   let runId: string;
   try {
-    runId = (await zeroth.start(vault.id, { url, key: await readKey(vault.id) }, dream.memory)).id;
+    runId = (await markdream.start(vault.id, { url, key: await readKey(vault.id) }, dream.memory)).id;
   } catch (e) {
     // A run started by a call that ended before it could say so: take it up.
-    if (!(e instanceof ZerothError) || !e.runId) throw e;
+    if (!(e instanceof MarkdreamError) || !e.runId) throw e;
     runId = e.runId;
     await keepChanges(vault.id);
   }
@@ -130,7 +130,7 @@ export async function stopDream(vaultId: string, runId: string): Promise<boolean
   const claim = await claimSaving(vaultId, runId);
   if (!claim) return false;
   try {
-    await zeroth.drop(vaultId, runId);
+    await markdream.drop(vaultId, runId);
     await endRun(runId, { status: "stopped", error: null });
     const { error } = await db().from("dreams").update({ run_id: null, read_key: null, error: null, finished_at: new Date().toISOString() }).eq("vault_id", vaultId).eq("run_id", runId);
     if (error) throw error;
@@ -143,7 +143,7 @@ export async function stopDream(vaultId: string, runId: string): Promise<boolean
 /**
  * A line the check adds above others: what another document says of the same
  * thing, or that nobody has accepted it yet. The next check adds it again. In
- * both of Zeroth's wordings, "Out of date: …" and "The line below is out of
+ * both of Markdream's wordings, "Out of date: …" and "The line below is out of
  * date: …".
  */
 const CHECK_NOTE = /^\s*(?:[-*]\s)?\s*(?:the line below (?:is )?)?(?:disputed, ask a person|out of date|changes on \d{4}-\d{2}-\d{2}|not accepted yet): /i;
@@ -165,7 +165,7 @@ export function withoutDocuments(body: string, docIds: readonly string[], fresh:
  * documents in `leaveOut` said (`fresh`: see `withoutDocuments`). Says which
  * pages lost lines that way, and which had nothing else.
  */
-async function savePages(vaultId: string, pages: readonly ZerothPage[], leaveOut: readonly string[], fresh: ReadonlySet<string>): Promise<{ rewritten: string[]; gone: string[] }> {
+async function savePages(vaultId: string, pages: readonly MarkdreamPage[], leaveOut: readonly string[], fresh: ReadonlySet<string>): Promise<{ rewritten: string[]; gone: string[] }> {
   const files = await dreamFiles(vaultId);
   const [rewritten, gone]: [string[], string[]] = [[], []];
   const save = async (id: string, title: string, path: string, text: string, base: string | undefined) => {
@@ -220,12 +220,12 @@ async function letGo(vaultId: string, claim: string): Promise<void> {
   await db().from("dreams").update({ saving_at: null }).eq("vault_id", vaultId).eq("saving_at", claim);
 }
 
-/** The run, or null when Zeroth does not have it any more. */
-async function runOf(vaultId: string, id: string): Promise<ZerothRun | null> {
+/** The run, or null when Markdream does not have it any more. */
+async function runOf(vaultId: string, id: string): Promise<MarkdreamRun | null> {
   try {
-    return await zeroth.run(vaultId, id);
+    return await markdream.run(vaultId, id);
   } catch (e) {
-    if (e instanceof ZerothError && e.status === 404) return null;
+    if (e instanceof MarkdreamError && e.status === 404) return null;
     throw e;
   }
 }
@@ -234,7 +234,7 @@ async function runOf(vaultId: string, id: string): Promise<ZerothRun | null> {
 const citedIn = (texts: readonly string[]) => texts.flatMap((text) => [...text.matchAll(/\]\(([0-9a-f-]{36})\)/g)].map((m) => m[1]).filter(isUuid));
 
 /** Save what a run found. Null when there is more to do: call again. Otherwise, what to remember. An agent gives nothing to remember, so what an earlier run gave stays. What it did is added to `notes`. */
-async function saveResult(dream: DreamRow, result: ZerothResult | ZerothAgentResult, notes: RunNotes): Promise<{ memory: ZerothMemory | null } | null> {
+async function saveResult(dream: DreamRow, result: MarkdreamResult | MarkdreamAgentResult, notes: RunNotes): Promise<{ memory: MarkdreamMemory | null } | null> {
   if (!(await applyFindings(dream.vault_id, result, notes))) return null;
   // A run takes a while: a document it read may have been made private since. One
   // made private before it is not in its pages, but a person's edit may have kept its words.
@@ -264,7 +264,7 @@ export async function checkDream(vaultId: string): Promise<DreamStatus> {
   if (!claim) return running;
   try {
     const notes = newRunNotes();
-    let saved: { memory: ZerothMemory | null } | null;
+    let saved: { memory: MarkdreamMemory | null } | null;
     try {
       saved = run?.result ? await saveResult(dream, run.result, notes) : { memory: dream.memory };
     } finally {
@@ -273,7 +273,7 @@ export async function checkDream(vaultId: string): Promise<DreamStatus> {
     if (!saved) return running;
     const failed = run?.result?.failed.length ?? 0;
     const endedBy = run?.result?.endedBy ?? null;
-    // A run with no result and no reason was over so long ago that Zeroth let go of it.
+    // A run with no result and no reason was over so long ago that Markdream let go of it.
     const reason = run?.error ?? (endedBy ? ENDED[endedBy] : failed ? `${failed} ${failed === 1 ? "document" : "documents"} could not be read. The next run tries again.` : run?.result ? null : "What the last run found was not saved in time. Run it again.");
     await endRun(dream.run_id, {
       status: run?.result ? "completed" : "failed",
@@ -289,8 +289,8 @@ export async function checkDream(vaultId: string): Promise<DreamStatus> {
   } finally {
     await letGo(vaultId, claim);
   }
-  // Zeroth lets go of what is left on its own after a while.
-  if (run) await zeroth.drop(vaultId, run.id).catch((e) => logFailure(`checkDream: the result of run ${run.id} is left over`, e, "upstream"));
+  // Markdream lets go of what is left on its own after a while.
+  if (run) await markdream.drop(vaultId, run.id).catch((e) => logFailure(`checkDream: the result of run ${run.id} is left over`, e, "upstream"));
   // The computers that keep this vault in a folder have files to fetch.
   const people = [(await getVault(vaultId))?.owner_id ?? "", ...(await listVaultPeople(vaultId))];
   for (const kind of ["content", "structure"] as const) await sendNudges(people, kind);

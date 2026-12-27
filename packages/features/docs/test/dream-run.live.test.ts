@@ -7,16 +7,16 @@ import { unlimitedDreams } from "./unlimited-dreams";
 import type { Actor } from "../src/server/auth";
 import type { VaultRow } from "../src/server/vaults";
 
-// A vault's whole dream, against a real Supabase and a real Zeroth on this
+// A vault's whole dream, against a real Supabase and a real Markdream on this
 // machine: documents go out, pages come back as dream files, and what people
-// did to either in between holds. Zeroth runs with a model that writes by
+// did to either in between holds. Markdream runs with a model that writes by
 // rules: a line "- page/key: value" goes on that page as "key is value".
-// Runs only when SUPABASE_URL, SUPABASE_KEY, ZEROTH_URL and ZEROTH_API_KEY
+// Runs only when SUPABASE_URL, SUPABASE_KEY, MARKDREAM_URL and MARKDREAM_API_KEY
 // are set; skips in plain CI.
 
-const { SUPABASE_URL: URL, SUPABASE_KEY: KEY, ZEROTH_URL } = process.env;
+const { SUPABASE_URL: URL, SUPABASE_KEY: KEY, MARKDREAM_URL } = process.env;
 
-describe.skipIf(!URL || !KEY || !ZEROTH_URL)("a vault's dream (live)", () => {
+describe.skipIf(!URL || !KEY || !MARKDREAM_URL)("a vault's dream (live)", () => {
   const run = Date.now().toString(36);
   let admin: SupabaseClient;
   let S: typeof import("../src/server");

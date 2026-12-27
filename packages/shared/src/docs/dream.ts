@@ -1,6 +1,6 @@
 import type { VaultKind } from "./knowledge";
 
-// What the app is told about the dream: Zeroth reading a vault's
+// What the app is told about the dream: Markdream reading a vault's
 // Knowledge and keeping files of its own about what is in it. The server answers these
 // (@markbase/docs handlers/dream.ts), the app shows them.
 
@@ -10,7 +10,7 @@ export type DreamStatus =
   | { state: "running"; startedAt: string | null; progress: { stage: "dream" | "lint" | "check"; done: number; total: number } | null }
   | { state: "idle"; finishedAt: string | null; error: string | null };
 
-/** A vault's dream. Not available: this instance has no Zeroth. */
+/** A vault's dream. Not available: this instance has no Markdream. */
 export type VaultDream = { available: false } | ({ available: true } & DreamStatus);
 
 /** One document's part in the dream: written by it, or read by it when `path` is in Knowledge. `id` is the document to move, which is not the one asked about when that is a second tab. `mine`: the reader wrote it, and nobody else can make it private. */
@@ -75,7 +75,7 @@ export interface DreamRunDetail extends DreamRunSummary {
   failed: { id: string; title: string; error: string }[];
 }
 
-/** A vault's runs, newest first. Not available: this instance has no Zeroth. */
+/** A vault's runs, newest first. Not available: this instance has no Markdream. */
 export interface DreamRuns {
   available: boolean;
   runs: DreamRunSummary[];

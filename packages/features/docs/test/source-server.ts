@@ -3,7 +3,7 @@ import type { AddressInfo } from "node:net";
 import { dreamChangesEndpoint, dreamDoneEndpoint, dreamFileEndpoint, dreamFileHistoryEndpoint, dreamFilesEndpoint, dreamPagesEndpoint, dreamSearchEndpoint } from "../src/handlers/dream";
 import type { Endpoint } from "../src/handlers/define";
 
-/** The endpoints a run of the dream reads a vault with, on a port of this machine: Zeroth calls back. */
+/** The endpoints a run of the dream reads a vault with, on a port of this machine: Markdream calls back. */
 export async function serveSource(): Promise<{ url: string; close: () => void }> {
   const route = (path: string): [Endpoint, { id: string }] => {
     const [, id = "", more] = /^\/files\/([^/]+)(\/history)?$/.exec(path) ?? [];

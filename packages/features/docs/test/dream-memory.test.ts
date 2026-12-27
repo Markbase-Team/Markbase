@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { memoryWithout } from "../src/server/dream-memory";
-import type { ZerothMemory } from "../src/server/zeroth";
+import type { MarkdreamMemory } from "../src/server/markdream";
 
 const page = (slug: string, mergedInto: string | null = null) => ({ slug, mergedInto });
-const memory = (): ZerothMemory => ({
+const memory = (): MarkdreamMemory => ({
   version: 1,
   dream: {
     docs: { pay: { hash: "1" }, keep: { hash: "2" } },

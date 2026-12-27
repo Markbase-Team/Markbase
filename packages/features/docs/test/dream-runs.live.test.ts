@@ -5,13 +5,13 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { configureSupabase } from "@markbase/server/supabase";
 import { CALLER_HEADER, serializeCaller, type Caller } from "@markbase/shared/auth";
-import type { ZerothMemory, ZerothResult, ZerothRun, ZerothTarget } from "../src/server/zeroth";
+import type { MarkdreamMemory, MarkdreamResult, MarkdreamRun, MarkdreamTarget } from "../src/server/markdream";
 import type { Endpoint } from "../src/handlers/define";
 import { unlimitedDreams } from "./unlimited-dreams";
 
 // A dream from outside, the way a developer with a key runs one: make a vault,
 // put documents in it, start a run, follow it, and read what it changed, what
-// it found and the pages it keeps. Against a real Supabase, and a Zeroth on
+// it found and the pages it keeps. Against a real Supabase, and a Markdream on
 // this machine that answers what the test tells it to. Runs only when
 // SUPABASE_URL and SUPABASE_KEY are set; skips in plain CI.
 
@@ -25,11 +25,11 @@ describe.skipIf(!URL_ || !KEY)("a vault's runs, findings and pages (live)", () =
   let S: typeof import("../src/server");
   let server: Server;
   const people: string[] = [];
-  const before = { url: process.env.ZEROTH_URL, key: process.env.ZEROTH_API_KEY };
+  const before = { url: process.env.MARKDREAM_URL, key: process.env.MARKDREAM_API_KEY };
 
-  /** Zeroth's runs, and the key each was started with. */
-  const runs = new Map<string, ZerothRun & { key: string }>();
-  const zeroth = (method: string, id: string | undefined, body: { source?: { key: string } }): [number, object?] => {
+  /** Markdream's runs, and the key each was started with. */
+  const runs = new Map<string, MarkdreamRun & { key: string }>();
+  const markdream = (method: string, id: string | undefined, body: { source?: { key: string } }): [number, object?] => {
     if (method === "POST") {
       const run = { id: crypto.randomUUID(), status: "queued", progress: null, error: null, counts: null, cost: null, result: null, key: body.source!.key } as const;
       runs.set(run.id, run);
@@ -51,13 +51,13 @@ describe.skipIf(!URL_ || !KEY)("a vault's runs, findings and pages (live)", () =
       const chunks: Buffer[] = [];
       req.on("data", (c: Buffer) => chunks.push(c));
       req.on("end", () => {
-        const [status, body] = zeroth(req.method!, /\/runs\/([^/]+)$/.exec(req.url!)?.[1], chunks.length ? JSON.parse(Buffer.concat(chunks).toString()) : {});
+        const [status, body] = markdream(req.method!, /\/runs\/([^/]+)$/.exec(req.url!)?.[1], chunks.length ? JSON.parse(Buffer.concat(chunks).toString()) : {});
         res.writeHead(status, { "content-type": "application/json" }).end(body && JSON.stringify(body));
       });
     });
     await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
-    process.env.ZEROTH_URL = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-    process.env.ZEROTH_API_KEY = "test";
+    process.env.MARKDREAM_URL = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    process.env.MARKDREAM_API_KEY = "test";
   }, 30_000);
 
   // Each test has the whole day's free runs to itself.
@@ -68,7 +68,7 @@ describe.skipIf(!URL_ || !KEY)("a vault's runs, findings and pages (live)", () =
 
   afterAll(async () => {
     server?.close();
-    for (const [name, value] of [["ZEROTH_URL", before.url], ["ZEROTH_API_KEY", before.key]] as const) {
+    for (const [name, value] of [["MARKDREAM_URL", before.url], ["MARKDREAM_API_KEY", before.key]] as const) {
       if (value === undefined) delete process.env[name];
       else process.env[name] = value;
     }
@@ -114,9 +114,9 @@ describe.skipIf(!URL_ || !KEY)("a vault's runs, findings and pages (live)", () =
     return { ownerId, me, id, docs, at, start: () => at(H.startRunEndpoint), read: (run: string) => at(H.readRunEndpoint, { run }) };
   }
 
-  const memory: ZerothMemory = { version: 1, dream: { docs: {}, pages: {}, moved: {} }, check: { docs: {}, pairs: {} }, pages: {} };
-  /** Zeroth is done with a run. */
-  function finish(id: string, result: Partial<ZerothResult>) {
+  const memory: MarkdreamMemory = { version: 1, dream: { docs: {}, pages: {}, moved: {} }, check: { docs: {}, pairs: {} }, pages: {} };
+  /** Markdream is done with a run. */
+  function finish(id: string, result: Partial<MarkdreamResult>) {
     const run = runs.get(id)!;
     run.status = "completed";
     run.counts = { documents: 2, read: 2, failed: result.failed?.length ?? 0, pages: result.pages?.length ?? 0, findings: result.findings?.length ?? 0 };
@@ -124,7 +124,7 @@ describe.skipIf(!URL_ || !KEY)("a vault's runs, findings and pages (live)", () =
     run.result = { pages: [], findings: [], failed: [], unchecked: [], memory, ...result };
     return run.key;
   }
-  const passage = (id: string, exact: string, newText?: string): ZerothTarget => ({ in: "document", id, title: "", anchor: { exact, prefix: "", suffix: "", line: 1 }, ...(newText && { newText }) });
+  const passage = (id: string, exact: string, newText?: string): MarkdreamTarget => ({ in: "document", id, title: "", anchor: { exact, prefix: "", suffix: "", line: 1 }, ...(newText && { newText }) });
 
   it("runs one, corrects an outdated document, and says what changed", async () => {
     const dev = await developer({ Policy: "Refunds take 30 days.", FAQ: "Refunds take 14 days.\n\nWe are in Riga.", Office: "We are in Oslo." });
@@ -140,7 +140,7 @@ describe.skipIf(!URL_ || !KEY)("a vault's runs, findings and pages (live)", () =
     runs.get(run)!.progress = { stage: "dream", done: 1, total: 3 };
     expect((await dev.read(run)).body).toMatchObject({ status: "running", ended_at: null, progress: { stage: "dream", done: 1, total: 3 } });
 
-    // Zeroth says it is over: it is saved without anyone asking.
+    // Markdream says it is over: it is saved without anyone asking.
     const key = finish(run, {
       findings: [
         { id: "late", kind: "outdated", action: "change", reason: "The policy is newer.", targets: [passage(dev.docs.FAQ, "Refunds take 14 days.", "Refunds take 30 days.")], evidence: [passage(dev.docs.Policy, "Refunds take 30 days.")] },

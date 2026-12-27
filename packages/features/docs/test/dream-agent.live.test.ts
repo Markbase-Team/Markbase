@@ -7,17 +7,17 @@ import { unlimitedDreams } from "./unlimited-dreams";
 import type { Actor } from "../src/server/auth";
 import type { VaultRow } from "../src/server/vaults";
 
-// A vault's dream when an agent does it (ZEROTH_AGENT_LIMIT), against a real
-// Supabase and a real Zeroth on this machine. Zeroth's agent follows rules
+// A vault's dream when an agent does it (MARKDREAM_AGENT_LIMIT), against a real
+// Supabase and a real Markdream on this machine. Markdream's agent follows rules
 // here: a line "- page/key: value" goes on that page as "key is value", "The
 // trial is …" in two documents is reported when they differ, and what is open
 // about a document that says "Both are right" is settled. Each request costs
 // 0.10 dollars, and a conversation about 8 documents takes two. Runs only when
-// SUPABASE_URL, SUPABASE_KEY, ZEROTH_URL and ZEROTH_API_KEY are set.
+// SUPABASE_URL, SUPABASE_KEY, MARKDREAM_URL and MARKDREAM_API_KEY are set.
 
-const { SUPABASE_URL: URL, SUPABASE_KEY: KEY, ZEROTH_URL } = process.env;
+const { SUPABASE_URL: URL, SUPABASE_KEY: KEY, MARKDREAM_URL } = process.env;
 
-describe.skipIf(!URL || !KEY || !ZEROTH_URL)("a vault's dream that an agent does (live)", () => {
+describe.skipIf(!URL || !KEY || !MARKDREAM_URL)("a vault's dream that an agent does (live)", () => {
   const run = Date.now().toString(36);
   let admin: SupabaseClient;
   let S: typeof import("../src/server");
@@ -29,7 +29,7 @@ describe.skipIf(!URL || !KEY || !ZEROTH_URL)("a vault's dream that an agent does
   const db = () => admin.schema("docs");
 
   beforeAll(async () => {
-    process.env.ZEROTH_AGENT_LIMIT = "5";
+    process.env.MARKDREAM_AGENT_LIMIT = "5";
     configureSupabase(URL!, KEY!);
     admin = createClient(URL!, KEY!, { auth: { persistSession: false } });
     S = await import("../src/server");
@@ -45,7 +45,7 @@ describe.skipIf(!URL || !KEY || !ZEROTH_URL)("a vault's dream that an agent does
   afterAll(async () => {
     close?.();
     await limitAgain?.();
-    delete process.env.ZEROTH_AGENT_LIMIT;
+    delete process.env.MARKDREAM_AGENT_LIMIT;
     if (!owner) return;
     await db().from("documents").delete().eq("owner_id", owner);
     await db().from("vaults").delete().eq("owner_id", owner);
@@ -161,16 +161,16 @@ describe.skipIf(!URL || !KEY || !ZEROTH_URL)("a vault's dream that an agent does
   it("stops at its spending limit, and the next run goes on with what is left", async () => {
     const { write, dream, files, waiting } = await setup();
     for (let i = 0; i < 20; i++) await write(`Doc ${i}`, `- page-${i}/key: ${i}`);
-    process.env.ZEROTH_AGENT_LIMIT = "0.35";
+    process.env.MARKDREAM_AGENT_LIMIT = "0.35";
     try {
       expect(await dream()).toMatchObject({ state: "idle", error: expect.stringContaining("spending limit") });
       expect((await files()).size).toBe(8);
       expect(await waiting()).toHaveLength(12);
-      process.env.ZEROTH_AGENT_LIMIT = "0.05";
+      process.env.MARKDREAM_AGENT_LIMIT = "0.05";
       expect(await dream()).toMatchObject({ error: "The spending limit was reached before one document was done." });
       expect(await waiting()).toHaveLength(12);
     } finally {
-      process.env.ZEROTH_AGENT_LIMIT = "5";
+      process.env.MARKDREAM_AGENT_LIMIT = "5";
     }
     expect(await dream()).toMatchObject({ error: null });
     expect((await files()).size).toBe(20);
