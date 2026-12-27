@@ -11,6 +11,10 @@
 // block by block, by anyone holding the document. The names go once a version
 // is recorded: by then the history says who wrote what. An editor that had
 // written more by the time it hears of that puts its name back (keepTypist).
+//
+// Text taken out leaves no trace of who took it, nor does a line split in two
+// say so in its words. So an editor also writes down where it did that ("cuts"),
+// for a line nobody typed new words in.
 
 import * as Y from "yjs";
 import { getMarkdown, markdownClients } from "./crdt";
@@ -19,9 +23,62 @@ import { align, blocksOf, sourceOf, takeBlocks } from "./review-blocks";
 import { appendVersion, versionContent, versionCount, type VersionCredit } from "./versions";
 
 const TYPISTS_KEY = "typists";
+const CUTS_KEY = "cuts";
 
 function typists(doc: Y.Doc): Y.Map<string> {
   return doc.getMap<string>(TYPISTS_KEY);
+}
+
+/** Who took text out, or broke a line, and where: `<client>/<place>` to their name. A place moves with the text around it. */
+function cuts(doc: Y.Doc): Y.Map<string> {
+  return doc.getMap<string>(CUTS_KEY);
+}
+
+function offsetOf(doc: Y.Doc, key: string): number | null {
+  const place = Y.createRelativePositionFromJSON(JSON.parse(key.slice(key.indexOf("/") + 1)));
+  return Y.createAbsolutePositionFromRelativePosition(place, doc)?.index ?? null;
+}
+
+/**
+ * Where in the text one change took words out, joined two or broke a line.
+ * Space alone at the end or start of a line is an editor tidying the markdown,
+ * far from what is typed in it, and is nobody's doing.
+ */
+function cutsIn(event: Y.YTextEvent, text: string): number[] {
+  const inLine = (from: number, to: number): boolean => /[^\n]/.test(text.charAt(from - 1)) && /[^\n]/.test(text.charAt(to));
+  const found: number[] = [];
+  let at = 0;
+  for (let item = event.target._start; item !== null; item = item.right) {
+    const said = item.content instanceof Y.ContentString ? item.content.str : "";
+    if (item.deleted) {
+      if (event.deletes(item) && !event.adds(item) && (/\S/.test(said) || inLine(at, at))) found.push(at);
+      continue;
+    }
+    if (!item.countable) continue;
+    const end = at + item.length;
+    if (event.adds(item) && (/\n/.test(said) || !/\S/.test(said)) && inLine(at, end)) found.push(at, end);
+    at = end;
+  }
+  return found;
+}
+
+/** Note where `name`, whose client this is, took text out or broke a line. Once a line is enough. */
+export function noteCuts(doc: Y.Doc, name: string, event: Y.YTextEvent): void {
+  const text = getMarkdown(doc);
+  const found = cutsIn(event, text);
+  if (found.length === 0) return;
+  const lineOf = (offset: number): number => text.lastIndexOf("\n", offset - 1);
+  const client = `${doc.clientID}/`;
+  const noted = new Set([...cuts(doc).keys()].filter((k) => k.startsWith(client)).map((k) => lineOf(offsetOf(doc, k) ?? 0)));
+  doc.transact(() => {
+    for (const offset of found) {
+      if (noted.has(lineOf(offset))) continue;
+      noted.add(lineOf(offset));
+      // At the very end there is no next character to hold on to: the one before, then.
+      const place = Y.createRelativePositionFromTypeIndex(event.target, offset, offset === text.length ? -1 : 0);
+      cuts(doc).set(client + JSON.stringify(place), name);
+    }
+  });
 }
 
 /** Note that what this client writes into `doc` is `name`'s own typing. */
@@ -38,15 +95,16 @@ export function noteTypist(doc: Y.Doc, name: string): void {
  * since would be nobody's. Returns what stops it.
  */
 export function keepTypist(doc: Y.Doc): () => void {
-  const map = typists(doc);
   const client = String(doc.clientID);
+  const maps = [typists(doc), cuts(doc)];
   const onChange = (event: Y.YMapEvent<string>): void => {
-    const gone = event.changes.keys.get(client);
-    if (gone?.action !== "delete" || versionCount(doc) === 0) return;
-    if (versionContent(doc, versionCount(doc) - 1) !== getMarkdown(doc)) noteTypist(doc, gone.oldValue as string);
+    const gone = [...event.changes.keys].filter(([key, { action }]) => action === "delete" && key.split("/")[0] === client);
+    if (gone.length === 0 || versionCount(doc) === 0) return;
+    if (versionContent(doc, versionCount(doc) - 1) === getMarkdown(doc)) return;
+    doc.transact(() => gone.forEach(([key, { oldValue }]) => event.target.set(key, oldValue)));
   };
-  map.observe(onChange);
-  return () => map.unobserve(onChange);
+  for (const map of maps) map.observe(onChange);
+  return () => maps.forEach((map) => map.unobserve(onChange));
 }
 
 /** Whether `part` is `whole` with some characters taken out. */
@@ -86,6 +144,11 @@ export function unrecordedEdits(doc: Y.Doc): UnrecordedEdit[] {
   for (const line of now.lines) lineStarts.push(lineStarts.at(-1)! + line.length + 1);
   const alignment = align(before.units, now.units);
 
+  const cutAt = [...cuts(doc)].flatMap(([key, name]) => {
+    const offset = offsetOf(doc, key);
+    return offset === null ? [] : [{ offset, name }];
+  });
+
   const oldWords = new Set(recorded.match(/\S+/g));
   /** Who wrote a block's new words; undefined when it has none, as when it only lost some or was split off another. */
   const insertedBy = (c: number, a: number | null): string | null | undefined => {
@@ -102,7 +165,8 @@ export function unrecordedEdits(doc: Y.Doc): UnrecordedEdit[] {
         const known = clients.slice(from, from + word[0].length).flatMap((client) => names.get(String(client)) ?? []);
         // A word reworked keeps some characters it had, and nobody may know their client any more: they do not count.
         if (known.length > 0) known.forEach((name) => found.add(name));
-        else if (!oldWords.has(word[0]) && !isSubsequence(word[0], lost)) found.add(null);
+        // Nor does what is left of a word that was cut.
+        else if (!oldWords.has(word[0]) && !isSubsequence(word[0], lost) && !cutAt.some((x) => x.offset >= from && x.offset <= from + word[0].length)) found.add(null);
       }
       at += part.value.length;
       lost = "";
@@ -111,21 +175,37 @@ export function unrecordedEdits(doc: Y.Doc): UnrecordedEdit[] {
   };
   const inserted = new Map(alignment.changed.map(({ c, a }) => [c, insertedBy(c, a)]));
 
-  // Nothing says who deleted: whoever is typing, when that is one person and nobody unknown writes too.
+  /** Who took text out, or broke a line, from one offset to another. */
+  const cutBy = (from: number, to: number): string | undefined => {
+    const found = new Set(cutAt.filter((x) => x.offset >= from && x.offset <= to).map((x) => x.name));
+    return found.size === 0 ? undefined : [...found].sort().join(" + ");
+  };
+  const startOf = (c: number): number => (c < now.units.length ? lineStarts[now.ranges![c].start] : text.length);
+  const endOf = (c: number): number => (c < 0 ? 0 : startOf(c) + sourceOf(now, c).length);
+
+  // Where no editor said: whoever is typing, when that is one person and nobody unknown writes too.
   const typing = [...new Set(names.values())];
   const deletedBy = typing.length === 1 && ![...inserted.values()].includes(null) ? typing[0] : null;
   const authorOf = (c: number): string | null => {
     const author = inserted.get(c);
-    return author === undefined ? deletedBy : author;
+    return author === undefined ? (cutBy(startOf(c), endOf(c)) ?? deletedBy) : author;
+  };
+  const holds = (left: string, was: string): boolean => left.includes(was) || (left !== "" && isSubsequence(left, was));
+  /** Who took out the blocks that were before block `c`, joined them to the one on either side, or cut them down to it. */
+  const removerOf = (c: number): string | null => {
+    const gone = alignment.removed.get(c)!;
+    const joined = [c - 1, c].find((n) => n >= 0 && n < now.units.length && gone.every((a) => holds(sourceOf(now, n), sourceOf(before, a))));
+    return cutBy(endOf(c - 1), startOf(c)) ?? (joined === undefined ? undefined : cutBy(startOf(joined), endOf(joined))) ?? deletedBy;
   };
 
   const authors = new Set([...inserted.keys()].map(authorOf));
-  if (alignment.removed.size > 0 || authors.size === 0) authors.add(deletedBy);
+  for (const c of alignment.removed.keys()) authors.add(removerOf(c));
+  if (authors.size === 0) authors.add(cutBy(0, text.length) ?? deletedBy);
   const done = new Set<string | null>();
   return [...authors].map((author, i) => {
     done.add(author);
     if (i === authors.size - 1) return { author, text };
-    return { author, text: takeBlocks(before, now, alignment, { unit: (c) => done.has(authorOf(c)), removal: () => done.has(deletedBy) }) };
+    return { author, text: takeBlocks(before, now, alignment, { unit: (c) => done.has(authorOf(c)), removal: (_, c) => done.has(removerOf(c)) }) };
   });
 }
 
@@ -145,7 +225,9 @@ export function recordEdits(
       const named = label !== undefined && i === edits.length - 1 ? { label } : {};
       recorded = appendVersion(doc, text, { ...(author === null ? unknown : { author }), ...named, at }) || recorded;
     });
-    if (recorded) typists(doc).clear();
+    if (!recorded) return;
+    typists(doc).clear();
+    cuts(doc).clear();
   });
   return recorded;
 }
