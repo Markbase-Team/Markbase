@@ -127,15 +127,22 @@ const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: "base"
  * its row when it was opened from elsewhere (a link, a tab, search). Apart from
  * the tree, which is not redrawn when the open document changes.
  */
-function KeepInSight({ pathOfDoc, onOpenDocAt }: { pathOfDoc: ReadonlyMap<string, string>; onOpenDocAt: (folders: string[]) => void }) {
+function KeepInSight({ pathOfDoc, heldFor, onOpenDocAt }: { pathOfDoc: ReadonlyMap<string, string>; heldFor: string | null; onOpenDocAt: (docId: string, folders: string[]) => void }) {
   const docId = useActiveDocId();
   const path = docId ? pathOfDoc.get(docId) : undefined;
   useEffect(() => {
-    if (!docId || path === undefined) return;
-    onOpenDocAt(foldersAbove(path));
-    const row = requestAnimationFrame(() => document.querySelector(`[data-doc-row=${JSON.stringify(docId)}]`)?.scrollIntoView?.({ block: "nearest" }));
-    return () => cancelAnimationFrame(row);
+    if (docId && path !== undefined) onOpenDocAt(docId, foldersAbove(path));
   }, [docId, path, onOpenDocAt]);
+  // Once its folders are open and the last document's are shut, which moves the rows.
+  useEffect(() => {
+    const row = heldFor ? document.querySelector(`[data-doc-row=${JSON.stringify(heldFor)}]`) : null;
+    const list = row?.closest("[data-doc-list]");
+    if (!row || !list) return;
+    const at = row.getBoundingClientRect();
+    const seen = list.getBoundingClientRect();
+    // Already in sight (it was clicked here): the list stays where it is.
+    if (at.top < seen.top || at.bottom > seen.bottom) row.scrollIntoView?.({ block: "center" });
+  }, [heldFor]);
   return null;
 }
 
@@ -241,7 +248,11 @@ export function VaultTree({
   // The folders the open document is in. Open while it is, and not part of the
   // arrangement, so following links does not leave every folder open behind you.
   const [holding, setHolding] = useState<ReadonlySet<string>>(new Set());
-  const holdOpen = useCallback((folders: string[]) => setHolding(new Set(folders)), []);
+  const [heldFor, setHeldFor] = useState<string | null>(null);
+  const holdOpen = useCallback((docId: string, folders: string[]) => {
+    setHolding(new Set(folders));
+    setHeldFor(docId);
+  }, []);
   const [emptyPrivateOpen, setEmptyPrivateOpen] = useState(false);
   const [drag, setDrag] = useState<Drag | null>(null);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
@@ -865,7 +876,7 @@ export function VaultTree({
 
   return (
     <div className={dense ? "flex min-h-0 flex-1 flex-col" : "space-y-4"}>
-      <KeepInSight pathOfDoc={pathOfDoc} onOpenDocAt={holdOpen} />
+      <KeepInSight pathOfDoc={pathOfDoc} heldFor={heldFor} onOpenDocAt={holdOpen} />
       {dense && mode === "highlight" && <MarkLinked />}
       {/* One control, not two: with everything shut the only useful next move is
           to open it again. A separate disabled "expand all" beside it would be
@@ -936,6 +947,7 @@ export function VaultTree({
       ) : (
         // Dropping on the list background moves the item to the vault root, which is Knowledge where there are sections.
         <ul
+          data-doc-list
           className={cn(
             dense ? "min-h-0 flex-1 overflow-y-auto" : "divide-y rounded-lg border",
             dropTarget === "" && (dense ? "bg-primary/10" : "ring-2 ring-primary"),

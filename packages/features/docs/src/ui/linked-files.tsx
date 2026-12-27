@@ -76,11 +76,17 @@ export function LinkedSection({ docId, title, indent, onOpenDoc }: { docId: stri
   const linked = useLinked(docId, SHOWN + 1);
   const [folded, setFolded] = useState(() => readLocalJson(FOLDED_KEY) === true);
   const [all, setAll] = useState(false);
+  const section = useRef<HTMLLIElement>(null);
+  const there = Boolean(linked?.total);
+  // Under a file at the bottom of the list it would open out of sight.
+  useEffect(() => {
+    if (there) section.current?.scrollIntoView?.({ block: "nearest" });
+  }, [there]);
   if (!linked?.total) return null;
   // One more than the usual five takes the room "See all" would.
   const shown = linked.total > SHOWN + 1 ? linked.docs.slice(0, SHOWN) : linked.docs;
   return (
-    <li className="mb-2 list-none pt-0.5 pr-1" style={{ paddingLeft: `${indent}px` }} data-testid="linked-files">
+    <li ref={section} className="mb-2 list-none pt-0.5 pr-1" style={{ paddingLeft: `${indent}px` }} data-testid="linked-files">
       <div className="border-l-2 border-primary pl-1.5">
         <button
           type="button"
