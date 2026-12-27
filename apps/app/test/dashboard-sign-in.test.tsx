@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, screen } from "@testing-library/react";
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 // The main window when the API refuses the app's key: a revoked or deleted
@@ -15,7 +15,13 @@ let tellUpdate: (version: string | null) => void = () => {};
 const restart = vi.fn();
 
 vi.mock("@markbase/ui/flags", () => ({ useFlag: () => false, useFlags: () => [] }));
-vi.mock("@markbase/docs/ui", () => ({ DocsShell: () => <p>documents surface</p> }));
+vi.mock("@markbase/docs/ui", () => ({ DocsShell: ({ notice }: { notice?: ReactNode }) => (
+    <div>
+      <p>documents surface</p>
+      {notice}
+    </div>
+  ),
+ }));
 vi.mock("@markbase/ui/report-app-open", () => ({ ReportAppOpen: () => null }));
 vi.mock("../src/renderer/dashboard/desktop-ports", () => ({ desktopDocsPorts: () => ({}) }));
 vi.mock("../src/renderer/dashboard/dashboard.css", () => ({}));
@@ -102,15 +108,15 @@ describe("the update banner", () => {
     answer = { status: 200, body: { owner_id: "u1", owner_name: "Ada" } };
     waiting = "2.3.0";
     render(rendered!);
-    expect(await screen.findByText("Markbase 2.3.0 is ready to install.")).toBeTruthy();
+    expect(await screen.findByText("Markbase 2.3.0 is ready")).toBeTruthy();
     // Nothing to close it with: Restart is its one button.
-    const banner = screen.getByText("Markbase 2.3.0 is ready to install.").parentElement!;
+    const banner = screen.getByText("Markbase 2.3.0 is ready").parentElement!;
     expect(banner.querySelectorAll("button")).toHaveLength(1);
     act(() => tellUpdate("2.4.0"));
-    expect(screen.getByText("Markbase 2.4.0 is ready to install.")).toBeTruthy();
+    expect(screen.getByText("Markbase 2.4.0 is ready")).toBeTruthy();
     act(() => screen.getByRole("button", { name: "Restart to update" }).click());
     expect(restart).toHaveBeenCalledTimes(1);
     act(() => tellUpdate(null));
-    expect(screen.queryByText(/is ready to install/)).toBeNull();
+    expect(screen.queryByText(/is ready/)).toBeNull();
   });
 });

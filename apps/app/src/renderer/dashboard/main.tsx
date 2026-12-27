@@ -16,7 +16,7 @@ import { shell } from "../shell";
 import { desktopDocsPorts } from "./desktop-ports";
 import { DesktopNavigation } from "./desktop-navigation";
 import { DesktopRail } from "./desktop-rail";
-import { UPDATE_BANNER_HEIGHT, UpdateBanner, useWaitingUpdate } from "./update-banner";
+import { UpdateBanner, useWaitingUpdate } from "./update-banner";
 import "./dashboard.css";
 
 // The app, rendered here rather than fetched from the site.
@@ -75,7 +75,7 @@ function Resting() {
 
 function Centered({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex h-[calc(100svh-var(--app-notice-h,0px))] w-full flex-col items-center justify-center gap-3 px-6 text-center">
+    <div className="flex h-svh w-full flex-col items-center justify-center gap-3 px-6 text-center">
       {children}
     </div>
   );
@@ -102,12 +102,12 @@ function NotHereYet() {
 }
 
 /** The feature surface the current path names. */
-function Surface({ me }: { me: Me }) {
+function Surface({ me, notice }: { me: Me; notice: React.ReactNode }) {
   const { pathname } = useNavigation();
   const documents = pathname === DOCUMENTS || pathname.startsWith(`${DOCUMENTS}/`);
   if (!documents) return <NotHereYet />;
   return (
-    <DocsShell userId={me.owner_id} userName={me.owner_name} routing={routing} ports={ports}>
+    <DocsShell userId={me.owner_id} userName={me.owner_name} routing={routing} ports={ports} notice={notice}>
       <Resting />
     </DocsShell>
   );
@@ -176,17 +176,10 @@ function App() {
     // starts it below the header row. `--traffic-light-inset` is what a
     // feature's header row reserves for the macOS traffic lights: they span the
     // first 76px of the window, the rail's cap covers the first 3rem (48px) of
-    // that, so the header beside it owes the remaining 28px. `--app-notice-h`
-    // is the row the update banner takes at the bottom, off the surface's height.
+    // that, so the header beside it owes the remaining 28px.
     <SidebarProvider
       open={false}
-      style={
-        {
-          "--app-header-h": "2.75rem",
-          "--traffic-light-inset": "28px",
-          "--app-notice-h": update ? UPDATE_BANNER_HEIGHT : "0px",
-        } as React.CSSProperties
-      }
+      style={{ "--app-header-h": "2.75rem", "--traffic-light-inset": "28px" } as React.CSSProperties}
     >
       <DesktopRail
         userName={phase.me.owner_name}
@@ -199,8 +192,10 @@ function App() {
         onOpenSettings={bridge.onOpenSettings}
       />
       <SidebarInset className="min-w-0">
-        <Surface me={phase.me} />
-        {update && <UpdateBanner version={update} onRestart={bridge.updates.restart} />}
+        <Surface
+          me={phase.me}
+          notice={update && <UpdateBanner version={update} onRestart={bridge.updates.restart} />}
+        />
       </SidebarInset>
     </SidebarProvider>
   );

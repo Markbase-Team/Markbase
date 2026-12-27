@@ -2,13 +2,9 @@ import { useEffect, useState } from "react";
 import { Button } from "@markbase/ui/button";
 import type { UpdatesBridge } from "../../preload";
 
-// The strip along the bottom of the main window while an update waits. The
-// notifications stop after two (../../updater.ts); this stays until they
-// restart, so it has no close button. It takes its own row, and everything
-// above gives it up through `--app-notice-h`, so it never covers a document.
-
-/** What `--app-notice-h` is while the strip shows. */
-export const UPDATE_BANNER_HEIGHT = "2.5rem";
+// The card above the vault switcher while an update waits. The notifications
+// stop after two (../../updater.ts); this stays until they restart, so it has
+// no close button. The documents surface places it (DocsShell's `notice`).
 
 /** The version a restart would install, or null when none is waiting. */
 export function useWaitingUpdate(updates: UpdatesBridge): string | null {
@@ -34,13 +30,9 @@ export function useWaitingUpdate(updates: UpdatesBridge): string | null {
 
 export function UpdateBanner({ version, onRestart }: { version: string; onRestart: () => void }) {
   return (
-    <div
-      role="status"
-      style={{ height: UPDATE_BANNER_HEIGHT }}
-      className="flex shrink-0 items-center justify-center gap-3 border-t bg-muted px-4 text-sm"
-    >
-      <span className="truncate">Markbase {version} is ready to install.</span>
-      <Button variant="accent" size="sm" onClick={onRestart}>
+    <div role="status" className="flex flex-col gap-2 rounded-lg border bg-background p-3 text-sm shadow-md">
+      <span className="font-medium">Markbase {version} is ready</span>
+      <Button variant="accent" size="sm" className="w-full" onClick={onRestart}>
         Restart to update
       </Button>
     </div>

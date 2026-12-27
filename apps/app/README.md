@@ -42,7 +42,7 @@ script's job, below.
 15 s after launch and every 4 hours after that, and downloads it in the
 background. When it has finished it says so with a notification, for the first
 two versions in a row only (releases are daily), and until the person restarts
-the main window keeps a banner along its bottom and the app menu and the menu
+the main window keeps a card above the vault switcher and the app menu and the menu
 bar icon a **Restart to Update to X** item. Clicking any of them asks "Restart Now" or "Later". Nothing restarts by itself: an
 update put off is installed the next time the person quits, and is there on
 the next launch. While it waits the 4-hourly checks carry on, and a newer

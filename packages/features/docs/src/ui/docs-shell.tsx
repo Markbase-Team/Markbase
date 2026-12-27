@@ -185,6 +185,7 @@ export function DocsShell({
   userName,
   routing,
   ports,
+  notice,
 }: {
   children: React.ReactNode;
   userId: string | null;
@@ -193,6 +194,9 @@ export function DocsShell({
   routing: DocsRouting;
   /** What this shell's machine can do for the surface. See ./ports. */
   ports: DocsPorts;
+  /** A card this shell keeps above the vault switcher (the desktop's waiting
+   *  update). With no sidebar on screen it floats in the same corner. */
+  notice?: React.ReactNode;
 }) {
   const { docUrl, idFromPath } = routing;
   const { push, refresh, pathname, searchParams } = useNavigation();
@@ -936,10 +940,12 @@ export function DocsShell({
     invalidateUrl(VAULTS_URL); // the cached list still has the old name
   }, []);
 
+  const floatingNotice = notice && <div className="absolute bottom-3 left-3 z-20 w-60">{notice}</div>;
+
   // The list failed and nothing is mounted here: an outage, not an empty account.
   if (!loadingVaults && vaults.length === 0 && !sharedExists && vaultsError) {
     return (
-      <div className="flex h-[calc(100svh-var(--app-notice-h,0px))] w-full flex-col">
+      <div className="relative flex h-svh w-full flex-col">
         <DocsHeader
           isDesktop={isDesktop}
           canCreate={false}
@@ -950,6 +956,7 @@ export function DocsShell({
         <div className="min-h-0 flex-1 overflow-y-auto">
           <VaultLoadError onRetry={retryVaults} />
         </div>
+        {floatingNotice}
       </div>
     );
   }
@@ -965,7 +972,7 @@ export function DocsShell({
   if (!loadingVaults && vaults.length === 0 && !sharedExists) {
     return (
       <DocsPortsProvider value={ports}>
-        <div className="flex h-[calc(100svh-var(--app-notice-h,0px))] w-full flex-col">
+        <div className="relative flex h-svh w-full flex-col">
           <DocsHeader
             isDesktop={isDesktop}
             canCreate={false}
@@ -982,6 +989,7 @@ export function DocsShell({
             onCreated={onCreatedVault}
             isFirstVault
           />
+          {floatingNotice}
           {onboardingDialogs}
         </div>
       </DocsPortsProvider>
@@ -993,7 +1001,7 @@ export function DocsShell({
     <DocsRoutingProvider value={routing}>
     <AgentLauncherProvider>
     <DocsStoreProvider>
-      <div className="flex h-[calc(100svh-var(--app-notice-h,0px))] w-full min-w-0">
+      <div className="relative flex h-svh w-full min-w-0">
         {/* The sidebar column: its header and its tree in ONE container, so
             the header is exactly the column's width wherever this surface is
             mounted — with the web shell's icon rail beside it, or (desktop app)
@@ -1034,9 +1042,11 @@ export function DocsShell({
               onUnmounted={onUnmountedVault}
               onFilesChanged={onFilesChanged}
               onTeamChanged={onTeamChanged}
+              notice={notice}
             />
           </div>
         )}
+        {!sidebarOpen && floatingNotice}
 
         {/* The whole tab surface: tab strip, the active doc's actions in the same
             top row, and the active doc + its panel. Mounted ONCE (fed the active
