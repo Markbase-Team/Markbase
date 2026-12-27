@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { DEFAULT_APP_URL } from "@markbase/shared/instance";
 import { AuthForm } from "@/components/auth-form";
+import { CommunityRow } from "@/components/community-links";
 import { InstanceSwitcher } from "@/components/instance-switcher";
 import { inDesktopApp } from "@/lib/desktop";
 import { instanceUrl } from "@/lib/instance-url";
@@ -44,6 +45,8 @@ export default async function LoginPage({
           googleEnabled={providers.google}
           footerHref={signup}
         />
+        {/* The website's visitors only: a team's own instance is not our community page. */}
+        {url === DEFAULT_APP_URL && !desktop && <CommunityRow />}
         {desktop && <InstanceSwitcher appUrl={url} />}
       </div>
     </main>

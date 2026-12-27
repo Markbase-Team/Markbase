@@ -20,6 +20,13 @@ export const MAC_DOWNLOAD_URL =
   `https://github.com/${RELEASES_REPO}/releases/latest/download/Markbase-arm64.dmg`;
 
 /**
+ * The website's page that starts that download and shows the community links.
+ * The site's own buttons lead here; the app, and pages a person is in the
+ * middle of (joining a team), link to MAC_DOWNLOAD_URL and stay where they are.
+ */
+export const DOWNLOAD_PAGE = "/download";
+
+/**
  * What to do the first time the app is opened, shown wherever it is offered;
  * null when there is nothing to do. The latest build is signed and notarised,
  * so it opens with a double-click. A build published with
