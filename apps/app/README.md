@@ -44,7 +44,8 @@ background. When it has finished it says so once with a notification, and
 the app menu and the menu bar icon keep a **Restart to Update to X** item.
 Clicking either asks "Restart Now" or "Later". Nothing restarts by itself: an
 update put off is installed the next time the person quits, and is there on
-the next launch. (It is deliberately not a pop-up dialog: one with no window
+the next launch. While it waits the 4-hourly checks carry on, and a newer
+release takes its place, so one restart lands on the latest version. (It is deliberately not a pop-up dialog: one with no window
 takes the keyboard, so pressing Return mid-sentence would restart the app.) **Markbase → Check for
 Updates…** looks right away. Development runs (`npm start`) have no updater.
 
