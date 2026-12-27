@@ -52,7 +52,7 @@ export function DocsHeader({
   onCollapse?: () => void;
 }) {
   const iconBtn =
-    "rounded-md p-1.5 text-muted-foreground/80 transition hover:bg-muted hover:text-foreground disabled:opacity-50";
+    "rounded-md p-1.5 text-muted-foreground/80 transition hover:bg-sidebar-accent hover:text-foreground disabled:opacity-50";
   // Icon-only buttons: the button opts out of the window-drag region, but its SVG
   // child doesn't inherit that, so a real click lands on the SVG and macOS drags
   // the window instead of firing onClick. Force the SVG to no-drag too.
@@ -90,7 +90,7 @@ export function DocsHeader({
                 title={searching ? "Show files" : "Search documents"}
                 aria-pressed={searching}
                 onClick={onToggleSearch}
-                className={cn(iconBtn, searching && "bg-muted text-foreground")}
+                className={cn(iconBtn, searching && "bg-sidebar-accent text-foreground")}
               >
                 <Search className="size-4" strokeWidth={1.5} />
               </button>

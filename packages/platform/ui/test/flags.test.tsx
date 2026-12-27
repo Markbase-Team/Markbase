@@ -126,6 +126,13 @@ describe("AppRail", () => {
     expect((await screen.findByRole("tooltip")).textContent).toContain("Documents");
   });
 
+  // `data-active:` matches the attribute being there at all, "false" included,
+  // where a shell does not load shadcn's own variant: every icon sat on a tile.
+  it("marks no entry active, so none is tinted", () => {
+    render(rail());
+    expect(screen.getByRole("link", { name: "Documents" }).hasAttribute("data-active")).toBe(false);
+  });
+
   it("never lists it for someone the flag is off for", async () => {
     answer = Promise.resolve({ flags: [] });
     render(rail());
