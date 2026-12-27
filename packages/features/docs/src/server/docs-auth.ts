@@ -194,7 +194,7 @@ export async function requireDocCapability(
       account ? getDocAccess(docId, account) : Promise.resolve(null),
     ]);
     if (!doc) return { ok: false, status: 404, error: "Document not found." };
-    const capability = onTurfWar(docId, doc.owner_id, actorRes.actor, capabilityFor({
+    const capability = await onTurfWar(doc, actorRes.actor, capabilityFor({
       ownerId: doc.owner_id,
       actor: actorRes.actor,
       memberCapability: access?.capability ?? null,
@@ -217,7 +217,7 @@ export async function requireDocCapability(
       if (!doc) return { ok: false, status: 404, error: "Document not found." };
       const name = (creds.guestName || "Guest").slice(0, 80);
       const actor: Actor = { kind: "guest", name };
-      const capability = onTurfWar(docId, doc.owner_id, actor, capabilityFor({
+      const capability = await onTurfWar(doc, actor, capabilityFor({
         ownerId: doc.owner_id,
         actor,
         memberCapability: null,

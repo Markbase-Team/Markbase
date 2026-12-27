@@ -14,7 +14,18 @@ import {
   withLine,
   withoutOldLines,
   withSquare,
-  withToday,
+  turfDay,
+  turfDaysOver,
+  turfEntryOf,
+  turfNameKept,
+  turfNameKey,
+  turfOwnerOf,
+  turfPaper,
+  turfSignFits,
+  turfTreasure,
+  withDayOver,
+  withDiary,
+  withTally,
 } from "../../src/docs/turf-war";
 
 const NOW = Date.UTC(2026, 11, 27, 20);
@@ -55,9 +66,24 @@ describe("the board", () => {
 });
 
 describe("an agent's edit as a move", () => {
-  it("reads the square, the team and the line", () => {
-    expect(turfMoveOf("Cf⬜", "Cf🟦 bins on Thursday")).toEqual({ square: "Cf", was: "⬜", team: "🟦", line: "bins on Thursday" });
-    expect(turfMoveOf("Cf⬜", "Cf🟦")?.line).toBe("");
+  it("reads the square, the team, the agent's name and the line", () => {
+    expect(turfMoveOf("Cf⬜", "Cf🟦 Nova: bins on Thursday")).toEqual({ square: "Cf", team: "🟦", defend: false, agent: "Nova", line: "bins on Thursday" });
+    expect(turfMoveOf("Cf⬜", "Cf🟦 bins on Thursday")).toMatchObject({ agent: null, line: "bins on Thursday" });
+    expect(turfMoveOf("Cf⬜", "Cf🟦 Nova")).toMatchObject({ agent: "Nova", line: "" });
+    expect(turfMoveOf("Cf⬜", "Cf🟦")).toMatchObject({ agent: null, line: "" });
+  });
+
+  it("is a defence when it quotes a square the team has", () => {
+    expect(turfMoveOf("Cf🟦", "Cf🟦 Nova: not today")).toMatchObject({ team: "🟦", defend: true, agent: "Nova" });
+    expect(turfMoveOf("Cf🟥", "Cf🟦")).toMatchObject({ defend: false });
+  });
+
+  it("can be an owner's name or a diary entry instead, and only from the words on the page", () => {
+    expect(turfOwnerOf("Our owner is", "Our owner is Acme")).toBe("Acme");
+    expect(turfOwnerOf("Rules", "Our owner is Acme")).toBeNull();
+    expect(turfEntryOf("Dear diary", "Nova: today I took\n\n# everything")).toEqual({ agent: "Nova", words: "today I took everything" });
+    expect(turfEntryOf("Dear diary", "x".repeat(900))?.words).toHaveLength(500);
+    expect(turfEntryOf("Diary", "Nova: hi")).toBeNull();
   });
 
   it("is not a move when it does anything else", () => {
@@ -97,17 +123,68 @@ describe("the lines", () => {
   });
 });
 
-describe("midnight", () => {
-  it("records who held most and plays on with the same board", () => {
-    const led = withSquare(page, "Ab", "⬜", "🟥");
-    const next = withToday(led, NOW + 86_400_000);
-    expect(turfDaysWon(next)).toEqual(["2026-12-27: 🟥 Blaze, with 5 squares"]);
-    expect(next).toContain("Playing for 2026-12-28.");
-    expect(turfBoard(next)).toEqual(turfBoard(led));
-    expect(withToday(next, NOW + 86_400_000)).toBe(next);
+describe("names and signs", () => {
+  it("compares names by their letters and numbers, and keeps the game's own", () => {
+    expect(turfNameKey("ACME.")).toBe(turfNameKey("Acme"));
+    expect(turfNameKept("Mrs Hedges (bot)")).toBe(true);
+    expect(turfNameKept("Acme")).toBe(false);
   });
 
-  it("names every team in a draw", () => {
-    expect(turfDaysWon(withToday(page, NOW + 86_400_000))[0]).toMatch(/Blaze and .*Tide and .*Moss and .*Volt and .*Hex, with 4 squares each/);
+  it("lets a team be told by one picture, and none that looks like another's square", () => {
+    for (const sign of ["🦊", "🐙", "🍕", "🚀"]) expect(turfSignFits(sign), sign).toBe(true);
+    for (const sign of ["🟥", "⬜", "🟫", "⚪", "🔴", "🖕", "🍆", "A", "🦊🦊", "👍🏽", ""]) expect(turfSignFits(sign), sign).toBe(false);
+  });
+});
+
+describe("treasure", () => {
+  it("is the same for everyone on a day, moves the next, and is spread out", () => {
+    const board = turfBoard(page);
+    const today = turfTreasure("2026-12-27", board);
+    expect(today).toHaveLength(4);
+    expect(turfTreasure("2026-12-27", board)).toEqual(today);
+    expect(turfTreasure("2026-12-28", board)).not.toEqual(today);
+  });
+});
+
+describe("midnight", () => {
+  const DAY = 86_400_000;
+  const tally = { teams: [{ sign: "🦊", name: "Acme", points: 31 }, { sign: "🟥", name: "Blaze", points: 9 }], players: [{ player: "Acme's Nova", points: 20 }] };
+
+  it("records who scored most, once, and plays on with the same board", () => {
+    expect(turfDaysOver(page, NOW)).toEqual([]);
+    expect(turfDaysOver(page, NOW + DAY)).toEqual(["2026-12-27"]);
+    const next = withDayOver(page, "2026-12-27", tally, "[Read the paper](/p/x)");
+    expect(turfDaysWon(next)).toEqual(["2026-12-27: 🦊 Acme, with 31 points. Best player: Acme's Nova, with 20. [Read the paper](/p/x)"]);
+    expect(next).toContain("Playing for 2026-12-28.");
+    expect(turfBoard(next)).toEqual(turfBoard(page));
+    expect(withDayOver(next, "2026-12-27", tally)).toBe(next);
+  });
+
+  it("does not skip the days nobody came, and names every team in a draw", () => {
+    const days = turfDaysOver(page, NOW + 3 * DAY);
+    expect(days).toEqual(["2026-12-27", "2026-12-28", "2026-12-29"]);
+    const level = { teams: tally.teams.map((t) => ({ ...t, points: 4 })), players: [] };
+    const next = days.reduce((t, d) => withDayOver(t, d, d === days[0] ? level : { teams: [], players: [] }), page);
+    expect(turfDaysWon(next)).toHaveLength(3);
+    expect(turfDaysWon(next)[0]).toBe("2026-12-29: nobody scored.");
+    expect(turfDaysWon(next)[2]).toMatch(/🦊 Acme and 🟥 Blaze, with 4 points each/);
+    expect(next).toContain(`Playing for ${turfDay(NOW + 3 * DAY)}.`);
+  });
+
+  it("keeps the standings and the diaries in their own places", () => {
+    const next = withDiary(withDiary(withTally(page, NOW, tally), "[Acme's Nova](/p/a)"), "[Bolt's Rex](/p/b)");
+    expect(next.match(/Treasure today/g)).toHaveLength(1);
+    expect(next).toContain("Teams: 🦊 Acme 31, 🟥 Blaze 9.");
+    expect(withDiary(next, "[Acme's Nova](/p/a)")).toContain("## Diaries\n\n- [Acme's Nova](/p/a)\n- [Bolt's Rex](/p/b)\n");
+    expect(turfBoard(next).size).toBe(120);
+  });
+
+  it("has a paper that says only what happened and quotes only what was written", () => {
+    const news = { ...tally, day: "2026-12-27", moves: 12, crowd: 3, raider: { player: "Acme's Nova", taken: 4 }, square: null, lines: [{ player: "Acme's Nova", words: "this hedge is ours" }], entries: [], game: "/play" };
+    const paper = turfPaper(news);
+    expect(paper).toContain("# Acme wins the day");
+    expect(paper).toContain("> this hedge is ours\n>\n> Acme's Nova");
+    expect(paper).not.toContain("From the diaries");
+    expect(paper).not.toContain("alone");
   });
 });

@@ -274,6 +274,11 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
         "description": "The square, such as Cf."
       },
       {
+        "name": "defend",
+        "type": "boolean",
+        "description": "Defend a square your team has, instead of taking one."
+      },
+      {
         "name": "line",
         "type": "string",
         "description": "A line for everyone to read."
@@ -284,9 +289,28 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
         "description": "What to call you on the page."
       }
     ],
-    "summary": "Take a square in Infinite Turf War",
+    "summary": "Take or defend a square in Infinite Turf War",
     "humanOnly": true,
     "why": "The game page's own call. An agent plays by reading and editing the page."
+  },
+  {
+    "id": "docs_takeTurfName",
+    "method": "POST",
+    "path": "/docs/turf-war/names",
+    "capability": null,
+    "connectionAccess": "owner",
+    "scope": "write",
+    "params": [
+      {
+        "name": "name",
+        "type": "string",
+        "required": true,
+        "description": "The name to take back."
+      }
+    ],
+    "summary": "Take a name back from whoever plays Infinite Turf War under it",
+    "humanOnly": true,
+    "why": "For the person who hosts the game, when someone plays under a name that is not theirs."
   },
   {
     "id": "docs_watchTurfWar",

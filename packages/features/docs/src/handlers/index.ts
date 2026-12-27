@@ -17,4 +17,4 @@ export * from "./dream";
 export { listFindingsEndpoint, listPagesEndpoint, listRunsEndpoint, readPageEndpoint, readRunEndpoint, startRunEndpoint, stopRunEndpoint } from "./dream-runs";
 export * from "./conflicts";
 export * from "./trash";
-export { readTurfWarEndpoint, takeTurfSquareEndpoint, watchTurfWarEndpoint } from "./turf-war";
+export { readTurfWarEndpoint, takeTurfNameEndpoint, takeTurfSquareEndpoint, watchTurfWarEndpoint } from "./turf-war";

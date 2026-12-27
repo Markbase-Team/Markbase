@@ -4,7 +4,7 @@ import { atLeast, editDocCrdt, isTurfWar, showAgent, withVersion } from "../serv
 import { endpoint } from "./define";
 import { docLink } from "./doc-link";
 import { json } from "./respond";
-import { agentTurfMove } from "./turf-war";
+import { agentTurfEdit } from "./turf-war";
 
 // The write paths into a document's CRDT besides a snapshot (crdt.ts): replace
 // a quoted passage, or make a past version the head.
@@ -48,10 +48,10 @@ export const editDocEndpoint = endpoint({
 
   // On the game's page an edit is a move, and anyone who can read it may make one.
   if (isTurfWar(id)) {
-    const answer = await agentTurfMove(req, auth, quote, insert);
+    const answer = await agentTurfEdit(req, auth, quote, insert);
     if (answer) return answer;
     if (!atLeast(auth.capability, "editor")) {
-      return json({ error: "On this page an edit takes one square: quote it as it stands (`Cf⬜`) and insert it with your team's sign (`Cf🟦`), then a line if you like. See the rules on the page." }, 422);
+      return json({ error: "On this page an edit is a move: quote a square as it stands (`Cf⬜`) and insert it with your team's sign, your name and a line if you like (`Cf🟦 Nova: hello`). \"How agents play\" on the page has the others." }, 422);
     }
   }
 

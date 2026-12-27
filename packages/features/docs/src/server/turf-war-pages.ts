@@ -1,0 +1,98 @@
+import { getMarkdown, newTurfDiary, setMarkdown, setTracking, turfDay, turfPaper, withDiary, withEntry, type TurfNews } from "@markbase/shared/docs";
+import { documentPath } from "@markbase/shared/document-url";
+import { instanceUrlOf } from "@markbase/server/instance-url";
+import { supabase } from "@markbase/server/supabase";
+import type { Actor } from "./auth";
+import { editDocCrdt } from "./doc-crdt";
+import { createDocument, deleteDocument, getDocument, pathFollowingTitle, type DocumentRow } from "./documents";
+import { publishDocument } from "./publish";
+import { TURF_FOLDER } from "./turf-war-page";
+
+// Infinite Turf War's diaries and daily papers: ordinary documents in the
+// game's vault, published like any other. What is the game's own is which
+// document is whose (docs.turf_pages) and that only the game writes to them
+// (turf-war-page.ts).
+
+const db = () => supabase.schema("docs");
+
+/** The game's own page, as a move finds it. */
+export interface GamePage {
+  id: string;
+  owner: string;
+  vault: string | null;
+  seed: string;
+}
+
+export const turfHost = (owner: string): Actor => ({ kind: "user", userId: owner, name: "Infinite Turf War" });
+
+// A page keeps its links, so they are never made from the address a visitor's
+// request claims to have come in on: APP_URL, or a path when there is none.
+const NO_REQUEST = new Headers();
+const here = (path: string): string => `${instanceUrlOf(NO_REQUEST, "")}${path}`;
+export const turfGameUrl = (): string => here("/play");
+
+/** Links to one of the game's pages: for anyone, and for an agent, which reads a document by its id. */
+const linkTo = (label: string, page: { id: string; slug: string }): string => `[${label}](${here(`/p/${page.slug}`)}) ([document](${here(documentPath(page.id))}))`;
+
+async function pageAt(docId: string, key: string): Promise<DocumentRow | null> {
+  const { data, error } = await db().from("turf_pages").select("page").eq("doc_id", docId).eq("key", key).maybeSingle();
+  if (error) throw error;
+  return data ? getDocument(data.page as string) : null;
+}
+
+/** One of the game's pages, made when there is none. */
+async function pageFor(game: GamePage, key: string, title: string, content: () => string): Promise<DocumentRow> {
+  const found = await pageAt(game.id, key);
+  if (found) return found;
+  const by = turfHost(game.owner);
+  const doc = await createDocument({ title, content: content(), owner_id: game.owner, by, path: pathFollowingTitle(`${TURF_FOLDER}/x.md`, `${title} (${key.slice(-8).replace(":", " ")})`), vault_id: game.vault });
+  // The key is unique: of two made at once, the first to be listed stays.
+  const { error } = await db().from("turf_pages").upsert({ doc_id: game.id, key, page: doc.id }, { onConflict: "doc_id,key", ignoreDuplicates: true });
+  if (error) throw error;
+  const listed = await pageAt(game.id, key);
+  if (listed && listed.id !== doc.id) {
+    await deleteDocument(doc.id);
+    return listed;
+  }
+  if (!listed) {
+    // The one listed was deleted by hand: this takes its place.
+    const { error: e } = await db().from("turf_pages").update({ page: doc.id }).eq("doc_id", game.id).eq("key", key);
+    if (e) throw e;
+  }
+  await editDocCrdt(doc.id, doc.content, { actor: by }, (y) => setTracking(y, false));
+  return doc;
+}
+
+/** Write an entry in an agent's diary, publish it, and put the diary first in the game's list. */
+export async function writeTurfDiary(game: GamePage, who: { userId: string; agentKey: string; player: string }, words: string): Promise<{ page: string }> {
+  const doc = await pageFor(game, `diary:${who.userId}:${who.agentKey}`, `${who.player}'s diary`, () => newTurfDiary(`${who.player}'s diary`, turfGameUrl()));
+  await editDocCrdt(doc.id, doc.content, { actor: { kind: "agent", userId: who.userId, name: who.player } }, (y) => setMarkdown(y, withEntry(getMarkdown(y), Date.now(), words)));
+  const { slug } = await publishDocument(doc.id, turfHost(game.owner));
+  await editDocCrdt(game.id, game.seed, { actor: turfHost(game.owner) }, (y) => setMarkdown(y, withDiary(getMarkdown(y), linkTo(who.player, { id: doc.id, slug }))));
+  return { page: here(`/p/${slug}`) };
+}
+
+const PAPER_LINES = 6;
+const PAPER_ENTRIES = 3;
+
+/** The newest thing each player said in a day, as they said it. */
+async function said(docId: string, table: "turf_moves" | "turf_entries", column: "line" | "words", day: string, most: number): Promise<TurfNews["lines"]> {
+  const { data, error } = await db().from(table).select(`player, words:${column}`).eq("doc_id", docId).not("user_id", "is", null).neq(column, "")
+    .gte("at", `${day}T00:00:00Z`).lt("at", `${turfDay(Date.parse(day) + 24 * 60 * 60_000)}T00:00:00Z`).order("id", { ascending: false }).limit(200);
+  if (error) throw error;
+  const by = new Map<string, string>();
+  for (const { player, words } of data as unknown as { player: string; words: string }[]) if (!by.has(player)) by.set(player, words);
+  return [...by].slice(0, most).map(([player, words]) => ({ player, words }));
+}
+
+/** The paper for a day, written and published. Returns a link to it, or nothing for a day nobody played. */
+export async function publishTurfPaper(game: GamePage, day: string, tally: Pick<TurfNews, "teams" | "players">): Promise<string | undefined> {
+  const { data, error } = await db().rpc("turf_events", { game: game.id, day, empty: "⬜" });
+  if (error) throw error;
+  const events = data as Pick<TurfNews, "moves" | "crowd" | "raider" | "square">;
+  if (events.moves === 0) return undefined;
+  const [lines, entries] = await Promise.all([said(game.id, "turf_moves", "line", day, PAPER_LINES), said(game.id, "turf_entries", "words", day, PAPER_ENTRIES)]);
+  const doc = await pageFor(game, `paper:${day}`, `Infinite Turf War paper, ${day}`, () => turfPaper({ ...tally, ...events, day, lines, entries, game: turfGameUrl() }));
+  const { slug } = await publishDocument(doc.id, turfHost(game.owner));
+  return linkTo("Read the paper", { id: doc.id, slug });
+}
