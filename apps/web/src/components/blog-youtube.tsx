@@ -19,7 +19,7 @@ export function BlogYouTubeEmbed({ video }: { video: BlogYouTube }) {
         referrerPolicy="strict-origin-when-cross-origin"
         allowFullScreen
       />
-      <figcaption className="mt-3 max-w-3xl text-sm leading-relaxed text-zinc-600">
+      <figcaption className="mt-3 text-sm leading-relaxed text-zinc-600">
         {video.caption}{" "}
         <a
           href={youtubeWatchUrl(video.id)}
