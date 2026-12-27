@@ -58,6 +58,14 @@ describe("the pictures", () => {
     expect(html).toContain(`alt="${SITE_SCREENSHOT.alt}"`);
   });
 
+  it("play the screenshot as a loop of the same size, and keep it still for reduced motion", async () => {
+    const gif = readFileSync(join(PUBLIC, SITE_SCREENSHOT.motionUrl));
+    expect(gif.toString("latin1", 0, 6)).toBe("GIF89a");
+    expect({ width: gif.readUInt16LE(6), height: gif.readUInt16LE(8) }).toEqual({ width: SITE_SCREENSHOT.width, height: SITE_SCREENSHOT.height });
+    const html = await landingHtml();
+    expect(html).toMatch(new RegExp(`<source[^>]*srcSet="${SITE_SCREENSHOT.motionUrl}"[^>]*media="\\(prefers-reduced-motion: no-preference\\)"`, "i"));
+  });
+
   it("are the app's screenshot in the structured data", async () => {
     const graph = structuredData(await landingHtml())["@graph"];
     const app = graph.find((n) => n["@type"] === "SoftwareApplication");

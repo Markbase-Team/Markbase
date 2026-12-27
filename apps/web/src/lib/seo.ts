@@ -57,6 +57,8 @@ export const SITE_OG_IMAGE = {
 // optimizer) so crawlers, the README and AI answers can all cite one URL.
 export const SITE_SCREENSHOT = {
   url: "/welcome-doc.png",
+  /** The same picture with the agents typing, as a loop. Same size; its first frame is the still. */
+  motionUrl: "/welcome-doc.gif",
   width: 1873,
   height: 1151,
   alt: "The Markbase desktop app: a markdown doc shared with people and AI agents, Claude and Codex editing it live, a passage marked as conflicting with another doc, and a comment from an agent beside the text",
