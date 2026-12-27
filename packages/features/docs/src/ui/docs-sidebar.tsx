@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import { Search, X } from "lucide-react";
 import { submitKeys } from "@markbase/ui/keys";
 import { VaultTree } from "./vault-tree";
@@ -43,6 +43,7 @@ export const DocsSidebar = memo(function DocsSidebar({
   onUnmounted,
   onFilesChanged,
   onTeamChanged,
+  notice,
 }: {
   vaults: VaultMeta[];
   focusedVaultId: string | null;
@@ -69,6 +70,9 @@ export const DocsSidebar = memo(function DocsSidebar({
   onFilesChanged: () => void;
   /** Who is in a vault changed. */
   onTeamChanged: () => void;
+  /** The shell's card, above the switcher. In the column rather than over it,
+   *  so the tree's last rows can still be reached. */
+  notice?: ReactNode;
 }) {
   const [query, setQuery] = useState("");
   const trimmed = query.trim();
@@ -148,6 +152,8 @@ export const DocsSidebar = memo(function DocsSidebar({
           />
         )}
       </div>
+
+      {notice && <div className="shrink-0 px-2 pt-1 pb-2">{notice}</div>}
 
       <VaultSwitcher
         vaults={vaults}

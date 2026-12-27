@@ -54,6 +54,7 @@ beforeAll(async () => {
       instance: {},
       agents: {},
       onOpenSettings: () => noop,
+      updates: { waiting: async () => null, onChanged: () => noop, restart: noop },
     },
   });
   document.body.innerHTML = '<div id="root"></div>';

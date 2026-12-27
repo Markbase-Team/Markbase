@@ -19,6 +19,7 @@ import { MARKDOWNLIST_URL } from "@/lib/listings";
 import { DOWNLOAD_PAGE, MAC_DOWNLOAD_URL, MAC_FIRST_OPEN_NOTE, REPO_URL } from "@markbase/shared/downloads";
 import { COMPARISONS } from "@/lib/comparisons";
 import { latestMacVersion } from "@/lib/latest-release";
+import { ProductScreenshot } from "@/components/product-screenshot";
 import { SITE_DESCRIPTION, SITE_DISAMBIGUATION, SITE_HEADLINE, SITE_PROFILES, SITE_SCREENSHOT, SITE_TAGLINE } from "@/lib/seo";
 import { DownloadButton } from "@markbase/ui/download-button";
 
@@ -265,16 +266,10 @@ export async function MarkbaseLanding() {
             {/* The screenshot carries its own window chrome and transparent
                 edges, so it sits on the page without a frame. */}
             <div className="w-full max-w-6xl drop-shadow-[0_30px_40px_rgba(24,24,27,0.18)]">
-              {/* unoptimized: the <img> then carries the plain /welcome-doc.png
-                  address rather than an optimizer URL, so a crawler or an AI
-                  answer that picks the picture up gets one that stays valid. */}
-              <Image
-                src={SITE_SCREENSHOT.url}
+              <ProductScreenshot
                 alt={SITE_SCREENSHOT.alt}
-                width={SITE_SCREENSHOT.width}
-                height={SITE_SCREENSHOT.height}
-                priority
-                unoptimized
+                animated
+                sizes="(min-width: 1200px) 1152px, calc(100vw - 48px)"
                 className="h-auto w-full"
               />
             </div>
@@ -534,14 +529,7 @@ export async function MarkbaseLanding() {
             )}
           </div>
           <div className="w-full max-w-4xl overflow-hidden">
-            <Image
-              src={SITE_SCREENSHOT.url}
-              alt=""
-              width={SITE_SCREENSHOT.width}
-              height={SITE_SCREENSHOT.height}
-              unoptimized
-              className="h-56 w-full object-cover object-top"
-            />
+            <ProductScreenshot alt="" sizes="(min-width: 1200px) 1152px, calc(100vw - 48px)" className="h-56 w-full object-cover object-top" />
           </div>
         </div>
       </section>

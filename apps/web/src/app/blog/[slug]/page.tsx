@@ -23,7 +23,9 @@ import { SITE_PROSE } from "@/lib/site-prose";
 // lead, then the body's sections — a bulleted list as titled paragraphs, a
 // numbered list as the dark steps block (the conventions are in @/lib/blog) —
 // and up to two other posts, then the site footer. Sections are set apart by space and
-// tint; there are no rules.
+// tint; there are no rules. Every block fills the page's column, so text, steps
+// and pictures start and end on the same two edges as the site header: no block
+// sets a width of its own. The text grows on a wide window to keep its lines readable.
 
 export function generateStaticParams() {
   return BLOG_POSTS.map((p) => ({ slug: p.slug }));
@@ -70,17 +72,21 @@ export async function generateMetadata({
 }
 
 /** The lead: one large paragraph under the title. */
-const LEAD = "prose-p:my-0 prose-p:text-[22px] prose-p:leading-normal prose-p:text-zinc-700";
+const LEAD = "prose-p:my-0 prose-p:text-[22px] prose-p:leading-normal prose-p:text-zinc-700 lg:prose-p:text-[26px]";
 
 /** A section's body: ordinary prose; each bullet a bold title over its text, no markers; a table with its first column as row titles; an h3 as a question in the FAQ. */
 const SECTION = [
   SITE_PROSE,
-  "max-w-3xl prose-base prose-p:text-zinc-600",
+  "prose-base prose-p:text-zinc-600",
   "prose-ul:my-0 prose-ul:list-none prose-ul:p-0 [&_ul>li+li]:mt-7",
   "prose-li:my-0 prose-li:p-0 prose-li:text-[17px] prose-li:leading-relaxed prose-li:text-zinc-600",
   "[&_li>strong:first-child]:mb-1 [&_li>strong:first-child]:block [&_li>strong:first-child]:text-[19px] [&_li>strong:first-child]:font-semibold",
   "prose-h3:mt-8 prose-h3:mb-2 prose-h3:text-[19px] prose-h3:font-semibold",
   "prose-table:my-0 prose-table:text-[15px] prose-th:text-left prose-th:align-top prose-th:text-zinc-900 prose-td:align-top prose-td:text-zinc-600 [&_td:first-child]:font-medium [&_td:first-child]:text-zinc-900",
+  "lg:prose-p:text-xl lg:prose-p:leading-relaxed lg:prose-li:text-xl lg:[&_li>strong:first-child]:text-[22px] lg:prose-h3:text-[22px] lg:prose-table:text-lg",
+  "prose-img:w-full",
+  // On a phone a table wider than the text scrolls inside it, not past the page's margin.
+  "max-sm:prose-table:block max-sm:prose-table:overflow-x-auto",
 ].join(" ");
 
 /** The text beside a steps block's heading, on the dark ground. */
@@ -112,7 +118,7 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
           dangerouslySetInnerHTML={{ __html: JSON.stringify(blogPageData(post, markdown)).replace(/</g, "\\u003c") }}
         />
         <article className="space-y-16">
-          <header className="max-w-3xl">
+          <header>
             <nav aria-label="Breadcrumb">
               <ol className="flex min-w-0 items-center gap-1.5 text-sm text-zinc-600">
                 <li>
@@ -165,7 +171,7 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
           )}
 
           {post.image && (
-            <figure className="max-w-3xl">
+            <figure>
               <a href={post.image.src}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
@@ -195,7 +201,7 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
               </section>
             ) : (
               <section key={section.title}>
-                <h2 className="mb-6 text-[28px] font-bold tracking-tight">{section.title}</h2>
+                <h2 className="mb-6 text-[28px] font-bold tracking-tight lg:text-[32px]">{section.title}</h2>
                 <Markdown content={section.body} className={SECTION} />
               </section>
             )

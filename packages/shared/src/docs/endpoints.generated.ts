@@ -359,6 +359,16 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     }
   },
   {
+    "id": "docs_playTourEdit",
+    "method": "POST",
+    "path": "/docs/:id/tour-edit",
+    "capability": "owner",
+    "scope": "write",
+    "summary": "Have the first document's agent make its live edit, once",
+    "humanOnly": true,
+    "why": "Part of the app's own tour for a new account; an agent makes its own edits with docs_editDoc."
+  },
+  {
     "id": "docs_restoreDoc",
     "method": "POST",
     "path": "/docs/:id/restore",

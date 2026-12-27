@@ -1,4 +1,5 @@
 import MarkdownIt from "markdown-it";
+import type StateInline from "markdown-it/lib/rules_inline/state_inline.mjs";
 import type Token from "markdown-it/lib/token.mjs";
 import cjkFriendly from "markdown-it-cjk-friendly";
 
@@ -48,11 +49,43 @@ function withBreaks(children: Token[], TokenClass: new (type: string, tag: strin
   });
 }
 
+const UNDERLINE_OPEN = /^<u>/i;
+const UNDERLINE_CLOSE = /^<\/u>/i;
+
+/**
+ * `<u>words</u>`: markdown has no underline, and this is how Obsidian and others
+ * write one. The only tag read, and only bare and with its pair; any other HTML
+ * stays the text it is.
+ */
+function underline(state: StateInline, silent: boolean): boolean {
+  const { pos: start, posMax } = state;
+  const at = (pattern: RegExp) => pattern.test(state.src.slice(state.pos, state.pos + 4));
+  if (!at(UNDERLINE_OPEN)) return false;
+  const from = start + 3;
+  state.pos = from;
+  // Token by token, so that a `</u>` in code, or in a link's words, is not the pair.
+  while (state.pos < posMax && !at(UNDERLINE_CLOSE)) state.md.inline.skipToken(state);
+  const to = state.pos;
+  state.pos = start;
+  if (to + 4 > posMax || to === from) return false;
+  if (!silent) {
+    state.push("u_open", "u", 1);
+    state.pos = from;
+    state.posMax = to;
+    state.md.inline.tokenize(state);
+    state.push("u_close", "u", -1);
+    state.posMax = posMax;
+  }
+  state.pos = to + 4;
+  return true;
+}
+
 export function markbaseRules(md: MarkdownIt): void {
   // `**注意：**世界` is bold. CommonMark decides what `**` opens and closes by the
   // spaces around it, which Chinese and Japanese do not write.
   md.use(cjkFriendly);
   linkOnlyAddresses(md);
+  md.inline.ruler.before("autolink", "underline", underline);
 
   // CommonMark reads `[^1]: https://example.com` as a link's address and takes
   // the line out of the document, so saving deleted the footnote. It is a

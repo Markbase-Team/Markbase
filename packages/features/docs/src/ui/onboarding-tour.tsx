@@ -30,6 +30,8 @@ export interface TourStep {
   until?: () => Element | null;
   /** The control is inside something the step before opened: if that was closed, open it again. */
   opened?: boolean;
+  /** The agent makes the change this step is about while they watch, once this is on the page and the control is not. */
+  live?: () => Element | null;
 }
 
 /** The first of these on the screen. Documents viewed before stay mounted, hidden. */
@@ -54,6 +56,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
     title: "Your agent added a missing link",
     body: "Everything an agent changes is marked with its name. Click to see this one.",
     find: change(TOUR_LINK_LINE),
+    live: () => shown(".ProseMirror p", TOUR_LINK_LINE),
     until: accept(TOUR_LINK_LINE),
   },
   {
@@ -160,6 +163,7 @@ export function OnboardingTour({
   surface,
   docTitle,
   onDoc,
+  playEdit,
   onDone,
 }: {
   userId: string | null;
@@ -167,6 +171,8 @@ export function OnboardingTour({
   /** The document the tour is in, and whether it is the one on the screen. */
   docTitle: string;
   onDoc: boolean;
+  /** Have the agent make its live edit in the document. */
+  playEdit: () => Promise<void>;
   /** The last step is done: they pressed the agent button. */
   onDone: () => void;
 }) {
@@ -177,6 +183,9 @@ export function OnboardingTour({
   const beganRef = useRef(false);
   /** Steps told to the funnel. Going back to reopen something is not a second visit. */
   const told = useRef(new Set<string>());
+  const started = useRef(false);
+  /** The agent's live edit: null until it is asked for. */
+  const edit = useRef<"coming" | "made" | "failed" | null>(null);
   const step = TOUR_STEPS[index];
   // The last step's control is there whichever document is open.
   const last = index === TOUR_STEPS.length - 1;
@@ -196,8 +205,10 @@ export function OnboardingTour({
     setIndex(TOUR_STEPS.length - 1);
   };
   const endRef = useRef(end);
+  const playRef = useRef(playEdit);
   useEffect(() => {
     endRef.current = end;
+    playRef.current = playEdit;
   });
 
   useEffect(() => {
@@ -210,6 +221,11 @@ export function OnboardingTour({
       if (over) return;
       over = true;
       go(to);
+    };
+    const start = () => {
+      if (started.current) return;
+      started.current = true;
+      docsFunnel.track("tour.start", surface, { step: step.id });
     };
     const look = (now: number) => {
       if (over) return;
@@ -224,7 +240,7 @@ export function OnboardingTour({
       if (el) {
         missingSince = null;
         if (!told.current.has(step.id)) {
-          if (told.current.size === 0) docsFunnel.track("tour.start", surface, { step: step.id });
+          start();
           told.current.add(step.id);
           docsFunnel.track("tour.step", surface, { step: step.id });
           // To the middle: what it opens, and the card, need room around it.
@@ -234,7 +250,17 @@ export function OnboardingTour({
           beganRef.current = true;
           setBegan(true);
         }
-      } else {
+      } else if (edit.current === null && step.live?.()) {
+        edit.current = "coming";
+        start();
+        playRef.current().then(
+          () => (edit.current = "made"),
+          () => (edit.current = "failed")
+        );
+      } else if (step.live && edit.current === "failed") {
+        // Nothing to point at, nor in the step after, which is about the same change.
+        return next(index + 2);
+      } else if (!(step.live && edit.current === "coming")) {
         missingSince ??= now;
         const waited = now - missingSince;
         const opener = step.opened && waited > 300 && TOUR_STEPS[index - 1].find();

@@ -11,6 +11,9 @@ import { Fragment, type Mark, type Node } from "@tiptap/pm/model";
 /** Marks written with delimiters, which cannot have a space just inside them. */
 const DELIMITED = new Set(["bold", "italic", "strike", "highlight"]);
 
+/** Written with tags, which open and close anywhere. */
+const isTag = (mark: Mark): boolean => mark.type.name === "underline";
+
 /** The mark that keeps how the author wrote a character: see `AsWritten`. */
 export const AS_WRITTEN = "asWritten";
 
@@ -90,7 +93,8 @@ export function nestInline(parent: Node): Node {
     const opens = wanted
       // Closed because the one around it ended: it opens again at the next word.
       .filter((m) => !m.isInSet(kept) && !(piece.blank && DELIMITED.has(m.type.name)))
-      .sort((a, b) => lasts(b, i) - lasts(a, i));
+      // Of two that last as long, the underline: `x**<u>a</u>**` is not bold, `x<u>**a**</u>` is.
+      .sort((a, b) => lasts(b, i) - lasts(a, i) || Number(isTag(b)) - Number(isTag(a)));
     open = [...kept, ...opens];
     return piece.node.mark([...open, ...code]);
   });

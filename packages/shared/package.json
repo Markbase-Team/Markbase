@@ -82,6 +82,7 @@
     "@tiptap/extension-table-row": "^3.22.3",
     "@tiptap/extension-task-item": "^3.22.3",
     "@tiptap/extension-task-list": "^3.22.3",
+    "@tiptap/extension-underline": "3.27.1",
     "@tiptap/starter-kit": "^3.22.3",
     "diff": "^7.0.0",
     "js-yaml": "^4.1.0",

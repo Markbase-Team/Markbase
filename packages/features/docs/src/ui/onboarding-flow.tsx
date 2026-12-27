@@ -120,6 +120,7 @@ export function useOnboardingFlow({
   tourDoc,
   openTourDoc,
   onTourDoc,
+  playTourEdit,
 }: {
   vaultsPort: VaultsPort | null;
   defaultOpenerPort: DefaultOpenerPort | null;
@@ -136,6 +137,8 @@ export function useOnboardingFlow({
   openTourDoc: (doc: { id: string; title: string }) => void;
   /** It is the document on the screen. */
   onTourDoc: boolean;
+  /** Have its agent make the edit it kept for the tour. */
+  playTourEdit: (docId: string) => Promise<void>;
 }): {
   /** The account's first vault is on its way: a moment of nothing to show. */
   settingUp: boolean;
@@ -310,7 +313,7 @@ export function useOnboardingFlow({
   const dialogs = (
     <>
       {step === "tour" && tourDoc && (
-        <OnboardingTour userId={userId} surface={isDesktop ? "desktop" : "web"} docTitle={tourDoc.title} onDoc={onTourDoc} onDone={next} />
+        <OnboardingTour userId={userId} surface={isDesktop ? "desktop" : "web"} docTitle={tourDoc.title} onDoc={onTourDoc} playEdit={() => playTourEdit(tourDoc.id)} onDone={next} />
       )}
       <OnboardingDialog
         steps={onboarding?.steps ?? null}

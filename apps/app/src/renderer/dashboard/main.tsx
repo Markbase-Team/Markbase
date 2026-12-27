@@ -16,6 +16,7 @@ import { shell } from "../shell";
 import { desktopDocsPorts } from "./desktop-ports";
 import { DesktopNavigation } from "./desktop-navigation";
 import { DesktopRail } from "./desktop-rail";
+import { UpdateBanner, useWaitingUpdate } from "./update-banner";
 import "./dashboard.css";
 
 // The app, rendered here rather than fetched from the site.
@@ -101,12 +102,12 @@ function NotHereYet() {
 }
 
 /** The feature surface the current path names. */
-function Surface({ me }: { me: Me }) {
+function Surface({ me, notice }: { me: Me; notice: React.ReactNode }) {
   const { pathname } = useNavigation();
   const documents = pathname === DOCUMENTS || pathname.startsWith(`${DOCUMENTS}/`);
   if (!documents) return <NotHereYet />;
   return (
-    <DocsShell userId={me.owner_id} userName={me.owner_name} routing={routing} ports={ports}>
+    <DocsShell userId={me.owner_id} userName={me.owner_name} routing={routing} ports={ports} notice={notice}>
       <Resting />
     </DocsShell>
   );
@@ -125,6 +126,7 @@ function signIn(): void {
 
 function App() {
   const [phase, setPhase] = useState<Phase>({ kind: "loading" });
+  const update = useWaitingUpdate(bridge.updates);
 
   const load = useCallback(async () => {
     setPhase({ kind: "loading" });
@@ -190,7 +192,10 @@ function App() {
         onOpenSettings={bridge.onOpenSettings}
       />
       <SidebarInset className="min-w-0">
-        <Surface me={phase.me} />
+        <Surface
+          me={phase.me}
+          notice={update && <UpdateBanner version={update} onRestart={bridge.updates.restart} />}
+        />
       </SidebarInset>
     </SidebarProvider>
   );
