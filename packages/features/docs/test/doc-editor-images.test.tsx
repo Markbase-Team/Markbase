@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import "./ui/setup";
+import { readFileSync } from "node:fs";
 import { act, render, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Editor } from "@tiptap/core";
@@ -140,6 +141,7 @@ describe("Backspace at the start of a list item with an image", () => {
     press(editor, "Backspace");
     const joined = 'orderedList(listItem(paragraph("one")), listItem(paragraph("two"), paragraph(image), paragraph(image)))';
     expect(outline(editor)).toContain(joined);
+    expect(editor.state.selection.$from.nodeAfter?.attrs.alt).toBe("a");
     expect(reopened()).toContain(joined);
   });
 
@@ -155,6 +157,14 @@ describe("Backspace at the start of a list item with an image", () => {
     expect(outline(editor)).toContain(joined);
     expect(reopened()).toContain(joined);
     expect(editor.state.selection.$from.nodeAfter?.attrs.alt).toBe("b");
+  });
+
+  it("adds words right under a list to its last line, as before", async () => {
+    const editor = await open(`- ${IMG}\n\nafter\n`);
+    caretAfter(editor, "after");
+    editor.commands.setTextSelection(editor.state.selection.from - "after".length);
+    press(editor, "Backspace");
+    expect(outline(editor)).toContain('bulletList(listItem(paragraph(image, "after")))');
   });
 
   it("does the same from an empty line above the image", async () => {
@@ -191,6 +201,17 @@ describe("Backspace at the start of a list item with an image", () => {
     press(editor, "Backspace");
     expect(outline(editor)).toMatch(/^doc\(paragraph\(image\), paragraph\("x"\)/);
   });
+});
+
+it("draws an image in its line, so that a list's number is beside it and not below", async () => {
+  const editor = await open(`1. ${IMG}\n`);
+  const css = document.createElement("style");
+  // The website's typography first: it makes every image a block.
+  css.textContent = `.prose :where(img) { display: block; }\n${readFileSync(`${import.meta.dirname}/../src/ui/tiptap.css`, "utf8")}`;
+  document.head.append(css);
+  const { display, verticalAlign } = getComputedStyle(editor.view.dom.querySelector("img[alt=a]")!);
+  css.remove();
+  expect({ display, verticalAlign }).toEqual({ display: "inline-block", verticalAlign: "top" });
 });
 
 describe("the caret around an image", () => {

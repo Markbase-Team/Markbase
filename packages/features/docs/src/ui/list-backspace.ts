@@ -59,9 +59,6 @@ export const ListBackspace = Extension.create({
   priority: 1000,
   addKeyboardShortcuts() {
     const { editor } = this;
-    return {
-      // Right after `- ` made a list, Backspace gives the `- ` back.
-      Backspace: () => editor.commands.undoInputRule() || listBackspace(editor.state, editor.view.dispatch),
-    };
+    return { Backspace: () => listBackspace(editor.state, editor.view.dispatch) };
   },
 });
