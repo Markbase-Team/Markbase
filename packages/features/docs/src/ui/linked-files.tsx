@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, ChevronRight, Loader2, Search } from "lucide-react";
 import { api } from "@markbase/shared/api-client";
 import type { LinkedDoc, LinkedDocs } from "@markbase/shared/docs/doc-links";
@@ -8,8 +8,8 @@ import { folderOf } from "@markbase/shared/folders";
 import { intentFromClick, type OpenIntent } from "@markbase/shared/docs/workspace-tabs";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@markbase/ui/dialog";
 import { cn } from "@markbase/ui/utils";
-import { useActiveDocId } from "./active-doc";
 import { readLocalJson, removeLocal, writeLocalJson } from "./local-store";
+import { useDocAnswer } from "./use-doc-answer";
 
 /** The section under the open file never lists more than this. */
 const SHOWN = 5;
@@ -18,51 +18,16 @@ const PAGE = 50;
 
 type OpenDoc = (docId: string, title: string | undefined, intent: OpenIntent) => void;
 
-/**
- * PROTOTYPE: which of the two versions to show, while one is being chosen.
- * "highlight" marks linked files where they are in the list; "section" lists
- * them under the open file. The one not chosen is deleted, with this.
- */
-export function linkedFilesMode(): "highlight" | "section" {
-  return readLocalJson("mb:linkedFiles") === "highlight" ? "highlight" : "section";
-}
-
 function ask(docId: string, query: Record<string, string | number>): Promise<LinkedDocs> {
   const params = new URLSearchParams(Object.entries(query).map(([k, v]) => [k, String(v)]));
   return api.json<LinkedDocs>(`/api/v1/docs/${encodeURIComponent(docId)}/linked?${params}`, { cache: "no-store" });
 }
 
-/** The last answer for each document, so coming back to one does not make the list jump. */
-const lastAnswers = new Map<string, LinkedDocs>();
-
-function useLinked(docId: string, most: number): LinkedDocs | null {
-  const key = `${docId}:${most}`;
-  const [answer, setAnswer] = useState<{ key: string; linked: LinkedDocs } | null>(null);
-  useEffect(() => {
-    let left = false;
-    const load = () =>
-      ask(docId, { most })
-        .then((linked) => {
-          lastAnswers.set(key, linked);
-          if (!left) setAnswer({ key, linked });
-        })
-        // Offline, or a file only on this machine: the list goes without it.
-        .catch(() => {});
-    void load();
-    window.addEventListener("focus", load);
-    return () => {
-      left = true;
-      window.removeEventListener("focus", load);
-    };
-  }, [docId, key, most]);
-  return answer?.key === key ? answer.linked : (lastAnswers.get(key) ?? null);
-}
-
-function Direction({ doc, className }: { doc: LinkedDoc; className?: string }) {
+function Direction({ doc }: { doc: LinkedDoc }) {
   const [Icon, says] =
     doc.to && doc.from ? [ArrowLeftRight, "Linked both ways"] : doc.to ? [ArrowUpRight, "This file links to it"] : [ArrowDownLeft, "It links to this file"];
   return (
-    <span title={says} className={cn("shrink-0 text-muted-foreground", className)}>
+    <span title={says} className="shrink-0 text-muted-foreground">
       <Icon className="size-3.5" aria-hidden />
       <span className="sr-only">{says}</span>
     </span>
@@ -72,8 +37,8 @@ function Direction({ doc, className }: { doc: LinkedDoc; className?: string }) {
 const FOLDED_KEY = "mb:linkedFilesFolded";
 
 /** The open file's linked files, directly under it in the sidebar. */
-export function LinkedSection({ docId, title, indent, onOpenDoc }: { docId: string; title: string; indent: number; onOpenDoc: OpenDoc }) {
-  const linked = useLinked(docId, SHOWN + 1);
+export function LinkedSection({ docId, title, left, onOpenDoc }: { docId: string; title: string; /** Where the file's title starts, which this lines up with. */ left: number; onOpenDoc: OpenDoc }) {
+  const { answer: linked } = useDocAnswer<LinkedDocs>(docId, `linked?most=${SHOWN + 1}`);
   const [folded, setFolded] = useState(() => readLocalJson(FOLDED_KEY) === true);
   const [all, setAll] = useState(false);
   const section = useRef<HTMLLIElement>(null);
@@ -86,8 +51,9 @@ export function LinkedSection({ docId, title, indent, onOpenDoc }: { docId: stri
   // One more than the usual five takes the room "See all" would.
   const shown = linked.total > SHOWN + 1 ? linked.docs.slice(0, SHOWN) : linked.docs;
   return (
-    <li ref={section} className="mb-2 list-none pt-0.5 pr-1" style={{ paddingLeft: `${indent}px` }} data-testid="linked-files">
-      <div className="border-l-2 border-primary pl-1.5">
+    <li ref={section} className="mb-2 list-none pt-0.5 pr-1" style={{ paddingLeft: `${left}px` }} data-testid="linked-files">
+      {/* As thin and as grey as a folder's line: the lime is the open file's alone. */}
+      <div className="border-l pl-1.5">
         <button
           type="button"
           aria-expanded={!folded}
@@ -243,50 +209,4 @@ function LinkedDialog({ docId, title, counts, onOpenDoc, onClose }: { docId: str
       </DialogContent>
     </Dialog>
   );
-}
-
-// ---------------------------------------------------------------------------
-// The other version: linked files marked where they are in the list. Like
-// active-doc.ts, each row asks only about itself, so the tree is not redrawn.
-
-let marked: ReadonlyMap<string, LinkedDoc> = new Map();
-const listeners = new Set<() => void>();
-function mark(next: ReadonlyMap<string, LinkedDoc>): void {
-  marked = next;
-  for (const fn of listeners) fn();
-}
-function subscribe(fn: () => void): () => void {
-  listeners.add(fn);
-  return () => void listeners.delete(fn);
-}
-
-function MarkLinkedOf({ docId }: { docId: string }) {
-  const linked = useLinked(docId, 1000);
-  useEffect(() => {
-    mark(new Map(linked?.docs.map((d) => [d.id, d])));
-    return () => mark(new Map());
-  }, [linked]);
-  return null;
-}
-
-/** Keeps the marks right for the open document. */
-export function MarkLinked() {
-  const docId = useActiveDocId();
-  return docId ? <MarkLinkedOf docId={docId} /> : null;
-}
-
-/** Hands a row its link with the open document, if it has one. */
-export function IfLinked({ docId, children }: { docId: string; children: (linked: LinkedDoc | null) => ReactNode }) {
-  return children(useSyncExternalStore(subscribe, () => marked.get(docId) ?? null, () => null));
-}
-
-export function LinkedMark({ doc }: { doc: LinkedDoc }) {
-  return <Direction doc={doc} className="mr-2 group-hover:hidden" />;
-}
-
-/** On a shut folder: how many of the files in it are linked. */
-export function LinkedInside({ docIds }: { docIds: readonly string[] }) {
-  const count = useSyncExternalStore(subscribe, () => docIds.reduce((n, id) => n + (marked.has(id) ? 1 : 0), 0), () => 0);
-  if (count === 0) return null;
-  return <span className="mr-1 shrink-0 rounded-full bg-primary/50 px-1.5 text-[11px] leading-4 text-foreground dark:bg-primary/20">{count} linked</span>;
 }

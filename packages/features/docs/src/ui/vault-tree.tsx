@@ -9,7 +9,7 @@ import { useNavigation } from "@markbase/ui/navigation";
 import { cn } from "@markbase/ui/utils";
 import { LocalDate } from "./local-date";
 import { useActiveDocId, useIsActiveDoc } from "./active-doc";
-import { IfLinked, LinkedInside, LinkedMark, LinkedSection, linkedFilesMode, MarkLinked } from "./linked-files";
+import { LinkedSection } from "./linked-files";
 import {
   Bot,
   ChevronRight,
@@ -185,9 +185,11 @@ function IfActive({ docId, children }: { docId: string; children: (active: boole
   return children(useIsActiveDoc(docId));
 }
 
-/** Where a sidebar row starts: a folder's icon, and a file's title. A file lines up with the name of the folder it is in. */
-const folderIndent = (depth: number) => 6 + depth * 20;
-const fileIndent = (depth: number) => (depth === 0 ? 30 : 10 + depth * 20);
+/**
+ * Where a sidebar row, and so its highlight, starts. Each level is clear of the
+ * line down from the folder it is in, which is 14px into that folder's row.
+ */
+const rowStart = (depth: number) => 4 + depth * 20;
 
 /** First retry after the list request fails; later ones back off from here. */
 const LIST_RETRY_MS = 5_000;
@@ -414,7 +416,6 @@ export function VaultTree({
   const pathOfDoc = useMemo(() => new Map(docs.map((d) => [d.id, pathOf(d)])), [docs]);
   const collapsed = useMemo(() => arranged ?? new Set(docs.length > LONG_LIST ? allFolderPaths(root) : []), [arranged, docs.length, root]);
   const isOpen = (folder: string) => holding.has(folder) || !collapsed.has(folder);
-  const mode = linkedFilesMode();
 
   /**
    * Apply the moves the folder engine computed: every affected document's path is
@@ -594,24 +595,22 @@ export function VaultTree({
     const p = pathOf(doc);
     // No icon: it was the same on every row. The title starts where the name of
     // the folder it is in does, past that folder's icon (size-4) and its gap.
-    const indent = dense ? fileIndent(depth) : 40 + depth * 20;
+    const indent = dense ? (depth === 0 ? 30 : 10) : 40 + depth * 20;
     return (
       <IfActive key={doc.id} docId={doc.id}>
       {(active) => (
-      <IfLinked docId={doc.id}>
-      {(linked) => (
       <>
       <li
         data-doc-row={doc.id}
-        data-linked={linked ? "" : undefined}
         className={cn(
           "group flex items-center",
           // The open document wears the brand lime, faintly: "you are here"
           // without competing with the title.
-          active ? "bg-primary/35 dark:bg-primary/15" : linked ? "bg-muted hover:bg-sidebar-accent" : "hover:bg-muted",
-          dense && "mx-1 rounded-md",
+          active ? "bg-primary/35 dark:bg-primary/15" : "hover:bg-muted",
+          dense && "mr-1 rounded-md",
           drag?.path === p && "opacity-50"
         )}
+        style={dense ? { marginLeft: `${rowStart(depth)}px` } : undefined}
         aria-current={active ? "page" : undefined}
         draggable={!readOnly}
         onDragStart={() => !readOnly && setDrag({ kind: "doc", path: p })}
@@ -642,7 +641,7 @@ export function VaultTree({
         >
           {dense ? (
             // One line, so many fit. How it opens is a hover away.
-            <span className={cn("min-w-0 flex-1 truncate", active || linked ? "font-medium" : "text-foreground/80")}>{doc.title || "Untitled"}</span>
+            <span className={cn("min-w-0 flex-1 truncate", active ? "font-medium" : "text-foreground/80")}>{doc.title || "Untitled"}</span>
           ) : (
             <>
               <span className="min-w-0 flex-1 truncate">{doc.title || "Untitled"}</span>
@@ -652,7 +651,6 @@ export function VaultTree({
             </>
           )}
         </button>
-        {dense && linked && <LinkedMark doc={linked} />}
         {!readOnly && (
           <button
             type="button"
@@ -687,10 +685,8 @@ export function VaultTree({
           </button>
         )}
       </li>
-      {dense && active && mode === "section" && <LinkedSection docId={doc.id} title={doc.title} indent={indent} onOpenDoc={onOpenDoc} />}
+      {dense && active && <LinkedSection docId={doc.id} title={doc.title} left={rowStart(depth) + indent} onOpenDoc={onOpenDoc} />}
       </>
-      )}
-      </IfLinked>
       )}
       </IfActive>
     );
@@ -701,7 +697,6 @@ export function VaultTree({
       <>
         {node.folders.map((f) => {
           const open = isOpen(f.path);
-          const inside = open ? [] : filesUnder(paths, f.path).flatMap((p) => docsByPath.get(p) ?? []);
           const FolderIcon = open ? FolderOpen : Folder;
           return (
             // An open folder ends with a gap, so one group reads apart from the next.
@@ -709,9 +704,10 @@ export function VaultTree({
               <div
                 className={cn(
                   "group flex items-center",
-                  dense && "mx-1 rounded-md",
+                  dense && "mr-1 rounded-md",
                   dropTarget === f.path ? "bg-primary/30" : "hover:bg-muted"
                 )}
+                style={dense ? { marginLeft: `${rowStart(depth)}px` } : undefined}
                 draggable={!readOnly}
                 onDragStart={(e) => {
                   if (readOnly) return;
@@ -742,7 +738,7 @@ export function VaultTree({
                     "flex min-w-0 flex-1 items-center gap-2 text-left",
                     dense ? "py-1.5 pr-1.5 text-sm font-medium" : "py-2 pr-2 text-muted-foreground"
                   )}
-                  style={{ paddingLeft: `${dense ? folderIndent(depth) : 16 + depth * 20}px` }}
+                  style={{ paddingLeft: `${dense ? 6 : 16 + depth * 20}px` }}
                 >
                   {/* In the sidebar a folder, which turns into the arrow under the pointer. */}
                   {dense && <FolderIcon className="size-4 shrink-0 text-muted-foreground group-hover:hidden" aria-hidden />}
@@ -756,10 +752,9 @@ export function VaultTree({
                   <span className="min-w-0 flex-1 truncate">{f.name}</span>
                 </button>
                 {dense && !open && (
-                  <>
-                    {mode === "highlight" && <LinkedInside docIds={inside.map((d) => d.id)} />}
-                    <span className="mr-2 shrink-0 text-xs text-muted-foreground tabular-nums group-hover:hidden">{inside.length}</span>
-                  </>
+                  <span className="mr-2 shrink-0 text-xs text-muted-foreground tabular-nums group-hover:hidden">
+                    {filesUnder(paths, f.path).reduce((n, path) => n + docsByPath.get(path)!.length, 0)}
+                  </span>
                 )}
                 {!readOnly && (
                   <>
@@ -795,7 +790,7 @@ export function VaultTree({
               {open && (
                 <ul className="relative">
                   {/* Down from the folder's icon, past everything in it. */}
-                  {dense && <span className="absolute inset-y-0 w-px bg-border" style={{ left: `${folderIndent(depth) + 12}px` }} aria-hidden />}
+                  {dense && <span className="absolute inset-y-0 w-px bg-border" style={{ left: `${rowStart(depth) + 14}px` }} aria-hidden />}
                   {nodes(f, depth + 1)}
                 </ul>
               )}
@@ -877,7 +872,6 @@ export function VaultTree({
   return (
     <div className={dense ? "flex min-h-0 flex-1 flex-col" : "space-y-4"}>
       <KeepInSight pathOfDoc={pathOfDoc} heldFor={heldFor} onOpenDocAt={holdOpen} />
-      {dense && mode === "highlight" && <MarkLinked />}
       {/* One control, not two: with everything shut the only useful next move is
           to open it again. A separate disabled "expand all" beside it would be
           two buttons of which one is always dead. */}
