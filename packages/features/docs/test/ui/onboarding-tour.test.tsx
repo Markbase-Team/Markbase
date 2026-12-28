@@ -92,8 +92,14 @@ describe("OnboardingTour", () => {
     await waitFor(() => expect(playEdit).toHaveBeenCalledTimes(1));
     expect(track.mock.calls).toEqual([["tour.start", "web", { step: "link" }]]);
     expect(screen.queryByText("Your agent added a missing link")).toBeNull();
+    // While it types, the mark has its place on the page but is hidden.
+    const mark = link.querySelector<HTMLElement>(".doc-change-chip")!;
+    mark.style.visibility = "hidden";
     line.replaceWith(link);
     act(arrive);
+    await new Promise((done) => setTimeout(done, 200));
+    expect(screen.queryByText("Your agent added a missing link")).toBeNull();
+    mark.style.visibility = "";
     await at("link", "Your agent added a missing link");
     expect(playEdit).toHaveBeenCalledTimes(1);
     expect(track.mock.calls.filter((c) => c[0] === "tour.start")).toHaveLength(1);
