@@ -1,6 +1,7 @@
 import { supabase } from "@markbase/server/supabase";
 import { flagsFor } from "@markbase/server/flags";
-import { inKnowledge, type DreamCredit, type DreamPageStatus, type DreamRunStatus, type DreamRunSummary, type DreamSpending } from "@markbase/shared/docs";
+import type { DreamCredit, DreamPageStatus, DreamRunStatus, DreamRunSummary, DreamSpending } from "@markbase/shared/docs";
+import { hasFilesToDream } from "./dream-files";
 import { dreamPrice, markdreamConfigured, type DreamPrice } from "./markdream";
 import { accountMadeAt, awaitsDreamIntro } from "./users";
 import { listVaultsForUser } from "./vaults";
@@ -113,14 +114,9 @@ export async function spendingOf(ownerId: string): Promise<DreamSpending> {
 
 /** The vaults an account owns with something in them for a dream to read. */
 async function vaultsToRead(ownerId: string): Promise<string[]> {
-  const found = await Promise.all(
-    (await listVaultsForUser(ownerId)).map(async ({ id, kind }) => {
-      const { data, error } = await supabase.schema("docs").from("documents").select("path").eq("vault_id", id).is("deleted_at", null).eq("is_dream", false).limit(LISTED);
-      if (error) throw error;
-      return (data as { path: string | null }[]).some((d) => inKnowledge(d.path, kind)) ? [id] : [];
-    })
-  );
-  return found.flat();
+  const vaults = await listVaultsForUser(ownerId);
+  const found = await Promise.all(vaults.map((v) => hasFilesToDream(v.id)));
+  return vaults.filter((_, i) => found[i]).map((v) => v.id);
 }
 
 /** May this account start a dream, and what may it cost, in dollars? Null for one that has no limit. */

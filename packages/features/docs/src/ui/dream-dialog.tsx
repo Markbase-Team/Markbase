@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@markbase/ui/select";
 import { Switch } from "@markbase/ui/switch";
 import { RelativeTime } from "@markbase/ui/relative-time";
-import { CreditCard } from "./dream-credit";
+import { Bar, CreditCard } from "./dream-credit";
 import { refreshDocList } from "./doc-list-fetch";
 import type { VaultMeta } from "./new-vault-modal";
 import { dreamRunsPath, dreamSettingsPath } from "./use-has-dream";
@@ -250,8 +250,8 @@ export function DreamDialog({ vault, vaults, onVault, onClose, onFiles }: { vaul
               {!dream && !error && <Loader2 className="size-4 animate-spin text-muted-foreground" aria-label="Loading" />}
               {dream && (first ? !spent && <FirstDream vaultId={vault.id} kind={kind} /> : <p className="font-medium">{did ?? dreamLine(run)}</p>)}
               {part !== null && (
-                <div className="my-2.5 h-1.5 overflow-hidden rounded-full bg-foreground/10" aria-hidden>
-                  <div className="h-full rounded-full bg-foreground/75 transition-[width]" style={{ width: `${part * 100}%` }} />
+                <div className="my-2.5">
+                  <Bar part={part} />
                 </div>
               )}
               {run?.ended_at && (

@@ -38,15 +38,16 @@ export function offerLine({ left, total, ends_at }: DreamCredit, now?: Date): st
   return `${amount} until ${endsWhen(ends_at, now)}.`;
 }
 
+const endsSoon = (endsAt: string, now: Date) => new Date(endsAt).getTime() - now.getTime() < 2 * DAY_MS;
+
 /** Is it open, and nearly gone or over? */
 export const isLow = ({ state, left, total, ends_at }: DreamCredit, now = new Date()): boolean =>
-  state === "open" && (left < total * LOW || new Date(ends_at).getTime() - now.getTime() < 2 * DAY_MS);
+  state === "open" && (left < total * LOW || endsSoon(ends_at, now));
 
 /** What is left in a few words, for the sidebar. Null when there is nothing to spend. */
 export function creditTag(credit: DreamCredit, now = new Date()): string | null {
   if (credit.state !== "open") return null;
-  const soon = new Date(credit.ends_at).getTime() - now.getTime() < 2 * DAY_MS;
-  return soon ? endsLine(credit.ends_at, now).replace(/ at .*/, "") : `${dollars(credit.left)} left`;
+  return endsSoon(credit.ends_at, now) ? endsLine(credit.ends_at, now).replace(/ at .*/, "") : `${dollars(credit.left)} left`;
 }
 
 /** Why no dream can start, and what that does not touch. */
@@ -54,6 +55,15 @@ export function spentWords({ state, left, ends_at }: DreamCredit): { title: stri
   const stays = "You can't add more yet. Your documents and the pages your dreams wrote are all still here.";
   if (state === "over") return { title: `Your free credit ended on ${dayOf(new Date(ends_at))}`, text: stays };
   return { title: "Your free credit is used up", text: `${left >= 0.01 ? `The ${dollars(left)} left is too little for another dream. ` : ""}${stays}` };
+}
+
+/** A part of a whole, 0 to 1: what is left of a credit, how far a dream is. */
+export function Bar({ part }: { part: number }) {
+  return (
+    <div className="h-1.5 overflow-hidden rounded-full bg-foreground/10" aria-hidden>
+      <div className="h-full rounded-full bg-foreground/75 transition-[width]" style={{ width: `${Math.min(1, part) * 100}%` }} />
+    </div>
+  );
 }
 
 /** The credit: how much is left, until when, and that nothing else costs money. */
@@ -76,9 +86,7 @@ export function CreditCard({ credit, note }: { credit: DreamCredit; /** One more
             </p>
             <p className={cn(low ? "font-medium" : "text-muted-foreground")}>{endsLine(credit.ends_at)}</p>
           </div>
-          <div className="h-1.5 overflow-hidden rounded-full bg-foreground/10" aria-hidden>
-            <div className="h-full rounded-full bg-foreground/75" style={{ width: `${credit.total > 0 ? Math.min(100, (credit.left / credit.total) * 100) : 0}%` }} />
-          </div>
+          <Bar part={credit.total > 0 ? credit.left / credit.total : 0} />
         </>
       )}
       <p className="text-muted-foreground">

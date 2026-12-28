@@ -9,20 +9,9 @@ let rows: Row[] = [];
 let flags: string[] = [];
 let madeAt = new Date();
 
-/** The paths in each vault, and whether the account has yet to be told of dreams. */
-let files: Record<string, string[]> = {};
+/** The account's vaults, by whether a dream could read something in each, and whether it has yet to be told of dreams. */
+let vaults: Record<string, boolean> = {};
 let untold = true;
-
-function documents() {
-  let vault = "";
-  const q = {
-    select: () => q,
-    eq: (column: string, value: unknown) => (column === "vault_id" && (vault = String(value)), q),
-    is: () => q,
-    limit: async () => ({ data: files[vault].map((path) => ({ path })), error: null }),
-  };
-  return q;
-}
 
 /** docs.dream_runs, as far as these questions go. */
 function query() {
@@ -37,10 +26,11 @@ function query() {
   };
   return q;
 }
-vi.mock("@markbase/server/supabase", () => ({ supabase: { schema: () => ({ from: (table: string) => (table === "documents" ? documents() : query()) }) } }));
+vi.mock("@markbase/server/supabase", () => ({ supabase: { schema: () => ({ from: query }) } }));
 vi.mock("@markbase/server/flags", () => ({ flagsFor: async () => flags }));
 vi.mock("../src/server/users", () => ({ accountMadeAt: async () => madeAt, awaitsDreamIntro: async (_: string, since: Date) => untold && madeAt < since }));
-vi.mock("../src/server/vaults", () => ({ listVaultsForUser: async () => Object.keys(files).map((id) => ({ id, kind: id === "team" ? "team" : "personal" })) }));
+vi.mock("../src/server/vaults", () => ({ listVaultsForUser: async () => Object.keys(vaults).map((id) => ({ id })) }));
+vi.mock("../src/server/dream-files", () => ({ hasFilesToDream: async (id: string) => vaults[id] }));
 
 const { creditLeft, creditOf, isSecondRun, mayRun, spendingOf } = await import("../src/server/dream-runs");
 
@@ -51,7 +41,7 @@ const run = (over: Partial<Row> = {}): Row => ({ id: "r1", vault_id: "v1", statu
 beforeEach(() => {
   rows = [];
   flags = [];
-  files = {};
+  vaults = {};
   untold = true;
   madeAt = ago(1);
   vi.stubEnv("MARKDREAM_CREDIT", "1");
@@ -166,7 +156,7 @@ describe("what the app shows of a credit", () => {
   });
 
   it("names the vaults to offer an older account a dream of, once, while it has a credit and no dream", async () => {
-    files = { mine: ["Notes.md"], private: ["Private/Diary.md"], empty: [], team: ["Loose.md"] };
+    vaults = { mine: true, empty: false };
     madeAt = ago(100);
     vi.stubEnv("MARKDREAM_LIVE_SINCE", ago(1).toISOString());
     const offered = async () => (await spendingOf("me")).introduce;

@@ -158,6 +158,16 @@ export async function stillInKnowledge(vaultId: string, docIds: string[]): Promi
   return new Map(read.map((d) => [d.id as string, places.get(d.id)!.path ?? pathFollowingTitle(null, d.title)]));
 }
 
+/** Is there anything in a vault for a dream to read? */
+export async function hasFilesToDream(vaultId: string): Promise<boolean> {
+  for (let from = 0; ; from += BATCH) {
+    const { data, error } = await supabase.schema("docs").from("documents").select("id").eq("vault_id", vaultId).eq("is_dream", false).is("deleted_at", null).order("id").range(from, from + BATCH - 1);
+    if (error) throw error;
+    if (data.length > 0 && (await stillInKnowledge(vaultId, data.map((d) => d.id))).size > 0) return true;
+    if (data.length < BATCH) return false;
+  }
+}
+
 /** What a list says of a file the dream may read. */
 export interface FileToRead {
   title: string;

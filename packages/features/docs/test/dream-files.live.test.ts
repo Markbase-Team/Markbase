@@ -242,5 +242,15 @@ describe.skipIf(!URL || !KEY)("dream files (live)", () => {
       expect(await read()).not.toContain(tab);
       expect(await S.editAsDream(vault, tab, change)).toBe("not_found");
     });
+
+    it("a vault has something to read once a document is in its Knowledge", async () => {
+      const { hasFilesToDream } = await import("../src/server/dream-files");
+      const fresh = (await S.createVault({ owner_id: owner, name: `Fresh ${run}` })).id;
+      expect(await hasFilesToDream(fresh)).toBe(false);
+      const { doc } = (await (await call(H.createDocEndpoint, "POST", person(), undefined, { title: "Diary", content: "Mine.", path: "Private/Diary.md", vault_id: fresh })).json()) as { doc: { id: string } };
+      expect(await hasFilesToDream(fresh)).toBe(false);
+      await S.setDocumentPath(doc.id, "Diary.md");
+      expect(await hasFilesToDream(fresh)).toBe(true);
+    });
   });
 });
