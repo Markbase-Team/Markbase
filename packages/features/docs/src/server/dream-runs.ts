@@ -99,7 +99,7 @@ export async function creditOf(ownerId: string): Promise<DreamCredit | null> {
   return { state, left, total: dreamPrice().credit, ends_at: endsAt.toISOString() };
 }
 
-/** An account's credit, and what each of its dreams took from it, newest first. Charges only: what a run cost us is not said. */
+/** An account's credit, and what each of its dreams took from it, newest first. */
 export async function spendingOf(ownerId: string): Promise<DreamSpending> {
   const credit = await creditOf(ownerId);
   if (!credit) return { credit, introduce: [], dreams: [] };

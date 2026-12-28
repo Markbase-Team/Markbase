@@ -5,9 +5,11 @@ import { vi } from "vitest";
 interface Meta {
   display_name?: string;
   connect_modal_seen_at?: string;
+  dream_intro_answered_at?: string;
 }
 interface FakeUser {
   email: string;
+  created_at?: string;
   user_metadata: Meta | null;
 }
 let user: FakeUser | null = null;
@@ -31,7 +33,7 @@ vi.mock("@markbase/server/supabase", () => ({
   },
 }));
 
-const { getUserProfile, markConnectModalSeen } = await import("../src/server/users");
+const { awaitsDreamIntro, getUserProfile, markConnectModalSeen, markDreamIntroAnswered } = await import("../src/server/users");
 
 describe("connect modal seen, per account", () => {
   beforeEach(() => {
@@ -81,5 +83,33 @@ describe("connect modal seen, per account", () => {
     readError = null;
     writeError = { message: "rate limited" };
     await expect(markConnectModalSeen("u1")).rejects.toThrow("rate limited");
+  });
+});
+
+describe("the window about dreams, per account", () => {
+  const live = new Date("2027-01-01T00:00:00Z");
+  beforeEach(() => {
+    user = { email: "a@example.com", created_at: "2026-05-01T00:00:00Z", user_metadata: { display_name: "Ada" } };
+    readError = null;
+    writeError = null;
+    updates.length = 0;
+  });
+
+  it("is for an account that was there before dreams, until it answers", async () => {
+    expect(await awaitsDreamIntro("u1", live)).toBe(true);
+    await markDreamIntroAnswered("u1");
+    await markDreamIntroAnswered("u1");
+    expect(updates).toEqual([{ display_name: "Ada", dream_intro_answered_at: expect.any(String) }]);
+    expect(await awaitsDreamIntro("u1", live)).toBe(false);
+  });
+
+  it("is not for one that signed up after", async () => {
+    user!.created_at = "2027-01-02T00:00:00Z";
+    expect(await awaitsDreamIntro("u1", live)).toBe(false);
+  });
+
+  it("says when the account cannot be read", async () => {
+    readError = { message: "auth is down" };
+    await expect(awaitsDreamIntro("u1", live)).rejects.toThrow("auth is down");
   });
 });

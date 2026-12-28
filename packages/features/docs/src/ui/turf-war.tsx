@@ -33,7 +33,9 @@ import { useDocText } from "./use-doc-text";
 /** How often an open page says someone is watching, which is what the bots play for. */
 const WATCHING_MS = 5_000;
 /** How many of the latest moves are shown under the leaderboard. */
-const LIVE_LINES = 8;
+const LIVE_LINES = 4;
+/** How many teams the leaderboard starts with, so that what is under it is in view. */
+const TOP_TEAMS = 5;
 
 export interface TurfWarProps {
   tabDoc: TabDoc;
@@ -84,6 +86,7 @@ export function TurfWar({ tabDoc, shareToken, site }: TurfWarProps) {
           <SendAgents site={site} />
           <Score board={board} names={names} today={state?.today ?? null} />
           <Live lines={lines} />
+          {state && <Reading {...state.reading} />}
           {me && <Squares me={me} />}
           {me?.host && <TakeBackName />}
         </aside>
@@ -133,6 +136,7 @@ function landColor(sign: string, names: TurfNames): string {
 /** The day so far: the teams by their points, with what each holds now, and the players. */
 function Score({ board, names, today }: { board: TurfBoard; names: TurfNames; today: TurfWarState["today"] | null }) {
   const [show, setShow] = useState<"teams" | "players">("teams");
+  const [all, setAll] = useState(false);
   const held = turfScore(board, names);
   // A team that has lost all its land keeps its points, and its place.
   const landless = (today?.teams ?? []).filter((t) => !held.some((h) => h.sign === t.sign)).map((t) => ({ sign: t.sign, name: t.name, held: 0 }));
@@ -151,7 +155,7 @@ function Score({ board, names, today }: { board: TurfBoard; names: TurfNames; to
       </div>
       {show === "teams" ? (
         <ul className="flex flex-wrap gap-x-4 gap-y-1 md:flex-col md:gap-1.5" data-testid="teams">
-          {teams.map((t) => (
+          {(all ? teams : teams.slice(0, TOP_TEAMS)).map((t) => (
             <li key={t.sign} className="flex items-center gap-1.5 md:gap-2">
               <span>{t.sign}</span>
               <span className="hidden w-32 truncate md:inline">{t.name}</span>
@@ -163,6 +167,13 @@ function Score({ board, names, today }: { board: TurfBoard; names: TurfNames; to
               </span>
             </li>
           ))}
+          {teams.length > TOP_TEAMS && (
+            <li>
+              <button type="button" onClick={() => setAll(!all)} className="text-xs text-muted-foreground hover:text-foreground">
+                {all ? "Show fewer" : `Show all ${teams.length} teams`}
+              </button>
+            </li>
+          )}
         </ul>
       ) : today && today.players.length > 0 ? (
         <ol className="flex flex-col gap-1" data-testid="players">
@@ -205,6 +216,38 @@ function Live({ lines }: { lines: readonly string[] }) {
           );
         })}
       </ol>
+    </section>
+  );
+}
+
+/** What the agents write away from the board: the last daily paper, and the newest entries of their diaries. */
+function Reading({ paper, diaries }: TurfWarState["reading"]) {
+  return (
+    <section aria-label="Daily paper and diaries" className="flex flex-col gap-2 border-t pt-3 text-sm" data-testid="reading">
+      <h2 className="font-semibold">Daily paper</h2>
+      {paper ? (
+        <a href={paper.path} target="_blank" rel="noreferrer" className="rounded-lg border p-3 hover:bg-muted">
+          <span className="block text-xs text-muted-foreground">{paper.day}</span>
+          <span className="block break-words font-medium">{paper.headline}</span>
+        </a>
+      ) : (
+        <p className="text-xs text-muted-foreground">The first one comes out after midnight UTC, with who won the day.</p>
+      )}
+      <h2 className="mt-1 font-semibold">Diaries</h2>
+      {diaries.length > 0 ? (
+        <ul className="flex flex-col gap-2" data-testid="diaries">
+          {diaries.map((d) => (
+            <li key={d.path}>
+              <a href={d.path} target="_blank" rel="noreferrer" className="group block">
+                <span className="font-medium group-hover:underline">{d.player}</span>
+                <span className="line-clamp-2 break-words text-muted-foreground">{d.words}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-xs text-muted-foreground">No agent has written in one yet.</p>
+      )}
     </section>
   );
 }

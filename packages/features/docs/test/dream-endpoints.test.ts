@@ -13,6 +13,8 @@ let configured = true;
 const startDream = vi.fn();
 const checkDream = vi.fn();
 const startOwnDream = vi.fn();
+const spendingOf = vi.fn();
+const markDreamIntroAnswered = vi.fn();
 const saveOwnDream = vi.fn();
 const setDocumentPath = vi.fn(async () => {});
 const convertFolderToVault = vi.fn(async () => ({ vault: VAULT, moved: 1 }));
@@ -28,6 +30,7 @@ vi.mock("../src/server/dream-runs", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/server/dream-runs")>()),
   hasDream: async () => configured || ran.length > 0,
   runsOf: async () => ran,
+  spendingOf: (userId: string) => spendingOf(userId),
   creditOf: async (userId: string) => ({ state: "open", left: 0.5, total: 1, ends_at: `of ${userId}` }),
 }));
 vi.mock("../src/server/dream-files", async (importOriginal) => ({
@@ -48,6 +51,7 @@ vi.mock("../src/server/documents", async (importOriginal) => ({
   listDocumentsForUser: async () => [{ path: "Private/work/a.md" }, { path: "home/b.md" }, { path: null }],
 }));
 vi.mock("../src/server/members", () => ({ getDocAccess: async () => ({ capability: "editor", team: false }), teamDocs: async () => new Set(), setMemberPath: async () => true, removeMember: async () => true }));
+vi.mock("../src/server/users", async (importOriginal) => ({ ...(await importOriginal<typeof import("../src/server/users")>()), markDreamIntroAnswered: (id: string) => markDreamIntroAnswered(id) }));
 vi.mock("../src/server/links", () => ({ getLinkByToken: async () => null }));
 vi.mock("../src/server/owner-name", () => ({ ownerDisplayName: async () => "Jessie" }));
 vi.mock("@markbase/server/db/agent-sessions", async (importOriginal) => ({
@@ -56,7 +60,7 @@ vi.mock("@markbase/server/db/agent-sessions", async (importOriginal) => ({
 }));
 
 const { vaultDreamEndpoint, startDreamEndpoint, docDreamEndpoint, dreamDoneEndpoint, dreamResultEndpoint } = await import("../src/handlers/dream");
-const { listFindingsEndpoint, listPagesEndpoint, listRunsEndpoint, readPageEndpoint, readRunEndpoint, startOwnRunEndpoint, startRunEndpoint, stopRunEndpoint } = await import("../src/handlers/dream-runs");
+const { answerIntroEndpoint, listFindingsEndpoint, listPagesEndpoint, listRunsEndpoint, readPageEndpoint, readRunEndpoint, readSpendingEndpoint, startOwnRunEndpoint, startRunEndpoint, stopRunEndpoint } = await import("../src/handlers/dream-runs");
 const { createDocEndpoint, renameDocEndpoint } = await import("../src/handlers/documents");
 const { convertFolderToVaultEndpoint } = await import("../src/handlers/vaults");
 
@@ -103,6 +107,25 @@ describe("the calls everyone runs a dream with", () => {
 
   it("tells the vault's owner what is left of their credit", async () => {
     expect((await call(listRunsEndpoint, PERSON, "vault_1")).body).toMatchObject({ starts: true, credit: { state: "open", left: 0.5, total: 1, ends_at: "of owner_1" } });
+  });
+
+  it("tells an account its credit, and nothing where there are no dreams", async () => {
+    const spending = { credit: null, introduce: ["vault_1"], dreams: [] };
+    spendingOf.mockReset().mockResolvedValueOnce(spending).mockRejectedValueOnce(new Error("select dream_runs: timeout"));
+    expect(await call(readSpendingEndpoint, PERSON, "")).toEqual({ status: 200, body: spending });
+    expect(spendingOf).toHaveBeenCalledWith("owner_1");
+    const failed = await call(readSpendingEndpoint, PERSON, "");
+    expect(failed.status).toBe(500);
+    expect(JSON.stringify(failed.body)).not.toContain("timeout");
+    configured = false;
+    expect(await call(readSpendingEndpoint, PERSON, "")).toEqual({ status: 200, body: { credit: null, introduce: [], dreams: [] } });
+  });
+
+  it("notes that a person was told of dreams", async () => {
+    markDreamIntroAnswered.mockReset().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("auth is down"));
+    expect(await call(answerIntroEndpoint, PERSON, "")).toEqual({ status: 200, body: { ok: true } });
+    expect(markDreamIntroAnswered).toHaveBeenCalledWith("owner_1");
+    expect((await call(answerIntroEndpoint, PERSON, "")).status).toBe(500);
   });
 
   it("shows the runs its owner did on their computer, where the instance can do none", async () => {

@@ -4,10 +4,25 @@ import type { CreditRun } from "../src/server/dream-runs";
 // An account's credit for dreams: given once, for a week, over all its vaults,
 // and a limit on what all accounts together may cost in a day.
 
-type Row = CreditRun & { owner_id: string; started_at: string };
+type Row = CreditRun & { owner_id: string; started_at: string; vaults?: { name: string } | null };
 let rows: Row[] = [];
 let flags: string[] = [];
 let madeAt = new Date();
+
+/** The paths in each vault, and whether the account has yet to be told of dreams. */
+let files: Record<string, string[]> = {};
+let untold = true;
+
+function documents() {
+  let vault = "";
+  const q = {
+    select: () => q,
+    eq: (column: string, value: unknown) => (column === "vault_id" && (vault = String(value)), q),
+    is: () => q,
+    limit: async () => ({ data: files[vault].map((path) => ({ path })), error: null }),
+  };
+  return q;
+}
 
 /** docs.dream_runs, as far as these questions go. */
 function query() {
@@ -17,15 +32,17 @@ function query() {
     eq: (column: string, value: unknown) => ((found = column === "free" ? found : found.filter((r) => r[column as keyof Row] === value)), q),
     gt: (_: string, value: string) => ((found = found.filter((r) => r.started_at > value)), q),
     order: (column: "started_at" | "id") => (column === "started_at" && found.sort((a, b) => a.started_at.localeCompare(b.started_at) || a.id.localeCompare(b.id)), q),
+    limit: () => q,
     then: (done: (answer: { data: Row[]; error: null }) => void) => done({ data: found, error: null }),
   };
   return q;
 }
-vi.mock("@markbase/server/supabase", () => ({ supabase: { schema: () => ({ from: query }) } }));
+vi.mock("@markbase/server/supabase", () => ({ supabase: { schema: () => ({ from: (table: string) => (table === "documents" ? documents() : query()) }) } }));
 vi.mock("@markbase/server/flags", () => ({ flagsFor: async () => flags }));
-vi.mock("../src/server/users", () => ({ accountMadeAt: async () => madeAt }));
+vi.mock("../src/server/users", () => ({ accountMadeAt: async () => madeAt, awaitsDreamIntro: async (_: string, since: Date) => untold && madeAt < since }));
+vi.mock("../src/server/vaults", () => ({ listVaultsForUser: async () => Object.keys(files).map((id) => ({ id, kind: id === "team" ? "team" : "personal" })) }));
 
-const { creditLeft, creditOf, isSecondRun, mayRun } = await import("../src/server/dream-runs");
+const { creditLeft, creditOf, isSecondRun, mayRun, spendingOf } = await import("../src/server/dream-runs");
 
 const DAY = 24 * 60 * 60_000;
 const ago = (days: number) => new Date(Date.now() - days * DAY);
@@ -34,6 +51,8 @@ const run = (over: Partial<Row> = {}): Row => ({ id: "r1", vault_id: "v1", statu
 beforeEach(() => {
   rows = [];
   flags = [];
+  files = {};
+  untold = true;
   madeAt = ago(1);
   vi.stubEnv("MARKDREAM_CREDIT", "1");
   vi.stubEnv("MARKDREAM_RATE", "");
@@ -127,5 +146,40 @@ describe("may an account start a dream", () => {
     vi.stubEnv("MARKDREAM_AGENT_LIMIT", "");
     rows[1].started_at = ago(1.1).toISOString();
     expect(await mayRun("me")).toEqual({ most: expect.closeTo(0.7) });
+  });
+});
+
+describe("what the app shows of a credit", () => {
+  it("is what each dream took from it, also in a vault that is gone", async () => {
+    vi.stubEnv("MARKDREAM_CREDIT", "6");
+    vi.stubEnv("MARKDREAM_RATE", "2");
+    rows = [run({ cost: 0.5, vaults: { name: "Work" } }), run({ id: "r2", status: "running", cost: null, vaults: null })];
+    const spending = await spendingOf("me");
+    expect(spending.credit?.left).toBe(5);
+    expect(spending.dreams.map((d) => [d.vault, d.status, d.charged])).toEqual([["Work", "completed", 1], [null, "running", 0]]);
+    expect(Object.keys(spending.dreams[0]).sort()).toEqual(["charged", "id", "started_at", "status", "vault"]);
+  });
+
+  it("is nothing for an account with no limit", async () => {
+    flags = ["unlimited-dreams"];
+    expect(await spendingOf("me")).toEqual({ credit: null, introduce: [], dreams: [] });
+  });
+
+  it("names the vaults to offer an older account a dream of, once, while it has a credit and no dream", async () => {
+    files = { mine: ["Notes.md"], private: ["Private/Diary.md"], empty: [], team: ["Loose.md"] };
+    madeAt = ago(100);
+    vi.stubEnv("MARKDREAM_LIVE_SINCE", ago(1).toISOString());
+    const offered = async () => (await spendingOf("me")).introduce;
+    expect(await offered()).toEqual(["mine"]);
+    untold = false;
+    expect(await offered()).toEqual([]);
+    untold = true;
+    rows = [run()];
+    expect(await offered()).toEqual([]);
+    rows = [];
+    vi.stubEnv("MARKDREAM_LIVE_SINCE", ago(8).toISOString());
+    expect(await offered()).toEqual([]);
+    madeAt = ago(1);
+    expect(await offered()).toEqual([]);
   });
 });
