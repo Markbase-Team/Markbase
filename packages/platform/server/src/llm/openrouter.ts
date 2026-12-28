@@ -73,8 +73,10 @@ const REFUSED = new Set([401, 402, 403]);
 // (stop, try later) from "this question failed" (count it against the item).
 //
 // `model` asks a model other than the instance's own, at that model's own
-// temperature: some take no other.
-export async function askJson<T>(messages: ChatMessage[], asked: { model?: string } = {}): Promise<ModelAnswer<T>> {
+// temperature: some take no other. `atMost` is for a short answer: the model
+// writes no more tokens than that, and does not think first, which is paid for
+// as output and would use them up.
+export async function askJson<T>(messages: ChatMessage[], asked: { model?: string; atMost?: number } = {}): Promise<ModelAnswer<T>> {
   const apiKey = process.env.OPENROUTER_API_KEY;
   if (!apiKey) return { ok: false, why: "refused", detail: "OPENROUTER_API_KEY is not set" };
   const model = asked.model || process.env.OPENROUTER_MODEL || DEFAULT_MODEL;
@@ -97,6 +99,7 @@ export async function askJson<T>(messages: ChatMessage[], asked: { model?: strin
           model,
           messages,
           ...(asked.model ? {} : { temperature: 0 }),
+          ...(asked.atMost ? { max_tokens: asked.atMost, reasoning: { enabled: false } } : {}),
           response_format: { type: "json_object" },
         }),
       });

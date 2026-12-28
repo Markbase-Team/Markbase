@@ -25,6 +25,12 @@ export interface DocStore {
   /** `images` are the names (`refNames`) of the images added here since the last save, and not only heard of from others. */
   save(docId: string, snapshot: Uint8Array, images?: string[]): Promise<void>;
   /**
+   * `save` for a page that may be gone before it is answered: `update` holds
+   * only what was not saved yet, since a browser lets little outlive its page.
+   * Only for a store that merges what it is given; one that does not leaves it out.
+   */
+  saveLeaving?(docId: string, update: Uint8Array, images?: string[]): Promise<void>;
+  /**
    * The snapshot if it is newer than what this client has been given, null when
    * there is nothing newer. A store that cannot tell leaves it out, and a
    * session catching up loads the whole document. Rejects when it cannot ask.
@@ -70,15 +76,27 @@ export const CATCH_UP_ORIGIN: Origin = "catch-up";
  *
  * A snapshot is the WHOLE document, and a Y.Doc emits an update per transaction —
  * so saving on every update meant typing uploaded the entire document, over and
- * over, from whichever peer you were typing in. The delta still goes out
- * immediately (it is tiny, and it is what other peers need to stay live); only
- * the durable copy waits.
+ * over, from whichever peer you were typing in. The delta goes out far sooner
+ * (SEND_EVERY_MS: it is tiny, and it is what other peers need to stay live);
+ * only the durable copy waits this long.
  *
  * The cap matters as much as the pause: without it, someone typing steadily for
  * a minute would never persist at all.
  */
 const SAVE_QUIET_MS = 800;
 const SAVE_MAX_WAIT_MS = 5_000;
+
+/**
+ * The least time between two live sends from one session: at most four a second.
+ *
+ * Every send is counted (and billed) once for the sender and once for each
+ * reader, and a Y.Doc emits an update per keystroke, so four people typing sent
+ * 170 messages a second. The first edit after a pause goes out at once; what
+ * is typed in the next quarter second goes together. Nothing waits that long
+ * to be safe: closing the session, or `flush` when the tab is hidden, sends
+ * what is waiting, and the save carries it too.
+ */
+export const SEND_EVERY_MS = 250;
 
 export class SyncSession {
   private closed = false;
@@ -88,8 +106,10 @@ export class SyncSession {
     readonly doc: Y.Doc,
     private readonly store: DocStore,
     private readonly unsubscribe: () => void,
-    /** Write any snapshot still waiting on the debounce below. */
-    private readonly flushSave: () => void
+    /** Send and write whatever is still waiting on the timers below. */
+    private readonly flushWaiting: (leaving?: boolean) => void,
+    /** Write again what a failed save left unwritten. */
+    private readonly retrySave: () => void,
   ) {}
 
   /**
@@ -148,21 +168,38 @@ export class SyncSession {
       else before ??= names();
     });
 
-    const flushSave = (): void => {
+    let saveFailed = false;
+    /** Saves not answered yet, each by the images it names: the page takes them with it if it goes. */
+    const saving = new Set<string[]>();
+    /** What the store is known to hold. */
+    let saved = Y.encodeStateVector(doc);
+    const flushSave = (leaving = false): void => {
       if (saveTimer !== null) {
         clearTimeout(saveTimer);
         saveTimer = null;
       }
-      if (pendingSince === 0) return; // nothing waiting
+      if (pendingSince === 0 && !saveFailed && !(leaving && saving.size > 0)) return; // nothing waiting
       pendingSince = 0;
+      saveFailed = false;
       endRun();
-      const images = [...added];
+      const images = [...added, ...(leaving ? [...saving].flat() : [])];
       added = new Set();
-      // Fire-and-forget persist. One that failed is told again with the next.
-      void store.save(docId, snapshot(doc), images).catch((e) => {
-        for (const n of images) added.add(n);
-        throw e;
-      });
+      // Fire-and-forget persist. One that failed is told again with the next,
+      // or when the connection is back (catchUp), whichever is first.
+      const holds = Y.encodeStateVector(doc);
+      const last = leaving && store.saveLeaving !== undefined;
+      if (!last) saving.add(images);
+      const write = last ? store.saveLeaving!(docId, Y.encodeStateAsUpdate(doc, saved), images) : store.save(docId, snapshot(doc), images);
+      void write
+        .then(
+          () => void (saved = holds),
+          (e) => {
+            for (const n of images) added.add(n);
+            saveFailed = true;
+            throw e;
+          },
+        )
+        .finally(() => saving.delete(images));
     };
 
     const scheduleSave = (): void => {
@@ -173,18 +210,37 @@ export class SyncSession {
         return;
       }
       if (saveTimer !== null) clearTimeout(saveTimer);
-      saveTimer = setTimeout(flushSave, SAVE_QUIET_MS);
+      saveTimer = setTimeout(() => flushSave(), SAVE_QUIET_MS);
+    };
+
+    let unsent: Uint8Array[] = [];
+    let sendTimer: ReturnType<typeof setTimeout> | null = null;
+    const send = (): void => {
+      if (sendTimer !== null) clearTimeout(sendTimer);
+      sendTimer = null;
+      if (unsent.length === 0) return;
+      const update = unsent.length === 1 ? unsent[0] : Y.mergeUpdates(unsent);
+      unsent = [];
+      // Not awaited: this is typing, and the implementation reports its own failures.
+      void pubsub.publish(docId, update);
+      sendTimer = setTimeout(send, SEND_EVERY_MS);
     };
 
     doc.on("update", (update: Uint8Array, origin: Origin) => {
       if (heard(origin)) return;
-      // Live, immediately: it is a few bytes. Not awaited — this is a keystroke,
-      // and the implementation reports its own failures.
-      void pubsub.publish(docId, update);
+      unsent.push(update);
+      if (sendTimer === null) send(); // live: at once, or with what else is typed this quarter second
       scheduleSave(); // durable, shortly: it is the whole document
     });
 
-    session = new SyncSession(docId, doc, store, unsubscribe, flushSave);
+    const flushWaiting = (leaving = false): void => {
+      send();
+      flushSave(leaving);
+    };
+    const retrySave = (): void => {
+      if (saveFailed) flushSave();
+    };
+    session = new SyncSession(docId, doc, store, unsubscribe, flushWaiting, retrySave);
     return session;
   }
 
@@ -203,6 +259,7 @@ export class SyncSession {
       const newer = await (this.store.loadNewer ? this.store.loadNewer(this.docId) : this.store.load(this.docId));
       if (this.closed) return false;
       if (newer) Y.applyUpdate(this.doc, newer, live ? REMOTE : CATCH_UP_ORIGIN);
+      this.retrySave(); // the store answers again
       return true;
     } catch (e) {
       console.warn(`[crdt] ${this.docId} may be behind: ${e instanceof Error ? e.message : String(e)}`);
@@ -211,20 +268,22 @@ export class SyncSession {
   }
 
   /**
-   * Write a pending snapshot now instead of waiting out the debounce.
+   * Send and write what is waiting now instead of waiting out the timers.
    *
-   * For changes that aren't typing and shouldn't be coalesced with it — the
+   * `leaving` for a page that may be gone before the save is answered.
+   *
+   * Also for changes that aren't typing and shouldn't be coalesced with it — the
    * open-time reconcile between a vault file and the cloud, say, which has to be
    * durable before anything else looks at the store.
    */
-  flush(): void {
-    this.flushSave();
+  flush({ leaving = false } = {}): void {
+    this.flushWaiting(leaving);
   }
 
-  /** Stop syncing. Anything the debounce was holding is written first. */
+  /** Stop syncing. Anything still waiting is sent and written first. */
   close(): void {
     this.closed = true;
-    this.flushSave();
+    this.flushWaiting();
     this.unsubscribe();
   }
 }

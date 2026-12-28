@@ -40,6 +40,8 @@ export interface ApiTransportRequest {
    * when none was. A transport that is not a browser fetch ignores this.
    */
   credentials: "omit" | "include";
+  /** Let the request outlive the page (`fetch`'s own). A transport that is not a browser fetch ignores this. */
+  keepalive?: boolean;
 }
 
 /**
@@ -126,6 +128,7 @@ class ApiClient {
       body: init.body,
       cache: init.cache,
       credentials: auth ? "omit" : "include",
+      ...(init.keepalive && { keepalive: true }),
     });
   }
 
@@ -137,6 +140,7 @@ class ApiClient {
       body: req.body,
       cache: req.cache,
       credentials: req.credentials,
+      ...(req.keepalive && { keepalive: true }),
     };
     return fetch(`${this.base}${req.path}`, init);
   }

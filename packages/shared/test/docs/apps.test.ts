@@ -3,6 +3,7 @@ import { agentTools } from "../../src/docs/agent-tools";
 import { EMBED_TOOLS, appApp } from "../../src/docs/apps/app-app";
 import { EMBED_READY_MESSAGE } from "../../src/embed-cookies";
 import { CHANGES_APP_URI, SETTLE_CONFLICT_TOOL, SHOW_CHANGES_TOOL, changesApp, changesAppHtml } from "../../src/docs/apps/changes-app";
+import { DOC_TEXT_JS, DOC_VIEW_JS } from "../../src/docs/apps/doc-view";
 import { DOC_APP_TOOLS, DOC_APP_URI, docApp, docAppHtml } from "../../src/docs/apps/doc-app";
 import { VIEW_LIB_JS, scriptJson } from "../../src/docs/apps/page";
 import { START_APP_URI, startApp, startAppHtml } from "../../src/docs/apps/start-app";
@@ -171,7 +172,8 @@ describe("the cards and the tools they show", () => {
     const doc = docApp("https://markbase.so/dashboard/documents/");
     const start = startApp({ docUrlPrefix: "https://markbase.so/dashboard/documents/", documentsUrl: "https://markbase.so/dashboard/documents" });
     expect(doc.uri).toBe(DOC_APP_URI);
-    expect(doc.tools).toEqual(["docs_readDoc", "docs_createDoc"]);
+    // Not docs_readDoc: an agent reads before and after an edit, and each read was one more card.
+    expect(doc.tools).toEqual(["docs_createDoc"]);
     expect(start.uri).toBe(START_APP_URI);
     expect(start.tools).toEqual(["docs_getStarted"]);
     expect(new Set([doc.uri, start.uri]).size).toBe(2);
@@ -196,10 +198,17 @@ describe("the change card", () => {
     });
   });
 
+  it("has the whole document in it, read when it is opened", () => {
+    expect(app.html).toContain('mb.callTool("docs_readDoc", { id: id })');
+    expect(app.html).toContain("Show document");
+    // Its [[links]] are read as titles, as in the document card.
+    expect(app.html).toContain("setWikiLinks(result.data.links);\n    return { html:");
+  });
+
   it("is asked for once, after the last edit, wherever the agent reads about editing", () => {
     const describe = (name: string) => agentTools().find((t) => t.name === name)?.description ?? "";
     expect(describe("docs_editDoc")).toContain("call `docs_showChanges` once");
-    expect(describe(SHOW_CHANGES_TOOL)).toMatch(/Not after each edit/);
+    expect(describe(SHOW_CHANGES_TOOL)).toMatch(/as your last call.*not after each edit/);
     expect(MCP_INSTRUCTIONS).toContain("call docs_showChanges once");
   });
 });
@@ -382,3 +391,18 @@ describe("a card that frames the app, where the host may block it", () => {
   });
 });
 
+describe("the top of a document's card", () => {
+  const withoutTitle = new Function(`${DOC_TEXT_JS}; return withoutTitle;`)() as (content: string, title: string) => string;
+
+  it("says the title once: a first heading that repeats it is left out", () => {
+    expect(withoutTitle("# Launch plan\n\nBeta opens.", "Launch plan").trim()).toBe("Beta opens.");
+    expect(withoutTitle("# Launch plan", "Launch plan")).toBe("");
+    expect(withoutTitle("# Another heading\n\nBeta opens.", "Launch plan")).toBe("# Another heading\n\nBeta opens.");
+    expect(withoutTitle("Beta opens.\n\n# Launch plan", "Launch plan")).toBe("Beta opens.\n\n# Launch plan");
+  });
+
+  it("counts versions from 1, as the app does, and does not show the reader's own role", () => {
+    expect(DOC_VIEW_JS).toContain('"Version " + (doc.version + 1)');
+    expect(DOC_VIEW_JS).not.toMatch(/capability|ROLES|Owner/);
+  });
+});

@@ -13,6 +13,7 @@ import {
   retitleLeadingH1,
   setMarkdown,
   accountOf,
+  versionCount,
 } from "@markbase/shared/docs";
 import {
   adoptedFileActor,
@@ -303,6 +304,9 @@ export const readDocEndpoint = endpoint({
       ? readDocCrdt(id, auth.doc.content, (doc) => ({
           content: getMarkdown(doc),
           doc_json: docJsonOf(doc),
+          // The newest version, by the index docs_docAt and docs_restoreDoc take.
+          // The row's own `version` is from before history was in the CRDT: always 0.
+          version: Math.max(versionCount(doc) - 1, 0),
           // Track changes: what is not accepted yet, and who did it. For
           // those who can edit; a viewer reads the text as it stands, and
           // their agent is told which of it nobody has confirmed.
@@ -311,6 +315,7 @@ export const readDocEndpoint = endpoint({
       : Promise.resolve({
           content: auth.doc.content,
           doc_json: emptyDocJson(),
+          version: auth.doc.version,
           review: null,
         }),
     // Whoever has the page open sees the agent arrive, before it changes anything.
@@ -326,10 +331,10 @@ export const readDocEndpoint = endpoint({
   if (viaMcp(req)) {
     // The note about unconfirmed text is first: an app may cut a long answer short.
     const links = await linksForAgent(req, auth, derived.content);
-    return json({ ...review, doc: { ...forAgent({ ...auth.doc, content: derived.content }), url }, ...(links.length > 0 && { links }), capability: auth.capability, tabs });
+    return json({ ...review, doc: { ...forAgent({ ...auth.doc, content: derived.content, version: derived.version }), url }, ...(links.length > 0 && { links }), capability: auth.capability, tabs });
   }
   return json({
-    doc: { ...auth.doc, url, content: derived.content, doc_json: derived.doc_json },
+    doc: { ...auth.doc, url, content: derived.content, version: derived.version, doc_json: derived.doc_json },
     ...review,
     capability: auth.capability,
     tabs,

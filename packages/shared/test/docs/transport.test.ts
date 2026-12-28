@@ -1,10 +1,10 @@
-import { describe, it, expect, vi } from "vitest";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { createDoc, getMarkdown, setMarkdown } from "../../src/docs/crdt";
 import { mergeSnapshot } from "../../src/docs/crdt-merge";
 import { restore, snapshot } from "../../src/docs/sync";
 import { VersionTracker } from "../../src/docs/version-tracker";
 import { checkpoint, listVersions, versionContent, versionCount } from "../../src/docs/versions";
-import { SyncSession, type DocStore, type DocPubSub } from "../../src/docs/transport";
+import { SEND_EVERY_MS, SyncSession, type DocStore, type DocPubSub } from "../../src/docs/transport";
 
 // In-memory store + pub/sub so the sync lifecycle is testable without Supabase.
 // The store is async, mirroring a real backend.
@@ -59,8 +59,8 @@ describe("SyncSession: persistence", () => {
 
     // A snapshot is the WHOLE document; typing must not upload it per edit.
     expect(store.saves).toBe(afterOpen);
-    // But every edit goes out live — that is what other peers need.
-    expect(bus.publishes).toBe(2);
+    // But the first goes out live at once: that is what other peers need.
+    expect(bus.publishes).toBe(1);
 
     // And nothing is lost: closing writes whatever the debounce was holding.
     a.close();
@@ -216,5 +216,98 @@ describe("SyncSession: a missed update", () => {
     bus.publish("gap", updates[1]); // the first never arrived
     await vi.waitFor(() => expect(getMarkdown(reader.doc)).toBe("one two three\n"));
     reader.close();
+  });
+});
+
+// A send is billed once for the sender and once for each reader, so typing
+// goes out at most four times a second, and nothing typed may wait to be lost.
+describe("SyncSession: how often typing is sent", () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  async function two(store: DocStore = new FakeStore()) {
+    const bus = new FakeBus();
+    const a = await SyncSession.open("t", createDoc("Hi\n"), store, bus);
+    const b = await SyncSession.open("t", createDoc(), store, bus);
+    const type = (s: string) => setMarkdown(a.doc, `${getMarkdown(a.doc).trimEnd()}${s}\n`, "editor");
+    return { a, b, bus, type, seen: () => getMarkdown(b.doc) };
+  }
+
+  it("sends the first letter at once, and the rest at most four times a second", async () => {
+    const { bus, type, seen } = await two();
+    type("0");
+    expect([bus.publishes, seen()]).toEqual([1, "Hi0\n"]);
+    for (let i = 1; i < 40; i++) {
+      await vi.advanceTimersByTimeAsync(50); // twenty keys a second, two seconds
+      type(String(i % 10));
+    }
+    expect(bus.publishes).toBeLessThanOrEqual(1 + 2_000 / SEND_EVERY_MS);
+    await vi.advanceTimersByTimeAsync(SEND_EVERY_MS); // and stops
+    expect(seen()).toBe(`Hi${"0123456789".repeat(4)}\n`);
+    const sent = bus.publishes;
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(bus.publishes).toBe(sent);
+  });
+
+  it.each(["close", "flush"] as const)("sends what is waiting on %s", async (how) => {
+    const { a, type, seen } = await two();
+    type("a");
+    type("bc");
+    expect(seen()).toBe("Hia\n");
+    a[how]();
+    expect(seen()).toBe("Hiabc\n");
+  });
+
+  it("saves only what is not saved yet as the page goes, and what a save on its way may not deliver", async () => {
+    const cloud = new FakeStore();
+    let answer = true;
+    const last: number[] = [];
+    let shown: string[] | undefined;
+    const store: DocStore = {
+      load: (id) => cloud.load(id),
+      save: async (id, s) => {
+        if (!answer) return new Promise(() => {}); // the page is gone before it is sent
+        await cloud.save(id, s);
+      },
+      saveLeaving: async (id, u, images) => {
+        last.push(u.length);
+        shown = images;
+        await cloud.save(id, mergeSnapshot(await cloud.load(id), u).state);
+      },
+    };
+    const { a, type } = await two(store);
+    type(` ${"long ago ".repeat(500)}`);
+    await vi.advanceTimersByTimeAsync(1_000);
+    answer = false;
+    type("now ![p](p.png)");
+    await vi.advanceTimersByTimeAsync(800); // saving, and never answered
+    a.flush({ leaving: true });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(getMarkdown(restore((await cloud.load("t"))!))).toMatch(/long agonow !\[p\]\(p\.png\)\n$/);
+    expect(last).toHaveLength(1);
+    expect(shown).toEqual(["p.png"]);
+    expect(last[0]).toBeLessThan(200);
+  });
+
+  it("saves what a lost connection kept, once it is back", async () => {
+    const cloud = new FakeStore();
+    let online = true;
+    const ask = () => {
+      if (!online) throw new Error("offline");
+    };
+    const store: DocStore = { load: async (id) => (ask(), cloud.load(id)), save: async (id, s) => (ask(), cloud.save(id, s)) };
+    const unhandled = (): void => {};
+    process.on("unhandledRejection", unhandled);
+    const { a, type } = await two(store);
+    online = false;
+    type("offline");
+    await vi.advanceTimersByTimeAsync(20_000);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(await a.catchUp()).toBe(false);
+    online = true;
+    expect(await a.catchUp()).toBe(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(getMarkdown(restore((await cloud.load("t"))!))).toBe("Hioffline\n");
+    process.off("unhandledRejection", unhandled);
   });
 });

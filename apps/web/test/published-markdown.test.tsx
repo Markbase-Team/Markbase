@@ -7,6 +7,7 @@ import { SITE_DEFINITION, SITE_HEADLINE } from "@/lib/seo";
 // surface uses, and /p/<slug>.md serves the document as markdown for a
 // crawler or an agent, with the same credit as a footer.
 
+const owner = vi.hoisted(() => ({ name: "Jessie" as string | null }));
 const tabs = [
   { id: "t1", title: "Launch plan", content: "# Launch plan\n\nShip on Monday." },
   { id: "t2", title: "Risks", content: "# Risks\n\nNone known." },
@@ -20,7 +21,7 @@ vi.mock("@markbase/docs/server", () => ({
     : slug === "linked" ? { ...published, tabs: [{ id: "t7", title: "Launch", content: "See [[pricing]] and [[secret-plan]]." }] }
     : null,
   publishedLinks: async () => (name: string) => (name === "pricing" ? { title: "Pricing and billing", href: "/p/pricing-1" } : null),
-  getUserDisplay: async () => ({ name: "Jessie" }),
+  getUserDisplay: async () => owner,
 }));
 vi.mock("@markbase/docs/ui/tiptap.css", () => ({}));
 vi.mock("@markbase/docs/ui/mermaid-diagrams", () => ({ MermaidDiagrams: () => null }));
@@ -49,6 +50,23 @@ describe("the published page", () => {
     expect(data.isPartOf).toEqual({ "@type": "WebSite", name: "Markbase", url: "https://markbase.so" });
     const metadata = await generateMetadata({ params: Promise.resolve({ slug: "launch-plan-abc" }) });
     expect(metadata.alternates).toEqual({ canonical: "/p/launch-plan-abc", types: { "text/markdown": "/p/launch-plan-abc.md" } });
+  });
+});
+
+describe("the published page's footer", () => {
+  it.each([
+    ["Jessie", true],
+    ["Markbase", false],
+    [null, false],
+  ])("for an owner named %s, says who published it: %s", async (name, named) => {
+    const { default: PublishedDocPage } = await import("@/app/p/[slug]/page");
+    owner.name = name;
+    const html = renderToStaticMarkup(await PublishedDocPage({ params: Promise.resolve({ slug: "launch-plan-abc" }) }));
+    owner.name = "Jessie";
+    const footer = html.slice(html.indexOf("<footer"));
+    expect(footer.includes("Published by Jessie")).toBe(named);
+    expect(footer.match(/Markbase/g)).toHaveLength(1);
+    expect(footer).toContain("markbase-logo.png");
   });
 });
 

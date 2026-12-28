@@ -468,7 +468,7 @@ curl -s -H "$AUTH" -H "$CLIENT" "$BASE/vaults/$VAULT_ID/pages/$PAGE_ID" | jq -r 
 ### Show the person what you changed, to accept or reject
 `GET /docs/changes` · role: **signed-in** · scope: read
 
-- **When:** Once per request, after your last edit, with every document you edited. Not after each edit, and not for a document you only created. An app that shows cards draws the changes with Accept and Reject, so do not list them again in your reply.
+- **When:** Once per request, as your last call: after your last edit, and after reading the document again if you check your work, not beside that read. With every document you edited; not after each edit, and not for a document you only created. An app that shows cards draws the changes with Accept and Reject, with the whole document one press away, so do not list them again in your reply.
 - **Input:** `ids: ["…", "…"]`
 - **Output:** { documents: [{ id, title, url, base, lines: [{ id, kind, parts: [{ value, added?, removed? }], removed, by, conflicts }], others }], not_shown: [id] }
 

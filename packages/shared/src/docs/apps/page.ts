@@ -318,7 +318,8 @@ const BASE_CSS = `
   color-scheme: light dark;
   --mb-fg: var(--color-text-primary, light-dark(#141413, #f4f3ee));
   --mb-muted: var(--color-text-secondary, light-dark(#5f5e5a, #b4b2a9));
-  --mb-line: var(--color-border-primary, light-dark(#e2e0d8, #3e3e3a));
+  /* ours, not the host's: the one Claude sends is close to black on white */
+  --mb-line: light-dark(#e7e5de, #3a3a37);
   --mb-surface: var(--color-background-secondary, light-dark(#f6f5f0, #2b2b29));
   --mb-accent: #e5ff6e;
   --mb-accent-fg: #141413;
