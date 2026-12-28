@@ -9,7 +9,8 @@ import { SITE_DESCRIPTION, SITE_HEADLINE, SITE_TAGLINE } from "@/lib/seo";
 // @/lib/seo, so the site cannot describe itself two ways.
 
 vi.mock("@/components/site-header", () => ({ SiteHeader: () => <header>site header</header> }));
-vi.mock("@markbase/docs/server", () => ({ listPublishedDocs: async () => [] }));
+vi.mock("@/lib/supabase/server", () => ({ getCurrentUser: async () => null }));
+vi.mock("@markbase/docs/server", () => ({ listPublishedDocs: async () => [], dreamsOnFor: async () => false }));
 vi.mock("@/lib/latest-release", () => ({ latestMacVersion: async () => null }));
 vi.mock("@/components/stay-in-touch", () => ({ StayInTouchForm: () => null }));
 vi.mock("next/font/local", () => ({ default: () => ({ className: "font", variable: "font" }) }));

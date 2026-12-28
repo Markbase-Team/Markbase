@@ -10,7 +10,7 @@ import { cn } from "@markbase/ui/utils";
 
 export function PlanCards({ plans }: { plans: PricingPlan[] }) {
   return (
-    <div className="grid w-full max-w-4xl gap-5 md:grid-cols-2">
+    <div className={cn("grid w-full gap-5 md:grid-cols-2", plans.length > 2 ? "lg:grid-cols-4 lg:gap-4" : "max-w-4xl")}>
       {plans.map((plan) => (
         <PlanCard key={plan.name} plan={plan} />
       ))}
@@ -24,7 +24,7 @@ function PlanCard({ plan }: { plan: PricingPlan }) {
       <h3 className="font-semibold">{plan.name}</h3>
       <p className="mt-6 flex items-baseline gap-1">
         <span className="text-4xl font-semibold tracking-tight">${plan.price}</span>
-        <span className="text-zinc-600">/month</span>
+        <span className="text-zinc-600">{plan.perPerson ? "/person/month" : "/month"}</span>
       </p>
       <p className="mt-2 text-sm text-zinc-600">{plan.summary}</p>
       <ul className="mt-6 mb-8 space-y-3 border-t border-zinc-200 pt-6 text-sm">

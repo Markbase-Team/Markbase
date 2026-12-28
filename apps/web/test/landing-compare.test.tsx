@@ -10,7 +10,8 @@ import { COMPARISONS } from "@/lib/comparisons";
 // What matters: every link lands on a post that exists.
 
 vi.mock("@/components/site-header", () => ({ SiteHeader: () => <header>site header</header> }));
-vi.mock("@markbase/docs/server", () => ({ listPublishedDocs: async () => [] }));
+vi.mock("@/lib/supabase/server", () => ({ getCurrentUser: async () => null }));
+vi.mock("@markbase/docs/server", () => ({ listPublishedDocs: async () => [], dreamsOnFor: async () => false }));
 vi.mock("@/lib/latest-release", () => ({ latestMacVersion: async () => null }));
 vi.mock("@/components/stay-in-touch", () => ({ StayInTouchForm: () => null }));
 vi.mock("next/font/local", () => ({ default: () => ({ className: "font", variable: "font" }) }));

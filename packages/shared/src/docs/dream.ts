@@ -89,6 +89,9 @@ export interface DreamRuns {
   runs: DreamRunSummary[];
 }
 
+/** How long an account's credit lasts. */
+export const DREAM_CREDIT_DAYS = 7;
+
 /** What an account may spend on dreams: given once, for a week, and never refilled. */
 export interface DreamCredit {
   /** `used`: too little is left for a run. `over`: its days are. */

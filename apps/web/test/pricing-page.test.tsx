@@ -1,19 +1,32 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { FREE_LIMITS } from "@markbase/shared/limits";
+import { DREAMED_A_MONTH, planComparison } from "@markbase/shared/pricing";
 
 // /pricing is where a person at the free limit is sent. What matters: it shows
 // the limits the server holds people to, both plans have a way to get them, and
 // every place that lists the site's pages links to it.
 
-vi.mock("@markbase/docs/server", () => ({ listPublishedDocs: async () => [] }));
+let user: { id: string } | null = null;
+/** The account dreams are on for, or "everyone". */
+let dreamer: string | null = null;
+beforeEach(() => {
+  user = null;
+  dreamer = null;
+});
+vi.mock("@/lib/supabase/server", () => ({ getCurrentUser: async () => user }));
+vi.mock("@markbase/docs/server", () => ({
+  listPublishedDocs: async () => [],
+  dreamsOnFor: async (id: string) => dreamer === "everyone" || dreamer === id,
+  dreamPrice: () => ({ credit: 25 }),
+}));
 vi.mock("@/lib/latest-release", () => ({ latestMacVersion: async () => null }));
 vi.mock("@/components/stay-in-touch", () => ({ StayInTouchForm: () => null }));
 vi.mock("next/font/local", () => ({ default: () => ({ className: "font", variable: "font" }) }));
 
 async function pricingHtml(): Promise<string> {
   const { default: PricingPage } = await import("@/app/pricing/page");
-  return renderToStaticMarkup(<PricingPage />);
+  return renderToStaticMarkup(await PricingPage());
 }
 
 describe("the pricing page", () => {
@@ -32,8 +45,32 @@ describe("the pricing page", () => {
     expect(html).toMatch(/href="mailto:hello@markbase\.so\?subject=Markbase%20Platform%20plan"[^>]*>Contact us/);
   });
 
-  it("says nothing of dreams or plans that nobody can have yet", async () => {
+  it("says nothing of dreams, or the plans with them, to someone without dreams", async () => {
+    dreamer = "u1";
+    user = { id: "u2" };
     expect(await pricingHtml()).not.toMatch(/dream|\bPro\b|per person|credit/i);
+  });
+});
+
+describe("the pricing page with dreams on", () => {
+  it.each([
+    ["the account they are on for", "u1", { id: "u1" }],
+    ["everyone, signed out too, once they are on for all", "everyone", null],
+  ])("shows four plans to %s, and sets them against each other", async (_who, on, signedIn) => {
+    dreamer = on;
+    user = signedIn;
+    const html = await pricingHtml();
+    const names = ["Free", "Platform", "Pro", "Team"];
+    expect([...html.matchAll(/<h3[^>]*>([^<]*)/g)].map((m) => m[1])).toEqual(expect.arrayContaining(names));
+    expect([...html.matchAll(/<th scope="col"[^>]*>([^<]*)/g)].map((m) => m[1])).toEqual(names);
+    expect(html).toContain("$25 of dreams to try, for 7 days");
+    expect(html).toContain(`${DREAMED_A_MONTH.pro} documents dreamed a month`);
+    expect(html).toMatch(/\$20<\/span><span[^>]*>\/person\/month/);
+    expect(html).toContain("subject=Markbase%20Team%20plan");
+  });
+
+  it("has a cell for every plan in each row of the comparison", () => {
+    for (const { cells } of planComparison(25)) expect(cells).toHaveLength(4);
   });
 });
 

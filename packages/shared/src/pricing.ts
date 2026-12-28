@@ -1,3 +1,4 @@
+import { DREAM_CREDIT_DAYS } from "./docs/dream";
 import { FREE_LIMITS } from "./limits";
 
 // The plans people are shown: the landing page and the pricing page draw them,
@@ -6,13 +7,15 @@ import { FREE_LIMITS } from "./limits";
 // something else. Where the page is, for a sentence that sends people to it:
 // PRICING_URL in limits.ts.
 //
-// Nobody can pay online yet: whoever wants the paid plan writes to us, and we
+// Nobody can pay online yet: whoever wants a paid plan writes to us, and we
 // turn on the `higher-limits` flag for their account.
 
 export interface PricingPlan {
   name: string;
   /** US dollars a month, for one account. */
   price: number;
+  /** The price is for each person, and not for the account. */
+  perPerson?: true;
   /** Who it is for, in a few words. */
   summary: string;
   /** The plan this one adds to. */
@@ -45,8 +48,63 @@ export const PLATFORM_PLAN: PricingPlan = {
   includes: [`More than ${documents} documents`],
 };
 
-/** In the order they are shown. */
+/** What anyone can have today, in the order shown. */
 export const PRICING_PLANS = [FREE_PLAN, PLATFORM_PLAN];
+
+/**
+ * How many new or changed documents dreams read in a month. Pro's are the
+ * account's; Team's are for each person, in one pool the team shares.
+ */
+export const DREAMED_A_MONTH = { pro: 200, team: 300 } as const;
+
+/**
+ * The plans with dreams, for whoever has them (dreamsOnFor in
+ * @markbase/docs/server). `credit`: the dollars an account is given once.
+ */
+export function plansWithDreams(credit: number): PricingPlan[] {
+  const [held, ...rest] = FREE_PLAN.includes;
+  return [
+    { ...FREE_PLAN, includes: [held, `$${credit} of dreams to try, for ${DREAM_CREDIT_DAYS} days`, ...rest] },
+    PLATFORM_PLAN,
+    {
+      name: "Pro",
+      price: 14,
+      summary: "For docs that keep themselves up to date",
+      adds: PLATFORM_PLAN.name,
+      includes: [`${DREAMED_A_MONTH.pro} documents dreamed a month`],
+    },
+    {
+      name: "Team",
+      price: 20,
+      perPerson: true,
+      summary: "For a team that shares what it knows",
+      adds: "Pro",
+      includes: [
+        "Team vaults",
+        "Private files for each person",
+        `${DREAMED_A_MONTH.team} documents dreamed a month per person, shared by the team`,
+        "No document limit",
+        "One bill",
+        "Free for people who only view",
+      ],
+    },
+  ];
+}
+
+/** What differs between the plans with dreams, a row each: a cell for each plan, in their order. */
+export function planComparison(credit: number): { label: string; cells: (string | boolean)[] }[] {
+  const more = `More than ${documents}`;
+  return [
+    { label: "Documents", cells: [documents, more, more, "No limit"] },
+    { label: "Documents dreamed", cells: [`$${credit} to try`, false, `${DREAMED_A_MONTH.pro} a month`, `${DREAMED_A_MONTH.team} a month per person`] },
+    { label: "Team vaults", cells: [false, false, false, true] },
+    { label: "Private files for each person", cells: [false, false, false, true] },
+    { label: "One bill for everyone", cells: [false, false, false, true] },
+    { label: "Any agent, over MCP", cells: [true, true, true, true] },
+    { label: "Comments and version history", cells: [true, true, true, true] },
+    { label: "Sharing and publishing", cells: [true, true, true, true] },
+  ];
+}
 
 /** The plans in a line, under the word Pricing. */
 export const PRICING_LINE = `Free for up to ${documents} documents. $${PLATFORM_PLAN.price} a month when you need more.`;

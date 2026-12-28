@@ -56,6 +56,7 @@ vi.mock("@markbase/docs/server", () => ({
   getDocument: async () => ({ id: "d1", title: "Runbook", owner_id: "u1", content: "" }),
   getUserDisplay: async () => ({ name: "Sam", email: null }),
   grantMember: vi.fn(),
+  dreamsOnFor: async () => false,
 }));
 
 const { MarkbaseLanding } = await import("../src/app/markbase-landing");
