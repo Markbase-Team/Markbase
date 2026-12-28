@@ -141,7 +141,7 @@ describe("the Dream window", () => {
   });
 
   it("says when there is no dream here, and drops an answer that comes after it closed", async () => {
-    json.mockResolvedValueOnce({ available: false, starts: false, credit: null, runs: [] });
+    json.mockResolvedValueOnce({ available: false, starts: false, credit: null, automatic: null, runs: [] });
     const first = await open();
     expect(screen.getByText("The dream is not set up here.")).toBeTruthy();
     first.unmount();

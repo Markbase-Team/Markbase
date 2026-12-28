@@ -156,7 +156,7 @@ describe("saving a run", () => {
 
   it("ends a run that failed whole, and lets go when ending it fails", async () => {
     run = { status: "failed", progress: null, error: "No model.", result: null };
-    answers.push(ok({}), refused);
+    answers.push(ok({}), ok({}), refused);
     await expect(checkDream("v")).rejects.toThrow("refused");
     expect(applyFindings).not.toHaveBeenCalled();
     // What it remembered stays, and so does its list of changes.
