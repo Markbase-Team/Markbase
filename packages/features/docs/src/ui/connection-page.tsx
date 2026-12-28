@@ -1,13 +1,16 @@
 import type { ReactNode } from "react";
 
-// The shape the Connections and Webhooks tabs share: a page of what can be
-// connected, what is connected at the top.
+// The shape the Connections, Webhooks and Developer tabs share, and the list of
+// the first two: what can be connected, what is connected at the top.
 
-export function ConnectionPage({ title, children }: { title: string; children: ReactNode }) {
+export function ConnectionPage({ title, action, children }: { title: string; /** What stands across from the title. */ action?: ReactNode; children: ReactNode }) {
   return (
     <div className="min-h-0 flex-1 overflow-y-auto px-8 py-8">
       <div className="max-w-3xl">
-        <h2 className="text-2xl font-semibold tracking-tight">{title}</h2>
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-2xl font-semibold tracking-tight">{title}</h2>
+          {action}
+        </div>
         {children}
       </div>
     </div>

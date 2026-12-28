@@ -8,9 +8,10 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 // opens it, rather than tagging it "coming soon"); and the shell names the
 // route the docs feature asks for. The bridge and the docs surface are faked.
 
+let flagsOn: string[] = [];
 vi.mock("@markbase/ui/flags", () => ({
   useFlag: () => false,
-  useFlags: () => [],
+  useFlags: () => flagsOn,
 }));
 vi.mock("@markbase/docs/ui", () => ({
   DocsShell: () => <p>documents surface</p>,
@@ -32,6 +33,7 @@ process.env.MARKBASE_FEATURES_JSON = JSON.stringify([
     sidebar: [
       { id: "documents", title: "Documents", href: "/dashboard/documents", icon: "FileText" },
       { id: "connections", title: "Connections", href: "/dashboard/documents/connections", icon: "Plug" },
+      { id: "developer", title: "Developer", href: "/dashboard/documents/developer", icon: "CodeXml", flag: "dreams" },
     ],
   },
 ]);
@@ -69,6 +71,15 @@ describe("the main window at /dashboard/documents/connections", () => {
     expect(await screen.findByText("documents surface")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Connections" }).getAttribute("href")).toBe("/dashboard/documents/connections");
     expect(screen.queryByText(/coming soon/i)).toBeNull();
+    expect(screen.queryByText("Developer")).toBeNull();
+  });
+
+  it("opens Developer below it, for an account that has dreams", async () => {
+    flagsOn = ["dreams"];
+    render(rendered!);
+    const developer = await screen.findByRole("link", { name: "Developer" });
+    expect(developer.getAttribute("href")).toBe("/dashboard/documents/developer");
+    expect(screen.getByRole("link", { name: "Connections" }).compareDocumentPosition(developer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });
 

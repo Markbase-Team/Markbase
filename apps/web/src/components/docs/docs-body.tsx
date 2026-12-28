@@ -1,17 +1,15 @@
 import type { ReactNode } from "react";
-import { FileText } from "lucide-react";
 import { CopyButton } from "@markbase/ui/copy-button";
 import { docsDateLabel } from "@/lib/docs-cite";
 
 // A docs page's content, under a row with the section it sits in, when it
-// last changed, the page as markdown (a link, for a crawler or an agent) and
-// "Copy markdown", which puts the whole page's markdown on the clipboard — for
-// an agent, an issue, another doc.
+// last changed, and "Copy for agents", which puts the whole page's markdown on
+// the clipboard, to paste into an agent, an issue or another doc. A crawler
+// finds the page as markdown through its metadata.
 export function DocsBody({
   markdown,
   section,
   updated,
-  markdownHref,
   children,
 }: {
   markdown: string;
@@ -19,8 +17,6 @@ export function DocsBody({
   section: string;
   /** The day the page last changed (YYYY-MM-DD), or null when not dated. */
   updated: string | null;
-  /** Where the page is served as markdown. */
-  markdownHref: string;
   children: ReactNode;
 }) {
   return (
@@ -34,14 +30,7 @@ export function DocsBody({
             </span>
           )}
         </div>
-        <a
-          href={markdownHref}
-          type="text/markdown"
-          className="inline-flex items-center gap-1 rounded-md border border-zinc-200 px-2 py-1 text-xs font-medium text-zinc-700 transition hover:border-zinc-900 hover:text-zinc-900"
-        >
-          <FileText className="size-3.5" /> Markdown
-        </a>
-        <CopyButton text={markdown} label="Copy markdown" />
+        <CopyButton text={markdown} label="Copy for agents" variant="accent" className="h-7 text-[0.8rem]" />
       </div>
       {children}
     </div>

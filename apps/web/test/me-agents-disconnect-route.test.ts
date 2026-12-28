@@ -22,10 +22,10 @@ vi.mock("@/lib/agent-auth", async () => {
     agentJson: (data: object, status = 200) => NextResponse.json(data, { status }),
     preflight: () => new NextResponse(null, { status: 204 }),
     CORS_HEADERS: {},
+    isThePerson: (a: Extract<Auth, { ok: true }>) => a.via === "session" || a.key.name.startsWith("Markbase Desktop"),
   };
 });
 vi.mock("@markbase/server/api-keys", () => ({
-  DESKTOP_KEY_NAME: "Markbase Desktop",
   disconnectAgent: (owner: string, agent: string) => disconnectAgent(owner, agent),
 }));
 

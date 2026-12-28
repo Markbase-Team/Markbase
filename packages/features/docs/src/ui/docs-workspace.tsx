@@ -34,8 +34,9 @@ import { useDocsPorts } from "./ports";
 import { DEFAULT_PANEL_WIDTH, savedPanelWidth, startPanelDrag } from "./panel-width";
 import { useClientValue } from "./client-value";
 import { AgentChatDock } from "./agent-chat-dock";
-import { CONNECTIONS_TAB, specialTitle, WEBHOOKS_TAB } from "./special-tabs";
+import { CONNECTIONS_TAB, DEVELOPER_TAB, specialTitle, WEBHOOKS_TAB } from "./special-tabs";
 import { ConnectionsTab } from "./connections-tab";
+import { DeveloperTab } from "./developer-tab";
 import { WebhooksTab } from "./webhooks-tab";
 import type { EditorSelection } from "./doc-editor";
 
@@ -375,6 +376,8 @@ export function DocsWorkspace({
             <ConnectionsTab />
           ) : special === WEBHOOKS_TAB ? (
             <WebhooksTab vaultId={vaultId ?? null} />
+          ) : special === DEVELOPER_TAB ? (
+            <DeveloperTab vaultId={vaultId ?? null} />
           ) : (
             // No document in this tab (a blank tab, or no tabs): an empty canvas.
             <div className="grid min-h-0 min-w-0 flex-1 place-items-center text-sm text-muted-foreground">

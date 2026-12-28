@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./account-keys": "./src/account-keys.ts",
     "./agent-sessions": "./src/agent-sessions.ts",
     "./api-client": "./src/api-client.ts",
     "./asset-refs": "./src/asset-refs.ts",

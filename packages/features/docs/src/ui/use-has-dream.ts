@@ -27,3 +27,21 @@ export function useHasDream(vaultId: string | null): boolean {
   }, [vaultId]);
   return found !== null && found === vaultId;
 }
+
+/** Can a dream be started in this vault: does its owner have dreams? Null until answered; false for no vault, and when nobody answers. */
+export function useStartsDreams(vaultId: string | null): boolean | null {
+  const [answer, setAnswer] = useState<{ vaultId: string; starts: boolean } | null>(null);
+  const none = !vaultId || isSharedScope(vaultId);
+  useEffect(() => {
+    if (none) return;
+    let live = true;
+    cachedGet<DreamRuns>(dreamRunsPath(vaultId))
+      .then((d) => live && setAnswer({ vaultId, starts: d.starts }))
+      .catch(() => live && setAnswer({ vaultId, starts: false }));
+    return () => {
+      live = false;
+    };
+  }, [vaultId, none]);
+  if (none) return false;
+  return answer?.vaultId === vaultId ? answer.starts : null;
+}
