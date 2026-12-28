@@ -10,6 +10,8 @@ import type { Doc as YDoc } from "yjs";
 
 const ROW = { id: "doc_1", title: "Runbook", owner_id: "owner_1", tab_group_id: "doc_1", version: 1, content: "", vault_id: "vault_1" };
 
+const NEWER = { ...ROW, id: "doc_2", tab_group_id: "doc_2", title: "Runbook 2027" };
+
 let doc: YDoc;
 /** What a member who is not the owner may do: null, nothing. */
 let memberCapability: string | null = null;
@@ -18,7 +20,7 @@ let failWrite = false;
 
 vi.mock("../src/server/documents", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/server/documents")>()),
-  getDocument: async (id: string) => (id === "doc_1" ? ROW : null),
+  getDocument: async (id: string) => (id === "doc_1" ? ROW : id === "doc_2" ? NEWER : null),
   listTabs: async () => [{ id: "doc_1", title: "Runbook", position: 0 }],
 }));
 vi.mock("../src/server/doc-crdt", async (importOriginal) => {
@@ -37,6 +39,8 @@ vi.mock("../src/server/doc-crdt", async (importOriginal) => {
   };
 });
 vi.mock("../src/server/members", () => ({ getDocAccess: async () => (memberCapability ? { capability: memberCapability, team: false } : null), teamDocs: async () => new Set(), setMemberPath: async () => true, removeMember: async () => true }));
+const replacementOf = vi.fn(async (_id: string): Promise<object | null> => null);
+vi.mock("../src/server/conflicts", async (importOriginal) => ({ ...(await importOriginal<typeof import("../src/server/conflicts")>()), replacementOf: (id: string) => replacementOf(id) }));
 vi.mock("../src/server/links", () => ({ getLinkByToken: async () => null }));
 vi.mock("../src/server/owner-name", () => ({ ownerDisplayName: async () => viewerName }));
 vi.mock("@markbase/server/db/agent-sessions", async (importOriginal) => ({
@@ -270,6 +274,24 @@ describe("an agent reading text nobody has confirmed", () => {
     expect((await read(AGENT)).unconfirmed.note).toMatch(/1 change/);
     memberCapability = "viewer";
     expect(await read({ ...AGENT, ownerId: "user_9" })).not.toHaveProperty("unconfirmed");
+  });
+
+  it("is told when all of the document was replaced, and by which one, if it can open that", async () => {
+    const mark = { reason: "Moved to the new queue.", other: { docId: "doc_2" } };
+    replacementOf.mockResolvedValue(mark);
+    try {
+      expect((await read(AGENT)).out_of_date).toEqual({ note: expect.stringContaining("out of date"), reason: mark.reason, replaced_by: { id: "doc_2", title: "Runbook 2027", url: expect.stringContaining("/dashboard/documents/doc_2") } });
+      expect(await read(PERSON)).not.toHaveProperty("out_of_date");
+      replacementOf.mockResolvedValue({ ...mark, other: { docId: "gone" } });
+      expect(await read(AGENT)).not.toHaveProperty("out_of_date");
+      // The document can be read when nobody can say.
+      const log = vi.spyOn(console, "error").mockImplementation(() => {});
+      replacementOf.mockRejectedValue(new Error("x"));
+      expect((await read(AGENT)).doc.id).toBe("doc_1");
+      log.mockRestore();
+    } finally {
+      replacementOf.mockReset().mockResolvedValue(null);
+    }
   });
 
   it("counts several", async () => {

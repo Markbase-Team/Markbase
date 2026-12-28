@@ -16,6 +16,10 @@ import type { MarkdreamAgentResult, MarkdreamFinding, MarkdreamPlace, MarkdreamR
 // nothing says which one stands, neither text is touched: the passage is
 // marked in both documents until a person chooses (a conflict that is open).
 //
+// A whole document that another one replaced is marked as such until a person
+// says it still holds, or the dream finds it does. Nothing in it is changed,
+// and nothing is said of its passages: the mark sends its reader to the other.
+//
 // Markdream reports a disagreement on every run until one side is fixed, so what
 // was done is kept: a correction a person rejected is not made again, and a
 // conflict they settled is not shown again.
@@ -32,7 +36,7 @@ const ROWS = 500;
 /** The most conflicts one document's page is told about. */
 const PER_DOC = 100;
 
-/** One document's side: its words, and what they should say if the other stands. */
+/** One document's side: its words (none when it is about all of the document), and what they should say if the other stands. */
 export interface ConflictSide {
   docId: string;
   quote: string;
@@ -54,6 +58,7 @@ interface Row {
   finding_id: string;
   kind: "conflict" | "outdated";
   doc_id: string;
+  /** The passage, or empty when all of the document is out of date. */
   quote: string;
   correction: string | null;
   other_id: string;
@@ -109,6 +114,9 @@ async function correct(vaultId: string, side: ConflictSide, other: ConflictSide,
   return outcome === "moved_on" || outcome === "not_found" ? "skipped" : "open";
 }
 
+/** Is it about all of a document, which another one replaced? */
+const isWhole = (row: Pick<Row, "quote">) => row.quote === "";
+
 /** A finding about two documents that disagree, with the first passage of each. */
 interface Disagreement {
   finding: MarkdreamFinding;
@@ -140,7 +148,7 @@ async function applyOne(vaultId: string, { finding, kind, side, other }: Disagre
     finding_id: finding.id,
     kind,
     doc_id: side.id,
-    quote: side.anchor!.exact,
+    quote: side.anchor?.exact ?? "",
     correction: side.newText ?? null,
     other_id: other.id,
     other_quote: other.anchor!.exact,
@@ -150,7 +158,7 @@ async function applyOne(vaultId: string, { finding, kind, side, other }: Disagre
     evidence: finding.evidence,
   };
   let state: Row["state"] = "open";
-  if (kind === "outdated") {
+  if (kind === "outdated" && !isWhole(row)) {
     try {
       state = await correct(vaultId, { docId: row.doc_id, quote: row.quote, correction: row.correction }, { docId: row.other_id, quote: row.other_quote, correction: row.other_correction }, other.title, notes);
     } catch (e) {
@@ -210,13 +218,17 @@ async function stillRead(vaultId: string, docIds: readonly string[]): Promise<Se
 export async function applyFindings(vaultId: string, result: Pick<MarkdreamResult, "findings" | "unchecked"> | Pick<MarkdreamAgentResult, "findings" | "settled" | "done">, notes: RunNotes): Promise<boolean> {
   const reported = disagreementsIn(result.findings);
   const read = await stillRead(vaultId, [...new Set(reported.flatMap((d) => [d.side.id, d.other.id]))]);
-  const found = reported.filter((d) => read.has(d.side.id) && read.has(d.other.id));
+  const theirs = reported.filter((d) => read.has(d.side.id) && read.has(d.other.id));
   const done = new Map<string, Pick<Row, "kind" | "reason" | "state">>();
-  await inIds(found.map((d) => d.finding.id), async (ids) => {
+  await inIds(theirs.map((d) => d.finding.id), async (ids) => {
     const { data, error } = await db().select("finding_id, kind, reason, state").eq("vault_id", vaultId).in("finding_id", ids);
     if (error) throw error;
     for (const r of data as Pick<Row, "finding_id" | "kind" | "reason" | "state">[]) done.set(r.finding_id, r);
   });
+  // What is marked as out of date as a whole has no passages to put right.
+  const replaced = await replacedIn(vaultId);
+  for (const d of theirs) if (!d.side.anchor && done.get(d.finding.id)?.state !== "settled") replaced.add(d.side.id);
+  const found = theirs.filter((d) => !d.side.anchor || (!replaced.has(d.side.id) && !replaced.has(d.other.id)));
   const left = found.filter((d) => {
     const row = done.get(d.finding.id);
     return !row || (row.state === "open" && (row.kind !== d.kind || row.reason !== d.finding.reason));
@@ -227,17 +239,33 @@ export async function applyFindings(vaultId: string, result: Pick<MarkdreamResul
 
   const known = new Set(found.map((d) => d.finding.id));
   if ("settled" in result) {
-    const over = await rewrittenIn(vaultId, result.done);
+    const over = [...(await rewrittenIn(vaultId, result.done)), ...(await passagesOpenIn(vaultId, replaced))];
     await dropOpen(vaultId, [...new Set([...result.settled, ...over])].filter((id) => !known.has(id)), notes);
     return true;
   }
   // What an unchecked document disagrees with was not reported, which says nothing about it.
   const notRead = new Set(result.unchecked);
-  const { data, error } = await db().select("finding_id, doc_id, other_id").eq("vault_id", vaultId).eq("state", "open");
+  const { data, error } = await db().select("finding_id, doc_id, quote, other_id").eq("vault_id", vaultId).eq("state", "open");
   if (error) throw error;
-  const fixed = (data as Pick<Row, "finding_id" | "doc_id" | "other_id">[]).filter((r) => !known.has(r.finding_id) && !notRead.has(r.doc_id) && !notRead.has(r.other_id));
+  // The fixed steps compare passages, so they say nothing of a whole document.
+  const fixed = (data as Pick<Row, "finding_id" | "doc_id" | "quote" | "other_id">[]).filter((r) => !isWhole(r) && !known.has(r.finding_id) && !notRead.has(r.doc_id) && !notRead.has(r.other_id));
   await dropOpen(vaultId, fixed.map((r) => r.finding_id), notes);
   return true;
+}
+
+/** The documents of a vault that are marked as out of date as a whole. */
+async function replacedIn(vaultId: string): Promise<Set<string>> {
+  const { data, error } = await db().select("doc_id").eq("vault_id", vaultId).eq("state", "open").eq("quote", "");
+  if (error) throw error;
+  return new Set(data.map((r) => r.doc_id as string));
+}
+
+/** The open conflicts about passages of these documents. */
+async function passagesOpenIn(vaultId: string, docIds: ReadonlySet<string>): Promise<string[]> {
+  if (docIds.size === 0) return [];
+  const { data, error } = await db().select("finding_id, doc_id, other_id").eq("vault_id", vaultId).eq("state", "open").neq("quote", "");
+  if (error) throw error;
+  return data.filter((r) => docIds.has(r.doc_id) || docIds.has(r.other_id)).map((r) => r.finding_id as string);
 }
 
 /** The open conflicts of these documents that no longer stand: the words of a side were changed. */
@@ -339,14 +367,16 @@ function seenFrom(row: Row, docId: string): ConflictOf {
 async function standing<R extends Pick<Row, "doc_id" | "quote" | "other_id" | "other_quote">>(vaultId: string, rows: readonly R[]): Promise<R[]> {
   const texts = new Map<string, string>();
   const read = await stillRead(vaultId, [...new Set(rows.flatMap((r) => [r.doc_id, r.other_id]))]);
+  const quoted = new Set(rows.flatMap((r) => (isWhole(r) ? [] : [r.doc_id, r.other_id])));
   await Promise.all(
-    [...read].map(async (id) => {
+    [...read].filter((id) => quoted.has(id)).map(async (id) => {
       const doc = await getDocument(id);
       if (doc) texts.set(id, await readDocCrdt(id, doc.content, getMarkdown));
     }),
   );
   const says = (id: string, quote: string) => offsetForQuote(texts.get(id) ?? "", quote) !== null;
-  return rows.filter((r) => says(r.doc_id, r.quote) && says(r.other_id, r.other_quote));
+  // A whole document stays replaced however either is worded, until a person or the dream says otherwise.
+  return rows.filter((r) => (isWhole(r) ? read.has(r.doc_id) && read.has(r.other_id) : says(r.doc_id, r.quote) && says(r.other_id, r.other_quote)));
 }
 
 /**
@@ -360,6 +390,23 @@ export async function conflictsOf(docId: string): Promise<ConflictOf[]> {
   const rows = data as Row[];
   if (rows.length === 0) return [];
   return (await standing(rows[0].vault_id, rows)).map((r) => seenFrom(r, docId));
+}
+
+/** The conflict that says all of a document is out of date, with the one that replaced it. Null: nothing says so. */
+export async function replacementOf(docId: string): Promise<ConflictOf | null> {
+  const { data, error } = await db().select("*").eq("state", "open").eq("doc_id", docId).eq("quote", "").order("created_at", { ascending: false });
+  if (error) throw error;
+  const rows = data as Row[];
+  if (rows.length === 0) return null;
+  const [row] = await standing(rows[0].vault_id, rows);
+  return row ? seenFrom(row, docId) : null;
+}
+
+/** Did a person say that a document still holds, after the dream had called all of it out of date? */
+export async function saidToHold(docId: string): Promise<boolean> {
+  const { data, error } = await db().select("finding_id").eq("state", "settled").eq("doc_id", docId).eq("quote", "").limit(1);
+  if (error) throw error;
+  return data.length > 0;
 }
 
 /** One open conflict of a document's, or null when there is none with that id (any more). */

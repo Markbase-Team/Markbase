@@ -10,8 +10,10 @@ const ROLES: { [key: string]: string | null } = {};
 const conflictsOf = vi.fn();
 const openConflict = vi.fn();
 const settleConflict = vi.fn();
+const writeStart = vi.fn();
 
 vi.mock("../src/server/conflicts", () => ({ conflictsOf: (id: string) => conflictsOf(id), openConflict: (doc: string, id: string) => openConflict(doc, id), settleConflict: (...a: [object, string, object]) => settleConflict(...a) }));
+vi.mock("../src/server/dream-start", () => ({ writeStart: (vault: string) => writeStart(vault) }));
 vi.mock("../src/server/documents", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/server/documents")>()),
   getDocument: async (id: string) => ({ ...ROW, id, tab_group_id: id, title: id === "doc_2" ? "Launch plan" : "Pricing" }),
@@ -45,6 +47,7 @@ beforeEach(() => {
   conflictsOf.mockReset().mockResolvedValue([conflict()]);
   openConflict.mockReset().mockResolvedValue(conflict());
   settleConflict.mockReset().mockResolvedValue(true);
+  writeStart.mockReset().mockResolvedValue(undefined);
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
@@ -54,7 +57,7 @@ describe("a document's conflicts", () => {
   it("shows both sides, and what the person can choose", async () => {
     expect(await call(conflictsEndpoint, OWNER)).toEqual({
       status: 200,
-      body: { conflicts: [{ id: "f1", quote: "20%", reason: "15 or 20.", newer: null, other: { id: "doc_2", title: "Launch plan", quote: "15%" }, choices: ["this", "other", "both"] }] },
+      body: { conflicts: [{ id: "f1", quote: "20%", reason: "15 or 20.", newer: null, other: { id: "doc_2", title: "Launch plan", quote: "15%" }, choices: ["this", "other", "both"] }], out_of_date: null },
     });
     conflictsOf.mockResolvedValue([conflict({ mine: null, other: null })]);
     expect(await choices(OWNER)).toEqual([["both"]]);
@@ -62,7 +65,19 @@ describe("a document's conflicts", () => {
 
   it("tells nobody of a document they cannot open", async () => {
     Object.assign(ROLES, { doc_1: "editor" });
-    expect((await call(conflictsEndpoint, MEMBER)).body).toEqual({ conflicts: [] });
+    expect((await call(conflictsEndpoint, MEMBER)).body).toEqual({ conflicts: [], out_of_date: null });
+  });
+
+  it("says when all of it is out of date, apart from its passages, and nothing to the one that replaced it", async () => {
+    const whole = { ...conflict({ mine: null, other: null }), id: "w1", newer: "other" as const, mine: { docId: "doc_1", quote: "", correction: null } };
+    conflictsOf.mockResolvedValue([conflict(), whole]);
+    const { body } = await call(conflictsEndpoint, OWNER);
+    expect(body.conflicts.map((c: { id: string }) => c.id)).toEqual(["f1"]);
+    expect(body.out_of_date).toEqual({ id: "w1", reason: "15 or 20.", other: { id: "doc_2", title: "Launch plan" }, may_keep: true });
+    Object.assign(ROLES, { doc_1: "viewer", doc_2: "viewer" });
+    expect((await call(conflictsEndpoint, MEMBER)).body.out_of_date).toMatchObject({ may_keep: false });
+    conflictsOf.mockResolvedValue([{ ...whole, newer: "this", mine: { ...whole.other }, other: { ...whole.mine, docId: "doc_2" } }]);
+    expect((await call(conflictsEndpoint, OWNER)).body).toEqual({ conflicts: [], out_of_date: null });
   });
 
   it("offers only the changes the person could make themselves", async () => {
@@ -83,8 +98,14 @@ describe("a document's conflicts", () => {
 describe("saying which side stands", () => {
   it("settles it as the person", async () => {
     expect(await settle(OWNER, { id: "f1", keep: "this" })).toEqual({ status: 200, body: { ok: true } });
+    expect(writeStart).toHaveBeenCalledWith("vault_1");
     expect(openConflict).toHaveBeenCalledWith("doc_1", "f1");
     expect(settleConflict).toHaveBeenCalledWith(conflict(), "this", expect.objectContaining({ kind: "user", userId: "owner_1" }));
+  });
+
+  it("stands when the page that names it cannot be written", async () => {
+    writeStart.mockRejectedValue(new Error("x"));
+    expect((await settle(OWNER, { id: "f1", keep: "both" })).status).toBe(200);
   });
 
   it("refuses what it cannot read, and a choice that is not theirs", async () => {

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { configureSupabase } from "@markbase/server/supabase";
-import { getMarkdown, revisionsOf } from "@markbase/shared/docs";
+import { acceptedMarkdown, getMarkdown, revisionsOf } from "@markbase/shared/docs";
 import { serveSource } from "./source-server";
 import { limitRuns, unlimitedDreams } from "./unlimited-dreams";
 import type { Actor } from "../src/server/auth";
@@ -173,14 +173,15 @@ describe.skipIf(!URL || !KEY || !MARKDREAM_URL)("a vault's dream (live)", () => 
     expect(now.text).not.toContain("Not accepted yet");
   }, 60_000);
 
-  it("corrects no document because of a change nobody has accepted: a person chooses", async () => {
+  it("corrects what a change nobody has accepted overtook, and says that it is not accepted", async () => {
     const { write, text, dream } = await setup();
     const plan = await write("Plan", "The trial is 30 days.");
     const decisions = await write("Decisions", "Nothing yet.");
     await setMarkdown(decisions, "The trial is 14 days as decided on 12 December.");
     await dream();
-    expect(await text(plan)).toBe("The trial is 30 days.");
-    expect(await S.conflictsOf(plan)).toMatchObject([{ newer: null, reason: expect.stringContaining("What Decisions says is not accepted yet."), other: { docId: decisions } }]);
+    expect(await text(plan)).toBe("The trial is 14 days.");
+    expect(await S.readDocCrdt(plan, "", (doc) => acceptedMarkdown(doc, null))).toBe("The trial is 30 days.");
+    expect(await S.findingsOf((await S.getDocument(plan))!.vault_id!)).toMatchObject([{ state: "changed", reason: expect.stringContaining("not accepted yet"), evidence: [{ id: decisions }] }]);
   }, 60_000);
 
   it("keeps a person's edits to a dream file, made before a run or during it", async () => {

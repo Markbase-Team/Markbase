@@ -114,6 +114,26 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "why": "The topic a vault sync listens on to hear that something changed. Nothing an agent would ask for."
   },
   {
+    "id": "docs_conflicts",
+    "method": "GET",
+    "path": "/docs/:id/conflicts",
+    "capability": "viewer",
+    "scope": "read",
+    "summary": "Where another document contradicts this one",
+    "humanOnly": true,
+    "why": "What the editor marks in the text, for a person to choose from."
+  },
+  {
+    "id": "docs_settleConflict",
+    "method": "POST",
+    "path": "/docs/:id/conflicts",
+    "capability": "editor",
+    "scope": "write",
+    "summary": "Say which side of a conflict stands",
+    "humanOnly": true,
+    "why": "Which document is right is a person's to say."
+  },
+  {
     "id": "docs_listDocs",
     "method": "GET",
     "path": "/docs",
@@ -185,9 +205,9 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "scope": "read",
     "summary": "Read one document (markdown + current version)",
     "skill": {
-      "whenToUse": "Always read before you edit — you quote from the current text. Every edit, yours included, takes effect at once and stays a revision until someone accepts or rejects it: `revisions` says what changed, when and by whom, without what the person you work for typed themselves; `content` is the text as it stands. When there is `unconfirmed`, ask the person about that text before you rely on it.",
+      "whenToUse": "Always read before you edit — you quote from the current text. Every edit, yours included, takes effect at once and stays a revision until someone accepts or rejects it: `revisions` says what changed, when and by whom, without what the person you work for typed themselves; `content` is the text as it stands. When there is `unconfirmed`, ask the person about that text before you rely on it. When there is `out_of_date`, the whole document was replaced: read the one it names instead.",
       "input": "",
-      "output": "{ doc: { id, title, url, content: markdown, version }, revisions: [{ id, kind: added | changed | format | removed, was, now, at, by: [{ name, agent }], edits }], tracking, revisions_base, unconfirmed?: { note, passages? }, links?: [{ name, id, title, url }] for the documents its [[name]] links open, capability }",
+      "output": "{ out_of_date?: { note, reason, replaced_by: { id, title, url } }, doc: { id, title, url, content: markdown, version }, revisions: [{ id, kind: added | changed | format | removed, was, now, at, by: [{ name, agent }], edits }], tracking, revisions_base, unconfirmed?: { note, passages? }, links?: [{ name, id, title, url }] for the documents its [[name]] links open, capability }",
       "example": "curl -s -H \"$AUTH\" -H \"$CLIENT\" \"$BASE/docs/$ID\" | jq -r '.doc.content'"
     }
   },
@@ -1667,26 +1687,6 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "summary": "Hand in what your own run of the dream found; saved is false while there is more to save",
     "humanOnly": true,
     "why": "For the markdream command, with the key of its run."
-  },
-  {
-    "id": "docs_conflicts",
-    "method": "GET",
-    "path": "/docs/:id/conflicts",
-    "capability": "viewer",
-    "scope": "read",
-    "summary": "Where another document contradicts this one",
-    "humanOnly": true,
-    "why": "What the editor marks in the text, for a person to choose from."
-  },
-  {
-    "id": "docs_settleConflict",
-    "method": "POST",
-    "path": "/docs/:id/conflicts",
-    "capability": "editor",
-    "scope": "write",
-    "summary": "Say which side of a conflict stands",
-    "humanOnly": true,
-    "why": "Which document is right is a person's to say."
   },
   {
     "id": "docs_showChanges",

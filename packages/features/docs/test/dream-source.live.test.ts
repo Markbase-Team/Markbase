@@ -263,6 +263,13 @@ describe.skipIf(!URL || !KEY)("what a run of the dream reads (live)", () => {
     const newer = async (id: string) => (await read(id)).body.findings?.map((f) => f.newer);
     expect([await newer(a), await newer(b)]).toEqual([["other"], ["this"]]);
     expect((await read(b, "?lines=1")).body).not.toHaveProperty("findings");
+    // All of a document: an empty quote. A person who says it still holds is heard.
+    expect((await db().from("dream_findings").update({ quote: "" }).eq("vault_id", vault.id)).error).toBeNull();
+    expect((await read(a)).body).toMatchObject({ findings: [{ quote: "", newer: "other" }] });
+    expect((await read(a)).body).not.toHaveProperty("holds");
+    expect((await db().from("dream_findings").update({ state: "settled" }).eq("vault_id", vault.id)).error).toBeNull();
+    expect((await read(a)).body).toMatchObject({ findings: [], holds: true });
+    expect((await db().from("dream_findings").update({ state: "open", quote: "The office is Riga." }).eq("vault_id", vault.id)).error).toBeNull();
     // Not one with a document the run may not read any more.
     await S.setDocumentPath(a, "Private/A.md");
     expect((await read(b)).body.findings).toEqual([]);

@@ -26,6 +26,9 @@ export const PRIVATE_FOLDER = "Private";
 /** Where the dream puts a new file of its own. A person may move it from there. */
 export const DREAM_FOLDER = "dream";
 
+/** The dream's page that says what needs a person, and where to look for what. */
+export const START_PATH = `${DREAM_FOLDER}/start-here.md`;
+
 /** Is this path the dream's folder, or in it? */
 export function inDreamFolder(path: string): boolean {
   return `${normalizePath(path)}/`.startsWith(`${DREAM_FOLDER}/`);

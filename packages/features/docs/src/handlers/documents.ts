@@ -53,6 +53,7 @@ import { folderOf, normalizePath } from "@markbase/shared/folders";
 import { sharedDocPath } from "@markbase/shared/shared-vault";
 import { logFailure } from "@markbase/shared/failure";
 import { namedInWikiLinks } from "../server/linked-docs";
+import { replacementFor } from "./conflicts";
 import { endpoint, type AllowedOnDoc } from "./define";
 import { docLink } from "./doc-link";
 import { json } from "./respond";
@@ -274,9 +275,9 @@ export const readDocEndpoint = endpoint({
   summary: "Read one document (markdown + current version)",
   skill: {
     whenToUse:
-      "Always read before you edit — you quote from the current text. Every edit, yours included, takes effect at once and stays a revision until someone accepts or rejects it: `revisions` says what changed, when and by whom, without what the person you work for typed themselves; `content` is the text as it stands. When there is `unconfirmed`, ask the person about that text before you rely on it.",
+      "Always read before you edit — you quote from the current text. Every edit, yours included, takes effect at once and stays a revision until someone accepts or rejects it: `revisions` says what changed, when and by whom, without what the person you work for typed themselves; `content` is the text as it stands. When there is `unconfirmed`, ask the person about that text before you rely on it. When there is `out_of_date`, the whole document was replaced: read the one it names instead.",
     input: "",
-    output: '{ doc: { id, title, url, content: markdown, version }, revisions: [{ id, kind: added | changed | format | removed, was, now, at, by: [{ name, agent }], edits }], tracking, revisions_base, unconfirmed?: { note, passages? }, links?: [{ name, id, title, url }] for the documents its [[name]] links open, capability }',
+    output: '{ out_of_date?: { note, reason, replaced_by: { id, title, url } }, doc: { id, title, url, content: markdown, version }, revisions: [{ id, kind: added | changed | format | removed, was, now, at, by: [{ name, agent }], edits }], tracking, revisions_base, unconfirmed?: { note, passages? }, links?: [{ name, id, title, url }] for the documents its [[name]] links open, capability }',
     example: `curl -s -H "$AUTH" -H "$CLIENT" "$BASE/docs/$ID" | jq -r '.doc.content'`,
   },
 }, async (req, { id }, auth) => {
@@ -302,7 +303,7 @@ export const readDocEndpoint = endpoint({
   // An agent's read is counted for the document's "Read by agents" tally with
   // no line here: every call to this endpoint is recorded as it is answered
   // (user analytics), and the tally is worked out from that record.
-  const [tabs, derived] = await Promise.all([
+  const [tabs, derived, outOfDate] = await Promise.all([
     listTabs(auth.doc.tab_group_id),
     derive
       ? readDocCrdt(id, auth.doc.content, (doc) => ({
@@ -323,10 +324,12 @@ export const readDocEndpoint = endpoint({
           review: null,
         }),
     // Whoever has the page open sees the agent arrive, before it changes anything.
+    derive && forAnAgent ? replacedQuietly(req, auth) : null,
     derive && showAgent(id, auth, "reading"),
   ]);
   const unconfirmed = derived.review && forAnAgent ? unconfirmedOf(derived.review.revisions, canReview) : null;
   const review = {
+    ...(outOfDate && { out_of_date: outOfDate }),
     ...(unconfirmed && { unconfirmed }),
     ...(derived.review && canReview && { revisions: derived.review.revisions, tracking: derived.review.tracking, revisions_base: derived.review.base }),
   };
@@ -344,6 +347,16 @@ export const readDocEndpoint = endpoint({
     tabs,
   });
 });
+
+/** What replaced a document, for an agent about to rely on it. The document can still be read when this cannot. */
+async function replacedQuietly(req: Request, auth: AllowedOnDoc) {
+  try {
+    return await replacementFor(req, auth);
+  } catch (e) {
+    logFailure("docs_readDoc out of date", e);
+    return null;
+  }
+}
 
 /** Where a document's `[[wiki links]]` open, for an agent and the card its app draws. Without them it can still be read. */
 async function linksForAgent(req: Request, auth: AllowedOnDoc, content: string) {

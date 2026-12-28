@@ -94,6 +94,14 @@ describe("the sections of the tree", () => {
     expect(screen.queryByText("Apps")).toBeNull();
   });
 
+  it("show the page to start at before the dream's others", async () => {
+    docs = [...DOCS, ...["api", "start-here", "zebra"].map((name) => ({ id: name, title: name, path: `dream/${name}.md`, version: 1, updated_at: "2026-12-24T00:00:00Z" }))];
+    await show();
+    const at = (name: string) => screen.getByText(name).closest("li")!;
+    const follows = (a: string, b: string) => Boolean(at(a).compareDocumentPosition(at(b)) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect([follows("start-here", "api"), follows("api", "zebra")]).toEqual([true, true]);
+  });
+
   it("keep Dream for what the dream wrote: only its own files move about in it", async () => {
     docs = [
       ...DOCS,

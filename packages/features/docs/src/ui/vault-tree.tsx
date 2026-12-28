@@ -27,7 +27,7 @@ import {
 import { buildFolderTree, filePathIn, filesUnder, folderOf, moveFolder, renameFolder, type FolderNode, type Move } from "@markbase/shared/folders";
 import { nextPollDelay } from "@markbase/shared/poll-backoff";
 import { intentFromClick, type OpenIntent } from "@markbase/shared/docs/workspace-tabs";
-import { DREAM_FOLDER, inDreamFolder, inPrivate, intoKnowledge, intoPrivate, isPrivate, KNOWLEDGE, PRIVATE_FOLDER } from "@markbase/shared/docs/knowledge";
+import { DREAM_FOLDER, inDreamFolder, inPrivate, intoKnowledge, intoPrivate, isPrivate, KNOWLEDGE, PRIVATE_FOLDER, START_PATH } from "@markbase/shared/docs/knowledge";
 import { isSharedScope, SHARED_SCOPE } from "./scope";
 import { useHasDream } from "./use-has-dream";
 import { useVaultKind } from "./use-vault-kind";
@@ -391,7 +391,8 @@ export function VaultTree({
       if (at) at.push(d);
       else byPath.set(p, [d]);
     }
-    const ps = [...byPath.keys()].sort(byName.compare);
+    // The dream's page that says where to look is the first of its files.
+    const ps = [...byPath.keys()].sort((a, b) => Number(b === START_PATH) - Number(a === START_PATH) || byName.compare(a, b));
     const tree = buildFolderTree(ps);
     const parts: { section: Section; node: FolderNode }[] = [];
     // The folders these are in are the sections, so what is in them goes under the heading.

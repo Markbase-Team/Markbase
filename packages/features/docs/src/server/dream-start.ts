@@ -1,0 +1,82 @@
+import { createHash } from "node:crypto";
+import { acceptedMarkdown, getMarkdown, offsetForQuote, START_PATH, type DreamFinding, type DreamPassage } from "@markbase/shared/docs";
+import { linesOf } from "@markbase/shared/docs/markdown";
+import { findingsOf } from "./conflicts";
+import { readDocCrdt } from "./doc-crdt";
+import { forgetPage } from "./dream-changes";
+import { dreamFile, saveDreamPage } from "./dream-files";
+import { getDocument } from "./documents";
+import { ownerDisplayName } from "./owner-name";
+
+// "Start here": the one page of a dream that a person has to open. It says
+// what needs them, which files are out of date, what was corrected, and where
+// to look for what. Code writes it, from what the dream found and what became
+// of it since; only the last part is the dream's own (`start` in its result).
+
+const TITLE = "Start here";
+/** The heading the dream's own lines are under. Markdream looks for it, to go on from what it said. */
+const WHERE = "## Where to look";
+/** Entries in one part. A person reads the first ones and comes back. */
+const MOST = 12;
+
+/** Its page id, the same on every run: a person who deletes it gets no other. */
+export function startPageId(vaultId: string): string {
+  const hex = createHash("sha256").update(`start:${vaultId}`).digest("hex");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
+
+const flat = (text: string) => text.replace(/\s+/g, " ").trim();
+const linkTo = (p: DreamPassage) => `[${flat(p.title).replace(/[[\]]/g, "") || "Untitled"}](${p.id})`;
+const linksTo = (places: readonly DreamPassage[]) => [...new Set(places.map(linkTo))].join(", ");
+const part = (heading: string, entries: readonly string[]) =>
+  entries.length === 0 ? [] : [`${heading}\n\n${[...entries.slice(0, MOST), ...(entries.length > MOST ? [`- And ${entries.length - MOST} more.`] : [])].join("\n")}`];
+
+/** One entry for each thing that is wrong, however many files it is in: the dream gives all of them the same reason. */
+function byReason(findings: readonly DreamFinding[], places: (f: DreamFinding) => readonly DreamPassage[]): { reason: string; links: string }[] {
+  const found = new Map<string, DreamPassage[]>();
+  for (const f of findings) found.set(flat(f.reason), [...(found.get(flat(f.reason)) ?? []), ...places(f)]);
+  return [...found].map(([reason, all]) => ({ reason, links: linksTo(all) }));
+}
+
+/** Does the dream's correction still wait for a person? One that was accepted, rejected or written over does not. */
+async function waits(finding: DreamFinding): Promise<boolean> {
+  const [{ id, new_text }] = finding.targets;
+  const row = new_text === null ? null : await getDocument(id);
+  if (!row) return false;
+  const owner = await ownerDisplayName(row.owner_id);
+  return readDocCrdt(row.id, row.content, (doc) => offsetForQuote(getMarkdown(doc), new_text!) !== null && offsetForQuote(acceptedMarkdown(doc, owner), new_text!) === null);
+}
+
+/** What the page says. `lines`: where to look for what. */
+export async function startText(vaultId: string, lines: readonly string[]): Promise<string> {
+  const findings = await findingsOf(vaultId);
+  const open = findings.filter((f) => f.state === "open");
+  const isWhole = (f: DreamFinding) => f.targets[0]?.anchor === null;
+  const corrected: DreamFinding[] = [];
+  for (const f of findings) if (f.state === "changed" && (await waits(f))) corrected.push(f);
+  return [
+    ...part("## Only you can say", byReason(open.filter((f) => f.kind === "conflict"), (f) => [...f.targets, ...f.evidence]).map(({ reason, links }) => `- ${reason} See ${links}.`)),
+    ...part("## Files that are out of date", open.filter(isWhole).map((f) => `- ${linksTo(f.targets)}, replaced by ${linksTo(f.evidence)}. ${flat(f.reason)}`)),
+    ...part("## Corrected, for you to accept or reject", byReason(corrected, (f) => f.targets).map(({ reason, links }) => `- ${reason} In ${links}.`)),
+    ...part("## Out of date, for you to correct", byReason(open.filter((f) => f.kind === "outdated" && !isWhole(f)), (f) => f.targets).map(({ reason, links }) => `- ${reason} In ${links}.`)),
+    ...(lines.length > 0 ? [`${WHERE}\n\n${lines.join("\n")}`] : []),
+  ].join("\n\n");
+}
+
+/** Write the page as things are now. With no `lines` it keeps the ones it has, and is not made when it is not there. */
+export async function writeStart(vaultId: string, lines?: readonly string[]): Promise<void> {
+  const id = startPageId(vaultId);
+  const file = await dreamFile(vaultId, id);
+  if (file ? file.deleted_at !== null : !lines) return;
+  const text = await startText(vaultId, lines ?? linesUnder(await readDocCrdt(file!.id, file!.content, getMarkdown)));
+  if (!text && !file) return;
+  const saved = await saveDreamPage(vaultId, { id, title: TITLE, content: text || "Nothing needs you now.", path: START_PATH });
+  // The next dream has nothing to read in it.
+  if (saved.outcome !== "trashed") await forgetPage(vaultId, saved.docId);
+}
+
+function linesUnder(text: string): string[] {
+  const all = linesOf(text);
+  const at = all.indexOf(WHERE);
+  return at === -1 ? [] : all.slice(at + 1).filter((l) => l.startsWith("- "));
+}

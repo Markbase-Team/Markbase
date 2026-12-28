@@ -36,6 +36,23 @@ export interface DocConflict {
   choices: ConflictChoice[];
 }
 
+/** All of a document is out of date: another one replaced it. */
+export interface DocOutOfDate {
+  id: string;
+  /** Why, in a sentence. */
+  reason: string;
+  /** The one that holds now. */
+  other: { id: string; title: string };
+  /** May this person say that it still holds? */
+  may_keep: boolean;
+}
+
+/** What a document's page is told of other documents that disagree with it. */
+export interface DocConflicts {
+  conflicts: DocConflict[];
+  out_of_date: DocOutOfDate | null;
+}
+
 // What the API says of a vault's runs, findings and pages. Everyone who starts
 // a dream goes by these: the app, the command line, MCP and developers with a
 // key (handlers/dream-runs.ts). They are written the way they are sent.

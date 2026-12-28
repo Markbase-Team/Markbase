@@ -38,6 +38,7 @@ import { useAgentsHere } from "./use-agents-here";
 import { useLiveWriters } from "./use-live-writers";
 import { useDocTimeline } from "./use-doc-timeline";
 import { useConflicts } from "./use-conflicts";
+import { OutOfDateBanner } from "./out-of-date-banner";
 import { useLiveRevisions } from "./use-live-revisions";
 import { useInlineChanges, type ReviewWay } from "./use-inline-changes";
 import { usePanelOverlay } from "./use-panel-overlay";
@@ -562,6 +563,7 @@ export function DocView({
             <div className="flex min-h-0 flex-1">
             <div ref={scrollRef} className="min-h-0 min-w-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
               <div className="mx-auto max-w-3xl px-2 pt-3 pb-40">
+                {conflicts.outOfDate && previewIndex === null && <OutOfDateBanner key={conflicts.outOfDate.id} mark={conflicts.outOfDate} onOpen={(id) => onOpenWikiLink?.(id, "current")} onStillHolds={conflicts.stillHolds} />}
                 {viewMode === "markdown" ? (
                   // Editable raw markdown, one textarea per subtab. Each edits its
                   // tab's Y.Doc markdown directly (the source of truth), so the

@@ -55,9 +55,10 @@ beforeEach(() => {
 describe("the database refusing", () => {
   it.each([
     ["what was done before", [refused]],
-    ["keeping what was done", [ok(), refused]],
-    ["the open ones", [ok(), ok(), refused]],
-    ["dropping a fixed one", [ok(), ok(), ok({ finding_id: "gone", doc_id: "a", other_id: "b" }), refused]],
+    ["keeping what was done", [ok(), ok(), refused]],
+    ["which documents are marked as a whole", [ok(), refused]],
+    ["the open ones", [ok(), ok(), ok(), refused]],
+    ["dropping a fixed one", [ok(), ok(), ok(), ok({ finding_id: "gone", doc_id: "a", quote: "x", other_id: "b" }), refused]],
   ])("applyFindings: %s", async (_step, given) => {
     answers = given;
     await expect(C.applyFindings("v", found("conflict"), newRunNotes())).rejects.toThrow("refused");
@@ -67,12 +68,12 @@ describe("the database refusing", () => {
     ["whether it is still open", [refused]],
     ["keeping what was done again", [ok({ finding_id: "f" }), refused]],
   ])("applyFindings, for an open one: %s", async (_step, given) => {
-    answers = [ok({ finding_id: "f", kind: "conflict", reason: "Before.", state: "open" }), ...given];
+    answers = [ok({ finding_id: "f", kind: "conflict", reason: "Before.", state: "open" }), ok(), ...given];
     await expect(C.applyFindings("v", found("conflict"), newRunNotes())).rejects.toThrow("refused");
   });
 
   it("applyFindings: writes nothing over one a person settled in the meantime", async () => {
-    answers = [ok({ finding_id: "f", kind: "conflict", reason: "Before.", state: "open" }), ok()];
+    answers = [ok({ finding_id: "f", kind: "conflict", reason: "Before.", state: "open" }), ok(), ok()];
     expect(await C.applyFindings("v", found("outdated"), newRunNotes())).toBe(true);
     expect(editAsDream).not.toHaveBeenCalled();
     expect(writes).toEqual([]);
@@ -83,8 +84,13 @@ describe("the database refusing", () => {
     await expect(C.applyFindings("v", found("conflict"), newRunNotes())).rejects.toThrow("refused");
   });
 
+  it("applyFindings: the passages of a document that is marked as a whole", async () => {
+    answers = [ok({ doc_id: "b" }), refused];
+    await expect(C.applyFindings("v", { findings: [], settled: [], done: [] }, newRunNotes())).rejects.toThrow("refused");
+  });
+
   it("everywhere else", async () => {
-    for (const run of [() => C.retrySkippedConflicts("v"), () => C.dropConflictsFor("v", ["a"]), () => C.conflictsOf("a"), () => C.findingsOf("v"), () => C.settleConflict(conflict, "both", { kind: "user", userId: "u", name: "U" })]) {
+    for (const run of [() => C.retrySkippedConflicts("v"), () => C.dropConflictsFor("v", ["a"]), () => C.conflictsOf("a"), () => C.replacementOf("a"), () => C.saidToHold("a"), () => C.findingsOf("v"), () => C.settleConflict(conflict, "both", { kind: "user", userId: "u", name: "U" })]) {
       answers = [refused];
       await expect(run()).rejects.toThrow("refused");
     }
@@ -93,7 +99,7 @@ describe("the database refusing", () => {
 
 describe("a correction that fails", () => {
   const state = async (given: Answer[]) => {
-    answers = [ok(), ...given];
+    answers = [ok(), ok(), ...given];
     expect(await C.applyFindings("v", found("outdated"), newRunNotes())).toBe(true);
     return writes.pop();
   };

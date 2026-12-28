@@ -1,4 +1,4 @@
-import { revisionsOf, setMarkdown } from "@markbase/shared/docs";
+import { getMarkdown, revisionsOf, setMarkdown } from "@markbase/shared/docs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -257,6 +257,34 @@ describe.skipIf(!URL_ || !KEY)("a vault's runs, findings and pages (live)", () =
       expect(await again([])).toEqual({ new: 0, resolved: 0 });
       expect(await again([dev.docs.A])).toEqual({ new: 0, resolved: 1 });
       expect((await dev.at(H.listFindingsEndpoint)).body.findings.map((f: { id: string }) => f.id)).toEqual(["f2"]);
+    } finally {
+      await putBack();
+    }
+  }, 60_000);
+
+  it("ends with one page to start at, without a word of what was made private during the run", async () => {
+    const dev = await developer({ A: "Pay is 9.", B: "Office is Riga.", C: "Office is Oslo." });
+    const putBack = await unlimitedDreams(admin, dev.ownerId);
+    try {
+      const { id: run } = (await dev.start()).body;
+      finish(run, {});
+      const page = (slug: string, text: string) => ({ id: crypto.randomUUID(), status: "live" as const, slug, title: slug, text });
+      runs.get(run)!.result = {
+        pages: [page("offices", `Two offices. [B](${dev.docs.B}): "Office is Riga."`), page("pay", `Pay. [A](${dev.docs.A}): "Pay is 9."`)],
+        findings: [{ id: "f1", kind: "conflict", action: "change", reason: "Riga or Oslo.", targets: [passage(dev.docs.B, "Office is Riga."), passage(dev.docs.C, "Office is Oslo.")], evidence: [] }],
+        failed: [],
+        settled: [],
+        done: [],
+        start: ["- Offices: [[offices]]", "- What we pay: [[pay]]", `- One salary: [A](${dev.docs.A})`],
+        endedBy: null,
+      };
+      await S.setDocumentPath(dev.docs.A, "Private/A.md");
+      await dev.read(run);
+      const [first] = await S.livePages(dev.id);
+      expect(first).toMatchObject({ title: "Start here" });
+      const text = await S.readDocCrdt(first.docId, "", getMarkdown);
+      expect(text).toContain(`Riga or Oslo. See [B](${dev.docs.B}), [C](${dev.docs.C}).`);
+      expect(text).toMatch(/## Where to look\n\n- Offices: \[\[offices\]\]$/);
     } finally {
       await putBack();
     }

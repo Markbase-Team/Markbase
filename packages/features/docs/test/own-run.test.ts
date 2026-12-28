@@ -15,7 +15,8 @@ describe("what an owner's own run hands in", () => {
   it("is taken field by field", () => {
     const whole = result({
       pages: [page({ base: "b" }), page({ status: "merged", text: undefined as never, into: { id: A, slug: "other" } }), { id: PAGE, status: "archived", slug: "s", title: "S", into: null }, { id: PAGE, status: "removed", slug: "s", title: "S" }],
-      findings: [finding({ from: "2027-03-01" }), finding({ kind: "conflict", targets: [place(A), place(B)], evidence: [] })],
+      findings: [finding({ from: "2027-03-01" }), finding({ kind: "conflict", targets: [place(A), place(B)], evidence: [] }), finding({ targets: [place(A, { anchor: null })] })],
+      start: ["- Prices: [[prices]]"],
       settled: ["f0"],
       done: [A],
       failed: [{ id: B, error: "Too long." }],
@@ -47,6 +48,10 @@ describe("what an owner's own run hands in", () => {
     ["cost must be a number", { run: RUN, error: "x", cost: -1 }],
     ["result must be an object", { run: RUN, result: [] }],
     ["result.pages must be a list", { run: RUN, result: {} }],
+    ["must have the passages it is about", { run: RUN, result: result({ findings: [finding({ evidence: [place(B, { anchor: null })] })] }) }],
+    ["must have the passages it is about", { run: RUN, result: result({ findings: [finding({ kind: "conflict", targets: [place(A, { anchor: null }), place(B)], evidence: [] })] }) }],
+    ["must have the passages it is about", { run: RUN, result: result({ findings: [finding({ targets: [place(A, { anchor: null }), place(B)], evidence: [] })] }) }],
+    ["result.start[0] must be one line", { run: RUN, result: result({ start: ["a\nb"] }) }],
     ["result.done[0] must be the id", { run: RUN, result: result({ done: ["all"] }) }],
     ["result.failed[0].error must be a text", { run: RUN, result: result({ failed: [{ id: A }] }) }],
     ["result.endedBy must be one of limit, model", { run: RUN, result: result({ endedBy: "me" }) }],
