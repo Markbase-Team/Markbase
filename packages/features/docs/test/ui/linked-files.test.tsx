@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import "./setup";
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { PromptProvider } from "@markbase/ui/prompt-dialog";
 import type { LinkedDoc, LinkedDocs } from "@markbase/shared/docs/doc-links";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -23,16 +23,21 @@ const page = (docs: LinkedDoc[], query: URLSearchParams): LinkedDocs => {
   const skip = Number(query.get("skip") ?? 0);
   return { total: docs.length, to: docs.filter((d) => d.to).length, from: docs.filter((d) => d.from).length, found: found.length, docs: found.slice(skip, skip + Number(query.get("most"))) };
 };
+type Asset = { path: string; sha256: string; content_type: string | null; url: string | null };
+let assets: Asset[] = [];
+let linksFail = false;
+const asset = (path: string, content_type: string | null, url: string | null = `https://files/${path}`): Asset => ({ path, sha256: path, content_type, url });
 const queryOf = (path: string) => new URL(path, "http://x").searchParams;
 const json = vi.fn(async (path: string): Promise<unknown> => page(linked, queryOf(path)));
 vi.mock("@markbase/shared/api-client", () => ({
   api: {
-    request: async (path: string) => Response.json(path.includes("/linked") ? page(linked, queryOf(path)) : path.endsWith("/runs") ? { available: false } : { docs }),
+    request: async (path: string) => linksFail && path.includes("/linked") ? new Response(null, { status: 500 }) : Response.json(path.includes("/assets?doc=") ? { assets } : path.includes("/linked") ? page(linked, queryOf(path)) : path.endsWith("/runs") ? { available: false } : { docs }),
     json: (path: string) => (path.includes("/linked") ? json(path) : Promise.resolve({ vaults: [] })),
   },
 }));
 
 const { VaultTree } = await import("../../src/ui/vault-tree");
+const { useDocMedia } = await import("../../src/ui/doc-media");
 const { setActiveDoc } = await import("../../src/ui/active-doc");
 const { invalidateCache } = await import("@markbase/ui/app-cache");
 
@@ -52,6 +57,8 @@ beforeEach(async () => {
   localStorage.clear();
   docs = MANY;
   linked = [];
+  assets = [];
+  linksFail = false;
   json.mockClear();
   onOpenDoc.mockClear();
   scrolled.mockClear();
@@ -268,5 +275,97 @@ describe("the open document's linked files", () => {
       lateFail(new Error("offline"));
     });
     expect([dialog.queryByText("Linked 99"), dialog.queryByText("Try again")]).toEqual([null, null]);
+  });
+});
+
+describe("the media in the open file", () => {
+  const row = (name: string) => screen.getByText(name).closest("button, a")!;
+
+  it("is listed after its links, and alone when it has none", async () => {
+    assets = [asset("assets/plan.png", "image/png"), asset("assets/clip.mov", null), asset("assets/deck.pdf", "application/pdf"), asset("assets/lost.png", "image/png", null)];
+    await show();
+    await openDoc("plan");
+    expect(within(screen.getByTestId("linked-files")).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["plan.png", "clip.mov", "deck.pdf"]);
+    expect(row("plan.png").querySelector("img")?.getAttribute("src")).toBe("https://files/assets/plan.png");
+    expect(row("deck.pdf").getAttribute("href")).toBe("https://files/assets/deck.pdf");
+  });
+
+  it("keeps two places beside many links, and more beside few", async () => {
+    assets = Array.from({ length: 4 }, (_, i) => asset(`assets/p${i}.png`, "image/png"));
+    linked = Array.from({ length: 9 }, (_, i) => linkedDoc(i));
+    await show();
+    await openDoc("plan");
+    const names = () => within(screen.getByTestId("linked-files")).getAllByRole("listitem").map((li) => li.textContent?.replace(/^(?:This|It|Linked b).*?(?=Linked \d)/, ""));
+    expect(names()).toEqual(["Linked 0", "Linked 1", "Linked 2", "p0.png", "p1.png", "See all 13"]);
+    linked = [];
+    assets = Array.from({ length: 8 }, (_, i) => asset(`assets/p${i}.png`, "image/png"));
+    await openDoc("home");
+    expect(names()).toEqual(["p0.png", "p1.png", "p2.png", "p3.png", "p4.png", "See all 8"]);
+  });
+
+  it("opens large, and asks for a new address once when the one it has fails", async () => {
+    assets = [asset("assets/plan.png", "image/png"), asset("assets/clip.mov", null)];
+    await show();
+    await openDoc("plan");
+    fireEvent.click(row("plan.png"));
+    const large = () => screen.getByAltText("plan.png");
+    assets = [asset("assets/plan.png", "image/png", "https://files/new")];
+    await act(async () => void fireEvent.error(large()));
+    expect(large().getAttribute("src")).toBe("https://files/new");
+    assets = [asset("assets/plan.png", "image/png", "https://files/newer")];
+    await act(async () => void fireEvent.error(large()));
+    expect(large().getAttribute("src")).toBe("https://files/new");
+    fireEvent.click(screen.getByText("Close"));
+    expect(screen.queryByTestId("media-preview")).toBeNull();
+  });
+
+  it("is listed even when the links cannot be loaded", async () => {
+    linksFail = true;
+    assets = Array.from({ length: 7 }, (_, i) => asset(`assets/p${i}.png`, "image/png"));
+    await show();
+    await openDoc("plan");
+    fireEvent.click(screen.getByText("See all 7"));
+    expect(within(screen.getByTestId("linked-dialog")).getByText("p6.png")).toBeTruthy();
+  });
+
+  it("plays a video with the document's own player", async () => {
+    assets = [asset("assets/clip.mov", null)];
+    await show();
+    await openDoc("plan");
+    fireEvent.click(row("clip.mov"));
+    const video = screen.getByTestId("media-preview").querySelector("video")!;
+    expect([video.getAttribute("src"), video.controls, video.preload]).toEqual(["https://files/assets/clip.mov", true, "metadata"]);
+  });
+
+  it("keeps a picture's address when it is asked again, so it is not downloaded again", async () => {
+    assets = [asset("assets/plan.png", "image/png", "https://files/one")];
+    const { result, rerender } = renderHook(({ id }) => useDocMedia(id), { initialProps: { id: "plan" } });
+    await waitFor(() => expect(result.current.media[0]?.url).toBe("https://files/one"));
+    assets = [asset("assets/plan.png", "image/png", "https://files/two")];
+    rerender({ id: "home" });
+    await waitFor(() => expect(result.current.media).toHaveLength(1));
+    expect(result.current.media[0].url).toBe("https://files/one");
+    const later = Date.now() + 31 * 60_000;
+    const now = vi.spyOn(Date, "now").mockReturnValue(later);
+    rerender({ id: "plan" });
+    await waitFor(() => expect(result.current.media[0]?.url).toBe("https://files/two"));
+    now.mockRestore();
+  });
+
+  it("has a list of its own in the window, searched by name", async () => {
+    assets = Array.from({ length: 8 }, (_, i) => asset(`assets/p${i}.png`, "image/png"));
+    await show();
+    await openDoc("plan");
+    fireEvent.click(screen.getByText("See all 8"));
+    const dialog = within(screen.getByTestId("linked-dialog"));
+    expect(dialog.getByText("Media").closest("button")!.getAttribute("aria-pressed")).toBe("true");
+    expect(dialog.getAllByRole("listitem")).toHaveLength(8);
+    expect(json).not.toHaveBeenCalled();
+    fireEvent.change(dialog.getByLabelText("Search linked files"), { target: { value: "zzz" } });
+    expect(dialog.getByText("No media has that in its name.")).toBeTruthy();
+    fireEvent.change(dialog.getByLabelText("Search linked files"), { target: { value: "P7" } });
+    fireEvent.click(dialog.getByText("p7.png"));
+    expect(screen.queryByTestId("linked-dialog")).toBeNull();
+    expect(screen.getByAltText("p7.png")).toBeTruthy();
   });
 });

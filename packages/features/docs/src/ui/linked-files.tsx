@@ -8,11 +8,14 @@ import { folderOf } from "@markbase/shared/folders";
 import { intentFromClick, type OpenIntent } from "@markbase/shared/docs/workspace-tabs";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@markbase/ui/dialog";
 import { cn } from "@markbase/ui/utils";
+import { MediaPreview, MediaThumb, useDocMedia, type DocMedia } from "./doc-media";
 import { readLocalJson, removeLocal, writeLocalJson } from "./local-store";
 import { useDocAnswer } from "./use-doc-answer";
 
 /** The section under the open file never lists more than this. */
 const SHOWN = 5;
+/** Of those, how many are kept for the file's media when its links would fill them all. */
+const SHOWN_MEDIA = 2;
 /** The window's list asks for this many at a time. */
 const PAGE = 50;
 
@@ -34,22 +37,50 @@ function Direction({ doc }: { doc: LinkedDoc }) {
   );
 }
 
+/** A picture or video opens large here; any other file in the browser, on its own. */
+function MediaRow({ item, className, onShow }: { item: DocMedia; className: string; onShow: (item: DocMedia) => void }) {
+  const inside = (
+    <>
+      <MediaThumb item={item} />
+      <span className="min-w-0 flex-1 truncate">{item.name}</span>
+    </>
+  );
+  return item.kind === "file" ? (
+    <a href={item.url} target="_blank" rel="noreferrer" title={item.path} className={className}>
+      {inside}
+    </a>
+  ) : (
+    <button type="button" title={item.path} onClick={() => onShow(item)} className={className}>
+      {inside}
+    </button>
+  );
+}
+
 const FOLDED_KEY = "mb:linkedFilesFolded";
 
-/** The open file's linked files, directly under it in the sidebar. */
+/** The open file's linked files and the media in it, directly under it in the sidebar. */
 export function LinkedSection({ docId, title, left, onOpenDoc }: { docId: string; title: string; /** Where the file's title starts, which this lines up with. */ left: number; onOpenDoc: OpenDoc }) {
   const { answer: linked } = useDocAnswer<LinkedDocs>(docId, `linked?most=${SHOWN + 1}`);
+  const { media, renew } = useDocMedia(docId);
+  const [preview, setPreview] = useState<string | null>(null);
   const [folded, setFolded] = useState(() => readLocalJson(FOLDED_KEY) === true);
   const [all, setAll] = useState(false);
   const section = useRef<HTMLLIElement>(null);
-  const there = Boolean(linked?.total);
+  const links = linked?.total ?? 0;
+  const total = links + media.length;
+  const there = total > 0;
   // Under a file at the bottom of the list it would open out of sight.
   useEffect(() => {
     if (there) section.current?.scrollIntoView?.({ block: "nearest" });
   }, [there]);
-  if (!linked?.total) return null;
+  if (!there) return null;
   // One more than the usual five takes the room "See all" would.
-  const shown = linked.total > SHOWN + 1 ? linked.docs.slice(0, SHOWN) : linked.docs;
+  const room = total > SHOWN + 1 ? SHOWN : total;
+  const docs = linked?.docs.slice(0, total > room ? room - Math.min(media.length, SHOWN_MEDIA) : links) ?? [];
+  const files = media.slice(0, room - docs.length);
+  // By path, so a renewed URL reaches it.
+  const previewed = media.find((m) => m.path === preview);
+  const row = "flex h-7 w-full items-center gap-1.5 rounded-sm px-1.5 text-left text-[13px] text-foreground/80 hover:bg-muted";
   return (
     <li ref={section} className="mb-2 list-none pt-0.5 pr-1" style={{ paddingLeft: `${left}px` }} data-testid="linked-files">
       {/* As thin and as grey as a folder's line. */}
@@ -65,46 +96,83 @@ export function LinkedSection({ docId, title, left, onOpenDoc }: { docId: string
           className="flex h-6 w-full items-center gap-1 rounded-sm px-1.5 text-left text-xs text-muted-foreground hover:bg-muted"
         >
           <span>Linked files</span>
-          <span className="tabular-nums">{linked.total.toLocaleString()}</span>
+          <span className="tabular-nums">{total.toLocaleString()}</span>
           <ChevronRight className={cn("size-3 shrink-0 transition-transform", !folded && "rotate-90")} aria-hidden />
         </button>
         {!folded && (
           <ul>
-            {shown.map((doc) => (
+            {docs.map((doc) => (
               <li key={doc.id}>
                 <button
                   type="button"
                   title={doc.path ?? undefined}
                   onClick={(e) => onOpenDoc(doc.id, doc.title, intentFromClick(e))}
-                  className="flex h-7 w-full items-center gap-1.5 rounded-sm px-1.5 text-left text-[13px] text-foreground/80 hover:bg-muted"
+                  className={row}
                 >
                   <Direction doc={doc} />
                   <span className="min-w-0 flex-1 truncate">{doc.title || "Untitled"}</span>
                 </button>
               </li>
             ))}
-            {linked.total > shown.length && (
+            {files.map((item) => (
+              <li key={item.path}>
+                <MediaRow item={item} className={row} onShow={(m) => setPreview(m.path)} />
+              </li>
+            ))}
+            {total > room && (
               <li>
                 <button
                   type="button"
                   onClick={() => setAll(true)}
                   className="flex h-7 w-full items-center rounded-sm px-1.5 text-left text-[13px] font-medium hover:bg-muted"
                 >
-                  See all {linked.total.toLocaleString()}
+                  See all {total.toLocaleString()}
                 </button>
               </li>
             )}
           </ul>
         )}
       </div>
-      {all && <LinkedDialog docId={docId} title={title} counts={linked} onOpenDoc={onOpenDoc} onClose={() => setAll(false)} />}
+      {all && (
+        <LinkedDialog
+          docId={docId}
+          title={title}
+          counts={{ to: linked?.to ?? 0, from: linked?.from ?? 0, media: media.length }}
+          media={media}
+          onOpenDoc={onOpenDoc}
+          onShow={(m) => setPreview(m.path)}
+          onClose={() => setAll(false)}
+        />
+      )}
+      {previewed && <MediaPreview item={previewed} onBroken={renew} onClose={() => setPreview(null)} />}
     </li>
   );
 }
 
-/** Every linked file of a document: searchable, by which way the link goes, fetched as it is scrolled. */
-function LinkedDialog({ docId, title, counts, onOpenDoc, onClose }: { docId: string; title: string; counts: LinkedDocs; onOpenDoc: OpenDoc; onClose: () => void }) {
-  const [side, setSide] = useState<"to" | "from">(counts.to > 0 ? "to" : "from");
+const SIDES = { to: "Links to", from: "Linked from", media: "Media" };
+type Side = keyof typeof SIDES;
+
+/** Every linked file of a document: searchable, by which way the link goes, fetched as it is scrolled. Its media has a list of its own. */
+function LinkedDialog({
+  docId,
+  title,
+  counts,
+  media,
+  onOpenDoc,
+  onShow,
+  onClose,
+}: {
+  docId: string;
+  title: string;
+  counts: Record<Side, number>;
+  media: DocMedia[];
+  onOpenDoc: OpenDoc;
+  onShow: (item: DocMedia) => void;
+  onClose: () => void;
+}) {
+  const sides = (["to", "from", "media"] as const).filter((s) => s !== "media" || counts.media > 0);
+  // It opens only when there is something to list.
+  const [side, setSide] = useState<Side>(sides.find((s) => counts[s] > 0)!);
   const [search, setSearch] = useState("");
   const [list, setList] = useState<{ docs: LinkedDoc[]; found: number } | null>(null);
   const [failed, setFailed] = useState(false);
@@ -129,10 +197,13 @@ function LinkedDialog({ docId, title, counts, onOpenDoc, onClose }: { docId: str
     [docId, side, search],
   );
   useEffect(() => {
+    if (side === "media") return;
     const wait = setTimeout(() => void load(0), search ? 150 : 0);
     return () => clearTimeout(wait);
-  }, [load, search]);
+  }, [load, search, side]);
 
+  const row = "flex h-9 w-full items-center gap-2.5 rounded-md px-2.5 text-left hover:bg-muted";
+  const pictures = media.filter((m) => m.path.toLowerCase().includes(search.trim().toLowerCase()));
   const more = list !== null && list.docs.length < list.found;
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
@@ -154,7 +225,7 @@ function LinkedDialog({ docId, title, counts, onOpenDoc, onClose }: { docId: str
           />
         </div>
         <div className="flex gap-1" role="group" aria-label="Which way the link goes">
-          {(["to", "from"] as const).map((s) => (
+          {sides.map((s) => (
             <button
               key={s}
               type="button"
@@ -162,50 +233,68 @@ function LinkedDialog({ docId, title, counts, onOpenDoc, onClose }: { docId: str
               onClick={() => setSide(s)}
               className={cn("rounded-md px-2.5 py-1 text-sm", side === s ? "bg-muted font-medium" : "text-muted-foreground hover:bg-muted")}
             >
-              {s === "to" ? "Links to" : "Linked from"} <span className="tabular-nums text-muted-foreground">{counts[s].toLocaleString()}</span>
+              {SIDES[s]} <span className="tabular-nums text-muted-foreground">{counts[s].toLocaleString()}</span>
             </button>
           ))}
         </div>
-        <ul
-          className="-mx-2 h-[50vh] overflow-y-auto"
-          onScroll={(e) => {
-            const { scrollTop, clientHeight, scrollHeight } = e.currentTarget;
-            if (more && !busy.current && scrollTop + clientHeight > scrollHeight - 400) void load(list.docs.length);
-          }}
-        >
-          {list?.docs.map((doc) => (
-            <li key={doc.id}>
-              <button
-                type="button"
-                onClick={(e) => {
-                  onOpenDoc(doc.id, doc.title, intentFromClick(e));
-                  onClose();
-                }}
-                className="flex h-9 w-full items-center gap-2.5 rounded-md px-2.5 text-left hover:bg-muted"
-              >
-                <Direction doc={doc} />
-                <span className="min-w-0 truncate">{doc.title || "Untitled"}</span>
-                <span className="ml-auto max-w-[45%] shrink-0 truncate text-xs text-muted-foreground">{folderOf(doc.path ?? "")}</span>
-              </button>
-            </li>
-          ))}
-          {failed ? (
-            <li className="px-2.5 py-2 text-muted-foreground">
-              Couldn&rsquo;t load these.{" "}
-              <button type="button" className="underline" onClick={() => void load(list?.docs.length ?? 0)}>
-                Try again
-              </button>
-            </li>
-          ) : list?.found === 0 ? (
-            <li className="px-2.5 py-2 text-muted-foreground">{search ? "No linked file has that in its name." : "None."}</li>
-          ) : (
-            (!list || more) && (
-              <li className="px-2.5 py-2">
-                <Loader2 className="size-4 animate-spin text-muted-foreground" aria-label="Loading" />
+        {side === "media" ? (
+          <ul className="-mx-2 h-[50vh] overflow-y-auto">
+            {pictures.map((item) => (
+              <li key={item.path}>
+                <MediaRow
+                  item={item}
+                  className={row}
+                  onShow={(m) => {
+                    onShow(m);
+                    onClose();
+                  }}
+                />
               </li>
-            )
-          )}
-        </ul>
+            ))}
+            {pictures.length === 0 && <li className="px-2.5 py-2 text-muted-foreground">No media has that in its name.</li>}
+          </ul>
+        ) : (
+          <ul
+            className="-mx-2 h-[50vh] overflow-y-auto"
+            onScroll={(e) => {
+              const { scrollTop, clientHeight, scrollHeight } = e.currentTarget;
+              if (more && !busy.current && scrollTop + clientHeight > scrollHeight - 400) void load(list.docs.length);
+            }}
+          >
+            {list?.docs.map((doc) => (
+              <li key={doc.id}>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    onOpenDoc(doc.id, doc.title, intentFromClick(e));
+                    onClose();
+                  }}
+                  className={row}
+                >
+                  <Direction doc={doc} />
+                  <span className="min-w-0 truncate">{doc.title || "Untitled"}</span>
+                  <span className="ml-auto max-w-[45%] shrink-0 truncate text-xs text-muted-foreground">{folderOf(doc.path ?? "")}</span>
+                </button>
+              </li>
+            ))}
+            {failed ? (
+              <li className="px-2.5 py-2 text-muted-foreground">
+                Couldn&rsquo;t load these.{" "}
+                <button type="button" className="underline" onClick={() => void load(list?.docs.length ?? 0)}>
+                  Try again
+                </button>
+              </li>
+            ) : list?.found === 0 ? (
+              <li className="px-2.5 py-2 text-muted-foreground">{search ? "No linked file has that in its name." : "None."}</li>
+            ) : (
+              (!list || more) && (
+                <li className="px-2.5 py-2">
+                  <Loader2 className="size-4 animate-spin text-muted-foreground" aria-label="Loading" />
+                </li>
+              )
+            )}
+          </ul>
+        )}
       </DialogContent>
     </Dialog>
   );
