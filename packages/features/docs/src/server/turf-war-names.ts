@@ -127,6 +127,13 @@ export async function turfAccountsCalled(docId: string, name: string): Promise<N
   return [...(now ? [now] : []), ...(data as NameRow[]).filter((r) => r.user_id !== now?.user_id)];
 }
 
+/** Has the host taken this name back from anyone before? */
+export async function turfNameWasTakenBack(docId: string, name: string): Promise<boolean> {
+  const { data, error } = await db().from("turf_players").select("user_id").eq("doc_id", docId).contains("barred", [turfNameKey(turfName(name))]).limit(1);
+  if (error) throw error;
+  return data.length > 0;
+}
+
 /** What there is to replace when a name is taken from an account, and with what: the name it has changed to by itself, or "Player 1234". */
 export async function turfNameToTakeBack(docId: string, name: string, row: NameRow): Promise<TurfTakenBack> {
   const key = turfNameKey(turfName(name));

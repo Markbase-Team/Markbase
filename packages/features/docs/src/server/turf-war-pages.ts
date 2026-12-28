@@ -86,6 +86,8 @@ const AT_ONCE = 10;
 export async function renameOnTurfPages(game: GamePage, { userId, since, renames }: TurfTakenBack): Promise<void> {
   const by = turfHost(game.owner);
   const renamed = (text: string): string => renames.reduce(withRenamed, text);
+  // On a page or a link known to be theirs, whoever else is called the same does not matter.
+  const theirs = (text: string): string => renames.reduce((t, r) => withRenamed(t, { ...r, shared: [], others: [] }), text);
   const listed = () => db().from("turf_pages").select("key, page").eq("doc_id", game.id);
   const [diaries, papers] = await Promise.all([
     listed().like("key", `diary:${userId}:%`),
@@ -95,30 +97,34 @@ export async function renameOnTurfPages(game: GamePage, { userId, since, renames
   if (diaries.error) throw diaries.error;
   if (papers.error) throw papers.error;
   const addresses = new Map<string, string>();
-  const rename = async ({ page }: { page: string }): Promise<void> => {
+  const rename = async ({ key, page }: { key: string; page: string }): Promise<void> => {
     const doc = await getDocument(page);
     if (!doc) return;
-    const title = renamed(doc.title);
-    if (title === doc.title && renamed(doc.content ?? "") === doc.content) return;
+    const diary = key.startsWith("diary:");
+    const title = diary ? theirs(doc.title) : doc.title;
+    // A diary says whose it is in its heading. What is written under it is their own words.
+    const next = (text: string): string => (diary ? text.replace(/^# .*/, theirs) : renamed(text));
+    if (title === doc.title && next(doc.content ?? "") === doc.content) return;
     await editDocCrdt(doc.id, doc.content, { actor: by }, (y) => {
       const text = getMarkdown(y);
-      const next = renamed(text);
-      if (next !== text) setMarkdown(y, next);
+      if (next(text) !== text) setMarkdown(y, next(text));
     });
     // The address was made from the title, so it says the name too.
     if (title !== doc.title) addresses.set(here(documentPath(doc.id)), here(`/p/${await renewPublicAddress(doc.id, title)}`));
     if (doc.published_at) await publishDocument(doc.id, by);
     if (title === doc.title) return;
-    if (doc.path) await setDocumentPath(doc.id, pathFollowingTitle(doc.path, renamed(doc.path.slice(doc.path.lastIndexOf("/") + 1).replace(/\.md$/, ""))));
+    if (doc.path) await setDocumentPath(doc.id, pathFollowingTitle(doc.path, theirs(doc.path.slice(doc.path.lastIndexOf("/") + 1).replace(/\.md$/, ""))));
     // Last: the old title is what tells a second try that the first did not finish.
     await renameDocument(doc.id, title);
   };
-  const pages = [...diaries.data, ...papers.data] as { page: string }[];
+  const pages = [...diaries.data, ...papers.data] as { key: string; page: string }[];
   for (let i = 0; i < pages.length; i += AT_ONCE) await Promise.all(pages.slice(i, i + AT_ONCE).map(rename));
   await editDocCrdt(game.id, game.seed, { actor: by }, (y) => {
     const text = getMarkdown(y);
     // Each link to a page (linkTo) says which document it is after its address.
-    const next = renames.reduce(withRenamedOnBoard, text).replace(/\([^()\s]+\)( \(\[document\]\(([^()\s]+)\)\))/g, (link, rest: string, doc: string) => (addresses.has(doc) ? `(${addresses.get(doc)})${rest}` : link));
+    const next = renames.reduce(withRenamedOnBoard, text).replace(/\[([^[\]]+)\]\([^()\s]+\)( \(\[document\]\(([^()\s]+)\)\))/g, (link, label: string, rest: string, doc: string) =>
+      addresses.has(doc) ? `[${theirs(label)}](${addresses.get(doc)})${rest}` : link
+    );
     if (next !== text) setMarkdown(y, next);
   });
 }

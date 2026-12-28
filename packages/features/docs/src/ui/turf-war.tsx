@@ -250,14 +250,14 @@ function SendAgents({ site }: { site: string }) {
 function TakeBackName() {
   const [name, setName] = useState("");
   const [said, setSaid] = useState<string | null>(null);
-  /** What the accounts that have had the name are called now, when there are several. */
+  /** What the accounts that have had the name are called now, when the host has to pick. */
   const [accounts, setAccounts] = useState<string[]>([]);
   async function takeBack(from?: string): Promise<void> {
     setAccounts([]);
     try {
       const answer = await api.json<{ now: string } | { accounts: string[] }>("/api/v1/docs/turf-war/names", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, now: from }) });
       if ("accounts" in answer) {
-        setSaid(`More than one player has been ${name}. Take it from the one now called:`);
+        setSaid(`Take ${name} from which player? They are now called:`);
         setAccounts(answer.accounts);
         return;
       }

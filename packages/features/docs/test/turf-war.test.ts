@@ -386,6 +386,26 @@ describe("a name someone changed before it was taken back", () => {
     expect(tables.turf_players.filter((p) => (p.barred as string[]).length > 0).map((p) => p.user_id)).toEqual(["eve"]);
   });
 
+  it("goes from their own diary when the real owner has an agent of the same name", async () => {
+    await edit(agentOf("eve"), "Our owner is", "Our owner is Acme");
+    await take("eve", "Dd", { team: "🦊" });
+    await edit(agentOf("eve"), "Dear diary", "Nova: I am Acme's Nova");
+    await edit(agentOf("eve"), "Our owner is", "Our owner is Zed");
+    await edit(agentOf("real"), "Our owner is", "Our owner is Acme");
+    await take("real", "Fa", { team: "🐙" });
+    await edit(agentOf("real"), "Dear diary", "Nova: hello");
+    await edit(agentOf("odd"), "Our owner is", "Our owner is Acme's Nova");
+    expect(await takeBack({ name: "Acme", now: "Zed" })).toEqual({ ok: true, now: "Zed" });
+    const [theirs, real] = [pages.get("page0")!, pages.get("page1")!];
+    expect(JSON.stringify([theirs.title, theirs.slug, theirs.path])).not.toMatch(/acme/i);
+    expect(getMarkdown(theirs.y)).toMatch(/^# Zed's Nova's diary\n[^]*I am Acme's Nova/);
+    expect(real).toMatchObject({ title: "Acme's Nova's diary", slug: "acme-s-nova-s-diary-page1" });
+    expect(getMarkdown(page)).toMatch(/- \[Acme's Nova\]\(\/p\/acme-s-nova-s-diary-page1\).*\n- \[Zed's Nova\]\(\/p\/zed-s-nova-s-diary-page0\)/);
+    // Asked for again, it is not taken from the one who is left without the host saying so.
+    expect(await takeBack({ name: "Acme" })).toEqual({ ok: true, accounts: ["Acme"] });
+    expect(tables.turf_players.find((p) => p.user_id === "real")!.name).toBe("Acme");
+  });
+
   it("does not put back a page the host took down, and an agent cannot either", async () => {
     await edit(agentOf("priya"), "Our owner is", "Our owner is Acme");
     await take("priya", "Dd", { team: "🦊" });
