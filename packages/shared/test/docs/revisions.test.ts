@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type * as Y from "yjs";
 import { createDoc, getMarkdown, setMarkdown } from "../../src/docs/crdt";
 import { checkpoint, ownHistory } from "../../src/docs/versions";
-import { foldEdit, similarity } from "../../src/docs/review-blocks";
+import { foldEdit, similarity, startsAlike } from "../../src/docs/review-blocks";
 import { noteVersion, readReview, writeReview } from "../../src/docs/review-state";
 import {
   acceptRevisions,
@@ -129,6 +129,21 @@ describe("pendingRevisions", () => {
     expect(revisions(doc).map((r) => [r.id, r.kind])).toEqual([["u2", "added"], ["r3", "removed"]]);
   });
 
+  it("takes a short line written out long for one change, and puts it back whole", () => {
+    const text = "# Plan\n\nThe budget is not decided yet.\n\nEnd.\n";
+    const long = text.replace("not decided yet.", "400 euros a person: 250 for the room, 100 for food and 50 for travel inside the city.");
+    const doc = docWith(text, [[long, { author: "Yue", agents: ["codex"] }]]);
+    expect(revisions(doc)).toMatchObject([{ id: "u1", kind: "changed", was: "The budget is not decided yet." }]);
+    rejectRevisions(doc, ["u1"], null);
+    expect(getMarkdown(doc)).toBe(text);
+  });
+
+  it("leaves a removed line to the later one that is it reworded, not to one that only begins alike", () => {
+    const text = "Day one starts at ten.\n";
+    const doc = docWith(text, [["Day one starts with a long walk around the lake for everyone who has come by train.\n\nDay one starts at eleven.\n", { author: "Sam" }]]);
+    expect(revisions(doc).map((r) => [r.id, r.kind])).toEqual([["u0", "added"], ["u1", "changed"]]);
+  });
+
   it("puts units skipped before a reworded one down as removed before it", () => {
     const text = "# Plan\n\nAlpha beta gamma.\n\nDelta epsilon zeta.\n\nEnd.\n";
     const doc = docWith(text, [["# Plan\n\nDelta epsilon zeta eta.\n\nEnd.\n", { author: "Sam" }]]);
@@ -205,6 +220,15 @@ describe("pendingRevisions", () => {
       ["r1", "- one"],
       ["r2", "Last."],
     ]);
+  });
+});
+
+describe("startsAlike", () => {
+  it("is for lines that begin with the same three words or more, half of the shorter one", () => {
+    expect(startsAlike("Day one starts at ten.", "Day one starts at eleven, so that nobody has to travel.")).toBe(true);
+    expect(startsAlike("It is late.", "It is a good idea to leave.")).toBe(false);
+    expect(startsAlike("We have looked at two places near the lake.", "We have looked for a bus and there is none.")).toBe(false);
+    expect(startsAlike("", "")).toBe(false);
   });
 });
 
