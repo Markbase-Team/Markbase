@@ -10,6 +10,7 @@ import {
   turfTeamName,
   turfTreasure,
   withDayOver,
+  withRules,
   withTally,
   type TurfBoard,
   type TurfNames,
@@ -67,25 +68,25 @@ export const recountTurf = (): void => {
 /** The hour each game's page was last known to be kept up to, in this process. */
 const kept = new Map<string, number>();
 
-/** Bring the page up to the hour: the days that are over won and in the paper, and how today stands. */
+/** Bring the page up to the hour: the days that are over won and in the paper, how today stands, and the rules as they are now. */
 export async function keepTurfUp(docId: string, load: () => Promise<GamePage & { text: string }>): Promise<void> {
   const now = Date.now() - SETTLE_MS;
   const hour = Math.floor(now / TURF_WINDOW_MS);
   if (kept.get(docId) === hour) return;
   const game = await load();
-  if (!turfCounted(game.text, now)) {
+  if (!turfCounted(game.text, now) || withRules(game.text) !== game.text) {
     const board = turfBoard(game.text);
     const { names } = await turfTeams(docId);
     const over: { tally: TurfPoints; paper: string | undefined }[] = [];
     for (const day of turfDaysOver(game.text, now)) {
       const tally = await countPoints(docId, day, new Date(now).toISOString(), board, names);
-      over.push({ tally, paper: await publishTurfPaper(game, day, tally) });
+      over.push({ tally, paper: await publishTurfPaper(game, day, tally, names) });
     }
     const today = await countPoints(docId, turfDay(now), new Date(now).toISOString(), board, names);
     // Two may get here at once: a day that is on the page is not put there again.
     await editDocCrdt(docId, game.seed, { actor: turfHost(game.owner) }, (doc) => {
       const text = getMarkdown(doc);
-      const next = withTally(over.reduce((t, { tally, paper }) => withDayOver(t, tally.day, tally, paper), text), now, today);
+      const next = withRules(withTally(over.reduce((t, { tally, paper }) => withDayOver(t, tally.day, tally, paper), text), now, today));
       if (next !== text) setMarkdown(doc, next);
     });
   }
