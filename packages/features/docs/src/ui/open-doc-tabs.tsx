@@ -118,10 +118,10 @@ export function OpenDocTabs({
     ? "[-webkit-app-region:no-drag] [&_svg]:[-webkit-app-region:no-drag]"
     : "";
   const navButton =
-    "rounded-md p-1.5 text-muted-foreground/80 transition hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-30";
+    "rounded-md p-1.5 text-muted-foreground/80 transition hover:bg-sidebar-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-30";
   // h-11 matches the DocsHeader height so both bottom lines align horizontally.
   return (
-    <div className={cn("relative flex h-11 shrink-0 items-stretch bg-muted/40", drag)}>
+    <div className={cn("relative flex h-11 shrink-0 items-stretch bg-sidebar", drag)}>
       {/* The bottom line runs under the WHOLE strip (tabs + right chrome); the
           active tab (opaque, z-10) paints over it, so the line is "notched" out
           under the selected tab and it merges into the document. Drawn as an

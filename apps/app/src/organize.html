@@ -14,23 +14,26 @@
       window.markbase.organize (preload.ts, kind "organize").
     -->
     <style>
+      /* This page loads no stylesheet, so it repeats the theme's colours
+         (packages/platform/ui/src/theme.css); package-boundary.test.ts keeps
+         the light ones equal. */
       :root {
         --bg: #ffffff;
-        --text: #16150f;
-        --text-dim: #8a887e;
-        --border: #e2e1da;
-        --hover: #f2f1ec;
+        --text: #0a0a0a;
+        --text-dim: #667085;
+        --border: #e1e5eb;
+        --hover: #f1f4f8;
         --accent: #e5ff6e;
         --accent-fg: #16150f;
         --error: #b42318;
       }
       :root:not([data-theme="light"]) {
         @media (prefers-color-scheme: dark) {
-          --bg: #1c1c18;
-          --text: #f4f3ec;
-          --text-dim: #8f8d83;
-          --border: #34342d;
-          --hover: #2a2a24;
+          --bg: #171717;
+          --text: #fafafa;
+          --text-dim: #a1a1a1;
+          --border: #2e2e2e;
+          --hover: #262626;
           --error: #f97066;
         }
       }

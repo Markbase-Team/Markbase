@@ -16,11 +16,11 @@ const VALUE_PALETTE = [
 ];
 
 // Distinct colors for the built-in Priority values, so urgency reads at a
-// glance: High stands out (red), Medium is amber, Low is calm slate.
+// glance: High stands out (red), Medium is amber, Low is the theme's calm grey.
 export const PRIORITY_VALUE_COLORS: Record<string, string> = {
   High: "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-200",
   Medium: "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200",
-  Low: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200",
+  Low: "bg-muted text-muted-foreground",
 };
 
 // A distinct color for one value of a property. Prefer the value's position

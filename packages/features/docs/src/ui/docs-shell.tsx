@@ -1010,7 +1010,7 @@ export function DocsShell({
             sidebar is collapsed the whole column goes, and the tab strip hosts
             the expand affordance (and, on desktop, the traffic-light room). */}
         {sidebarOpen && (
-          <div className="flex w-64 shrink-0 flex-col border-r bg-sidebar/40">
+          <div className="flex w-64 shrink-0 flex-col border-r bg-background">
             <DocsHeader
               isDesktop={isDesktop}
               canCreate={!sharedFocused}
