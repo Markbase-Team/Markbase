@@ -24,6 +24,8 @@ let run: Partial<MarkdreamRun>;
 vi.mock("../src/server/markdream", () => ({ markdream: { run: async () => run, drop: async () => {} } }));
 const applyFindings = vi.fn(async () => true);
 vi.mock("../src/server/conflicts", () => ({ applyFindings: () => applyFindings(), retrySkippedConflicts: async () => Promise.reject(new Error("refused")) }));
+const writeStart = vi.fn(async () => {});
+vi.mock("../src/server/dream-start", () => ({ writeStart: () => writeStart() }));
 const sendNudges = vi.fn(async () => 1);
 vi.mock("@markbase/server/nudges", () => ({ sendNudges: (...args: []) => sendNudges(...args) }));
 vi.mock("../src/server/vaults", () => ({ getVault: async () => ({ owner_id: "o" }) }));
@@ -153,6 +155,15 @@ describe("saving a run", () => {
     expect((args as { failed: string[] }).failed).toEqual([...page.map((c) => c.doc_id), "f2"]);
     // An agent gives nothing to remember: what the fixed steps did stays theirs.
     expect(ended()).toMatchObject([{ memory, error: reason }]);
+  });
+
+  it("is saved without its first page, when that cannot be written", async () => {
+    writeStart.mockRejectedValueOnce(new Error("refused"));
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    answers.push(ok([]), ok({}), ok([]), ok({}), ok({}), ok({}), ok({}), ok({ ...DREAM, run_id: null, finished_at: "t1" }));
+    expect(await checkDream("v")).toEqual({ state: "idle", finishedAt: "t1", error: null });
+    expect(log).toHaveBeenCalled();
+    log.mockRestore();
   });
 
   it("ends a run that failed whole, and lets go when ending it fails", async () => {

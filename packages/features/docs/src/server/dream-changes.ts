@@ -143,3 +143,9 @@ export async function forgetOwnChanges(vaultId: string, edited: readonly string[
   const { error } = await own;
   if (error) throw error;
 }
+
+/** Take one of the dream's own pages off the list. */
+export async function forgetPage(vaultId: string, docId: string): Promise<void> {
+  const { error } = await db().from(TABLE).delete().eq("vault_id", vaultId).eq("doc_id", docId);
+  if (error) throw error;
+}

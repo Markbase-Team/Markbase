@@ -27,7 +27,7 @@ function idsFrom(value: string | null): string[] | null {
 /** The conflicts to mark. The changes are what was asked for, so they are shown without them when these cannot be read. */
 async function knownConflicts(req: Request, auth: AllowedOnDoc): Promise<DocConflict[]> {
   try {
-    return await conflictsShownTo(req, auth);
+    return (await conflictsShownTo(req, auth)).conflicts;
   } catch (e) {
     logFailure("docs_showChanges conflicts", e);
     return [];

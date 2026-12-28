@@ -1,8 +1,9 @@
-import { answerFailure } from "@markbase/shared/failure";
-import type { ConflictChoice, DocConflict } from "@markbase/shared/docs";
-import { atLeast, conflictsOf, openConflict, settleConflict, type ConflictOf } from "../server";
+import { answerFailure, logFailure } from "@markbase/shared/failure";
+import { accountOf, type ConflictChoice, type DocConflict, type DocConflicts, type DocOutOfDate } from "@markbase/shared/docs";
+import { atLeast, conflictsOf, openConflict, replacementOf, settleConflict, writeStart, type ConflictOf } from "../server";
 import { requireDocCapability } from "./actor";
 import { endpoint, type AllowedOnDoc } from "./define";
+import { docLink } from "./doc-link";
 import { json } from "./respond";
 
 // The places another document contradicts this one, marked in its text until
@@ -28,10 +29,27 @@ async function shown(req: Request, conflict: ConflictOf, auth: AllowedOnDoc): Pr
   };
 }
 
-/** A document's open conflicts, the ones whose other document the caller can open too. */
-export async function conflictsShownTo(req: Request, auth: AllowedOnDoc): Promise<DocConflict[]> {
-  const all = await Promise.all((await conflictsOf(auth.doc.id)).map((c) => shown(req, c, auth)));
-  return all.filter((c) => c !== null);
+/** What another document says against this one, where the caller can open that one too. A document that replaced all of another has nothing wrong in it, so its page is told nothing. */
+export async function conflictsShownTo(req: Request, auth: AllowedOnDoc): Promise<DocConflicts> {
+  const all = await conflictsOf(auth.doc.id);
+  const see = async (some: ConflictOf[]) => (await Promise.all(some.map((c) => shown(req, c, auth)))).filter((c) => c !== null);
+  const [conflicts, [whole]] = await Promise.all([see(all.filter((c) => c.mine.quote && c.other.quote)), see(all.filter((c) => !c.mine.quote))]);
+  return { conflicts, out_of_date: whole ? outOfDate(whole) : null };
+}
+
+const outOfDate = ({ id, reason, other, choices }: DocConflict): DocOutOfDate => ({ id, reason, other: { id: other.id, title: other.title }, may_keep: choices.includes("both") });
+
+/** The document that replaced all of this one, for an agent that reads it. Null when none did, or the caller cannot open that one. */
+export async function replacementFor(req: Request, auth: AllowedOnDoc) {
+  const whole = await replacementOf(auth.doc.id);
+  if (!whole) return null;
+  const there = await requireDocCapability(req, whole.other.docId, "viewer");
+  if (!there.ok) return null;
+  return {
+    note: "All of this document is out of date. Read the one that replaced it, and rely on that.",
+    reason: whole.reason,
+    replaced_by: { id: there.doc.id, title: there.doc.title, url: docLink(req, accountOf(auth.actor), there.doc, there.team) },
+  };
 }
 
 // GET — the document's open conflicts.
@@ -46,7 +64,7 @@ export const conflictsEndpoint = endpoint({
   why: "What the editor marks in the text, for a person to choose from.",
 }, async (req, _params, auth) => {
   try {
-    return json({ conflicts: await conflictsShownTo(req, auth) } satisfies { conflicts: DocConflict[] });
+    return json((await conflictsShownTo(req, auth)) satisfies DocConflicts);
   } catch (e) {
     return answerFailure("docs_conflicts", e);
   }
@@ -84,7 +102,10 @@ export const settleConflictEndpoint = endpoint({
     const seen = conflict && (await shown(req, conflict, auth));
     if (!conflict || !seen) return moved;
     if (!seen.choices.includes(body.keep)) return json({ error: "You can't make that change here. Open the other document instead." }, 403);
-    return (await settleConflict(conflict, body.keep, auth.actor)) ? json({ ok: true }) : moved;
+    if (!(await settleConflict(conflict, body.keep, auth.actor))) return moved;
+    // The page that says what needs a person names it no more. The choice stands without it.
+    await writeStart(conflict.vaultId).catch((e) => logFailure("writing Start here after a choice", e));
+    return json({ ok: true });
   } catch (e) {
     return answerFailure("docs_settleConflict", e);
   }

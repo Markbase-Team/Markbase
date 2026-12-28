@@ -4,7 +4,7 @@ import { acceptedMarkdown, archiveRanges, getMarkdown, inDreamFolder, inKnowledg
 import { linesOf } from "@markbase/shared/docs/markdown";
 import { readDocWithArchive } from "./doc-crdt";
 import { takenChanges } from "./dream-changes";
-import { conflictsOf } from "./conflicts";
+import { conflictsOf, saidToHold } from "./conflicts";
 import { dreamFile, dreamPages, filesToRead, isMovedPage, movedOutOfKnowledge, stillInKnowledge } from "./dream-files";
 import { getDocument, type DocumentRow } from "./documents";
 import { ownerDisplayName } from "./owner-name";
@@ -49,8 +49,10 @@ export interface DreamSourceFile {
   /** Names this text, to read it again once the file has changed. */
   version: string;
   updatedAt: string;
-  /** The disagreements found on earlier runs that are still open, for a document read whole, as it is now. `newer`: which document replaced the other, or null when nothing says so. */
+  /** The disagreements found on earlier runs that are still open, for a document read whole, as it is now. An empty quote is all of its document, which the other one replaced. `newer`: which document replaced the other, or null when nothing says so. */
   findings?: { id: string; reason: string; quote: string; other: { id: string; quote: string }; newer: "this" | "other" | null }[];
+  /** A person said it still holds, after a run had called all of it out of date. */
+  holds?: true;
 }
 
 export interface DreamSourceAsk {
@@ -159,7 +161,7 @@ export async function readDreamSource(vaultId: string, id: string, ask: DreamSou
   if (!said || (at.kind === "page" && isMovedPage(said.text))) return "refused";
   const { text, acceptedText, version } = said;
   const file = { id, kind: at.kind, title: titleOf(at.row), version, updatedAt: at.row.updated_at };
-  if (!ask.part) return { ...file, text, ...(acceptedText === text ? {} : { acceptedText }), ...(at.kind === "document" && ask.version === null && { findings: await openIn(vaultId, id) }) };
+  if (!ask.part) return { ...file, text, ...(acceptedText === text ? {} : { acceptedText }), ...(at.kind === "document" && ask.version === null && { findings: await openIn(vaultId, id), ...((await saidToHold(id)) && { holds: true as const }) }) };
   const lines = linesOf(text);
   const { from, lines: many } = ask.part;
   return { ...file, text: lines.slice(from - 1, from - 1 + many).join("\n"), lines: lines.length, ...(acceptedText === text ? {} : { unaccepted: true }) };

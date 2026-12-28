@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import "./setup";
-import { act, fireEvent, renderHook, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Editor } from "@tiptap/core";
-import { docExtensions, markdownToDoc, type ConflictChoice, type DocConflict } from "@markbase/shared/docs";
+import { docExtensions, markdownToDoc, type ConflictChoice, type DocConflict, type DocConflicts as DocConflictsAnswer, type DocOutOfDate } from "@markbase/shared/docs";
 
 // The passages another document contradicts: marked in the text, never
 // written into it, with a chip that opens to both sides and a choice.
@@ -11,13 +11,14 @@ import { docExtensions, markdownToDoc, type ConflictChoice, type DocConflict } f
 const docFetch = vi.fn<(path: string, init?: RequestInit) => Promise<Response>>();
 vi.mock("../../src/ui/doc-client", () => ({ useDocFetch: () => docFetch }));
 const ask = vi.fn(async () => {});
-let answer: { conflicts: DocConflict[] } | null = null;
+let answer: DocConflictsAnswer | null = null;
 const useDocAnswer = vi.fn((_id: string, _what: string, _enabled: boolean) => ({ answer, ask }));
 vi.mock("../../src/ui/use-doc-answer", () => ({ useDocAnswer: (id: string, what: string, enabled: boolean) => useDocAnswer(id, what, enabled) }));
 const toast = { success: vi.fn(), error: vi.fn() };
 vi.mock("sonner", () => ({ toast }));
 
 const { DocConflicts, setConflictMarks } = await import("../../src/ui/doc-conflicts");
+const { OutOfDateBanner } = await import("../../src/ui/out-of-date-banner");
 const { useConflicts } = await import("../../src/ui/use-conflicts");
 
 const conflict = (over: Partial<DocConflict> = {}): DocConflict => ({
@@ -105,6 +106,22 @@ describe("the marks", () => {
   });
 });
 
+const mark: DocOutOfDate = { id: "w1", reason: "Hosting moved.", other: { id: "d2", title: "Hosting" }, may_keep: true };
+
+describe("the banner of a document that is out of date", () => {
+  it("says why, opens the one that replaced it, and lets who may say that it still holds", async () => {
+    const [open, holds] = [vi.fn(), vi.fn(async () => {})];
+    const { rerender } = render(<OutOfDateBanner mark={mark} onOpen={open} onStillHolds={holds} />);
+    expect(screen.getByRole("note").textContent).toContain("Hosting moved.");
+    fireEvent.click(screen.getByRole("button", { name: "Open Hosting" }));
+    expect(open).toHaveBeenCalledWith("d2");
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "It still holds" })));
+    expect(holds).toHaveBeenCalledTimes(1);
+    rerender(<OutOfDateBanner mark={{ ...mark, may_keep: false }} onOpen={open} onStillHolds={holds} />);
+    expect(screen.queryByRole("button", { name: "It still holds" })).toBeNull();
+  });
+});
+
 describe("useConflicts", () => {
   beforeEach(() => {
     answer = null;
@@ -118,9 +135,23 @@ describe("useConflicts", () => {
     const { result, rerender } = renderHook(() => useConflicts("d1", true));
     expect(useDocAnswer).toHaveBeenLastCalledWith("d1", "conflicts", true);
     expect(result.current.conflicts).toEqual([]);
-    answer = { conflicts: [conflict()] };
+    answer = { conflicts: [conflict()], out_of_date: null };
     rerender();
     expect(result.current.conflicts).toEqual([conflict()]);
+  });
+
+  it("takes off the mark that all of it is out of date", async () => {
+    const { result, rerender } = renderHook(() => useConflicts("d1", true));
+    expect(result.current.outOfDate).toBeNull();
+    await act(() => result.current.stillHolds());
+    expect(docFetch).not.toHaveBeenCalled();
+    answer = { conflicts: [], out_of_date: mark };
+    rerender();
+    expect(result.current.outOfDate).toEqual(mark);
+    docFetch.mockResolvedValue(Response.json({ ok: true }));
+    await act(() => result.current.stillHolds());
+    expect(docFetch).toHaveBeenCalledWith("/api/v1/docs/d1/conflicts", expect.objectContaining({ body: JSON.stringify({ id: "w1", keep: "both" }) }));
+    expect(toast.success).toHaveBeenCalledWith("Mark taken off");
   });
 
   it("sends the choice, says what else changed, and asks again whatever came of it", async () => {

@@ -85,6 +85,8 @@ export interface MarkdreamAgentResult {
   failed: { id: string; error: string }[];
   /** Why it ended before it was through with all of them. */
   endedBy: "limit" | "model" | null;
+  /** Where to look for what: a line for each topic, with the page or the document it is in. Not given by a program from before there was one. */
+  start?: string[];
 }
 
 export interface MarkdreamRun {

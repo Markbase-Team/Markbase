@@ -43,10 +43,10 @@ function anchor(v: Json | undefined, where: string): MarkdreamAnchor {
   return { exact: text(a.exact, `${where}.exact`) || wrong(`${where}.exact`, "must have words"), prefix: text(a.prefix, `${where}.prefix`), suffix: text(a.suffix, `${where}.suffix`), line };
 }
 
-/** A passage of a document. An agent reports nothing about the dream's own pages. */
+/** A passage of a document, or all of it (no anchor). An agent reports nothing about the dream's own pages. */
 function place(v: Json, where: string): MarkdreamPlace {
   const p = object(v, where);
-  return { in: oneOf(p.in, `${where}.in`, ["document"]), id: id(p.id, `${where}.id`), title: text(p.title, `${where}.title`), anchor: anchor(p.anchor, `${where}.anchor`) };
+  return { in: oneOf(p.in, `${where}.in`, ["document"]), id: id(p.id, `${where}.id`), title: text(p.title, `${where}.title`), anchor: p.anchor === null ? null : anchor(p.anchor, `${where}.anchor`) };
 }
 
 function target(v: Json, where: string): MarkdreamTarget {
@@ -59,9 +59,12 @@ function finding(v: Json, where: string): MarkdreamFinding {
   const targets = list(f.targets, `${where}.targets`, target);
   const evidence = list(f.evidence, `${where}.evidence`, place);
   if (targets.length === 0 || new Set([...targets, ...evidence].map((p) => p.id)).size < 2) wrong(where, "must be about two documents");
+  const kind = oneOf(f.kind, `${where}.kind`, ["conflict", "outdated"]);
+  // All of a document can be out of date. The one that replaced it says so in a passage.
+  if ([...targets.slice(kind === "outdated" ? 1 : 0), ...evidence].some((p) => !p.anchor) || (!targets[0].anchor && evidence.length === 0)) wrong(where, "must have the passages it is about");
   return {
     id: text(f.id, `${where}.id`) || wrong(`${where}.id`, "must not be empty"),
-    kind: oneOf(f.kind, `${where}.kind`, ["conflict", "outdated"]),
+    kind,
     action: oneOf(f.action, `${where}.action`, ["change"]),
     reason: text(f.reason, `${where}.reason`),
     ...(f.from === undefined ? {} : { from: text(f.from, `${where}.from`) }),
@@ -78,9 +81,13 @@ function resultOf(v: Json): MarkdreamAgentResult {
     settled: list(r.settled, "result.settled", text),
     done: list(r.done, "result.done", id),
     failed: list(r.failed, "result.failed", (f, where) => ({ id: id(object(f, where).id, `${where}.id`), error: text(object(f, where).error, `${where}.error`) })),
+    ...(r.start === undefined ? {} : { start: list(r.start, "result.start", line) }),
     endedBy: r.endedBy === null || r.endedBy === undefined ? null : oneOf(r.endedBy, "result.endedBy", ["limit", "model"]),
   };
 }
+
+/** A line of where to look for what. */
+const line = (v: Json, where: string): string => (/[\r\n]/.test(text(v, where)) ? wrong(where, "must be one line") : text(v, where));
 
 /** The run and what it ended with, or an OwnRunError. */
 export function readOwnRun(body: Json): OwnRunEnd & { run: string } {

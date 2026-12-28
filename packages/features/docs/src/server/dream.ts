@@ -11,6 +11,7 @@ import { applyFindings, dropConflictsFor, retrySkippedConflicts } from "./confli
 import { doneWithChanges, forgetOwnChanges, documentsOnList, hasChanges, keepChanges, leftOfChanges, takeAtMost, takeChanges } from "./dream-changes";
 import { deleteDreamPage, documentsToDream, dreamFiles, movedOutOfKnowledge, movedPage, saveDreamPage } from "./dream-files";
 import { memoryWithout } from "./dream-memory";
+import { writeStart } from "./dream-start";
 import { addToRun, endRun, isMonthly, isSecondRun, mayRun, newRunNotes, noteCost, noteDocuments, noteRun, type RunNotes, type RunRefused } from "./dream-runs";
 import { isUuid } from "./dream-source";
 import { listVaultPeople } from "./vault-team";
@@ -364,8 +365,24 @@ async function saveResult(dream: DreamRow, result: MarkdreamResult | MarkdreamAg
   const edited = await doneWithChanges(dream.vault_id, left);
   const { rewritten, gone } = await savePages(dream.vault_id, result.pages, leaveOut, new Set(agent || leaveOut.some((id) => read.has(id)) ? [] : result.memory.dream.marks));
   await forgetOwnChanges(dream.vault_id, edited);
+  // The findings and pages are saved, and stand without the page that sums them up.
+  try {
+    await writeStart(dream.vault_id, agent && result.start ? await startWithout(dream.vault_id, result.start, leaveOut, rewritten) : undefined);
+  } catch (e) {
+    logFailure("writing Start here", e);
+  }
   const memory = agent ? dream.memory : result.memory;
   return { memory: memory && memoryWithout(memory, leaveOut, rewritten, gone) };
+}
+
+/** Where to look for what, without what these documents said: a topic may have been called after it. */
+async function startWithout(vaultId: string, lines: readonly string[], docIds: readonly string[], rewritten: readonly string[]): Promise<string[]> {
+  if (docIds.length === 0) return [...lines];
+  const files = await dreamFiles(vaultId);
+  const names = rewritten.flatMap((id) => files.get(id)?.path ?? []).map((path) => posix.basename(path, ".md"));
+  const live = new Set([...files.values()].flatMap((f) => (f.deleted_at ? [] : [posix.basename(f.path ?? "", ".md")])));
+  const pagesIn = (line: string) => [...line.matchAll(/\[\[([^\]|]+)/g)].map((m) => m[1]);
+  return lines.filter((line) => !docIds.some((id) => line.includes(`](${id})`)) && pagesIn(line).every((slug) => live.has(slug) && !names.includes(slug)));
 }
 
 /** How a vault's dream is going. A run that has ended is saved first, over as many calls as it takes. */

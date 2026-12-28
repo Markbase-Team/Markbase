@@ -75,7 +75,7 @@ describe("DocEditor with its conflicts", () => {
   it("marks them, and opens the other document at its passage", async () => {
     const open = vi.fn();
     const conflict: DocConflict = { id: "f1", quote: "Then **wait**.", reason: "", other: { id: "d2", title: "Runbook", quote: "Do *not* wait." }, newer: null, choices: [] };
-    render(<DocEditor docId="d1" initialDoc={doc} seedMarkdown={MD} editable onOpenWikiLink={open} conflicts={{ conflicts: [conflict], choose: async () => {} }} />);
+    render(<DocEditor docId="d1" initialDoc={doc} seedMarkdown={MD} editable onOpenWikiLink={open} conflicts={{ conflicts: [conflict], choose: async () => {}, outOfDate: null, stillHolds: async () => {} }} />);
     fireEvent.click(await screen.findByRole("button", { name: "Conflicts with Runbook" }));
     expect(document.querySelector(".doc-conflict")!.textContent).toBe("Then wait.");
     fireEvent.click(await screen.findByRole("button", { name: "Runbook" }));
