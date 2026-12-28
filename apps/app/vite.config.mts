@@ -32,7 +32,7 @@ const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 export default defineConfig({
   root: here("./src/renderer"),
   base: "./",
-  plugins: [react(), tailwindcss(), agentLogos(here("../web/public/agent-logos"), here("./dist/renderer/agent-logos"))],
+  plugins: [react(), tailwindcss(), agentLogos(here("../web/public/agent-logos"), here("./dist/renderer/agent-logos")), agentLogos(here("../web/public/markbase-logo.png"), here("./dist/renderer/markbase-logo.png"))],
   // @markbase/shared/browser reads the Supabase project from the names the
   // website's build gives it. These pages have no Next build, and the pair
   // cannot be baked in either: this app is built once and the machine it runs
