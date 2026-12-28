@@ -47,7 +47,7 @@ function Hints({ vaultId, data }: { vaultId: string; data: Record<string, JSONVa
   const missing = missingTools(data, connections);
   if (missing.length === 0) return null;
   return (
-    <div className="ml-6 space-y-1 border-t border-dashed pt-2.5" data-testid="connect-hint">
+    <div className="space-y-1 border-t pt-2.5" data-testid="connect-hint">
       {missing.map((n) => (
         <p key={n.source} className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <Plug className="size-3.5 shrink-0" />

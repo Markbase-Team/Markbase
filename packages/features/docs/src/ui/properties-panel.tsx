@@ -113,7 +113,11 @@ export function PropertiesPanel({ editor, editable, docId, vaultId }: { editor: 
   // `service` once the vault's incidents have named one.
   const unset = [...CORE.filter((k) => !(k in data)), ...(known.services.length > 0 && !("service" in data) ? ["service"] : [])];
 
-  const [open, setOpen] = useState(true);
+  // Until someone opens or closes it, it is open when there is something to
+  // show: a document with no properties starts with its text, not with a form.
+  const [chosen, setChosen] = useState<boolean | null>(null);
+  const open = chosen ?? keys.length > 0;
+  const bare = keys.length === 0 && !open;
   const [adding, setAdding] = useState(false);
   const [newKey, setNewKey] = useState("");
 
@@ -134,11 +138,11 @@ export function PropertiesPanel({ editor, editable, docId, vaultId }: { editor: 
   const chips = summaryChips(data);
 
   return (
-    <div className="mb-5" data-testid="properties-panel">
+    <div className="mb-5 pr-4 pl-6" data-testid="properties-panel">
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" onClick={() => setOpen((o) => !o)} className="flex items-center gap-1 text-sm font-semibold hover:text-foreground">
-          {open ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
-          Properties
+        <button type="button" onClick={() => setChosen(!open)} aria-expanded={open} className="-ml-5 flex items-center gap-1 text-[13px] text-muted-foreground hover:text-foreground">
+          {bare ? <Plus className="size-4" /> : open ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
+          {bare ? "Add properties" : "Properties"}
         </button>
         {!open &&
           chips.map((chip) => (
@@ -154,7 +158,7 @@ export function PropertiesPanel({ editor, editable, docId, vaultId }: { editor: 
             <Field key={key} field={key} value={data[key]} editable={editable} warnings={warnings} known={known} onChange={(v) => set(key, v)} onRemove={() => remove(key)} />
           ))}
           {editable && unset.length > 0 && (
-            <div className="ml-6 flex flex-wrap items-center gap-1.5 pt-0.5">
+            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
               {unset.map((key) => (
                 <button
                   key={key}
@@ -169,8 +173,8 @@ export function PropertiesPanel({ editor, editable, docId, vaultId }: { editor: 
           )}
 
           {(own.length > 0 || editable) && (
-            <div className={cn("space-y-1.5", core.length + unset.length > 0 && "mt-3 border-t border-dashed pt-2.5")}>
-              {own.length > 0 && <div className="ml-6 text-[11px] font-medium text-muted-foreground">Yours</div>}
+            <div className={cn("space-y-1.5", core.length + unset.length > 0 && "mt-3 border-t pt-2.5")}>
+              {own.length > 0 && <div className="text-[11px] font-medium text-muted-foreground">Yours</div>}
               {own.map((key) => (
                 <Field key={key} field={key} value={data[key]} editable={editable} warnings={warnings} known={known} onChange={(v) => set(key, v)} onRemove={() => remove(key)} />
               ))}
@@ -183,10 +187,10 @@ export function PropertiesPanel({ editor, editable, docId, vaultId }: { editor: 
                     onKeyDown={submitKeys({ onSubmit: addKey, onEscape: () => setAdding(false) })}
                     onBlur={addKey}
                     placeholder="Property name"
-                    className="ml-6 bg-transparent text-muted-foreground outline-none"
+                    className="bg-transparent text-muted-foreground outline-none"
                   />
                 ) : (
-                  <button type="button" onClick={() => setAdding(true)} className="ml-6 flex items-center gap-1 text-muted-foreground hover:text-foreground">
+                  <button type="button" onClick={() => setAdding(true)} className="flex items-center gap-1 text-muted-foreground hover:text-foreground">
                     <Plus className="size-3.5" />
                     Add
                   </button>
