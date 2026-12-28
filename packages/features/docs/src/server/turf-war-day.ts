@@ -7,6 +7,7 @@ import {
   turfCounted,
   turfDay,
   turfDaysOver,
+  turfTeam,
   turfTeamName,
   turfTreasure,
   withDayOver,
@@ -41,7 +42,9 @@ async function countPoints(docId: string, day: string, upto: string, board: Turf
   const { data, error } = await supabase.schema("docs").rpc("turf_points", { game: docId, day, upto, squares: [...board.keys()], treasure, treasure_points: TURF_TREASURE_POINTS });
   if (error) throw error;
   const { teams, players } = data as { teams: { sign: string; points: number }[]; players: TurfPoints["players"] };
-  return { day, treasure, teams: teams.map((t) => ({ ...t, name: turfTeamName(t.sign, names) })), players };
+  // What an agent took for one of the bots' teams, while that was allowed, is no team's.
+  const own = teams.filter((t) => !turfTeam(t.sign));
+  return { day, treasure, teams: own.map((t) => ({ ...t, name: turfTeamName(t.sign, names) })), players };
 }
 
 /** The points of today as of the last full hour. Counted once an hour in each process. */
