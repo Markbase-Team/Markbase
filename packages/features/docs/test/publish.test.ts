@@ -15,7 +15,8 @@ describe("[[wiki links]] on a page", () => {
   });
   it("are the words alone where the reader can't open the page, and stay as typed in code", () => {
     expect(markdownToHtml("[[other]] `[[other]]`", links)).toBe("<p>other <code>[[other]]</code></p>\n");
-    expect(markdownToHtml("- [[other|this <b>]]")).toBe("<ul>\n<li>this &lt;b&gt;</li>\n</ul>\n");
+    expect(markdownToHtml("- [[other|this <b>]]", links)).toBe("<ul>\n<li>this &lt;b&gt;</li>\n</ul>\n");
+    expect(markdownToHtml("[[other]]")).toBe("<p>[[other]]</p>\n");
   });
 });
 

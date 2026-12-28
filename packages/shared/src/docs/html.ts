@@ -139,6 +139,8 @@ export type PageLinks = (target: string) => { title: string; href: string } | nu
 // open it, the words alone. Before typographer, which would rewrite a name.
 md.core.ruler.after("linkify", "wiki_link", (state) => {
   const links = (state.env as { links?: PageLinks }).links;
+  // Without them the text is plain markdown, where [[these]] are only brackets.
+  if (!links) return;
   for (const block of state.tokens) {
     if (block.type !== "inline") continue;
     block.children = block.children!.flatMap((token) => {
@@ -155,7 +157,7 @@ md.core.ruler.after("linkify", "wiki_link", (state) => {
       for (const hit of hits) {
         text(token.content.slice(at, hit.index));
         at = hit.index + hit.length;
-        const page = links?.(hit.target) ?? null;
+        const page = links(hit.target);
         const open = new state.Token("link_open", "a", 1);
         if (page) {
           open.attrSet("href", page.href);
