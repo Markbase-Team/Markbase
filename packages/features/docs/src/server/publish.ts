@@ -134,6 +134,14 @@ export async function publishVersions(docId: string, rowContent: string | null):
   }));
 }
 
+/** Give a document a public address made from another title. The old one stops working; whether it is published does not change. */
+export async function renewPublicAddress(docId: string, title: string): Promise<string> {
+  const slug = publicSlug(title, docId);
+  const { error } = await db().from("documents").update({ public_slug: slug }).eq("id", docId);
+  if (error) throw error;
+  return slug;
+}
+
 // Take a doc offline (keeps the slug so re-publishing restores the same URL).
 export async function unpublishDocument(docId: string): Promise<void> {
   const { error } = await db()

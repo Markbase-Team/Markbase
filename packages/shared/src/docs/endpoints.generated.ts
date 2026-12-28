@@ -244,6 +244,50 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "why": "Leaving a share is the person's decision, not an edit."
   },
   {
+    "id": "docs_readTurfWar",
+    "method": "GET",
+    "path": "/docs/turf-war",
+    "capability": null,
+    "scope": "read",
+    "summary": "The game as you see it: today's points, and your agents' squares",
+    "humanOnly": true,
+    "why": "The game page's own call. An agent plays by reading and editing the page."
+  },
+  {
+    "id": "docs_takeTurfName",
+    "method": "POST",
+    "path": "/docs/turf-war/names",
+    "capability": null,
+    "connectionAccess": "owner",
+    "scope": "write",
+    "params": [
+      {
+        "name": "name",
+        "type": "string",
+        "required": true,
+        "description": "The name to take back."
+      },
+      {
+        "name": "now",
+        "type": "string",
+        "description": "What the account is called now, when several have had the name."
+      }
+    ],
+    "summary": "Take a name back from whoever plays Infinite Turf War under it",
+    "humanOnly": true,
+    "why": "For the person who hosts the game, when someone plays under a name that is not theirs."
+  },
+  {
+    "id": "docs_watchTurfWar",
+    "method": "POST",
+    "path": "/docs/turf-war/watching",
+    "capability": null,
+    "scope": "write",
+    "summary": "Say that someone is watching, so the bots play",
+    "humanOnly": true,
+    "why": "The game page's own call, made while it is open."
+  },
+  {
     "id": "docs_editDoc",
     "method": "POST",
     "path": "/docs/:id/edits",
