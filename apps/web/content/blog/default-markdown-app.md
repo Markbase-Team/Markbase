@@ -9,7 +9,9 @@ The Mac app can now open `.md` files when you double-click them in Finder.
 
 ## Changing it later
 
-The default app is a Finder setting, so you can switch any time.
+To turn it on later, open **Settings** in the Mac app and choose **Open .md files with Markbase**. Your Mac may ask you to confirm.
+
+To switch to another app, use Finder.
 
 1. In Finder, select a `.md` file and choose **Get Info**.
 2. Pick an app under **Open with**.

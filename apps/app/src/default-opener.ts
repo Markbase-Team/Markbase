@@ -9,9 +9,14 @@
 //
 // The offer is the onboarding's last step (the "opener" step of the docs
 // feature's OnboardingDialog, reached through the dashboard's default-opener
-// port), made once per machine, and only where it means something: a
-// packaged app on a Mac. Where this app opens markdown already, the step only
-// says so.
+// port), asked until it is answered, once per machine, and only where it means
+// something: a packaged app on a Mac. Where this app opens markdown already,
+// the step only says so. After that it is a row in Settings.
+//
+// macOS has the last word. Since 26.4 it asks the person to confirm when an
+// app changes what opens a file type, so an answer takes as long as they do:
+// setting it is not given a short timeout, and the change is looked for until
+// it shows, not once.
 //
 // Nothing here imports electron, so the decision is unit-tested.
 
@@ -37,14 +42,20 @@ const SET_SCRIPT = `function run(argv) {
 }`;
 
 /** Run a JXA script and answer what it printed, or null when it could not run. */
-export type RunScript = (script: string, args: string[]) => Promise<string | null>;
+export type RunScript = (script: string, args: string[], timeoutMs?: number) => Promise<string | null>;
 
-const osascript: RunScript = (script, args) =>
+/** How long the person has to answer macOS's own question. */
+const CONFIRM_TIMEOUT_MS = 5 * 60_000;
+/** How long to look for the change once macOS has said yes to it. */
+const SETTLE_TIMEOUT_MS = 60_000;
+const SETTLE_POLL_MS = 1_000;
+
+const osascript: RunScript = (script, args, timeoutMs = 10_000) =>
   new Promise((resolve) => {
     execFile(
       "/usr/bin/osascript",
       ["-l", "JavaScript", "-e", script, ...args],
-      { timeout: 10_000 },
+      { timeout: timeoutMs },
       (error, stdout) => resolve(error ? null : stdout.trim())
     );
   });
@@ -55,13 +66,36 @@ export async function defaultMarkdownOpener(run: RunScript = osascript): Promise
   return id ? id : null;
 }
 
-/** Make this app the one a double-clicked .md opens in. True when macOS took it. */
-export async function becomeDefaultMarkdownOpener(run: RunScript = osascript): Promise<boolean> {
-  // LaunchServices answers an OSStatus; 0 is noErr.
-  const status = await run(SET_SCRIPT, [MARKDOWN_CONTENT_TYPE, APP_BUNDLE_ID]);
+function isThisApp(bundleId: string | null): boolean {
+  return bundleId?.toLowerCase() === APP_BUNDLE_ID.toLowerCase();
+}
+
+/** Does a double-clicked .md open in this app? */
+export async function opensMarkdown(run: RunScript = osascript): Promise<boolean> {
+  return isThisApp(await defaultMarkdownOpener(run));
+}
+
+const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Make this app the one a double-clicked .md opens in. True when macOS took it;
+ * false when it refused, or the person kept the app they had. It may be
+ * waiting for the person all that time, so the caller must let them move on.
+ */
+export async function becomeDefaultMarkdownOpener(
+  run: RunScript = osascript,
+  wait: (ms: number) => Promise<void> = sleep
+): Promise<boolean> {
+  // LaunchServices answers an OSStatus; 0 is noErr, which says the request was
+  // taken, not that the person has confirmed it.
+  const status = await run(SET_SCRIPT, [MARKDOWN_CONTENT_TYPE, APP_BUNDLE_ID], CONFIRM_TIMEOUT_MS);
+  if (await opensMarkdown(run)) return true;
   if (status !== "0") return false;
-  const now = await defaultMarkdownOpener(run);
-  return now?.toLowerCase() === APP_BUNDLE_ID.toLowerCase();
+  for (let waited = 0; waited < SETTLE_TIMEOUT_MS; waited += SETTLE_POLL_MS) {
+    await wait(SETTLE_POLL_MS);
+    if (await opensMarkdown(run)) return true;
+  }
+  return false;
 }
 
 export interface OfferFacts {
@@ -69,8 +103,8 @@ export interface OfferFacts {
   /** A dev build runs as Electron.app, whose bundle id is not this app's. */
   packaged: boolean;
   signedIn: boolean;
-  /** The offer was made before on this machine, whatever the answer was. */
-  offeredBefore: boolean;
+  /** The offer was answered before on this machine, whatever the answer was. */
+  answeredBefore: boolean;
   /** What opens .md now; null when it could not be read. */
   currentOpener: string | null;
 }
@@ -78,8 +112,8 @@ export interface OfferFacts {
 /** Should the main window offer to make this app the default for markdown? */
 export function shouldOfferDefaultOpener(facts: OfferFacts): boolean {
   if (facts.platform !== "darwin" || !facts.packaged) return false;
-  if (!facts.signedIn || facts.offeredBefore) return false;
-  return facts.currentOpener?.toLowerCase() !== APP_BUNDLE_ID.toLowerCase();
+  if (!facts.signedIn || facts.answeredBefore) return false;
+  return !isThisApp(facts.currentOpener);
 }
 
 /**
@@ -87,13 +121,18 @@ export function shouldOfferDefaultOpener(facts: OfferFacts): boolean {
  * markdown, "already" when this one does, "skip" where the question means
  * nothing (see DefaultOpenerStatus in @markbase/docs/ui/ports). Asked without
  * the current opener first: it is the one fact that costs a process to
- * learn, and on every launch after the first the answer is "skip" without it.
+ * learn, and once the step is answered it is "skip" without it.
+ *
+ * `shownBefore` is a Mac that saw the step in a version that counted seeing it
+ * as an answer. There the change could fail while macOS was still asking, and
+ * nothing offered it again; it is asked once more, unless it did work.
  */
 export async function defaultOpenerStatus(
-  facts: Omit<OfferFacts, "currentOpener">,
+  facts: Omit<OfferFacts, "currentOpener"> & { shownBefore: boolean },
   run: RunScript = osascript
 ): Promise<DefaultOpenerStatus> {
   if (!shouldOfferDefaultOpener({ ...facts, currentOpener: null })) return "skip";
   const currentOpener = await defaultMarkdownOpener(run);
-  return shouldOfferDefaultOpener({ ...facts, currentOpener }) ? "ask" : "already";
+  if (shouldOfferDefaultOpener({ ...facts, currentOpener })) return "ask";
+  return facts.shownBefore ? "skip" : "already";
 }

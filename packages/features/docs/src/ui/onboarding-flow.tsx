@@ -19,7 +19,7 @@ import type { VaultMeta } from "./new-vault-modal";
 // whoever has yet to see the connect step. Then "connect" for an account that has never seen Connect an agent,
 // remembered per account (GET /api/v1/me/profile's connect_modal_seen), so
 // once per person, not once per device. Last, on the desktop, "opener":
-// opening markdown files with the app, offered once per machine (the host
+// opening markdown files with the app, asked until answered, once per machine (the host
 // says whether there is anything to offer — see DefaultOpenerPort). Inside
 // an AI app's card (embed) none of it: the person is in their agent already.
 //
@@ -42,8 +42,6 @@ let onboardingDecided = false;
 let connectSeenThisPage: boolean | null = null;
 /** This Mac has been told it was offered the "mount" step. */
 let mountOfferRecorded = false;
-/** This Mac has been told it was offered the "opener" step. */
-let openerOfferRecorded = false;
 /** The first vault has been asked for. */
 let makingVault = false;
 const listeners = new Set<() => void>();
@@ -82,7 +80,6 @@ export function resetOnboardingForTests(): void {
   onboardingDecided = false;
   connectSeenThisPage = null;
   mountOfferRecorded = false;
-  openerOfferRecorded = false;
   makingVault = false;
   listeners.clear();
 }
@@ -231,7 +228,8 @@ export function useOnboardingFlow({
   }, [embed, loadingVaults, connectSeen, machine, noVaults, mountChoices.length, vaultsPort, defaultOpenerPort, opener]);
 
   // Recorded as each step comes up, not as it closes: seen is seen, however
-  // it ends.
+  // it ends. The opener step is the exception, recorded by its answer
+  // (OpenerStep): someone who quit the app in front of it has not said no.
   useEffect(() => {
     if (step === "connect" && connectSeenThisPage !== true) {
       connectSeenThisPage = true;
@@ -242,11 +240,7 @@ export function useOnboardingFlow({
       mountOfferRecorded = true;
       void vaultsPort.markFirstMountOffered().catch(() => {});
     }
-    if (step === "opener" && !openerOfferRecorded && defaultOpenerPort) {
-      openerOfferRecorded = true;
-      void defaultOpenerPort.markOffered().catch(() => {});
-    }
-  }, [step, vaultsPort, defaultOpenerPort]);
+  }, [step, vaultsPort]);
 
   const next = useCallback(() => {
     const o = onboardingState;

@@ -92,8 +92,12 @@ export interface AgentsBridge {
 }
 
 /** Being the Mac's default app for markdown files (see ../default-opener.ts):
- *  the onboarding's last step asks main what there is to offer. */
-export type DefaultOpenerBridge = DefaultOpenerPort;
+ *  the onboarding's last step asks main what there is to offer, and Settings
+ *  shows how it is. */
+export interface DefaultOpenerBridge extends DefaultOpenerPort {
+  /** Do .md files open in this app now? Null where it cannot be the default. */
+  current(): Promise<boolean | null>;
+}
 
 /** The update waiting for a restart (see ../updater.ts), for the window's banner. */
 export interface UpdatesBridge {
@@ -294,7 +298,8 @@ const agents: AgentsBridge = {
 
 const defaultOpener: DefaultOpenerBridge = {
   status: () => ipcRenderer.invoke("markbase:default-opener-status"),
-  markOffered: () => ipcRenderer.invoke("markbase:default-opener-offered"),
+  markAnswered: () => ipcRenderer.invoke("markbase:default-opener-answered"),
+  current: () => ipcRenderer.invoke("markbase:default-opener-current"),
   accept: () => ipcRenderer.invoke("markbase:default-opener-accept"),
 };
 

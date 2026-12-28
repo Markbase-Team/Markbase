@@ -336,17 +336,17 @@ describe("useOnboardingFlow on a Mac", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("asks about opening markdown files last, recorded as the step comes up", async () => {
+  it("asks about opening markdown files last, recorded once it is answered", async () => {
     profile(false);
     const opener = fakeDefaultOpenerPort();
     show({ vaultsPort: fakeVaultsPort({ firstMountOffered: vi.fn(async () => true) }), defaultOpenerPort: opener, vaults: [work] });
     expect(await screen.findByText("Do this with your own agent")).toBeTruthy();
-    expect(opener.markOffered).not.toHaveBeenCalled();
     await connectAnAgent();
     expect(await screen.findByText("Open markdown files with Markbase")).toBeTruthy();
-    await waitFor(() => expect(opener.markOffered).toHaveBeenCalledTimes(1));
+    expect(opener.markAnswered).not.toHaveBeenCalled();
     fireEvent.click(screen.getByText("Set as default"));
     await waitFor(() => expect(opener.accept).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(opener.markAnswered).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
@@ -355,8 +355,8 @@ describe("useOnboardingFlow on a Mac", () => {
     const opener = fakeDefaultOpenerPort({ status: vi.fn(async () => "already" as const) });
     show({ vaultsPort: fakeVaultsPort({ firstMountOffered: vi.fn(async () => true) }), defaultOpenerPort: opener, vaults: [work] });
     expect(await screen.findByText("Markdown files open in Markbase")).toBeTruthy();
-    await waitFor(() => expect(opener.markOffered).toHaveBeenCalledTimes(1));
     fireEvent.click(screen.getByText("Done"));
+    expect(opener.markAnswered).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(opener.accept).not.toHaveBeenCalled();
   });

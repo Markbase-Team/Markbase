@@ -346,7 +346,7 @@ export interface ForksPort {
  * Whether the onboarding has anything to say about opening markdown files
  * with the host app. "ask": another app opens them, offer to take over.
  * "already": this app does, say so once. "skip": nothing — not a packaged
- * Mac app, or this machine was asked before.
+ * Mac app, or this machine has answered before.
  */
 export type DefaultOpenerStatus = "ask" | "already" | "skip";
 
@@ -356,9 +356,13 @@ export type DefaultOpenerStatus = "ask" | "already" | "skip";
  */
 export interface DefaultOpenerPort {
   status(): Promise<DefaultOpenerStatus>;
-  /** The step came up: it is offered once per machine, whatever the answer. */
-  markOffered(): Promise<void>;
-  /** Make the host the default. True when the system took it. */
+  /** The person answered the step, whatever the answer: never ask this machine again. */
+  markAnswered(): Promise<void>;
+  /**
+   * Make the host the default. True when the system took it. macOS may ask the
+   * person to confirm, and this answers only after they do (or after minutes
+   * without one), so never leave them waiting on it with no way on.
+   */
   accept(): Promise<boolean>;
 }
 

@@ -46,6 +46,7 @@ import {
 import {
   becomeDefaultMarkdownOpener,
   defaultOpenerStatus,
+  opensMarkdown,
 } from "./default-opener";
 import { bundledCliPath, ensureAuditHooks } from "./audit-hooks";
 import { PRIVACY_FILES_SETTINGS_URL, describeWatchError, readLocalFile, type LocalFile } from "./local-file";
@@ -339,10 +340,14 @@ interface Settings {
    */
   startAtLogin?: boolean;
   /**
-   * When the onboarding's opener step came up on this Mac (default-opener.ts).
-   * Set whatever the answer was: the step is shown once per machine. Its own
-   * key, not the old toast's `defaultOpenerOfferedAt`: that one recorded a
-   * check nobody saw, and a Mac that has it should still get the step once.
+   * When the onboarding's opener step was answered on this Mac
+   * (default-opener.ts), whatever the answer: it is not asked again.
+   */
+  openerStepAnsweredAt?: string;
+  /**
+   * When the step first came up, from versions that recorded that instead of
+   * the answer. Read, never written: a Mac that has it but whose .md files
+   * open elsewhere is asked once more.
    */
   openerStepOfferedAt?: string;
 }
@@ -3116,21 +3121,26 @@ function registerCredentialsIpc(): void {
   // a signed-in account): is there anything to say about opening markdown
   // files with this app? "ask" when another app opens them, "already" when
   // this one does, "skip" where it means nothing — a dev build, another OS,
-  // or a machine that was asked before (see default-opener.ts).
+  // or a machine that has answered before (see default-opener.ts).
   ipcMain.handle("markbase:default-opener-status", (): Promise<DefaultOpenerStatus> =>
     defaultOpenerStatus({
       platform: process.platform,
       packaged: app.isPackaged,
       signedIn: signedIn(),
-      offeredBefore: Boolean(loadSettings().openerStepOfferedAt),
+      answeredBefore: Boolean(loadSettings().openerStepAnsweredAt),
+      shownBefore: Boolean(loadSettings().openerStepOfferedAt),
     })
   );
-  // Recorded as the step comes up, whatever the answer: it is made once per
-  // machine. Separate from the question so that an onboarding closed at an
-  // earlier step still gets this one next time.
-  ipcMain.handle("markbase:default-opener-offered", (): void => {
-    saveSettings({ ...loadSettings(), openerStepOfferedAt: new Date().toISOString() });
+  // Recorded when the person answers, whatever the answer. An app quit with
+  // the step on screen, or before it, still asks next time.
+  ipcMain.handle("markbase:default-opener-answered", (): void => {
+    saveSettings({ ...loadSettings(), openerStepAnsweredAt: new Date().toISOString() });
   });
+  // Settings › Markdown files. Null where the app cannot be the default at
+  // all: a dev build, whose bundle id is Electron's, or another OS.
+  ipcMain.handle("markbase:default-opener-current", async (): Promise<boolean | null> =>
+    process.platform === "darwin" && app.isPackaged ? opensMarkdown() : null
+  );
   ipcMain.handle("markbase:default-opener-accept", (): Promise<boolean> =>
     becomeDefaultMarkdownOpener()
   );
