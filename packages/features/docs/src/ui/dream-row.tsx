@@ -1,14 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Loader2, MoonStar } from "lucide-react";
-import type { DreamRuns } from "@markbase/shared/docs";
-import { refreshGet } from "@markbase/ui/app-cache";
 import { Button } from "@markbase/ui/button";
 import { creditTag, dollars, endsLine } from "./dream-credit";
 import { askDream, DreamDialog, type Dream } from "./dream-dialog";
 import type { VaultMeta } from "./new-vault-modal";
-import { dreamRunsPath, useHasDream } from "./use-has-dream";
+import { useHasDream } from "./use-has-dream";
 
 // The way into the dream, at the top of the sidebar's Dream section: what it
 // is to someone who has not run one, then one row that says how it is going
@@ -30,6 +28,8 @@ export function DreamRow({ vault, onFiles }: { vault: VaultMeta; /** A run ended
   const [open, setOpen] = useState(false);
   const [asks, setAsks] = useState(0);
   const wasRunning = useRef(false);
+  /** Ask at once: the window has just closed, and it may have started, stopped or ended a run. */
+  const atOnce = useRef(true);
   const files = useRef(onFiles);
   files.current = onFiles;
 
@@ -39,7 +39,8 @@ export function DreamRow({ vault, onFiles }: { vault: VaultMeta; /** A run ended
     if (!hasDream || open) return;
     let live = true;
     const timer = setTimeout(
-      () =>
+      () => {
+        atOnce.current = false;
         askDream(vault.id, going)
           .then((next) => {
             if (!live) return;
@@ -49,8 +50,9 @@ export function DreamRow({ vault, onFiles }: { vault: VaultMeta; /** A run ended
             setDream((known) => ({ ...known, ...next }));
             if (running) setAsks((n) => n + 1);
           })
-          .catch(() => live && going && setAsks((n) => n + 1)),
-      going ? ASK_EVERY_MS : 0,
+          .catch(() => live && going && setAsks((n) => n + 1));
+      },
+      going && !atOnce.current ? ASK_EVERY_MS : 0,
     );
     return () => {
       live = false;
@@ -58,10 +60,10 @@ export function DreamRow({ vault, onFiles }: { vault: VaultMeta; /** A run ended
     };
   }, [vault.id, hasDream, open, going, asks]);
 
-  const close = useCallback(() => {
+  const close = () => {
+    atOnce.current = true;
     setOpen(false);
-    void refreshGet<DreamRuns>(dreamRunsPath(vault.id)).catch(() => {});
-  }, [vault.id]);
+  };
 
   if (!hasDream || !dream?.available) return null;
   const { run, credit } = dream;

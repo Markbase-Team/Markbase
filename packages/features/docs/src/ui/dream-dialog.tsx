@@ -62,7 +62,7 @@ const count = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString(
 export function didLine({ documents_read: read = 0, pages_changed: pages = 0, findings }: LastRun): string | null {
   if (!read && !pages) return null;
   const found = findings?.new ?? 0;
-  return `Read ${count(read, "document")}, changed ${count(pages, "page")}${found ? ` and found ${count(found, "passage")} to check` : ""}.`;
+  return `Read ${count(read, "document")}, wrote ${count(pages, "page")}${found ? ` and found ${count(found, "passage")} to check` : ""}.`;
 }
 
 const WHAT_IT_DOES = [
@@ -208,7 +208,7 @@ export function DreamDialog({ vault, onClose, onFiles }: { vault: VaultMeta; onC
           <>
             <div className="space-y-1 text-sm" role="status">
               {!dream && !error && <Loader2 className="size-4 animate-spin text-muted-foreground" aria-label="Loading" />}
-              {dream && (first ? !spent && <FirstDream vaultId={vault.id} kind={kind} /> : <p className="font-medium">{dreamLine(run)}</p>)}
+              {dream && (first ? !spent && <FirstDream vaultId={vault.id} kind={kind} /> : <p className="font-medium">{did ?? dreamLine(run)}</p>)}
               {part !== null && (
                 <div className="my-2.5 h-1.5 overflow-hidden rounded-full bg-foreground/10" aria-hidden>
                   <div className="h-full rounded-full bg-foreground/75 transition-[width]" style={{ width: `${part * 100}%` }} />
@@ -216,14 +216,14 @@ export function DreamDialog({ vault, onClose, onFiles }: { vault: VaultMeta; onC
               )}
               {run?.ended_at && (
                 <p className="text-muted-foreground">
-                  {did && `${did} `}Last run <RelativeTime value={run.ended_at} />.
+                  Last dream <RelativeTime value={run.ended_at} />
                 </p>
               )}
               {running && <p className="text-muted-foreground">You can close this window. The dream goes on.</p>}
               {(refused ?? error) && <p className="text-destructive">{refused ?? error}</p>}
             </div>
             {credit && running && <p className="text-sm text-muted-foreground">It stops by itself before it goes past your credit. If you stop it, what it has used so far still counts.</p>}
-            {credit && !running && <CreditCard credit={credit} note={spent ? undefined : kind === "team" ? "In this vault they use yours, not your team\u2019s." : first ? "The credit is given once, and no card is needed." : undefined} />}
+            {credit && !running && <CreditCard credit={credit} note={spent ? undefined : kind === "team" ? "In this vault they use yours, not your team\u2019s." : first ? "You get this credit once, for 7 days. No card needed." : undefined} />}
             {!runsHere ? (
               <p className="text-sm text-muted-foreground">
                 {dream?.starts === false ? "The vault\u2019s owner runs it with the markdream command on their computer." : "Only the vault\u2019s owner can start a dream here. It uses their credit, never yours."}
