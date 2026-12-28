@@ -26,7 +26,7 @@ describe.skipIf(!URL_ || !KEY)("a vault's runs, findings and pages (live)", () =
   let S: typeof import("../src/server");
   let server: Server;
   const people: string[] = [];
-  const settings = { MARKDREAM_API_KEY: "test", MARKDREAM_CREDIT: "1", MARKDREAM_RATE: "1", MARKDREAM_LIVE_SINCE: "2026-01-01" };
+  const settings = { MARKDREAM_API_KEY: "test", MARKDREAM_CREDIT: "1", MARKDREAM_RATE: "1" };
   const before = Object.fromEntries(["MARKDREAM_URL", ...Object.keys(settings)].map((name) => [name, process.env[name]]));
 
   /** Markdream's runs, and the key each was started with. */
@@ -133,7 +133,7 @@ describe.skipIf(!URL_ || !KEY)("a vault's runs, findings and pages (live)", () =
     const dev = await developer({ Policy: "Refunds take 30 days.", FAQ: "Refunds take 14 days.\n\nWe are in Riga.", Office: "We are in Oslo." });
     // Nothing but what the developer put there.
     expect((await call(H.listDocsEndpoint, dev.me, {}, undefined, `?vault=${dev.id}`)).body.docs).toHaveLength(3);
-    expect((await dev.at(H.listRunsEndpoint)).body).toEqual({ available: true, starts: true, automatic: false, credit: { state: "open", left: 1, total: 1, ends_at: expect.any(String) }, monthly: null, runs: [] });
+    expect((await dev.at(H.listRunsEndpoint)).body).toEqual({ available: true, starts: true, automatic: false, credit: { state: "open", left: 1, total: 1, unused: true, ends_at: expect.any(String) }, monthly: null, runs: [] });
 
     const started = await dev.start();
     expect(started).toEqual({ status: 202, body: { id: expect.any(String), status: "running" } });

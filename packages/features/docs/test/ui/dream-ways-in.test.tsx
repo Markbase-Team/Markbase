@@ -46,6 +46,7 @@ describe("the words for a credit", () => {
 
   it("offer the whole of it, or what is left", () => {
     expect(offerLine(credit(), NOW)).toMatch(/^\$25 free until .*8/);
+    expect(offerLine(credit({ unused: true }), NOW)).toBe("$25 free for 7 days from your first dream.");
     expect(offerLine(credit({ left: 7.5 }), NOW)).toMatch(/^\$7\.50 free credit left until/);
   });
 

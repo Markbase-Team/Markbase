@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import type { DreamCredit, DreamMonth, DreamSpending } from "@markbase/shared/docs";
+import { DREAM_CREDIT_DAYS, type DreamCredit, type DreamMonth, type DreamSpending } from "@markbase/shared/docs";
 import { FREE_LIMITS } from "@markbase/shared/limits";
 import { refreshGet } from "@markbase/ui/app-cache";
 import { cn } from "@markbase/ui/utils";
@@ -33,10 +33,13 @@ export function endsWhen(endsAt: string, now = new Date()): string {
 
 export const endsLine = (endsAt: string, now?: Date): string => `Ends ${endsWhen(endsAt, now)}`;
 
+/** Until its days begin, nobody has to hurry. */
+const DAYS_LEFT = `${DREAM_CREDIT_DAYS} days from your first dream`;
+
 /** What an offer of a first dream says of its price. */
-export function offerLine({ left, total, ends_at }: DreamCredit, now?: Date): string {
+export function offerLine({ left, total, ends_at, unused }: DreamCredit, now?: Date): string {
   const amount = left < total ? `${dollars(left)} free credit left` : `${dollars(total).replace(/\.00$/, "")} free`;
-  return `${amount} until ${endsWhen(ends_at, now)}.`;
+  return unused ? `${amount} for ${DAYS_LEFT}.` : `${amount} until ${endsWhen(ends_at, now)}.`;
 }
 
 const endsSoon = (endsAt: string, now: Date) => new Date(endsAt).getTime() - now.getTime() < 2 * DAY_MS;
@@ -106,7 +109,7 @@ export function CreditCard({ credit, note }: { credit: DreamCredit; /** One more
               <span className="text-base font-semibold tabular-nums">{dollars(credit.left)}</span>{" "}
               <span className="text-muted-foreground">{credit.left < credit.total ? `left of ${dollars(credit.total)} free credit` : "free credit"}</span>
             </p>
-            <p className={cn(low ? "font-medium" : "text-muted-foreground")}>{endsLine(credit.ends_at)}</p>
+            <p className={cn(low ? "font-medium" : "text-muted-foreground")}>{credit.unused ? `Lasts ${DAYS_LEFT}` : endsLine(credit.ends_at)}</p>
           </div>
           <Bar part={credit.total > 0 ? credit.left / credit.total : 0} />
         </>

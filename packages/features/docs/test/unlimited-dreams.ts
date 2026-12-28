@@ -7,7 +7,6 @@ export async function unlimitedDreams(admin: SupabaseClient, userId: string): Pr
   // A Markdream needs these, though a run without a limit is not charged.
   process.env.MARKDREAM_CREDIT ||= "1";
   process.env.MARKDREAM_RATE ||= "1";
-  process.env.MARKDREAM_LIVE_SINCE ||= "2026-01-01";
   return flagFor(admin, "unlimited-dreams", userId);
 }
 
