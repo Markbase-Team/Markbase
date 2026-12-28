@@ -25,6 +25,7 @@ import {
   type OpenIntent,
 } from "@markbase/shared/docs/workspace-tabs";
 import { DocsSidebar } from "./docs-sidebar";
+import { docResolver, type LinkableDoc } from "@markbase/shared/docs/doc-links";
 import { setActiveDoc } from "./active-doc";
 import { NewVaultModal, type VaultMeta } from "./new-vault-modal";
 import { FOCUS_KEY, VAULTS_URL } from "./vault-focus";
@@ -123,49 +124,7 @@ function seqOf(state: { mbSeq?: number } | null): number | null {
   return typeof state?.mbSeq === "number" ? state.mbSeq : null;
 }
 
-type WikiDoc = { id: string; title: string; path: string | null };
-
-/** The last path segment, minus a trailing `.md`. */
-function baseNoExt(p: string): string {
-  const noExt = p.replace(/\.md$/i, "");
-  const slash = noExt.lastIndexOf("/");
-  return slash >= 0 ? noExt.slice(slash + 1) : noExt;
-}
-
-/**
- * Resolve a `[[wiki target]]` to a vault doc — like Obsidian: an exact
- * vault-relative path first (`[[learning/01-foo]]`), then a bare filename
- * anywhere (`[[01-foo]]`), then a title. Case-insensitive; `.md` optional.
- */
-function resolveWikiTarget(target: string, docs: WikiDoc[]): WikiDoc | null {
-  const t = target.replace(/\.md$/i, "").trim().toLowerCase();
-  if (!t) return null;
-  const noExt = (p: string) => p.replace(/\.md$/i, "").toLowerCase();
-  return (
-    docs.find((d) => d.path && noExt(d.path) === t) ??
-    docs.find((d) => d.path && baseNoExt(d.path).toLowerCase() === t) ??
-    docs.find((d) => d.title.toLowerCase() === t) ??
-    null
-  );
-}
-
-/**
- * Resolve a file REFERENCE from the agent chat (or a wiki-link) to a vault doc.
- * A superset of `resolveWikiTarget`: also matches an absolute path by its
- * vault-relative suffix (the agent's tool calls use absolute paths), then falls
- * back to bare-filename / title resolution.
- */
-function resolveFileRef(ref: string, docs: WikiDoc[]): WikiDoc | null {
-  const clean = ref.trim().replace(/^\.\//, "").replace(/\/+$/, "");
-  if (!clean) return null;
-  const target = clean.replace(/\.md$/i, "").toLowerCase();
-  const byPath = docs.find((d) => {
-    if (!d.path) return false;
-    const p = d.path.replace(/\.md$/i, "").toLowerCase();
-    return target === p || target.endsWith(`/${p}`);
-  });
-  return byPath ?? resolveWikiTarget(baseNoExt(clean), docs);
-}
+type WikiDoc = LinkableDoc;
 
 /**
  * Orchestrates the documents surface's navigation: the documentation sidebar
@@ -670,7 +629,7 @@ export function DocsShell({
       // A citation names its document by id or by path; a wiki link by path or name.
       // The editor reads a relative link against the page's URL, so an id comes
       // as `dashboard/documents/<id>`.
-      const hit = vaultDocs.find((d) => d.id === target || target.endsWith(`/${d.id}`)) ?? resolveFileRef(target, vaultDocs);
+      const hit = docResolver(vaultDocs)(target);
       if (!hit) return;
       openDoc(hit.id, hit.title, intent);
       // A citation's quote: scroll to the passage and flash it once the document is open.

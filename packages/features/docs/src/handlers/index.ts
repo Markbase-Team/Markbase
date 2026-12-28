@@ -17,4 +17,5 @@ export * from "./dream";
 export { listFindingsEndpoint, listPagesEndpoint, listRunsEndpoint, readPageEndpoint, readRunEndpoint, startOwnRunEndpoint, startRunEndpoint, stopRunEndpoint } from "./dream-runs";
 export { conflictsEndpoint, settleConflictEndpoint } from "./conflicts";
 export * from "./changes";
+export * from "./linked-docs";
 export * from "./trash";

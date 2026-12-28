@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import "./ui/setup";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Editor } from "@tiptap/core";
 import { docExtensions, docJsonToMarkdown, markdownToDoc, type DocJSON, type FieldWarning } from "@markbase/shared/docs";
 import type { DocStatusAnswer } from "../src/ui/use-doc-status";
@@ -42,6 +42,12 @@ const rows = () => [...screen.getByTestId("properties-panel").querySelectorAll("
 beforeEach(() => {
   warnings = [];
   known = { repository: null, paths: [], services: [] };
+});
+
+// An editor left open looks at the page once more, 20 ms after its last change:
+// after the last test there is no page, and the whole run fails.
+afterEach(() => {
+  if (!editor?.isDestroyed) editor?.destroy();
 });
 
 describe("fieldKind and summaryChips", () => {

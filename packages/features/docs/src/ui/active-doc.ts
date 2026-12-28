@@ -35,3 +35,12 @@ export function useIsActiveDoc(id: string): boolean {
     () => false
   );
 }
+
+/** The open document. For a small leaf: whatever calls this is drawn again on every switch. */
+export function useActiveDocId(): string | null {
+  return useSyncExternalStore(
+    subscribe,
+    () => activeId,
+    () => null
+  );
+}

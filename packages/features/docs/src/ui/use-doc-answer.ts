@@ -26,7 +26,8 @@ export interface DocAnswer<T> {
 }
 
 /**
- * `what` is the last path segment ("status", "timeline", "analytics").
+ * `what` is the last path segment ("status", "timeline", "analytics"), or a
+ * whole path for an answer that is asked elsewhere (`docAssetsPath`).
  * `refresh` asks again when it changes, for a reason of the caller's.
  */
 export function useDocAnswer<T>(docId: string, what: string, enabled = true, refresh = 0): DocAnswer<T> {
@@ -42,7 +43,7 @@ export function useDocAnswer<T>(docId: string, what: string, enabled = true, ref
     let next: T | null = null;
     let failed = false;
     try {
-      const res = await docFetch(`/api/v1/docs/${docId}/${what}`, { cache: "no-store" });
+      const res = await docFetch(what.startsWith("/") ? what : `/api/v1/docs/${docId}/${what}`, { cache: "no-store" });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       next = (await res.json()) as T;
     } catch {
