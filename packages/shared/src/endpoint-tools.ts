@@ -35,7 +35,8 @@ export interface AgentTool {
   openWorld: boolean;
 }
 
-function toolOf(e: EndpointDef): AgentTool {
+/** One endpoint as a tool. */
+export function toolOf(e: EndpointDef): AgentTool {
   return {
     name: e.id,
     description: e.skill ? `${e.summary} — ${e.skill.whenToUse}` : e.summary,

@@ -23,7 +23,7 @@ describe("FileTree", () => {
       />
     );
     const row = (name: string) => screen.getByText(name).closest("button")!.parentElement!;
-    expect(row("SKILL.md").className).toContain("bg-primary/25");
+    expect(row("SKILL.md").className).toContain("bg-selected");
     expect(row("run.sh").className).not.toContain("bg-primary");
     expect(document.body.innerHTML).not.toMatch(/#e5ff6e/i);
     fireEvent.click(screen.getByText("run.sh"));

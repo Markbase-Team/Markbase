@@ -29,7 +29,7 @@ vi.mock("../../src/ui/doc-list-fetch", () => ({
   subscribeDocLists: () => () => {},
   invalidateDocLists: () => {},
 }));
-vi.mock("../../src/ui/active-doc", () => ({ useIsActiveDoc: (id: string) => id === "d1" }));
+vi.mock("../../src/ui/active-doc", () => ({ useIsActiveDoc: (id: string) => id === "d1", useActiveDocId: () => null }));
 vi.mock("@markbase/ui/navigation", () => ({ useNavigation: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }) }));
 vi.mock("@markbase/ui/prompt-dialog", () => ({ usePrompt: () => vi.fn(async () => null) }));
 // --- fork banner ------------------------------------------------------------
@@ -135,11 +135,11 @@ describe("VaultTree", () => {
     { id: "d2", title: "Deploys", path: "ops/Deploys.md", version: 1, updated_at: "2026-11-30T00:00:00Z" },
   ];
 
-  it("tints the open document, a folder being dropped on, and the root as a drop target (a ring in the page)", async () => {
+  it("greys the open document, and tints a folder being dropped on and the root as a drop target (a ring in the page)", async () => {
     listed = docs;
     render(withPorts({ vaults: fakeVaultsPort() }, <VaultTree vaultId="v1" onOpenDoc={() => {}} />));
     const open = (await screen.findByText("Runbook")).closest("li")!;
-    expect(classOf(open)).toContain("bg-primary/35");
+    expect(classOf(open)).toContain("bg-selected");
     fireEvent.dragOver(screen.getByText("ops").closest("div")!);
     expect(classOf(screen.getByText("ops").closest("div"))).toContain("bg-primary/30");
     fireEvent.dragOver(screen.getByText("Runbook").closest("ul")!);

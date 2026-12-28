@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import "./ui/setup";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Editor } from "@tiptap/core";
 import { docExtensions, docJsonToMarkdown, markdownToDoc, type DocJSON, type FieldWarning } from "@markbase/shared/docs";
 import type { DocStatusAnswer } from "../src/ui/use-doc-status";
@@ -44,6 +44,12 @@ beforeEach(() => {
   known = { repository: null, paths: [], services: [] };
 });
 
+// An editor left open looks at the page once more, 20 ms after its last change:
+// after the last test there is no page, and the whole run fails.
+afterEach(() => {
+  if (!editor?.isDestroyed) editor?.destroy();
+});
+
 describe("fieldKind and summaryChips", () => {
   it("picks the input from the field's meaning first, then from its value", () => {
     expect(fieldKind("status", "stable")).toBe("select");
@@ -68,6 +74,15 @@ describe("fieldKind and summaryChips", () => {
 });
 
 describe("PropertiesPanel", () => {
+  it("takes one line on a document with no properties, until it is opened", () => {
+    mount("# A\n");
+    expect(screen.queryByRole("button", { name: "+ status" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Add properties" }));
+    fireEvent.click(screen.getByRole("button", { name: "+ status" }));
+    expect(markdown()).toContain("status: stable");
+    expect(rows()).toEqual(["status"]);
+  });
+
   it("shows Markbase's fields first, in their order, then the team's", () => {
     mount();
     expect(rows()).toEqual(["type", "status", "covers", "review_by", "severity", "service", "done", "retries", "tags"]);
@@ -271,6 +286,7 @@ describe("PropertiesPanel", () => {
     editor = new Editor({ extensions: docExtensions, content: { type: "doc", content: [{ type: "frontmatter", attrs: { data: null } }, { type: "paragraph" }] } });
     render(<PropertiesPanel editor={editor} editable />);
     expect(rows()).toEqual([]);
+    fireEvent.click(screen.getByRole("button", { name: "Add properties" }));
     expect(screen.getAllByRole("button", { name: /^\+ / })).toHaveLength(7);
   });
 

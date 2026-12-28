@@ -28,6 +28,12 @@ async function shown(req: Request, conflict: ConflictOf, auth: AllowedOnDoc): Pr
   };
 }
 
+/** A document's open conflicts, the ones whose other document the caller can open too. */
+export async function conflictsShownTo(req: Request, auth: AllowedOnDoc): Promise<DocConflict[]> {
+  const all = await Promise.all((await conflictsOf(auth.doc.id)).map((c) => shown(req, c, auth)));
+  return all.filter((c) => c !== null);
+}
+
 // GET — the document's open conflicts.
 export const conflictsEndpoint = endpoint({
   id: "docs_conflicts",
@@ -38,10 +44,9 @@ export const conflictsEndpoint = endpoint({
   summary: "Where another document contradicts this one",
   humanOnly: true,
   why: "What the editor marks in the text, for a person to choose from.",
-}, async (req, { id }, auth) => {
+}, async (req, _params, auth) => {
   try {
-    const all = await Promise.all((await conflictsOf(id)).map((c) => shown(req, c, auth)));
-    return json({ conflicts: all.filter((c) => c !== null) } satisfies { conflicts: DocConflict[] });
+    return json({ conflicts: await conflictsShownTo(req, auth) } satisfies { conflicts: DocConflict[] });
   } catch (e) {
     return answerFailure("docs_conflicts", e);
   }
@@ -51,6 +56,9 @@ const CHOICES: readonly string[] = ["this", "other", "both"] satisfies ConflictC
 const isChoice = (v: string | undefined): v is ConflictChoice => v !== undefined && CHOICES.includes(v);
 
 // POST { id, keep } — say which side stands. The other document's text follows.
+// The change card presses the same buttons through a tool only it can see
+// (@markbase/shared/docs/apps/changes-app); a tool's `id` is the document, so
+// it names the conflict as `conflict`.
 export const settleConflictEndpoint = endpoint({
   id: "docs_settleConflict",
   method: "POST",
@@ -61,17 +69,18 @@ export const settleConflictEndpoint = endpoint({
   humanOnly: true,
   why: "Which document is right is a person's to say.",
 }, async (req, { id }, auth) => {
-  let body: { id?: string; keep?: string } = {};
+  let body: { id?: string; conflict?: string; keep?: string } = {};
   try {
     body = await req.json();
   } catch {
     return json({ error: "Invalid JSON" }, 400);
   }
-  if (typeof body.id !== "string" || !isChoice(body.keep)) return json({ error: "Say which conflict, and what to keep: this, other or both." }, 400);
+  const which = body.conflict ?? body.id;
+  if (typeof which !== "string" || !isChoice(body.keep)) return json({ error: "Say which conflict, and what to keep: this, other or both." }, 400);
   if (!("userId" in auth.actor)) return json({ error: "Sign in to choose." }, 403);
   const moved = json({ error: "The text changed while you looked." }, 409);
   try {
-    const conflict = await openConflict(id, body.id);
+    const conflict = await openConflict(id, which);
     const seen = conflict && (await shown(req, conflict, auth));
     if (!conflict || !seen) return moved;
     if (!seen.choices.includes(body.keep)) return json({ error: "You can't make that change here. Open the other document instead." }, 403);
