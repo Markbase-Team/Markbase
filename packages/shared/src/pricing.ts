@@ -57,6 +57,9 @@ export const PRICING_PLANS = [FREE_PLAN, PLATFORM_PLAN];
  */
 export const DREAMED_A_MONTH = { pro: 200, team: 300 } as const;
 
+/** The fewest people a Team plan is for: a smaller team pays for this many. */
+export const TEAM_MIN_PEOPLE = 2;
+
 /**
  * The plans with dreams, for whoever has them (dreamsOnFor in
  * @markbase/docs/server). `credit`: the dollars an account is given once.
@@ -80,7 +83,7 @@ export function plansWithDreams(credit: number): PricingPlan[] {
       summary: "For a team that shares what it knows",
       adds: "Pro",
       includes: [
-        "Team vaults",
+        `Team vaults, from ${TEAM_MIN_PEOPLE} people`,
         "Private files for each person",
         `${DREAMED_A_MONTH.team} documents dreamed a month per person, shared by the team`,
         "No document limit",
@@ -97,7 +100,7 @@ export function planComparison(credit: number): { label: string; cells: (string 
   return [
     { label: "Documents", cells: [documents, more, more, "No limit"] },
     { label: "Documents dreamed", cells: [`$${credit} to try`, false, `${DREAMED_A_MONTH.pro} a month`, `${DREAMED_A_MONTH.team} a month per person`] },
-    { label: "Team vaults", cells: [false, false, false, true] },
+    { label: "Team vaults", cells: [false, false, false, `From ${TEAM_MIN_PEOPLE} people`] },
     { label: "Private files for each person", cells: [false, false, false, true] },
     { label: "One bill for everyone", cells: [false, false, false, true] },
     { label: "Any agent, over MCP", cells: [true, true, true, true] },

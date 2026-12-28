@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { FREE_LIMITS } from "@markbase/shared/limits";
-import { DREAMED_A_MONTH, planComparison } from "@markbase/shared/pricing";
+import { DREAMED_A_MONTH, planComparison, TEAM_MIN_PEOPLE } from "@markbase/shared/pricing";
 
 // /pricing is where a person at the free limit is sent. What matters: it shows
 // the limits the server holds people to, both plans have a way to get them, and
@@ -67,6 +67,7 @@ describe("the pricing page with dreams on", () => {
     expect(html).toContain(`${DREAMED_A_MONTH.pro} documents dreamed a month`);
     expect(html).toMatch(/\$15<\/span><span[^>]*>\/month/);
     expect(html).toMatch(/\$20<\/span><span[^>]*>\/person\/month/);
+    expect(html).toContain(`Team vaults, from ${TEAM_MIN_PEOPLE} people`);
     expect(html).toContain("subject=Markbase%20Team%20plan");
   });
 
