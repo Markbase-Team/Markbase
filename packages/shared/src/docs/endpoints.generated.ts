@@ -311,7 +311,7 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "skill": {
       "whenToUse": "Every change to an existing document. `quote` matches the rendered text (no markdown syntax — `ready`, not `**ready**`); `insert` is markdown whose structure is preserved (inline marks merge; headings/lists become real blocks). To add, quote an anchor line and repeat it at the start of `insert`. After the last edit of a request, call `docs_showChanges` once.",
       "input": "{ quote: string (rendered text), insert: markdown }",
-      "output": "{ ok: true, url }  ·  422 if the quote didn’t match",
+      "output": "{ ok: true, url }  ·  422 if the quote didn’t match, or someone changed it since you read it (the error says who): read again",
       "example": "curl -s -X POST -H \"$AUTH\" -H \"$CLIENT\" -H 'content-type: application/json' \\\n  -d '{\"quote\":\"Status: draft\",\"insert\":\"Status: **ready**\"}' \"$BASE/docs/$ID/edits\""
     }
   },

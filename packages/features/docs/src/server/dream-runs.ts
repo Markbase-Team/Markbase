@@ -73,7 +73,7 @@ export interface CreditLeft {
  * nothing: a crash of ours is not theirs to pay for.
  */
 export function creditLeft({ credit, rate, since }: DreamPrice, madeAt: Date, runs: readonly CreditRun[], now = new Date()): CreditLeft {
-  const endsAt = new Date(Math.max(madeAt.getTime(), since?.getTime() ?? 0) + CREDIT_DAYS * DAY_MS);
+  const endsAt = new Date(Math.max(madeAt.getTime(), since.getTime()) + CREDIT_DAYS * DAY_MS);
   const left = Math.max(0, credit - runs.reduce((sum, r) => sum + (r.cost ?? 0) * rate, 0));
   const most = left / rate;
   return { state: most < SMALLEST_RUN ? "used" : now >= endsAt ? "over" : "open", left, most, endsAt };

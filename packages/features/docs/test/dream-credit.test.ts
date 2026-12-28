@@ -45,14 +45,14 @@ beforeEach(() => {
   untold = true;
   madeAt = ago(1);
   vi.stubEnv("MARKDREAM_CREDIT", "1");
-  vi.stubEnv("MARKDREAM_RATE", "");
+  vi.stubEnv("MARKDREAM_RATE", "1");
   vi.stubEnv("MARKDREAM_DAILY_LIMIT", "");
   vi.stubEnv("MARKDREAM_AGENT_LIMIT", "");
-  vi.stubEnv("MARKDREAM_LIVE_SINCE", "");
+  vi.stubEnv("MARKDREAM_LIVE_SINCE", "2026-01-01");
 });
 
 describe("what is left of a credit", () => {
-  const price = { credit: 1, rate: 1, daily: 5, run: 1, since: null };
+  const price = { credit: 1, rate: 1, daily: 5, run: 1, since: new Date("2026-01-01") };
   const left = (...runs: Partial<Row>[]) => creditLeft(price, madeAt, runs.map(run)).left;
 
   it("is what the runs did not cost, in whichever vault, and also once a vault is gone", () => {
@@ -70,13 +70,23 @@ describe("what is left of a credit", () => {
   });
 
   it("lasts 7 days from the sign-up, or from when dreams were first offered to one that was there", () => {
-    const at = (made: string, since: string | null, now: string) => creditLeft({ ...price, since: since === null ? null : new Date(since) }, new Date(made), [], new Date(now));
+    const at = (made: string, since: string, now: string) => creditLeft({ ...price, since: new Date(since) }, new Date(made), [], new Date(now));
     expect(at("2027-02-01T10:00:00Z", "2027-01-31", "2027-02-08T09:59:00Z")).toMatchObject({ state: "open", endsAt: new Date("2027-02-08T10:00:00Z") });
     expect(at("2027-02-01T10:00:00Z", "2027-01-31", "2027-02-08T10:00:00Z").state).toBe("over");
     expect(at("2026-05-01T10:00:00Z", "2027-01-31", "2027-02-06T23:00:00Z").state).toBe("open");
     expect(at("2026-05-01T10:00:00Z", "2027-01-31", "2027-02-07T00:00:00Z").state).toBe("over");
-    expect(at("2026-05-01T10:00:00Z", null, "2027-02-01T00:00:00Z").state).toBe("over");
   });
+});
+
+it("gives $25 for a week from the sign-up, or from the go-live day to an account that was there", async () => {
+  vi.stubEnv("MARKDREAM_CREDIT", "25");
+  const live = ago(2);
+  vi.stubEnv("MARKDREAM_LIVE_SINCE", live.toISOString());
+  const ends = (from: Date) => new Date(from.getTime() + 7 * DAY).toISOString();
+  madeAt = ago(200);
+  expect(await creditOf("me")).toEqual({ state: "open", left: 25, total: 25, ends_at: ends(live) });
+  madeAt = ago(1);
+  expect(await creditOf("me")).toEqual({ state: "open", left: 25, total: 25, ends_at: ends(madeAt) });
 });
 
 describe("may an account start a dream", () => {
