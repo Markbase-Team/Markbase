@@ -39,7 +39,7 @@ export function fakeVaultsPort(over: Partial<VaultsPort> = {}): VaultsPort {
 export function fakeDefaultOpenerPort(over: Partial<DefaultOpenerPort> = {}): DefaultOpenerPort {
   return {
     status: vi.fn(async () => "ask" as const),
-    markOffered: vi.fn(async () => {}),
+    markAnswered: vi.fn(async () => {}),
     accept: vi.fn(async () => true),
     ...over,
   };

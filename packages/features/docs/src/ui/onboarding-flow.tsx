@@ -14,14 +14,16 @@ import type { VaultMeta } from "./new-vault-modal";
 //
 // First a vault: "vault" makes one for a new account on the website, without
 // asking; "create" asks for its name (and on a Mac its folder); "mount" is for a
-// Mac that has no vault as files yet (offered once per machine). Then the
-// "tour" of the account's first document, before anything is asked of them, for
+// Mac that has no vault as files yet (offered once per machine). On the
+// desktop "opener" is next, beside the folder they just chose: opening markdown
+// files with the app, asked until answered, once per machine (the host says
+// whether there is anything to offer — see DefaultOpenerPort). Then the
+// "tour" of the account's first document, before they are asked for an agent, for
 // whoever has yet to see the connect step. Then "connect" for an account that has never seen Connect an agent,
 // remembered per account (GET /api/v1/me/profile's connect_modal_seen), so
-// once per person, not once per device. Last, on the desktop, "opener":
-// opening markdown files with the app, offered once per machine (the host
-// says whether there is anything to offer — see DefaultOpenerPort). Inside
-// an AI app's card (embed) none of it: the person is in their agent already.
+// once per person, not once per device. The tour ends on the agent button, so
+// nothing goes between those two. Inside an AI app's card (embed) none of it:
+// the person is in their agent already.
 //
 // Where the person is lives here, for the life of the page, not in the shell's
 // state: the shell remounts (a route change, the empty state turning into the
@@ -42,8 +44,6 @@ let onboardingDecided = false;
 let connectSeenThisPage: boolean | null = null;
 /** This Mac has been told it was offered the "mount" step. */
 let mountOfferRecorded = false;
-/** This Mac has been told it was offered the "opener" step. */
-let openerOfferRecorded = false;
 /** The first vault has been asked for. */
 let makingVault = false;
 const listeners = new Set<() => void>();
@@ -82,7 +82,6 @@ export function resetOnboardingForTests(): void {
   onboardingDecided = false;
   connectSeenThisPage = null;
   mountOfferRecorded = false;
-  openerOfferRecorded = false;
   makingVault = false;
   listeners.clear();
 }
@@ -101,10 +100,10 @@ export function planOnboarding(input: {
   const opener: OnboardingStep[] = input.opener === "skip" ? [] : ["opener"];
   // On the website there is nothing to ask about a first vault. One who has been
   // here before and has none deleted it, and is asked.
-  if (input.noVaults) return [input.machine === null && !input.connectSeen ? "vault" : "create", ...connect, ...opener];
+  if (input.noVaults) return [input.machine === null && !input.connectSeen ? "vault" : "create", ...opener, ...connect];
   const offerMount =
     input.machine !== null && !input.machine.offered && input.machine.mountedCount === 0 && input.mountChoices > 0;
-  return [...(offerMount ? (["mount"] as const) : []), ...connect, ...opener];
+  return [...(offerMount ? (["mount"] as const) : []), ...opener, ...connect];
 }
 
 export function useOnboardingFlow({
@@ -231,7 +230,8 @@ export function useOnboardingFlow({
   }, [embed, loadingVaults, connectSeen, machine, noVaults, mountChoices.length, vaultsPort, defaultOpenerPort, opener]);
 
   // Recorded as each step comes up, not as it closes: seen is seen, however
-  // it ends.
+  // it ends. The opener step is the exception, recorded by its answer
+  // (OpenerStep): someone who quit the app in front of it has not said no.
   useEffect(() => {
     if (step === "connect" && connectSeenThisPage !== true) {
       connectSeenThisPage = true;
@@ -242,11 +242,7 @@ export function useOnboardingFlow({
       mountOfferRecorded = true;
       void vaultsPort.markFirstMountOffered().catch(() => {});
     }
-    if (step === "opener" && !openerOfferRecorded && defaultOpenerPort) {
-      openerOfferRecorded = true;
-      void defaultOpenerPort.markOffered().catch(() => {});
-    }
-  }, [step, vaultsPort, defaultOpenerPort]);
+  }, [step, vaultsPort]);
 
   const next = useCallback(() => {
     const o = onboardingState;
