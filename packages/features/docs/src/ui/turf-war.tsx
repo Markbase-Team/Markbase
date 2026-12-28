@@ -12,7 +12,6 @@ import {
   turfLines,
   turfPrompt,
   turfScore,
-  turfTeam,
   type TurfBoard,
   type TurfNames,
 } from "@markbase/shared/docs";
@@ -159,7 +158,7 @@ function Score({ board, names, today }: { board: TurfBoard; names: TurfNames; to
           {(all ? teams : teams.slice(0, TOP_TEAMS)).map((t) => (
             <li key={t.sign} className="flex items-center gap-1.5 md:gap-2">
               <span>{t.sign}</span>
-              <span className="hidden w-32 truncate md:inline">{turfTeam(t.sign) ? `${t.name} (bots)` : t.name}</span>
+              <span className="hidden w-32 truncate md:inline">{t.name}</span>
               <span className="hidden h-2 flex-1 overflow-hidden rounded-full bg-muted md:block">
                 <span className="block h-full rounded-full bg-foreground/80 transition-[width] duration-500" style={{ width: `${(100 * t.points) / most}%` }} />
               </span>

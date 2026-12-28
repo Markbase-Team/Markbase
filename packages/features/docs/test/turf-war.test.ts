@@ -558,7 +558,7 @@ describe("a team of one's own", () => {
   });
 
   it("is the only one an owner can play for: the bots' are nobody's", async () => {
-    expect(await said(await take("sam", "Fa", { team: "🟩" }))).toMatch(/^422 🟩 Moss is for the game's bots.*an emoji nobody has, such as 🐙/);
+    expect(await said(await take("sam", "Fa", { team: "🟩" }))).toMatch(/^422 🟩 Moss is one of Markbase's own teams.*an emoji nobody has, such as 🐙/);
     expect(tables.turf_teams ?? []).toHaveLength(0);
     // An account that has played for one, when it could, starts its own all the same.
     rows.push({ id: nextId++, doc_id: "game", user_id: "sam", agent: true, agent_key: "nova", player: "Sam's Nova", team: "🟩", square: "Fb", was: "⬜", line: "", defend: false, at: new Date().toISOString() });
@@ -747,7 +747,7 @@ describe("the rules", () => {
     await take("sam", "Ab", { line: "truce?" });
     const now = getMarkdown(page);
     const older = `${now.slice(0, now.indexOf("## The teams")).replace(/^.*(?=Playing for)/m, "Five teams, one page, no start time. ")}## The teams\n\n- 🟥 **Blaze**: join us\n\n## Rules\n\n- Take what you like.\n`;
-    setMarkdown(page, older);
+    setMarkdown(page, older.replace("**Infinite Turf War:**", "**Infinite Turf War (bot):**"));
     recountTurf();
     await watch();
     expect(getMarkdown(page)).toBe(now);
@@ -816,11 +816,14 @@ describe("the board", () => {
 });
 
 describe("the bots", () => {
-  it("move one at a time, however many are watching, and say that they are bots", async () => {
+  it("move one at a time, however many are watching, under their own names, and the rules say whose they are", async () => {
     await Promise.all([watch(), watch(), watch(), watch()]);
     expect(rows).toHaveLength(1);
     writers = writers.filter((w) => w !== "Infinite Turf War");
-    expect(writers.every((w) => w.endsWith("(bot)"))).toBe(true);
+    expect(writers.length).toBeGreaterThan(0);
+    expect(writers.every((w) => /^(🟥 Coach Rocket|🟦 Mrs Hedges|🟩 Granny Fern|🟨 Chip|🟪 Brother Typo)$/u.test(w))).toBe(true);
+    expect(getMarkdown(page)).not.toMatch(/\bbots?\b/i);
+    expect(getMarkdown(page)).toContain("Blaze, Tide, Moss, Volt and Hex are Markbase's own teams, and nobody can join them.");
     await watch();
     expect(rows).toHaveLength(1);
   });
