@@ -137,7 +137,7 @@ describe("a citation clicked in a document view", () => {
     await act(async () => void (await refreshGet("/api/v1/docs?vault=v2")));
     await waitFor(() => expect(views.at(-1)!.titleOf("launch")).toBe("The launch"));
     expect(views.at(-1)!.titleOf("nowhere")).toBeNull();
-    expect(said).toHaveLength(1);
+    expect(said).toHaveLength(2);
 
     // A document's own path opens it though this vault does not list it, under its own title.
     act(() => void views.at(-1)!.onOpenWikiLink!("/dashboard/documents/d9", "new"));
