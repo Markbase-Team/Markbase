@@ -38,6 +38,7 @@ copy drifts, and the bug it causes shows up somewhere else.
 | Is this database error the database being behind the build (a migration not applied)? | `schemaGap(error)` — `@markbase/shared/schema-behind` (`answerFailure` already tells both readers) | matching `42P01`, `23502` or "does not exist" yourself |
 | Tell the error tracker about a failure | nothing: `answerFailure` and `logFailure` already do, through the reporter `apps/web/src/instrumentation.ts` sets from `SENTRY_DSN` (`setFailureReporter`) | posting to Sentry, or reading `SENTRY_DSN`, anywhere else |
 | Is this JSON value an object? | `isJsonObject(v)` — `@markbase/shared/json` | a local `isRecord` / `isObject` |
+| May this email domain sign up (throwaway inboxes may not)? | nothing in the app: the database refuses it (`refuse_disposable_signup`, the Before User Created hook, over `public.signup_domains`); its weekly refresh is `refreshSignupDomains()` — `@markbase/server/signup-domains` | a list of domains of your own, a check in the sign-up form |
 | Check a secret a caller presents (invite code, webhook secret, signature) | `secretsMatch(given, expected)` — `@markbase/server/secrets` | `timingSafeEqual` by hand |
 | An empty document as JSON (the editor's first frame) | `emptyDocJson()` — `@markbase/shared/docs` | `emptyDoc().toJSON()`, which a server page cannot pass to a client component |
 | The lines of a text | `linesOf(text)` — `@markbase/shared/docs` | `split("\n")` with a trailing-newline fixup |
