@@ -42,8 +42,121 @@
   pointer-events: none;
 }
 
-/* Inline code as a subtle chip (Tailwind prose renders it as bare bold text
-   with literal backticks). Excludes code blocks (pre > code). */
+/* How a document reads: its type, colors and spacing. Every surface that shows
+   one carries `ProseMirror` (the editor, a version, a published page), so this
+   is the one place to change it. The colors are the theme's own tokens, which
+   makes them follow dark mode; typography's defaults are a navy that matches
+   nothing else in the app. */
+.ProseMirror {
+  --doc-ink: var(--foreground);
+  --doc-text: color-mix(in oklab, var(--foreground) 84%, var(--background));
+  --doc-line: var(--border);
+  --tw-prose-body: var(--doc-text);
+  --tw-prose-headings: var(--doc-ink);
+  --tw-prose-bold: var(--doc-ink);
+  --tw-prose-links: var(--doc-ink);
+  --tw-prose-code: var(--doc-ink);
+  --tw-prose-quotes: var(--doc-text);
+  --tw-prose-quote-borders: var(--doc-line);
+  --tw-prose-counters: var(--muted-foreground);
+  --tw-prose-bullets: color-mix(in oklab, var(--muted-foreground) 70%, transparent);
+  --tw-prose-hr: var(--doc-line);
+  --tw-prose-pre-code: var(--doc-ink);
+  --tw-prose-pre-bg: var(--muted);
+}
+.ProseMirror.prose,
+.prose .ProseMirror {
+  color: var(--doc-text);
+  font-size: 0.9375rem;
+  line-height: 1.65;
+}
+
+/* Headings: a little heavier than the text, not much, and closer to what they
+   introduce than to what came before. */
+.ProseMirror :is(h1, h2, h3, h4) {
+  font-weight: 600;
+  letter-spacing: -0.012em;
+  line-height: 1.3;
+}
+.ProseMirror h1 {
+  font-size: 1.75rem;
+  letter-spacing: -0.022em;
+  line-height: 1.2;
+  margin: 0 0 0.75rem;
+}
+.ProseMirror h2 {
+  font-size: 1.25rem;
+  margin: 2rem 0 0.5rem;
+}
+.ProseMirror h3 {
+  font-size: 1.0625rem;
+  margin: 1.5rem 0 0.375rem;
+}
+.ProseMirror h4 {
+  font-size: 0.9375rem;
+  margin: 1.25rem 0 0.25rem;
+}
+.ProseMirror strong {
+  font-weight: 600;
+}
+
+/* Block spacing: a paragraph break is a little more than a line, as in an
+   editor, not the blank line of a blog post. */
+.ProseMirror p,
+.ProseMirror > ul,
+.ProseMirror > ol {
+  margin-top: 0.5em;
+  margin-bottom: 0.5em;
+}
+.ProseMirror :is(h1, h2, h3, h4) + :is(p, ul, ol) {
+  margin-top: 0;
+}
+/* The first block sits flush under the properties panel. */
+.ProseMirror > :first-child,
+.ProseMirror > div[data-frontmatter]:first-child + * {
+  margin-top: 0;
+}
+.ProseMirror li {
+  margin-top: 0.2em;
+  margin-bottom: 0.2em;
+}
+.ProseMirror li > p {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+/* Nested lists should sit as tight as sibling items: prose over-spaces them,
+   making the parent→child gap wider than the gap between equal-level bullets. */
+.ProseMirror li > ul,
+.ProseMirror li > ol {
+  margin-top: 0.2em;
+  margin-bottom: 0.2em;
+}
+
+.ProseMirror a {
+  font-weight: inherit;
+  text-decoration-color: color-mix(in oklab, currentColor 35%, transparent);
+  text-underline-offset: 3px;
+}
+.ProseMirror a:hover {
+  text-decoration-color: currentColor;
+}
+
+/* A quote is the writer's words as typed: typography sets them italic and adds
+   quotation marks that are not in the document. */
+.ProseMirror blockquote {
+  margin: 1em 0;
+  padding-left: 1rem;
+  border-left-width: 2px;
+  font-style: normal;
+  font-weight: inherit;
+}
+.ProseMirror blockquote p::before,
+.ProseMirror blockquote p::after {
+  content: none;
+}
+
+/* Inline code as a subtle chip, without typography's literal backticks.
+   Excludes code blocks (pre > code). */
 .ProseMirror :not(pre) > code {
   background: var(--muted);
   padding: 0.1em 0.35em;
@@ -55,64 +168,38 @@
 .ProseMirror :not(pre) > code::after {
   content: none;
 }
-
-/* Tighten lists — prose spaces list items (and their inner <p>) far apart. */
-/* Block spacing. `prose-sm` puts 16px (1.14em) above and below every
-   paragraph and list, which reads as a blank line between each one — the gap
-   you get in a rendered blog post, not the one you get while writing in
-   Obsidian or Notion, where a paragraph break is a little more than a line.
-   Half of it keeps blocks distinct without the page turning into stanzas.
-   Headings keep prose's own rhythm: the extra room above them is what marks a
-   section, and a smaller gap after them ties them to their first paragraph. */
-.ProseMirror p,
-.ProseMirror > ul,
-.ProseMirror > ol,
-.ProseMirror blockquote {
-  margin-top: 0.5em;
-  margin-bottom: 0.5em;
-}
-.ProseMirror h1 + p,
-.ProseMirror h2 + p,
-.ProseMirror h3 + p {
-  margin-top: 0.35em;
-}
-/* The first block sits flush under the properties panel. */
-.ProseMirror > :first-child {
-  margin-top: 0;
-}
-.ProseMirror li {
-  margin-top: 0.2em;
-  margin-bottom: 0.2em;
-}
-.ProseMirror li > p {
-  margin-top: 0;
-  margin-bottom: 0;
-}
-/* Nested lists should sit as tight as sibling items — prose over-spaces them,
-   making the parent→child gap wider than the gap between equal-level bullets. */
-.ProseMirror li > ul,
-.ProseMirror li > ol {
-  margin-top: 0.2em;
-  margin-bottom: 0.2em;
+.ProseMirror pre {
+  margin: 1em 0;
+  padding: 0.75rem 1rem;
+  border-radius: 0.5rem;
+  font-size: 0.8125rem;
+  line-height: 1.65;
 }
 
-/* GFM tables */
+/* GFM tables: lines between rows only, and a quiet header. */
 .ProseMirror table {
   border-collapse: collapse;
   width: 100%;
-  margin: 0.5rem 0;
+  margin: 0.75rem 0;
   table-layout: fixed;
+  font-size: 0.875rem;
+  line-height: 1.5;
 }
 .ProseMirror th,
 .ProseMirror td {
-  border: 1px solid var(--border);
-  padding: 0.375rem 0.5rem;
+  border: 0;
+  border-bottom: 1px solid var(--doc-line);
+  padding: 0.5rem 0.75rem 0.5rem 0;
   vertical-align: top;
   position: relative;
 }
+.ProseMirror :is(th, td) > p {
+  margin: 0;
+}
 .ProseMirror th {
-  background: var(--muted);
-  font-weight: 600;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  font-weight: 500;
   text-align: left;
 }
 .ProseMirror .selectedCell::after {
@@ -144,21 +231,17 @@ a[href^="agent:"] {
 /* Wiki-style cross-references `[[note-name]]`. Plain text underneath; this just
    marks them as followable (⌘/Ctrl+click). Reads like a link, not a mention. */
 .ProseMirror .wikilink {
-  color: #2563eb;
+  color: var(--doc-ink);
   cursor: pointer;
   border-radius: 0.2rem;
   text-decoration-line: underline;
   text-decoration-style: dotted;
-  text-underline-offset: 2px;
+  text-decoration-color: var(--muted-foreground);
+  text-underline-offset: 3px;
 }
 .ProseMirror .wikilink:hover {
   text-decoration-style: solid;
-  background: rgba(37, 99, 235, 0.08);
-}
-@media (prefers-color-scheme: dark) {
-  .ProseMirror .wikilink {
-    color: #7ab0ff;
-  }
+  background: var(--muted);
 }
 
 /* Citations `[title](doc): "quote"` (agent memory cites every line this way).
@@ -199,13 +282,35 @@ a[href^="agent:"] {
   display: none;
 }
 
-/* GFM task lists */
+/* GFM task lists. The box is the app's own: the browser's is a blue that is
+   nowhere else in it. On a published page it is disabled, and looks the same. */
+.ProseMirror :is(ul[data-type="taskList"], .task-item) input[type="checkbox"] {
+  appearance: none;
+  flex-shrink: 0;
+  width: 1rem;
+  height: 1rem;
+  border: 1.5px solid color-mix(in oklab, var(--muted-foreground) 60%, transparent);
+  border-radius: 0.3rem;
+  background: var(--background) center / 0.75rem no-repeat;
+  cursor: pointer;
+}
+.ProseMirror :is(ul[data-type="taskList"], .task-item) input[type="checkbox"]:checked {
+  border-color: color-mix(in oklab, var(--primary) 82%, black);
+  background-color: var(--primary);
+  /* --primary-foreground, which an image cannot read. */
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23171717' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 6.3l2.4 2.4 4.6-5'/%3E%3C/svg%3E");
+}
+.ProseMirror :is(ul[data-type="taskList"], .task-item) input[type="checkbox"]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
 .ProseMirror ul[data-type="taskList"] {
   list-style: none;
   padding-left: 0;
 }
 .ProseMirror ul[data-type="taskList"] li {
   display: flex;
+  padding-left: 0;
   align-items: flex-start;
   gap: 0.45rem;
 }
@@ -247,9 +352,9 @@ a[href^="agent:"] {
 .task-item {
   list-style: none;
 }
-.task-item > input,
-.task-item > p > input {
-  margin: 0 0.45rem 0 -1.3rem;
+.ProseMirror .task-item > input[type="checkbox"],
+.ProseMirror .task-item > p > input[type="checkbox"] {
+  margin: 0 0.2rem 0 -1.45rem;
   vertical-align: middle;
 }
 

@@ -26,7 +26,7 @@ export const editDocEndpoint = endpoint({
   summary: "Edit a passage (quote → insert) — the only way to change a doc",
   skill: {
     whenToUse:
-      "Every change to an existing document. `quote` matches the rendered text (no markdown syntax — `ready`, not `**ready**`); `insert` is markdown whose structure is preserved (inline marks merge; headings/lists become real blocks). To add, quote an anchor line and repeat it at the start of `insert`.",
+      "Every change to an existing document. `quote` matches the rendered text (no markdown syntax — `ready`, not `**ready**`); `insert` is markdown whose structure is preserved (inline marks merge; headings/lists become real blocks). To add, quote an anchor line and repeat it at the start of `insert`. After the last edit of a request, call `docs_showChanges` once.",
     input: '{ quote: string (rendered text), insert: markdown }',
     output: '{ ok: true, url }  ·  422 if the quote didn’t match',
     example: `curl -s -X POST -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' \\

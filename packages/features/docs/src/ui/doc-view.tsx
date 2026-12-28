@@ -566,9 +566,7 @@ export function DocView({
                   tabDocs.map((t, i) => (
                     <section key={i} className="scroll-mt-4">
                       {i > 0 && <hr className="my-8 border-t-2 border-dashed" />}
-                      <div className="mb-1 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
-                        {t.title || "Untitled"}
-                      </div>
+                      {tabDocs.length > 1 && <TabLabel title={t.title} />}
                       <MarkdownTabEditor
                         docId={t.id}
                         initialMarkdown={t.seedMarkdown}
@@ -597,9 +595,7 @@ export function DocView({
                       className="scroll-mt-4"
                     >
                       {i > 0 && <hr className="my-8 border-t-2 border-dashed" />}
-                      <div className="mb-1 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
-                        {t.title || "Untitled"}
-                      </div>
+                      {tabDocs.length > 1 && <TabLabel title={t.title} />}
                       <DocEditor
                         stacked
                         ref={(h) => {
@@ -743,6 +739,11 @@ export function DocView({
       </div>
     </main>
   );
+}
+
+/** Which tab a section is, where several are stacked. A document of one tab has its own title. */
+function TabLabel({ title }: { title: string }) {
+  return <div className="mb-2 pl-6 text-xs font-medium text-muted-foreground">{title || "Untitled"}</div>;
 }
 
 // One subtab's raw-markdown editor. The Y.Doc's markdown is the document's source

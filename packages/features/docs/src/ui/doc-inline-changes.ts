@@ -4,7 +4,7 @@ import type { EditorState, Transaction } from "@tiptap/pm/state";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { relativeTime } from "@markbase/ui/relative-time";
-import { diffToRead, forEachChangeUnit, teamOf, unitText, unitWords, type ChangeTouch, type EventActor, type RemovedRun, type TextRun, type UnitChange } from "@markbase/shared/docs";
+import { diffToRead, forEachChangeUnit, isRewritten, teamOf, unitText, unitWords, type ChangeTouch, type EventActor, type RemovedRun, type TextRun, type UnitChange } from "@markbase/shared/docs";
 
 // The revisions (track changes: what nobody accepted yet), marked in the text
 // itself and never written into the document: ProseMirror decorations only.
@@ -89,9 +89,6 @@ export function namesOf(authors: readonly EventActor[]): string {
   const shown = authors.slice(0, 2).map((a) => a.name).join(", ");
   return authors.length > 2 ? `${shown} +${authors.length - 2}` : shown;
 }
-
-/** A paragraph whose words mostly changed shows its chip alone, not a strike through every word. */
-const INLINE_LIMIT = 0.6;
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text?: string): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);
@@ -276,12 +273,6 @@ function removedMarker(run: RemovedRun, review?: Review): HTMLElement {
 /** Where each piece of a unit's words is in the document, so an offset in its text becomes a position. */
 function textRuns(node: PMNode, unitPos: number): TextRun[] {
   return unitWords(node).runs.map((r) => ({ ...r, pos: unitPos + 1 + r.pos }));
-}
-
-/** Whether most of the old words are gone: rewritten, not reworded. An emptied line is not: the text shows what was there. */
-function isRewritten(was: string, now: string, segments: readonly { value: string; removed?: boolean }[]): boolean {
-  const gone = segments.filter((s) => s.removed).reduce((n, s) => n + s.value.length, 0);
-  return now !== "" && was.length > 0 && gone / was.length > INLINE_LIMIT;
 }
 
 /** Where a unit's words start, or would: inside its first line, not before it, so a mark there is on the line. */
