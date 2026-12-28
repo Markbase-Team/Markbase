@@ -266,6 +266,11 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
         "type": "string",
         "required": true,
         "description": "The name to take back."
+      },
+      {
+        "name": "now",
+        "type": "string",
+        "description": "What the account is called now, when several have had the name."
       }
     ],
     "summary": "Take a name back from whoever plays Infinite Turf War under it",

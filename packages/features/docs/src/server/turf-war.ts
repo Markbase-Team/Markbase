@@ -34,7 +34,7 @@ import { getDocument } from "./documents";
 import { showAtWork } from "./show-agent";
 import { keepTurfUp, recountTurf, turfPointsNow, type TurfPoints } from "./turf-war-day";
 import { botLine, checkWords } from "./turf-war-lines";
-import { finishTakingBack, joinTurfTeam, turfNameToTakeBack, turfOwnerFor, TurfRefused, turfTeams } from "./turf-war-names";
+import { finishTakingBack, joinTurfTeam, turfAccountsCalled, turfNameToTakeBack, turfOwnerFor, TurfRefused, turfTeams } from "./turf-war-names";
 import { renameOnTurfPages, turfHost, writeTurfDiary, type GamePage } from "./turf-war-pages";
 
 // Infinite Turf War's server half: making a move on the game's page.
@@ -328,15 +328,24 @@ export async function writeTurfEntry(docId: string, who: { userId: string }, ent
   }
 }
 
-/** The host takes a name back from whoever plays under it. That account goes on as "Player 1234", on every page the name was on. */
-export async function takeBackTurf(docId: string, hostId: string, name: string): Promise<string> {
+/**
+ * The host takes a name back from the account that plays under it, or did.
+ * That account goes on as "Player 1234", or as what it calls itself now, on
+ * every page the name was on. When several accounts have had the name, `now`
+ * says which, by what it is called now; without it, the answer lists them.
+ */
+export async function takeBackTurf(docId: string, hostId: string, name: string, now?: string): Promise<{ now: string } | { accounts: string[] }> {
   const game = await gamePage(docId);
   if (game.owner !== hostId) throw new TurfRefused("Only the game's host can take a name back.");
-  const taken = await turfNameToTakeBack(docId, name);
+  const found = await turfAccountsCalled(docId, name);
+  const accounts = now === undefined ? found : found.filter((r) => r.name === now);
+  if (accounts.length === 0) throw new TurfRefused(now === undefined ? `Nobody plays as ${name}, or did.` : `Nobody who is ${now} now has played as ${name}.`);
+  if (accounts.length > 1) return { accounts: accounts.map((r) => r.name) };
+  const taken = await turfNameToTakeBack(docId, name, accounts[0]);
   await renameOnTurfPages(game, taken);
   await finishTakingBack(docId, taken);
   recountTurf();
-  return taken.to;
+  return { now: taken.to };
 }
 
 // The bots. They play only when a browser that has the page open asks

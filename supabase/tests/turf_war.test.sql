@@ -2,7 +2,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(18);
+select plan(20);
 
 insert into auth.users (id, email) values
   ('70000000-0000-0000-0000-000000000001', 'turf-a@example.com'),
@@ -45,6 +45,10 @@ select is((select array_agg(k) from docs.turf_agents('70000000-0000-0000-0000-00
 select is(docs.turf_events('70000000-0000-0000-0000-0000000000aa', '2026-12-27', '⬜')->>'moves', '4', 'a day''s moves, without the bots'' and the lost one');
 select throws_ok($$ set local role authenticated; select docs.turf_points('70000000-0000-0000-0000-0000000000aa', '2026-12-27', now(), '{}', '{}', 5) $$, '42501', null, 'only the server counts');
 reset role;
+select pg_temp.mv('b', 'nova', '🟥', 'Ad', '⬜', '2026-12-28 09:00+00');
+update docs.turf_moves set player = 'anova' where player = 'bnova';
+select is(docs.turf_shown('70000000-0000-0000-0000-0000000000aa', '70000000-0000-0000-0000-000000000001')::text, '{"players" : ["a", "anova"], "shared" : ["anova"], "since" : "2026-12-27"}', 'what an account was shown as, and what another was too');
+select is(docs.turf_shown('70000000-0000-0000-0000-0000000000aa', '70000000-0000-0000-0000-0000000000ff')::text, '{"players" : [], "shared" : [], "since" : null}', 'and nothing for one that never played');
 select is((select array_agg(docs.turf_may_check('70000000-0000-0000-0000-0000000000aa', '70000000-0000-0000-0000-000000000001', 3, 5)) from generate_series(1, 5)), array[true, true, true, false, false], 'an account has so many paid checks a day');
 select is((select array_agg(docs.turf_may_check('70000000-0000-0000-0000-0000000000aa', '70000000-0000-0000-0000-000000000002', 3, 5)) from generate_series(1, 3)), array[true, true, false], 'and so has everyone together');
 select is((select used from docs.turf_checks where user_id is null), 5, 'which refused checks do not add to');

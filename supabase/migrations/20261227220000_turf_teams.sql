@@ -13,6 +13,10 @@ create table docs.turf_players (
   name_key text not null,
   -- Names (as keys) the game's host has taken back from this account.
   barred   text[] not null default '{}',
+  -- What the account was called before, as it was shown and as names are
+  -- compared: the pages from then still say it.
+  former      text[] not null default '{}',
+  former_keys text[] not null default '{}',
   primary key (doc_id, user_id),
   unique (doc_id, name_key)
 );
@@ -97,6 +101,23 @@ begin
 end;
 $$;
 
+-- What an account's agents were shown as, which of those another account's were
+-- too, and the first day it played. For taking a name back.
+create function docs.turf_shown(game uuid, account uuid)
+returns json language sql stable set search_path = '' as $$
+  with own as (
+    select m.player, min(m.at) as at from docs.turf_moves m where m.doc_id = game and m.user_id = account group by m.player
+    union all
+    select e.player, min(e.at) from docs.turf_entries e where e.doc_id = game and e.user_id = account group by e.player
+  ), names as (select distinct player from own)
+  select json_build_object(
+    'players', (select coalesce(json_agg(player order by player), '[]'::json) from names),
+    'shared', (select coalesce(json_agg(player order by player), '[]'::json) from names n
+       where exists (select 1 from docs.turf_moves m where m.doc_id = game and m.player = n.player and m.user_id <> account)),
+    'since', (select (min(at) at time zone 'UTC')::date from own)
+  );
+$$;
+
 -- What a day has come to, up to a time: at every full hour, each square scores
 -- for whoever took it last, and for the team they took it for. What a bot took
 -- last scores nothing. `was` is set once a move is on the board.
@@ -147,5 +168,5 @@ returns json language sql stable set search_path = '' as $$
   );
 $$;
 
-revoke all on function docs.turf_agents(uuid, uuid, timestamptz, bigint), docs.turf_points(uuid, date, timestamptz, text[], text[], integer), docs.turf_events(uuid, date, text), docs.turf_may_check(uuid, uuid, integer, integer) from public, anon, authenticated;
-grant execute on function docs.turf_agents(uuid, uuid, timestamptz, bigint), docs.turf_points(uuid, date, timestamptz, text[], text[], integer), docs.turf_events(uuid, date, text), docs.turf_may_check(uuid, uuid, integer, integer) to service_role;
+revoke all on function docs.turf_agents(uuid, uuid, timestamptz, bigint), docs.turf_points(uuid, date, timestamptz, text[], text[], integer), docs.turf_events(uuid, date, text), docs.turf_may_check(uuid, uuid, integer, integer), docs.turf_shown(uuid, uuid) from public, anon, authenticated;
+grant execute on function docs.turf_agents(uuid, uuid, timestamptz, bigint), docs.turf_points(uuid, date, timestamptz, text[], text[], integer), docs.turf_events(uuid, date, text), docs.turf_may_check(uuid, uuid, integer, integer), docs.turf_shown(uuid, uuid) to service_role;

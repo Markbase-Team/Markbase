@@ -36,7 +36,10 @@ export const takeTurfNameEndpoint = endpoint({
   capability: null,
   connectionAccess: "owner",
   scope: "write",
-  params: [{ name: "name", type: "string", required: true, description: "The name to take back." }],
+  params: [
+    { name: "name", type: "string", required: true, description: "The name to take back." },
+    { name: "now", type: "string", description: "What the account is called now, when several have had the name." },
+  ],
   summary: "Take a name back from whoever plays Infinite Turf War under it",
   humanOnly: true,
   why: "For the person who hosts the game, when someone plays under a name that is not theirs.",
@@ -44,10 +47,10 @@ export const takeTurfNameEndpoint = endpoint({
   const docId = turfWarDoc();
   if (!docId) return NO_GAME();
   if (actor.kind !== "user") return json({ error: "Only the game's host, signed in, can take a name back." }, 403);
-  const body = (await req.json().catch(() => null)) as { name?: string } | null;
+  const body = (await req.json().catch(() => null)) as { name?: string; now?: unknown } | null;
   if (typeof body?.name !== "string") return json({ error: "name (string) required" }, 400);
-  const { name } = body;
-  return answered(async () => ({ now: await takeBackTurf(docId, actor.userId, name) }));
+  const { name, now } = body;
+  return answered(() => takeBackTurf(docId, actor.userId, name, typeof now === "string" ? now : undefined));
 });
 
 export const watchTurfWarEndpoint = selfCheckedEndpoint({

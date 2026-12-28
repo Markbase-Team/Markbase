@@ -360,31 +360,36 @@ export interface TurfRenamed {
   players: readonly string[];
   /** The team they started. */
   sign: string | null;
-  /** Everyone else's names: "Big Acme" keeps its own. */
+  /** Those of them that another account's agent was shown as too: "Acme's Nova" of the real Acme. */
+  shared: readonly string[];
+  /** Every other account's names, now and before: "Big Acme" keeps its own. */
   others: readonly string[];
 }
 
 const literal = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** A diary or a paper, or its title, with a name that was taken back replaced wherever the game wrote it. */
-export function withRenamed(text: string, { from, to, players, sign, others }: TurfRenamed): string {
-  const longer = others.filter((o) => o !== from && o.endsWith(from));
-  /** Replace what `found` matches, except at the end of someone else's longer name. */
-  const swap = (s: string, after: string, now: string): string =>
-    s.replace(new RegExp([...longer.map((o) => literal(o) + after), literal(from) + after].join("|"), "gu"), (m) => (m.startsWith(from) ? now + m.slice(from.length) : m));
+export function withRenamed(text: string, { from, to, players, shared, sign, others }: TurfRenamed): string {
+  const end = "(?![\\p{L}\\p{N}])";
+  const longer = others.filter((o) => o !== from && o.includes(from));
   const owned = turfAgent(from, "");
+  // Tried first, so that "Big Acme's Nova" and "Acme's Bob's Nova" are passed over whole.
+  const theirs = longer.map((o) => literal(turfAgent(o, "")));
   let next = text;
   for (const p of players) {
     if (!p.startsWith(owned)) continue;
-    const agent = p.slice(owned.length);
-    next = next.replace(new RegExp([...longer.map((o) => literal(turfAgent(o, agent))), literal(p)].join("|"), "gu"), (m) => (m === p ? turfAgent(to, agent) : m));
+    const now = turfAgent(to, p.slice(owned.length));
+    // Another account's agent is called the same: only the team's sign tells them apart.
+    if (shared.includes(p)) next = sign ? next.replace(new RegExp(`${sign} ${literal(p)}${end}`, "gu"), () => `${sign} ${now}`) : next;
+    else next = next.replace(new RegExp([...theirs, literal(p) + end].join("|"), "gu"), (m) => (m === p ? now : m));
   }
   if (!sign) return next;
-  const end = "(?![\\p{L}\\p{N}])";
   next = next.replace(new RegExp(`${sign} ${literal(from)}${end}`, "gu"), () => `${sign} ${to}`);
+  // The rest names a team without its sign, so not when someone else has the name.
+  if (others.includes(from)) return next;
   next = next.replace(new RegExp(`( Took \\S+ from )${literal(from)}\\.`, "gu"), (_, took: string) => `${took}${to}.`);
-  // A paper's headline names the winners without their signs.
-  return next.replace(/^(# )(.+)( (?:wins|share) the day)$/mu, (_, a: string, won: string, b: string) => a + swap(won, end, to) + b);
+  const headline = new RegExp([...longer.map(literal), literal(from) + end].join("|"), "gu");
+  return next.replace(/^(# )(.+)( (?:wins|share) the day)$/mu, (_, a: string, won: string, b: string) => a + won.replace(headline, (m) => (m === from ? to : m)) + b);
 }
 
 /** The game's page with a name replaced: in the lists the game keeps, and not in the rules. */
@@ -476,10 +481,10 @@ export const turfNameKey = (name: string): string => name.normalize("NFKC").toLo
 /** Whose names nobody may play under. */
 const KEPT_NAMES = new Set(["admin", "administrator", "moderator", "host", "gamehost", "support", "staff", "official", "system", "coachrocket", "mrshedges", "grannyfern", "chip", "brothertypo", ...TURF_TEAMS.map((t) => t.name.toLowerCase())]);
 /** Ours, wherever in a name they are: "Markbase Support" and "The real Markbase" pose as us as much as "Markbase" does. */
-const OURS = /markbase|markdream|turfwar/;
+const OURS = /markbase|markdream|turfwar|маркб[еэ]йс/;
 // Letters and digits that pass for others: Cyrillic and Greek ones, and "M4rkbase".
-const LOOKALIKES: Readonly<Record<string, string>> = { а: "a", α: "a", в: "b", β: "b", ь: "b", е: "e", ε: "e", к: "k", κ: "k", м: "m", ѕ: "s", г: "r", т: "t", τ: "t", и: "u", υ: "u", ԁ: "d", ı: "i", і: "i", "0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "8": "b" };
-const looksLike = (key: string): string => [...key.normalize("NFD").replace(/\p{M}/gu, "")].map((c) => LOOKALIKES[c] ?? c).join("").replaceAll("rn", "m");
+const LOOKALIKES: Readonly<Record<string, string>> = { а: "a", α: "a", в: "b", β: "b", ь: "b", е: "e", ε: "e", к: "k", κ: "k", м: "m", ѕ: "s", г: "r", т: "t", τ: "t", и: "u", υ: "u", ԁ: "d", ı: "i", і: "i", ᴀ: "a", ɑ: "a", ʙ: "b", ᴅ: "d", ᴇ: "e", ꜰ: "f", ᴋ: "k", ĸ: "k", ᴍ: "m", ʀ: "r", ꜱ: "s", ᴛ: "t", ᴜ: "u", ᴡ: "w", ѡ: "w", ω: "w", ш: "w", "0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "6": "b", "8": "b" };
+const looksLike = (key: string): string => [...key.normalize("NFD").replace(/\p{M}/gu, "")].map((c) => LOOKALIKES[c] ?? c).join("").replaceAll("rn", "m").replaceAll("vv", "w");
 /** Is this one of the game's own names, or one that poses as us? */
 export const turfNameKept = (name: string): boolean => {
   const key = turfNameKey(name);

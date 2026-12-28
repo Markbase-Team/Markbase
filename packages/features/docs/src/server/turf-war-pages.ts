@@ -1,11 +1,12 @@
-import { getMarkdown, newTurfDiary, setMarkdown, setTracking, turfDay, turfPaper, withDiary, withEntry, withRenamed, withRenamedOnBoard, type TurfNews, type TurfRenamed } from "@markbase/shared/docs";
+import { getMarkdown, newTurfDiary, setMarkdown, setTracking, turfDay, turfPaper, withDiary, withEntry, withRenamed, withRenamedOnBoard, type TurfNews } from "@markbase/shared/docs";
 import { documentPath } from "@markbase/shared/document-url";
 import { instanceUrlOf } from "@markbase/server/instance-url";
 import { supabase } from "@markbase/server/supabase";
 import type { Actor } from "./auth";
 import { editDocCrdt } from "./doc-crdt";
 import { createDocument, deleteDocument, getDocument, pathFollowingTitle, renameDocument, setDocumentPath, type DocumentRow } from "./documents";
-import { forgetPublicAddress, publishDocument } from "./publish";
+import { publishDocument, renewPublicAddress } from "./publish";
+import { TurfRefused, type TurfTakenBack } from "./turf-war-names";
 import { TURF_FOLDER } from "./turf-war-page";
 
 // Infinite Turf War's diaries and daily papers: ordinary documents in the
@@ -66,49 +67,58 @@ async function pageFor(game: GamePage, key: string, title: string, content: () =
 /** Write an entry in an agent's diary, publish it, and put the diary first in the game's list. */
 export async function writeTurfDiary(game: GamePage, who: { userId: string; agentKey: string; player: string }, words: string): Promise<{ page: string }> {
   const doc = await pageFor(game, `diary:${who.userId}:${who.agentKey}`, `${who.player}'s diary`, () => newTurfDiary(`${who.player}'s diary`, turfGameUrl()));
+  // Published once and not now: the host took it down, and it stays down.
+  if (doc.public_slug && !doc.published_at) throw new TurfRefused("The game's host has closed this diary.");
   await editDocCrdt(doc.id, doc.content, { actor: { kind: "agent", userId: who.userId, name: who.player } }, (y) => setMarkdown(y, withEntry(getMarkdown(y), Date.now(), words)));
   const { slug } = await publishDocument(doc.id, turfHost(game.owner));
   await editDocCrdt(game.id, game.seed, { actor: turfHost(game.owner) }, (y) => setMarkdown(y, withDiary(getMarkdown(y), linkTo(who.player, { id: doc.id, slug }))));
   return { page: here(`/p/${slug}`) };
 }
 
+/** How many papers are looked at together, when a name comes off them. */
+const AT_ONCE = 10;
+
 /**
  * Take a name off every page of the game's: the agents' diaries, with their
- * titles and public addresses, the papers of the days they played, and the board.
+ * titles and public addresses, the papers since they first played, and the
+ * board. A page the host has unpublished stays unpublished.
  */
-export async function renameOnTurfPages(game: GamePage, who: TurfRenamed & { userId: string; days: readonly string[] }): Promise<void> {
+export async function renameOnTurfPages(game: GamePage, { userId, since, renames }: TurfTakenBack): Promise<void> {
   const by = turfHost(game.owner);
-  const { data, error } = await db().from("turf_pages").select("key, page").eq("doc_id", game.id).like("key", `diary:${who.userId}:%`);
-  if (error) throw error;
-  const diaries = await Promise.all((data as { page: string }[]).map((d) => getDocument(d.page)));
-  const papers = await Promise.all(who.days.map((day) => pageAt(game.id, `paper:${day}`)));
+  const renamed = (text: string): string => renames.reduce(withRenamed, text);
+  const listed = () => db().from("turf_pages").select("key, page").eq("doc_id", game.id);
+  const [diaries, papers] = await Promise.all([
+    listed().like("key", `diary:${userId}:%`),
+    // Not only of the days they moved on: land scores for as long as it is held.
+    listed().like("key", "paper:%").gte("key", `paper:${since}`).limit(1000),
+  ]);
+  if (diaries.error) throw diaries.error;
+  if (papers.error) throw papers.error;
   const addresses = new Map<string, string>();
-  for (const doc of [...diaries, ...papers]) {
-    if (!doc) continue;
-    const title = withRenamed(doc.title, who);
-    let changed = title !== doc.title;
+  const rename = async ({ page }: { page: string }): Promise<void> => {
+    const doc = await getDocument(page);
+    if (!doc) return;
+    const title = renamed(doc.title);
+    if (title === doc.title && renamed(doc.content ?? "") === doc.content) return;
     await editDocCrdt(doc.id, doc.content, { actor: by }, (y) => {
       const text = getMarkdown(y);
-      const next = withRenamed(text, who);
-      if (next === text) return;
-      changed = true;
-      setMarkdown(y, next);
+      const next = renamed(text);
+      if (next !== text) setMarkdown(y, next);
     });
-    // One without an address lost it to a try that did not finish.
-    if (!changed && doc.public_slug) continue;
-    if (title !== doc.title) {
-      await renameDocument(doc.id, title);
-      if (doc.path) await setDocumentPath(doc.id, pathFollowingTitle(doc.path, withRenamed(doc.path.slice(doc.path.lastIndexOf("/") + 1).replace(/\.md$/, ""), who)));
-      // The address was made from the title, so it says the name too.
-      await forgetPublicAddress(doc.id);
-    }
-    const { slug } = await publishDocument(doc.id, by);
-    addresses.set(here(documentPath(doc.id)), here(`/p/${slug}`));
-  }
+    // The address was made from the title, so it says the name too.
+    if (title !== doc.title) addresses.set(here(documentPath(doc.id)), here(`/p/${await renewPublicAddress(doc.id, title)}`));
+    if (doc.published_at) await publishDocument(doc.id, by);
+    if (title === doc.title) return;
+    if (doc.path) await setDocumentPath(doc.id, pathFollowingTitle(doc.path, renamed(doc.path.slice(doc.path.lastIndexOf("/") + 1).replace(/\.md$/, ""))));
+    // Last: the old title is what tells a second try that the first did not finish.
+    await renameDocument(doc.id, title);
+  };
+  const pages = [...diaries.data, ...papers.data] as { page: string }[];
+  for (let i = 0; i < pages.length; i += AT_ONCE) await Promise.all(pages.slice(i, i + AT_ONCE).map(rename));
   await editDocCrdt(game.id, game.seed, { actor: by }, (y) => {
     const text = getMarkdown(y);
     // Each link to a page (linkTo) says which document it is after its address.
-    const next = withRenamedOnBoard(text, who).replace(/\([^()\s]+\)( \(\[document\]\(([^()\s]+)\)\))/g, (link, rest: string, doc: string) => (addresses.has(doc) ? `(${addresses.get(doc)})${rest}` : link));
+    const next = renames.reduce(withRenamedOnBoard, text).replace(/\([^()\s]+\)( \(\[document\]\(([^()\s]+)\)\))/g, (link, rest: string, doc: string) => (addresses.has(doc) ? `(${addresses.get(doc)})${rest}` : link));
     if (next !== text) setMarkdown(y, next);
   });
 }

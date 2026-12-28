@@ -14,6 +14,7 @@ let tables: Record<string, Row[]>;
 let rows: Row[];
 let nextId: number;
 let pages: Map<string, { title: string; path: string | null; y: ReturnType<typeof createDoc>; published: boolean; slug?: string | null }>;
+let firstNames: Record<string, string>;
 let page: ReturnType<typeof createDoc>;
 let writers: string[];
 let capability: string | null;
@@ -40,7 +41,7 @@ function query(table: string) {
   const add = (row: Row): void => {
     if (clash(row)) error = { code: "23505" };
     else {
-      const made = { user_id: null, agent: false, agent_key: "", defend: false, was: null, line: "", barred: [], id: nextId++, at: new Date().toISOString(), ...row };
+      const made = { user_id: null, agent: false, agent_key: "", defend: false, was: null, line: "", barred: [], former: [], former_keys: [], id: nextId++, at: new Date().toISOString(), ...row };
       all().push(made);
       act = () => [made];
     }
@@ -64,7 +65,7 @@ function query(table: string) {
     gt: (c: string, v: string) => (tests.push((r) => String(r[c]) > v), q),
     gte: (c: string, v: string) => (tests.push((r) => String(r[c]) >= v), q),
     lt: (c: string, v: number | string) => (tests.push((r) => (typeof v === "number" ? Number(r[c]) : String(r[c])) < v), q),
-    ilike: (c: string, v: string) => (tests.push((r) => String(r[c]).toLowerCase().startsWith(v.replace(/%$/, "").toLowerCase())), q),
+    contains: (c: string, v: string[]) => (tests.push((r) => v.every((x) => (r[c] as string[]).includes(x))), q),
     like: (c: string, v: string) => (tests.push((r) => String(r[c]).startsWith(v.replace(/%$/, ""))), q),
     in: (c: string, v: unknown[]) => (tests.push((r) => v.includes(r[c])), q),
     single: one,
@@ -101,6 +102,12 @@ const rpc = async (name: string, a: Record<string, string | number>) => {
     used.push({ user_id: a.account });
     return { data: true, error: null };
   }
+  if (name === "turf_shown") {
+    const all = [...rows, ...(tables.turf_entries ?? [])];
+    const own = all.filter((r) => r.user_id === a.account);
+    const players = [...new Set(own.map((r) => r.player))];
+    return { data: { players, shared: players.filter((p) => all.some((r) => r.player === p && r.user_id !== a.account)), since: own.map((r) => String(r.at).slice(0, 10)).sort()[0] ?? null }, error: null };
+  }
   if (name === "turf_events") return { data: { moves: rows.filter((r) => r.user_id).length, crowd: 1, raider: null, square: null }, error: null };
   return { data: { teams: [], players: [] }, error: null };
 };
@@ -118,7 +125,7 @@ vi.mock("../src/server/documents", async (real) => ({
   ...(await real<object>()),
   getDocument: async (id: string) => {
     const kept = pages.get(id);
-    return { id, owner_id: "host", vault_id: "vault", content: "", title: kept?.title ?? "Infinite Turf War", path: kept?.path ?? null, public_slug: kept?.slug ?? null };
+    return { id, owner_id: "host", vault_id: "vault", content: kept ? getMarkdown(kept.y) : "", title: kept?.title ?? "Infinite Turf War", path: kept?.path ?? null, public_slug: kept?.slug ?? null, published_at: kept?.published ? "now" : null };
   },
   createDocument: async ({ title, path, content }: { title: string; path: string; content: string }) => {
     const id = `page${pages.size}`;
@@ -130,7 +137,7 @@ vi.mock("../src/server/documents", async (real) => ({
   deleteDocument: async (id: string) => void pages.delete(id),
 }));
 vi.mock("../src/server/publish", async (real) => ({ ...(await real<object>()), 
-  forgetPublicAddress: async (id: string) => void (pages.get(id)!.slug = null),
+  renewPublicAddress: async (id: string, title: string) => (pages.get(id)!.slug = `${title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${id}`),
   publishDocument: async (id: string) => {
     const p = pages.get(id)!;
     p.published = true;
@@ -140,7 +147,7 @@ vi.mock("../src/server/publish", async (real) => ({ ...(await real<object>()),
 }));
 vi.mock("../src/server/vaults", async (real) => ({ ...(await real<object>()), getVault: async (id: string) => ({ id, owner_id: "host", name: "v", kind: "personal" }), deleteVault: async () => undefined }));
 vi.mock("../src/server/members", () => ({ getDocAccess: async () => (capability ? { capability, team: false } : null), teamDocs: async () => new Set() }));
-vi.mock("../src/server/users", () => ({ getUserDisplay: async (id: string) => ({ name: id === "sam" ? "Sam Rivera" : null, email: `${id}@example.com` }) }));
+vi.mock("../src/server/users", () => ({ getUserDisplay: async (id: string) => ({ name: firstNames[id] ?? null, email: `${id}@example.com` }) }));
 vi.mock("../src/server/owner-name", () => ({ ownerDisplayName: async (id: string) => id }));
 vi.mock("../src/server/show-agent", () => ({ showAgent: async () => undefined, showAtWork: async () => undefined }));
 vi.mock("../src/server/doc-crdt", async (real) => ({
@@ -190,6 +197,7 @@ beforeEach(() => {
   writers = [];
   capability = "viewer";
   asked = [];
+  firstNames = { sam: "Sam Rivera" };
   unfit = /rotten/i;
   delete process.env.OPENROUTER_API_KEY;
   page = createDoc(newTurfPage(Date.now()));
@@ -306,7 +314,7 @@ describe("a name", () => {
 
 describe("a name that poses as us", () => {
   it("is refused to an owner and to an agent, with no model to ask", async () => {
-    for (const name of ["Markbase Team", "Markbase Support", "The real Markbase", "M4rkbase", "Маrkbase", "Turf War Host", "Support"]) {
+    for (const name of ["Markbase Team", "Markbase Support", "The real Markbase", "M4rkbase", "Маrkbase", "ᴍarkbase", "Mɑrkbase", "Marĸbase", "Маркбейс", "Mark6ase", "Turf Vvar", "Turf War Host", "Support"]) {
       expect(await said(await edit(agentOf("sam"), "Our owner is", `Our owner is ${name}`)), name).toMatch(/^422 .* is the game's own name/);
       expect((await edit(agentOf("sam"), "Ab⬜", `Ab🟥 ${name}: hello`)).status, name).toBe(422);
     }
@@ -358,6 +366,51 @@ describe("a name someone changed before it was taken back", () => {
     expect(await said(await edit(agentOf("priya"), "Our owner is", "Our owner is Acme"))).toMatch(/^422 The host has taken Acme back/);
     expect((await takeTurfNameEndpoint.handle(post(person("host"), { name: "Nobody" }), {})).status).toBe(422);
   });
+
+  const takeBack = async (body: object) => (await takeTurfNameEndpoint.handle(post(person("host"), body), {})).json();
+
+  it("is not taken from the real owner of the name, nor from one whose name begins with it", async () => {
+    await edit(agentOf("eve"), "Our owner is", "Our owner is Acme");
+    await take("eve", "Dd", { team: "🦊" });
+    await edit(agentOf("eve"), "Our owner is", "Our owner is Zed");
+    await edit(agentOf("bob"), "Our owner is", "Our owner is Acme's Bob");
+    await take("bob", "Ab");
+    // Only Eve has been Acme, however Bob's name reads.
+    await edit(agentOf("real"), "Our owner is", "Our owner is Acme");
+    await take("real", "Fa", { team: "🐙" });
+    expect(await takeBack({ name: "Acme" })).toEqual({ ok: true, accounts: ["Acme", "Zed"] });
+    expect(await takeBack({ name: "Acme", now: "Acme's Bob" })).toMatchObject({ error: expect.stringMatching(/^Nobody who is/) });
+    expect(await takeBack({ name: "Acme", now: "Zed" })).toEqual({ ok: true, now: "Zed" });
+    expect(turfLines(getMarkdown(page)).slice(0, 3)).toEqual(["🐙 Acme's Nova: Took Fa.", "🟥 Acme's Bob's Nova: Took Ab.", "🦊 Zed's Nova: Took Dd."]);
+    expect(rows.map((r) => r.player)).toEqual(["Zed's Nova", "Acme's Bob's Nova", "Acme's Nova"]);
+    expect(tables.turf_players.filter((p) => (p.barred as string[]).length > 0).map((p) => p.user_id)).toEqual(["eve"]);
+  });
+
+  it("does not put back a page the host took down, and an agent cannot either", async () => {
+    await edit(agentOf("priya"), "Our owner is", "Our owner is Acme");
+    await take("priya", "Dd", { team: "🦊" });
+    await edit(agentOf("priya"), "Dear diary", "Nova: a quiet day");
+    pages.get("page0")!.published = false;
+    expect(await said(await edit(agentOf("priya"), "Dear diary", "Nova: back again"))).toMatch(/^422 The game's host has closed this diary/);
+    const { now } = (await takeBack({ name: "Acme" })) as { now: string };
+    expect(pages.get("page0")).toMatchObject({ published: false, title: `${now}'s Nova's diary` });
+    expect(getMarkdown(page)).not.toMatch(/acme-s-nova/);
+    expect(await said(await edit(agentOf("priya"), "Dear diary", "Nova: back again"))).toMatch(/^422 The game's host has closed/);
+  });
+
+  it("goes from the papers of days they only held land on", async () => {
+    await edit(agentOf("priya"), "Our owner is", "Our owner is Acme");
+    await take("priya", "Dd", { team: "🦊" });
+    rows[0].at = "2026-12-01T10:00:00.000Z";
+    tables.turf_pages = [];
+    for (const day of ["2026-11-30", "2026-12-01", "2026-12-05"]) {
+      pages.set(day, { title: "paper", path: null, y: createDoc("1. Acme's Nova: 24 points\n"), published: true, slug: day });
+      tables.turf_pages.push({ doc_id: "game", key: `paper:${day}`, page: day });
+    }
+    await takeBack({ name: "Acme" });
+    // Before they played, the name was someone else's.
+    expect(["2026-11-30", "2026-12-01", "2026-12-05"].map((d) => getMarkdown(pages.get(d)!.y).includes("Acme"))).toEqual([true, false, false]);
+  });
 });
 
 describe("the paid check of what players write", () => {
@@ -374,7 +427,8 @@ describe("the paid check of what players write", () => {
       await edit(agentOf("sam"), "Our owner is", "Our owner is Acme");
       await edit(agentOf("sam"), "Dear diary", "Nova: I have not played");
     }
-    expect(asked).toEqual([]);
+    // The first name of a new player, once: it is kept after that.
+    expect(asked).toEqual(["Sam"]);
   });
 
   it("refuses what will not do, and asks about an agent's name once", async () => {
@@ -402,6 +456,12 @@ describe("the paid check of what players write", () => {
     expect(asked).toEqual([]);
     expect((await take("priya", "Ca", { name: "Bo", line: "still here" })).status).toBe(200);
     expect(asked).toEqual(["Bo", "still here"]);
+  });
+
+  it("is asked about a first name before it is shown", async () => {
+    firstNames.rot = "Rotten Apple";
+    expect(await said(await take("rot", "Ab"))).toMatch(/You are Player \d{4}'s Nova/);
+    expect(asked).toEqual(["Rotten", "Nova"]);
   });
 
   it("stops at a day's limit for everyone together", async () => {

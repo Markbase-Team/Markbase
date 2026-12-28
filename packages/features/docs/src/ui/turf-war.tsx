@@ -250,10 +250,18 @@ function SendAgents({ site }: { site: string }) {
 function TakeBackName() {
   const [name, setName] = useState("");
   const [said, setSaid] = useState<string | null>(null);
-  async function takeBack(): Promise<void> {
+  /** What the accounts that have had the name are called now, when there are several. */
+  const [accounts, setAccounts] = useState<string[]>([]);
+  async function takeBack(from?: string): Promise<void> {
+    setAccounts([]);
     try {
-      const { now } = await api.json<{ now: string }>("/api/v1/docs/turf-war/names", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }) });
-      setSaid(`${name} is free again. They now play as ${now}.`);
+      const answer = await api.json<{ now: string } | { accounts: string[] }>("/api/v1/docs/turf-war/names", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, now: from }) });
+      if ("accounts" in answer) {
+        setSaid(`More than one player has been ${name}. Take it from the one now called:`);
+        setAccounts(answer.accounts);
+        return;
+      }
+      setSaid(`${name} is taken back. They play as ${answer.now}.`);
       setName("");
     } catch (e) {
       setSaid(e instanceof ApiError ? e.message : "That did not go through. Try again.");
@@ -272,12 +280,21 @@ function TakeBackName() {
         <span className="block text-xs text-muted-foreground">Only you see this. For someone playing under a name that is not theirs.</span>
       </label>
       <div className="flex gap-2">
-        <Input id="turf-take-back" value={name} maxLength={TURF_NAME_LIMIT} onChange={(e) => setName(e.target.value)} />
+        <Input id="turf-take-back" value={name} maxLength={TURF_NAME_LIMIT} onChange={(e) => (setName(e.target.value), setAccounts([]), setSaid(null))} />
         <Button type="submit" variant="outline" disabled={!name.trim()}>
           Take back
         </Button>
       </div>
       {said && <p role="status" className="text-xs">{said}</p>}
+      {accounts.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {accounts.map((a) => (
+            <Button key={a} type="button" variant="outline" size="sm" onClick={() => void takeBack(a)}>
+              {a}
+            </Button>
+          ))}
+        </div>
+      )}
     </form>
   );
 }

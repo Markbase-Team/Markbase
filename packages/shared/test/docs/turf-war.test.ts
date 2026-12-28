@@ -228,7 +228,7 @@ describe("the hour's count", () => {
 });
 
 describe("a name taken back", () => {
-  const renamed = { from: "The", to: "Player 1234", players: ["The's Nova", "The's Rex"], sign: "🦊", others: ["In The", "Rockets"] };
+  const renamed = { from: "The", to: "Player 1234", players: ["The's Nova", "The's Rex"], shared: [] as string[], sign: "🦊", others: ["In The", "Rockets"] };
 
   it("is replaced where the game wrote it, and nowhere else", () => {
     expect(withRenamed("- **🦊 The's Nova:** Took Ab from The. The end.\n- **🟥 In The's Nova:** Took Ac from The. hm", renamed)).toBe(
@@ -236,6 +236,14 @@ describe("a name taken back", () => {
     );
     expect(withRenamed("Teams: 🦊 The 12, 🐙 In The 3.", renamed)).toBe("Teams: 🦊 Player 1234 12, 🐙 In The 3.");
     expect(withRenamed("# In The and The share the day", renamed)).toBe("# In The and Player 1234 share the day");
+  });
+
+  it("is left to another account that has it, and to one whose name begins with it", () => {
+    const acme = { from: "Acme", to: "Zed", players: ["Acme's Nova", "Acme's Bob"], shared: ["Acme's Nova"], sign: "🦊", others: ["Acme", "Acme's Bob"] };
+    expect(withRenamed("- **🦊 Acme's Nova:** Took Ab from Acme.\n- **🐙 Acme's Nova:** hi\n- **🟥 Acme's Bob's Nova:** hi\n- **🟥 Acme's Bob:** hi", acme)).toBe(
+      "- **🦊 Zed's Nova:** Took Ab from Acme.\n- **🐙 Acme's Nova:** hi\n- **🟥 Acme's Bob's Nova:** hi\n- **🟥 Zed's Bob:** hi"
+    );
+    expect(withRenamed("# Acme wins the day", acme)).toBe("# Acme wins the day");
   });
 
   it("leaves the rules on the game's page alone", () => {
