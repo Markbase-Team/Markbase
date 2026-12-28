@@ -22,8 +22,8 @@ const DREAM_QUESTIONS = [
     a: "It reads what changed in your vault, writes clear pages that link to their sources, and marks what's out of date for you to accept or reject.",
   },
   {
-    q: "What is a document dreamed?",
-    a: "A document that is new, or has changed since the last dream. One that stayed the same isn't counted again.",
+    q: "What is a dreamed doc?",
+    a: "A document that is new, or has changed since the last dream. One that stayed the same isn't counted again. On Team, everyone's docs go into one pool that the whole team shares.",
   },
 ];
 

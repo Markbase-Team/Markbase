@@ -35,7 +35,7 @@ export const FREE_PLAN: PricingPlan = {
     `${FREE_LIMITS.storageBytes / (1024 * 1024)} MB of images and files`,
     "Web, Mac app and CLI",
     "Any agent, over MCP",
-    "Comments and version history",
+    "Comments and history",
     "Sharing and publishing",
   ],
 };
@@ -67,28 +67,28 @@ export const TEAM_MIN_PEOPLE = 2;
 export function plansWithDreams(credit: number): PricingPlan[] {
   const [held, ...rest] = FREE_PLAN.includes;
   return [
-    { ...FREE_PLAN, includes: [held, `$${credit} of dreams to try, for ${DREAM_CREDIT_DAYS} days`, ...rest] },
+    { ...FREE_PLAN, includes: [held, `$${credit} of dreams to try`, ...rest] },
     PLATFORM_PLAN,
     {
       name: "Pro",
       price: 15,
-      summary: "For docs that keep themselves up to date",
+      summary: "For docs that stay up to date",
       adds: PLATFORM_PLAN.name,
-      includes: [`${DREAMED_A_MONTH.pro} documents dreamed a month`],
+      includes: [`${DREAMED_A_MONTH.pro} dreamed docs a month`, "Clear pages with sources", "Out-of-date facts marked"],
     },
     {
       name: "Team",
       price: 20,
       perPerson: true,
-      summary: "For a team that shares what it knows",
+      summary: "For sharing what you know",
       adds: "Pro",
       includes: [
         `Team vaults, from ${TEAM_MIN_PEOPLE} people`,
         "Private files for each person",
-        `${DREAMED_A_MONTH.team} documents dreamed a month per person, shared by the team`,
+        `${DREAMED_A_MONTH.team} dreamed docs a month per person`,
         "No document limit",
         "One bill",
-        "Free for people who only view",
+        "Free viewers",
       ],
     },
   ];
@@ -99,12 +99,12 @@ export function planComparison(credit: number): { label: string; cells: (string 
   const more = `More than ${documents}`;
   return [
     { label: "Documents", cells: [documents, more, more, "No limit"] },
-    { label: "Documents dreamed", cells: [`$${credit} to try`, false, `${DREAMED_A_MONTH.pro} a month`, `${DREAMED_A_MONTH.team} a month per person`] },
+    { label: "Dreamed docs", cells: [`$${credit}, for ${DREAM_CREDIT_DAYS} days`, false, `${DREAMED_A_MONTH.pro} a month`, `${DREAMED_A_MONTH.team} a month per person`] },
     { label: "Team vaults", cells: [false, false, false, `From ${TEAM_MIN_PEOPLE} people`] },
     { label: "Private files for each person", cells: [false, false, false, true] },
     { label: "One bill for everyone", cells: [false, false, false, true] },
     { label: "Any agent, over MCP", cells: [true, true, true, true] },
-    { label: "Comments and version history", cells: [true, true, true, true] },
+    { label: "Comments and history", cells: [true, true, true, true] },
     { label: "Sharing and publishing", cells: [true, true, true, true] },
   ];
 }
