@@ -10,7 +10,6 @@ import { FREE_LIMITS, LimitReached } from "@markbase/shared/limits";
 let held: { owner_id: string; documents: number; bytes: number } | null;
 let down = false;
 let lifted: string[] = [];
-let dreamers: string[] = [];
 const asked = vi.fn();
 vi.mock("@markbase/server/supabase", () => ({
   supabase: {
@@ -20,7 +19,7 @@ vi.mock("@markbase/server/supabase", () => ({
         return down ? { data: null, error: { message: "no database" } } : { data: held ? [held] : [], error: null };
       },
     }),
-    from: () => ({ select: () => ({ returns: async () => ({ data: [{ name: "higher-limits", enabled: false, user_ids: lifted }, { name: "dreams", enabled: false, user_ids: dreamers }], error: null }) }) }),
+    from: () => ({ select: () => ({ returns: async () => ({ data: [{ name: "higher-limits", enabled: false, user_ids: lifted }], error: null }) }) }),
   },
 }));
 
@@ -34,10 +33,6 @@ vi.mock("../src/server/revive-doc", () => ({ reviveForFile: () => reviveForFile(
 vi.mock("../src/server/vaults", async (original) => ({
   ...(await original<typeof import("../src/server/vaults")>()),
   isInVault: async () => true,
-}));
-vi.mock("../src/server/markdream", async (original) => ({
-  ...(await original<typeof import("../src/server/markdream")>()),
-  markdreamConfigured: () => true,
 }));
 vi.mock("../src/server/owner-name", () => ({ ownerDisplayName: async () => "Ada", forgetOwnerName: () => {} }));
 
@@ -61,7 +56,6 @@ beforeEach(() => {
   held = { owner_id: "u1", documents: 0, bytes: 0 };
   down = false;
   lifted = [];
-  dreamers = ["u1", "olga"];
   vi.clearAllMocks();
   vi.stubEnv("APP_URL", "https://markbase.so");
 });
@@ -107,13 +101,11 @@ describe("documents", () => {
     expect(await roomForDocument(HOSTED, "v1", "tim")).toBeNull();
   });
 
-  it("are not limited for an owner without dreams, but how long each may be is", async () => {
-    dreamers = [];
+  it("stops an account that is far past the limit, unless its limits are lifted", async () => {
     held!.documents = 390;
-    expect(await roomForDocument(HOSTED, "v1", "u1")).toBeNull();
-    expect(await limitOf(roomForDocument(HOSTED, "v1", "u1", "x".repeat(FREE_LIMITS.documentCharacters + 1)))).toBe("document_size");
-    dreamers = ["u1"];
     await expect(roomForDocument(HOSTED, "v1", "u1")).rejects.toThrow("You have 390 documents, and the limit is 200.");
+    lifted = ["u1"];
+    expect(await roomForDocument(HOSTED, "v1", "u1")).toBeNull();
   });
 });
 
