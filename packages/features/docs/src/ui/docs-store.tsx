@@ -207,6 +207,12 @@ export function loadDocWorkspace(docId: string): Promise<void> {
     });
 }
 
+/** The title of a document whose workspace is loaded; null until it is. */
+export function loadedTitle(docId: string): string | null {
+  const entry = entries.get(docId);
+  return entry?.status === "ready" ? (entry.data.tabDocs.find((t) => t.id === docId)?.title ?? null) : null;
+}
+
 /**
  * Show a document from what this machine already holds, without waiting for the
  * server.

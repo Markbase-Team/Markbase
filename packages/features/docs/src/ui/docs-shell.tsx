@@ -37,7 +37,7 @@ import { docCrdtPool } from "./doc-crdt-pool";
 import { useEmbedMode } from "./embed-mode";
 import { VaultEmptyState, VaultLoadError, VaultSettingUp } from "./vault-empty-state";
 import { SHARED_SCOPE, isSharedScope } from "./scope";
-import { DocsStoreProvider, preloadDocWorkspaces } from "./docs-store";
+import { DocsStoreProvider, loadDocWorkspace, loadedTitle, preloadDocWorkspaces } from "./docs-store";
 import { DocsWorkspace } from "./docs-workspace";
 import { DocsHeader } from "./docs-header";
 import { fetchDocList, refreshDocList, invalidateDocLists } from "./doc-list-fetch";
@@ -630,12 +630,21 @@ export function DocsShell({
       // The editor reads a relative link against the page's URL, so an id comes
       // as `dashboard/documents/<id>`.
       const hit = docResolver(vaultDocs)(target);
-      if (!hit) return;
-      openDoc(hit.id, hit.title, intent);
+      // A document's own path opens it even when this vault does not list it: it
+      // is in another vault, or was shared. Its title comes with the document.
+      const id = hit?.id ?? (target.startsWith("/") ? idFromPath(target) : null);
+      if (!id) return;
+      openDoc(id, hit?.title ?? loadedTitle(id) ?? titleOf(id), intent);
+      if (!hit && !isSpecialTab(id)) {
+        void loadDocWorkspace(id).then(() => {
+          const title = loadedTitle(id);
+          if (title) commit(reduceTabs(tabsRef.current, { type: "retitle", titles: new Map([[id, title]]) }), "replace");
+        });
+      }
       // A citation's quote: scroll to the passage and flash it once the document is open.
-      if (quote) requestQuoteJump({ docId: hit.id, quote });
+      if (quote) requestQuoteJump({ docId: id, quote });
     },
-    [vaultDocs, openDoc]
+    [vaultDocs, openDoc, idFromPath, titleOf, commit]
   );
 
   // Stable, because the workspace and its memoised slots receive them.
