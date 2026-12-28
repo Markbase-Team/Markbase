@@ -304,7 +304,7 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     ],
     "summary": "Edit a passage (quote → insert) — the only way to change a doc",
     "skill": {
-      "whenToUse": "Every change to an existing document. `quote` matches the rendered text (no markdown syntax — `ready`, not `**ready**`); `insert` is markdown whose structure is preserved (inline marks merge; headings/lists become real blocks). To add, quote an anchor line and repeat it at the start of `insert`.",
+      "whenToUse": "Every change to an existing document. `quote` matches the rendered text (no markdown syntax — `ready`, not `**ready**`); `insert` is markdown whose structure is preserved (inline marks merge; headings/lists become real blocks). To add, quote an anchor line and repeat it at the start of `insert`. After the last edit of a request, call `docs_showChanges` once.",
       "input": "{ quote: string (rendered text), insert: markdown }",
       "output": "{ ok: true, url }  ·  422 if the quote didn’t match",
       "example": "curl -s -X POST -H \"$AUTH\" -H \"$CLIENT\" -H 'content-type: application/json' \\\n  -d '{\"quote\":\"Status: draft\",\"insert\":\"Status: **ready**\"}' \"$BASE/docs/$ID/edits\""
@@ -1628,6 +1628,28 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "summary": "Say which side of a conflict stands",
     "humanOnly": true,
     "why": "Which document is right is a person's to say."
+  },
+  {
+    "id": "docs_showChanges",
+    "method": "GET",
+    "path": "/docs/changes",
+    "capability": null,
+    "scope": "read",
+    "params": [
+      {
+        "name": "ids",
+        "type": "json",
+        "required": true,
+        "description": "Every document you changed, as an array of ids."
+      }
+    ],
+    "summary": "Show the person what you changed, to accept or reject",
+    "skill": {
+      "whenToUse": "Once per request, after your last edit, with every document you edited. Not after each edit, and not for a document you only created. An app that shows cards draws the changes with Accept and Reject, so do not list them again in your reply.",
+      "input": "ids: [\"…\", \"…\"]",
+      "output": "{ documents: [{ id, title, url, base, lines: [{ id, kind, parts: [{ value, added?, removed? }], removed, by, conflicts }], others }], not_shown: [id] }",
+      "example": "curl -s -G -H \"$AUTH\" -H \"$CLIENT\" --data-urlencode 'ids=[\"'\"$ID\"'\"]' \"$BASE/docs/changes\""
+    }
   },
   {
     "id": "docs_listTrash",
