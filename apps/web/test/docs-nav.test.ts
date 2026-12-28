@@ -23,8 +23,8 @@ describe("docs navigation", () => {
     expect(docsPage("no-such-page")).toBeNull();
   });
 
-  it("starts with Get started, then Use cases, Features and Deployment", () => {
-    expect(DOCS_NAV.map((s) => s.title)).toEqual(["Get started", "Use cases", "Features", "Deployment"]);
+  it("starts with Get started, then Use cases, Features, API and Deployment", () => {
+    expect(DOCS_NAV.map((s) => s.title)).toEqual(["Get started", "Use cases", "Features", "API", "Deployment"]);
     expect(DOCS_NAV[0].pages.map((p) => p.title)).toEqual(["Introduction", "Quick start"]);
   });
 
