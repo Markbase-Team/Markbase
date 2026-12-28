@@ -128,7 +128,7 @@ export function DocActionSet({
 
 
 const agentButton = (active: boolean) =>
-  cn("inline-flex items-center gap-0.5 rounded-md p-1.5 transition-colors", active ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground");
+  cn("inline-flex items-center gap-0.5 rounded-md p-1.5 transition-colors", active ? "bg-sidebar-accent text-foreground" : "text-muted-foreground hover:bg-sidebar-accent hover:text-foreground");
 
 /**
  * The "open this doc in an agent" menu — Claude Code opens the embedded right

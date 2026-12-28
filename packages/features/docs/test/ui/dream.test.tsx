@@ -24,7 +24,7 @@ type Run = Parameters<typeof dreamLine>[0] & object;
 const running = (done: number, total: number): Run => ({ id: "r1", status: "running", error: null, ended_at: null, progress: { stage: "dream", done, total } });
 const ended = (error: string | null = null, ended_at: string | null = null): Run => ({ id: "r1", status: "completed", error, ended_at });
 /** The vault's runs, as the list answers. */
-const list = (...runs: Run[]) => ({ available: true, runs }) as DreamRuns;
+const list = (...runs: Run[]) => ({ available: true, starts: true, runs }) as DreamRuns;
 const tick = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 
 describe("the Dream window", () => {
@@ -124,6 +124,15 @@ describe("the Dream window", () => {
     expect(screen.getByTestId("first-dream").textContent).toMatch(/everything in Knowledge: 2 files/);
   });
 
+  it("offers no run where only the owner's computer can do one, also while one is going", async () => {
+    json.mockResolvedValueOnce({ ...list(running(0, 3)), starts: false }).mockResolvedValue(running(1, 3));
+    await open();
+    await tick(3000);
+    expect(screen.getByText("Read 1 of 3 changed documents")).toBeTruthy();
+    expect(screen.getByText(/markdream command/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Dream/ })).toBeNull();
+  });
+
   it("goes on asking however often it fails the same way", async () => {
     json.mockResolvedValueOnce(list(running(0, 3))).mockResolvedValueOnce(running(0, 3)).mockRejectedValue(new Error("Offline"));
     await open();
@@ -132,7 +141,7 @@ describe("the Dream window", () => {
   });
 
   it("says when there is no dream here, and drops an answer that comes after it closed", async () => {
-    json.mockResolvedValueOnce({ available: false, runs: [] });
+    json.mockResolvedValueOnce({ available: false, starts: false, runs: [] });
     const first = await open();
     expect(screen.getByText("The dream is not set up here.")).toBeTruthy();
     first.unmount();

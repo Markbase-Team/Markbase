@@ -2,7 +2,7 @@
 import "./ui/setup";
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { InlineChanges, TimelineWithChanges, UnitChange } from "@markbase/shared/docs";
+import type { InlineChanges, PendingRevisions, Revision, TimelineWithChanges, UnitChange } from "@markbase/shared/docs";
 
 // The revisions (track changes) the editor marks and the bar acts on: what is
 // handed to the editor, whether the marks show (kept per device), and what
@@ -12,7 +12,7 @@ import type { InlineChanges, TimelineWithChanges, UnitChange } from "@markbase/s
 const fetchMock = vi.fn();
 vi.mock("../src/ui/doc-client", () => ({ useDocFetch: () => fetchMock }));
 
-const { useInlineChanges } = await import("../src/ui/use-inline-changes");
+const { sameRevisions, useInlineChanges } = await import("../src/ui/use-inline-changes");
 
 const claude = { name: "Jessie's Claude", agent: true };
 const me = { name: "Jessie", agent: false };
@@ -241,5 +241,81 @@ describe("useInlineChanges: a chip's history", () => {
     const none = hook(timeline(changes({ from: null, since: null })));
     await none.result.current.marks!.history!(0);
     expect(fetchMock).toHaveBeenLastCalledWith("/api/v1/docs/d1/line-history?unit=0", { cache: "no-store" });
+  });
+});
+
+describe("useInlineChanges: from the open document", () => {
+  const rev = (id: string, now: string, was: string | null = "a"): Revision => ({ id, kind: "changed", was, now, at: "2026-12-27T00:00:00Z", by: [claude], edits: 1 });
+  const touches = [{ version: 2, at: "2026-12-01T00:00:00Z", actor: claude, text: "b" }];
+  function live(revisions: Revision[], c = changes({ units: [unit(3)] })) {
+    const pending: PendingRevisions = { tracking: false, base: "here", changes: c, revisions, history: new Map([[3, touches]]) };
+    return { changes: c, tracking: false, latest: () => pending };
+  }
+  const drawn = (l: ReturnType<typeof live>) => renderHook(() => useInlineChanges("d1", timeline(changes()), "Jessie", refresh, l));
+  const bodies = () => fetchMock.mock.calls.map(([, init]) => JSON.parse(String((init as RequestInit).body)) as object);
+
+  it("marks what the open document says, not the server's older answer", async () => {
+    const { result } = drawn(live([rev("u3", "b")]));
+    expect(result.current.marks?.units).toEqual([unit(3)]);
+    expect(result.current.tracking).toBe(false);
+    // The line's history is here too: nothing is asked.
+    expect(await result.current.marks!.history!(3)).toEqual(touches);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("sends the ids with the text they were read from", async () => {
+    fetchMock.mockResolvedValue(answer({}));
+    const { result } = drawn(live([rev("u3", "b")]));
+    await act(() => result.current.review("accept", ["u3"]));
+    expect(bodies()).toEqual([{ ids: ["u3"], base: "here" }]);
+  });
+
+  it("finds the same change in the saved text when that is behind", async () => {
+    fetchMock.mockResolvedValueOnce(answer({ revisions: [rev("u1", "b")], base: "there" }, 409)).mockResolvedValueOnce(answer({}));
+    const { result } = drawn(live([rev("u2", "typing"), rev("u3", "b")]));
+    await act(() => result.current.review("accept", ["u3"]));
+    expect(bodies()).toEqual([{ ids: ["u3"], base: "here" }, { ids: ["u1"], base: "there" }]);
+    expect(result.current.error).toBeNull();
+  });
+
+  it("waits for a line typed a moment ago to be saved", async () => {
+    vi.useFakeTimers();
+    try {
+      fetchMock.mockResolvedValueOnce(answer({ revisions: [], base: "there" }, 409)).mockResolvedValueOnce(answer({}));
+      const { result } = drawn(live([rev("u3", "b")]));
+      await act(async () => {
+        const done = result.current.review("reject", ["u3"]);
+        await vi.advanceTimersByTimeAsync(1_200);
+        await done;
+      });
+      expect(bodies()).toEqual([{ ids: ["u3"], base: "here" }, { ids: ["u3"], base: "here" }]);
+      expect(result.current.error).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("accepts what it can of all of them, and says the rest changed", async () => {
+    vi.useFakeTimers();
+    try {
+      const stale = answer({ revisions: [rev("u2", "typing mo"), rev("u4", "b")], base: "there" }, 409);
+      fetchMock.mockResolvedValueOnce(stale).mockResolvedValueOnce(stale).mockResolvedValueOnce(answer({}));
+      const { result } = drawn(live([rev("u2", "typing"), rev("u3", "b")]));
+      await act(async () => {
+        const done = result.current.review("accept", "all");
+        await vi.advanceTimersByTimeAsync(1_200);
+        await done;
+      });
+      expect(bodies().at(-1)).toEqual({ ids: ["u4"], base: "there" });
+      expect(result.current.error).toBe("The text changed while you looked. Here it is now.");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("tells two changes that say the same apart by their order, and picks neither when one is missing", () => {
+    const here = [rev("u1", "b"), rev("u3", "b")];
+    expect(sameRevisions([here[1]], here, [rev("u2", "b"), rev("u5", "b")])).toEqual(["u5"]);
+    expect(sameRevisions([here[1]], here, [rev("u2", "b")])).toEqual([]);
   });
 });

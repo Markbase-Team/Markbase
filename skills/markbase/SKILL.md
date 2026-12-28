@@ -415,7 +415,7 @@ curl -s -X PUT -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' -d '{
 
 - **When:** To see when the dream last read a vault, whether a run is going, and how much each changed.
 - **Input:** `(nothing)`
-- **Output:** { available, runs: [{ id, status: running | completed | failed | stopped, error, ended_by, started_at, ended_at, documents_read, pages_changed, findings: { new, resolved } }] }
+- **Output:** { available, starts, runs: [{ id, status: running | completed | failed | stopped, error, ended_by, started_at, ended_at, documents_read, pages_changed, findings: { new, resolved } }] }
 
 ```bash
 curl -s -H "$AUTH" -H "$CLIENT" "$BASE/vaults/$VAULT_ID/runs" | jq '.runs[0]'

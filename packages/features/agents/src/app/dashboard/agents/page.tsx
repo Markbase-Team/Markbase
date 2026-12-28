@@ -42,10 +42,10 @@ const STATUS_META: Record<
   { label: string; className: string }
 > = {
   active: { label: "Active", className: "bg-green-100 text-green-700 dark:bg-green-950 dark:text-green-300" },
-  idle: { label: "Idle", className: "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300" },
+  idle: { label: "Idle", className: "bg-muted text-muted-foreground" },
   pending: { label: "Pending", className: "bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300" },
   missing: { label: "Local memory deleted", className: "bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300" },
-  ended: { label: "Ended", className: "bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400" },
+  ended: { label: "Ended", className: "bg-muted text-muted-foreground" },
 };
 
 function fmt(ts: string | null): string {

@@ -7,7 +7,8 @@ import type { Plugin } from "vite";
  * apps/web/public/agent-logos and referenced as /agent-logos/<file>. The
  * desktop's pages are markbase://app, which serves dist/renderer, so the same
  * files are copied there after a build — the one source, not a second copy in
- * git. The README beside them is not a logo and stays behind.
+ * git. The README beside them is not a logo and stays behind. Markbase's own
+ * logo, which tops the rail (app-rail.tsx), is one file and copied the same way.
  */
 export function agentLogos(from: string, to: string): Plugin {
   return {

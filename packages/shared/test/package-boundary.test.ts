@@ -945,6 +945,40 @@ describe("the brand's lime has one definition", () => {
 });
 
 /**
+ * The app's greys are the theme's (packages/platform/ui/src/theme.css):
+ * `bg-muted`, `bg-sidebar`, `border`, `text-muted-foreground`. A Tailwind grey
+ * in one screen keeps its old colour when the theme's changes. The public
+ * website's own pages (landing, blog, docs) have their own palette, and
+ * download-button.tsx, the black button, is theirs.
+ */
+const APP_UI = ["packages/", "apps/app/", "apps/web/src/app/dashboard/", "apps/web/src/components/app-sidebar.tsx"];
+const GREY_CLASS = /\b(?:bg|text|border|ring|divide|fill|stroke|from|via|to|outline|decoration|shadow)-(?:zinc|gray|slate|neutral|stone)-\d{2,3}\b/;
+
+describe("the app's greys have one definition", () => {
+  it("no app screen writes a Tailwind grey; it uses the theme's", () => {
+    const found: string[] = [];
+    for (const root of [join(REPO, "packages"), join(REPO, "apps")]) {
+      for (const f of sourceFiles(root)) {
+        const rel = f.slice(REPO.length + 1);
+        if (/\/(?:test|\.next|node_modules|generated|dist)\//.test(rel)) continue;
+        if (!APP_UI.some((a) => rel.startsWith(a)) || rel === "packages/platform/ui/src/download-button.tsx") continue;
+        if (GREY_CLASS.test(readFileSync(f, "utf8"))) found.push(rel);
+      }
+    }
+    expect(found.sort()).toEqual([]);
+  });
+
+  it("the Mac app's organize toast, which loads no stylesheet, repeats the theme's", () => {
+    const theme = readFileSync(join(REPO, "packages/platform/ui/src/theme.css"), "utf8");
+    const toast = readFileSync(join(REPO, "apps/app/src/organize.html"), "utf8");
+    const first = (css: string, name: string) => css.match(new RegExp(`\\s--${name}: ([^;]+);`))?.[1];
+    expect(first(toast, "text-dim")).toBe(first(theme, "muted-foreground"));
+    expect(first(toast, "border")).toBe(first(theme, "border"));
+    expect(first(toast, "hover")).toBe(first(theme, "muted"));
+  });
+});
+
+/**
  * Files that report to Google Analytics past the shared helpers, as
  * "packages/…/file.ts".
  *

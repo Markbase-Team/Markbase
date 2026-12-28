@@ -216,4 +216,138 @@ describe("the version tracker of an editor", () => {
     expect(tracker.due(later)).toBe(false);
     tracker.stop();
   });
+
+  /** Jessie's editor and the server's copy, which has what she typed up to `saved`. */
+  function typingWhileSaved(saved: string, since: string) {
+    const editor = docWith();
+    const tracker = new VersionTracker(editor, "editor", () => "Jessie");
+    setMarkdown(editor, saved, "editor");
+    const server = new Y.Doc();
+    Y.applyUpdate(server, Y.encodeStateAsUpdate(editor));
+    setMarkdown(editor, since, "editor");
+    return { editor, server, tracker };
+  }
+  const agentEdits = (server: Y.Doc) => {
+    recordEdits(server, unrecordedEdits(server));
+    setMarkdown(server, getMarkdown(server).replace("- one", "- one, by Claude"));
+    checkpoint(server, CLAUDE);
+  };
+
+  it("keeps the typist's name on what they typed after the text an agent's edit was made on", () => {
+    // The end of a word, a new line, and a line taken out again.
+    const cases = [
+      [LIST + "- a line sav\n", LIST + "- a line saved\n"],
+      [LIST + "- mine\n", LIST + "- mine\n- mine too\n"],
+      [LIST + "- mine\n", LIST],
+    ];
+    for (const [saved, since] of cases) {
+      const { editor, server, tracker } = typingWhileSaved(saved, since);
+      agentEdits(server);
+      Y.applyUpdate(editor, Y.encodeStateAsUpdate(server), "remote");
+      expect(waiting(editor, "Jessie")).toEqual([["- one, by Claude", "Jessie's Claude"]]);
+      expect(new Set(waiting(editor, "Sam").map(([, by]) => by))).not.toContain("Someone");
+      // And so for anyone who hears of it, and in the version that comes next.
+      Y.applyUpdate(server, Y.encodeStateAsUpdate(editor));
+      expect(waiting(server, "Sam")).toEqual(waiting(editor, "Sam"));
+      recordEdits(server, unrecordedEdits(server));
+      expect(credits(server)).not.toContain(null);
+      tracker.stop();
+    }
+  });
+
+  it("lets the name go when the version has all they typed", () => {
+    const { editor, server, tracker } = typingWhileSaved(LIST + "- mine\n", LIST + "- mine\n");
+    agentEdits(server);
+    Y.applyUpdate(editor, Y.encodeStateAsUpdate(server), "remote");
+    expect(editor.getMap("typists").size).toBe(0);
+    tracker.stop();
+  });
+
+  /** Two people with a window each, both with typing no version holds; `change` is Jessie's. */
+  function besideSam(text: string, change: (t: string) => string): Y.Doc {
+    const doc = docWith(text);
+    const at = (name: string) => {
+      const window = new Y.Doc();
+      Y.applyUpdate(window, Y.encodeStateAsUpdate(doc));
+      return { window, tracker: new VersionTracker(window, "editor", () => name) };
+    };
+    const [jessie, sam] = [at("Jessie"), at("Sam")];
+    setMarkdown(jessie.window, change(text), "editor");
+    setMarkdown(sam.window, text + "\nFrom Sam.\n", "editor");
+    for (const { window, tracker } of [jessie, sam]) {
+      Y.applyUpdate(doc, Y.encodeStateAsUpdate(window));
+      tracker.stop();
+    }
+    return doc;
+  }
+  const PROSE = "First words stay here.\n\nSecond paragraph has a few words.\n\nThird.\n\nLast.\n";
+
+  it("credits who shortened, split, joined or deleted a line while someone else types", () => {
+    const changes: ((t: string) => string)[] = [
+      (t) => t.replace(" stay here", ""),
+      (t) => t.replace("First words", "words"),
+      (t) => t.replace("has a", "has\n\na"),
+      (t) => t.replace("paragraph", "para\n\ngraph"),
+      (t) => t.replace("few words", "fewwords"),
+      (t) => t.replace("Second", "Sec ond"),
+      (t) => t.replace("here.\n\nSecond", "here. Second"),
+      (t) => t.replace("Third.\n\n", ""),
+      (t) => t.replace("First words stay here.\n\n", ""),
+    ];
+    for (const change of changes) {
+      const doc = besideSam(PROSE, change);
+      for (const recorded of [false, true]) {
+        if (recorded) recordEdits(doc, unrecordedEdits(doc));
+        expect(waiting(doc, "Jessie")).toEqual([["From Sam.", "Sam"]]);
+        const forSam = waiting(doc, "Sam").map(([, by]) => by);
+        expect(forSam.length).toBeGreaterThan(0);
+        expect(new Set(forSam)).toEqual(new Set(["Jessie"]));
+      }
+      expect(doc.getMap("cuts").size).toBe(0);
+    }
+  });
+
+  it("says both when both took words out of one line, and nobody when no editor did", () => {
+    const doc = besideSam(PROSE, (t) => t.replace("Second ", ""));
+    writes(doc, null, (t) => t.replace(" stay here", ""));
+    expect(waiting(doc, "Jessie")).toEqual([["First words.", "Someone"], ["From Sam.", "Sam"]]);
+    const sam = new Y.Doc();
+    Y.applyUpdate(sam, Y.encodeStateAsUpdate(doc));
+    const tracker = new VersionTracker(sam, "editor", () => "Sam");
+    setMarkdown(sam, getMarkdown(sam).replace(" few", ""), "editor");
+    expect(waiting(sam, "Ana")).toContainEqual(["paragraph has a words.", "Jessie + Sam"]);
+    tracker.stop();
+  });
+
+  it("keeps where they took words out when an agent's edit records the rest", () => {
+    const doc = besideSam(PROSE, (t) => t);
+    const editor = new Y.Doc();
+    Y.applyUpdate(editor, Y.encodeStateAsUpdate(doc));
+    const tracker = new VersionTracker(editor, "editor", () => "Jessie");
+    setMarkdown(editor, getMarkdown(editor).replace(" stay here", ""), "editor");
+    recordEdits(doc, unrecordedEdits(doc));
+    // The server hears where, though not yet what: it clears the note with the rest.
+    doc.getMap("cuts").clear();
+    Y.applyUpdate(editor, Y.encodeStateAsUpdate(doc), "remote");
+    expect(waiting(editor, "Sam")).toContainEqual(["First words.", "Jessie"]);
+    tracker.stop();
+  });
+
+  it("is not whoever's editor tidies the space left behind", () => {
+    const doc = besideSam(PROSE, (t) => t.replace("stay here.", ""));
+    const sam = new Y.Doc();
+    Y.applyUpdate(sam, Y.encodeStateAsUpdate(doc));
+    const tracker = new VersionTracker(sam, "editor", () => "Sam");
+    setMarkdown(sam, getMarkdown(sam).replace("words \n", "words\n").replace("Third.", "Thi."), "editor");
+    expect(waiting(sam, "Jessie")).toEqual([["Thi.", "Sam"], ["Third.", "Sam"], ["From Sam.", "Sam"]]);
+    tracker.stop();
+  });
+
+  it("notes a line once however many keys it takes", () => {
+    const doc = docWith(PROSE);
+    const tracker = new VersionTracker(doc, "editor", () => "Jessie");
+    for (let i = 0; i < 10; i++) setMarkdown(doc, getMarkdown(doc).replace(/.\n\nSecond/, "\n\nSecond"), "editor");
+    expect(doc.getMap("cuts").size).toBe(1);
+    tracker.stop();
+  });
 });
