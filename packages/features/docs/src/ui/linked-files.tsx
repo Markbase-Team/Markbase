@@ -8,7 +8,7 @@ import { folderOf } from "@markbase/shared/folders";
 import { intentFromClick, type OpenIntent } from "@markbase/shared/docs/workspace-tabs";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@markbase/ui/dialog";
 import { cn } from "@markbase/ui/utils";
-import { MediaPreview, MediaThumb, useDocMedia, type DocMedia } from "./doc-media";
+import { MediaIcon, MediaPreview, useDocMedia, type DocMedia } from "./doc-media";
 import { readLocalJson, removeLocal, writeLocalJson } from "./local-store";
 import { useDocAnswer } from "./use-doc-answer";
 
@@ -41,7 +41,7 @@ function Direction({ doc }: { doc: LinkedDoc }) {
 function MediaRow({ item, className, onShow }: { item: DocMedia; className: string; onShow: (item: DocMedia) => void }) {
   const inside = (
     <>
-      <MediaThumb item={item} />
+      <MediaIcon kind={item.kind} />
       <span className="min-w-0 flex-1 truncate">{item.name}</span>
     </>
   );

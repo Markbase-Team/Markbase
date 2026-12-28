@@ -286,7 +286,7 @@ describe("the media in the open file", () => {
     await show();
     await openDoc("plan");
     expect(within(screen.getByTestId("linked-files")).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["plan.png", "clip.mov", "deck.pdf"]);
-    expect(row("plan.png").querySelector("img")?.getAttribute("src")).toBe("https://files/assets/plan.png");
+    expect(row("plan.png").querySelector("svg")).toBeTruthy();
     expect(row("deck.pdf").getAttribute("href")).toBe("https://files/assets/deck.pdf");
   });
 
@@ -337,7 +337,7 @@ describe("the media in the open file", () => {
     expect([video.getAttribute("src"), video.controls, video.preload]).toEqual(["https://files/assets/clip.mov", true, "metadata"]);
   });
 
-  it("keeps a picture's address when it is asked again, so it is not downloaded again", async () => {
+  it("keeps a picture's address when it is asked again, so an open one does not start over", async () => {
     assets = [asset("assets/plan.png", "image/png", "https://files/one")];
     const { result, rerender } = renderHook(({ id }) => useDocMedia(id), { initialProps: { id: "plan" } });
     await waitFor(() => expect(result.current.media[0]?.url).toBe("https://files/one"));
@@ -360,6 +360,8 @@ describe("the media in the open file", () => {
     const dialog = within(screen.getByTestId("linked-dialog"));
     expect(dialog.getByText("Media").closest("button")!.getAttribute("aria-pressed")).toBe("true");
     expect(dialog.getAllByRole("listitem")).toHaveLength(8);
+    // Nothing is loaded for a list of pictures, here or in the sidebar.
+    expect(document.querySelector("img, video")).toBeNull();
     expect(json).not.toHaveBeenCalled();
     fireEvent.change(dialog.getByLabelText("Search linked files"), { target: { value: "zzz" } });
     expect(dialog.getByText("No media has that in its name.")).toBeTruthy();

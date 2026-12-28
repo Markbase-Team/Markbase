@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { File, Film } from "lucide-react";
+import { File, Film, Image } from "lucide-react";
 import { docAssetsPath, isVideoTarget, videoPlayerAttrs } from "@markbase/shared/docs";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@markbase/ui/dialog";
 import { useDocAnswer } from "./use-doc-answer";
@@ -16,7 +16,7 @@ export interface DocMedia {
 
 type Answer = { assets: { path: string; sha256: string; content_type: string | null; url: string | null }[] };
 
-/** A signed URL works for an hour. A new one comes with each answer, and using it downloads the picture again, so one is kept for half that. */
+/** A signed URL works for an hour. A new one comes with each answer, and would start an open video over, so one is kept for half that. */
 const KEEP_MS = 30 * 60_000;
 
 function kindOf(path: string, type: string | null): DocMedia["kind"] {
@@ -49,18 +49,12 @@ export function useDocMedia(docId: string): { media: DocMedia[]; /** For a URL t
   };
 }
 
-/** What stands beside a file's name: the picture itself, small, or an icon. As wide as a link's arrow, so the names line up. */
-export function MediaThumb({ item }: { item: DocMedia }) {
-  if (item.kind === "image") {
-    // eslint-disable-next-line @next/next/no-img-element -- a signed URL, which next/image cannot fetch
-    return <img src={item.url} alt="" loading="lazy" className="-mx-0.5 size-4.5 shrink-0 rounded-[3px] border bg-muted object-cover" />;
-  }
-  const Icon = item.kind === "video" ? Film : File;
-  return (
-    <span className="-mx-0.5 flex size-4.5 shrink-0 items-center justify-center text-muted-foreground">
-      <Icon className="size-3.5" aria-hidden />
-    </span>
-  );
+const ICONS = { image: Image, video: Film, file: File };
+
+/** What stands beside a file's name. Never the picture itself: a list of them loads nothing until one is opened. */
+export function MediaIcon({ kind }: { kind: DocMedia["kind"] }) {
+  const Icon = ICONS[kind];
+  return <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />;
 }
 
 /** The document's own player, whose attributes are HTML's, not React's. */
