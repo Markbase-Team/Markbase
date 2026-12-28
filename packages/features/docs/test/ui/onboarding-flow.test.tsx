@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import "./setup";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useEffect } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { DefaultOpenerPort, VaultsPort } from "../../src/ui/ports";
 import type { VaultMeta } from "../../src/ui/new-vault-modal";
@@ -16,9 +17,8 @@ vi.mock("@markbase/shared/api-client", () => ({
 }));
 // The tour itself is checked in onboarding-tour.test.tsx.
 vi.mock("../../src/ui/onboarding-tour", () => ({
-  OnboardingTour: ({ docTitle, onDone }: { docTitle: string; onDone: () => void }) => (
-    <button type="button" onClick={onDone}>{`tour of ${docTitle}`}</button>
-  ),
+  OnboardingTour: ({ docTitle, part, onLast, onDone }: { docTitle: string; part: string; onLast: () => void; onDone: () => void }) =>
+    part === "waiting" ? null : <button type="button" onClick={part === "document" ? onLast : onDone}>{part === "document" ? `tour of ${docTitle}` : "the agent button"}</button>,
 }));
 vi.mock("../../src/funnels", () => ({ docsFunnel: { track: () => {} } }));
 vi.mock("../../src/ui/embed-mode", () => ({ useEmbedMode: () => false }));
@@ -44,6 +44,15 @@ function profile(seen: boolean | "fail") {
   });
 }
 
+/** The step about dreams, which the shell draws: it passes at once, as where there are none, unless a test shows it. */
+let showDream = false;
+function DreamStep({ up, onDone }: { up: boolean; onDone: () => void }) {
+  useEffect(() => {
+    if (up && !showDream) onDone();
+  }, [up, onDone]);
+  return up && showDream ? <button type="button" onClick={onDone}>about dreams</button> : null;
+}
+
 function Harness(props: {
   vaultsPort: VaultsPort | null;
   defaultOpenerPort?: DefaultOpenerPort | null;
@@ -55,7 +64,7 @@ function Harness(props: {
   tourDoc?: { id: string; title: string } | null;
   openTourDoc?: (doc: { id: string }) => void;
 }) {
-  const { dialogs, onCreatedVault, settingUp } = useOnboardingFlow({
+  const { dialogs, onCreatedVault, settingUp, settled, dreamStep, nextStep } = useOnboardingFlow({
     vaultsPort: props.vaultsPort,
     defaultOpenerPort: props.defaultOpenerPort ?? null,
     vaults: props.vaults,
@@ -76,6 +85,8 @@ function Harness(props: {
         made-in-new-vault-dialog
       </button>
       {settingUp && <p>setting up</p>}
+      {settled && <p>settled</p>}
+      <DreamStep up={dreamStep} onDone={nextStep} />
       {dialogs}
     </>
   );
@@ -102,6 +113,7 @@ async function connectAnAgent() {
 }
 
 beforeEach(() => {
+  showDream = false;
   resetOnboardingForTests();
   json.mockReset();
   request.mockReset();
@@ -110,15 +122,15 @@ beforeEach(() => {
 
 describe("planOnboarding", () => {
   it("creates a vault first for an account with none, and asks nothing about it when it is new and on the website", () => {
-    expect(planOnboarding({ noVaults: true, connectSeen: false, machine: null, mountChoices: 0, opener: "skip" })).toEqual(["vault", "tour", "connect"]);
+    expect(planOnboarding({ noVaults: true, connectSeen: false, machine: null, mountChoices: 0, opener: "skip" })).toEqual(["vault", "tour", "dream", "agents", "connect"]);
     expect(planOnboarding({ noVaults: true, connectSeen: true, machine: null, mountChoices: 0, opener: "skip" })).toEqual(["create"]);
   });
 
   it("puts opening markdown files after the vault and before the tour, whenever the Mac has something to say about it", () => {
     const mac = { mountedCount: 1, offered: true };
-    expect(planOnboarding({ noVaults: true, connectSeen: false, machine: mac, mountChoices: 0, opener: "ask" })).toEqual(["create", "opener", "tour", "connect"]);
+    expect(planOnboarding({ noVaults: true, connectSeen: false, machine: mac, mountChoices: 0, opener: "ask" })).toEqual(["create", "opener", "tour", "dream", "agents", "connect"]);
     expect(planOnboarding({ noVaults: false, connectSeen: true, machine: mac, mountChoices: 0, opener: "already" })).toEqual(["opener"]);
-    expect(planOnboarding({ noVaults: false, connectSeen: false, machine: { mountedCount: 0, offered: false }, mountChoices: 1, opener: "ask" })).toEqual(["mount", "opener", "tour", "connect"]);
+    expect(planOnboarding({ noVaults: false, connectSeen: false, machine: { mountedCount: 0, offered: false }, mountChoices: 1, opener: "ask" })).toEqual(["mount", "opener", "tour", "dream", "agents", "connect"]);
     expect(planOnboarding({ noVaults: false, connectSeen: true, machine: mac, mountChoices: 0, opener: "skip" })).toEqual([]);
   });
 
@@ -128,13 +140,14 @@ describe("planOnboarding", () => {
     expect(planOnboarding({ ...base, machine: { mountedCount: 0, offered: true } })).toEqual([]);
     expect(planOnboarding({ ...base, machine: { mountedCount: 1, offered: false } })).toEqual([]);
     expect(planOnboarding({ ...base, mountChoices: 0, machine: { mountedCount: 0, offered: false } })).toEqual([]);
-    expect(planOnboarding({ ...base, connectSeen: false, machine: null })).toEqual(["tour", "connect"]);
+    expect(planOnboarding({ ...base, connectSeen: false, machine: null })).toEqual(["tour", "dream", "agents", "connect"]);
   });
 });
 
 describe("useOnboardingFlow in a browser", () => {
-  it("a new account: its vault is made for it, then the tour, then connect, recorded as seen once it shows", async () => {
+  it("a new account: its vault is made for it, then the tour, dreams, the agent button and connect, recorded as seen once it shows", async () => {
     profile(false);
+    showDream = true;
     firstVault = work;
     const added = vi.fn();
     const opened = vi.fn();
@@ -151,10 +164,18 @@ describe("useOnboardingFlow in a browser", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(json).not.toHaveBeenCalledWith("/api/v1/me/connect-modal", { method: "POST" });
     fireEvent.click(screen.getByText("tour of What you can do"));
+    // What a dream is, before the agent button takes them out of Markbase.
+    expect(screen.queryByText("the agent button")).toBeNull();
+    fireEvent.click(screen.getByText("about dreams"));
+    expect(screen.queryByText("Do this with your own agent")).toBeNull();
+    fireEvent.click(screen.getByText("the agent button"));
     expect(await screen.findByText("Do this with your own agent")).toBeTruthy();
     await waitFor(() => expect(json).toHaveBeenCalledWith("/api/v1/me/connect-modal", { method: "POST" }));
+    expect(screen.queryByText("settled")).toBeNull();
     await connectAnAgent();
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(opened).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("settled")).toBeTruthy();
   });
 
   it("asks a new account for its vault when making one failed", async () => {
@@ -172,8 +193,10 @@ describe("useOnboardingFlow in a browser", () => {
     await act(async () => {});
     act(() => requestConnect());
     expect(await screen.findByText("Do this with your own agent")).toBeTruthy();
+    expect(screen.queryByText("settled")).toBeNull();
     fireEvent.click(screen.getByText("Later"));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByText("settled")).toBeTruthy();
   });
 
   it("an account with vaults that never saw it: connect on load, once per page", async () => {

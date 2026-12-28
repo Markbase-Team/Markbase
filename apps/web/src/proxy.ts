@@ -99,6 +99,8 @@ const GUARDED: ReadonlyArray<{ prefix: string; identity: Identity }> = [
   { prefix: "/api/v1/projects", identity: "required" },
   { prefix: "/api/v1/worker", identity: "required" },
   { prefix: "/api/v1/me/plan", identity: "required" },
+  // The account's credit for dreams, answered by the docs package.
+  { prefix: "/api/v1/me/dream-credit", identity: "required" },
   // Funnel events the app reports about itself: a modal shown, a button pressed.
   { prefix: "/api/v1/funnel-events", identity: "required" },
   { prefix: "/api/admin/projects", identity: "required" },

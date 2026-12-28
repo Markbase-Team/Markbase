@@ -1,5 +1,5 @@
 import { supabase } from "@markbase/server/supabase";
-import { applyAnchoredEdit, checkpoint, getMarkdown, inKnowledge, inPrivate, isPrivate, readReview, setMarkdown, splitFrontmatter, threeWayMerge, versionCount, withFrontmatterOf, type AnchoredEdit, type VaultKind } from "@markbase/shared/docs";
+import { FIRST_DOC_PATHS, applyAnchoredEdit, checkpoint, getMarkdown, inKnowledge, inPrivate, isPrivate, readReview, setMarkdown, splitFrontmatter, threeWayMerge, versionCount, withFrontmatterOf, type AnchoredEdit, type VaultKind } from "@markbase/shared/docs";
 import { collapseToPrimary } from "@markbase/shared/docs/tab-group";
 import type { Actor } from "./auth";
 import { editDocCrdt, readDocCrdt } from "./doc-crdt";
@@ -156,6 +156,17 @@ export async function stillInKnowledge(vaultId: string, docIds: string[]): Promi
   const [places, kind] = await Promise.all([placesInDatabase(data as Placed[]), kindOf(vaultId)]);
   const read = data.filter((d) => inKnowledge(places.get(d.id)!.path, kind));
   return new Map(read.map((d) => [d.id as string, places.get(d.id)!.path ?? pathFollowingTitle(null, d.title)]));
+}
+
+/** Is there anything in a vault for a dream to read, besides what an account arrives with? */
+export async function hasFilesToDream(vaultId: string): Promise<boolean> {
+  for (let from = 0; ; from += BATCH) {
+    const { data, error } = await supabase.schema("docs").from("documents").select("id, path").eq("vault_id", vaultId).eq("is_dream", false).is("deleted_at", null).order("id").range(from, from + BATCH - 1);
+    if (error) throw error;
+    const own = data.filter((d) => !FIRST_DOC_PATHS.includes(d.path)).map((d) => d.id);
+    if (own.length > 0 && (await stillInKnowledge(vaultId, own)).size > 0) return true;
+    if (data.length < BATCH) return false;
+  }
 }
 
 /** What a list says of a file the dream may read. */

@@ -5,6 +5,7 @@ import { vi } from "vitest";
 interface Meta {
   display_name?: string;
   connect_modal_seen_at?: string;
+  dream_intro_answered_at?: string;
 }
 interface FakeUser {
   email: string;
@@ -31,7 +32,7 @@ vi.mock("@markbase/server/supabase", () => ({
   },
 }));
 
-const { getUserProfile, markConnectModalSeen } = await import("../src/server/users");
+const { awaitsDreamIntro, getUserProfile, markConnectModalSeen, markDreamIntroAnswered } = await import("../src/server/users");
 
 describe("connect modal seen, per account", () => {
   beforeEach(() => {
@@ -81,5 +82,27 @@ describe("connect modal seen, per account", () => {
     readError = null;
     writeError = { message: "rate limited" };
     await expect(markConnectModalSeen("u1")).rejects.toThrow("rate limited");
+  });
+});
+
+describe("the window about dreams, per account", () => {
+  beforeEach(() => {
+    user = { email: "a@example.com", user_metadata: { display_name: "Ada" } };
+    readError = null;
+    writeError = null;
+    updates.length = 0;
+  });
+
+  it("is for every account, until it answers", async () => {
+    expect(await awaitsDreamIntro("u1")).toBe(true);
+    await markDreamIntroAnswered("u1");
+    await markDreamIntroAnswered("u1");
+    expect(updates).toEqual([{ display_name: "Ada", dream_intro_answered_at: expect.any(String) }]);
+    expect(await awaitsDreamIntro("u1")).toBe(false);
+  });
+
+  it("says when the account cannot be read", async () => {
+    readError = { message: "auth is down" };
+    await expect(awaitsDreamIntro("u1")).rejects.toThrow("auth is down");
   });
 });

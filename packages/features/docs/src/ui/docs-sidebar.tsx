@@ -3,6 +3,7 @@
 import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import { Search, X } from "lucide-react";
 import { submitKeys } from "@markbase/ui/keys";
+import { DreamRow } from "./dream-row";
 import { VaultTree } from "./vault-tree";
 import { VaultSwitcher } from "./vault-switcher";
 import { DocSearchResults } from "./doc-search";
@@ -74,6 +75,7 @@ export const DocsSidebar = memo(function DocsSidebar({
    *  so the tree's last rows can still be reached. */
   notice?: ReactNode;
 }) {
+  const focused = vaults.find((v) => v.id === focusedVaultId);
   const [query, setQuery] = useState("");
   const trimmed = query.trim();
   const box = useRef<HTMLInputElement>(null);
@@ -147,6 +149,7 @@ export const DocsSidebar = memo(function DocsSidebar({
             reloadKey={treeVersion}
             awaitingScope={loadingVaults && !focusedVaultId}
             syncing={syncing}
+            dream={focused && <DreamRow vault={focused} onFiles={onFilesChanged} />}
             variant="sidebar"
             onOpenDoc={(id, title, intent) => onOpenDoc(id, title ?? "Untitled", intent)}
           />

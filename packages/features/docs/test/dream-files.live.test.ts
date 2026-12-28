@@ -242,5 +242,29 @@ describe.skipIf(!URL || !KEY)("dream files (live)", () => {
       expect(await read()).not.toContain(tab);
       expect(await S.editAsDream(vault, tab, change)).toBe("not_found");
     });
+
+    it("a vault has something to read once a document is in its Knowledge", async () => {
+      const { hasFilesToDream } = await import("../src/server/dream-files");
+      const fresh = (await S.createVault({ owner_id: owner, name: `Fresh ${run}` })).id;
+      expect(await hasFilesToDream(fresh)).toBe(false);
+      const { doc } = (await (await call(H.createDocEndpoint, "POST", person(), undefined, { title: "Diary", content: "Mine.", path: "Private/Diary.md", vault_id: fresh })).json()) as { doc: { id: string } };
+      expect(await hasFilesToDream(fresh)).toBe(false);
+      await S.setDocumentPath(doc.id, "Diary.md");
+      expect(await hasFilesToDream(fresh)).toBe(true);
+      // What an account arrives with is not something of its own.
+      const { ensureFirstVault } = await import("../src/server/first-vault");
+      const made = await admin.auth.admin.createUser({ email: `arrives-${run}@example.com`, email_confirm: true });
+      const newcomer = made.data.user!.id;
+      try {
+        const first = (await ensureFirstVault(newcomer)).vault.id;
+        expect(await hasFilesToDream(first)).toBe(false);
+        await S.createDocument({ owner_id: newcomer, by: { kind: "user", userId: newcomer, name: "Newcomer" }, vault_id: first, title: "Plan", content: "Mine.", path: "Plan.md" });
+        expect(await hasFilesToDream(first)).toBe(true);
+      } finally {
+        await documents().delete().eq("owner_id", newcomer);
+        await admin.schema("docs").from("vaults").delete().eq("owner_id", newcomer);
+        await admin.auth.admin.deleteUser(newcomer);
+      }
+    });
   });
 });

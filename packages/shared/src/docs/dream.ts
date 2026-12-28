@@ -100,6 +100,16 @@ export interface DreamCredit {
   ends_at: string;
 }
 
+/** An account's credit, and what each dream took from it, newest first: what Settings shows. */
+export interface DreamSpending {
+  /** Null where there is none to tell of: no dreams here, or no limit. */
+  credit: DreamCredit | null;
+  /** The vaults of theirs with something of their own for a dream to read, while they have yet to be told of dreams: the app tells everyone once. Null when there is nothing to tell. */
+  introduce: string[] | null;
+  /** `charged`: in dollars, as the credit is. `vault`: null once it is deleted. */
+  dreams: { id: string; vault: string | null; started_at: string; status: DreamRunStatus; charged: number }[];
+}
+
 /** A passage a finding is about, or a whole document when `anchor` is null. */
 export interface DreamPassage {
   in: "document" | "page";

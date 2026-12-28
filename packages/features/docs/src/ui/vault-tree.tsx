@@ -201,6 +201,7 @@ export function VaultTree({
   reloadKey = 0,
   awaitingScope = false,
   syncing = null,
+  dream = null,
 }: {
   vaultId: string | null;
   /** Open a document — in the current tab, or a new one (⌘/Ctrl or middle click). */
@@ -216,6 +217,8 @@ export function VaultTree({
   awaitingScope?: boolean;
   /** The vault's first sync, while it runs — shown under the tree. */
   syncing?: { done: number; total: number } | null;
+  /** The way into the vault's dream, first in its section. */
+  dream?: ReactNode;
 }) {
   const { push, refresh } = useNavigation();
   const dense = variant === "sidebar";
@@ -845,10 +848,11 @@ export function VaultTree({
             )}
           />
         </button>
+        {open && path === DREAM.path && dream}
         {open &&
-          (isEmpty ? (
+          (isEmpty ? (path === DREAM.path && dream ? null : (
             <p className="px-2.5 py-1 text-xs text-muted-foreground/60">{empty}</p>
-          ) : (
+          )) : (
             <ul>{nodes(node, 0)}</ul>
           ))}
       </li>

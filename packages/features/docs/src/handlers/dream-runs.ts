@@ -1,7 +1,7 @@
 import { answerFailure } from "@markbase/shared/failure";
-import { getMarkdown, KNOWLEDGE, PRIVATE_FOLDER, type DreamFinding, type DreamPageSummary, type DreamRunDetail, type DreamRuns, type DreamRunSummary } from "@markbase/shared/docs";
+import { getMarkdown, KNOWLEDGE, PRIVATE_FOLDER, type DreamFinding, type DreamPageSummary, type DreamRunDetail, type DreamRuns, type DreamRunSummary, type DreamSpending } from "@markbase/shared/docs";
 import { instanceUrlOf } from "@markbase/server/instance-url";
-import { checkDream, creditOf, dreamsOnFor, filesToRead, findingsOf, getDocument, hasDream, isAutomatic, isUuid, livePages, readDocCrdt, runOfVault, runsOf, setAutomatic, startDream, startOwnDream, stopDream, type DreamRunRow, type RunRefusal } from "../server";
+import { checkDream, creditOf, filesToRead, findingsOf, getDocument, hasDream, isUuid, livePages, readDocCrdt, runOfVault, runsOf, spendingOf, startDream, startOwnDream, stopDream, markDreamIntroAnswered, dreamsOnFor, isAutomatic, setAutomatic, type DreamRunRow, type RunRefusal } from "../server";
 import { endpoint } from "./define";
 import { docLink } from "./doc-link";
 import { json } from "./respond";
@@ -305,5 +305,42 @@ export const readPageEndpoint = endpoint({
     return json({ page: { id: row.id, title, path, updated_at, url: docLink(req, a.actor.userId, row, at.role === "member"), content } });
   } catch (e) {
     return answerFailure("docs_readPage", e);
+  }
+});
+
+// GET — the caller's credit for dreams, and what each dream took from it.
+export const readSpendingEndpoint = endpoint({
+  id: "docs_readDreamSpending",
+  method: "GET",
+  path: "/me/dream-credit",
+  capability: null,
+  scope: "read",
+  summary: "The account's credit for dreams, and what each dream took from it",
+  humanOnly: true,
+  why: "What the app's Settings shows of the person's credit; an agent reads it with docs_listRuns.",
+}, async (_req, _params, a) => {
+  try {
+    return json(((await dreamsOnFor(a.actor.userId)) ? await spendingOf(a.actor.userId) : { credit: null, introduce: null, dreams: [] }) satisfies DreamSpending);
+  } catch (e) {
+    return answerFailure("docs_readDreamSpending", e);
+  }
+});
+
+// POST — the person answered the window that tells them about dreams. It does not open again.
+export const answerIntroEndpoint = endpoint({
+  id: "docs_answerDreamIntro",
+  method: "POST",
+  path: "/me/dream-credit/introduced",
+  capability: null,
+  scope: "write",
+  summary: "Note that this account has been told about dreams",
+  humanOnly: true,
+  why: "Whether the app tells the person about dreams again.",
+}, async (_req, _params, a) => {
+  try {
+    await markDreamIntroAnswered(a.actor.userId);
+    return json({ ok: true });
+  } catch (e) {
+    return answerFailure("docs_answerDreamIntro", e);
   }
 });

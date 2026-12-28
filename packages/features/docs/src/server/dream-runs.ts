@@ -1,9 +1,10 @@
 import { supabase } from "@markbase/server/supabase";
 import { flagsFor } from "@markbase/server/flags";
-import type { DreamCredit, DreamPageStatus, DreamRunStatus, DreamRunSummary } from "@markbase/shared/docs";
+import type { DreamCredit, DreamPageStatus, DreamRunStatus, DreamRunSummary, DreamSpending } from "@markbase/shared/docs";
+import { hasFilesToDream } from "./dream-files";
 import { dreamPrice, markdreamConfigured, type DreamPrice } from "./markdream";
-import { accountMadeAt } from "./users";
-import { getVault } from "./vaults";
+import { accountMadeAt, awaitsDreamIntro } from "./users";
+import { getVault, listVaultsForUser } from "./vaults";
 
 // Every run a vault's dream has had, and what each changed: docs.dream_runs.
 //
@@ -100,6 +101,25 @@ export async function creditOf(ownerId: string): Promise<DreamCredit | null> {
   if (await isUnlimited(ownerId)) return null;
   const { state, left, endsAt } = await leftOf(ownerId, await creditRuns(ownerId));
   return { state, left, total: dreamPrice().credit, ends_at: endsAt.toISOString() };
+}
+
+/** An account's credit, and what each of its dreams took from it, newest first. */
+export async function spendingOf(ownerId: string): Promise<DreamSpending> {
+  const credit = await creditOf(ownerId);
+  if (!credit) return { credit, introduce: null, dreams: [] };
+  const { data, error } = await db().select("id, status, cost, started_at, vaults(name)").eq("free", true).eq("owner_id", ownerId).order("started_at", { ascending: false }).limit(LISTED);
+  if (error) throw error;
+  const { rate } = dreamPrice();
+  const rows = data as unknown as (Pick<DreamRunRow, "id" | "status" | "started_at"> & { cost: number | null; vaults: { name: string } | null })[];
+  const told = credit.state !== "open" || rows.length > 0 || !(await awaitsDreamIntro(ownerId));
+  return { credit, introduce: told ? null : await vaultsToRead(ownerId), dreams: rows.map(({ id, status, cost, started_at, vaults }) => ({ id, vault: vaults?.name ?? null, started_at, status, charged: (cost ?? 0) * rate })) };
+}
+
+/** The vaults an account owns with something in them for a dream to read. */
+async function vaultsToRead(ownerId: string): Promise<string[]> {
+  const vaults = await listVaultsForUser(ownerId);
+  const found = await Promise.all(vaults.map((v) => hasFilesToDream(v.id)));
+  return vaults.filter((_, i) => found[i]).map((v) => v.id);
 }
 
 /** May this account start a dream, and what may it cost, in dollars? Null for one that has no limit. */
