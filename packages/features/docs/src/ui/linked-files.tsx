@@ -60,7 +60,7 @@ const FOLDED_KEY = "mb:linkedFilesFolded";
 
 /** The open file's linked files and the media in it, directly under it in the sidebar. */
 export function LinkedSection({ docId, title, left, onOpenDoc }: { docId: string; title: string; /** Where the file's title starts, which this lines up with. */ left: number; onOpenDoc: OpenDoc }) {
-  const { answer: linked } = useDocAnswer<LinkedDocs>(docId, `linked?most=${SHOWN + 1}`);
+  const { answer: linked } = useDocAnswer<LinkedDocs>(docId, `linked?most=${SHOWN + 1}`, true, 0, true);
   const { media, renew } = useDocMedia(docId);
   const [preview, setPreview] = useState<string | null>(null);
   const [folded, setFolded] = useState(() => readLocalJson(FOLDED_KEY) === true);
