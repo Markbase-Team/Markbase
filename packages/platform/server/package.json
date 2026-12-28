@@ -21,6 +21,7 @@
     "./flags": "./src/flags.ts",
     "./instance-url": "./src/instance-url.ts",
     "./generated-files": "./src/generated-files.ts",
+    "./limits": "./src/limits.ts",
     "./llm": "./src/llm/index.ts",
     "./mcp-oauth": "./src/mcp-oauth.ts",
     "./skill-bundle": "./src/skill-bundle.ts",

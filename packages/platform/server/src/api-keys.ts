@@ -137,6 +137,21 @@ export async function confirmApiKey(token: string): Promise<boolean> {
  * connected, so `hasAgentConnection` leaves it out.
  */
 export const DESKTOP_KEY_NAME = "Markbase Desktop";
+/** The names /cli-auth/approve gives the keys of `markbase login` and of markdream. */
+export const CLI_KEY_NAME = "markbase CLI";
+export const MARKDREAM_KEY_NAME = "markdream";
+
+/** A key one of Markbase's own apps signs in with: its name, and the day it was made. */
+export const appKeyName = (app: string, day: string): string => `${app} · ${day}`;
+
+/**
+ * Is this the name of a key one of Markbase's own apps signed in with? Such a
+ * key may make more requests (@markbase/server/limits), so nothing else may be
+ * given a name like it.
+ */
+export function isAppKeyName(name: string): boolean {
+  return [DESKTOP_KEY_NAME, CLI_KEY_NAME, MARKDREAM_KEY_NAME].some((app) => name.startsWith(appKeyName(app, "")));
+}
 
 /**
  * Has this account connected an agent? True when it holds a working key other

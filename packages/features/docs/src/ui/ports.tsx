@@ -96,12 +96,21 @@ export interface VaultIndexEntry {
   excerpt?: string;
 }
 
+/** A file in a vault folder that a free limit keeps from being synced. */
+export interface NotSyncedFile {
+  path: string;
+  /** Why, in the API's own sentence. */
+  reason: string;
+}
+
 /** What the vault folder on disk knows about itself. */
 export interface VaultIndex {
   version: 1;
   vaultId: string;
   updatedAt: string;
   docs: VaultIndexEntry[];
+  /** Files that are only on this computer. Absent when there are none. */
+  notSynced?: NotSyncedFile[];
 }
 
 export type RefreshState = "start" | "done" | "failed";
@@ -186,7 +195,8 @@ export interface VaultsPort {
   index(vaultId: string): Promise<VaultIndex | null>;
   /** How far a vault's first sync has got. Returns an unsubscribe. */
   onProgress(cb: (p: VaultProgress) => void): () => void;
-  /** A vault's document SET changed here — a file adopted, a document moved.
+  /** A vault's document SET changed here — a file adopted, a document moved — or
+   *  which of its files are not synced.
    *  Returns an unsubscribe. */
   onDocsChanged(cb: (p: { vaultId: string }) => void): () => void;
   /**

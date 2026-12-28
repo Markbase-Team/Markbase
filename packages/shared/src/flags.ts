@@ -15,8 +15,9 @@
 // `unlimited-dreams` lifts the limit on dreams (dream-runs.ts in
 // packages/features/docs/src/server) for the accounts it names. An account
 // without it has a credit, given once, for a week.
+// `higher-limits` lifts the free limits (./limits.ts) for the accounts it names.
 
-export const FLAG_NAMES = ["runbooks", "worker-stopped", "dreams", "unlimited-dreams"] as const;
+export const FLAG_NAMES = ["runbooks", "worker-stopped", "dreams", "unlimited-dreams", "higher-limits"] as const;
 
 export type FlagName = (typeof FLAG_NAMES)[number];
 

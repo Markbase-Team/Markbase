@@ -176,7 +176,7 @@ describe("the Dream window", () => {
     const spent = { ...credit, state: "used", left: 0.3 } as const;
     json.mockResolvedValueOnce({ ...list(), credit }).mockResolvedValueOnce({ id: "r1", status: "running" });
     const view = await open();
-    expect(screen.getByTestId("dream-credit").textContent).toMatch(/\$1\.62 left of \$2\.00 free credit.*Ends.*Markbase is free to use\. Only dreams use credit\. You get this credit once/);
+    expect(screen.getByTestId("dream-credit").textContent).toMatch(/\$1\.62 left of \$2\.00 free credit.*Ends.*Markbase is free for up to 200 documents\. Only dreams use credit\. You get this credit once/);
     fireEvent.click(button());
     await tick(0);
     expect(screen.queryByTestId("dream-credit")).toBeNull();

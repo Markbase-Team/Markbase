@@ -23,6 +23,7 @@ import { sanitizePathSegment } from "@markbase/shared/shared-vault";
 import { type ImportedNote, type ImportSource } from "@markbase/shared/docs/import-notes";
 import type { VaultKind } from "@markbase/shared/docs";
 import { ICLOUD_NOTE, ImportSourcePicker, isICloudFolder, type VaultStart } from "./import-source";
+import { toastRefusal } from "./limit-toast";
 import { createNotes, notesFromPick, type ImportResult } from "./import-files";
 
 export type VaultMeta = {
@@ -266,7 +267,7 @@ export function NewVaultForm({
         imported = await createNotes(data.vault.id, notes, (done) => setProgress({ done, total: notes.length }));
         setProgress(null);
         if (imported.created < imported.total)
-          toast.error(`${imported.total - imported.created} of ${imported.total} notes couldn't be imported.`);
+          toastRefusal([`${imported.total - imported.created} of ${imported.total} notes couldn't be imported.`, imported.reason].filter(Boolean).join(" "));
       }
       onCreated(data.vault);
       if (vaults) {

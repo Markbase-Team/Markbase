@@ -19,6 +19,7 @@ import {
   assetsForPerson,
   getVault,
   isInVault,
+  roomForFile,
   roleInVault,
   type AssetRow,
 } from "../server";
@@ -178,19 +179,20 @@ export const listAssetsEndpoint = selfCheckedEndpoint({
  * assets/, which is the convention Obsidian and most markdown tooling expect.
  * Put in a document the caller has from their team, it goes under Knowledge
  * like the document, or only the caller could see it. Null when the name is
- * someone else's file.
+ * someone else's file. `replaces` is the size of the caller's own file there.
  */
-async function pathFor(req: Request, vaultId: string, userId: string, wanted: unknown, docId: unknown, name: string): Promise<string | null> {
+async function pathFor(req: Request, vaultId: string, userId: string, wanted: unknown, docId: unknown, name: string): Promise<{ path: string; replaces: number } | null> {
   const files = await listAssets(vaultId);
   if (typeof wanted === "string" && wanted.trim()) {
     const path = normalizePath(wanted);
-    return files.some((x) => x.path === path && x.owner_id !== userId) ? null : path;
+    const there = files.find((x) => x.path === path);
+    return there && there.owner_id !== userId ? null : { path, replaces: there?.size_bytes ?? 0 };
   }
   const taken = files.map((x) => x.path);
   const on = typeof docId === "string" && docId ? await requireDocCapability(req, docId, "editor") : null;
-  if (!on?.ok || !on.team || on.doc.vault_id !== vaultId) return assetPathFor(name, taken);
+  if (!on?.ok || !on.team || on.doc.vault_id !== vaultId) return { path: assetPathFor(name, taken), replaces: 0 };
   const folder = `${KNOWLEDGE}/`;
-  return folder + assetPathFor(name, taken.filter((p) => p.startsWith(folder)).map((p) => p.slice(folder.length)));
+  return { path: folder + assetPathFor(name, taken.filter((p) => p.startsWith(folder)).map((p) => p.slice(folder.length))), replaces: 0 };
 }
 
 // POST — store an upload. multipart/form-data: file, vault_id, and an
@@ -222,20 +224,21 @@ export const uploadAssetEndpoint = endpoint({
     return json({ error: "Vault not found" }, 404);
   }
 
-  const path = await pathFor(req, vaultId, a.actor.userId, form.get("path"), form.get("doc_id"), file.name);
-  if (path === null) return json({ error: TAKEN }, 409);
+  const place = await pathFor(req, vaultId, a.actor.userId, form.get("path"), form.get("doc_id"), file.name);
+  if (place === null) return json({ error: TAKEN }, 409);
+  const notice = await roomForFile(req.headers, vaultId, a.actor.userId, { name: file.name, bytes: file.size }, place.replaces);
 
   const bytes = new Uint8Array(await file.arrayBuffer());
   const asset = await putAsset({
     vaultId,
     ownerId: a.actor.userId,
-    path,
+    path: place.path,
     bytes,
     contentType: file.type || undefined,
   });
 
   // `path` is what the caller writes into the markdown — never the URL.
-  return json({ asset: await withUrl(asset) }, 201);
+  return json({ asset: await withUrl(asset), ...(notice && { notice }) }, 201);
 });
 
 // A file too big for one request to the API (the host refuses a body over
@@ -248,7 +251,8 @@ async function bodyOf(req: Request): Promise<Record<string, unknown> | null> {
   return isJsonObject(body) ? body : null;
 }
 
-// POST { vault_id } — a one-time URL to PUT the file to.
+// POST { vault_id, name?, size? } — a one-time URL to PUT the file to. With the
+// file's size, one that will not fit is refused before its bytes are sent.
 export const startAssetUploadEndpoint = endpoint({
   id: "docs_startAssetUpload",
   method: "POST",
@@ -256,14 +260,19 @@ export const startAssetUploadEndpoint = endpoint({
   capability: null,
   connectionAccess: "editor",
   scope: "write",
-  params: [{ name: "vault_id", type: "string", required: true }],
+  params: [
+    { name: "vault_id", type: "string", required: true },
+    { name: "name", type: "string", description: "The file's own name." },
+    { name: "size", type: "number", description: "Its size in bytes. One that will not fit is refused here, before it is sent." },
+  ],
   summary: "Get a one-time URL to upload a large file to",
   humanOnly: true,
   why: "It answers with a URL to send a file's bytes to, which a tool call cannot do.",
 }, async (req, _params, a) => {
-  const vaultId = (await bodyOf(req))?.vault_id;
+  const { vault_id: vaultId, name, size } = (await bodyOf(req)) ?? {};
   if (typeof vaultId !== "string" || !vaultId) return json({ error: "vault_id is required" }, 400);
   if (!(await isInVault(vaultId, a.actor.userId))) return json({ error: "Vault not found" }, 404);
+  await roomForFile(req.headers, vaultId, a.actor.userId, { name: typeof name === "string" && name ? name : "This file", bytes: typeof size === "number" ? size : 0 });
   const { uploadId, url } = await startAssetUpload(vaultId);
   return json({ upload_id: uploadId, url }, 201);
 });
@@ -298,15 +307,20 @@ export const finishAssetUploadEndpoint = endpoint({
   if (typeof name !== "string" || !name) return json({ error: "name is required" }, 400);
   if (!(await isInVault(vaultId, a.actor.userId))) return json({ error: "Vault not found" }, 404);
 
-  const path = await pathFor(req, vaultId, a.actor.userId, body.path, body.doc_id, name);
-  if (path === null) return json({ error: TAKEN }, 409);
+  const place = await pathFor(req, vaultId, a.actor.userId, body.path, body.doc_id, name);
+  if (place === null) return json({ error: TAKEN }, 409);
+  let notice = null as string | null;
   const asset = await finishAssetUpload({
     vaultId,
     ownerId: a.actor.userId,
     uploadId,
-    path,
+    path: place.path,
     contentType: typeof contentType === "string" ? contentType : undefined,
+    // Of what arrived, not of what was said to be coming.
+    room: async (bytes) => {
+      notice = await roomForFile(req.headers, vaultId, a.actor.userId, { name, bytes }, place.replaces);
+    },
   });
   if (!asset) return json({ error: "Nothing was uploaded under this upload_id" }, 404);
-  return json({ asset: await withUrl(asset) }, 201);
+  return json({ asset: await withUrl(asset), ...(notice && { notice }) }, 201);
 });
