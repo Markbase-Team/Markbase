@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Loader2, MoonStar } from "lucide-react";
 import { Button } from "@markbase/ui/button";
 import { creditTag, dollars, endsLine } from "./dream-credit";
-import { askDream, DreamDialog, type Dream } from "./dream-dialog";
+import { askDream, DREAM_PROMISE, DreamDialog, type Dream } from "./dream-dialog";
 import type { VaultMeta } from "./new-vault-modal";
 import { useHasDream } from "./use-has-dream";
 
@@ -73,19 +73,22 @@ export function DreamRow({ vault, onFiles }: { vault: VaultMeta; /** A run ended
   return (
     <>
       {invites ? (
-        <div className="mx-2 mb-1 space-y-2.5 rounded-lg border bg-background p-3 text-xs" data-testid="dream-invite">
-          <p className="text-muted-foreground">
-            <span className="font-medium text-foreground">Let a dream read this vault.</span> It writes pages that connect your documents, and shows where they disagree.
+        <div className="mx-2 mt-0.5 mb-1 space-y-2.5 rounded-xl border border-foreground/15 bg-background p-3.5 shadow-sm" data-testid="dream-invite">
+          <p className="text-[15px] leading-snug font-semibold">
+            {DREAM_PROMISE[0]}
+            <br />
+            {DREAM_PROMISE[1]}
           </p>
+          <p className="text-[13px] leading-snug text-muted-foreground">It sorts your notes into linked pages, updates what&rsquo;s out of date and shows you where they disagree.</p>
+          <Button variant="accent" size="cta" className="w-full" onClick={() => setOpen(true)}>
+            <MoonStar />
+            Start my first dream
+          </Button>
           {credit && (
-            <p className="text-muted-foreground">
+            <p className="text-center text-xs text-muted-foreground">
               {dollars(credit.left)} free credit. {endsLine(credit.ends_at)}.
             </p>
           )}
-          <Button variant="outline" size="sm" className="w-full" onClick={() => setOpen(true)}>
-            <MoonStar />
-            See how it works
-          </Button>
         </div>
       ) : (
         <button type="button" onClick={() => setOpen(true)} className="mx-1 flex w-[calc(100%-0.5rem)] items-center gap-2 rounded-md px-1.5 py-1.5 text-left text-sm hover:bg-muted" data-testid="dream-row">

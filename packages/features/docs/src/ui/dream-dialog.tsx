@@ -65,10 +65,13 @@ export function didLine({ documents_read: read = 0, pages_changed: pages = 0, fi
   return `Read ${count(read, "document")}, wrote ${count(pages, "page")}${found ? ` and found ${count(found, "passage")} to check` : ""}.`;
 }
 
+/** Why anyone would want one, wherever it is offered. */
+export const DREAM_PROMISE = ["Just write.", "Dream keeps it organized."] as const;
+
 const WHAT_IT_DOES = [
-  { icon: FileText, title: "Writes pages that connect your documents", text: "Short ones, in the Dream folder. Each line links to where it came from." },
-  { icon: GitCompareArrows, title: "Shows where two documents disagree", text: "You choose which one stands." },
-  { icon: FilePenLine, title: "Corrects lines that are out of date", text: "Each correction is marked in your document. You accept or reject it." },
+  { icon: FileText, title: "Sorts your notes into linked pages", text: "They appear under Dream, at the top of the sidebar. Each line links to where it came from, and your own files stay where they are." },
+  { icon: FilePenLine, title: "Updates what\u2019s out of date", text: "Each change is marked in your document. You accept or reject it." },
+  { icon: GitCompareArrows, title: "Shows you where notes disagree", text: "You choose which one stands." },
 ];
 
 /**
@@ -198,9 +201,11 @@ export function DreamDialog({ vault, onClose, onFiles }: { vault: VaultMeta; onC
         <DialogHeader className="border-b-0 pb-0">
           <DialogTitle className="flex items-center gap-2.5 text-lg">
             <MoonStar className="size-5" />
-            Dream
+            {first && !spent ? DREAM_PROMISE.join(" ") : "Dream"}
           </DialogTitle>
-          <DialogDescription>A dream reads the documents in {vault.name} and helps you keep them in order.</DialogDescription>
+          <DialogDescription>
+            {first && !spent ? `Write things down and stop worrying about where they go. Start a dream when you want ${vault.name} put in order.` : `A dream reads the documents in ${vault.name} and keeps them organized.`}
+          </DialogDescription>
         </DialogHeader>
         {dream?.available === false ? (
           <p className="text-sm text-muted-foreground">The dream is not set up here.</p>
@@ -246,7 +251,7 @@ export function DreamDialog({ vault, onClose, onFiles }: { vault: VaultMeta; onC
                 )}
                 <Button variant="accent" size="cta" className="flex-1" disabled={!dream || starting} onClick={() => void start()}>
                   {starting && <Loader2 className="animate-spin" />}
-                  {first ? "Start the first dream" : "Dream again"}
+                  {first ? "Start dreaming" : "Dream again"}
                 </Button>
               </div>
             )}
