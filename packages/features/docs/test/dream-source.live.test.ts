@@ -163,6 +163,75 @@ describe.skipIf(!URL || !KEY)("what a run of the dream reads (live)", () => {
     expect((await changes())[page]).toBe("deleted");
   }, 60_000);
 
+  it("does not send a document back for the dream's own correction, only for a person's change", async () => {
+    const { vault, write, edit, begin } = await setup();
+    const text = (n: string) => `Seats cost ${n}.\n\nTrials last 7 days.`;
+    const correct = (id: string, quote: string, insert: string) => S.editAsDream(vault.id, id, { quote, insert });
+    const waiting = async () => {
+      const { data, error } = await db().from("dream_changes").select("doc_id").eq("vault_id", vault.id);
+      if (error) throw error;
+      return data.map((row) => row.doc_id as string).sort();
+    };
+    const end = async (failed: string[] = []) => {
+      const { error } = await db().rpc("done_dream_changes", { vault: vault.id, failed });
+      if (error) throw error;
+      return waiting();
+    };
+    const old = await write("Old", text("1"));
+    await begin();
+    expect(await end()).toEqual([]);
+
+    const [read, unread, before, after, renamed] = await Promise.all(["Read", "Unread", "Before", "After", "Renamed"].map((title) => write(title, text("1"))));
+    await begin();
+    // Two corrections of one document, and one of a document that was not on the list.
+    expect(await correct(read, "Seats cost 1.", "Seats cost 2.")).toBe("edited");
+    expect(await correct(read, "Trials last 7 days.", "Trials last 14 days.")).toBe("edited");
+    expect(await correct(old, "Seats cost 1.", "Seats cost 2.")).toBe("edited");
+    expect(await correct(unread, "Seats cost 1.", "Seats cost 2.")).toBe("edited");
+    // A person changed these during the run: before the correction, or after it.
+    await edit(before, `${text("1")}\n\nMine.`);
+    expect(await correct(before, "Seats cost 1.", "Seats cost 2.")).toBe("edited");
+    expect(await correct(after, "Seats cost 1.", "Seats cost 2.")).toBe("edited");
+    await edit(after, `${text("2")}\n\nMine.`);
+    expect(await correct(renamed, "Seats cost 1.", "Seats cost 2.")).toBe("edited");
+    await S.renameDocument(renamed, "Another name");
+    // The run did not get to `unread`, so the next one reads it.
+    expect(await end([unread])).toEqual([unread, before, after, renamed].sort());
+
+    await begin();
+    expect(await end()).toEqual([]);
+    await edit(read, "Rewritten.");
+    expect(await waiting()).toEqual([read]);
+  }, 60_000);
+
+  it("keeps a document on the list when a person changes it while the dream corrects it", async () => {
+    const { vault, write, begin } = await setup();
+    const { forgetOwnEdit, listedAt } = await import("../src/server/dream-changes");
+    const listed = async (id: string) => (await db().from("dream_changes").select("seq, taken").eq("doc_id", id).maybeSingle()).data as { seq: number; taken: number | null } | null;
+    const change = async (id: string, content: string) => {
+      const { error } = await db().from("documents").update({ content }).eq("id", id);
+      if (error) throw error;
+    };
+    const [taken, unlisted] = [await write("Taken", "One."), await write("Unlisted", "One.")];
+    await begin();
+    await db().from("dream_changes").delete().eq("doc_id", unlisted);
+    for (const id of [taken, unlisted]) {
+      const place = (await listedAt(vault.id, id))!;
+      await change(id, "Two, by the dream.");
+      // The person's edit lands between the look at the text and the change of the list.
+      await forgetOwnEdit(vault.id, id, place, async () => {
+        await change(id, "Three, by a person.");
+        return true;
+      });
+      const now = (await listed(id))!;
+      expect(now.taken).not.toBe(now.seq);
+      // It is a person's now, so the dream's next correction leaves it on the list.
+      expect(await listedAt(vault.id, id)).toBeNull();
+      await S.editAsDream(vault.id, id, { quote: "Three", insert: "Four" });
+      expect(await listedAt(vault.id, id)).toBeNull();
+    }
+  }, 60_000);
+
   it("lists the dream's pages, and says which names are not for a new one", async () => {
     const { vault, begin, ask } = await setup();
     const page = (title: string, content: string) => {
