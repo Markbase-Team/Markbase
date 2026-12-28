@@ -1,0 +1,22 @@
+/* The brand font, for a shell that has no font loader of its own: the desktop
+ * app's pages. The web app loads the same file through next/font (layout.tsx),
+ * which preloads it, and turns the same smoothing on with `antialiased`.
+ * Without this the desktop fell back to the computer's own font, drawn heavier
+ * on a Mac than the web's text beside it.
+ */
+@font-face {
+  font-family: "DM Sans";
+  src: url("./fonts/dm-sans-latin-wght.woff2") format("woff2");
+  font-weight: 100 1000;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --font-sans: "DM Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+html {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}

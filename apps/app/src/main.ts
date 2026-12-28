@@ -167,6 +167,7 @@ import type { DesktopApiRequest, DesktopApiResponse } from "./api-bridge";
 import type { DesktopCredentials, WindowKind } from "./preload";
 import type { DefaultOpenerStatus } from "@markbase/docs/ui/ports";
 // Inlined by tsup's .html text loader — see tsup.config.ts.
+import { BRAND_FONT_FACE } from "./brand-font";
 import ORGANIZE_HTML from "./organize.html";
 import { repairOrganizedLinks } from "./organize-popup";
 import { registerOrganize } from "./organize-window";
@@ -2302,11 +2303,13 @@ function createWindow(initialUrl?: string): void {
 <meta charset="utf-8">
 <title>Markbase</title>
 <style>
+  ${BRAND_FONT_FACE}
   :root { color-scheme: light dark; }
   body {
     margin: 0; min-height: 100vh; display: flex; align-items: center;
     justify-content: center; background: #ffffff; color: #111111;
-    font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    font: 15px/1.5 "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
   }
   @media (prefers-color-scheme: dark) { body { background: #111111; color: #f5f5f5; } }
   .card { max-width: 24rem; padding: 2rem; text-align: center; }
@@ -3414,7 +3417,7 @@ function registerOrganizeIpc(): void {
     workArea: () => screen.getPrimaryDisplay().workArea,
     pagePath: () => {
       const path = join(app.getPath("userData"), "organize.html");
-      writeFileSync(path, ORGANIZE_HTML);
+      writeFileSync(path, ORGANIZE_HTML.replace("/* BRAND_FONT_FACE */", BRAND_FONT_FACE));
       return path;
     },
     handle: (channel, listener) => ipcMain.handle(channel, listener),

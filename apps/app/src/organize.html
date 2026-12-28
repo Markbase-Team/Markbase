@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; script-src 'unsafe-inline'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; script-src 'unsafe-inline'" />
     <title>Organize notes</title>
     <!--
       The toast at the top center of the screen that offers to organize the markdown an
@@ -14,6 +14,7 @@
       window.markbase.organize (preload.ts, kind "organize").
     -->
     <style>
+      /* BRAND_FONT_FACE */
       /* This page loads no stylesheet, so it repeats the theme's colours
          (packages/platform/ui/src/theme.css); package-boundary.test.ts keeps
          the light ones equal. */
@@ -42,7 +43,7 @@
       body {
         background: var(--bg);
         color: var(--text);
-        font: 13px/1.3 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        font: 13px/1.3 "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
         -webkit-font-smoothing: antialiased;
         -webkit-user-select: none;
         user-select: none;
