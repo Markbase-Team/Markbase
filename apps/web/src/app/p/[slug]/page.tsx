@@ -86,7 +86,7 @@ export default async function PublishedDocPage({
   return (
     <main
       className={cn(
-        "mx-auto w-full px-6 py-12",
+        "mx-auto flex w-full flex-1 flex-col px-6 pt-12 pb-6",
         hasTabs ? "max-w-5xl" : "max-w-3xl"
       )}
     >
@@ -94,18 +94,22 @@ export default async function PublishedDocPage({
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
-      {hasTabs ? (
-        <PublishedTabs tabs={tabs} />
-      ) : (
-        <article
-          className="ProseMirror prose prose-sm max-w-none dark:prose-invert"
-          dangerouslySetInnerHTML={{ __html: tabs[0].html }}
-        />
-      )}
-      {/* Draws any ```mermaid the server could only emit as source. Covers both
-          branches above — tabs render into the same document. */}
-      <MermaidDiagrams />
-      <footer className="mt-16 flex flex-wrap items-center gap-x-2 gap-y-1 border-t pt-6 text-sm text-muted-foreground">
+      {/* Takes the height the footer leaves, so on a short page the footer sits
+          at the bottom of the window and not under the last line. */}
+      <div className="flex-1 pb-16">
+        {hasTabs ? (
+          <PublishedTabs tabs={tabs} />
+        ) : (
+          <article
+            className="ProseMirror prose prose-sm max-w-none dark:prose-invert"
+            dangerouslySetInnerHTML={{ __html: tabs[0].html }}
+          />
+        )}
+        {/* Draws any ```mermaid the server could only emit as source. Covers both
+            branches above — tabs render into the same document. */}
+        <MermaidDiagrams />
+      </div>
+      <footer className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t pt-6 text-sm text-muted-foreground">
         <span>Published by {authorName}</span>
         <span aria-hidden>·</span>
         <a

@@ -5,6 +5,7 @@ import { docSchema } from "./schema";
 import { markdownToDoc, docJsonToMarkdown } from "./markdown";
 import { resolveQuoteToRange } from "./anchors";
 import { offsetForQuote } from "./doc-comments";
+import { placeSinceRead, type LastRead } from "./read-place";
 import { applySteps } from "./steps";
 import { derivedDoc, getMarkdown, setMarkdown, type Origin } from "./crdt";
 import type { DocJSON, StepJSON } from "./types";
@@ -21,6 +22,9 @@ import type { DocJSON, StepJSON } from "./types";
 // block merges into the target and the rest lands as new blocks after it.
 
 export type AnchoredEdit = { quote: string; insert: string };
+
+/** An edit by someone who read the document: with `read`, it goes where they read the words, or is refused. */
+export type EditAfterRead = AnchoredEdit & { read?: LastRead | null };
 
 export function anchoredEditToSteps(
   docJson: DocJSON,
@@ -71,18 +75,19 @@ export type AnchoredEditPath = "source" | "derived";
  * newline — cannot be located in the source, and falls back to the old path.
  * That case is still lossy; it is the narrower half, not the common one.
  *
- * Throws "Anchor not found" when the quote resolves in neither, which the edits
- * route turns into a 422.
+ * Throws "Anchor not found" when the quote resolves in neither, or when someone
+ * changed the words since `edit.read` (read-place.ts), which the edits route
+ * turns into a 422.
  */
 export function applyAnchoredEdit(
   doc: Y.Doc,
-  edit: AnchoredEdit,
+  edit: EditAfterRead,
   origin: Origin = null
 ): AnchoredEditPath {
   const source = getMarkdown(doc);
   // offsetForQuote rejects an empty quote, so that falls through to the derived
   // path and throws there rather than editing at offset zero.
-  const span = offsetForQuote(source, edit.quote);
+  const span = offsetForQuote(source, edit.quote, (edit.read && placeSinceRead(doc, edit.quote, edit.read)) ?? undefined);
   if (span) {
     setMarkdown(doc, source.slice(0, span.from) + edit.insert + source.slice(span.to), origin);
     return "source";

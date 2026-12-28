@@ -1,10 +1,11 @@
 import { knowledgeOnceVault } from "@markbase/shared/docs";
-import { answerFailure } from "@markbase/shared/failure";
+import { answerFailure, logFailure } from "@markbase/shared/failure";
 import { hasAgentConnection } from "@markbase/server/api-keys";
 import {
   convertFolderToVault,
   createVaultForAccount,
   deleteVault,
+  endDreamOf,
   getVault,
   getDocument,
   githubRepositoryOf,
@@ -223,6 +224,8 @@ export const deleteVaultEndpoint = endpoint({
   if (game && (await getDocument(game))?.vault_id === id) return json({ error: "Infinite Turf War is played in this vault, so only its owner can delete it, in Markbase." }, 403);
 
   try {
+    // A Markdream that does not answer is no reason to keep a vault.
+    await endDreamOf(id).catch((e) => logFailure("docs_deleteVault: the vault's dream was not stopped", e, "upstream"));
     await deleteVault(id, a.actor.userId);
     return json({ ok: true });
   } catch (e) {

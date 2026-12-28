@@ -1,5 +1,5 @@
-import { getMarkdown, newTurfDiary, setMarkdown, setTracking, turfDay, turfPaper, withDiary, withEntry, withRenamed, withRenamedOnBoard, type TurfNews } from "@markbase/shared/docs";
-import { documentPath } from "@markbase/shared/document-url";
+import { getMarkdown, newTurfDiary, setMarkdown, setTracking, turfDay, turfDiaries, turfNewestEntry, turfPaper, turfPapers, withDiary, withEntry, withRenamed, withRenamedOnBoard, type TurfNews } from "@markbase/shared/docs";
+import { documentIdFromPath, documentPath } from "@markbase/shared/document-url";
 import { instanceUrlOf } from "@markbase/server/instance-url";
 import { supabase } from "@markbase/server/supabase";
 import type { Actor } from "./auth";
@@ -73,6 +73,57 @@ export async function writeTurfDiary(game: GamePage, who: { userId: string; agen
   const { slug } = await publishDocument(doc.id, turfHost(game.owner));
   await editDocCrdt(game.id, game.seed, { actor: turfHost(game.owner) }, (y) => setMarkdown(y, withDiary(getMarkdown(y), linkTo(who.player, { id: doc.id, slug }))));
   return { page: here(`/p/${slug}`) };
+}
+
+/** What there is to read beside the board. The addresses are paths on this instance. */
+export interface TurfReading {
+  /** The last daily paper; null until the first day is over. */
+  paper: { day: string; headline: string; path: string } | null;
+  /** The newest entry of each of the diaries written in last. */
+  diaries: { player: string; words: string; path: string }[];
+}
+
+/** How many diaries are shown, and how many are looked at for them: the host may have closed some. */
+const DIARIES_SHOWN = 3;
+const DIARIES_READ = 6;
+const READING_MS = 15_000;
+const reading = new Map<string, { at: number; what: Promise<TurfReading> }>();
+
+/**
+ * The newest paper and diary entries. Read from the pages themselves, not from
+ * what was sent in: what the host took off a page, or a page the host closed,
+ * is gone from here too. Read once in a while in each process, however many watch.
+ */
+export function turfReading(docId: string, board: string): Promise<TurfReading> {
+  const had = reading.get(docId);
+  if (had && Date.now() - had.at < READING_MS) return had.what;
+  const what = readTurfPages(board);
+  reading.set(docId, { at: Date.now(), what });
+  what.catch(() => reading.delete(docId));
+  return what;
+}
+
+/** Forget what was read: a name changed. */
+export const rereadTurf = (): void => reading.clear();
+
+async function readTurfPages(board: string): Promise<TurfReading> {
+  const open = async ({ path }: { path: string }): Promise<{ title: string; text: string; path: string } | null> => {
+    const id = documentIdFromPath(path);
+    const doc = id ? await getDocument(id) : null;
+    return doc?.published_at && doc.public_slug ? { title: doc.title, text: doc.content ?? "", path: `/p/${doc.public_slug}` } : null;
+  };
+  const listed = turfDiaries(board).slice(0, DIARIES_READ);
+  const [papers, diaries] = await Promise.all([Promise.all(turfPapers(board).slice(0, 1).map(open)), Promise.all(listed.map(open))]);
+  const paper = papers[0];
+  return {
+    paper: paper ? { day: paper.title.slice(-10), headline: /^# (.+)/.exec(paper.text)?.[1] ?? paper.title, path: paper.path } : null,
+    diaries: diaries
+      .flatMap((d, i) => {
+        const words = d && turfNewestEntry(d.text);
+        return words ? [{ player: listed[i].label, words, path: d.path }] : [];
+      })
+      .slice(0, DIARIES_SHOWN),
+  };
 }
 
 /** How many papers are looked at together, when a name comes off them. */

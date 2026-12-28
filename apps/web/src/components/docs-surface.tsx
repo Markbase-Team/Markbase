@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { useSearchParams } from "next/navigation";
 import { documentIdFromPath, documentPath } from "@markbase/shared/document-url";
 import { EMBED_READY_MESSAGE } from "@markbase/shared/embed-cookies";
+import { cn } from "@markbase/ui/utils";
 import { DocsShell, EmbedModeProvider, browserDocsPorts, type DocsRouting } from "@markbase/docs/ui";
 
 /**
@@ -51,9 +52,16 @@ export function DocsSurface({
       {/* A browser: links open in a new tab, and there are no local vaults, no
           agent, no snapshots served from disk. The desktop shell supplies all
           of those from its bridge. */}
-      <DocsShell userId={userId} userName={userName} routing={routing} ports={browserDocsPorts}>
-        {children}
-      </DocsShell>
+      {/* Fixed, like the rail beside it. Pulled past its edge with a trackpad,
+          Chrome on a Mac slides the page's contents and leaves what is fixed
+          where it is, so the file list came away from the rail and left a blank
+          column between them. Not `overscroll-behavior`: that also turns off
+          the browser's two-finger swipe back. */}
+      <div className={cn("fixed inset-y-0 right-0", embed ? "left-0" : "left-(--sidebar-width-icon)")}>
+        <DocsShell userId={userId} userName={userName} routing={routing} ports={browserDocsPorts}>
+          {children}
+        </DocsShell>
+      </div>
     </EmbedModeProvider>
   );
 }

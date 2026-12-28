@@ -1,6 +1,7 @@
 import { answerFailure } from "@markbase/shared/failure";
-import { accountOf, applyAnchoredEdit, DRAFT_LIMIT, setMarkdown, versionText } from "@markbase/shared/docs";
-import { atLeast, editDocCrdt, isTurfWar, playWelcomeEdit, showAgent, withVersion } from "../server";
+import { callerFromHeaders } from "@markbase/shared/auth";
+import { accountOf, applyAnchoredEdit, DRAFT_LIMIT, setMarkdown, versionCreditText, versionText } from "@markbase/shared/docs";
+import { atLeast, editDocCrdt, isTurfWar, lastReadBy, playWelcomeEdit, showAgent, versionCredit, withVersion } from "../server";
 import { endpoint } from "./define";
 import { docLink } from "./doc-link";
 import { json } from "./respond";
@@ -29,7 +30,7 @@ export const editDocEndpoint = endpoint({
     whenToUse:
       "Every change to an existing document. `quote` matches the rendered text (no markdown syntax — `ready`, not `**ready**`); `insert` is markdown whose structure is preserved (inline marks merge; headings/lists become real blocks). To add, quote an anchor line and repeat it at the start of `insert`. After the last edit of a request, call `docs_showChanges` once.",
     input: '{ quote: string (rendered text), insert: markdown }',
-    output: '{ ok: true, url }  ·  422 if the quote didn’t match',
+    output: '{ ok: true, url }  ·  422 if the quote didn’t match, or someone changed it since you read it (the error says who): read again',
     example: `curl -s -X POST -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' \\
   -d '{"quote":"Status: draft","insert":"Status: **ready**"}' "$BASE/docs/$ID/edits"`,
   },
@@ -58,6 +59,11 @@ export const editDocEndpoint = endpoint({
   // Said while the edit is being saved, so a reader's eye is at the passage when it changes.
   const shown = showAgent(id, auth, "writing", { quote });
   try {
+    // The words it quotes are the ones it read: where they were then, not the
+    // first place they stand now that someone else has changed that line.
+    const caller = callerFromHeaders(req.headers);
+    const readAt = caller?.via === "api_key" ? await lastReadBy(id, caller.key.id) : null;
+    const read = readAt === null ? null : { at: readAt, by: versionCreditText(versionCredit(auth.actor)) };
     // The seam records the edit as a version in the actor's name, so /history
     // and "Who wrote it" see it even for a doc no browser has open.
     await editDocCrdt(id, auth.doc.content, { actor: auth.actor }, (doc) => {
@@ -67,7 +73,7 @@ export const editDocEndpoint = endpoint({
       // wrap or a block boundary) falls back to deriving and re-serializing —
       // which used to be the only path, and flattened tables on every agent
       // edit.
-      applyAnchoredEdit(doc, { quote, insert });
+      applyAnchoredEdit(doc, { quote, insert, read });
     });
     await shown;
   } catch (e) {

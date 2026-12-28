@@ -311,7 +311,7 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "skill": {
       "whenToUse": "Every change to an existing document. `quote` matches the rendered text (no markdown syntax — `ready`, not `**ready**`); `insert` is markdown whose structure is preserved (inline marks merge; headings/lists become real blocks). To add, quote an anchor line and repeat it at the start of `insert`. After the last edit of a request, call `docs_showChanges` once.",
       "input": "{ quote: string (rendered text), insert: markdown }",
-      "output": "{ ok: true, url }  ·  422 if the quote didn’t match",
+      "output": "{ ok: true, url }  ·  422 if the quote didn’t match, or someone changed it since you read it (the error says who): read again",
       "example": "curl -s -X POST -H \"$AUTH\" -H \"$CLIENT\" -H 'content-type: application/json' \\\n  -d '{\"quote\":\"Status: draft\",\"insert\":\"Status: **ready**\"}' \"$BASE/docs/$ID/edits\""
     }
   },
@@ -1333,7 +1333,7 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "skill": {
       "whenToUse": "To see when the dream last read a vault, whether a run is going, and how much each changed.",
       "input": "(nothing)",
-      "output": "{ available, starts, runs: [{ id, status: running | completed | failed | stopped, error, ended_by, started_at, ended_at, documents_read, pages_changed, findings: { new, resolved } }] }",
+      "output": "{ available, starts, credit: { state: open | used | over, left, total (dollars), ends_at } | null, runs: [{ id, status: running | completed | failed | stopped, error, ended_by, started_at, ended_at, documents_read, pages_changed, findings: { new, resolved } }] }",
       "example": "curl -s -H \"$AUTH\" -H \"$CLIENT\" \"$BASE/vaults/$VAULT_ID/runs\" | jq '.runs[0]'"
     }
   },
@@ -1347,7 +1347,7 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "skill": {
       "whenToUse": "To follow a run that is going, or to see which documents, pages and findings a finished one changed.",
       "input": "(nothing)",
-      "output": "the run as docs_listRuns gives it, with progress: { stage, done, total } | null, changes: { documents: [{ id, title }], pages: [{ id, title, status }], findings: [id] } and failed: [{ id, title, error }]",
+      "output": "the run as docs_listRuns gives it, with waiting: true while other vaults' runs are before it, progress: { stage, done, total } | null, changes: { documents: [{ id, title }], pages: [{ id, title, status }], findings: [id] } and failed: [{ id, title, error }]",
       "example": "curl -s -H \"$AUTH\" -H \"$CLIENT\" \"$BASE/vaults/$VAULT_ID/runs/$RUN_ID\" | jq '.changes'"
     }
   },

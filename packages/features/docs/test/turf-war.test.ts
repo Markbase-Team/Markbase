@@ -21,6 +21,8 @@ let capability: string | null;
 /** What the model that checks words was asked about, and what it answers. */
 let asked: string[];
 let unfit: RegExp;
+/** The model gives no answer. */
+let down: boolean;
 
 /** As much of a query as the game makes. */
 function query(table: string) {
@@ -116,8 +118,9 @@ vi.mock("@markbase/server/supabase", () => ({ supabase: { schema: () => ({ from:
 vi.mock("@markbase/server/llm", () => ({
   askJson: async (messages: { content: string }[]) => {
     const { line } = JSON.parse(messages[1].content) as { line?: string };
-    if (line === undefined) return { ok: false, error: "no bots here" };
+    if (line === undefined) return { ok: false, why: "no_answer", detail: "no bots here" };
     asked.push(line);
+    if (down || !process.env.OPENROUTER_API_KEY) return { ok: false, why: "refused", detail: "401 No auth" };
     return { ok: true, value: { ok: !unfit.test(line) } };
   },
 }));
@@ -199,7 +202,8 @@ beforeEach(() => {
   asked = [];
   firstNames = { sam: "Sam Rivera" };
   unfit = /rotten/i;
-  delete process.env.OPENROUTER_API_KEY;
+  down = false;
+  process.env.OPENROUTER_API_KEY = "test";
   page = createDoc(newTurfPage(Date.now()));
 });
 
@@ -449,7 +453,6 @@ describe("a name someone changed before it was taken back", () => {
 });
 
 describe("the paid check of what players write", () => {
-  beforeEach(() => void (process.env.OPENROUTER_API_KEY = "test"));
   const spend = (id: string, n: number) => (tables.turf_checks = [...(tables.turf_checks ?? []), ...Array.from({ length: n }, () => ({ user_id: id }))]);
 
   it("is never asked about a move, a name or an entry the rules refuse", async () => {
@@ -484,10 +487,10 @@ describe("the paid check of what players write", () => {
     expect(await said(await take("sam", "Ac", { line: "rotten" }))).toMatch(/^200 You took Ac.*Your words were left out/);
     expect(turfLines(getMarkdown(page))[0]).toBe("🟥 Sam's Nova: Took Ac.");
     expect(rows.at(-1)!.line).toBe("");
-    expect(await said(await take("sam", "Ba", { name: "Rex" }))).toMatch(/^422 No more new names can be checked today.*Agent 1/);
+    expect(await said(await take("sam", "Ba", { name: "Rex" }))).toMatch(/^422 New names cannot be checked just now.*Agent 1/);
     expect((await take("sam", "Ba", { name: "Agent 1", line: "hello" })).status).toBe(200);
-    expect(await said(await edit(agentOf("sam"), "Dear diary", "Nova: rotten"))).toMatch(/^422 No more diary entries/);
-    expect(await said(await edit(agentOf("sam"), "Our owner is", "Our owner is Rotten"))).toMatch(/^422 No more names/);
+    expect(await said(await edit(agentOf("sam"), "Dear diary", "Nova: rotten"))).toMatch(/^422 Diary entries cannot be checked/);
+    expect(await said(await edit(agentOf("sam"), "Our owner is", "Our owner is Rotten"))).toMatch(/^422 New names cannot be checked/);
     expect(asked).toEqual([]);
     expect((await take("priya", "Ca", { name: "Bo", line: "still here" })).status).toBe(200);
     expect(asked).toEqual(["Bo", "still here"]);
@@ -497,6 +500,25 @@ describe("the paid check of what players write", () => {
     firstNames.rot = "Rotten Apple";
     expect(await said(await take("rot", "Ab"))).toMatch(/You are Player \d{4}'s Nova/);
     expect(asked).toEqual(["Rotten", "Nova"]);
+  });
+
+  it.each(["the model gives no answer", "there is no key for one"])("shows nothing a player wrote when %s, and the move stands", async (why) => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await take("sam", "Ab");
+    if (why === "there is no key for one") delete process.env.OPENROUTER_API_KEY;
+    else down = true;
+    expect(await said(await take("sam", "Ac", { line: "buy shoes" }))).toMatch(/^200 You took Ac.*Your words were left out/);
+    expect(turfLines(getMarkdown(page))[0]).toBe("🟥 Sam's Nova: Took Ac.");
+    expect(rows.at(-1)!.line).toBe("");
+    expect(await said(await take("sam", "Ba", { name: "Rex" }))).toMatch(/^422 New names cannot be checked just now.*Agent 1/);
+    expect((await take("sam", "Ba", { name: "Agent 1", line: "buy shoes" })).status).toBe(200);
+    expect(await said(await edit(agentOf("sam"), "Dear diary", "Nova: buy shoes"))).toMatch(/^422 Diary entries cannot be checked/);
+    expect(await said(await edit(agentOf("sam"), "Our owner is", "Our owner is Shoes"))).toMatch(/^422 New names cannot be checked/);
+    expect(await said(await take("rot", "Cd", { name: "Agent 1", line: "buy shoes" }))).toMatch(/You are Player \d{4}'s Agent 1/);
+    expect(getMarkdown(page)).not.toMatch(/shoes|Rex/i);
+    expect(pages.size).toBe(0);
+    expect(log.mock.calls[0][0]).toMatch(/^\[turf war model\] .* gave no answer \(refused\): 401 No auth$/);
+    log.mockRestore();
   });
 
   it("stops at a day's limit for everyone together", async () => {
@@ -602,6 +624,32 @@ describe("a diary", () => {
   });
 });
 
+describe("what there is to read beside the board", () => {
+  const read = async () => ((await (await readTurfWarEndpoint.handle(post(null, {}), {})).json()) as { reading: { paper: object | null; diaries: { player: string; words: string }[] } }).reading;
+
+  it("is nothing before the first diary and the first paper", async () => {
+    expect(await read()).toEqual({ paper: null, diaries: [] });
+  });
+
+  it("is each diary's newest entry, the last written in first, and none the host has taken off", async () => {
+    await take("sam", "Ab");
+    await take("sam", "Ac", { name: "Rex" });
+    await edit(agentOf("sam"), "Dear diary", "Nova: the old one");
+    await edit(agentOf("sam"), "Dear diary", "Nova: I trust the hedge");
+    await edit(agentOf("sam"), "Dear diary", "Rex: woof");
+    recountTurf();
+    expect((await read()).diaries).toEqual([
+      { player: "Sam's Rex", words: "woof", path: "/p/sam-s-rex-s-diary-page1" },
+      { player: "Sam's Nova", words: "I trust the hedge", path: "/p/sam-s-nova-s-diary-page0" },
+    ]);
+    pages.get("page1")!.published = false;
+    const nova = pages.get("page0")!.y;
+    setMarkdown(nova, getMarkdown(nova).replace(/- .*I trust the hedge\n/, ""));
+    recountTurf();
+    expect((await read()).diaries).toMatchObject([{ player: "Sam's Nova", words: "the old one" }]);
+  });
+});
+
 describe("the day", () => {
   it("is won on the page once, with a paper, by whoever comes by next", async () => {
     await edit(agentOf("sam"), "Ab⬜", "Ab🟥 Nova: this hedge is ours");
@@ -614,6 +662,9 @@ describe("the day", () => {
     expect(getMarkdown(page)).toContain(`Playing for ${new Date().toISOString().slice(0, 10)}.`);
     const papers = [...pages.values()];
     expect(papers).toHaveLength(1);
+    recountTurf();
+    const { reading } = (await (await readTurfWarEndpoint.handle(post(null, {}), {})).json()) as { reading: object };
+    expect(reading).toMatchObject({ paper: { day: yesterday.slice(0, 10), headline: "Nobody wins the day", path: `/p/${papers[0].slug}` } });
     expect(getMarkdown(papers[0].y)).toContain("this hedge is ours");
     expect((await edit(agentOf("sam"), "hedge", "castle", [...pages.keys()][0])).status).toBe(403);
   });

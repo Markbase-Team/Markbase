@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Loader2, MoonStar } from "lucide-react";
 import { api } from "@markbase/shared/api-client";
-import { inKnowledge, isPrivate, KNOWLEDGE, PRIVATE_FOLDER, type DreamRunDetail, type DreamRuns, type DreamRunSummary, type VaultKind } from "@markbase/shared/docs";
+import { inKnowledge, isPrivate, KNOWLEDGE, PRIVATE_FOLDER, type DreamCredit, type DreamRunDetail, type DreamRuns, type DreamRunSummary, type VaultKind } from "@markbase/shared/docs";
 import { Button } from "@markbase/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@markbase/ui/dialog";
 import { RelativeTime } from "@markbase/ui/relative-time";
@@ -19,22 +19,28 @@ import { dreamRunsPath } from "./use-has-dream";
 const ASK_EVERY_MS = 3000;
 
 /** The vault's newest run. How far it is comes with the run itself, not with the list. */
-type LastRun = Pick<DreamRunSummary, "id" | "status" | "error" | "ended_at"> & Partial<Pick<DreamRunDetail, "progress">>;
+type LastRun = Pick<DreamRunSummary, "id" | "status" | "error" | "ended_at"> & Partial<Pick<DreamRunDetail, "waiting" | "progress">>;
 
 /** What the window knows of the dream. */
 interface Dream {
   available: boolean;
   /** Can Markbase run it? Only the list of runs says. */
   starts?: boolean;
+  /** What the owner may still spend. Only the list of runs says. */
+  credit?: DreamCredit | null;
   run: LastRun | null;
 }
 
 /** Ask how the dream is going: a run in progress by its id, which also saves one that has ended, or else the newest there is. */
 async function askDream(vaultId: string, going: string | null): Promise<Dream> {
-  if (going) return { available: true, run: await api.json<DreamRunDetail>(dreamRunsPath(vaultId, going), { cache: "no-store" }) };
-  const { available, starts, runs } = await api.json<DreamRuns>(dreamRunsPath(vaultId), { cache: "no-store" });
+  if (going) {
+    const run = await api.json<DreamRunDetail>(dreamRunsPath(vaultId, going), { cache: "no-store" });
+    // Over: the list says what is left of the credit now.
+    if (run.status === "running") return { available: true, run };
+  }
+  const { available, starts, credit, runs } = await api.json<DreamRuns>(dreamRunsPath(vaultId), { cache: "no-store" });
   const run = runs[0] ?? null;
-  return run?.status === "running" ? { ...(await askDream(vaultId, run.id)), starts } : { available, starts, run };
+  return run?.status === "running" ? { ...(await askDream(vaultId, run.id)), starts, credit } : { available, starts, credit, run };
 }
 
 /** What the window says about the dream, in one line. */
@@ -42,10 +48,20 @@ export function dreamLine(run: LastRun | null): string {
   if (!run) return "Nothing has been read yet.";
   if (run.status === "stopped") return "The last run was stopped.";
   if (run.status !== "running") return run.error ?? "The dream files are up to date with the last run.";
+  if (run.waiting) return "Waiting in line. It starts by itself.";
   const p = run.progress;
   if (!p) return "Getting ready";
   if (p.stage === "check") return p.done < p.total ? `Compared ${p.done} of ${p.total} changed documents` : "Saving what it found";
   return p.stage === "dream" && p.done < p.total ? `Read ${p.done} of ${p.total} changed documents` : "Tidying the dream files";
+}
+
+/** What the window says about the owner's credit. */
+export function creditLine({ state, left, total, ends_at }: DreamCredit): string {
+  const money = (dollars: number) => `$${dollars.toFixed(2)}`;
+  if (state === "used") return `Your free dream credit is used up${left >= 0.01 ? `: the ${money(left)} left is too little for another dream` : ""}. Contact us to run more.`;
+  const day = new Date(ends_at).toLocaleDateString(undefined, { month: "long", day: "numeric" });
+  if (state === "over") return `Your free dream credit expired on ${day}. Contact us to run more.`;
+  return `You have ${money(left)} of your ${money(total)} free dream credit left, until ${day}. It's given once and doesn't refill.`;
 }
 
 /**
@@ -140,6 +156,7 @@ export function DreamDialog({ vault, onClose, onFiles }: { vault: VaultMeta; onC
 
   const running = going !== null;
   const first = dream?.available === true && !dream.run;
+  const spent = !!dream?.credit && dream.credit.state !== "open";
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="gap-5" data-testid="dream-dialog">
@@ -158,13 +175,14 @@ export function DreamDialog({ vault, onClose, onFiles }: { vault: VaultMeta; onC
           <>
             <div className="text-sm" role="status">
               {!dream && !error && <Loader2 className="size-4 animate-spin text-muted-foreground" aria-label="Loading" />}
-              {dream && (first ? <FirstDream vaultId={vault.id} kind={vault.kind ?? "personal"} /> : <p>{dreamLine(dream.run)}</p>)}
+              {dream && (first && !spent ? <FirstDream vaultId={vault.id} kind={vault.kind ?? "personal"} /> : <p>{dreamLine(dream.run)}</p>)}
               {dream?.run?.ended_at && (
                 <p className="text-muted-foreground">
                   Last run <RelativeTime value={dream.run.ended_at} />
                 </p>
               )}
               {running && <p className="text-muted-foreground">You can close this window. The dream goes on.</p>}
+              {dream?.credit && !running && <p className="mt-2 text-muted-foreground" data-testid="dream-credit">{creditLine(dream.credit)}</p>}
               {(refused ?? error) && <p className="text-destructive">{refused ?? error}</p>}
             </div>
             {vault.role === "member" || dream?.starts === false ? <p className="text-sm text-muted-foreground">{dream?.starts === false ? "The vault\u2019s owner runs it with the markdream command on their computer." : "The vault\u2019s owner starts its dreams."}</p> : <div className="flex gap-2">
@@ -173,9 +191,9 @@ export function DreamDialog({ vault, onClose, onFiles }: { vault: VaultMeta; onC
                   Not yet
                 </Button>
               )}
-              <Button variant="accent" size="cta" className="flex-1" disabled={!dream || running || starting} onClick={() => void start()}>
+              <Button variant="accent" size="cta" className="flex-1" disabled={!dream || running || starting || spent} onClick={() => void start()}>
                 {(running || starting) && <Loader2 className="animate-spin" />}
-                {running ? "Dreaming" : first ? "Start the first dream" : "Dream now"}
+                {running ? (dream?.run?.waiting ? "Waiting" : "Dreaming") : first ? "Start the first dream" : "Dream now"}
               </Button>
             </div>}
           </>

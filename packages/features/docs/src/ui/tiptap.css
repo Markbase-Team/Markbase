@@ -244,6 +244,11 @@ a[href^="agent:"] {
   background: var(--muted);
 }
 
+/* The brackets of one an agent is typing: it is a title once it is typed. */
+.ProseMirror .wikilink-syntax {
+  display: none;
+}
+
 /* Citations `[title](doc): "quote"` (agent memory cites every line this way).
    The link reads as a small source chip and the quote hides behind it, shown as
    the chip's tooltip, until the caret is on the citation. Plain markdown
@@ -484,13 +489,15 @@ a[href^="agent:"] {
   text-decoration: underline dotted var(--muted-foreground);
   text-underline-offset: 3px;
 }
-.ProseMirror .doc-change-ins {
+/* A link reads as a title, which stands beside its hidden source: marked as added when the source is. */
+.ProseMirror .doc-change-ins,
+.ProseMirror .wikilink:has(+ .wikilink-source.doc-change-ins) {
   color: #166534;
   background-color: #dcfce7;
   border-radius: 3px;
   padding: 0 1px;
 }
-.dark .ProseMirror .doc-change-ins {
+.dark .ProseMirror :is(.doc-change-ins, .wikilink:has(+ .wikilink-source.doc-change-ins)) {
   color: #86efac;
   background-color: rgba(34, 197, 94, 0.2);
 }

@@ -118,27 +118,34 @@ describe("askJson", () => {
 
   it("is refused with no key, without asking", async () => {
     delete process.env.OPENROUTER_API_KEY;
-    expect(await ask()).toEqual({ ok: false, why: "refused" });
+    expect(await ask()).toMatchObject({ ok: false, why: "refused" });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it.each([401, 402, 403])("is refused on %i, at once", async (status) => {
     fetchMock.mockResolvedValueOnce(new Response("no", { status }));
-    expect(await ask()).toEqual({ ok: false, why: "refused" });
+    expect(await ask()).toMatchObject({ ok: false, why: "refused" });
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("says why there was no answer, in the provider's words and without the key", async () => {
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ error: { message: "Insufficient credits" } }), { status: 402 }));
+    expect(await ask()).toEqual({ ok: false, why: "refused", detail: "402 Insufficient credits" });
+    fetchMock.mockRejectedValue(new Error("ECONNRESET"));
+    expect(await ask()).toEqual({ ok: false, why: "unreachable", detail: "ECONNRESET" });
   });
 
   it("has no answer to a bad request", async () => {
     fetchMock.mockResolvedValueOnce(new Response("too long", { status: 400 }));
-    expect(await ask()).toEqual({ ok: false, why: "no_answer" });
+    expect(await ask()).toMatchObject({ ok: false, why: "no_answer" });
   });
 
   it("is unreachable when the provider keeps failing or cannot be reached", async () => {
     fetchMock.mockImplementation(async () => new Response("boom", { status: 503 }));
-    expect(await ask()).toEqual({ ok: false, why: "unreachable" });
+    expect(await ask()).toMatchObject({ ok: false, why: "unreachable" });
     fetchMock.mockReset();
     fetchMock.mockRejectedValue(new Error("ECONNRESET"));
-    expect(await ask()).toEqual({ ok: false, why: "unreachable" });
+    expect(await ask()).toMatchObject({ ok: false, why: "unreachable" });
   });
 
   it("has no answer when the last try was reached and said nothing usable", async () => {
@@ -146,7 +153,7 @@ describe("askJson", () => {
       .mockResolvedValueOnce(new Response("boom", { status: 503 }))
       .mockResolvedValueOnce(OK(""))
       .mockResolvedValueOnce(OK("not json"));
-    expect(await ask()).toEqual({ ok: false, why: "no_answer" });
+    expect(await ask()).toMatchObject({ ok: false, why: "no_answer" });
   });
 
   it("is unreachable when it was reached once and then went away", async () => {
@@ -154,6 +161,6 @@ describe("askJson", () => {
       .mockResolvedValueOnce(OK("not json"))
       .mockResolvedValueOnce(new Response("slow down", { status: 429 }))
       .mockRejectedValueOnce(new Error("ECONNRESET"));
-    expect(await ask()).toEqual({ ok: false, why: "unreachable" });
+    expect(await ask()).toMatchObject({ ok: false, why: "unreachable" });
   });
 });
