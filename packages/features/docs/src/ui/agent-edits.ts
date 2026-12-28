@@ -23,14 +23,14 @@ export function watchEdits(doc: Y.Doc, heard: (edits: WholeEdit[], live: boolean
   return () => doc.off("afterTransaction", onDone);
 }
 
-/** What differs between two documents: from `from`, what ended at `oldTo` now ends at `to`. */
+/** What differs between two documents: from `from` (in the old one), what ended at `oldTo` now ends at `to`. */
 export interface Change {
   from: number;
   oldTo: number;
   to: number;
 }
 
-export function changeBetween(before: PMNode, after: PMNode): Change | null {
+function changeBetween(before: PMNode, after: PMNode): Change | null {
   const from = before.content.findDiffStart(after.content);
   const end = before.content.findDiffEnd(after.content);
   if (from === null || end === null) return null;
@@ -142,17 +142,20 @@ export interface Place {
   to: number;
 }
 
-/** Where each agent's edit stands in `shown`, the document on screen, in the shared schema. */
+/**
+ * Where each agent's edit stands in `shown`, the document on screen, in the
+ * shared schema. An edit that changed several passages is a place for each:
+ * the agent did not write what is between them.
+ */
 export function placesOf(edits: readonly WholeEdit[], shown: PMNode): Place[] {
   let places: Place[] = [];
   let text: string | null = null;
   let doc = shown;
-  const step = (next: PMNode): Change | null => {
-    const change = changeBetween(doc, next);
+  const step = (next: PMNode): Change[] => {
     const changes = changesBetween(doc, next);
     places = places.map((p) => ({ ...p, from: carry(p.from, changes), to: carry(p.to, changes) }));
     doc = next;
-    return change;
+    return changes;
   };
   for (const e of edits) {
     if (e.before !== text) {
@@ -160,9 +163,15 @@ export function placesOf(edits: readonly WholeEdit[], shown: PMNode): Place[] {
       if (text === null) doc = before;
       else step(before);
     }
-    const change = step(markdownToDoc(e.after));
+    const changes = step(markdownToDoc(e.after));
     text = e.after;
-    if (change && e.byAgent) places.push({ who: e.writer, ...wholeWords(doc, change) });
+    if (!e.byAgent) continue;
+    // A change starts where it did in the old text: the ones before it moved that.
+    let by = 0;
+    for (const c of changes) {
+      places.push({ who: e.writer, ...wholeWords(doc, { from: c.from + by, to: c.to }) });
+      by = c.to - c.oldTo;
+    }
   }
   // What the person here typed since is not in any version yet.
   step(shown);
@@ -170,7 +179,7 @@ export function placesOf(edits: readonly WholeEdit[], shown: PMNode): Place[] {
 }
 
 /** The change out to whole words where it starts or ends inside one: "draft" to "daft" is a word written, not a letter gone. */
-function wholeWords(doc: PMNode, { from, to }: Change): { from: number; to: number } {
+function wholeWords(doc: PMNode, { from, to }: Pick<Change, "from" | "to">): { from: number; to: number } {
   const beside = (pos: number): [string, string] => {
     const { parent, parentOffset } = doc.resolve(pos);
     if (!parent.isTextblock) return ["", ""];

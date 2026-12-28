@@ -17,7 +17,9 @@ vi.mock("@markbase/docs/server", () => ({
   getPublishedTabs: async (slug: string) =>
     slug === "launch-plan-abc" ? published : slug === "one-image" ? { ...published, tabs: [{ id: "t9", title: "Pic", content: "![a](assets/a.gif)" }] }
     : slug === "one-video" ? { ...published, tabs: [{ id: "t8", title: "Clip", content: "![x](assets/clip.mp4)" }] }
+    : slug === "linked" ? { ...published, tabs: [{ id: "t7", title: "Launch", content: "See [[pricing]] and [[secret-plan]]." }] }
     : null,
+  publishedLinks: async () => (name: string) => (name === "pricing" ? { title: "Pricing and billing", href: "/p/pricing-1" } : null),
   getUserDisplay: async () => ({ name: "Jessie" }),
 }));
 vi.mock("@markbase/docs/ui/tiptap.css", () => ({}));
@@ -47,6 +49,14 @@ describe("the published page", () => {
     expect(data.isPartOf).toEqual({ "@type": "WebSite", name: "Markbase", url: "https://markbase.so" });
     const metadata = await generateMetadata({ params: Promise.resolve({ slug: "launch-plan-abc" }) });
     expect(metadata.alternates).toEqual({ canonical: "/p/launch-plan-abc", types: { "text/markdown": "/p/launch-plan-abc.md" } });
+  });
+});
+
+describe("the published page's links", () => {
+  it("opens a page that is published too, by its title, and only names one that is not", async () => {
+    const { default: PublishedDocPage } = await import("@/app/p/[slug]/page");
+    const html = renderToStaticMarkup(await PublishedDocPage({ params: Promise.resolve({ slug: "linked" }) }));
+    expect(html).toContain('See <a href="/p/pricing-1" class="wikilink">Pricing and billing</a> and secret-plan.');
   });
 });
 

@@ -2,8 +2,10 @@
 
 import { intentFromClick, type OpenIntent } from "@markbase/shared/docs/workspace-tabs";
 
-import { useCallback,
+import {
   forwardRef,
+  useCallback,
+  useContext,
   useEffect,
   useImperativeHandle,
   useMemo,
@@ -55,7 +57,7 @@ import { useCrdtSync } from "./use-crdt-sync";
 import { YUndo } from "./y-undo";
 import { BareLinks } from "./bare-links";
 import { INPUT_RULES, TypedMarkdown } from "./typed-markdown";
-import { WikiLink, type OpenWikiLink } from "./wiki-link";
+import { LinkTitles, WikiLink, type OpenWikiLink } from "./wiki-link";
 import { CitationChip, citationAt } from "./citation-chip";
 import { useVaultMedia } from "./use-vault-media";
 import { isLocalDocId } from "./local-file-crdt";
@@ -288,6 +290,8 @@ export const DocEditor = forwardRef<
   const onSelectionChangeRef = useLatest(onSelectionChange);
   const onTitleChangeRef = useLatest(onTitleChange);
   const onOpenWikiLinkRef = useLatest(onOpenWikiLink);
+  const linkTitle = useContext(LinkTitles);
+  const linkTitleRef = useLatest(linkTitle);
   // Where external links go — the browser, or on the desktop the shell, which
   // is the only thing that can follow a `file://` link from an http: page. A
   // ref, because the click handler below is captured once by the editor.
@@ -348,6 +352,7 @@ export const DocEditor = forwardRef<
     (target: string, intent: OpenIntent) => onOpenWikiLinkRef.current?.(target, intent),
     [onOpenWikiLinkRef]
   );
+  const titleOfLink = useCallback((target: string) => linkTitleRef.current(target), [linkTitleRef]);
 
   const followLink = useCallback(
     (href: string, intent: OpenIntent, quote?: string) => {
@@ -408,7 +413,7 @@ export const DocEditor = forwardRef<
       // ⌘Z/⌘⇧Z → the bound doc's Y.UndoManager (PM history is off).
       YUndo.configure({ getManager: getUndoManager }),
       // `[[wiki-link]]` → ⌘/Ctrl+click opens the referenced doc.
-      WikiLink.configure({ onNavigate: navigateWikiLink }),
+      WikiLink.configure({ onNavigate: navigateWikiLink, titleOf: titleOfLink }),
       // A bare https://… is drawn as a link.
       BareLinks,
       LinkShortcut.configure({ onOpen: openLinkBox }),
@@ -571,6 +576,11 @@ export const DocEditor = forwardRef<
   useEffect(() => {
     if (editor) setAgentsHere(editor, agents);
   }, [editor, agents]);
+
+  // The vault's titles arrived or changed: its links are drawn again.
+  useEffect(() => {
+    if (editor && !editor.isDestroyed) editor.view.updateState(editor.state);
+  }, [editor, linkTitle]);
 
   const contradicted = conflicts?.conflicts;
   const chooseConflict = conflicts?.choose;

@@ -35,10 +35,21 @@ function escapeHtml(s) {
     .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
 
+function unescapeHtml(s) {
+  return s.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+}
+
 /* The address, if it is one a card may ask the host to open; else "". */
 function safeHref(url) {
   var u = String(url == null ? "" : url).trim();
   return /^(https?:\/\/|mailto:)/i.test(u) ? u : "";
+}
+
+/* Where [[name]] opens, by name: { title, url }. Set for each document drawn. */
+var wikiLinks = {};
+function setWikiLinks(links) {
+  wikiLinks = Object.create(null);
+  (Array.isArray(links) ? links : []).forEach(function (l) { if (l && typeof l.name === "string") wikiLinks[l.name] = l; });
 }
 
 /* Inline markdown, on text that is NOT yet escaped. */
@@ -54,10 +65,18 @@ function renderInline(text) {
     var s = escapeHtml(part);
     /* images are not loaded: their text stands in for them */
     s = s.replace(/!\[([^\]]*)\]\(((?:[^()\s]|\([^()\s]*\))+)[^)]*\)/g, function (_m, alt) { return alt; });
+    /* [[name]], [[name#heading]] and [[name|words]]: the document's title, or the words */
+    s = s.replace(/\[\[([^\[\]\n]+?)\]\]/g, function (_m, inner) {
+      var bar = inner.indexOf("|");
+      var name = (bar < 0 ? inner : inner.slice(0, bar)).split(/#(?!39;)/)[0].trim();
+      var link = wikiLinks[unescapeHtml(name)];
+      var words = (bar < 0 ? "" : inner.slice(bar + 1).trim()) || (link ? escapeHtml(link.title) : name);
+      var href = link ? safeHref(link.url) : "";
+      return href ? '<a data-href="' + escapeHtml(href) + '" role="link" tabindex="0">' + words + "</a>" : words;
+    });
     s = s.replace(/\[([^\]]+)\]\(((?:[^()\s]|\([^()\s]*\))+)[^)]*\)/g, function (_m, label, url) {
       /* the address was escaped with the rest; undo that to judge it, then escape it again */
-      var raw = url.replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
-      var href = safeHref(raw);
+      var href = safeHref(unescapeHtml(url));
       return href ? '<a data-href="' + escapeHtml(href) + '" role="link" tabindex="0">' + label + "</a>" : label;
     });
     s = s.replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>");

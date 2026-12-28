@@ -185,6 +185,7 @@ function readText(id) {
     var doc = result.data && result.data.doc;
     if (!doc) throw new Error("unread");
     var text = withoutTitle(doc.content, doc.title);
+    setWikiLinks(result.data.links);
     return { html: text.trim() ? renderMarkdown(text) : '<p class="muted">This document is empty.</p>' };
   }).catch(function () {
     return { error: "The document could not be read here. Open it in Markbase." };

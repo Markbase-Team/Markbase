@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { diffCounts, diffSegments, diffTokens } from "../../src/docs/diff";
+import { diffCounts, diffSegments, diffToRead, diffTokens } from "../../src/docs/diff";
 
 describe("diffCounts", () => {
   it("counts words added and removed", () => {
@@ -51,5 +51,21 @@ describe("diffTokens", () => {
       { value: "cut. ", added: false, removed: false },
       { value: "Then ship.", added: true, removed: false },
     ]);
+  });
+});
+
+describe("diffToRead", () => {
+  const read = (a: string, b: string) => diffToRead(a, b).map((s) => (s.removed ? `-${s.value}` : s.added ? `+${s.value}` : s.value));
+
+  it("does not cut a rewritten sentence in two at a word the new one happens to have", () => {
+    const now = "The budget is 400 euros a person. Train tickets do not count.";
+    expect(read("The budget is not decided yet.", now)).toEqual(["The budget is ", "-not decided yet.", "+400 euros a person. Train tickets do not count."]);
+  });
+
+  it("keeps a word between small changes, among additions alone, and two words or more", () => {
+    expect(read("one and two", "1 and 2")).toEqual(["-one ", "+1 ", "and ", "-two", "+2"]);
+    expect(read("budget", "the whole new budget was approved today")).toEqual(["+the whole new ", "budget ", "+was approved today"]);
+    expect(read("something longer we build something longer", "another thing entirely we build another thing entirely")).toContain("we build ");
+    expect(read("", "")).toEqual([]);
   });
 });

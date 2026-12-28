@@ -88,6 +88,7 @@ function draw(result) {
     root.innerHTML = '<p class="state error">' + escapeHtml(result.error || "There is no document in this answer.") + "</p>";
     return;
   }
+  setWikiLinks(result.data.links);
   var full = mb.mode() === "fullscreen";
   var facts = [];
   /* counted from 1, as the app shows them; the API counts from 0 */

@@ -67,7 +67,7 @@ export {
   type AnchoredEdit,
   type AnchoredEditPath,
 } from "./agent";
-export { diffCounts, diffSegments, diffTokens, isRewritten, type DiffSegment } from "./diff";
+export { diffCounts, diffSegments, diffToRead, diffTokens, isRewritten, type DiffSegment } from "./diff";
 export { changeLines, withConflicts, type ChangeLine, type ChangesAnswer, type DocChangeLines } from "./change-lines";
 export {
   DOC_ENDPOINTS,
@@ -220,6 +220,7 @@ export {
   type Move,
   type WholeEdit,
 } from "./live-writers";
+export * from "./turf-war";
 export {
   addAgentReads,
   mergeAgentReads,
