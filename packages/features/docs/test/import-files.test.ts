@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { strToU8, zipSync } from "fflate";
 
 const json = vi.fn();
-vi.mock("@markbase/shared/api-client", () => ({ api: { json: (...a: [string, RequestInit]) => json(...a) } }));
+vi.mock("@markbase/shared/api-client", async (original) => ({ ...(await original<typeof import("@markbase/shared/api-client")>()), api: { json: (...a: [string, RequestInit]) => json(...a) } }));
 
 const { createNotes, notesFromPick, readPickedFolder, readZip } = await import("../src/ui/import-files");
 
@@ -60,6 +60,20 @@ describe("createNotes", () => {
       "/api/v1/docs",
       expect.objectContaining({ method: "POST", body: JSON.stringify({ title: "A", content: "# A", path: "A.md", vault_id: "v1" }) })
     );
+  });
+
+  it("says why, and stops asking once the account is full", async () => {
+    const { ApiError } = await import("@markbase/shared/api-client");
+    json.mockImplementation(async (_url: string, init?: RequestInit) => {
+      if (String(init?.body).includes("Long")) throw new ApiError("Too long.", 413);
+      if (String(init?.body).includes("Full")) throw new ApiError("You have 200 documents.", 409);
+      return {};
+    });
+    const notes = (titles: string[]) => titles.map((t) => ({ path: `${t}.md`, title: t, content: "" }));
+    expect(await createNotes("v1", notes(["Long", "B", "C"]), () => {})).toEqual({ created: 2, total: 3, reason: "Too long." });
+    json.mockClear();
+    expect(await createNotes("v1", notes(Array(50).fill("Full")), () => {})).toEqual({ created: 0, total: 50, reason: "You have 200 documents." });
+    expect(json.mock.calls.length).toBeLessThanOrEqual(4);
   });
 
   it("does nothing for no notes", async () => {

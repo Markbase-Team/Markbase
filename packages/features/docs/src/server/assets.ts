@@ -161,6 +161,7 @@ export async function startAssetUpload(vaultId: string): Promise<{ uploadId: str
  * File a direct upload: move it to its content address and index it at `path`.
  * Null when nothing arrived under this id. The hash is worked out here from the
  * stored bytes, never taken from the caller: it is what the object is named by.
+ * `room` is told how many bytes arrived; when it throws, they are dropped.
  */
 export async function finishAssetUpload(input: {
   vaultId: string;
@@ -168,6 +169,7 @@ export async function finishAssetUpload(input: {
   uploadId: string;
   path: string;
   contentType?: string;
+  room?: (bytes: number) => Promise<void>;
 }): Promise<AssetRow | null> {
   const bucket = supabase.storage.from(ASSET_BUCKET);
   const from = uploadKey(input.vaultId, input.uploadId);
@@ -175,6 +177,12 @@ export async function finishAssetUpload(input: {
   if (!blob) return null;
 
   const bytes = new Uint8Array(await blob.arrayBuffer());
+  try {
+    await input.room?.(bytes.byteLength);
+  } catch (e) {
+    await bucket.remove([from]);
+    throw e;
+  }
   const sha256 = hashBytes(bytes);
   const { error } = await bucket.move(from, objectKey(input.vaultId, sha256));
   if (error) {

@@ -2,8 +2,9 @@
 // export zip) and creating its notes in a vault. What the files become is
 // @markbase/shared/docs/import-notes; this is the browser half.
 
-import { api } from "@markbase/shared/api-client";
+import { api, ApiError } from "@markbase/shared/api-client";
 import { importedNotes, type ImportedNote, type ImportSource, type PickedFile } from "@markbase/shared/docs/import-notes";
+import { LIMIT_STATUS } from "@markbase/shared/limits";
 import { unzipSync } from "fflate";
 
 const MARKDOWN = /\.md$/i;
@@ -40,6 +41,8 @@ export async function notesFromPick(files: File[], source: ImportSource): Promis
 export interface ImportResult {
   created: number;
   total: number;
+  /** Why the first of the others didn't, when the server said. */
+  reason?: string;
 }
 
 /** Create each note in the vault, a few at a time, saying how far it has got. */
@@ -51,6 +54,7 @@ export async function createNotes(
   let next = 0;
   let done = 0;
   let created = 0;
+  let reason: string | undefined;
   const worker = async (): Promise<void> => {
     while (next < notes.length) {
       const note = notes[next++];
@@ -61,12 +65,16 @@ export async function createNotes(
           body: JSON.stringify({ title: note.title, content: note.content, path: note.path, vault_id: vaultId }),
         });
         created++;
-      } catch {
-        // Counted as not made; the rest carry on.
+      } catch (e) {
+        // Counted as not made; the rest carry on, unless none of them can be.
+        if (e instanceof ApiError) {
+          reason ??= e.message;
+          if (e.status === LIMIT_STATUS.documents) next = notes.length;
+        }
       }
       onProgress(++done);
     }
   };
   await Promise.all(Array.from({ length: Math.min(4, notes.length) }, worker));
-  return { created, total: notes.length };
+  return { created, total: notes.length, ...(reason && { reason }) };
 }

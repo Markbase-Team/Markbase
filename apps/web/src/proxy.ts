@@ -6,6 +6,9 @@ import {
   resolveCaller,
   type ReadSession,
 } from "@markbase/server/caller";
+import { countKeyRequest } from "@markbase/server/limits";
+import { afterResponse } from "@/lib/after-response";
+import { LIMIT_STATUS } from "@markbase/shared/limits";
 import {
   CALLER_HEADER,
   CALLER_HEADER_PREFIX,
@@ -239,6 +242,21 @@ export async function guard(
     return withCors(
       NextResponse.json({ error: "Cross-site write refused." }, { status: 403 })
     );
+  }
+
+  // How fast a key may call. Here and not where the key is resolved: the MCP
+  // server resolves it too, and then calls the API with it, which would count
+  // one tool call twice.
+  if (caller.via === "api_key") {
+    const over = await countKeyRequest(request.headers, caller.key, caller.ownerId, afterResponse);
+    if (over) {
+      return withCors(
+        NextResponse.json(over.refusal, {
+          status: LIMIT_STATUS.requests,
+          headers: { "Retry-After": String(over.retryAfter) },
+        })
+      );
+    }
   }
 
   headers.set(CALLER_HEADER, serializeCaller(forwardedCaller(caller)));

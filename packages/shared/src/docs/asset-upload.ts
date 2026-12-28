@@ -7,10 +7,15 @@
 // signed URL, and the API then files it: it hashes what arrived, and writes
 // the row. The caller sees one function either way.
 
+import { limitRefusalIn, type LimitKind, type LimitRefusal } from "../limits";
+
 /** Above this, a file goes straight to storage. Under 4.5 MB with room for the form around it. */
 export const DIRECT_UPLOAD_BYTES = 4 * 1024 * 1024;
 
-/** The most one file may hold: the `vault-assets` bucket's own limit. */
+/**
+ * The most one file may hold anywhere: the `vault-assets` bucket's own limit.
+ * The hosted Markbase allows less (../limits.ts), which its API says.
+ */
 export const MAX_ASSET_BYTES = 25 * 1024 * 1024;
 
 export interface AssetUpload {
@@ -32,13 +37,20 @@ export interface AssetUploadPorts {
 }
 
 export type AssetUploadResult =
-  | { ok: true; asset: { path: string; url: string | null } | null }
-  /** `reason` is a sentence for a person. */
-  | { ok: false; reason: string };
+  /** `notice` is a sentence for a person whose storage is nearly full. */
+  | { ok: true; asset: { path: string; url: string | null } | null; notice?: string }
+  /** `reason` is a sentence for a person; `limit` is the free limit the file met, if that is why. */
+  | { ok: false; reason: string; limit?: LimitKind };
 
 const megabytes = (bytes: number): string => `${Math.ceil(bytes / (1024 * 1024))} MB`;
 
-const refused = (name: string): AssetUploadResult => ({ ok: false, reason: `Couldn't upload ${name}. Try again.` });
+const failed = (name: string): AssetUploadResult => ({ ok: false, reason: `Couldn't upload ${name}. Try again.` });
+
+/** What the API said no with: a free limit in its own words, else that it failed. */
+async function refused(res: Response, name: string): Promise<AssetUploadResult> {
+  const limit = limitRefusalIn((await res.json().catch(() => null)) as Partial<LimitRefusal> | null);
+  return limit ? { ok: false, reason: limit.error, limit: limit.limit } : failed(name);
+}
 
 const postJson = (body: object): RequestInit => ({
   method: "POST",
@@ -47,9 +59,9 @@ const postJson = (body: object): RequestInit => ({
 });
 
 async function filed(res: Response, name: string): Promise<AssetUploadResult> {
-  if (!res.ok) return refused(name);
-  const { asset } = (await res.json()) as { asset?: { path: string; url: string | null } };
-  return { ok: true, asset: asset ?? null };
+  if (!res.ok) return refused(res, name);
+  const { asset, notice } = (await res.json()) as { asset?: { path: string; url: string | null }; notice?: string };
+  return { ok: true, asset: asset ?? null, ...(notice && { notice }) };
 }
 
 /** Upload one file into a vault. Throws only what the ports throw (no network). */
@@ -68,12 +80,12 @@ export async function uploadAssetFile(ports: AssetUploadPorts, file: AssetUpload
     return filed(await ports.api("/api/v1/assets", { method: "POST", body: form }), name);
   }
 
-  const started = await ports.api("/api/v1/assets/uploads", postJson({ vault_id: vaultId }));
-  if (!started.ok) return refused(name);
+  const started = await ports.api("/api/v1/assets/uploads", postJson({ vault_id: vaultId, name, size: data.size }));
+  if (!started.ok) return refused(started, name);
   const { upload_id, url } = (await started.json()) as { upload_id: string; url: string };
   const content_type = data.type || "application/octet-stream";
   const sent = await ports.storage(url, { method: "PUT", headers: { "content-type": content_type }, body: data });
-  if (!sent.ok) return refused(name);
+  if (!sent.ok) return failed(name);
   return filed(
     await ports.api("/api/v1/assets/uploads/finish", postJson({ vault_id: vaultId, upload_id, name, path, doc_id: docId, content_type })),
     name

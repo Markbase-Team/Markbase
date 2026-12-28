@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { ensureFirstVault } from "@markbase/docs/server";
-import { createApiKey } from "@markbase/server/api-keys";
+import { createApiKey, isAppKeyName } from "@markbase/server/api-keys";
 import { checkAuthorize, sealCode } from "@markbase/server/mcp-oauth";
 import { CONNECTOR_DEFAULT_CAPABILITY, pickedCapability } from "@/lib/capabilities";
 import { instanceUrl } from "@/lib/instance-url";
@@ -64,8 +64,10 @@ export async function POST(req: Request) {
     back.searchParams.set("error", "access_denied");
   } else {
     const capability = pickedCapability(form.get("capability"), CONNECTOR_DEFAULT_CAPABILITY);
+    // A client names itself, and may not pass for one of our own apps.
+    const name = `${checked.client.name} · ${new Date().toISOString().slice(0, 10)}`;
     const { token } = await createApiKey({
-      name: `${checked.client.name} · ${new Date().toISOString().slice(0, 10)}`,
+      name: isAppKeyName(name) ? `Connector ${name}` : name,
       ownerId: user.id,
       ownerEmail: user.email ?? null,
       capability: capability === "owner" ? null : capability,

@@ -20,6 +20,7 @@ import {
   readDocCrdt,
   saveView,
   isInVault,
+  roomForDocument,
   teamDocs,
   ensureDefaultVault,
   type SignedInActor,
@@ -143,7 +144,12 @@ export const saveViewEndpoint = endpoint({
   if (typeof body.name !== "string" || !body.name) return json({ error: "name is required" }, 400);
   const vaultId = typeof body.vault_id === "string" && body.vault_id ? body.vault_id : (await ensureDefaultVault(a.actor.userId)).id;
   if (!(await isInVault(vaultId, a.actor.userId))) return json({ error: "You're not in that vault." }, 403);
-  const saved = await saveView({ actor: a.actor, vaultId, spec: parsed.spec });
+  const saved = await saveView({
+    actor: a.actor,
+    vaultId,
+    spec: parsed.spec,
+    beforeCreate: () => roomForDocument(req.headers, vaultId, a.actor.userId),
+  });
   return json({ name: parsed.spec.name, id: saved.id, vault_id: vaultId, created: saved.created }, saved.created ? 201 : 200);
 });
 

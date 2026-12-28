@@ -50,6 +50,7 @@ import { AgentLauncherProvider } from "./agent-launcher";
 import { isDesktopApp } from "@markbase/shared/host";
 import { useIsMobile } from "@markbase/ui/use-mobile";
 import { isEditableTarget } from "@markbase/ui/utils";
+import { toastNotice, toastRefusal } from "./limit-toast";
 import { DocsPortsProvider, type DocsPorts, type VaultsPort } from "./ports";
 
 /** How long a first-sync banner may go without a progress tick before it is
@@ -774,14 +775,20 @@ export function DocsShell({
             vault_id: focusedVaultId ?? undefined,
           }),
         });
-        if (res.ok) {
-          const { doc } = await res.json();
+        const body: { doc?: { id: string; title?: string }; error?: string; notice?: string } = await res.json().catch(() => ({}));
+        if (!res.ok || !body.doc) {
+          toastRefusal(body.error ?? "Couldn't create the document. Try again.");
+        } else {
+          const { doc } = body;
+          toastNotice("documents", body.notice);
           // The cached lists no longer describe this vault — drop them so the
           // tree's next read goes to the server and shows the new document.
           invalidateDocLists();
           setTreeVersion((v) => v + 1);
           openDoc(doc.id, doc.title ?? "Untitled");
         }
+      } catch {
+        toastRefusal("Couldn't create the document. Check your connection and try again.");
       } finally {
         setCreating(false);
       }

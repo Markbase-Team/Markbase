@@ -21,6 +21,7 @@ export {
   type VaultIndex,
   type VaultIndexEntry,
 } from "./vault-index";
+export { notSyncedSummary, type NotSyncedFile } from "./not-synced";
 export {
   readMountedVaults,
   readUnmountedVaults,

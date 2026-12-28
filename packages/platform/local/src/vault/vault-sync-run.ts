@@ -14,11 +14,12 @@
 import { watchVault, type VaultWatcher } from "./fs-watcher";
 export type { VaultWatcher } from "./fs-watcher";
 import { basename, join, relative, sep } from "node:path";
-import { deriveTitle, docAssetsPath, imageRefs, uploadAssetFile, type DocStore, type DocPubSub } from "@markbase/shared/docs";
+import { deriveTitle, docAssetsPath, imageRefs, uploadAssetFile, type AssetUploadResult, type DocStore, type DocPubSub } from "@markbase/shared/docs";
+import { limitRefusalIn, LimitReached, type LimitRefusal } from "@markbase/shared/limits";
 import type { VaultFs } from "@markbase/shared/storage";
 import { normalizePath, folderOf } from "@markbase/shared/folders";
 import { nextPollDelay } from "@markbase/shared/poll-backoff";
-import { fetchWithTimeout, TRANSFER_TIMEOUT_MS } from "@markbase/shared/timeout-fetch";
+import { fetchWithTimeout, retryAfterMs, TRANSFER_TIMEOUT_MS } from "@markbase/shared/timeout-fetch";
 import { IGNORE_FILE, loadVaultIgnore, type VaultIgnore } from "./vault-ignore";
 import { ApiCrdtTransport, bearerCrdtRequest, type CrdtChangesFeed } from "@markbase/shared/docs/crdt-api";
 import { docsSyncedFiles } from "./docs-synced-file";
@@ -41,6 +42,7 @@ import {
   ignoredByWatcher,
 } from "./vault-boundary";
 import { readVaultIndex, writeVaultIndex, type VaultIndexEntry } from "./vault-index";
+import { NotSyncedFiles, type NotSyncedFile } from "./not-synced";
 import { acquireVaultLock } from "./vault-lock";
 import { planReconcile } from "@markbase/shared/vault-reconcile";
 import { isSharedVault } from "@markbase/shared/shared-vault";
@@ -257,6 +259,13 @@ export interface VaultSyncOptions {
    * turns it into IPC or a refetch is expected to coalesce.
    */
   onDocsChanged?: () => void;
+  /**
+   * The files a free limit keeps on this computer changed. `fresh` are the ones
+   * that were not on the list before, in this run or an earlier one: notify on
+   * those. The whole list is in the vault index too, for whoever shows it, and
+   * `onDocsChanged` is called with this.
+   */
+  onNotSynced?: (files: NotSyncedFile[], fresh: NotSyncedFile[]) => void;
   /** Markbase API key — identifies whose documents to sync, and is the only
    *  credential this daemon holds. */
   apiKey: string;
@@ -399,7 +408,7 @@ async function uploadAsset(
   vaultId: string,
   path: string,
   bytes: Uint8Array
-): Promise<boolean> {
+): Promise<AssetUploadResult> {
   // The basename is only a fallback name; `path` is what the markdown references,
   // so it must win — an image the user filed at notes/img/a.png stays there.
   // A disk stores no content type; the extension is all we have. Without it the
@@ -413,7 +422,7 @@ async function uploadAsset(
   const buf = new ArrayBuffer(bytes.byteLength);
   new Uint8Array(buf).set(bytes);
   const data = new Blob([buf], { type: mimeForPath(path) });
-  const result = await uploadAssetFile(
+  return uploadAssetFile(
     {
       api: (route, init) =>
         fetchWithTimeout(`${appUrl}${route}`, {
@@ -425,7 +434,6 @@ async function uploadAsset(
     },
     { vaultId, name: basename(path), data, path }
   );
-  return result.ok;
 }
 
 /** Turn a new local file into a cloud document via the API. The path is stored
@@ -433,7 +441,9 @@ async function uploadAsset(
  *  declares (frontmatter, or an opening h1), falling back to the filename — a
  *  blog post adopted from disk should show as "Prometheus Behind NAT", not as
  *  "prometheus-behind-nat-reverse-tunnel". The path is unaffected either way:
- *  only an explicit rename moves a file. */
+ *  only an explicit rename moves a file.
+ *
+ *  Throws LimitReached for a file a free limit keeps out. */
 export function makeAdopt(
   appUrl: string,
   apiKey: string,
@@ -450,7 +460,7 @@ export function makeAdopt(
     const title =
       deriveTitle(content) || basename(path).replace(/\.md$/i, "") || "untitled";
     const written_by = writtenBy ? { agent: writtenBy(path, content) } : undefined;
-    const res = await fetchWithTimeout(`${appUrl}/api/v1/docs`, {
+    const send = () => fetchWithTimeout(`${appUrl}/api/v1/docs`, {
       method: "POST",
       headers: syncHeaders(apiKey, { "content-type": "application/json" }),
       // The new doc joins the vault this folder holds, not the default one.
@@ -459,7 +469,17 @@ export function makeAdopt(
       // side that can see what is in the trash.
       body: JSON.stringify({ title, content, path, vault_id: vaultId, adopt: true, written_by }),
     });
+    let res = await send();
+    const wait = retryAfterMs(res);
+    if (wait !== null) {
+      // Too many requests this minute. Nothing else would send this file again.
+      log(`too many requests; sending ${path} again in ${Math.ceil(wait / 1000)}s`);
+      await new Promise((r) => setTimeout(r, wait));
+      res = await send();
+    }
     if (!res.ok) {
+      const refusal = limitRefusalIn((await res.json().catch(() => null)) as Partial<LimitRefusal> | null);
+      if (refusal && refusal.limit !== "requests") throw new LimitReached(refusal);
       log(`couldn't adopt ${path} (${res.status})`);
       return null;
     }
@@ -1210,9 +1230,17 @@ export async function startVaultSync(opts: VaultSyncOptions): Promise<() => Prom
       indexEntries(lastDocs, lastRefs, inodeOf, (id) => {
         const f = forks.get(id);
         return f ? { since: f.since } : undefined;
-      })
+      }),
+      notSynced.list()
     );
   };
+  const notSynced = new NotSyncedFiles(readVaultIndex(dir)?.notSynced ?? [], (files, fresh) => {
+    writeIndex();
+    for (const f of fresh) log(`not syncing ${f.path}: ${f.reason}`);
+    if (files.length === 0) log("every file is synced again");
+    opts.onNotSynced?.(files, fresh);
+    opts.onDocsChanged?.();
+  });
   /**
    * Re-read which files are forked and tell the host what changed. Cheap — a
    * markdown comparison per read-only document — so it runs after every event
@@ -1290,6 +1318,17 @@ export async function startVaultSync(opts: VaultSyncOptions): Promise<() => Prom
    *     ORIGINAL path is gone, and here both files exist.
    */
   const tryAdopt = async (path: string): Promise<void> => {
+    try {
+      await adopt(path);
+    } catch (e) {
+      if (!(e instanceof LimitReached)) throw e;
+      // The file stays where it is, and retryNotSynced sends it again.
+      notSynced.refused(path, e.refusal);
+      return;
+    }
+    notSynced.settled(path);
+  };
+  const adopt = async (path: string): Promise<void> => {
     if (shared) {
       // There is nobody to make a document for: the Shared Vault holds other
       // people's documents, and a file that is not one of them stays a file.
@@ -1354,6 +1393,14 @@ export async function startVaultSync(opts: VaultSyncOptions): Promise<() => Prom
         noteForeign(foreign);
         continue;
       }
+      // The account is full: one file was refused for that, and so would each of
+      // these be. They are listed with it, and tried when one fits again.
+      const [full] = notSynced.refusedFor("documents");
+      if (full !== undefined && full !== path) {
+        const { reason } = notSynced.list().find((f) => f.path === full) as NotSyncedFile;
+        notSynced.refused(path, { code: "limit", limit: "documents", error: reason });
+        continue;
+      }
       // Creating a document is a network call, and a failed one THROWS — which
       // used to reject startVaultSync and take the whole vault down over one file.
       // Leave it: a later sweep, or the file's next change, tries again.
@@ -1372,6 +1419,23 @@ export async function startVaultSync(opts: VaultSyncOptions): Promise<() => Prom
   // vault this is.
   let catchUpAdoption = startedOffline || ownerPending;
   if (!catchUpAdoption) await adoptUntracked(true);
+
+  /**
+   * Send the files a free limit kept out again, in case there is room now. While
+   * the account is full one file is enough to find out; once one fits, the rest
+   * follow until one does not.
+   */
+  const retryNotSynced = async (): Promise<void> => {
+    for (const path of notSynced.refusedFor("documents")) {
+      if (stopped) return;
+      await tryAdopt(path);
+      if (notSynced.refusedFor("documents").includes(path)) break;
+    }
+    for (const path of notSynced.refusedFor("document_size")) {
+      if (stopped) return;
+      if (fs.read(path) === null || !notSynced.waiting(path)) await tryAdopt(path);
+    }
+  };
 
   /**
    * Adopt what a relaxed rule just revealed.
@@ -1467,7 +1531,10 @@ export async function startVaultSync(opts: VaultSyncOptions): Promise<() => Prom
       // TRIGGER A — new bytes. If some document references this path it should go
       // up; the pass works that out. Debounced, so dropping in fifty images is one
       // pass rather than fifty.
-      if (isAssetPath(path)) scheduleAssetSync();
+      if (isAssetPath(path)) {
+        notSynced.edited(path);
+        scheduleAssetSync();
+      }
       return;
     }
     // A vault nested inside ours is not our business — the same rule git uses to
@@ -1543,6 +1610,7 @@ export async function startVaultSync(opts: VaultSyncOptions): Promise<() => Prom
       return;
     }
     if (markerDir === "") return; // our own marker, root still intact — not a doc
+    notSynced.settled(path); // nothing is left here to sync
     const content = manager.markdownOf(path);
     if (content === null) return; // untracked
     // Defer the restore: a rename's add should re-key instead of recreating the file.
@@ -1973,17 +2041,35 @@ export async function startVaultSync(opts: VaultSyncOptions): Promise<() => Prom
       paths: disk.map((a) => a.path),
       attachmentFolder: obsidianAttachmentFolder(dir),
     });
-    for (const path of plan.upload) {
-      if (!wanted.has(path)) continue; // in the folder, but no document wants it
+    // No document wants it any more, or the cloud has it.
+    const toSend = plan.upload.filter((path) => wanted.has(path));
+    for (const limit of ["storage", "file_size"] as const) {
+      for (const path of notSynced.refusedFor(limit)) if (!toSend.includes(path)) notSynced.settled(path);
+    }
+    // The storage left is less than this: a file as big does not fit either.
+    let tooBig: { bytes: number; refusal: LimitRefusal } | null = null;
+    for (const path of toSend) {
+      if (notSynced.waiting(path)) continue;
       const bytes = readAsset(dir, path);
       if (bytes === null) continue; // vanished mid-sync
+      if (tooBig && bytes.byteLength >= tooBig.bytes) {
+        notSynced.refused(path, tooBig.refusal);
+        continue;
+      }
       // Per-file try/catch. uploadAsset THROWS on a network failure rather than
       // returning false, and reconcileAssets is called as `void reconcileAssets()`
       // — so one failed fetch escaped as an unhandled rejection and took the rest
       // of the pass with it. On a saturated link that produced 8,668 of them.
       try {
-        if (await uploadAsset(appUrl, apiKey, myVaultId, path, bytes)) log(`uploaded ${path}`);
-        else log(`couldn't upload ${path}`);
+        const result = await uploadAsset(appUrl, apiKey, myVaultId, path, bytes);
+        if (result.ok) {
+          log(`uploaded ${path}`);
+          notSynced.settled(path);
+        } else if (result.limit && result.limit !== "requests") {
+          const refusal: LimitRefusal = { code: "limit", limit: result.limit, error: result.reason };
+          notSynced.refused(path, refusal);
+          if (result.limit === "storage") tooBig = { bytes: bytes.byteLength, refusal };
+        } else log(`couldn't upload ${path}`);
       } catch (e) {
         log(`couldn't upload ${path}: ${e instanceof Error ? e.message : String(e)}`);
       }
@@ -2051,6 +2137,8 @@ export async function startVaultSync(opts: VaultSyncOptions): Promise<() => Prom
         if (docsOk && catchUpAdoption && !stopped) {
           catchUpAdoption = false;
           await adoptUntracked(false).catch((e) => log(`catch-up adoption failed: ${String(e)}`));
+        } else if (docsOk && !stopped) {
+          await retryNotSynced().catch((e) => log(`trying files over a limit again failed: ${String(e)}`));
         }
         failedPasses = docsOk && mediaOk ? 0 : failedPasses + 1;
         if (failedPasses > 0) {
@@ -2123,6 +2211,7 @@ export async function startVaultSync(opts: VaultSyncOptions): Promise<() => Prom
     if (reconcileTimer) clearTimeout(reconcileTimer);
     for (const leave of leaveNudges) leave();
     if (assetTimer) clearTimeout(assetTimer);
+    notSynced.stop();
     if (checkpointTimer) clearInterval(checkpointTimer);
     for (const { timer } of pendingRemoval.values()) clearTimeout(timer);
     pendingRemoval.clear();

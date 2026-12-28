@@ -44,6 +44,7 @@ import {
   getVault,
   hiddenFromTeam,
   isInVault,
+  roomForDocument,
   teamDocs,
   type DocumentRow,
   type SharedDocumentListRow,
@@ -236,23 +237,26 @@ export const createDocEndpoint = endpoint({
   const by = writer
     ? adoptedFileActor(a.actor, writer, a.actor.agent?.owner ?? (await ownerDisplayName(a.actor.userId)))
     : a.actor;
+  // Every document must live in a vault or it syncs to no folder at all.
+  const vaultId = body.vault_id ?? (await ensureDefaultVault(a.actor.userId)).id;
+  const content = docToMarkdown(doc);
+  const notice = await roomForDocument(req.headers, vaultId, a.actor.userId, content);
   const created = await createDocument({
     title: body.title,
-    content: docToMarkdown(doc),
+    content,
     owner_id: a.actor.userId,
     by,
     // A file adopted from a vault folder keeps its path, so it stays put on
     // the next sync instead of being pulled back to the root.
     path: body.path,
-    // Every document must live in a vault or it syncs to no folder at all.
-    vault_id: body.vault_id ?? (await ensureDefaultVault(a.actor.userId)).id,
+    vault_id: vaultId,
   });
   // A document can be born with front matter; its properties are indexed from
   // the first version, not the first edit.
   await indexPropertiesQuietly(created.id, created.content);
   // An agent's app cuts a long answer short (see forAgent): the text is what
   // it created, and the editor's copies are not worth losing the card over.
-  return json({ doc: { ...(viaMcp(req) ? forAgent(created) : created), url: docLink(req, a.actor.userId, created) } }, 201);
+  return json({ doc: { ...(viaMcp(req) ? forAgent(created) : created), url: docLink(req, a.actor.userId, created) }, ...(notice && { notice }) }, 201);
 });
 
 // The same for everyone who reads the document at once (readDocCrdt).

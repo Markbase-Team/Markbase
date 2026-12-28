@@ -13,6 +13,7 @@ import { stdin, stdout } from "node:process";
 import {
   confirmMountAccount,
   mountsForAccount,
+  notSyncedSummary,
   readUnmountedVaults,
   readVaultMarker,
   readVaultMarkerInfo,
@@ -191,6 +192,11 @@ export async function startVaultSyncDaemons(): Promise<VaultSyncHandle | null> {
       onForeignVault: (found) => {
         void repointVault({ vaultId: found.vaultId, dir: found.dir }, t.name, reconcileDeps(cfg))
           .catch((e) => log(`repoint failed: ${e instanceof Error ? e.message : String(e)}`));
+      },
+      onNotSynced: (_files, fresh) => {
+        if (fresh.length === 0) return;
+        notify(`Not everything in ${t.name} is synced`, notSyncedSummary(fresh));
+        log("`markbase vault status` lists the files that are only on this computer");
       },
       // The Shared Vault (docs/shared-vault.md): a document shared read-only
       // whose file was edited anyway is kept as a local fork. The service has

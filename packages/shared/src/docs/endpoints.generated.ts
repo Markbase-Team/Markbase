@@ -816,6 +816,16 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
         "name": "vault_id",
         "type": "string",
         "required": true
+      },
+      {
+        "name": "name",
+        "type": "string",
+        "description": "The file's own name."
+      },
+      {
+        "name": "size",
+        "type": "number",
+        "description": "Its size in bytes. One that will not fit is refused here, before it is sent."
       }
     ],
     "summary": "Get a one-time URL to upload a large file to",
