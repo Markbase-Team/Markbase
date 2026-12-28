@@ -42,7 +42,11 @@ function shown(selector: string, holds?: string): Element | null {
   return null;
 }
 
-const change = (line: string) => () => shown(".ProseMirror .doc-change", line)?.querySelector(".doc-change-chip > summary") ?? null;
+/** The mark on a changed line. While an agent types the change, the page keeps the mark's place but hides it: not there yet. */
+const change = (line: string) => () => {
+  const mark = shown(".ProseMirror .doc-change", line)?.querySelector(".doc-change-chip > summary");
+  return mark && getComputedStyle(mark).visibility !== "hidden" ? mark : null;
+};
 const openChange = (line: string) => () => shown(".ProseMirror .doc-change", line)?.querySelector(".doc-change-chip[open] .doc-change-pop") ?? null;
 const accept = (line: string) => () => openChange(line)()?.querySelector(".doc-change-review-accept") ?? null;
 const conflict = () => shown("[data-testid=conflict]");

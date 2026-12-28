@@ -244,6 +244,11 @@ a[href^="agent:"] {
   background: var(--muted);
 }
 
+/* Its brackets, and the target of one with an alias, until the caret is on it. */
+.ProseMirror .wikilink-syntax {
+  display: none;
+}
+
 /* Citations `[title](doc): "quote"` (agent memory cites every line this way).
    The link reads as a small source chip and the quote hides behind it, shown as
    the chip's tooltip, until the caret is on the citation. Plain markdown

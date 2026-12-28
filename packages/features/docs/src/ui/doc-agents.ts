@@ -242,7 +242,11 @@ class Cursors {
       const pos = writing ? reached(view.state.doc, writing, s.now) : s.spots.get(a.name);
       if (pos === undefined) continue;
       const box = this.boxAt(a, Math.min(pos, view.state.doc.content.size));
-      if (!box) continue;
+      if (!box) {
+        // On a character that is not drawn (a link's hidden bracket): it waits where it was.
+        if (writing && this.drawn.has(a.name)) seen.add(a.name);
+        continue;
+      }
       seen.add(a.name);
       const node = this.drawn.get(a.name) ?? this.make(a.name);
       node.style.transform = `translate(${box.x - origin.left}px, ${box.y - origin.top}px)`;
