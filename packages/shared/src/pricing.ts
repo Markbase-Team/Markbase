@@ -105,7 +105,6 @@ export function plansWithDreams(credit: number): PricingPlan[] {
         "Private files for each person",
         `${DREAMED_A_MONTH.team} dreamed docs a month per person`,
         "One bill",
-        "Free viewers",
       ],
     },
   ];

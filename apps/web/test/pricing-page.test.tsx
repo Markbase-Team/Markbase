@@ -69,6 +69,8 @@ describe("the pricing page with dreams on", () => {
     expect(html).toMatch(/\$20<\/span><span[^>]*>\/person\/month/);
     expect(html).toContain(`Team vaults, from ${TEAM_MIN_PEOPLE} people`);
     expect(html).toContain("subject=Markbase%20Team%20plan");
+    // A team vault has no view-only role yet, so the plan does not promise one.
+    expect(html).not.toMatch(/free viewers/i);
   });
 
   it("has a cell for every plan in each row of the comparison", () => {
