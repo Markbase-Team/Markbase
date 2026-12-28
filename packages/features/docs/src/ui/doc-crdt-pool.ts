@@ -38,8 +38,8 @@ import type { CrdtPort, DocsPorts, LocalFilePort } from "./ports";
  * either; a surface that needs the file's state checks which it has.
  */
 export interface DocSession {
-  /** Write anything a debounce is holding. */
-  flush(): void;
+  /** Write anything a debounce is holding. `leaving`: the page may be gone before it is answered. */
+  flush(how?: { leaving?: boolean }): void;
   /** Fetch anything missed. False when it could not ask, and the document may be behind. `live`: what it fetches was made this moment. */
   catchUp(how?: { live?: boolean }): Promise<boolean>;
   /** Stop syncing. Anything pending is written first. */
@@ -93,7 +93,7 @@ export function setDocCrdtAccess(next: DocAccess): void {
 const crdtRequest: CrdtRequest = (path, init = {}) => {
   const headers = new Headers(init.headers);
   if (access.shareToken) headers.set("X-Share-Token", access.shareToken);
-  return api.request(path, { method: init.method, headers, body: init.body });
+  return api.request(path, { method: init.method, headers, body: init.body, keepalive: init.keepalive });
 };
 
 class DocCrdtPool {
@@ -114,13 +114,24 @@ class DocCrdtPool {
     if (typeof window === "undefined") return;
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible") this.catchUpInUse();
+      else this.flushAll();
     });
+    window.addEventListener("pagehide", () => this.flushAll());
     window.addEventListener("online", () => this.catchUpInUse());
   }
 
   /** Bring every document someone has open up to date. An idle one waits until it is opened again. */
   private catchUpInUse(): void {
     for (const slot of this.slots.values()) if (slot.refCount > 0) void slot.entry?.session.catchUp();
+  }
+
+  /**
+   * Send and save what every document still has waiting: a page out of sight
+   * may be closed next, with the last words typed still on their timers. A
+   * local file sees to its own (local-file-crdt.ts).
+   */
+  private flushAll(): void {
+    for (const [id, slot] of this.slots) if (!isLocalDocId(id)) slot.entry?.session.flush({ leaving: true });
   }
 
   // Which transport the sync engine gets.
@@ -206,6 +217,7 @@ class DocCrdtPool {
         return store.load(id);
       },
       save: (id: string, snapshot: Uint8Array, images?: string[]): Promise<void> => store.save(id, snapshot, images),
+      ...(store.saveLeaving ? { saveLeaving: (id: string, update: Uint8Array, images?: string[]) => store.saveLeaving!(id, update, images) } : {}),
       ...(store.loadNewer ? { loadNewer: (id: string) => store.loadNewer!(id) } : {}),
     };
   }
