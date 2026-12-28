@@ -244,7 +244,7 @@ a[href^="agent:"] {
   background: var(--muted);
 }
 
-/* Its brackets, and the target of one with an alias, until the caret is on it. */
+/* The brackets of one an agent is typing: it is a title once it is typed. */
 .ProseMirror .wikilink-syntax {
   display: none;
 }
@@ -283,7 +283,7 @@ a[href^="agent:"] {
 .ProseMirror .citation-chip.citation-open {
   max-width: none;
 }
-.ProseMirror .citation-quote {
+.ProseMirror :is(.citation-quote, .wikilink-source) {
   display: none;
 }
 

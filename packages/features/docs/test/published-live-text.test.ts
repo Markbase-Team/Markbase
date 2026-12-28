@@ -29,6 +29,9 @@ const rows: Row[] = [];
 let emptyGroup = false;
 const crdt = new Map<string, Uint8Array>();
 
+/** What the vault's published documents answer, when they fail. */
+let linksFail: Error | null = null;
+
 /** Just enough of the query builder for getPublishedDoc and the tab listing. */
 function query(table: Row[]) {
   let found = [...table];
@@ -48,7 +51,8 @@ function query(table: Row[]) {
       found = found.filter((r) => r[col] !== null);
       return q;
     },
-    order: () => Promise.resolve({ data: emptyGroup ? null : found.sort((a, b) => a.position - b.position), error: null }),
+    is: () => q,
+    order: (by?: string) => by === "id" ? Promise.resolve({ data: found, error: linksFail }) : Promise.resolve({ data: emptyGroup ? null : found.sort((a, b) => a.position - b.position), error: null }),
     maybeSingle: () => Promise.resolve({ data: found[0] ?? null, error: null }),
   };
   return q;
@@ -99,6 +103,24 @@ beforeEach(() => {
   rows.length = 0;
   crdt.clear();
   emptyGroup = false;
+});
+
+describe("publishedLinks", () => {
+  it("leads to the vault's published pages only, and asks only when a tab has links", async () => {
+    const { publishedLinks } = await import("../src/server/publish");
+    rows.push(
+      row({ id: "d2", title: "Pricing and billing", path: "dream/pricing.md", vault_id: "v1", public_slug: "pricing-d2" }),
+      row({ id: "d3", title: "Secret", path: "dream/secret.md", vault_id: "v1", public_slug: "secret-d3", published_at: null }),
+      row({ id: "d4", title: "Elsewhere", path: "elsewhere.md", vault_id: "v2" }),
+    );
+    const to = await publishedLinks({ content: "[[pricing]]", vaultId: "v1" });
+    expect(["pricing", "secret", "elsewhere"].map(to)).toEqual([{ title: "Pricing and billing", href: "/p/pricing-d2" }, null, null]);
+    linksFail = new Error("down");
+    expect((await publishedLinks({ content: "no links", vaultId: "v1" }))("pricing")).toBeNull();
+    expect((await publishedLinks({ content: "[[pricing]]", vaultId: null }))("pricing")).toBeNull();
+    await expect(publishedLinks({ content: "[[pricing]]", vaultId: "v1" })).rejects.toThrow("down");
+    linksFail = null;
+  });
 });
 
 describe("getPublishedTabs", () => {

@@ -1,6 +1,6 @@
 import { Extension, type Editor } from "@tiptap/core";
 import { Node as ModelNode, type Node as PMNode } from "@tiptap/pm/model";
-import { Plugin, PluginKey } from "@tiptap/pm/state";
+import { Plugin, PluginKey, type EditorState } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import type * as Y from "yjs";
 import { docSchema, quoteAsRead, quoteRangeIn, teamOf, type AgentHere } from "@markbase/shared/docs";
@@ -243,8 +243,8 @@ class Cursors {
       if (pos === undefined) continue;
       const box = this.boxAt(a, Math.min(pos, view.state.doc.content.size));
       if (!box) {
-        // On a character that is not drawn (a link's hidden bracket): it waits where it was.
-        if (writing && this.drawn.has(a.name)) seen.add(a.name);
+        // On a character that is not drawn (a link's source): it stays where it was.
+        if (this.drawn.has(a.name)) seen.add(a.name);
         continue;
       }
       seen.add(a.name);
@@ -356,6 +356,12 @@ export const DocAgents = Extension.create({
     ];
   },
 });
+
+/** Whether an agent's typing, as it is shown, has yet to reach the end of this passage. */
+export function beingTyped(state: EditorState, from: number, to: number): boolean {
+  const s = agentsKey.getState(state);
+  return !!s?.writings.some((w) => w.from < to && w.to > from && reached(state.doc, w, s.now) < Math.min(to, w.to));
+}
 
 /** Show these agents on the page. */
 export function setAgentsHere(editor: Editor, agents: readonly AgentHere[]): void {

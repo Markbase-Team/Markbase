@@ -6,6 +6,20 @@ import { publicSlug } from "../src/server/publish";
 // markdown -> HTML for the body, a plain-text excerpt for <meta>, and a stable
 // public slug for the URL. These are the pieces the /p/[slug] page depends on.
 
+describe("[[wiki links]] on a page", () => {
+  const links = (name: string) => (name === "gpu-fleet" ? { title: 'GPUs & "more"', href: "/p/gpu" } : null);
+  it("read as the page's title, or as the words given", () => {
+    expect(markdownToHtml("**See** [[gpu-fleet]], [[gpu-fleet#h|the fleet]][[gpu-fleet]]", links)).toBe(
+      '<p><strong>See</strong> <a href="/p/gpu" class="wikilink">GPUs &amp; &quot;more&quot;</a>, <a href="/p/gpu" class="wikilink">the fleet</a><a href="/p/gpu" class="wikilink">GPUs &amp; &quot;more&quot;</a></p>\n',
+    );
+  });
+  it("are the words alone where the reader can't open the page, and stay as typed in code", () => {
+    expect(markdownToHtml("[[other]] `[[other]]`", links)).toBe("<p>other <code>[[other]]</code></p>\n");
+    expect(markdownToHtml("- [[other|this <b>]]", links)).toBe("<ul>\n<li>this &lt;b&gt;</li>\n</ul>\n");
+    expect(markdownToHtml("[[other]]")).toBe("<p>[[other]]</p>\n");
+  });
+});
+
 describe("markdownToHtml", () => {
   it("renders GFM tables", () => {
     const html = markdownToHtml("| a | b |\n|---|---|\n| 1 | 2 |");
