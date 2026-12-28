@@ -29,6 +29,7 @@ import { useDocVersions } from "./use-doc-versions";
 import { CrdtVersionPreview } from "./crdt-version-preview";
 import { CommentsPanel } from "./comments-panel";
 import { DocAnalytics } from "./doc-analytics";
+import { toast } from "sonner";
 import { quoteProbe, useQuoteJump } from "./quote-jump";
 import { DocTimeline } from "./doc-timeline";
 import { LivePanel } from "./live-panel";
@@ -60,6 +61,8 @@ export type TabDoc = {
 
 
 /** The rendered editor, or the raw markdown it is derived from. */
+const quoteIsGone = () => toast("Those words are not in this document anymore. It has changed since.");
+
 export type DocViewMode = "preview" | "markdown";
 
 /**
@@ -332,15 +335,15 @@ export function DocView({
     editorHandles.current.get(activeTabId)?.scrollToQuote(quote);
   }
 
-  // A quote asked for (quote-jump.ts): the passage is scrolled to and flashed
-  // once this view holds its document.
+  // A quote asked for (quote-jump.ts): the passage is scrolled to and flashed,
+  // with the caret on it to change it there, once this view holds its document.
   const holdsDoc = useCallback((id: string) => tabDocs.some((t) => t.id === id), [tabDocs]);
   const jumpToQuote = useCallback((id: string, quote: string) => {
     setActiveTabId(id);
     // The quote is markdown; the editor finds the words as they read.
-    return editorHandles.current.get(id)?.scrollToQuote(quoteProbe(quote)) ?? false;
+    return editorHandles.current.get(id)?.scrollToQuote(quoteProbe(quote), { caret: true }) ?? null;
   }, []);
-  useQuoteJump(holdsDoc, jumpToQuote);
+  useQuoteJump(holdsDoc, jumpToQuote, quoteIsGone);
 
   // Scroll-spy: the current tab is the last section whose top has reached the
   // top of the scroll area.

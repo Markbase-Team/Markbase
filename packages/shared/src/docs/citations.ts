@@ -2,7 +2,7 @@
 // `[GPU machines](infra/gpus.md): "eval host: H200"`. Agent memory (Markdream's
 // dream) writes every line this way, so a reader can check a line against its
 // source. People read the link; the quote is for checking. The editor and the
-// published page draw the link as a chip and keep the quote for its tooltip,
+// published page draw the source as a small link and keep the quote for its tooltip,
 // and both ask this module where a citation's quotes are.
 //
 // The syntax is Markdream's: after the link, an optional colon, then one quote in

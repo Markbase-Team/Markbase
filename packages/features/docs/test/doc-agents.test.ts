@@ -98,7 +98,7 @@ describe("an agent's edit in the editor", () => {
     arrives("First line in the [[Beta FAQ]].\n\n- one\n");
     const seen = () => {
       const line = editor.view.dom.querySelector("p")!.cloneNode(true) as Element;
-      line.querySelectorAll(".doc-agent-unwritten, .wikilink-syntax, .wikilink-source").forEach((el) => el.remove());
+      line.querySelectorAll(".doc-agent-unwritten, .wikilink-syntax, .wikilink-source, .hidden-source-end").forEach((el) => el.remove());
       return line.textContent!;
     };
     const steps = new Set<string>();

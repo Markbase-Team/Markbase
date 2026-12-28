@@ -57,6 +57,7 @@ import { useCrdtSync } from "./use-crdt-sync";
 import { YUndo } from "./y-undo";
 import { BareLinks } from "./bare-links";
 import { INPUT_RULES, TypedMarkdown } from "./typed-markdown";
+import { isPhoneUserAgent } from "@markbase/shared/host";
 import { LinkTitles, WikiLink, type OpenWikiLink } from "./wiki-link";
 import { CitationChip, citationAt } from "./citation-chip";
 import { useVaultMedia } from "./use-vault-media";
@@ -104,7 +105,8 @@ export type SearchStatus = { count: number; index: number };
 export type DocEditorHandle = {
   // Scroll to (and briefly flash) the range matching a comment's quoted text.
   // Returns false when the quote can't be found in the current doc.
-  scrollToQuote: (quote: string) => boolean;
+  // `caret` also puts the caret there, to change the passage.
+  scrollToQuote: (quote: string, opts?: { caret?: boolean }) => boolean;
   // Bring an agent's cursor into view; false when it has none here.
   scrollToAgent: (name: string) => boolean;
   // Find-in-document (Cmd+F): highlight matches of `term`, step through them, and
@@ -595,12 +597,17 @@ export const DocEditor = forwardRef<
   useImperativeHandle(
     ref,
     () => ({
-      scrollToQuote: (quote: string) => {
+      scrollToQuote: (quote: string, opts?: { caret?: boolean }) => {
         const ed = editorRef.current;
         if (!ed || !quote) return false;
         const anchor = resolveQuoteToRange(ed.getJSON() as DocJSON, quote);
         if (!anchor) return false;
         const { from, to } = anchor;
+        // Not on a phone, where the caret brings up the keyboard over the passage.
+        if (opts?.caret && ed.isEditable && !isPhoneUserAgent(navigator.userAgent)) {
+          ed.commands.setTextSelection(from);
+          ed.view.focus();
+        }
         // Flash the range so it's obvious where the comment points.
         ed.view.dispatch(
           ed.state.tr.setMeta(commentHighlightKey, { active: { from, to } })

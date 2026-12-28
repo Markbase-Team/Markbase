@@ -2,14 +2,14 @@
 import "./ui/setup";
 import { render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { RETRY_MS, TRIES, quoteProbe, requestQuoteJump, useQuoteJump } from "../src/ui/quote-jump";
+import { RETRY_MS, TRIES, TRIES_ON_SCREEN, quoteProbe, requestQuoteJump, useQuoteJump } from "../src/ui/quote-jump";
 
 // A quote pressed in the Flags panel: the view that holds its document
 // scrolls to it, trying again while the document loads, and no other view
 // touches it.
 
-function View({ holds, jump }: { holds: (id: string) => boolean; jump: (id: string, quote: string) => boolean }) {
-  useQuoteJump(holds, jump);
+function View({ holds, jump, onMissing }: { holds: (id: string) => boolean; jump: (id: string, quote: string) => boolean | null; onMissing?: () => void }) {
+  useQuoteJump(holds, jump, onMissing);
   return null;
 }
 const holdsD1 = (id: string) => id === "d1";
@@ -41,10 +41,11 @@ describe("useQuoteJump", () => {
     expect(jump).toHaveBeenCalledWith("d1", "q");
   });
 
-  it("tries again while the passage is not there yet, and gives up after a while", () => {
-    let found = false;
+  it("tries again while the passage is not there yet, and says so when it is gone", () => {
+    let found: boolean | null = false;
     const jump = vi.fn(() => found);
-    render(<View holds={holdsD1} jump={jump} />);
+    const missing = vi.fn();
+    render(<View holds={holdsD1} jump={jump} onMissing={missing} />);
     requestQuoteJump({ docId: "d1", quote: "q" });
     vi.advanceTimersByTime(RETRY_MS * 2);
     expect(jump).toHaveBeenCalledTimes(3);
@@ -57,7 +58,16 @@ describe("useQuoteJump", () => {
     found = false;
     requestQuoteJump({ docId: "d1", quote: "gone" });
     vi.runAllTimers();
-    expect(jump).toHaveBeenCalledTimes(4 + TRIES);
+    expect(jump).toHaveBeenCalledTimes(4 + TRIES_ON_SCREEN);
+    expect(missing).toHaveBeenCalledTimes(1);
+
+    // Never on screen: it is not known what the document says.
+    jump.mockClear();
+    found = null;
+    requestQuoteJump({ docId: "d1", quote: "unseen" });
+    vi.runAllTimers();
+    expect(jump).toHaveBeenCalledTimes(TRIES);
+    expect(missing).toHaveBeenCalledTimes(1);
   });
 
   it("starts over for a newer request, and stops when the view goes", () => {

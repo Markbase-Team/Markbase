@@ -1,21 +1,22 @@
 import { Extension } from "@tiptap/core";
-import { Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
+import { Plugin, PluginKey } from "@tiptap/pm/state";
 import type { EditorState } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { citationQuotesAt, citationTitle, isCitationTarget } from "@markbase/shared/docs/citations";
+import { hiddenSourcePlugin } from "./hidden-source";
 
 // Citations, `[GPU machines](infra/gpus.md): "eval host: H200"`, drawn for
-// people: the link as a small chip, the quote hidden and kept as the chip's
+// people: the source as a small link, the quote hidden and kept as its
 // tooltip. Agent memory cites every line this way, and a page of raw quotes is
 // hard to read.
 //
 // Like `[[wiki links]]`, nothing in the model changes: the link and the quote
 // stay plain markdown, so the document round-trips byte for byte and an agent
-// editing it by quoting still finds the words. While the caret is on a
-// citation its quote shows again, the way a mermaid block shows its source, so
-// it can be read and edited where it is. Clicking the chip opens the source
-// document at the quoted passage (DocEditor's link click asks for that).
+// editing it by quoting still finds the words. The quote stays hidden wherever
+// the caret is (hidden-source.ts). It is a copy of words in another document,
+// so it is changed there: clicking the source opens that document at the
+// passage, with the caret on it (DocEditor's link click asks for that).
 
 /** One citation in the document: where its link and its quotes are, and what it says. */
 export interface CitationHit {
@@ -69,30 +70,25 @@ export function citationAt(state: EditorState, pos: number): CitationHit | null 
   return citationsIn(state).find((c) => pos >= c.linkFrom && pos < c.linkTo) ?? null;
 }
 
-/** Whether the selection touches a citation, which shows its quote. */
-const isOpen = (state: EditorState, c: CitationHit) => state.selection.from <= c.quoteTo && state.selection.to >= c.linkFrom;
-
-/** The chip for each citation, and its quote hidden unless the selection touches the citation. */
+/** The source of each citation, with its quote as the tooltip, and the quote hidden. */
 export function citationDecorations(state: EditorState): DecorationSet {
-  const hits = citationsIn(state);
-  if (hits.length === 0) return DecorationSet.empty;
-  const decorations: Decoration[] = [];
-  for (const c of hits) {
-    const editing = isOpen(state, c);
-    decorations.push(Decoration.inline(c.linkFrom, c.linkTo, { class: editing ? "citation-chip citation-open" : "citation-chip", title: citationTitle(c.quotes) }));
-    if (!editing) decorations.push(Decoration.inline(c.linkTo, c.quoteTo, { class: "citation-quote" }));
-  }
-  return DecorationSet.create(state.doc, decorations);
+  return DecorationSet.create(
+    state.doc,
+    citationsIn(state).flatMap((c) => [
+      Decoration.inline(c.linkFrom, c.linkTo, {
+        class: "citation-chip",
+        title: `${citationTitle(c.quotes)}\nClick to open it in ${state.doc.textBetween(c.linkFrom, c.linkTo)}`,
+      }),
+      Decoration.inline(c.linkTo, c.quoteTo, { class: "citation-quote" }),
+    ]),
+  );
 }
 
 export const CitationChip = Extension.create({
   name: "citationChip",
+  // Before the editor's own Backspace.
+  priority: 1000,
   addProseMirrorPlugins() {
-    // A hidden quote takes no room, so a click past the end of its line lands
-    // between the chip and the quote, where typing would split the citation.
-    // Such a click goes to the end of the quote instead. Which quotes were
-    // hidden is read at mousedown, before the click moves the selection.
-    let hiddenAtDown = new Set<number>();
     return [
       new Plugin<CitationHit[]>({
         key: citationKey,
@@ -100,24 +96,9 @@ export const CitationChip = Extension.create({
           init: (_config, state) => findCitations(state.doc),
           apply: (tr, prev) => (tr.docChanged ? findCitations(tr.doc) : prev),
         },
-        props: {
-          decorations: citationDecorations,
-          handleDOMEvents: {
-            mousedown: (view) => {
-              hiddenAtDown = new Set(citationsIn(view.state).filter((c) => !isOpen(view.state, c)).map((c) => c.linkTo));
-              return false;
-            },
-          },
-          handleClick: (view, pos) => {
-            const hidden = hiddenAtDown;
-            hiddenAtDown = new Set();
-            const hit = citationsIn(view.state).find((c) => hidden.has(c.linkTo) && pos >= c.linkTo && pos <= c.quoteTo);
-            if (!hit) return false;
-            view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, hit.quoteTo)));
-            return true;
-          },
-        },
+        props: { decorations: citationDecorations },
       }),
+      hiddenSourcePlugin((state) => citationsIn(state).map((c) => ({ from: c.linkFrom, hidden: c.linkTo, to: c.quoteTo }))),
     ];
   },
 });

@@ -5,8 +5,8 @@ import { TextSelection } from "@tiptap/pm/state";
 import { docExtensions, docToMarkdown, markdownToDoc } from "@markbase/shared/docs";
 import { CitationChip, citationAt, findCitations } from "../src/ui/citation-chip";
 
-// A citation, `[title](doc): "quote"`, drawn for people: the link a chip with
-// the quote as its tooltip, the quote hidden until the caret is on it. The
+// A citation, `[title](doc): "quote"`, drawn for people: the source a link
+// with the quote as its tooltip, the quote hidden wherever the caret is. The
 // document itself never changes.
 
 let editor: Editor | null = null;
@@ -25,9 +25,9 @@ const chips = (e: Editor) => [...e.view.dom.querySelectorAll(".citation-chip")];
 const hidden = (e: Editor) => [...e.view.dom.querySelectorAll(".citation-quote")].map((n) => n.textContent);
 
 describe("CitationChip", () => {
-  it("draws the link as a chip with the quote as its title, and hides the quote", () => {
+  it("draws the source with the quote as its title, and hides the quote", () => {
     const e = mount(LINE);
-    expect(chips(e).map((c) => [c.textContent, c.getAttribute("title")])).toEqual([["GPU machines", "“eval host: H200”"]]);
+    expect(chips(e).map((c) => [c.textContent, c.getAttribute("title")])).toEqual([["GPU machines", "“eval host: H200”\nClick to open it in GPU machines"]]);
     expect(hidden(e)).toEqual([': "eval host: H200"']);
   });
 
@@ -36,14 +36,14 @@ describe("CitationChip", () => {
     expect(docToMarkdown(e.state.doc)).toBe(docToMarkdown(markdownToDoc(LINE)));
   });
 
-  it("shows the quote again while the caret is on the citation, and hides it when it leaves", () => {
+  it("shows the same page wherever the caret is", () => {
     const e = mount(LINE);
-    const [c] = findCitations(e.state.doc);
-    e.view.dispatch(e.state.tr.setSelection(TextSelection.create(e.state.doc, c.quoteTo - 2)));
-    expect(hidden(e)).toEqual([]);
-    expect(chips(e)[0].className).toBe("citation-chip citation-open");
-    e.view.dispatch(e.state.tr.setSelection(TextSelection.create(e.state.doc, 3)));
-    expect(hidden(e)).toEqual([': "eval host: H200"']);
+    const page = () => [chips(e).map((c) => c.className), hidden(e)];
+    const before = page();
+    for (let at = 3; at < e.state.doc.content.size - 2; at++) {
+      e.commands.setTextSelection(at);
+      expect(page()).toEqual(before);
+    }
   });
 
   it("reads every quote of a citation, across formatting, and finds it again after an edit", () => {
@@ -73,27 +73,79 @@ describe("CitationChip", () => {
     expect(chips(e)).toEqual([]);
   });
 
-  it("sends a click that lands between a chip and its hidden quote to the end of the quote", () => {
-    const e = mount(LINE);
-    const view = e.view;
-    const [c] = findCitations(e.state.doc);
-    const down = () => view.someProp("handleDOMEvents", (h) => h.mousedown?.(view, new MouseEvent("mousedown")));
-    const click = (pos: number) => view.someProp("handleClick", (f) => f(view, pos, new MouseEvent("click")));
+  describe("with the caret beside a source", () => {
+    const TAILED = 'Host. [GPU](gpus.md): "eval host" tail\n';
+    const select = (e: Editor, from: number, to = from) => e.view.dispatch(e.state.tr.setSelection(TextSelection.create(e.state.doc, from, to)));
+    const press = (e: Editor, key: string, init: KeyboardEventInit = {}) => e.view.someProp("handleKeyDown", (f) => f(e.view, new KeyboardEvent("keydown", { key, ...init })));
 
-    // Hidden at mousedown: past the end of the line reads as the end of the link.
-    down();
-    expect(click(c.linkTo)).toBe(true);
-    expect(e.state.selection.from).toBe(c.quoteTo);
+    it("keeps it out of the hidden quote, so typing never splits the citation", () => {
+      const e = mount(TAILED);
+      const [c] = findCitations(e.state.doc);
+      for (let at = c.linkTo; at < c.quoteTo; at++) {
+        select(e, 1);
+        select(e, at);
+        expect(e.state.selection.head).toBe(c.quoteTo);
+      }
+      // Leftwards from after it: into the words.
+      select(e, c.linkTo);
+      expect(e.state.selection.head).toBe(c.linkTo - 1);
+      // A click is not a step to the left.
+      select(e, c.quoteTo);
+      e.view.dispatch(e.state.tr.setSelection(TextSelection.create(e.state.doc, c.linkTo)).setMeta("pointer", true));
+      expect(e.state.selection.head).toBe(c.quoteTo);
+    });
 
-    // Shown at mousedown (the caret is on it): a click into the quote stays put.
-    down();
-    expect(click(c.linkTo + 3)).toBeFalsy();
+    it("deletes the source and its quote together", () => {
+      const e = mount(TAILED);
+      const [c] = findCitations(e.state.doc);
+      select(e, c.quoteTo);
+      expect(press(e, "Backspace")).toBe(true);
+      expect(docToMarkdown(e.state.doc)).toBe(docToMarkdown(markdownToDoc("Host.  tail\n")));
 
-    // Away from any citation, or with no mousedown before it: nothing to move.
-    e.view.dispatch(e.state.tr.setSelection(TextSelection.create(e.state.doc, 3)));
-    down();
-    expect(click(3)).toBeFalsy();
-    expect(click(c.linkTo)).toBeFalsy();
+      // Its words deleted, whichever way; and changed, it is still a source.
+      const erased = mount(TAILED);
+      erased.view.dispatch(erased.state.tr.delete(c.linkFrom, c.linkTo));
+      expect(erased.state.doc.textContent).toBe("Host.  tail");
+      const renamed = mount(TAILED);
+      renamed.view.dispatch(renamed.state.tr.insertText("Box", c.linkFrom, c.linkTo));
+      expect(docToMarkdown(renamed.state.doc)).toContain('[Box](gpus.md): "eval host" tail');
+    });
+
+    it("leaves every other key, and a caret elsewhere, to the editor", () => {
+      const e = mount(TAILED);
+      const [c] = findCitations(e.state.doc);
+      const text = e.state.doc.textContent;
+      select(e, c.quoteTo);
+      press(e, "a");
+      press(e, "Backspace", { metaKey: true });
+      select(e, 3);
+      press(e, "Delete");
+      expect(e.state.doc.textContent).toBe(text);
+    });
+
+    it("selects the quote with its source, and not with the words after it", () => {
+      const e = mount(TAILED);
+      const [c] = findCitations(e.state.doc);
+      const ends = () => [e.state.selection.anchor, e.state.selection.head];
+      select(e, c.linkFrom, c.linkTo);
+      expect(ends()).toEqual([c.linkFrom, c.quoteTo]);
+      select(e, c.linkTo, c.linkFrom);
+      expect(ends()).toEqual([c.quoteTo, c.linkFrom]);
+      select(e, c.linkTo, c.quoteTo + 5);
+      expect(ends()).toEqual([c.quoteTo, c.quoteTo + 5]);
+      // Part of its words: the quote stays with the rest of them.
+      select(e, c.linkFrom + 1, c.quoteTo - 2);
+      expect(ends()).toEqual([c.linkFrom + 1, c.linkTo]);
+      // Nothing but hidden text.
+      select(e, c.linkTo + 1, c.quoteTo - 1);
+      expect(ends()).toEqual([c.quoteTo, c.quoteTo]);
+    });
+
+    it("deletes nothing when the content is set anew", () => {
+      const e = mount(TAILED);
+      e.commands.setContent(markdownToDoc(`Before. ${TAILED}`).toJSON());
+      expect(docToMarkdown(e.state.doc)).toBe(docToMarkdown(markdownToDoc(`Before. ${TAILED}`)));
+    });
   });
 
   it("names the citation whose link is at a position", () => {
