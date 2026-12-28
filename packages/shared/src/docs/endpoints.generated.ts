@@ -187,7 +187,7 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "skill": {
       "whenToUse": "Always read before you edit — you quote from the current text. Every edit, yours included, takes effect at once and stays a revision until someone accepts or rejects it: `revisions` says what changed, when and by whom, without what the person you work for typed themselves; `content` is the text as it stands. When there is `unconfirmed`, ask the person about that text before you rely on it.",
       "input": "",
-      "output": "{ doc: { id, title, url, content: markdown, version }, revisions: [{ id, kind: added | changed | format | removed, was, now, at, by: [{ name, agent }], edits }], tracking, revisions_base, unconfirmed?: { note, passages? }, capability }",
+      "output": "{ doc: { id, title, url, content: markdown, version }, revisions: [{ id, kind: added | changed | format | removed, was, now, at, by: [{ name, agent }], edits }], tracking, revisions_base, unconfirmed?: { note, passages? }, links?: [{ name, id, title, url }] for the documents its [[name]] links open, capability }",
       "example": "curl -s -H \"$AUTH\" -H \"$CLIENT\" \"$BASE/docs/$ID\" | jq -r '.doc.content'"
     }
   },
@@ -242,6 +242,50 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "summary": "Leave a document someone shared with you",
     "humanOnly": true,
     "why": "Leaving a share is the person's decision, not an edit."
+  },
+  {
+    "id": "docs_readTurfWar",
+    "method": "GET",
+    "path": "/docs/turf-war",
+    "capability": null,
+    "scope": "read",
+    "summary": "The game as you see it: today's points, and your agents' squares",
+    "humanOnly": true,
+    "why": "The game page's own call. An agent plays by reading and editing the page."
+  },
+  {
+    "id": "docs_takeTurfName",
+    "method": "POST",
+    "path": "/docs/turf-war/names",
+    "capability": null,
+    "connectionAccess": "owner",
+    "scope": "write",
+    "params": [
+      {
+        "name": "name",
+        "type": "string",
+        "required": true,
+        "description": "The name to take back."
+      },
+      {
+        "name": "now",
+        "type": "string",
+        "description": "What the account is called now, when several have had the name."
+      }
+    ],
+    "summary": "Take a name back from whoever plays Infinite Turf War under it",
+    "humanOnly": true,
+    "why": "For the person who hosts the game, when someone plays under a name that is not theirs."
+  },
+  {
+    "id": "docs_watchTurfWar",
+    "method": "POST",
+    "path": "/docs/turf-war/watching",
+    "capability": null,
+    "scope": "write",
+    "summary": "Say that someone is watching, so the bots play",
+    "humanOnly": true,
+    "why": "The game page's own call, made while it is open."
   },
   {
     "id": "docs_editDoc",
@@ -1289,7 +1333,7 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "skill": {
       "whenToUse": "To see when the dream last read a vault, whether a run is going, and how much each changed.",
       "input": "(nothing)",
-      "output": "{ available, starts, runs: [{ id, status: running | completed | failed | stopped, error, ended_by, started_at, ended_at, documents_read, pages_changed, findings: { new, resolved } }] }",
+      "output": "{ available, starts, credit: { state: open | used | over, left, total (dollars), ends_at } | null, runs: [{ id, status: running | completed | failed | stopped, error, ended_by, started_at, ended_at, documents_read, pages_changed, findings: { new, resolved } }] }",
       "example": "curl -s -H \"$AUTH\" -H \"$CLIENT\" \"$BASE/vaults/$VAULT_ID/runs\" | jq '.runs[0]'"
     }
   },

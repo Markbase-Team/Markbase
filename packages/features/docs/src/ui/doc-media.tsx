@@ -26,7 +26,7 @@ function kindOf(path: string, type: string | null): DocMedia["kind"] {
 
 /** The media a document shows, asked again when it changes. */
 export function useDocMedia(docId: string): { media: DocMedia[]; /** For a URL that no longer works. */ renew: () => void } {
-  const { answer, ask } = useDocAnswer<Answer>(docId, docAssetsPath(docId));
+  const { answer, ask } = useDocAnswer<Answer>(docId, docAssetsPath(docId), true, 0, true);
   const kept = useRef(new Map<string, { url: string; at: number }>());
   const media = useMemo(
     () =>

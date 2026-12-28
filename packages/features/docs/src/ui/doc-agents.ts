@@ -5,6 +5,7 @@ import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import type * as Y from "yjs";
 import { docSchema, quoteAsRead, quoteRangeIn, teamOf, type AgentHere } from "@markbase/shared/docs";
 import { carry, changesBetween, placesOf, watchEdits, type Place } from "./agent-edits";
+import { tagSpot, type Box, type TagSpot } from "./agent-tag";
 import { authorColor } from "./doc-inline-changes";
 
 // Agents at work, drawn over the text and never written into it:
@@ -28,6 +29,10 @@ const INK_MS = 5_000;
 const TYPED_UP_TO = 4_000;
 /** With more agents than this on a page, only those doing something have their name on their cursor. */
 const NAMED = 8;
+/** How far around a cursor, in letters, its name could cover any: more than a line each way. */
+const NEARBY = 400;
+/** What sits between the lines, over or under one: a run's line with Accept all, the lines removed. */
+const BETWEEN = ".doc-change-run, .doc-change-removed";
 /** How often the typing moves on. */
 const FRAME_MS = 32;
 
@@ -73,8 +78,26 @@ function afterLetters(doc: PMNode, { from, to }: Place, count: number): number {
 /** How far a writing has got at `now`: the position its cursor is at. */
 function reached(doc: PMNode, w: Writing, now: number): number {
   if (now >= w.endAt) return w.to;
+  if (now < w.startAt) return w.from;
   const part = (now - w.startAt) / (w.endAt - w.startAt);
   return afterLetters(doc, w, Math.max(1, Math.ceil(w.seen + part * (w.chars - w.seen))));
+}
+
+/** What one agent wrote, passage by passage, each typed when the one before it is there. */
+function writingsOf(doc: PMNode, places: readonly Place[], draft: number, now: number, still: boolean): Writing[] {
+  const chars = places.map((p) => lengthOf(doc, p.from, p.to));
+  const all = chars.reduce((n, c) => n + c, 0);
+  const left = Math.max(all - draft, 0);
+  const lasts = still || left === 0 || all > TYPED_UP_TO ? 0 : Math.min(Math.max(left * MS_A_CHAR, TYPING_MS.least), TYPING_MS.most);
+  let at = now;
+  let unseen = draft;
+  return places.map((p, i): Writing => {
+    const seen = Math.min(unseen, chars[i]);
+    unseen -= seen;
+    const startAt = at;
+    at += left === 0 ? 0 : (lasts * (chars[i] - seen)) / left;
+    return { ...p, chars: chars[i], seen, startAt, endAt: at };
+  });
 }
 
 function next(prev: AgentsState, meta: Meta | undefined, doc: PMNode, before: PMNode): AgentsState {
@@ -89,12 +112,10 @@ function next(prev: AgentsState, meta: Meta | undefined, doc: PMNode, before: PM
   const now = meta.now;
   writings = writings.filter((w) => now < w.endAt + INK_MS);
   if (meta.places) {
-    const placed = meta.places.map((p): Writing => {
-      const chars = lengthOf(doc, p.from, p.to);
-      const seen = Math.min(prev.agents.find((a) => a.name === p.who)?.draft?.length ?? 0, chars);
-      const typed = !meta.still && chars > seen && chars <= TYPED_UP_TO;
-      const lasts = typed ? Math.min(Math.max((chars - seen) * MS_A_CHAR, TYPING_MS.least), TYPING_MS.most) : 0;
-      return { ...p, chars, seen, startAt: now, endAt: now + lasts };
+    const placed = [...new Set(meta.places.map((p) => p.who))].flatMap((who) => {
+      const own = meta.places!.filter((p) => p.who === who);
+      const draft = prev.agents.find((a) => a.name === who)?.draft?.length ?? 0;
+      return writingsOf(doc, own, draft, now, !!meta.still);
     });
     // An agent has one pair of hands: what it was still typing is there.
     writings = [...writings.map((w) => (placed.some((p) => p.who === w.who) ? { ...w, endAt: Math.min(w.endAt, now) } : w)), ...placed];
@@ -131,7 +152,7 @@ function decorate(doc: PMNode, s: AgentsState): DecorationSet {
     if (at > w.from) decos.push(Decoration.inline(w.from, at, { class: drying ? "doc-agent-ink doc-agent-ink--drying" : "doc-agent-ink", style: ink }));
     if (at >= w.to) continue;
     decos.push(Decoration.inline(at, w.to, { class: "doc-agent-unwritten" }));
-    // Accept and Reject wait for the last word: they would push the lines about while it types.
+    // The chip at the end of the line waits for the last word, its place kept (tiptap.css).
     doc.nodesBetween(w.from, w.to, (node, pos) => {
       if (node.isTextblock || node.type.name.endsWith("Item")) decos.push(Decoration.node(pos, pos + node.nodeSize, { class: "doc-agent-typing" }));
     });
@@ -166,8 +187,11 @@ function decorate(doc: PMNode, s: AgentsState): DecorationSet {
 class Cursors {
   private readonly layer = document.createElement("div");
   private readonly drawn = new Map<string, HTMLElement>();
+  private readonly tags = new Map<string, TagSpot>();
   private readonly resized: ResizeObserver | null;
   private frame: ReturnType<typeof setTimeout> | undefined;
+  /** When that frame comes. */
+  private frameAt = Infinity;
 
   constructor(private readonly view: EditorView) {
     this.layer.className = "doc-agent-cursors";
@@ -194,11 +218,15 @@ class Cursors {
   /** Ask for the next frame while something is being typed, or once when the next ink is dry. */
   private keepGoing(): void {
     const s = agentsKey.getState(this.view.state);
-    if (!s || s.writings.length === 0 || this.frame !== undefined) return;
+    if (!s || s.writings.length === 0) return;
     const typing = s.writings.some((w) => s.now < w.endAt);
     const wait = typing ? FRAME_MS : Math.max(FRAME_MS, Math.min(...s.writings.map((w) => w.endAt + INK_MS)) - Date.now());
+    // One that waits for ink to dry is too late for an edit that came since.
+    if (this.frameAt <= Date.now() + wait) return;
+    clearTimeout(this.frame);
+    this.frameAt = Date.now() + wait;
     this.frame = setTimeout(() => {
-      this.frame = undefined;
+      this.frameAt = Infinity;
       if (!this.view.isDestroyed) this.view.dispatch(this.view.state.tr.setMeta(agentsKey, { now: Date.now() } satisfies Meta));
     }, wait);
   }
@@ -210,7 +238,7 @@ class Cursors {
     const origin = this.layer.getBoundingClientRect();
     const seen = new Set<string>();
     for (const a of s.agents) {
-      const writing = s.writings.findLast((w) => w.who === a.name && s.now < w.endAt);
+      const writing = s.writings.find((w) => w.who === a.name && s.now < w.endAt);
       const pos = writing ? reached(view.state.doc, writing, s.now) : s.spots.get(a.name);
       if (pos === undefined) continue;
       const box = this.boxAt(a, Math.min(pos, view.state.doc.content.size));
@@ -226,15 +254,53 @@ class Cursors {
       const label = a.doing ? `${a.name} · ${a.doing}` : a.name;
       const flag = node.firstElementChild as HTMLElement;
       if (flag.textContent !== label) flag.textContent = label;
-      // Near the right edge (a phone), the name moves left to stay on the page.
-      const over = box.x - origin.left + flag.offsetWidth - origin.width;
-      flag.style.left = `${-Math.max(0, over)}px`;
+      const caret = { left: box.x, right: box.x + 2, top: box.y, bottom: box.y + box.height };
+      const tag = tagSpot(caret, { width: flag.offsetWidth, height: flag.offsetHeight }, origin, this.wordsNear(pos), writing && this.tags.get(a.name));
+      if (tag) this.tags.set(a.name, tag.spot);
+      else this.tags.delete(a.name);
+      node.dataset.tag = tag?.spot ?? "none";
+      if (tag) {
+        flag.style.left = `${tag.left - box.x}px`;
+        flag.style.top = `${tag.top - box.y}px`;
+      }
     }
     for (const [name, node] of this.drawn) {
       if (seen.has(name)) continue;
       node.remove();
       this.drawn.delete(name);
+      this.tags.delete(name);
     }
+  }
+
+  /** Where there are words, or buttons, around `pos`: what a name there must not cover. */
+  private wordsNear(pos: number): Box[] {
+    const { view } = this;
+    const { doc } = view.state;
+    const boxes: Box[] = [];
+    const start = Math.max(0, pos - NEARBY);
+    const stop = Math.min(doc.content.size, pos + NEARBY);
+    doc.nodesBetween(start, stop, (node, at) => {
+      if (!node.isTextblock) return true;
+      const block = view.nodeDOM(at);
+      if (!(block instanceof HTMLElement)) return false;
+      const range = document.createRange();
+      const from = view.domAtPos(Math.max(at + 1, start));
+      const to = view.domAtPos(Math.min(at + 1 + node.content.size, stop));
+      range.setStart(from.node, from.offset);
+      range.setEnd(to.node, to.offset);
+      // Its chip is not seen while an agent types in it.
+      const chip = block.querySelector(".doc-change-chip");
+      if (chip && block.closest(".doc-agent-typing")) {
+        if (range.comparePoint(chip, 0) === 0) range.setEndBefore(chip);
+      } else if (chip) boxes.push(chip.getBoundingClientRect());
+      boxes.push(...range.getClientRects());
+      const line = block.closest("li") ?? block;
+      for (const beside of [line.previousElementSibling, line.nextElementSibling]) {
+        if (beside?.matches(BETWEEN)) for (const part of beside.children) boxes.push(part.getBoundingClientRect());
+      }
+      return false;
+    });
+    return boxes;
   }
 
   private boxAt(a: AgentHere, pos: number): { x: number; y: number; height: number } | null {

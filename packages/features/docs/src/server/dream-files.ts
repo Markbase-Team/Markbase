@@ -5,6 +5,7 @@ import type { Actor } from "./auth";
 import { editDocCrdt, readDocCrdt } from "./doc-crdt";
 import { createDocument, deleteDocument, getDocument, pathFollowingTitle, renameDocument, setDocumentPath, type DocumentRow } from "./documents";
 import { nudgeDocText } from "./sync-nudges";
+import { isTurfWar } from "./turf-war-page";
 import { getVault } from "./vaults";
 
 // The only ways a result of the dream is written to a vault.
@@ -291,7 +292,7 @@ class Refused extends Error {
 /** Change a passage of a person's document. It takes effect at once and stays a revision until someone accepts or rejects it. `label` names the version in its history. */
 export async function editAsDream(vaultId: string, docId: string, edit: AnchoredEdit, label?: string): Promise<DreamEdit> {
   const row = await getDocument(docId);
-  if (!row || row.vault_id !== vaultId || row.is_dream || !inKnowledge((await placesInDatabase([row])).get(docId)!.path, await kindOf(vaultId))) return "not_found";
+  if (!row || row.vault_id !== vaultId || row.is_dream || isTurfWar(docId) || !inKnowledge((await placesInDatabase([row])).get(docId)!.path, await kindOf(vaultId))) return "not_found";
   try {
     await editDocCrdt(docId, row.content, { actor: dream(row.owner_id), ...(label && { label }) }, (doc) => {
       // A document's first version is never a revision, so the text as it was must be one before the dream's.

@@ -45,10 +45,19 @@ export type AccountEndpointDef = DocEndpoint & { capability: null };
 
 const docsEndpoints = endpointSet<DocEndpoint>("docs");
 
+/**
+ * A document that lets in callers with less than an endpoint's role, because
+ * its own rules decide what each may do. The endpoint's code must apply them.
+ */
+export interface OwnRules {
+  has: (docId: string) => boolean;
+  need: Capability;
+}
+
 /** The caller holds at least `need` on the document `:id` names. */
-function roleOnDoc(need: Capability): Access<AllowedOnDoc> {
+function roleOnDoc(need: Capability, rules?: OwnRules): Access<AllowedOnDoc> {
   return async (req, params) => {
-    const auth = await requireDocCapability(req, params.id, need);
+    const auth = await requireDocCapability(req, params.id, rules?.has(params.id) ? rules.need : need);
     return auth.ok ? { ok: true, ctx: auth } : { ok: false, response: json({ error: auth.error }, auth.status) };
   };
 }
@@ -73,7 +82,8 @@ function accountWith(need: Capability | undefined): Access<AccountCaller> {
  */
 export function endpoint(
   def: DocEndpointDef,
-  run: (req: Request, params: RouteParams, auth: AllowedOnDoc) => Promise<Response>
+  run: (req: Request, params: RouteParams, auth: AllowedOnDoc) => Promise<Response>,
+  rules?: OwnRules
 ): Endpoint;
 export function endpoint(
   def: AccountEndpointDef,
@@ -83,7 +93,8 @@ export function endpoint(
   def: DocEndpoint,
   run:
     | ((req: Request, params: RouteParams, auth: AllowedOnDoc) => Promise<Response>)
-    | ((req: Request, params: RouteParams, caller: AccountCaller) => Promise<Response>)
+    | ((req: Request, params: RouteParams, caller: AccountCaller) => Promise<Response>),
+  rules?: OwnRules
 ): Endpoint {
   if (def.capability === null) {
     return docsEndpoints.define(
@@ -97,7 +108,7 @@ export function endpoint(
   }
   return docsEndpoints.define(
     def,
-    roleOnDoc(def.capability),
+    roleOnDoc(def.capability, rules),
     run as (req: Request, params: RouteParams, auth: AllowedOnDoc) => Promise<Response>
   );
 }

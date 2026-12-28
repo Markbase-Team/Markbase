@@ -89,7 +89,7 @@ export {
   getPublishedTabs,
   listPublishedDocs,
 } from "./publish";
-export { publishedTabText } from "./publish";
+export { publishedLinks, publishedTabText } from "./publish";
 export { docAssets, docAssetFor, type DocAsset } from "./doc-assets";
 export { shownTo } from "./doc-images";
 export {
@@ -180,9 +180,12 @@ export { textAndChange } from "./doc-history";
 export { deleteDreamPage, docDreamOf, filesToRead, hiddenFromTeam, editAsDream, livePages, saveDreamPage, type DreamEdit, type DreamPage, type SavedDreamPage } from "./dream-files";
 export { revisionsAnswer, unconfirmedOf, type RevisionsAnswer, type Unconfirmed } from "./revisions";
 export { restoreFromTrash, trashOf } from "./trash";
-export { checkDream, saveOwnDream, startDream, startOwnDream, stopDream, vaultOfReadKey } from "./dream";
+export { checkDream, endDreamOf, saveOwnDream, startDream, startOwnDream, stopDream, vaultOfReadKey } from "./dream";
 export { OwnRunError, readOwnRun } from "./own-run";
-export { FREE_DOCUMENTS, hasDream, runOfVault, runsOf, type DreamRunRow, type RunRefusal } from "./dream-runs";
+export { creditOf, hasDream, runOfVault, runsOf, type DreamRunRow, type RunRefusal } from "./dream-runs";
 export { dreamSourceChanges, dreamSourceFiles, dreamSourceHistory, dreamSourcePages, isUuid, MOST_FOUND, readDreamSource, searchDreamSource } from "./dream-source";
 export { conflictsOf, findingsOf, openConflict, settleConflict, type ConflictOf, type ConflictSide } from "./conflicts";
 export { markdreamConfigured } from "./markdream";
+export { isTurfWar, turfWarDoc } from "./turf-war-page";
+export { takeBackTurf, takeTurfSquare, turfBotMove, turfWarFor, writeTurfEntry, type TurfMove, type TurfWarState } from "./turf-war";
+export { nameTurfOwner, TurfRefused, turfTeams } from "./turf-war-names";

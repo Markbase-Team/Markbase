@@ -19,3 +19,4 @@ export { conflictsEndpoint, settleConflictEndpoint } from "./conflicts";
 export * from "./changes";
 export * from "./linked-docs";
 export * from "./trash";
+export { readTurfWarEndpoint, takeTurfNameEndpoint, watchTurfWarEndpoint } from "./turf-war";

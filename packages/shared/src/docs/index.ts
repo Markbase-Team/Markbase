@@ -67,7 +67,7 @@ export {
   type AnchoredEdit,
   type AnchoredEditPath,
 } from "./agent";
-export { diffCounts, diffSegments, diffTokens, isRewritten, type DiffSegment } from "./diff";
+export { diffCounts, diffSegments, diffToRead, diffTokens, isRewritten, type DiffSegment } from "./diff";
 export { changeLines, withConflicts, type ChangeLine, type ChangesAnswer, type DocChangeLines } from "./change-lines";
 export {
   DOC_ENDPOINTS,
@@ -220,6 +220,7 @@ export {
   type Move,
   type WholeEdit,
 } from "./live-writers";
+export * from "./turf-war";
 export {
   addAgentReads,
   mergeAgentReads,
@@ -386,6 +387,6 @@ export {
   type ViewSpec,
 } from "./views";
 export type { TrashedDoc, VaultTrash } from "./trash";
-export type { ConflictChoice, DocConflict, DocDream, DreamFinding, DreamPageStatus, DreamPageSummary, DreamPassage, DreamRunDetail, DreamRuns, DreamRunStatus, DreamRunSummary, DreamStatus, VaultDream } from "./dream";
+export type { ConflictChoice, DocConflict, DocDream, DreamFinding, DreamPageStatus, DreamPageSummary, DreamPassage, DreamRunDetail, DreamCredit, DreamRuns, DreamRunStatus, DreamRunSummary, DreamStatus, VaultDream } from "./dream";
 export { DREAM_FOLDER, inDreamFolder, inKnowledge, inPrivate, intoKnowledge, intoPrivate, isPrivate, KNOWLEDGE, knowledgeOnceVault, PRIVATE_FOLDER, type VaultKind } from "./knowledge";
 export { TOUR_DOC_PATH, TOUR_FAQ_TITLE, TOUR_LINK_LINE, TOUR_OUTDATED_LINE } from "./tour";

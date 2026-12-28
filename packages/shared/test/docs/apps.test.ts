@@ -19,6 +19,7 @@ interface ViewLib {
   escapeHtml(s: string): string;
   safeHref(url: string): string;
   renderMarkdown(md: string): string;
+  setWikiLinks(links?: ({ name: string; title: string; url: string } | null)[]): void;
   readToolResult(params: {
     content?: { type: string; text: string }[];
     isError?: boolean;
@@ -27,7 +28,7 @@ interface ViewLib {
 }
 
 // The page's text handling has no page in it, so it runs here as it will there.
-const lib: ViewLib = new Function(`${VIEW_LIB_JS}; return { escapeHtml, safeHref, renderMarkdown, readToolResult };`)();
+const lib: ViewLib = new Function(`${VIEW_LIB_JS}; return { escapeHtml, safeHref, renderMarkdown, setWikiLinks, readToolResult };`)();
 
 describe("what a card draws from a document's text", () => {
   it("escapes markup, wherever it sits", () => {
@@ -80,6 +81,15 @@ describe("what a card draws from a document's text", () => {
     expect(html).toContain("<blockquote><p>quoted</p></blockquote>");
     expect(html).toContain("<hr>");
     expect(html).toContain("<table><thead><tr><th>A</th><th>B</th></tr></thead><tbody><tr><td>1</td><td>2</td></tr></tbody></table>");
+  });
+
+  it("draws a [[link]] as its document's title, or the words given, and opens it", () => {
+    lib.setWikiLinks([{ name: "a&b", title: "A <&> B", url: "https://markbase.so/d/1" }, { name: "bad", title: "Bad", url: "javascript:x" }, null]);
+    const a = '<a data-href="https://markbase.so/d/1" role="link" tabindex="0">';
+    expect(lib.renderMarkdown("[[a&b]] [[a&b#top|here]]")).toBe(`<p>${a}A &lt;&amp;&gt; B</a> ${a}here</a></p>`);
+    expect(lib.renderMarkdown("[[bad]] [[gone]] [[toString]]")).toBe("<p>Bad gone toString</p>");
+    lib.setWikiLinks(undefined);
+    expect(lib.renderMarkdown("[[a&b]] `[[c]]`")).toBe("<p>a&amp;b <code>[[c]]</code></p>");
   });
 
   it("leaves snake_case and 2*3*4 alone", () => {

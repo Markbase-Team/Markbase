@@ -278,13 +278,14 @@ a[href^="agent:"] {
 .ProseMirror .citation-chip.citation-open {
   max-width: none;
 }
-.ProseMirror .citation-quote {
+.ProseMirror :is(.citation-quote, .wikilink-source) {
   display: none;
 }
 
-/* GFM task lists. The box is the app's own: the browser's is a blue that is
+/* GFM task lists, and a yes or no property (doc-checkbox). The box is the app's own: the browser's is a blue that is
    nowhere else in it. On a published page it is disabled, and looks the same. */
-.ProseMirror :is(ul[data-type="taskList"], .task-item) input[type="checkbox"] {
+.ProseMirror :is(ul[data-type="taskList"], .task-item) input[type="checkbox"],
+.doc-checkbox {
   appearance: none;
   flex-shrink: 0;
   width: 1rem;
@@ -294,13 +295,15 @@ a[href^="agent:"] {
   background: var(--background) center / 0.75rem no-repeat;
   cursor: pointer;
 }
-.ProseMirror :is(ul[data-type="taskList"], .task-item) input[type="checkbox"]:checked {
+.ProseMirror :is(ul[data-type="taskList"], .task-item) input[type="checkbox"]:checked,
+.doc-checkbox:checked {
   border-color: color-mix(in oklab, var(--primary) 82%, black);
   background-color: var(--primary);
   /* --primary-foreground, which an image cannot read. */
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23171717' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 6.3l2.4 2.4 4.6-5'/%3E%3C/svg%3E");
 }
-.ProseMirror :is(ul[data-type="taskList"], .task-item) input[type="checkbox"]:focus-visible {
+.ProseMirror :is(ul[data-type="taskList"], .task-item) input[type="checkbox"]:focus-visible,
+.doc-checkbox:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
@@ -767,12 +770,11 @@ a[href^="agent:"] {
 .doc-agent-cursor--quiet {
   opacity: 0.55;
 }
+/* Put where it covers no words, by agent-tag.ts. */
 .doc-agent-flag {
   position: absolute;
-  left: 0;
-  bottom: 100%;
   padding: 1px 6px;
-  border-radius: 5px 5px 5px 0;
+  border-radius: 5px;
   background: var(--agent);
   color: #fff;
   font-size: 11px;
@@ -780,8 +782,16 @@ a[href^="agent:"] {
   line-height: 16px;
   white-space: nowrap;
 }
+.doc-agent-cursor[data-tag="above"] .doc-agent-flag {
+  border-bottom-left-radius: 0;
+}
+.doc-agent-cursor[data-tag="below"] .doc-agent-flag {
+  border-top-left-radius: 0;
+}
+/* Still measured, so that it can come back. */
+.doc-agent-cursor[data-tag="none"] .doc-agent-flag,
 .doc-agent-cursor--unnamed .doc-agent-flag {
-  display: none;
+  visibility: hidden;
 }
 .doc-agent-cursor[data-doing="thinking"] .doc-agent-flag {
   animation: doc-agent-think 1.6s ease-in-out infinite;
@@ -807,10 +817,9 @@ a[href^="agent:"] {
 .ProseMirror .doc-agent-unwritten {
   display: none;
 }
-.ProseMirror .doc-agent-typing .doc-change-chip,
-.ProseMirror .doc-change-run:has(+ .doc-agent-typing),
-.ProseMirror .doc-agent-typing + .doc-change-removed {
-  display: none;
+/* Its place is kept: coming back after the last word, it would push the lines below down. */
+.ProseMirror .doc-agent-typing .doc-change-chip {
+  visibility: hidden;
 }
 .ProseMirror .doc-agent-draft {
   color: var(--muted-foreground);

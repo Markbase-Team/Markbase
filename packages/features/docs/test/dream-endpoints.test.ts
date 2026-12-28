@@ -28,6 +28,7 @@ vi.mock("../src/server/dream-runs", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/server/dream-runs")>()),
   hasDream: async () => configured || ran.length > 0,
   runsOf: async () => ran,
+  creditOf: async (userId: string) => ({ state: "open", left: 0.5, total: 1, ends_at: `of ${userId}` }),
 }));
 vi.mock("../src/server/dream-files", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/server/dream-files")>()),
@@ -86,7 +87,7 @@ describe("the calls everyone runs a dream with", () => {
     expect(await call(startRunEndpoint, AGENT, "vault_1")).toEqual({ status: 202, body: { id: RUN, status: "running" } });
     startDream.mockResolvedValue({ run: RUN, already: true });
     expect(await call(startRunEndpoint, PERSON, "vault_1")).toMatchObject({ status: 409, body: { code: "already_running", run_id: RUN } });
-    for (const [refused, status] of [["nothing_to_read", 409], ["free_run_used", 402], ["too_many_documents", 402], ["too_many_today", 429]] as const) {
+    for (const [refused, status] of [["nothing_to_read", 409], ["credit_used", 402], ["credit_over", 402], ["other_run_going", 409], ["too_many_today", 429]] as const) {
       startDream.mockResolvedValue({ refused });
       expect(await call(startRunEndpoint, PERSON, "vault_1")).toEqual({ status, body: { code: refused, error: expect.any(String) } });
     }
@@ -97,7 +98,11 @@ describe("the calls everyone runs a dream with", () => {
   it("says when there is none on this instance", async () => {
     configured = false;
     expect((await call(startRunEndpoint, PERSON, "vault_1")).status).toBe(404);
-    expect(await call(listRunsEndpoint, PERSON, "vault_1")).toEqual({ status: 200, body: { available: false, starts: false, runs: [] } });
+    expect(await call(listRunsEndpoint, PERSON, "vault_1")).toEqual({ status: 200, body: { available: false, starts: false, credit: null, runs: [] } });
+  });
+
+  it("tells the vault's owner what is left of their credit", async () => {
+    expect((await call(listRunsEndpoint, PERSON, "vault_1")).body).toMatchObject({ starts: true, credit: { state: "open", left: 0.5, total: 1, ends_at: "of owner_1" } });
   });
 
   it("shows the runs its owner did on their computer, where the instance can do none", async () => {

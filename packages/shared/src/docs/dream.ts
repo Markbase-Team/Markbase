@@ -80,7 +80,20 @@ export interface DreamRuns {
   available: boolean;
   /** Can this instance do a run? When it can't, the vault's owner does them with the markdream command. */
   starts: boolean;
+  /** The caller's credit for dreams. Null where there is none to tell of: no limit, not their vault, or no runs here. */
+  credit: DreamCredit | null;
   runs: DreamRunSummary[];
+}
+
+/** What an account may spend on dreams: given once, for a week, and never refilled. */
+export interface DreamCredit {
+  /** `used`: too little is left for a run. `over`: its days are. */
+  state: "open" | "used" | "over";
+  /** How much of it is left, in dollars. */
+  left: number;
+  /** What it was, in dollars. */
+  total: number;
+  ends_at: string;
 }
 
 /** A passage a finding is about, or a whole document when `anchor` is null. */

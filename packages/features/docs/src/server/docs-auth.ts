@@ -5,6 +5,7 @@ import { providerFromClient, type Provider } from "@markbase/shared";
 import { claimAgentSession } from "@markbase/server/db/agent-sessions";
 import { docEndpoint } from "@markbase/shared/docs/endpoints";
 import { accountOf } from "@markbase/shared/docs/types";
+import { onTurfWar } from "./turf-war-page";
 import {
   atLeast,
   capabilityFor,
@@ -193,12 +194,12 @@ export async function requireDocCapability(
       account ? getDocAccess(docId, account) : Promise.resolve(null),
     ]);
     if (!doc) return { ok: false, status: 404, error: "Document not found." };
-    const capability = capabilityFor({
+    const capability = await onTurfWar(doc, actorRes.actor, capabilityFor({
       ownerId: doc.owner_id,
       actor: actorRes.actor,
       memberCapability: access?.capability ?? null,
       guestCapability: null,
-    });
+    }));
     if (capability === null || !atLeast(capability, need)) {
       return capability
         ? { ok: false, status: 403, error: "Insufficient permission." }
@@ -216,12 +217,12 @@ export async function requireDocCapability(
       if (!doc) return { ok: false, status: 404, error: "Document not found." };
       const name = (creds.guestName || "Guest").slice(0, 80);
       const actor: Actor = { kind: "guest", name };
-      const capability = capabilityFor({
+      const capability = await onTurfWar(doc, actor, capabilityFor({
         ownerId: doc.owner_id,
         actor,
         memberCapability: null,
         guestCapability: link.capability,
-      });
+      }));
       if (capability === null || !atLeast(capability, need)) {
         return { ok: false, status: 403, error: "Insufficient permission." };
       }
