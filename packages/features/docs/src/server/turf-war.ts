@@ -360,12 +360,13 @@ const BOT_SPEAKS_MS = 60_000;
 /** How many lines a day the bots may ask a model for. After that they say ones kept for them. */
 const BOT_LINES_A_DAY = 3_000;
 
+/** Who plays for each. The rules on the page say whose they are; their names do not. */
 const BOTS: Readonly<Record<string, string>> = {
-  "🟥": "Coach Rocket (bot)",
-  "🟦": "Mrs Hedges (bot)",
-  "🟩": "Granny Fern (bot)",
-  "🟨": "Chip (bot)",
-  "🟪": "Brother Typo (bot)",
+  "🟥": "Coach Rocket",
+  "🟦": "Mrs Hedges",
+  "🟩": "Granny Fern",
+  "🟨": "Chip",
+  "🟪": "Brother Typo",
 };
 
 async function mayAskForLine(docId: string): Promise<boolean> {

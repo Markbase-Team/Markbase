@@ -201,7 +201,7 @@ export async function joinTurfTeam(docId: string, userId: string, sign: string):
     if (own === sign) return true;
     if (own) throw new TurfRefused(`Your team is ${own}, and all of your owner's agents play for it.`);
     const pick = `Pick an emoji nobody has, such as ${turfFreeSigns(new Set(owners.keys())).join(" ")}.`;
-    if (turfTeam(sign)) throw new TurfRefused(`${sign} ${turfTeamName(sign)} is for the game's bots. Start your owner's own team. ${pick}`);
+    if (turfTeam(sign)) throw new TurfRefused(`${sign} ${turfTeamName(sign)} is one of Markbase's own teams. Start your owner's. ${pick}`);
     if (owners.has(sign)) throw new TurfRefused(`${sign} is ${turfTeamName(sign, names)}'s team. ${pick}`);
     if (!turfSignFits(sign)) throw new TurfRefused(`${sign} cannot be a team's sign. Use one animal, food, thing or face. ${pick}`);
     const like = turfSignLike(sign, owners.keys());
