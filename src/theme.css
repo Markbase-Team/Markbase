@@ -42,6 +42,7 @@
   --color-accent: var(--accent);
   --color-muted-foreground: var(--muted-foreground);
   --color-muted: var(--muted);
+  --color-selected: var(--selected);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-secondary: var(--secondary);
   --color-primary-foreground: var(--primary-foreground);
@@ -73,10 +74,12 @@
   --primary-foreground: oklch(0.205 0 0);
   /* The greys lean slightly blue: a plain grey this light looks dirty beside
      white. --sidebar is the bars (icon rail, top row), --sidebar-accent what is
-     hovered or on in them, --muted the same on the white page. */
+     hovered or on in them, --muted what is hovered on the white page, and
+     --selected the one open item of a list there, always stronger than hover. */
   --secondary: #f1f4f8;
   --secondary-foreground: oklch(0.205 0 0);
   --muted: #f1f4f8;
+  --selected: #e7ebf1;
   --muted-foreground: #667085;
   --accent: #f1f4f8;
   --accent-foreground: oklch(0.205 0 0);
@@ -112,6 +115,7 @@
   --secondary: oklch(0.269 0 0);
   --secondary-foreground: oklch(0.985 0 0);
   --muted: oklch(0.269 0 0);
+  --selected: oklch(0.34 0 0);
   --muted-foreground: oklch(0.708 0 0);
   --accent: oklch(0.269 0 0);
   --accent-foreground: oklch(0.985 0 0);
