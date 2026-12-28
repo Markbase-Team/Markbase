@@ -136,9 +136,10 @@ describe.skipIf(!URL_ || !KEY)("a vault's runs, findings and pages (live)", () =
     expect(started).toEqual({ status: 202, body: { id: expect.any(String), status: "running" } });
     const run = started.body.id;
     expect(await dev.start()).toMatchObject({ status: 409, body: { code: "already_running", run_id: run } });
+    expect((await dev.read(run)).body).toMatchObject({ status: "running", waiting: true, progress: null });
     runs.get(run)!.status = "running";
     runs.get(run)!.progress = { stage: "dream", done: 1, total: 3 };
-    expect((await dev.read(run)).body).toMatchObject({ status: "running", ended_at: null, progress: { stage: "dream", done: 1, total: 3 } });
+    expect((await dev.read(run)).body).toMatchObject({ status: "running", ended_at: null, waiting: false, progress: { stage: "dream", done: 1, total: 3 } });
 
     // Markdream says it is over: it is saved without anyone asking.
     const key = finish(run, {
@@ -169,6 +170,7 @@ describe.skipIf(!URL_ || !KEY)("a vault's runs, findings and pages (live)", () =
       documents_read: 2,
       pages_changed: 1,
       findings: { new: 2, resolved: 0 },
+      waiting: false,
       progress: null,
       changes: { documents: [{ id: dev.docs.FAQ, title: "FAQ" }], pages: [{ id: page.id, title: "Refunds", status: "live" }], findings: ["late", "where"] },
       failed: [{ id: dev.docs.Office, title: "Office", error: "Too long." }],

@@ -1,12 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Loader2, MoonStar } from "lucide-react";
+import { FilePenLine, FileText, GitCompareArrows, Loader2, MoonStar } from "lucide-react";
 import { api } from "@markbase/shared/api-client";
 import { inKnowledge, isPrivate, KNOWLEDGE, PRIVATE_FOLDER, type DreamCredit, type DreamRunDetail, type DreamRuns, type DreamRunSummary, type VaultKind } from "@markbase/shared/docs";
 import { Button } from "@markbase/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@markbase/ui/dialog";
 import { RelativeTime } from "@markbase/ui/relative-time";
+import { CreditCard } from "./dream-credit";
 import { refreshDocList } from "./doc-list-fetch";
 import type { VaultMeta } from "./new-vault-modal";
 import { dreamRunsPath } from "./use-has-dream";
@@ -19,10 +20,10 @@ import { dreamRunsPath } from "./use-has-dream";
 const ASK_EVERY_MS = 3000;
 
 /** The vault's newest run. How far it is comes with the run itself, not with the list. */
-type LastRun = Pick<DreamRunSummary, "id" | "status" | "error" | "ended_at"> & Partial<Pick<DreamRunDetail, "progress">>;
+type LastRun = Pick<DreamRunSummary, "id" | "status" | "error" | "ended_at"> & Partial<Pick<DreamRunDetail, "waiting" | "progress" | "documents_read" | "pages_changed" | "findings">>;
 
 /** What the window knows of the dream. */
-interface Dream {
+export interface Dream {
   available: boolean;
   /** Can Markbase run it? Only the list of runs says. */
   starts?: boolean;
@@ -32,7 +33,7 @@ interface Dream {
 }
 
 /** Ask how the dream is going: a run in progress by its id, which also saves one that has ended, or else the newest there is. */
-async function askDream(vaultId: string, going: string | null): Promise<Dream> {
+export async function askDream(vaultId: string, going: string | null): Promise<Dream> {
   if (going) {
     const run = await api.json<DreamRunDetail>(dreamRunsPath(vaultId, going), { cache: "no-store" });
     // Over: the list says what is left of the credit now.
@@ -48,20 +49,27 @@ export function dreamLine(run: LastRun | null): string {
   if (!run) return "Nothing has been read yet.";
   if (run.status === "stopped") return "The last run was stopped.";
   if (run.status !== "running") return run.error ?? "The dream files are up to date with the last run.";
+  if (run.waiting) return "Waiting in line. It starts by itself.";
   const p = run.progress;
   if (!p) return "Getting ready";
   if (p.stage === "check") return p.done < p.total ? `Compared ${p.done} of ${p.total} changed documents` : "Saving what it found";
   return p.stage === "dream" && p.done < p.total ? `Read ${p.done} of ${p.total} changed documents` : "Tidying the dream files";
 }
 
-/** What the window says about the owner's credit. */
-export function creditLine({ state, left, total, ends_at }: DreamCredit): string {
-  const money = (dollars: number) => `$${dollars.toFixed(2)}`;
-  if (state === "used") return `Your free dream credit is used up${left >= 0.01 ? `: the ${money(left)} left is too little for another dream` : ""}. Contact us to run more.`;
-  const day = new Date(ends_at).toLocaleDateString(undefined, { month: "long", day: "numeric" });
-  if (state === "over") return `Your free dream credit expired on ${day}. Contact us to run more.`;
-  return `You have ${money(left)} of your ${money(total)} free dream credit left, until ${day}. It's given once and doesn't refill.`;
+const count = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
+
+/** What the last run did, when it did anything. */
+export function didLine({ documents_read: read = 0, pages_changed: pages = 0, findings }: LastRun): string | null {
+  if (!read && !pages) return null;
+  const found = findings?.new ?? 0;
+  return `Read ${count(read, "document")}, changed ${count(pages, "page")}${found ? ` and found ${count(found, "passage")} to check` : ""}.`;
 }
+
+const WHAT_IT_DOES = [
+  { icon: FileText, title: "Writes pages that connect your documents", text: "Short ones, in the Dream folder. Each line links to where it came from." },
+  { icon: GitCompareArrows, title: "Shows where two documents disagree", text: "You choose which one stands." },
+  { icon: FilePenLine, title: "Corrects lines that are out of date", text: "Each correction is marked in your document. You accept or reject it." },
+];
 
 /**
  * What a vault's first dream is about to do. Its files were there before the
@@ -81,19 +89,27 @@ function FirstDream({ vaultId, kind }: { vaultId: string; kind: VaultKind }) {
       live = false;
     };
   }, [vaultId]);
-  const files = (n: number) => `${n.toLocaleString()} ${n === 1 ? "file" : "files"}`;
+  const reads = paths?.filter((p) => inKnowledge(p, kind)).length;
+  const leaves = paths?.filter((p) => isPrivate(p, kind)).length;
   return (
-    <ul className="list-disc space-y-1.5 pl-5 text-sm" data-testid="first-dream">
-      <li>
-        It reads everything in {KNOWLEDGE}
-        {paths && <>: {files(paths.filter((p) => inKnowledge(p, kind)).length)}</>}. {kind === "team" ? "Everyone in the vault can read what it writes." : "New files go there too."}
-      </li>
-      <li>
-        It never reads {PRIVATE_FOLDER}
-        {paths && <>: {files(paths.filter((p) => isPrivate(p, kind)).length)}{kind === "team" && " of yours"}</>}.
-      </li>
-      <li>To keep a file out, move it to {PRIVATE_FOLDER} before you start.</li>
-    </ul>
+    <div className="space-y-4">
+      <ul className="space-y-3">
+        {WHAT_IT_DOES.map(({ icon: Icon, title, text }) => (
+          <li key={title} className="flex gap-3">
+            <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
+            <div>
+              <p className="font-medium">{title}</p>
+              <p className="text-muted-foreground">{text}</p>
+            </div>
+          </li>
+        ))}
+      </ul>
+      <p className="text-muted-foreground" data-testid="first-dream">
+        It reads {reads === undefined ? "everything" : count(reads, "file")} in {KNOWLEDGE} and never {PRIVATE_FOLDER}
+        {leaves !== undefined && ` (${count(leaves, "file")}${kind === "team" ? " of yours" : ""})`}. To keep a file out, move it to {PRIVATE_FOLDER} first.
+        {kind === "team" && " Everyone in the vault can read what it writes."}
+      </p>
+    </div>
   );
 }
 
@@ -105,6 +121,7 @@ export function DreamDialog({ vault, onClose, onFiles }: { vault: VaultMeta; onC
   /** Why the last start did not happen. Stays until the next one. */
   const [refused, setRefused] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
+  const [stopping, setStopping] = useState(false);
   const wasRunning = useRef(false);
   const files = useRef(onFiles);
   files.current = onFiles;
@@ -153,9 +170,28 @@ export function DreamDialog({ vault, onClose, onFiles }: { vault: VaultMeta; onC
     }
   }
 
+  async function stop(run: string) {
+    setStopping(true);
+    setRefused(null);
+    try {
+      await api.json(dreamRunsPath(vault.id, run), { method: "DELETE" });
+    } catch (e) {
+      setRefused(e instanceof Error && e.message ? e.message : "Couldn't stop the dream.");
+    }
+    // Stopped, or over before it could be: the list says which.
+    await askDream(vault.id, null).then(show).catch(() => {});
+    setStopping(false);
+  }
+
   const running = going !== null;
   const first = dream?.available === true && !dream.run;
-  const spent = !!dream?.credit && dream.credit.state !== "open";
+  const run = dream?.run ?? null;
+  const credit = dream?.credit ?? null;
+  const spent = credit !== null && credit.state !== "open";
+  const kind = vault.kind ?? "personal";
+  const runsHere = vault.role !== "member" && dream?.starts !== false;
+  const did = run && !running && run.status === "completed" ? didLine(run) : null;
+  const part = running && run?.progress && run.progress.stage !== "lint" && run.progress.total > 0 ? run.progress.done / run.progress.total : null;
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="gap-5" data-testid="dream-dialog">
@@ -164,37 +200,56 @@ export function DreamDialog({ vault, onClose, onFiles }: { vault: VaultMeta; onC
             <MoonStar className="size-5" />
             Dream
           </DialogTitle>
-          <DialogDescription>
-            Reads {KNOWLEDGE} in {vault.name} and keeps short pages about it in the dream folder, each line with its source. {PRIVATE_FOLDER} is not read. Outdated text in your documents is corrected as a tracked change you can reject.
-          </DialogDescription>
+          <DialogDescription>A dream reads the documents in {vault.name} and helps you keep them in order.</DialogDescription>
         </DialogHeader>
         {dream?.available === false ? (
           <p className="text-sm text-muted-foreground">The dream is not set up here.</p>
         ) : (
           <>
-            <div className="text-sm" role="status">
+            <div className="space-y-1 text-sm" role="status">
               {!dream && !error && <Loader2 className="size-4 animate-spin text-muted-foreground" aria-label="Loading" />}
-              {dream && (first && !spent ? <FirstDream vaultId={vault.id} kind={vault.kind ?? "personal"} /> : <p>{dreamLine(dream.run)}</p>)}
-              {dream?.run?.ended_at && (
+              {dream && (first ? !spent && <FirstDream vaultId={vault.id} kind={kind} /> : <p className="font-medium">{dreamLine(run)}</p>)}
+              {part !== null && (
+                <div className="my-2.5 h-1.5 overflow-hidden rounded-full bg-foreground/10" aria-hidden>
+                  <div className="h-full rounded-full bg-foreground/75 transition-[width]" style={{ width: `${part * 100}%` }} />
+                </div>
+              )}
+              {run?.ended_at && (
                 <p className="text-muted-foreground">
-                  Last run <RelativeTime value={dream.run.ended_at} />
+                  {did && `${did} `}Last run <RelativeTime value={run.ended_at} />.
                 </p>
               )}
               {running && <p className="text-muted-foreground">You can close this window. The dream goes on.</p>}
-              {dream?.credit && !running && <p className="mt-2 text-muted-foreground" data-testid="dream-credit">{creditLine(dream.credit)}</p>}
               {(refused ?? error) && <p className="text-destructive">{refused ?? error}</p>}
             </div>
-            {vault.role === "member" || dream?.starts === false ? <p className="text-sm text-muted-foreground">{dream?.starts === false ? "The vault\u2019s owner runs it with the markdream command on their computer." : "The vault\u2019s owner starts its dreams."}</p> : <div className="flex gap-2">
-              {first && (
-                <Button variant="outline" size="cta" className="flex-1" onClick={onClose}>
-                  Not yet
-                </Button>
-              )}
-              <Button variant="accent" size="cta" className="flex-1" disabled={!dream || running || starting || spent} onClick={() => void start()}>
-                {(running || starting) && <Loader2 className="animate-spin" />}
-                {running ? "Dreaming" : first ? "Start the first dream" : "Dream now"}
+            {credit && running && <p className="text-sm text-muted-foreground">It stops by itself before it goes past your credit. If you stop it, what it has used so far still counts.</p>}
+            {credit && !running && <CreditCard credit={credit} note={spent ? undefined : kind === "team" ? "In this vault they use yours, not your team\u2019s." : first ? "The credit is given once, and no card is needed." : undefined} />}
+            {!runsHere ? (
+              <p className="text-sm text-muted-foreground">
+                {dream?.starts === false ? "The vault\u2019s owner runs it with the markdream command on their computer." : "Only the vault\u2019s owner can start a dream here. It uses their credit, never yours."}
+              </p>
+            ) : going ? (
+              <Button variant="outline" size="cta" disabled={stopping} onClick={() => void stop(going)}>
+                {stopping && <Loader2 className="animate-spin" />}
+                Stop this dream
               </Button>
-            </div>}
+            ) : spent ? (
+              <Button variant="outline" size="cta" onClick={onClose}>
+                Close
+              </Button>
+            ) : (
+              <div className="flex gap-2">
+                {first && (
+                  <Button variant="outline" size="cta" className="flex-1" onClick={onClose}>
+                    Not yet
+                  </Button>
+                )}
+                <Button variant="accent" size="cta" className="flex-1" disabled={!dream || starting} onClick={() => void start()}>
+                  {starting && <Loader2 className="animate-spin" />}
+                  {first ? "Start the first dream" : "Dream again"}
+                </Button>
+              </div>
+            )}
           </>
         )}
       </DialogContent>

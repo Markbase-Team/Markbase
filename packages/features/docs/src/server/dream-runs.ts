@@ -1,6 +1,6 @@
 import { supabase } from "@markbase/server/supabase";
 import { flagsFor } from "@markbase/server/flags";
-import type { DreamCredit, DreamPageStatus, DreamRunStatus, DreamRunSummary } from "@markbase/shared/docs";
+import type { DreamCredit, DreamPageStatus, DreamRunStatus, DreamRunSummary, DreamSpending } from "@markbase/shared/docs";
 import { dreamPrice, markdreamConfigured, type DreamPrice } from "./markdream";
 import { accountMadeAt } from "./users";
 
@@ -96,6 +96,17 @@ export async function creditOf(ownerId: string): Promise<DreamCredit | null> {
   if (await isUnlimited(ownerId)) return null;
   const { state, left, endsAt } = await leftOf(ownerId, await creditRuns(ownerId));
   return { state, left, total: dreamPrice().credit, ends_at: endsAt.toISOString() };
+}
+
+/** An account's credit, and what each of its dreams took from it, newest first. Charges only: what a run cost us is not said. */
+export async function spendingOf(ownerId: string): Promise<DreamSpending> {
+  const credit = await creditOf(ownerId);
+  if (!credit) return { credit, dreams: [] };
+  const { data, error } = await db().select("id, status, cost, started_at, vaults(name)").eq("free", true).eq("owner_id", ownerId).order("started_at", { ascending: false }).limit(LISTED);
+  if (error) throw error;
+  const { rate } = dreamPrice();
+  const rows = data as unknown as (Pick<DreamRunRow, "id" | "status" | "started_at"> & { cost: number | null; vaults: { name: string } | null })[];
+  return { credit, dreams: rows.map(({ id, status, cost, started_at, vaults }) => ({ id, vault: vaults?.name ?? null, started_at, status, charged: (cost ?? 0) * rate })) };
 }
 
 /** May this account start a dream, and what may it cost, in dollars? Null for one that has no limit. */

@@ -1,7 +1,7 @@
 import { answerFailure } from "@markbase/shared/failure";
-import { getMarkdown, KNOWLEDGE, PRIVATE_FOLDER, type DreamFinding, type DreamPageSummary, type DreamRunDetail, type DreamRuns, type DreamRunSummary } from "@markbase/shared/docs";
+import { getMarkdown, KNOWLEDGE, PRIVATE_FOLDER, type DreamFinding, type DreamPageSummary, type DreamRunDetail, type DreamRuns, type DreamRunSummary, type DreamSpending } from "@markbase/shared/docs";
 import { instanceUrlOf } from "@markbase/server/instance-url";
-import { checkDream, creditOf, filesToRead, findingsOf, getDocument, hasDream, isUuid, livePages, readDocCrdt, runOfVault, runsOf, startDream, startOwnDream, stopDream, markdreamConfigured, type DreamRunRow, type RunRefusal } from "../server";
+import { checkDream, creditOf, filesToRead, findingsOf, getDocument, hasDream, isUuid, livePages, readDocCrdt, runOfVault, runsOf, spendingOf, startDream, startOwnDream, stopDream, markdreamConfigured, type DreamRunRow, type RunRefusal } from "../server";
 import { endpoint } from "./define";
 import { docLink } from "./doc-link";
 import { json } from "./respond";
@@ -46,11 +46,12 @@ const summaryOf = (row: DreamRunRow): DreamRunSummary => ({
 });
 
 /** A run with what it changed, by the names things have now. */
-async function detailOf(vaultId: string, row: DreamRunRow, progress: DreamRunDetail["progress"]): Promise<DreamRunDetail> {
+async function detailOf(vaultId: string, row: DreamRunRow, { waiting, progress }: Pick<DreamRunDetail, "waiting" | "progress">): Promise<DreamRunDetail> {
   const [files, pages] = await Promise.all([filesToRead(vaultId, [...new Set([...row.changed_documents, ...row.failed_documents.map((f) => f.id).filter(isUuid)])]), livePages(vaultId)]);
   const byPage = new Map(pages.map((p) => [p.pageId, p]));
   return {
     ...summaryOf(row),
+    waiting,
     progress,
     changes: {
       documents: row.changed_documents.flatMap((id) => (files.has(id) ? [{ id, title: files.get(id)!.title }] : [])),
@@ -150,7 +151,7 @@ export const readRunEndpoint = endpoint({
   skill: {
     whenToUse: "To follow a run that is going, or to see which documents, pages and findings a finished one changed.",
     input: "(nothing)",
-    output: "the run as docs_listRuns gives it, with progress: { stage, done, total } | null, changes: { documents: [{ id, title }], pages: [{ id, title, status }], findings: [id] } and failed: [{ id, title, error }]",
+    output: "the run as docs_listRuns gives it, with waiting: true while other vaults' runs are before it, progress: { stage, done, total } | null, changes: { documents: [{ id, title }], pages: [{ id, title, status }], findings: [id] } and failed: [{ id, title, error }]",
     example: `curl -s -H "$AUTH" -H "$CLIENT" "$BASE/vaults/$VAULT_ID/runs/$RUN_ID" | jq '.changes'`,
   },
 }, async (_req, { id, run }, a) => {
@@ -160,13 +161,13 @@ export const readRunEndpoint = endpoint({
   try {
     let row = await runOfVault(id, run);
     if (!row) return noRun();
-    let progress: DreamRunDetail["progress"] = null;
+    let going: Pick<DreamRunDetail, "waiting" | "progress"> = { waiting: false, progress: null };
     if (row.status === "running") {
       const now = await checkDream(id);
-      if (now.state === "running") progress = now.progress;
+      if (now.state === "running") going = now;
       else row = (await runOfVault(id, run)) ?? row;
     }
-    return json((await detailOf(id, row, progress)) satisfies DreamRunDetail);
+    return json((await detailOf(id, row, going)) satisfies DreamRunDetail);
   } catch (e) {
     return answerFailure("docs_readRun", e, { kind: "upstream" });
   }
@@ -271,5 +272,23 @@ export const readPageEndpoint = endpoint({
     return json({ page: { id: row.id, title, path, updated_at, url: docLink(req, a.actor.userId, row, at.role === "member"), content } });
   } catch (e) {
     return answerFailure("docs_readPage", e);
+  }
+});
+
+// GET — the caller's credit for dreams, and what each dream took from it.
+export const readSpendingEndpoint = endpoint({
+  id: "docs_readDreamSpending",
+  method: "GET",
+  path: "/me/dream-credit",
+  capability: null,
+  scope: "read",
+  summary: "The account's credit for dreams, and what each dream took from it",
+  humanOnly: true,
+  why: "What the app's Settings shows of the person's credit; an agent reads it with docs_listRuns.",
+}, async (_req, _params, a) => {
+  try {
+    return json((markdreamConfigured() ? await spendingOf(a.actor.userId) : { credit: null, dreams: [] }) satisfies DreamSpending);
+  } catch (e) {
+    return answerFailure("docs_readDreamSpending", e);
   }
 });

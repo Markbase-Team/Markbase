@@ -182,7 +182,7 @@ export { revisionsAnswer, unconfirmedOf, type RevisionsAnswer, type Unconfirmed 
 export { restoreFromTrash, trashOf } from "./trash";
 export { checkDream, endDreamOf, saveOwnDream, startDream, startOwnDream, stopDream, vaultOfReadKey } from "./dream";
 export { OwnRunError, readOwnRun } from "./own-run";
-export { creditOf, hasDream, runOfVault, runsOf, type DreamRunRow, type RunRefusal } from "./dream-runs";
+export { creditOf, hasDream, runOfVault, runsOf, spendingOf, type DreamRunRow, type RunRefusal } from "./dream-runs";
 export { dreamSourceChanges, dreamSourceFiles, dreamSourceHistory, dreamSourcePages, isUuid, MOST_FOUND, readDreamSource, searchDreamSource } from "./dream-source";
 export { conflictsOf, findingsOf, openConflict, settleConflict, type ConflictOf, type ConflictSide } from "./conflicts";
 export { markdreamConfigured } from "./markdream";

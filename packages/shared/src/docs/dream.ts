@@ -7,7 +7,7 @@ import type { VaultKind } from "./knowledge";
 /** How a vault's dream is going. */
 export type DreamStatus =
   | { state: "never" }
-  | { state: "running"; startedAt: string | null; progress: { stage: "dream" | "lint" | "check"; done: number; total: number } | null }
+  | { state: "running"; startedAt: string | null; /** It has not begun: other vaults' runs are before it. */ waiting: boolean; progress: { stage: "dream" | "lint" | "check"; done: number; total: number } | null }
   | { state: "idle"; finishedAt: string | null; error: string | null };
 
 /** A vault's dream. Not available: this instance has no Markdream. */
@@ -62,6 +62,8 @@ export type DreamPageStatus = "live" | "merged" | "archived" | "removed";
 
 /** One run, with what it changed. Documents and pages that are gone, or were made private since, are left out. */
 export interface DreamRunDetail extends DreamRunSummary {
+  /** A running one that has not begun: other vaults' runs are before it. */
+  waiting: boolean;
   /** How far a running one is. Null before it says, and once it has ended. */
   progress: { stage: "dream" | "lint" | "check"; done: number; total: number } | null;
   changes: {
@@ -94,6 +96,14 @@ export interface DreamCredit {
   /** What it was, in dollars. */
   total: number;
   ends_at: string;
+}
+
+/** An account's credit, and what each dream took from it, newest first: what Settings shows. */
+export interface DreamSpending {
+  /** Null where there is none to tell of: no dreams here, or no limit. */
+  credit: DreamCredit | null;
+  /** `charged`: in dollars, as the credit is. `vault`: null once it is deleted. */
+  dreams: { id: string; vault: string | null; started_at: string; status: DreamRunStatus; charged: number }[];
 }
 
 /** A passage a finding is about, or a whole document when `anchor` is null. */
