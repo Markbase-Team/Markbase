@@ -117,19 +117,13 @@ export interface DreamPrice {
   credit: number;
   /** What a run is charged for each dollar its models cost (`MARKDREAM_RATE`). */
   rate: number;
-  /** What the runs on a credit may cost us in a day, over all accounts, in dollars (`MARKDREAM_DAILY_LIMIT`). */
+  /** What the runs on a credit may cost us in a day, over all accounts, in dollars (`MARKDREAM_DAILY_LIMIT`). Infinity without one: then the credits alone limit them. */
   daily: number;
-  /** The day dreams were first offered here (`MARKDREAM_LIVE_SINCE`). */
-  since: Date;
 }
-
-/** A day, or a day and a time: "5" is also a date to JavaScript. */
-const DAY = /^\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:\d{2}))?$/;
 
 /**
  * What the settings say, and which of them are missing or wrong. A missing
- * credit, rate or day is not guessed: without the day, for one, the credit of
- * every account that was there before dreams were would be over.
+ * credit or rate is not guessed.
  */
 function settings(): DreamPrice & { wrong: string[] } {
   const wrong: string[] = [];
@@ -143,9 +137,8 @@ function settings(): DreamPrice & { wrong: string[] } {
   const dollars = (least: (n: number) => boolean) => (given: string) => (Number.isFinite(Number(given)) && least(Number(given)) ? Number(given) : null);
   const credit = read("MARKDREAM_CREDIT", "the dollars an account gets once for dreams, 0 or more", dollars((n) => n >= 0));
   const rate = read("MARKDREAM_RATE", "what a run is charged for each dollar it cost, above 0", dollars((n) => n > 0));
-  const since = read("MARKDREAM_LIVE_SINCE", "the day dreams are first offered, like 2027-01-31 or 2027-01-31T17:00:00Z", (given) => (DAY.test(given) && !Number.isNaN(Date.parse(given)) ? new Date(given) : null));
-  const daily = read("MARKDREAM_DAILY_LIMIT", "the dollars that the dreams of a day may cost, 0 or more", dollars((n) => n >= 0), 5);
-  return { credit, rate, daily, since, wrong };
+  const daily = read("MARKDREAM_DAILY_LIMIT", "the dollars that the dreams of a day may cost, 0 or more", dollars((n) => n >= 0), Infinity);
+  return { credit, rate, daily, wrong };
 }
 
 let told = "";
