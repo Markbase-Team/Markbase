@@ -1606,7 +1606,7 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     ],
     "summary": "Show the person what you changed, to accept or reject",
     "skill": {
-      "whenToUse": "Once per request, after your last edit, with every document you edited. Not after each edit, and not for a document you only created. An app that shows cards draws the changes with Accept and Reject, so do not list them again in your reply.",
+      "whenToUse": "Once per request, as your last call: after your last edit, and after reading the document again if you check your work, not beside that read. With every document you edited; not after each edit, and not for a document you only created. An app that shows cards draws the changes with Accept and Reject, with the whole document one press away, so do not list them again in your reply.",
       "input": "ids: [\"…\", \"…\"]",
       "output": "{ documents: [{ id, title, url, base, lines: [{ id, kind, parts: [{ value, added?, removed? }], removed, by, conflicts }], others }], not_shown: [id] }",
       "example": "curl -s -G -H \"$AUTH\" -H \"$CLIENT\" --data-urlencode 'ids=[\"'\"$ID\"'\"]' \"$BASE/docs/changes\""

@@ -1,6 +1,7 @@
 import { toolOf, type AgentTool } from "../../endpoint-tools";
 import type { McpApp } from "../../mcp-http";
 import { docEndpoint } from "../endpoints";
+import { CARD_CSS, DOC_TEXT_CSS, DOC_TEXT_JS } from "./doc-view";
 import { appPage } from "./page";
 
 // The change card: what an agent changed in one or several documents, for the
@@ -13,6 +14,10 @@ import { appPage } from "./page";
 // shows is always what the documents say. It also asks once when it opens: an
 // old conversation keeps the answer it was given, and the person may have
 // accepted half of it in Markbase since.
+//
+// The whole document is in the card too, under "Show document", so there is
+// one card for an edit and not a second one to read it in. The card fetches
+// it (docs_readDoc) when it is opened: the answer to the agent stays short.
 
 export const CHANGES_APP_URI = "ui://markbase/changes";
 export const SHOW_CHANGES_TOOL = "docs_showChanges";
@@ -37,19 +42,11 @@ const CSS = `
   --del: light-dark(#b91c1c, #fca5a5); --del-bg: light-dark(#fee2e2, rgba(239, 68, 68, 0.18));
   --vio: light-dark(#6d28d9, #c4b5fd);
 }
-body { padding: 14px 16px; }
-button { font-size: 12px; font-weight: 500; line-height: 1.4; padding: 2px 8px; border-radius: 6px; gap: 4px; color: var(--mb-muted); white-space: nowrap; }
-button.primary { color: var(--mb-accent-fg); }
-button svg.icon { width: 11px; height: 11px; }
-button.link { border: 0; padding: 2px 0; text-decoration: underline; text-underline-offset: 2px; }
-button.link:hover { background: transparent; color: var(--mb-fg); }
-.head { display: flex; align-items: center; gap: 4px 8px; flex-wrap: wrap; padding-bottom: 8px; border-bottom: 1px solid var(--mb-line); }
-.head h1.title { font-size: 15px; }
-.who { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--mb-muted); }
+${CARD_CSS}.who { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--mb-muted); }
 .av { display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px; border-radius: 4px; background: #c2410c; color: #fff; font-size: 9px; font-weight: 700; }
 .av.person { border-radius: 99px; background: #1d4ed8; }
 .av + .av { margin-left: -4px; }
-.end { margin-left: auto; }
+.file .name { flex: 1; min-width: 0; }
 .file { display: flex; align-items: center; gap: 8px; margin: 10px 0 0; font-weight: 600; font-size: 13px; }
 .line { display: flex; align-items: baseline; gap: 12px; padding: 5px 0; }
 .line .text { flex: 1; min-width: 0; }
@@ -59,6 +56,7 @@ button.yes { background: light-dark(#e4e2da, #45443f); color: var(--mb-fg); bord
 button.yes:hover { background: light-dark(#d8d6cc, #52514b); }
 button.no { border-color: transparent; }
 ins, del { border-radius: 3px; padding: 0 1px; }
+del + ins { margin-left: 3px; }
 ins { color: var(--ins); background: var(--ins-bg); text-decoration: none; }
 del { color: var(--del); background: var(--del-bg); }
 button.gone { border: 0; padding: 0; font-size: 13px; color: var(--del); }
@@ -67,21 +65,25 @@ button.gone:hover { background: transparent; text-decoration: underline; }
 .cf { background: rgba(139, 92, 246, 0.14); border-bottom: 2px dashed #8b5cf6; border-radius: 2px; }
 button.chip { margin-left: 6px; font-size: 11px; padding: 1px 8px; border-radius: 99px; border-color: rgba(139, 92, 246, 0.45); color: var(--vio); white-space: normal; text-align: left; }
 .pop { border: 1px solid var(--mb-line); border-radius: 10px; padding: 10px 12px; margin: 4px 0 8px; background: var(--mb-surface); font-size: 13px; }
+.side .name.link { text-decoration: underline; text-underline-offset: 2px; }
 .pop p { margin: 0; }
 .side { display: flex; align-items: baseline; gap: 12px; padding: 5px 0; }
 .side .name { flex: none; width: 112px; font-size: 12px; color: var(--mb-muted); text-align: left; }
 .side .quote { flex: 1; min-width: 0; }
 .foot { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 6px; padding-top: 9px; border-top: 1px solid var(--mb-line); }
 .say { margin: 8px 0 0; font-size: 12px; }
-`;
+.doc { margin: 8px 0 4px; padding: 10px 14px; max-height: 420px; overflow-y: auto; background: var(--mb-surface); border-radius: 8px; }
+${DOC_TEXT_CSS}`;
 
 const SCRIPT = String.raw`
-/* What is on the card: the answer, what the person has done with it, what is folded open. */
+${DOC_TEXT_JS}/* What is on the card: the answer, what the person has done with it, what is folded open. */
 var shown = null;
 var tally = { accept: 0, reject: 0 };
 var open = {};
 var busy = false;
 var said = "";
+/* The documents shown whole, by id: { html } once read, { error } when it could not be. */
+var texts = {};
 /* How many lines a document shows before "Show more". */
 var FIRST = 12;
 
@@ -163,6 +165,37 @@ function openButton(doc, label, extra) {
   return '<button data-do="open" data-id="' + escapeHtml(doc.id) + '"' + extra + ">" + label + CONFIG.icons.externalLink + "</button>";
 }
 
+/* "Show document", and the document under it when it is open. */
+function textButton(doc, extra) {
+  var is = Boolean(texts[doc.id]);
+  return '<button class="link" data-do="text" data-id="' + escapeHtml(doc.id) + '" aria-expanded="' + is + '"' + extra + ">" + (is ? "▾ Hide document" : "▸ Show document") + "</button>";
+}
+
+function textHtml(doc) {
+  var text = texts[doc.id];
+  if (!text) return "";
+  return '<div class="doc" tabindex="0" role="region" aria-label="The document as it reads now">' + (text.html || '<p class="muted">' + escapeHtml(text.error || "Loading the document…") + "</p>") + "</div>";
+}
+
+/* Read a document to show it whole. What is open stays as it is until the new text is there. */
+function readText(id) {
+  if (!texts[id]) texts[id] = {};
+  var asked = texts[id];
+  mb.callTool("docs_readDoc", { id: id }).then(function (result) {
+    var doc = result.data && result.data.doc;
+    if (!doc) throw new Error("unread");
+    var text = withoutTitle(doc.content, doc.title);
+    return { html: text.trim() ? renderMarkdown(text) : '<p class="muted">This document is empty.</p>' };
+  }).catch(function () {
+    return { error: "The document could not be read here. Open it in Markbase." };
+  }).then(function (text) {
+    /* closed, or asked for again, in the meantime */
+    if (texts[id] !== asked) return;
+    texts[id] = text;
+    draw();
+  });
+}
+
 function draw() {
   var root = document.getElementById("root");
   var all = shown.documents;
@@ -183,18 +216,26 @@ function draw() {
 
   all.forEach(function (doc, d) {
     if (!doc.lines.length) return;
-    if (!single) html += '<h2 class="file"><span>' + escapeHtml(doc.title || "Untitled") + "</span>" + openButton(doc, "Open", ' class="link end"') + "</h2>";
+    if (!single) html += '<h2 class="file"><span class="name">' + escapeHtml(doc.title || "Untitled") + "</span>" + textButton(doc, "") + openButton(doc, "Open", ' class="link"') + "</h2>";
     var whole = open["all:" + d] || doc.lines.length <= FIRST + 1;
     (whole ? doc.lines : doc.lines.slice(0, FIRST)).forEach(function (line, l) { html += lineHtml(d, l, line, people.length > 0); });
     if (!whole) html += '<button class="link" data-do="fold" data-key="all:' + d + '">Show ' + (doc.lines.length - FIRST) + " more</button>";
+    if (!single) html += textHtml(doc);
   });
   if (!count) html += '<p class="say muted">Nothing is left to accept or reject here.</p>';
 
   var others = all.reduce(function (n, d) { return n + d.others; }, 0);
   if (others) html += '<p class="say muted">' + plural(others, "change") + " by others " + (others === 1 ? "is" : "are") + " waiting in Markbase.</p>";
   if (said) html += '<p class="say error" role="status">' + escapeHtml(said) + "</p>";
-  if (count > 1) html += '<div class="foot"><span class="end"></span>' + button("reject-all", "Reject all") + button("accept-all", "Accept all", ' class="primary"') + "</div>";
+  if (single || count > 1) {
+    html += '<div class="foot">' + (single ? textButton(single, "") : "") + '<span class="end"></span>' +
+      (count > 1 ? button("reject-all", "Reject all") + button("accept-all", "Accept all", ' class="primary"') : "") + "</div>";
+  }
+  if (single) html += textHtml(single);
+  /* the document is where the person had scrolled it */
+  var was = Array.prototype.map.call(root.querySelectorAll(".doc"), function (el) { return el.scrollTop; });
   root.innerHTML = html;
+  Array.prototype.forEach.call(root.querySelectorAll(".doc"), function (el, i) { el.scrollTop = was[i] || 0; });
 }
 
 /* An answer the card can draw, or null. */
@@ -237,6 +278,8 @@ function act(steps) {
     busy = false;
     said = trouble;
     draw();
+    /* a reject puts the old text back */
+    Object.keys(texts).forEach(function (id) { if (texts[id]) readText(id); });
   });
 }
 
@@ -254,6 +297,14 @@ document.getElementById("root").addEventListener("click", function (event) {
   if (!el || !shown) return;
   var what = el.getAttribute("data-do");
   if (what === "open") { mb.openLink(CONFIG.docUrlPrefix + encodeURIComponent(el.getAttribute("data-id"))).catch(function () {}); return; }
+  if (what === "text") {
+    var id = el.getAttribute("data-id");
+    if (texts[id]) { texts[id] = null; } else readText(id);
+    draw();
+    var toggle = document.querySelector('[data-do="text"][data-id="' + id + '"]');
+    if (toggle) toggle.focus();
+    return;
+  }
   if (busy) return;
   if (what === "fold") {
     var key = el.getAttribute("data-key");

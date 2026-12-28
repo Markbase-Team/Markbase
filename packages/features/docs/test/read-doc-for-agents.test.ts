@@ -24,7 +24,7 @@ vi.mock("../src/server/documents", async (importOriginal) => ({
 }));
 vi.mock("../src/server/doc-crdt", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/server/doc-crdt")>()),
-  readDocCrdt: async () => ({ content: "# Hand-off\n\nThe text.", doc_json: { type: "doc", content: [{ type: "heading" }] } }),
+  readDocCrdt: async () => ({ content: "# Hand-off\n\nThe text.", version: 7, doc_json: { type: "doc", content: [{ type: "heading" }] } }),
 }));
 vi.mock("../src/server/members", () => ({ getDocAccess: async () => null, teamDocs: async () => new Set(), setMemberPath: async () => true, removeMember: async () => true }));
 vi.mock("../src/server/vaults", async (importOriginal) => ({
@@ -63,6 +63,12 @@ describe("docs_readDoc for an agent", () => {
       expect(body.doc.title).toBe("Hand-off");
       expect(body.capability).toBe("owner");
       expect(body.tabs).toHaveLength(1);
+    }
+  });
+
+  it("says which version the text is, from its history and not the row", async () => {
+    for (const extra of [{ "X-MCP-Request": "1" }, {}] as Record<string, string>[]) {
+      expect((await (await read(AGENT, extra)).json()).doc.version).toBe(7);
     }
   });
 

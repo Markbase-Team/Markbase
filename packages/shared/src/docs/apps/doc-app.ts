@@ -5,15 +5,17 @@ import { appPage } from "./page";
 
 // The document card: a document, drawn in the conversation.
 //
-// Shown when an agent reads a document or has just created one, so the person
-// sees the result — the title, who they are on it, and the text as it reads —
-// where they asked for it, with "Open full page" and "Open in Markbase" (see
+// Shown when an agent has just created a document, so the person sees the
+// result — the title, who they are on it, and the text as it reads — where
+// they asked for it. Not when it reads one: an agent reads to work, before an
+// edit and after it, and each read put another card beside the change card
+// (./changes-app), which has the whole document in it. The card comes with "Open full page" and "Open in Markbase" (see
 // ./doc-view). It draws what the tool already answered.
 
 export const DOC_APP_URI = "ui://markbase/doc";
 
-/** The tools whose answer carries a whole document (`{ doc: { id, title, content, … } }`). */
-export const DOC_APP_TOOLS = ["docs_readDoc", "docs_createDoc"] as const;
+/** The tools whose answer, a whole document (`{ doc: { id, title, content, … } }`), is shown as this card. */
+export const DOC_APP_TOOLS = ["docs_createDoc"] as const;
 
 const SCRIPT = String.raw`
 mb.on("ui/notifications/tool-result", function (params) { draw(readToolResult(params)); });
