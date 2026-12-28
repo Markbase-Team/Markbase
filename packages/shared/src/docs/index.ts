@@ -67,7 +67,7 @@ export {
   type AnchoredEdit,
   type AnchoredEditPath,
 } from "./agent";
-export { diffCounts, diffSegments, diffTokens, type DiffSegment } from "./diff";
+export { diffCounts, diffSegments, diffToRead, diffTokens, type DiffSegment } from "./diff";
 export {
   DOC_ENDPOINTS,
   ACCOUNT_ENDPOINTS,

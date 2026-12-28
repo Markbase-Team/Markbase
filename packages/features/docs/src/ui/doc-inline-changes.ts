@@ -4,7 +4,7 @@ import type { EditorState, Transaction } from "@tiptap/pm/state";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { relativeTime } from "@markbase/ui/relative-time";
-import { diffTokens, forEachChangeUnit, teamOf, unitText, unitWords, type ChangeTouch, type EventActor, type RemovedRun, type TextRun, type UnitChange } from "@markbase/shared/docs";
+import { diffToRead, forEachChangeUnit, teamOf, unitText, unitWords, type ChangeTouch, type EventActor, type RemovedRun, type TextRun, type UnitChange } from "@markbase/shared/docs";
 
 // The revisions (track changes: what nobody accepted yet), marked in the text
 // itself and never written into the document: ProseMirror decorations only.
@@ -128,7 +128,7 @@ function uniqueByName(actors: readonly EventActor[]): EventActor[] {
 function notInText(u: UnitChange, now: string): HTMLElement | null {
   if (u.kind === "format") return el("p", "doc-change-pop-what", "Same words, new formatting.");
   if (u.kind !== "changed" || u.was === null) return null;
-  const segments = diffTokens(u.was, now);
+  const segments = diffToRead(u.was, now);
   if (isRewritten(u.was, now, segments)) {
     const line = el("p", "doc-change-pop-what");
     line.append(el("del", "doc-change-del", u.was), " ", el("ins", "doc-change-ins", now));
@@ -308,7 +308,7 @@ function posAt(runs: readonly TextRun[], offset: number, fallback: number): numb
 /** The old words struck through and the new ones highlighted, inside one changed unit. */
 function wordMarks(was: string, node: PMNode, unitPos: number, key: string): Decoration[] {
   const now = unitText(node);
-  const segments = diffTokens(was, now);
+  const segments = diffToRead(was, now);
   // Struck and green word by word reads worse than none: its chip has the two whole.
   if (isRewritten(was, now, segments)) return [];
   const runs = textRuns(node, unitPos);

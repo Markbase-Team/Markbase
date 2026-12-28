@@ -53,3 +53,50 @@ export function diffTokens(before: string, after: string): DiffSegment[] {
     removed: p.removed,
   }));
 }
+
+const isSame = (s: DiffSegment): boolean => !s.added && !s.removed;
+
+/**
+ * diffTokens as a person reads it. One word that two different sentences
+ * happen to share ("not decided yet." and "400 euros … do not count.") is no
+ * reason to cut the old one in two and strike its rest in the middle of the
+ * new one: it goes with the changes around it, when they took words out and
+ * are longer by far on either side. Only for showing: the word is struck and
+ * written again, though it never went.
+ */
+export function diffToRead(before: string, after: string): DiffSegment[] {
+  const parts = diffTokens(before, after);
+  const out: DiffSegment[] = [];
+  let removed = "";
+  let added = "";
+  const flush = (): void => {
+    if (removed) out.push({ value: removed, added: false, removed: true });
+    if (added) out.push({ value: added, added: true, removed: false });
+    removed = added = "";
+  };
+  /** The changes between `parts[at]` and the next kept words, one way or the other. */
+  const beside = (at: number, step: 1 | -1): DiffSegment[] => {
+    const found: DiffSegment[] = [];
+    for (let k = at + step; parts[k] && !isSame(parts[k]); k += step) found.push(parts[k]);
+    return found;
+  };
+  const longest = (changes: readonly DiffSegment[]): number => Math.max(0, ...changes.map((c) => c.value.length));
+  parts.forEach((p, i) => {
+    if (p.removed) removed += p.value;
+    else if (p.added) added += p.value;
+    else {
+      const [left, right] = [beside(i, -1), beside(i, 1)];
+      const oneWord = /^\s*\S+\s*$/.test(p.value);
+      const cuts = [...left, ...right].some((c) => c.removed);
+      if (oneWord && cuts && Math.min(longest(left), longest(right)) >= p.value.length * 2) {
+        removed += p.value;
+        added += p.value;
+        return;
+      }
+      flush();
+      out.push(p);
+    }
+  });
+  flush();
+  return out;
+}
