@@ -73,7 +73,7 @@ export function DreamRow({ vault, onFiles }: { vault: VaultMeta; /** A run ended
   return (
     <>
       {invites ? (
-        <div className="mx-2 mt-0.5 mb-1 space-y-3 rounded-lg bg-muted p-3" data-testid="dream-invite">
+        <div className="mx-2 mt-0.5 mb-1 space-y-3 rounded-lg border p-3" data-testid="dream-invite">
           <div className="space-y-1">
             <p className="text-sm leading-snug font-medium">
               {DREAM_PROMISE[0]}
@@ -86,7 +86,7 @@ export function DreamRow({ vault, onFiles }: { vault: VaultMeta; /** A run ended
             <MoonStar />
             Organize my vault
           </Button>
-          {credit && <p className="text-center text-xs text-muted-foreground">{offerLine(credit).replace(/\.$/, "")}</p>}
+          {credit && <p className="-mt-1 text-center text-[11px] text-muted-foreground">{offerLine(credit).replace(/\.$/, "")}</p>}
         </div>
       ) : (
         <button type="button" onClick={() => setOpen(true)} className="mx-1 flex w-[calc(100%-0.5rem)] items-center gap-2 rounded-md px-1.5 py-1.5 text-left text-sm hover:bg-muted" data-testid="dream-row">
