@@ -104,6 +104,7 @@ export function plansWithDreams(credit: number): PricingPlan[] {
         `Team vaults, from ${TEAM_MIN_PEOPLE} people`,
         "Private files for each person",
         `${DREAMED_A_MONTH.team} dreamed docs a month per person`,
+        "One bill",
       ],
     },
   ];
@@ -118,6 +119,7 @@ export function planComparison(credit: number): { label: string; cells: (string 
     { label: "Dreamed docs", cells: [`$${credit}, for ${DREAM_CREDIT_DAYS} days`, false, `${DREAMED_A_MONTH.pro} a month`, `${DREAMED_A_MONTH.team} a month per person`] },
     { label: "Team vaults", cells: [false, false, false, `From ${TEAM_MIN_PEOPLE} people`] },
     { label: "Private files for each person", cells: [false, false, false, true] },
+    { label: "One bill for everyone", cells: [false, false, false, true] },
     { label: "WYSIWYG markdown editor", cells: [true, true, true, true] },
     { label: "Any agent, over MCP", cells: [true, true, true, true] },
     { label: "Comments and history", cells: [true, true, true, true] },
