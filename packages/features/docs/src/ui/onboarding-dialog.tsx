@@ -19,14 +19,14 @@ import { MOUNT_VAULT_COPY, MountVaultForm } from "./mount-vault-form";
  *      no vault as files yet, to pick one of the account's cloud vaults and a
  *      folder for it.
  *      On the website a new account's vault is made for it ("vault", no dialog).
- *   2. "tour" — what an agent does, tried on the account's first document
- *      (onboarding-tour.tsx). It happens in the page, so this modal is closed.
- *   3. "connect" — Connect an agent, shown once to each account (remembered per
- *      account: GET /api/v1/me/profile's connect_modal_seen).
- *   4. "opener" — on the desktop, opening markdown files with the app: an
+ *   2. "opener" — on the desktop, opening markdown files with the app: an
  *      offer to become the Mac's default for .md, or, where it already is,
  *      a word that double-clicking one opens it here. Asked until answered,
  *      once per machine; "Not now" is an answer, and Settings has it after.
+ *   3. "tour" — what an agent does, tried on the account's first document
+ *      (onboarding-tour.tsx). It happens in the page, so this modal is closed.
+ *   4. "connect" — Connect an agent, shown once to each account (remembered per
+ *      account: GET /api/v1/me/profile's connect_modal_seen).
  *
  * docs-shell decides which steps a person needs and holds where they are, so
  * the modal survives the empty state turning into the full one when the first

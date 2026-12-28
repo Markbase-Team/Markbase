@@ -92,7 +92,7 @@ export interface AgentsBridge {
 }
 
 /** Being the Mac's default app for markdown files (see ../default-opener.ts):
- *  the onboarding's last step asks main what there is to offer, and Settings
+ *  the onboarding's opener step asks main what there is to offer, and Settings
  *  shows how it is. */
 export interface DefaultOpenerBridge extends DefaultOpenerPort {
   /** Do .md files open in this app now? Null where it cannot be the default. */

@@ -3117,7 +3117,7 @@ function registerCredentialsIpc(): void {
   ipcMain.handle("markbase:sign-out", async (): Promise<void> => {
     await signOut();
   });
-  // The onboarding's last step (the documents surface asks, once it is showing
+  // The onboarding's opener step (the documents surface asks, once it is showing
   // a signed-in account): is there anything to say about opening markdown
   // files with this app? "ask" when another app opens them, "already" when
   // this one does, "skip" where it means nothing — a dev build, another OS,

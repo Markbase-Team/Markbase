@@ -352,7 +352,7 @@ export type DefaultOpenerStatus = "ask" | "already" | "skip";
 
 /**
  * Being the machine's default app for markdown files. Null in a browser,
- * which opens nothing from disk. The onboarding's last step on the desktop.
+ * which opens nothing from disk. A step of the desktop's onboarding, after the vault.
  */
 export interface DefaultOpenerPort {
   status(): Promise<DefaultOpenerStatus>;

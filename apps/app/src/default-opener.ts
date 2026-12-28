@@ -7,7 +7,7 @@
 // JavaScript`: it ships with every Mac, where a compiled helper would be one
 // more binary to sign.
 //
-// The offer is the onboarding's last step (the "opener" step of the docs
+// The offer follows the onboarding's vault step (the "opener" step of the docs
 // feature's OnboardingDialog, reached through the dashboard's default-opener
 // port), asked until it is answered, once per machine, and only where it means
 // something: a packaged app on a Mac. Where this app opens markdown already,

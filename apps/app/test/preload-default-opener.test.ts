@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { DashboardBridge } from "../src/preload";
 
 // The default-opener calls the dashboard's bridge sends over IPC: what the
-// onboarding's last step asks main. Electron is a fake that records the channel.
+// onboarding's opener step asks main. Electron is a fake that records the channel.
 
 const invoke = vi.fn(async (_channel: string, _arg?: object) => "answer");
 const exposed = new Map<string, DashboardBridge | string>();
