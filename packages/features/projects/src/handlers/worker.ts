@@ -37,7 +37,7 @@ import {
 } from "@markbase/shared/worker-refresh";
 import { flagsFor } from "@markbase/server/flags";
 import { WORKER_STOPPED_STATUS } from "@markbase/shared/worker-api";
-import { getUserPlan } from "@markbase/server/db/plans";
+import { isPaidUser } from "@markbase/server/db/plans";
 import {
   isRepoStatus,
   type DiscoveredRepo,
@@ -430,11 +430,11 @@ export function workerClaudeVersionHandler(host: HandlerHost) {
 
 export function myPlanHandler(host: HandlerHost) {
   const { json } = host;
-  // GET — the caller's plan. The worker reads it once at startup to decide
+  // GET — the caller's plan, "pro" for any that is paid: workers out there know no other. The worker reads it once at startup to decide
   // whether to narrate runs live (a paid feature).
   return async (req: Request): Promise<Response> => {
     const a = await owner(req, "read", host);
     if ("error" in a) return a.error;
-    return json({ plan: await getUserPlan(a.ownerId) });
+    return json({ plan: (await isPaidUser(a.ownerId)) ? "pro" : "free" });
   };
 }

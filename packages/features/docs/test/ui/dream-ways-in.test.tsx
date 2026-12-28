@@ -10,7 +10,7 @@ import type { DreamCredit } from "@markbase/shared/docs";
 const json = vi.fn<(path: string, init?: RequestInit) => Promise<unknown>>();
 vi.mock("@markbase/shared/api-client", () => ({ api: { json: (path: string, init?: RequestInit) => json(path, init), request: async (path: string, init?: RequestInit) => Response.json(await json(path, init)) } }));
 
-const { creditTag, DreamCreditSettings, endsLine, isLow, offerLine, spentWords } = await import("../../src/ui/dream-credit");
+const { allowanceTag, creditTag, DreamCreditSettings, endsLine, isLow, offerLine, spentWords } = await import("../../src/ui/dream-credit");
 const { DreamRow, runningTag } = await import("../../src/ui/dream-row");
 const { DreamIntro, resetDreamIntroForTests } = await import("../../src/ui/dream-intro");
 const { invalidateCache } = await import("@markbase/ui/app-cache");
@@ -58,6 +58,14 @@ describe("the words for a credit", () => {
   });
 });
 
+it("counts a month's documents before a credit, and says until when dreams are paused", () => {
+  const month = (left: number) => ({ plan: "team", left, total: 600, renews_at: at(28, 12) }) as const;
+  expect(allowanceTag({ monthly: month(1), credit: credit() })).toBe("1 doc left");
+  expect(allowanceTag({ monthly: month(0), credit: credit({ left: 7.5 }) })).toBe("$7.50 left");
+  expect(allowanceTag({ monthly: month(0), credit: null })).toMatch(/^Until .*28/);
+  expect(allowanceTag({ credit: null })).toBeNull();
+});
+
 describe("the sidebar's way in", () => {
   const RUNS = "/api/v1/vaults/v1/runs";
   const onFiles = vi.fn();
@@ -96,6 +104,12 @@ describe("the sidebar's way in", () => {
     await tick(10_000);
     expect(screen.getByTestId("dream-row").textContent).toBe("Dream again$20.00 left");
     expect(onFiles).toHaveBeenCalledTimes(1);
+  });
+
+  it("says dreams are paused once the month is used up", async () => {
+    answers[RUNS] = { available: true, starts: true, credit: null, monthly: { plan: "pro", left: 0, total: 200, renews_at: at(28, 12) }, runs: [ended] };
+    await show();
+    expect(screen.getByTestId("dream-row").textContent).toMatch(/^Dreams pausedUntil .*28/);
   });
 
   it("only tells of dreams where none can be started", async () => {
