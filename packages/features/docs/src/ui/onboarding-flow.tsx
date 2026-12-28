@@ -21,8 +21,9 @@ import type { VaultMeta } from "./new-vault-modal";
 // "tour" of the account's first document, before they are asked for an agent, for
 // whoever has yet to see the connect step. Then "connect" for an account that has never seen Connect an agent,
 // remembered per account (GET /api/v1/me/profile's connect_modal_seen), so
-// once per person, not once per device. The tour ends on the agent button, so
-// nothing goes between those two. Inside an AI app's card (embed) none of it:
+// once per person, not once per device. The tour ends on the agent button, which
+// leads straight there ("agents"); what a dream is ("dream") comes before that
+// last stop, since connecting an agent takes them out of Markbase. Inside an AI app's card (embed) none of it:
 // the person is in their agent already.
 //
 // Where the person is lives here, for the life of the page, not in the shell's
@@ -36,14 +37,10 @@ type Onboarding = {
   afterFirstVault: boolean;
   /** What the opener step says, when there is one. */
   opener: DefaultOpenerStatus;
-  /** They asked for this step themselves. */
-  asked?: boolean;
 } | null;
 let onboardingState: Onboarding = null;
 /** Steps have been worked out for this page; never again until a reload. */
 let onboardingDecided = false;
-/** They came to the end of the first steps on this page, the connect step last: a new account. */
-let cameThrough = false;
 /** Whether this account has seen the connect step, once known. */
 let connectSeenThisPage: boolean | null = null;
 /** This Mac has been told it was offered the "mount" step. */
@@ -71,20 +68,20 @@ function useOnboardingState(): Onboarding {
 /** Whether the tour is showing: the agent button then opens the panel, and the connect step follows. */
 export function useInTour(): boolean {
   const onboarding = useOnboardingState();
-  return onboarding?.steps[onboarding.index] === "tour";
+  const step = onboarding?.steps[onboarding.index];
+  return step === "tour" || step === "agents";
 }
 
 /** Show the connect step now, for whoever asked for it. Nothing when a step is showing already. */
 export function requestConnect(): void {
   if (onboardingState) return;
-  setOnboarding({ steps: ["connect"], index: 0, afterFirstVault: false, opener: "skip", asked: true });
+  setOnboarding({ steps: ["connect"], index: 0, afterFirstVault: false, opener: "skip" });
 }
 
 /** A fresh page, for tests: nothing decided, nothing seen, nothing open. */
 export function resetOnboardingForTests(): void {
   onboardingState = null;
   onboardingDecided = false;
-  cameThrough = false;
   connectSeenThisPage = null;
   mountOfferRecorded = false;
   makingVault = false;
@@ -101,7 +98,7 @@ export function planOnboarding(input: {
   /** Desktop only; "skip" in a browser. */
   opener: DefaultOpenerStatus;
 }): OnboardingStep[] {
-  const connect: OnboardingStep[] = input.connectSeen ? [] : ["tour", "connect"];
+  const connect: OnboardingStep[] = input.connectSeen ? [] : ["tour", "dream", "agents", "connect"];
   const opener: OnboardingStep[] = input.opener === "skip" ? [] : ["opener"];
   // On the website there is nothing to ask about a first vault. One who has been
   // here before and has none deleted it, and is asked.
@@ -148,8 +145,9 @@ export function useOnboardingFlow({
   settingUp: boolean;
   /** What had to be asked on this page has been, and nothing is being asked now. */
   settled: boolean;
-  /** They have just come through the first steps as a new account. */
-  cameThrough: boolean;
+  /** The step about dreams is up, for the shell to show; `nextStep` once it is over. */
+  dreamStep: boolean;
+  nextStep: () => void;
   /** The onboarding modal and the menu's vault picker, for the shell to render. */
   dialogs: ReactNode;
   /** For the "New vault" dialog: a vault made there brings the connect step. */
@@ -258,10 +256,7 @@ export function useOnboardingFlow({
   const next = useCallback(() => {
     const o = onboardingState;
     if (!o) return;
-    const last = o.index + 1 >= o.steps.length;
-    // Not a connect step they opened themselves from the agent button.
-    if (last && o.steps[o.index] === "connect" && !o.asked) cameThrough = true;
-    setOnboarding(last ? null : { ...o, index: o.index + 1 });
+    setOnboarding(o.index + 1 < o.steps.length ? { ...o, index: o.index + 1 } : null);
   }, []);
 
   // The vault a new account on the website gets. If it cannot be made, they are
@@ -285,9 +280,9 @@ export function useOnboardingFlow({
   // deleted it, goes straight on.
   const tourDocId = tourDoc?.id;
   useEffect(() => {
-    if (step !== "tour" || tourDoc === undefined) return;
-    if (tourDoc) openTourDoc(tourDoc);
-    else next();
+    if ((step !== "tour" && step !== "agents") || tourDoc === undefined) return;
+    if (!tourDoc) next();
+    else if (step === "tour") openTourDoc(tourDoc);
     // Once per document, not each time the list is read again: they may have opened another since.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step, tourDoc === undefined, tourDocId, next]);
@@ -296,7 +291,7 @@ export function useOnboardingFlow({
     (vault: VaultMeta) => {
       addCreatedVault(vault);
       if (connectSeenThisPage === false && !embed && !onboardingState) {
-        setOnboarding({ steps: ["connect"], index: 0, afterFirstVault: true, opener: "skip" });
+        setOnboarding({ steps: ["dream", "connect"], index: 0, afterFirstVault: true, opener: "skip" });
       }
     },
     [addCreatedVault, embed]
@@ -322,8 +317,8 @@ export function useOnboardingFlow({
 
   const dialogs = (
     <>
-      {step === "tour" && tourDoc && (
-        <OnboardingTour userId={userId} surface={isDesktop ? "desktop" : "web"} docTitle={tourDoc.title} onDoc={onTourDoc} playEdit={() => playTourEdit(tourDoc.id)} onDone={next} />
+      {(step === "tour" || step === "dream" || step === "agents") && tourDoc && (
+        <OnboardingTour userId={userId} surface={isDesktop ? "desktop" : "web"} docTitle={tourDoc.title} onDoc={onTourDoc} playEdit={() => playTourEdit(tourDoc.id)} part={step === "tour" ? "document" : step === "dream" ? "waiting" : "all"} onLast={next} onDone={next} />
       )}
       <OnboardingDialog
         steps={onboarding?.steps ?? null}
@@ -347,5 +342,5 @@ export function useOnboardingFlow({
   );
 
   const settingUp = !embed && noVaults && vaultsPort === null && (step === "vault" || (!onboardingDecided && connectSeen === null));
-  return { dialogs, onCreatedVault, settingUp, settled: settled && onboarding === null, cameThrough };
+  return { dialogs, onCreatedVault, settingUp, settled: settled && onboarding === null, dreamStep: step === "dream", nextStep: next };
 }

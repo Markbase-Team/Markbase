@@ -121,15 +121,17 @@ describe("the sidebar's way in", () => {
 describe("the window that tells everyone once", () => {
   const CREDIT = "/api/v1/me/dream-credit";
   const onFocus = vi.fn();
+  const onStepDone = vi.fn();
   const vaults = [{ id: "v1", name: "Work" }, { id: "v2", name: "Home" }, { id: "v3", name: "Empty" }];
-  const show = async (ready = true, focused = "v3", isNew = false) => {
-    const view = render(<DreamIntro ready={ready} isNew={isNew} vaults={vaults} focusedVaultId={focused} onFocus={onFocus} onFiles={() => {}} />);
+  const show = async (ready = true, focused = "v3", step = false) => {
+    const view = render(<DreamIntro ready={ready} step={step} onStepDone={onStepDone} vaults={vaults} focusedVaultId={focused} onFocus={onFocus} onFiles={() => {}} />);
     await tick(0);
     return view;
   };
   const answered = () => json.mock.calls.filter(([path]) => path === `${CREDIT}/introduced`).length;
   beforeEach(() => {
     onFocus.mockReset();
+    onStepDone.mockReset();
     answers[CREDIT] = { credit: credit(), introduce: ["v1", "v2"], dreams: [] };
     answers[`${CREDIT}/introduced`] = { ok: true };
     for (const v of ["v1", "v2"]) answers[`/api/v1/vaults/${v}/runs`] = { available: true, starts: true, credit: credit(), runs: [] };
@@ -195,12 +197,12 @@ describe("the window that tells everyone once", () => {
     expect(answered()).toBe(0);
   });
 
-  it("tells a new account at the end of its first steps, and asks it once it has something to read", async () => {
+  it("tells a new account as one of its first steps, and asks it once it has something to read", async () => {
     answers[CREDIT] = { credit: credit(), introduce: [], dreams: [] };
     const view = render(<DreamIntro ready={false} vaults={vaults} focusedVaultId="v3" onFocus={onFocus} onFiles={() => {}} />);
     // The name of their vault, typed in those steps.
     fireEvent.keyDown(document.body, { key: "a" });
-    view.rerender(<DreamIntro ready isNew vaults={vaults} focusedVaultId="v3" onFocus={onFocus} onFiles={() => {}} />);
+    view.rerender(<DreamIntro ready={false} step onStepDone={onStepDone} vaults={vaults} focusedVaultId="v3" onFocus={onFocus} onFiles={() => {}} />);
     await tick(0);
     expect(screen.getByTestId("dream-intro").textContent).toMatch(/Dream does it for your whole vault.*Write or import something of your own first/);
     expect(screen.queryByRole("button", { name: "Organize my vault" })).toBeNull();
@@ -208,6 +210,8 @@ describe("the window that tells everyone once", () => {
     await tick(0);
     expect(screen.queryByTestId("dream-intro")).toBeNull();
     expect(answered()).toBe(0);
+    expect(onStepDone).toHaveBeenCalledTimes(1);
+    view.rerender(<DreamIntro ready vaults={vaults} focusedVaultId="v3" onFocus={onFocus} onFiles={() => {}} />);
 
     // Back after a while, on the same page: nothing to read still, then something.
     const away = async (minutes: number) => {
@@ -226,9 +230,24 @@ describe("the window that tells everyone once", () => {
     expect(answered()).toBe(1);
   });
 
-  it("asks a new account that has something already", async () => {
-    await show(true, "v1", true);
-    expect(screen.getByRole("button", { name: "Organize my vault" })).toBeTruthy();
+  it("asks a new account that has something already, and its first steps go on once the Dream window closes", async () => {
+    await show(false, "v1", true);
+    fireEvent.click(screen.getByRole("button", { name: "Organize my vault" }));
+    await tick(0);
+    expect(onStepDone).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("Not yet"));
+    expect(onStepDone).toHaveBeenCalledTimes(1);
+  });
+
+  it("lets the first steps go on at once where there is nothing to tell, or no answer", async () => {
+    for (const none of [{ credit: null, introduce: null, dreams: [] }, { credit: credit(), introduce: null, dreams: [] }, undefined]) {
+      answers[CREDIT] = none;
+      onStepDone.mockReset();
+      const view = await show(false, "v1", true);
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(onStepDone).toHaveBeenCalledTimes(1);
+      view.unmount();
+    }
   });
 });
 

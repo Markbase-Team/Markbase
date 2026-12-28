@@ -13,22 +13,19 @@ import type { VaultMeta } from "./new-vault-modal";
 
 // The one window that tells everyone of dreams, and asks whether they want one.
 // The server says who is still to be told (`introduce`), and remembers the
-// answer for the account, not the device. A new account sees it at the end of
-// its first steps. With nothing of its own to read yet it is told what dreams
+// answer for the account, not the device. A new account sees it as one of
+// its first steps, before it is asked to connect an agent. With nothing of its own to read yet it is told what dreams
 // are, and asked later, as anyone is: when there is something to read.
 // Nothing is spent here: yes opens the Dream window, where they choose the
 // vault and start it.
 
 /** Asked once a page, and again when they come back after a while: the desktop app stays open for days. */
 let asked = false;
-/** A new account has been told, on this page. */
-let toldNew = false;
 const AWAY_MS = 30 * 60_000;
 
 /** A fresh page, for tests. */
 export function resetDreamIntroForTests(): void {
   asked = false;
-  toldNew = false;
 }
 
 /** To a new account, which has just been shown an agent at work on one document. */
@@ -62,7 +59,7 @@ function NotesToPages() {
   );
 }
 
-export function DreamIntro({ ready, isNew = false, vaults, focusedVaultId, onFocus, onFiles }: { /** Nothing else is being asked of them, and what is open is their own. */ ready: boolean; /** They have just come through their first steps. */ isNew?: boolean; vaults: VaultMeta[]; focusedVaultId: string | null; onFocus: (vaultId: string) => void; onFiles: () => void }) {
+export function DreamIntro({ ready, step = false, onStepDone, vaults, focusedVaultId, onFocus, onFiles }: { /** Nothing else is being asked of them, and what is open is their own. */ ready: boolean; /** It is one of a new account's first steps, which goes on when this is over or there is nothing to tell. */ step?: boolean; onStepDone?: () => void; vaults: VaultMeta[]; focusedVaultId: string | null; onFocus: (vaultId: string) => void; onFiles: () => void }) {
   const [offer, setOffer] = useState<{ credit: DreamCredit; choices: VaultMeta[] } | null>(null);
   const [chosen, setChosen] = useState<VaultMeta | null>(null);
 
@@ -71,7 +68,7 @@ export function DreamIntro({ ready, isNew = false, vaults, focusedVaultId, onFoc
   useEffect(() => {
     let left = Date.now();
     const note = () => void (typed.current = true);
-    const leave = () => void (left = Date.now());
+    const gone = () => void (left = Date.now());
     const back = () => {
       if (Date.now() - left < AWAY_MS) return;
       asked = false;
@@ -79,53 +76,75 @@ export function DreamIntro({ ready, isNew = false, vaults, focusedVaultId, onFoc
       setVisit((n) => n + 1);
     };
     window.addEventListener("keydown", note, true);
-    window.addEventListener("blur", leave);
+    window.addEventListener("blur", gone);
     window.addEventListener("focus", back);
     return () => {
       window.removeEventListener("keydown", note, true);
-      window.removeEventListener("blur", leave);
+      window.removeEventListener("blur", gone);
       window.removeEventListener("focus", back);
     };
   }, []);
 
   const mine = useRef(vaults);
   mine.current = vaults;
+  const stepDone = useRef(onStepDone);
+  stepDone.current = onStepDone;
+  const inStep = useRef(step);
+  inStep.current = step;
+  /** Over: the first steps go on, if this is one of them. */
+  const leave = () => {
+    setOffer(null);
+    setChosen(null);
+    if (inStep.current) stepDone.current?.();
+  };
+
+  useEffect(() => {
+    if (!step) return;
+    let live = true;
+    asked = true;
+    api.json<DreamSpending>(SPENDING_URL, { cache: "no-store" }).then(
+      ({ credit, introduce }) => {
+        if (!live) return;
+        if (credit && introduce) setOffer({ credit, choices: mine.current.filter((v) => introduce.includes(v.id)) });
+        else stepDone.current?.();
+      },
+      () => live && stepDone.current?.()
+    );
+    return () => {
+      live = false;
+    };
+  }, [step]);
+
   useEffect(() => {
     if (!ready || asked) return;
     asked = true;
-    // What they typed in their first steps is behind them.
-    const first = isNew && !toldNew;
-    if (first) typed.current = false;
     api.json<DreamSpending>(SPENDING_URL, { cache: "no-store" }).then(
       ({ credit, introduce }) => {
-        if (!credit || !introduce) return;
-        const choices = mine.current.filter((v) => introduce.includes(v.id));
+        const choices = mine.current.filter((v) => introduce?.includes(v.id));
         // Not over someone who is writing, or over another window.
-        if ((choices.length === 0 && !first) || typed.current || document.querySelector("[role=dialog]:not([data-state=closed])")) return;
-        toldNew ||= isNew;
-        setOffer({ credit, choices });
+        if (credit && choices.length > 0 && !typed.current && !document.querySelector("[role=dialog]")) setOffer({ credit, choices });
       },
       // Asked again the next time they open Markbase.
       () => {}
     );
-  }, [ready, isNew, visit]);
+  }, [ready, visit]);
 
   if (!offer) return null;
   const { credit, choices } = offer;
   const nothingYet = choices.length === 0;
   const answer = (vault: VaultMeta | null) => {
     // Told, not asked: they are asked once there is something to read.
-    if (nothingYet) return setOffer(null);
+    if (nothingYet) return leave();
     void api.json(`${SPENDING_URL}/introduced`, { method: "POST" }).catch(() => {});
     if (vault) pick(vault);
-    else setOffer(null);
+    else leave();
   };
   const pick = (vault: VaultMeta) => {
     setChosen(vault);
     // Its sidebar is where the pages will be.
     if (vault.id !== focusedVaultId) onFocus(vault.id);
   };
-  if (chosen) return <DreamDialog key={chosen.id} vault={chosen} vaults={choices} onVault={pick} onClose={() => setOffer(null)} onFiles={onFiles} />;
+  if (chosen) return <DreamDialog key={chosen.id} vault={chosen} vaults={choices} onVault={pick} onClose={leave} onFiles={onFiles} />;
   return (
     <Dialog open onOpenChange={(open) => !open && answer(null)}>
       <DialogContent className="gap-5" data-testid="dream-intro">
@@ -136,7 +155,7 @@ export function DreamIntro({ ready, isNew = false, vaults, focusedVaultId, onFoc
             <br />
             {DREAM_PROMISE[1]}
           </DialogTitle>
-          <DialogDescription className="mx-auto max-w-sm text-[15px] text-balance">{isNew ? AFTER_THE_TOUR : DREAM_OFFER}</DialogDescription>
+          <DialogDescription className="mx-auto max-w-sm text-[15px] text-balance">{step ? AFTER_THE_TOUR : DREAM_OFFER}</DialogDescription>
         </div>
         <div className="space-y-0.5 text-center text-sm">
           <p className="font-medium">{offerLine(credit)} No card needed.</p>

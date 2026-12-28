@@ -278,7 +278,7 @@ describe("OnboardingDialog", () => {
 
   it("the opener step: Set as default asks the Mac and goes on", async () => {
     const defaultOpener = fakeDefaultOpenerPort();
-    const { onNext } = dialog(["create", "opener", "tour", "connect"], 1, { isDesktop: true, ports: { defaultOpener } });
+    const { onNext } = dialog(["create", "opener", "tour", "dream", "agents", "connect"], 1, { isDesktop: true, ports: { defaultOpener } });
     expect(screen.getByText("Open markdown files with Markbase")).toBeTruthy();
     expect(screen.getByText(/Make Markbase the default app for \.md files on this Mac/)).toBeTruthy();
     fireEvent.click(screen.getByText("Set as default"));
