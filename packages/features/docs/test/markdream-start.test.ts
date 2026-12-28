@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { dreamPrice, markdream } from "../src/server/markdream";
+import { setFailureReporter } from "@markbase/shared/failure";
+import { dreamPrice, markdream, markdreamConfigured } from "../src/server/markdream";
 
 // What starting a run asks Markdream for: its fixed steps, or an agent with a
 // limit on what it may spend.
@@ -9,11 +10,17 @@ beforeEach(() => {
   vi.stubGlobal("fetch", sent.mockClear());
   vi.stubEnv("MARKDREAM_URL", "http://markdream");
   vi.stubEnv("MARKDREAM_API_KEY", "k");
+  set({});
 });
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
 });
+const right = { CREDIT: "6", RATE: "3", LIVE_SINCE: "2027-01-31", DAILY_LIMIT: "", AGENT_LIMIT: "" };
+/** The settings, right but for these. */
+const set = (over: Partial<typeof right>) => {
+  for (const [name, value] of Object.entries({ ...right, ...over })) vi.stubEnv(`MARKDREAM_${name}`, value);
+};
 const start = (most?: number) => markdream.start("v", { url: "http://here", key: "s" }, null, most);
 
 it.each([
@@ -38,26 +45,40 @@ it.each([
   expect({ agent, limit }).toEqual({ agent: undefined, limit: undefined, ...asked });
 });
 
-it("reads the credit an account gets and the rate, and refuses one that is none", () => {
-  const set = (given: Record<string, string>) => {
-    for (const name of ["CREDIT", "RATE", "DAILY_LIMIT", "LIVE_SINCE", "AGENT_LIMIT"]) vi.stubEnv(`MARKDREAM_${name}`, given[name] ?? "");
-  };
-  set({});
-  expect(dreamPrice()).toEqual({ credit: 1, rate: 1, daily: 5, run: 1, since: null });
-  set({ CREDIT: "6", RATE: "3", DAILY_LIMIT: "20", LIVE_SINCE: "2027-01-31" });
-  expect(dreamPrice()).toEqual({ credit: 6, rate: 3, daily: 20, run: 2, since: new Date("2027-01-31") });
-  set({ CREDIT: "6", AGENT_LIMIT: "1.5" });
+it("reads the credit an account gets, the rate and the day", () => {
+  expect(dreamPrice()).toEqual({ credit: 6, rate: 3, daily: 5, run: 2, since: new Date("2027-01-31") });
+  set({ CREDIT: "0", DAILY_LIMIT: "20", AGENT_LIMIT: "1.5", LIVE_SINCE: "2027-01-31T17:30:00Z" });
+  expect(dreamPrice()).toEqual({ credit: 0, rate: 3, daily: 20, run: 0, since: new Date("2027-01-31T17:30:00Z") });
+  set({ AGENT_LIMIT: "1.5" });
   expect(dreamPrice().run).toBe(1.5);
-  set({ CREDIT: "0" });
-  expect(dreamPrice().credit).toBe(0);
-  for (const wrong of [{ CREDIT: "-1" } as Record<string, string>, { RATE: "0" }, { DAILY_LIMIT: "lots" }, { LIVE_SINCE: "soon" }]) {
-    set(wrong);
-    expect(dreamPrice).toThrow(`MARKDREAM_${Object.keys(wrong)[0]}`);
-  }
 });
 
-it.each(["0", "-1", "five"])("starts nothing with a limit that is none (%s)", async (limit) => {
-  vi.stubEnv("MARKDREAM_AGENT_LIMIT", limit);
-  await expect(async () => start()).rejects.toThrow("MARKDREAM_AGENT_LIMIT");
-  expect(sent).not.toHaveBeenCalled();
+it.each<[Partial<typeof right>, string]>([
+  [{ CREDIT: "" }, "MARKDREAM_CREDIT is missing"],
+  [{ CREDIT: "-1" }, "MARKDREAM_CREDIT is not valid"],
+  [{ RATE: "" }, "MARKDREAM_RATE is missing"],
+  [{ RATE: "0" }, "MARKDREAM_RATE is not valid"],
+  [{ LIVE_SINCE: "" }, "MARKDREAM_LIVE_SINCE is missing"],
+  [{ LIVE_SINCE: "soon" }, "MARKDREAM_LIVE_SINCE is not valid"],
+  [{ LIVE_SINCE: "5" }, "MARKDREAM_LIVE_SINCE is not valid"],
+  [{ LIVE_SINCE: "2027-13-31" }, "MARKDREAM_LIVE_SINCE is not valid"],
+  [{ DAILY_LIMIT: "lots" }, "MARKDREAM_DAILY_LIMIT is not valid"],
+  [{ AGENT_LIMIT: "0" }, "MARKDREAM_AGENT_LIMIT is not valid"],
+])("has no dreams with %j, and the log says so once", async (over, says) => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  const reported = vi.fn();
+  setFailureReporter(reported);
+  try {
+    expect(markdreamConfigured()).toBe(true);
+    set(over);
+    expect([markdreamConfigured(), markdreamConfigured()]).toEqual([false, false]);
+    expect(reported).toHaveBeenCalledTimes(1);
+    expect(String(reported.mock.calls[0][1])).toContain(says);
+    expect(dreamPrice).toThrow(says);
+    await expect(start()).rejects.toThrow("Markdream is not set up");
+    expect(sent).not.toHaveBeenCalled();
+  } finally {
+    setFailureReporter(null);
+    log.mockRestore();
+  }
 });
