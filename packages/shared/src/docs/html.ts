@@ -1,6 +1,7 @@
 import MarkdownIt from "markdown-it";
 import markdownItMark from "markdown-it-mark";
 import type Token from "markdown-it/lib/token.mjs";
+import { wikiLinksIn } from "./doc-links";
 import { isVideoSrc, videoPlayerAttrs } from "./media";
 import { citationQuotesAt, citationTitle, isCitationTarget } from "./citations";
 import { markbaseRules, TASK_RE } from "./markdown-rules";
@@ -131,8 +132,49 @@ md.renderer.rules[WIKI_EMBED_TOKEN] = (tokens, idx) => {
   return video ? `<video ${html}></video>` : `<img ${html}>`;
 };
 
-export function markdownToHtml(markdown: string): string {
-  return md.render(markdown ?? "");
+/** Where a `[[wiki link]]` leads for whoever reads the page, or null when they cannot open it. */
+export type PageLinks = (target: string) => { title: string; href: string } | null;
+
+// `[[launch-plan]]`: a link with the page's title, or, where the reader cannot
+// open it, the words alone. Before typographer, which would rewrite a name.
+md.core.ruler.after("linkify", "wiki_link", (state) => {
+  const links = (state.env as { links?: PageLinks }).links;
+  // Without them the text is plain markdown, where [[these]] are only brackets.
+  if (!links) return;
+  for (const block of state.tokens) {
+    if (block.type !== "inline") continue;
+    block.children = block.children!.flatMap((token) => {
+      const hits = token.type === "text" ? wikiLinksIn(token.content) : [];
+      if (!hits.length) return [token];
+      const out: Token[] = [];
+      const text = (content: string) => {
+        if (!content) return;
+        const t = new state.Token("text", "", 0);
+        t.content = content;
+        out.push(t);
+      };
+      let at = 0;
+      for (const hit of hits) {
+        text(token.content.slice(at, hit.index));
+        at = hit.index + hit.length;
+        const page = links(hit.target);
+        const open = new state.Token("link_open", "a", 1);
+        if (page) {
+          open.attrSet("href", page.href);
+          open.attrSet("class", "wikilink");
+          out.push(open);
+        }
+        text(hit.label ?? page?.title ?? hit.target);
+        if (page) out.push(new state.Token("link_close", "a", -1));
+      }
+      text(token.content.slice(at));
+      return out;
+    });
+  }
+});
+
+export function markdownToHtml(markdown: string, links?: PageLinks): string {
+  return md.render(markdown ?? "", { links });
 }
 
 // A plain-text excerpt for <meta description> / OG (strip markdown, collapse ws).

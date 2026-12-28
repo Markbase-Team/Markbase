@@ -2,8 +2,10 @@
 
 import { intentFromClick, type OpenIntent } from "@markbase/shared/docs/workspace-tabs";
 
-import { useCallback,
+import {
   forwardRef,
+  useCallback,
+  useContext,
   useEffect,
   useImperativeHandle,
   useMemo,
@@ -55,7 +57,7 @@ import { useCrdtSync } from "./use-crdt-sync";
 import { YUndo } from "./y-undo";
 import { BareLinks } from "./bare-links";
 import { INPUT_RULES, TypedMarkdown } from "./typed-markdown";
-import { WikiLink, type OpenWikiLink } from "./wiki-link";
+import { LinkTitles, WikiLink, type OpenWikiLink } from "./wiki-link";
 import { CitationChip, citationAt } from "./citation-chip";
 import { useVaultMedia } from "./use-vault-media";
 import { isLocalDocId } from "./local-file-crdt";
@@ -87,6 +89,8 @@ import { PropertiesPanel } from "./properties-panel";
 import "./tiptap.css";
 import { useLatest } from "@markbase/ui/latest-ref";
 import { useDocsPorts } from "./ports";
+import { linkTarget } from "./link-target";
+import { useSiteOrigin } from "./site-origin";
 
 export type EditorSelection = {
   quote: string;
@@ -172,6 +176,10 @@ async function insertMedia(
   for (const u of uploaded) tr = tr.replaceSelectionWith(image(u), false);
   view.dispatch(tr.scrollIntoView());
 }
+
+/** The address of the link an event landed on, if any. */
+const hrefAt = (event: Event): string | null =>
+  (event.target as HTMLElement | null)?.closest?.("a")?.getAttribute("href") || null;
 
 /** The selection toolbar's plugin, by which a transaction can show it. */
 const TOOLBAR_KEY = "selectionToolbar";
@@ -282,10 +290,13 @@ export const DocEditor = forwardRef<
   const onSelectionChangeRef = useLatest(onSelectionChange);
   const onTitleChangeRef = useLatest(onTitleChange);
   const onOpenWikiLinkRef = useLatest(onOpenWikiLink);
+  const linkTitle = useContext(LinkTitles);
+  const linkTitleRef = useLatest(linkTitle);
   // Where external links go — the browser, or on the desktop the shell, which
   // is the only thing that can follow a `file://` link from an http: page. A
   // ref, because the click handler below is captured once by the editor.
   const linksRef = useLatest(useDocsPorts().links);
+  const siteOriginRef = useLatest(useSiteOrigin());
   const lastTitleRef = useRef<string | null>(null);
 
   // The bound doc's Y.UndoManager (from the warm pool), pointed here by
@@ -341,6 +352,18 @@ export const DocEditor = forwardRef<
     (target: string, intent: OpenIntent) => onOpenWikiLinkRef.current?.(target, intent),
     [onOpenWikiLinkRef]
   );
+  const titleOfLink = useCallback((target: string) => linkTitleRef.current(target), [linkTitleRef]);
+
+  const followLink = useCallback(
+    (href: string, intent: OpenIntent, quote?: string) => {
+      const link = linkTarget(href, window.location.href, siteOriginRef.current);
+      const open = onOpenWikiLinkRef.current;
+      if (link.kind === "document" && open) open(link.target, intent, quote);
+      // A page showing one document (a share link, a file's window) has no tabs to open another in.
+      else if (link.kind === "outside" || link.url) linksRef.current.openExternal(link.kind === "outside" ? href : link.url!);
+    },
+    [onOpenWikiLinkRef, linksRef, siteOriginRef]
+  );
 
   // One editor shows many documents in turn. A paste that waited for an upload
   // asks whether it is still showing the one it was made in.
@@ -390,7 +413,7 @@ export const DocEditor = forwardRef<
       // ⌘Z/⌘⇧Z → the bound doc's Y.UndoManager (PM history is off).
       YUndo.configure({ getManager: getUndoManager }),
       // `[[wiki-link]]` → ⌘/Ctrl+click opens the referenced doc.
-      WikiLink.configure({ onNavigate: navigateWikiLink }),
+      WikiLink.configure({ onNavigate: navigateWikiLink, titleOf: titleOfLink }),
       // A bare https://… is drawn as a link.
       BareLinks,
       LinkShortcut.configure({ onOpen: openLinkBox }),
@@ -415,48 +438,27 @@ export const DocEditor = forwardRef<
        * is what the user actually highlighted.
        */
       clipboardTextSerializer: (slice) => mediaRef.current.lens.toStorage(copiedMarkdown(slice)),
-      /**
-       * Route a link click: a reference to another document opens that document;
-       * anything genuinely external goes to the browser.
-       *
-       * References inside a vault are relative paths — `[notes](learning/notes.md)`.
-       * Handing those to the link extension opened them as URLs, which the browser
-       * resolved against the app's origin and Electron then sent to the SYSTEM
-       * BROWSER, so following a reference left the app entirely.
-       */
+      // A link to another document opens that document; anything else goes to
+      // the host. See linkTarget for which is which.
       handleClick(view, pos, event) {
-        const anchor = (event.target as HTMLElement | null)?.closest?.("a");
-        const href = anchor?.getAttribute("href");
+        const href = hrefAt(event);
         if (!href) return false;
-
-        // Same-origin or relative → a reference into the vault. Everything else
-        // (another site, mailto:, …) is genuinely external and keeps its
-        // behaviour: opened outside, which on the desktop means the browser.
-        let internal = false;
-        let target = href;
-        try {
-          const url = new URL(href, window.location.href);
-          internal =
-            (url.protocol === "http:" || url.protocol === "https:") &&
-            url.host === window.location.host;
-          if (internal) target = decodeURIComponent(url.pathname).replace(/^\//, "");
-        } catch {
-          internal = true; // not a URL at all — a bare path
-        }
-
-        if (!internal) {
-          // Handed to the host rather than `window.open`: a `file://` link
-          // points at something on this Mac, and an http: page cannot follow it
-          // — the browser refuses, silently, which is exactly what "clicking
-          // does nothing" looked like. The desktop's port can; the browser's
-          // is window.open, so there the refusal stays the browser's own.
-          linksRef.current.openExternal(href);
-          event.preventDefault();
-          return true;
-        }
         event.preventDefault();
-        onOpenWikiLinkRef.current?.(target, intentFromClick(event), citationAt(view.state, pos)?.quotes[0]);
+        followLink(href, intentFromClick(event), citationAt(view.state, pos)?.quotes[0]);
         return true;
+      },
+      handleDOMEvents: {
+        // In a document you can only read, the browser follows a link by itself
+        // as well, into a new browser tab. handleClick has already followed it
+        // (on mouseup), except for Enter on a focused link, which has no mouse
+        // and so no `detail`. Shift-click stays the browser's.
+        click(_view, event) {
+          const href = hrefAt(event);
+          if (!href || event.shiftKey) return false;
+          event.preventDefault();
+          if (event.detail === 0) followLink(href, intentFromClick(event));
+          return false;
+        },
       },
       // Pasting/dropping an image or video: ProseMirror would otherwise insert a blob: URL
       // that dies with the tab. Upload instead, and insert the signed URL — the
@@ -574,6 +576,11 @@ export const DocEditor = forwardRef<
   useEffect(() => {
     if (editor) setAgentsHere(editor, agents);
   }, [editor, agents]);
+
+  // The vault's titles arrived or changed: its links are drawn again.
+  useEffect(() => {
+    if (editor && !editor.isDestroyed) editor.view.updateState(editor.state);
+  }, [editor, linkTitle]);
 
   const contradicted = conflicts?.conflicts;
   const chooseConflict = conflicts?.choose;
@@ -722,7 +729,7 @@ export const DocEditor = forwardRef<
           )}
         </BubbleMenu>
       )}
-      {editor && <PropertiesPanel editor={editor} editable={editable} docId={docId} vaultId={vaultId} />}
+      {editor && <PropertiesPanel key={docId} editor={editor} editable={editable} docId={docId} vaultId={vaultId} />}
       {editor && editable && (
         <DragHandle
           editor={editor}

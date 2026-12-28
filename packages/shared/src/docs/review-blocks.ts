@@ -36,9 +36,10 @@ export interface Alignment {
   aOf: (number | null)[];
 }
 
+const words = (t: string): string[] => t.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+
 /** Words shared, as a share of both units' words: 1 the same words, 0 none in common. */
 export function similarity(a: string, b: string): number {
-  const words = (t: string): string[] => t.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
   const x = words(a);
   const y = words(b);
   if (x.length + y.length === 0) return 1;
@@ -58,6 +59,23 @@ export function similarity(a: string, b: string): number {
 /** Units at least this alike are one unit reworded; less, one removed and another added. */
 const SAME_UNIT = 0.4;
 
+/** Fewer words than this at the start of two units say nothing: "It is", "We have". */
+const SAME_START = 3;
+
+/**
+ * Whether one unit goes on from the other's beginning: "Day one starts at
+ * ten." and "Day one starts at eleven, so that nobody has to …". A short line
+ * written out long shares few of all its words, and is one line still: at
+ * least half of the shorter one is how both begin.
+ */
+export function startsAlike(a: string, b: string): boolean {
+  const x = words(a);
+  const y = words(b);
+  let same = 0;
+  while (same < x.length && x[same] === y[same]) same++;
+  return same >= SAME_START && same * 2 >= Math.min(x.length, y.length);
+}
+
 const isItem = (u: Unit): boolean => /^\{"type":"(listItem|taskItem)"/.test(u.key);
 
 /** A list item with nothing in it: no words, and no image or other block either. */
@@ -66,7 +84,7 @@ const isBlankItem = (u: Unit): boolean => isItem(u) && u.text === "" && !/"type"
 /**
  * How the accepted units line up with the current ones. In a stretch that
  * differs, a removed unit and an added one pair, in order, only when they are
- * alike enough to be one unit reworded: a paragraph deleted by one person and
+ * alike enough to be one unit reworded, or begin alike: a paragraph deleted by one person and
  * another written in its place by an agent are two revisions, not one. A list
  * item left without its words pairs with the item that had them: that is one
  * line emptied, not one removed and a blank one added.
@@ -94,8 +112,11 @@ export function align(accepted: readonly Unit[], current: readonly Unit[]): Alig
     for (const [n, ci] of add.entries()) {
       // The next removed unit alike enough; the ones skipped on the way were removed before this one.
       let k = rem.findIndex((ai, i) => i >= r && alike(ai, ci));
+      const kept = (i: number): boolean => add.slice(n + 1).some((later) => alike(rem[i], later));
+      // Written out longer, or cut short, unless a later unit is that one reworded.
+      if (k === -1) k = rem.findIndex((ai, i) => i >= r && startsAlike(accepted[ai].text, current[ci].text) && !kept(i));
       // Emptied: the next removed item, unless a later unit is that one reworded.
-      if (k === -1 && r < rem.length && isBlankItem(current[ci]) && isItem(accepted[rem[r]]) && !add.slice(n + 1).some((later) => alike(rem[r], later))) k = r;
+      if (k === -1 && r < rem.length && isBlankItem(current[ci]) && isItem(accepted[rem[r]]) && !kept(r)) k = r;
       if (k === -1) {
         out.aOf[ci] = null;
         out.changed.push({ c: ci, a: null, kind: "added" });
