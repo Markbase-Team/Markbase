@@ -16,6 +16,15 @@ import { createServer } from "node:http";
 import { randomUUID } from "node:crypto";
 import type { AddressInfo } from "node:net";
 
+/**
+ * How large the browser's request headers may be. Node refuses more than 16 KB
+ * with HTTP 431. A browser keeps cookies by host name, whatever the port, so the
+ * callback carries those of every other server the person ran on 127.0.0.1, and
+ * a developer's can pass that: the page then shows the error, and the sign-in
+ * never ends.
+ */
+const MAX_HEADER_BYTES = 1024 * 1024;
+
 const PAGE = (message: string): string =>
   `<!doctype html><meta charset="utf-8"><title>Markbase</title>` +
   `<body style="font:16px system-ui;padding:3rem;max-width:32rem;margin:auto">` +
@@ -160,7 +169,7 @@ export async function awaitDeviceAuth(opts: DeviceAuthOptions): Promise<DeviceAu
     }
     opts.signal?.addEventListener("abort", onAbort, { once: true });
 
-    const server = createServer((req, res) => {
+    const server = createServer({ maxHeaderSize: MAX_HEADER_BYTES }, (req, res) => {
       const url = new URL(req.url ?? "/", "http://127.0.0.1");
       const key = url.searchParams.get("key");
       if (!key) {
