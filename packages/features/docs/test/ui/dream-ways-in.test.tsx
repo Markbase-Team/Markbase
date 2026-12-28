@@ -4,7 +4,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DreamCredit } from "@markbase/shared/docs";
 
-// The ways into the dream outside its window: the sidebar's row, the
+// The ways into the dream outside its window: the sidebar's card and row, the
 // one window that tells everyone once, and the credit in Settings.
 
 const json = vi.fn<(path: string, init?: RequestInit) => Promise<unknown>>();
@@ -72,8 +72,8 @@ describe("the sidebar's way in", () => {
   it("offers a first dream, and opens the window", async () => {
     answers[RUNS] = { available: true, starts: true, credit: credit(), runs: [] };
     await show();
-    expect(screen.getByTestId("dream-row").textContent).toMatch(/^Organize my vault\$25 free until .*8$/);
-    fireEvent.click(screen.getByTestId("dream-row"));
+    expect(screen.getByTestId("dream-invite").textContent).toMatch(/Write it down\.Forget about it\..*\$25 free until/);
+    fireEvent.click(screen.getByRole("button", { name: "Organize my vault" }));
     await tick(0);
     expect(screen.getByRole("button", { name: "Start dreaming" })).toBeTruthy();
     // Started there and closed: the row says so at once.

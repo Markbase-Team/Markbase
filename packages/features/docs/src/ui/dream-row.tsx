@@ -2,14 +2,15 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Loader2, MoonStar } from "lucide-react";
+import { Button } from "@markbase/ui/button";
 import { creditTag, offerLine } from "./dream-credit";
-import { askDream, DreamDialog, type Dream } from "./dream-dialog";
+import { askDream, DREAM_OFFER, DREAM_PROMISE, DreamDialog, type Dream } from "./dream-dialog";
 import type { VaultMeta } from "./new-vault-modal";
 import { useHasDream } from "./use-has-dream";
 
-// The way into the dream, at the top of the sidebar's Dream section: one row,
-// like the files under it. It offers a first dream, then says how one is going
-// and what is left to spend. What a dream is, its window says.
+// The way into the dream, at the top of the sidebar's Dream section: what it
+// is to someone who has not run one, then one row that says how it is going
+// and what is left to spend.
 
 /** Milliseconds between asks while a run is going. Asking also saves what an ended run found. */
 const ASK_EVERY_MS = 10_000;
@@ -71,14 +72,29 @@ export function DreamRow({ vault, onFiles }: { vault: VaultMeta; /** A run ended
   const tag = going ? runningTag(run!) : canStart && credit ? creditTag(credit) : null;
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className="mx-1 flex w-[calc(100%-0.5rem)] items-start gap-2 rounded-md px-1.5 py-1.5 text-left text-sm hover:bg-muted" data-testid="dream-row">
-        {going ? <Loader2 className="mt-0.5 size-4 shrink-0 animate-spin text-muted-foreground" aria-hidden /> : <MoonStar className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />}
-        <span className="min-w-0 flex-1">
-          <span className="block truncate">{going ? "Dreaming" : invites ? "Organize my vault" : canStart && credit?.state !== "used" && credit?.state !== "over" ? "Dream again" : "About dreams"}</span>
-          {invites && credit && <span className="block text-xs text-muted-foreground">{offerLine(credit).replace(/\.$/, "")}</span>}
-        </span>
-        {tag && !invites && <span className="shrink-0 text-xs leading-5 text-muted-foreground tabular-nums">{tag}</span>}
-      </button>
+      {invites ? (
+        <div className="mx-2 mt-0.5 mb-1 space-y-3 rounded-lg bg-muted p-3" data-testid="dream-invite">
+          <div className="space-y-1">
+            <p className="text-sm leading-snug font-medium">
+              {DREAM_PROMISE[0]}
+              <br />
+              {DREAM_PROMISE[1]}
+            </p>
+            <p className="text-xs leading-relaxed text-muted-foreground">{DREAM_OFFER}</p>
+          </div>
+          <Button variant="accent" size="cta" className="w-full" onClick={() => setOpen(true)}>
+            <MoonStar />
+            Organize my vault
+          </Button>
+          {credit && <p className="text-center text-xs text-muted-foreground">{offerLine(credit).replace(/\.$/, "")}</p>}
+        </div>
+      ) : (
+        <button type="button" onClick={() => setOpen(true)} className="mx-1 flex w-[calc(100%-0.5rem)] items-center gap-2 rounded-md px-1.5 py-1.5 text-left text-sm hover:bg-muted" data-testid="dream-row">
+          {going ? <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" aria-hidden /> : <MoonStar className="size-4 shrink-0 text-muted-foreground" aria-hidden />}
+          <span className="min-w-0 flex-1 truncate">{going ? "Dreaming" : canStart && credit?.state !== "used" && credit?.state !== "over" ? "Dream again" : "About dreams"}</span>
+          {tag && <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{tag}</span>}
+        </button>
+      )}
       {open && <DreamDialog vault={vault} onClose={close} onFiles={onFiles} />}
     </>
   );
