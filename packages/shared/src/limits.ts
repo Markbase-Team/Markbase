@@ -15,10 +15,7 @@
 
 /** To change a limit, change it here. */
 export const FREE_LIMITS = {
-  /**
-   * Documents an account holds in the vaults it owns, without the trash and the
-   * pages its dreams write. Only for an account that has dreams (the `dreams` flag).
-   */
+  /** Documents an account holds in the vaults it owns, without the trash and the pages its dreams write. */
   documents: 200,
   /** Characters of text in one document. Characters and not bytes, so that Chinese gets as much room as English. */
   documentCharacters: 100_000,
