@@ -88,6 +88,16 @@ describe("the landing page", () => {
   });
 });
 
+describe("what the landing page calls free", () => {
+  it("is the documents the free plan holds, and not Markbase as a whole", async () => {
+    const { MarkbaseLanding } = await import("@/app/markbase-landing");
+    const text = renderToStaticMarkup(await MarkbaseLanding()).replace(/<[^>]*>/g, "");
+    expect(text).toContain(`${FREE_LIMITS.documents} documents free`);
+    expect(text).toContain(`Your first ${FREE_LIMITS.documents} documents are free.`);
+    expect(text).not.toMatch(/free to (use|start)/i);
+  });
+});
+
 describe("links to it", () => {
   it("are in the header, the footer and the landing page", async () => {
     const { SiteHeader } = await import("@/components/site-header");
