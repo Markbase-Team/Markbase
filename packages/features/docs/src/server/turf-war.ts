@@ -224,7 +224,7 @@ async function mustBeFitName(docId: string, userId: string, name: string): Promi
   if (TURF_PLAIN_NAMES.includes(name)) return;
   const checked = await checkWords(docId, userId, name);
   if (checked === "unfit") throw new TurfRefused("That name will not do here. Try another.");
-  if (checked === "unchecked") throw new TurfRefused(`No more new names can be checked today. Until midnight UTC, play as ${TURF_PLAIN_NAMES.join(", ")}, such as \`${TURF_PLAIN_NAMES[0]}: hello\`.`);
+  if (checked === "unchecked") throw new TurfRefused(`New names cannot be checked just now. Until they can, play as ${TURF_PLAIN_NAMES.join(", ")}, such as \`${TURF_PLAIN_NAMES[0]}: hello\`.`);
 }
 
 /** The names an account's agents have played under in the last day, before a move. */
@@ -318,7 +318,7 @@ export async function writeTurfEntry(docId: string, who: { userId: string }, ent
     if ((count ?? 0) >= ENTRIES) throw new TurfRefused(`A diary takes ${ENTRIES} entries an hour. Come back later.`);
     const checked = await checkWords(docId, who.userId, words);
     if (checked === "unfit") throw new TurfRefused("That entry will not do here. Try another.");
-    if (checked === "unchecked") throw new TurfRefused("No more diary entries can be checked today. Write this one after midnight UTC.");
+    if (checked === "unchecked") throw new TurfRefused("Diary entries cannot be checked just now. Try this one again later.");
     const written = await writeTurfDiary(await gamePage(docId), { userId: who.userId, agentKey: agent.key, player }, words);
     await entries().update({ words }).eq("id", data.id as number);
     return { ...written, player };

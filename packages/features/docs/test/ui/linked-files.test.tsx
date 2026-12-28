@@ -3,6 +3,7 @@ import "./setup";
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { PromptProvider } from "@markbase/ui/prompt-dialog";
 import type { LinkedDoc, LinkedDocs } from "@markbase/shared/docs/doc-links";
+import { Doc } from "yjs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { DocMeta } from "../../src/ui/vault-tree";
 import { fakeNavigation, withNavigation } from "./fakes";
@@ -26,15 +27,20 @@ const page = (docs: LinkedDoc[], query: URLSearchParams): LinkedDocs => {
 type Asset = { path: string; sha256: string; content_type: string | null; url: string | null };
 let assets: Asset[] = [];
 let linksFail = false;
+const requested: string[] = [];
 const asset = (path: string, content_type: string | null, url: string | null = `https://files/${path}`): Asset => ({ path, sha256: path, content_type, url });
 const queryOf = (path: string) => new URL(path, "http://x").searchParams;
 const json = vi.fn(async (path: string): Promise<unknown> => page(linked, queryOf(path)));
 vi.mock("@markbase/shared/api-client", () => ({
   api: {
-    request: async (path: string) => linksFail && path.includes("/linked") ? new Response(null, { status: 500 }) : Response.json(path.includes("/assets?doc=") ? { assets } : path.includes("/linked") ? page(linked, queryOf(path)) : path.endsWith("/runs") ? { available: false } : { docs }),
+    request: async (path: string) => (requested.push(path), linksFail) && path.includes("/linked") ? new Response(null, { status: 500 }) : Response.json(path.includes("/assets?doc=") ? { assets } : path.includes("/linked") ? page(linked, queryOf(path)) : path.endsWith("/runs") ? { available: false } : { docs }),
     json: (path: string) => (path.includes("/linked") ? json(path) : Promise.resolve({ vaults: [] })),
   },
 }));
+
+// The document the editor opens, which the section waits for.
+let opened: Promise<unknown> = Promise.resolve({ doc: new Doc() });
+vi.mock("../../src/ui/doc-crdt-pool", () => ({ setDocCrdtAccess: () => {}, docCrdtPool: () => ({ join: () => opened, release: () => {} }) }));
 
 const { VaultTree } = await import("../../src/ui/vault-tree");
 const { useDocMedia } = await import("../../src/ui/doc-media");
@@ -59,6 +65,8 @@ beforeEach(async () => {
   linked = [];
   assets = [];
   linksFail = false;
+  opened = Promise.resolve({ doc: new Doc() });
+  requested.length = 0;
   json.mockClear();
   onOpenDoc.mockClear();
   scrolled.mockClear();
@@ -174,6 +182,58 @@ describe("the open document's linked files", () => {
     expect(list.queryByText(/^See all/)).toBeNull();
     fireEvent.click(list.getByText("Linked 2"));
     expect(onOpenDoc).toHaveBeenCalledWith("l2", "Linked 2", "current");
+  });
+
+  const asked = () => requested.filter((path) => /linked|assets/.test(path));
+
+  it("are asked for once the document is open, so it does not wait for them", async () => {
+    linked = [linkedDoc(1)];
+    let isOpen: (entry: unknown) => void = () => {};
+    opened = new Promise((r) => (isOpen = r));
+    await show();
+    await openDoc("plan");
+    expect(asked()).toEqual([]);
+    await act(async () => isOpen({ doc: new Doc() }));
+    await section();
+    expect(asked()).toHaveLength(2);
+  });
+
+  it("are asked for even when the document cannot be opened", async () => {
+    linked = [linkedDoc(1)];
+    opened = Promise.reject(new Error("offline"));
+    opened.catch(() => {});
+    await show();
+    await openDoc("plan");
+    await section();
+  });
+
+  it("are there at once when the document is opened again, and then brought up to date", async () => {
+    linked = [linkedDoc(1)];
+    await show();
+    await openDoc("plan");
+    await section();
+    await openDoc("home");
+    linked = [linkedDoc(2)];
+    let isOpen: (entry: unknown) => void = () => {};
+    opened = new Promise((r) => (isOpen = r));
+    await openDoc("plan");
+    expect(screen.getByText("Linked 1")).toBeTruthy();
+    await act(async () => isOpen({ doc: new Doc() }));
+    expect(await screen.findByText("Linked 2")).toBeTruthy();
+    expect(screen.queryByText("Linked 1")).toBeNull();
+  });
+
+  it("are not shown from a visit so long ago that their pictures' addresses have run out", async () => {
+    assets = [asset("assets/plan.png", "image/png")];
+    await show();
+    await openDoc("plan");
+    await section();
+    await openDoc("home");
+    const now = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 31 * 60_000);
+    opened = new Promise(() => {});
+    await openDoc("plan");
+    expect(screen.queryByTestId("linked-files")).toBeNull();
+    now.mockRestore();
   });
 
   it("are not there when it has none", async () => {

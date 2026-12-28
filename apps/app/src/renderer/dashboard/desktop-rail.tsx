@@ -11,7 +11,7 @@ import {
   DropdownMenuTrigger,
 } from "@markbase/ui/dropdown-menu";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@markbase/ui/sidebar";
-import type { AgentsBridge, ClaudeBridge, InstanceBridge } from "../../preload";
+import type { AgentsBridge, ClaudeBridge, DefaultOpenerBridge, InstanceBridge } from "../../preload";
 import { SettingsDialog } from "./settings-dialog";
 
 // This shell's main sidebar: the shared AppRail with what only the desktop app
@@ -40,6 +40,7 @@ export function DesktopRail({
   instance,
   agents,
   claude,
+  defaultOpener,
   openExternal,
   onOpenSettings,
 }: {
@@ -53,6 +54,8 @@ export function DesktopRail({
   agents: AgentsBridge;
   /** Who is signed in to Claude, and signing in and out of it. */
   claude: ClaudeBridge;
+  /** Opening .md files with this app. */
+  defaultOpener: DefaultOpenerBridge;
   openExternal: (url: string) => void;
   /** Main asks for Settings from the tray or the Vaults menu. */
   onOpenSettings: (cb: () => void) => () => void;
@@ -138,6 +141,7 @@ export function DesktopRail({
         instance={instance}
         agents={agents}
         claude={claude}
+        defaultOpener={defaultOpener}
         openExternal={openExternal}
         signOut={signOut}
         onSignedOut={onSignedOut}

@@ -187,6 +187,7 @@ function App() {
         onSignedOut={() => void load()}
         instance={bridge.instance}
         agents={bridge.agents}
+        defaultOpener={bridge.defaultOpener}
         claude={bridge.claude}
         openExternal={bridge.openExternal}
         onOpenSettings={bridge.onOpenSettings}

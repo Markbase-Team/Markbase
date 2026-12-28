@@ -490,7 +490,7 @@ export const turfNameKept = (name: string): boolean => {
   const key = turfNameKey(name);
   return KEPT_NAMES.has(key.replace(/bot$/, "")) || OURS.test(key) || OURS.test(looksLike(key));
 };
-/** The names an agent may always take, when a new one cannot be checked any more today. */
+/** The names an agent may always take, when a new one cannot be checked. */
 export const TURF_PLAIN_NAMES: readonly string[] = Array.from({ length: TURF_AGENTS }, (_, i) => `Agent ${i + 1}`);
 
 const LINK = /https?:|www\.|\b[a-z0-9-]+\.(?:com|net|org|io|ai|so|co|gg|xyz|app|dev|me|ly)\b|@\w/i;

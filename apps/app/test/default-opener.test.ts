@@ -1,16 +1,17 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import {
   APP_BUNDLE_ID,
   MARKDOWN_CONTENT_TYPE,
   becomeDefaultMarkdownOpener,
   defaultMarkdownOpener,
   defaultOpenerStatus,
+  opensMarkdown,
   shouldOfferDefaultOpener,
   type OfferFacts,
   type RunScript,
 } from "../src/default-opener";
 
-// The offer to open markdown files with Markbase is made once, and only where
+// The offer to open markdown files with Markbase is answered once, and made only where
 // saying yes would change something. These pin that decision, and what counts
 // as macOS having taken the change — with a fake in place of osascript.
 
@@ -18,7 +19,7 @@ const firstSignIn: OfferFacts = {
   platform: "darwin",
   packaged: true,
   signedIn: true,
-  offeredBefore: false,
+  answeredBefore: false,
   currentOpener: "com.apple.TextEdit",
 };
 
@@ -32,7 +33,7 @@ describe("shouldOfferDefaultOpener", () => {
   });
 
   it("does not offer twice", () => {
-    expect(shouldOfferDefaultOpener({ ...firstSignIn, offeredBefore: true })).toBe(false);
+    expect(shouldOfferDefaultOpener({ ...firstSignIn, answeredBefore: true })).toBe(false);
   });
 
   it("does not offer what is already so, whatever the id's case", () => {
@@ -80,23 +81,56 @@ describe("the default markdown opener", () => {
     expect(await defaultMarkdownOpener(run)).toBe(APP_BUNDLE_ID);
   });
 
-  it("says no when macOS refuses", async () => {
-    const run = fakeLaunchServices("com.apple.TextEdit", "-54");
-    expect(await becomeDefaultMarkdownOpener(run)).toBe(false);
+  it("says no when macOS refuses, without waiting for what will not come", async () => {
+    const wait = vi.fn(async () => {});
+    expect(await becomeDefaultMarkdownOpener(fakeLaunchServices("com.apple.TextEdit", "-54"), wait)).toBe(false);
+    expect(await becomeDefaultMarkdownOpener(async () => null, wait)).toBe(false);
+    expect(wait).not.toHaveBeenCalled();
+  });
+
+  it("waits for a change macOS took but has yet to make", async () => {
+    let handler = "com.apple.TextEdit";
+    let waits = 0;
+    const run: RunScript = async (_script, args) => (args.length === 2 ? "0" : handler);
+    const wait = async () => {
+      if (++waits === 3) handler = APP_BUNDLE_ID;
+    };
+    expect(await becomeDefaultMarkdownOpener(run, wait)).toBe(true);
+    expect(waits).toBe(3);
+  });
+
+  it("gives the person five minutes to answer macOS, then stops", async () => {
+    const wait = vi.fn(async (_ms: number) => {});
+    const run: RunScript = async (_script, args) => (args.length === 2 ? "0" : "com.apple.TextEdit");
+    expect(await becomeDefaultMarkdownOpener(run, wait)).toBe(false);
+    expect(wait.mock.calls.reduce((total, [ms]) => total + ms, 0)).toBe(5 * 60_000);
+  });
+
+  it("knows whether markdown opens here", async () => {
+    expect(await opensMarkdown(fakeLaunchServices(APP_BUNDLE_ID))).toBe(true);
+    expect(await opensMarkdown(fakeLaunchServices("com.apple.TextEdit"))).toBe(false);
+    expect(await opensMarkdown(async () => null)).toBe(false);
   });
 });
 
 describe("defaultOpenerStatus", () => {
-  const { currentOpener: _ignored, ...facts } = firstSignIn;
+  const { currentOpener: _ignored, ...rest } = firstSignIn;
+  const facts = { ...rest, shownBefore: false };
 
   it("asks when another app opens markdown, and says so when this one does", async () => {
     expect(await defaultOpenerStatus(facts, fakeLaunchServices("com.apple.TextEdit"))).toBe("ask");
     expect(await defaultOpenerStatus(facts, fakeLaunchServices(APP_BUNDLE_ID))).toBe("already");
   });
 
+  it("asks a Mac that only saw the step once more, unless markdown opens here", async () => {
+    const seen = { ...facts, shownBefore: true };
+    expect(await defaultOpenerStatus(seen, fakeLaunchServices("com.apple.TextEdit"))).toBe("ask");
+    expect(await defaultOpenerStatus(seen, fakeLaunchServices(APP_BUNDLE_ID))).toBe("skip");
+  });
+
   it("skips without asking macOS where the question means nothing", async () => {
     const run = fakeLaunchServices("com.apple.TextEdit");
-    expect(await defaultOpenerStatus({ ...facts, offeredBefore: true }, run)).toBe("skip");
+    expect(await defaultOpenerStatus({ ...facts, answeredBefore: true }, run)).toBe("skip");
     expect(await defaultOpenerStatus({ ...facts, packaged: false }, run)).toBe("skip");
     expect(run.calls).toEqual([]);
   });
