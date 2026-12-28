@@ -16,6 +16,9 @@ export interface DocsSection {
   pages: DocsPage[];
 }
 
+/** The section for people who call Markbase from their own code. */
+export const API_SECTION = "API";
+
 export const DOCS_NAV: DocsSection[] = [
   {
     title: "Get started",
@@ -42,7 +45,7 @@ export const DOCS_NAV: DocsSection[] = [
     ],
   },
   {
-    title: "API",
+    title: API_SECTION,
     pages: [
       { slug: "api", title: "Use the API" },
       { slug: "api-reference", title: "API reference" },

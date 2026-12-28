@@ -3,7 +3,7 @@ import { ALL_ENDPOINTS, type DocEndpoint } from "@markbase/shared/docs/endpoints
 // The calls on the docs' API reference page, written from the endpoint
 // registry, so the page says what the endpoints say. gen-docs.ts puts them
 // where a page has the line below, which makes them part of the page's
-// markdown: "Copy markdown", llms.txt and the outline have them too.
+// markdown: "Copy for agents", llms.txt and the outline have them too.
 
 export const API_CALLS = "<!-- api-calls -->";
 

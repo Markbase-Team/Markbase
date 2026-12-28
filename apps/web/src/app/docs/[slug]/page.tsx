@@ -8,19 +8,19 @@ import { ConnectAgents } from "@markbase/ui/connect-agents";
 import { DocsBody } from "@/components/docs/docs-body";
 import { DocsOutline } from "@/components/docs/docs-outline";
 import { DocsQuestions } from "@/components/docs/docs-questions";
-import { docsPageData, docsUpdated } from "@/lib/docs-cite";
-import { DOCS_MOVED, docsOutline, docsPage, docsPages, docsDescription } from "@/lib/docs-nav";
+import { docsApiMarkdown, docsMarkdownDocument, docsPageData, docsUpdated } from "@/lib/docs-cite";
+import { API_SECTION, DOCS_MOVED, docsOutline, docsPage, docsPages, docsDescription } from "@/lib/docs-nav";
 import { pageMetadata } from "@/lib/seo";
 import { SITE_PROSE } from "@/lib/site-prose";
 
-// One docs page: the content in the middle, with "Copy markdown" above it; the
+// One docs page: the content in the middle, with "Copy for agents" above it; the
 // page's outline and a way to ask a question on the right; and Previous / Next
 // at the foot of the page in sidebar order — at the bottom of the window when
 // the page is shorter than it. The content is apps/web/content/docs/<slug>.md.
 
 // A page may ask for the connect buttons where this line stands in its
 // markdown. A comment, so the markdown still reads cleanly wherever else it
-// goes: "Copy markdown", llms.txt, an agent reading the file.
+// goes: "Copy for agents", llms.txt, an agent reading the file.
 const CONNECT_AGENTS = "<!-- connect-agents -->";
 
 export function generateStaticParams() {
@@ -55,7 +55,7 @@ export default async function DocsPageView({ params }: { params: Promise<{ slug:
         {/* What search engines and AI answers read about the page: a dated
             TechArticle by Markbase, and where it sits under /docs. */}
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(docsPageData(found)) }} />
-        <DocsBody markdown={markdown} section={page.section} updated={docsUpdated(slug)} markdownHref={`/docs/${slug}.md`}>
+        <DocsBody markdown={docsMarkdownDocument(found)} api={page.section === API_SECTION ? docsApiMarkdown() : undefined} section={page.section} updated={docsUpdated(slug)} markdownHref={`/docs/${slug}.md`}>
           {markdown.split(CONNECT_AGENTS).map((part, i) => (
             <Fragment key={i}>
               {i > 0 && (

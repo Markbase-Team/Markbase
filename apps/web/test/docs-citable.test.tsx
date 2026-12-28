@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { DOCS_UPDATED } from "@/generated/docs-pages";
 import { BLOG_POSTS } from "@/lib/blog";
-import { docsDateLabel, docsMarkdownDocument, docsPageData, docsUpdated, docsUrl } from "@/lib/docs-cite";
+import { DocsBody } from "@/components/docs/docs-body";
+import { docsApiMarkdown, docsDateLabel, docsMarkdownDocument, docsPageData, docsUpdated, docsUrl } from "@/lib/docs-cite";
 import { docsPage, docsPages } from "@/lib/docs-nav";
 import { SITE_DEFINITION } from "@/lib/seo";
 
@@ -90,7 +91,9 @@ describe("the markdown twin", () => {
     const res = await GET(new Request("http://localhost"), { params: Promise.resolve({ slug: SLUG }) });
     expect(res.headers.get("Content-Type")).toBe("text/markdown; charset=utf-8");
     const text = await res.text();
-    expect(text.startsWith(docsPage(SLUG)!.markdown.trim())).toBe(true);
+    // As it was written, but for the links to other docs pages, which are whole addresses here.
+    const written = docsPage(SLUG)!.markdown.trim().replaceAll("](/docs/quick-start", "](https://markbase.so/docs/quick-start.md");
+    expect(text.startsWith(written)).toBe(true);
     expect(text).toContain(`\n\n---\n\n_Markbase docs: ${docsUrl(SLUG)}, updated ${docsUpdated(SLUG)}. ${SITE_DEFINITION}_\n`);
     const missing = await GET(new Request("http://localhost"), { params: Promise.resolve({ slug: "no-such-page" }) });
     expect(missing.status).toBe(404);
@@ -108,5 +111,27 @@ describe("llms-full.txt", () => {
     for (const post of BLOG_POSTS) expect(text).toContain(`# ${post.title}\n`);
     const llms = await import("@/app/llms.txt/route");
     expect(await llms.GET().text()).toContain("https://markbase.so/llms-full.txt");
+  });
+});
+
+describe("copying the docs for an agent", () => {
+  it("gives whole addresses to the other pages' markdown", () => {
+    const text = docsMarkdownDocument(docsPage("api")!);
+    expect(text).toContain("](https://markbase.so/docs/api-reference.md)");
+    expect(text).not.toContain("](/docs/");
+  });
+
+  it("puts the API's guide and its calls in one text", () => {
+    const text = docsApiMarkdown();
+    expect(text).toContain("# Use the API");
+    expect(text).toContain("`POST /docs/:id/edits`");
+    expect(text).not.toContain("# Vaults\n\nA vault is a set");
+  });
+
+  it("offers a page to copy, and the whole API on the API's pages", () => {
+    const html = (api?: string) => renderToStaticMarkup(<DocsBody markdown="# A" api={api} section="API" updated={null} markdownHref="/docs/a.md">x</DocsBody>);
+    expect(html()).toContain("Copy for agents");
+    expect(html()).not.toContain("Copy all API docs");
+    expect(html("# A and B")).toContain("Copy all API docs");
   });
 });
