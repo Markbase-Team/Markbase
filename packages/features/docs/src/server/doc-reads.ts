@@ -2,6 +2,7 @@ import type { Provider } from "@markbase/shared/agent-sessions";
 import type { Caller } from "@markbase/shared/auth";
 import type { AgentReadTally } from "@markbase/shared/docs";
 import { HOOK_EVENT_ACTIONS, type HookEvent } from "@markbase/shared/analytics/hook-events";
+import { supabase } from "@markbase/server/supabase";
 import { recordUserAnalytics, summarizeDocReads } from "@markbase/server/analytics/user-analytics-store";
 import { ownerDisplayName } from "./owner-name";
 
@@ -83,5 +84,34 @@ export async function recordedDocReads(docId: string): Promise<AgentReadTally[]>
   } catch (err) {
     console.warn(`[doc-reads] ${docId}: ${err instanceof Error ? err.message : String(err)}`);
     return [];
+  }
+}
+
+/** The calls that show their caller a document's whole text. */
+const SHOWN_BY = ["docs_readDoc", "docs_createDoc"];
+
+/**
+ * When the connection `keyId` last asked for the document's text (ms), or null
+ * when it never did or the record cannot be read: an edit is then made as if
+ * nothing were known. The time is when the call began, since what was saved
+ * while it was being answered may not be in what it was told.
+ */
+export async function lastReadBy(docId: string, keyId: string): Promise<number | null> {
+  try {
+    const { data, error } = await supabase
+      .from("user_analytics_events")
+      .select("created_at, duration_ms")
+      .eq("doc_id", docId)
+      .eq("key_id", keyId)
+      .eq("outcome", "success")
+      .in("action", SHOWN_BY)
+      .order("id", { ascending: false })
+      .limit(1);
+    if (error) throw new Error(error.message);
+    const row = data?.[0];
+    return row ? Date.parse(row.created_at as string) - ((row.duration_ms as number | null) ?? 0) : null;
+  } catch (err) {
+    console.warn(`[doc-reads] ${docId}: ${err instanceof Error ? err.message : String(err)}`);
+    return null;
   }
 }
