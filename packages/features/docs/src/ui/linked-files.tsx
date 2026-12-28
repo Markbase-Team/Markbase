@@ -83,7 +83,7 @@ export function LinkedSection({ docId, title, left, onOpenDoc }: { docId: string
   const row = "flex h-7 w-full items-center gap-1.5 rounded-sm px-1.5 text-left text-[13px] text-foreground/80 hover:bg-muted";
   return (
     <li ref={section} className="mb-2 list-none pt-0.5 pr-1" style={{ paddingLeft: `${left}px` }} data-testid="linked-files">
-      {/* As thin and as grey as a folder's line. */}
+      {/* A thin line of its own, so the links do not read as files of the folder. */}
       <div className="border-l pl-1.5">
         <button
           type="button"

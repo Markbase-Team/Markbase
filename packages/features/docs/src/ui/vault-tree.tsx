@@ -186,10 +186,13 @@ function IfActive({ docId, children }: { docId: string; children: (active: boole
 }
 
 /**
- * Where a sidebar row, and so its highlight, starts. Each level is clear of the
- * line down from the folder it is in, which is 14px into that folder's row.
+ * Where a sidebar row, and so its highlight, starts. The indent alone says which
+ * folder a row is in, so a file and a folder side by side start at the same place.
  */
 const rowStart = (depth: number) => 4 + depth * 20;
+
+/** From there to what the row shows first: a folder's icon, or a file's title. */
+const ROW_INSET = 6;
 
 /** First retry after the list request fails; later ones back off from here. */
 const LIST_RETRY_MS = 5_000;
@@ -596,9 +599,9 @@ export function VaultTree({
   // a drag moved over them, and the browser never delivered the drop.
   function docRow(doc: DocMeta, depth: number) {
     const p = pathOf(doc);
-    // No icon: it was the same on every row. The title starts where the name of
-    // the folder it is in does, past that folder's icon (size-4) and its gap.
-    const indent = dense ? (depth === 0 ? 30 : 10) : 40 + depth * 20;
+    // No icon: it was the same on every row. In the sidebar the title starts where
+    // the icons of the folders beside it do, so it never reads as inside one of them.
+    const indent = dense ? ROW_INSET : 40 + depth * 20;
     return (
       <IfActive key={doc.id} docId={doc.id}>
       {(active) => (
@@ -739,7 +742,7 @@ export function VaultTree({
                     "flex min-w-0 flex-1 items-center gap-2 text-left",
                     dense ? "py-1 pr-1.5 text-sm font-medium" : "py-2 pr-2 text-muted-foreground"
                   )}
-                  style={{ paddingLeft: `${dense ? 6 : 16 + depth * 20}px` }}
+                  style={{ paddingLeft: `${dense ? ROW_INSET : 16 + depth * 20}px` }}
                 >
                   {/* In the sidebar a folder, which turns into the arrow under the pointer. */}
                   {dense && <FolderIcon className="size-4 shrink-0 text-muted-foreground group-hover:hidden" aria-hidden />}
@@ -789,11 +792,7 @@ export function VaultTree({
                 )}
               </div>
               {open && (
-                <ul className="relative">
-                  {/* Down from the folder's icon, past everything in it. */}
-                  {dense && <span className="absolute inset-y-0 w-px bg-border" style={{ left: `${rowStart(depth) + 14}px` }} aria-hidden />}
-                  {nodes(f, depth + 1)}
-                </ul>
+                <ul>{nodes(f, depth + 1)}</ul>
               )}
             </li>
           );
