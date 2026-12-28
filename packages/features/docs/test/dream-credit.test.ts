@@ -10,6 +10,8 @@ type Row = CreditRun & { owner_id: string; started_at: string; free: boolean; mo
 let rows: Row[] = [];
 let flags: string[] = [];
 let madeAt = new Date();
+/** The most one run may spend. */
+let limit: number | null = null;
 let plan: AccountPlan | null = null;
 
 /** The account's vaults, by whether a dream could read something in each, and whether it has yet to be told of dreams. */
@@ -32,6 +34,7 @@ function query() {
 }
 vi.mock("@markbase/server/supabase", () => ({ supabase: { schema: () => ({ from: query }) } }));
 vi.mock("@markbase/server/flags", () => ({ flagsFor: async () => flags }));
+vi.mock("../src/server/dream-limit", () => ({ runLimit: async () => limit }));
 vi.mock("@markbase/server/db/plans", () => ({ paidPlanOf: async () => plan }));
 vi.mock("../src/server/users", () => ({ accountMadeAt: async () => madeAt, awaitsDreamIntro: async () => untold }));
 vi.mock("../src/server/vaults", () => ({ listVaultsForUser: async () => Object.keys(vaults).map((id) => ({ id })) }));
@@ -54,12 +57,12 @@ beforeEach(() => {
   vi.stubEnv("MARKDREAM_CREDIT", "1");
   vi.stubEnv("MARKDREAM_RATE", "1");
   vi.stubEnv("MARKDREAM_DAILY_LIMIT", "");
-  vi.stubEnv("MARKDREAM_AGENT_LIMIT", "");
+  limit = null;
   vi.stubEnv("MARKDREAM_LIVE_SINCE", "2026-01-01");
 });
 
 describe("what is left of a credit", () => {
-  const price = { credit: 1, rate: 1, daily: 5, run: 1, since: new Date("2026-01-01") };
+  const price = { credit: 1, rate: 1, daily: 5, since: new Date("2026-01-01") };
   const left = (...runs: Partial<Row>[]) => creditLeft(price, madeAt, runs.map(run)).left;
 
   it("is what the runs did not cost, in whichever vault, and also once a vault is gone", () => {
@@ -148,9 +151,9 @@ describe("may an account start a dream", () => {
     rows.push(run({ id: "d", owner_id: "d", status: "stopped", cost: null }));
     expect(await mayRun("me")).toEqual({ refused: "too_many_today" });
     // What an agent may cost is less.
-    vi.stubEnv("MARKDREAM_AGENT_LIMIT", "0.5");
+    limit = 0.5;
     expect(await mayRun("me")).toEqual({ from: "credit", most: expect.closeTo(0.7), documents: null });
-    vi.stubEnv("MARKDREAM_AGENT_LIMIT", "");
+    limit = null;
     rows[1].started_at = ago(1.1).toISOString();
     expect(await mayRun("me")).toEqual({ from: "credit", most: expect.closeTo(0.7), documents: null });
   });

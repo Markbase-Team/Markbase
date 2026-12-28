@@ -8,7 +8,7 @@ import { CALLER_HEADER, serializeCaller, type Caller } from "@markbase/shared/au
 import type { MarkdreamMemory, MarkdreamResult, MarkdreamRun, MarkdreamTarget } from "../src/server/markdream";
 import type { Endpoint } from "../src/handlers/define";
 import { DREAMED_A_MONTH } from "@markbase/shared/pricing";
-import { flagFor, unlimitedDreams } from "./unlimited-dreams";
+import { flagFor, limitRuns, unlimitedDreams } from "./unlimited-dreams";
 
 // A dream from outside, the way a developer with a key runs one: make a vault,
 // put documents in it, start a run, follow it, and read what it changed, what
@@ -30,10 +30,10 @@ describe.skipIf(!URL_ || !KEY)("a vault's runs, findings and pages (live)", () =
   const before = Object.fromEntries(["MARKDREAM_URL", ...Object.keys(settings)].map((name) => [name, process.env[name]]));
 
   /** Markdream's runs, and the key each was started with. */
-  const runs = new Map<string, MarkdreamRun & { key: string }>();
-  const markdream = (method: string, id: string | undefined, body: { source?: { key: string } }): [number, object?] => {
+  const runs = new Map<string, MarkdreamRun & { key: string; agent?: { limit: number } }>();
+  const markdream = (method: string, id: string | undefined, body: { source?: { key: string }; agent?: { limit: number } }): [number, object?] => {
     if (method === "POST") {
-      const run = { id: crypto.randomUUID(), status: "queued", progress: null, error: null, counts: null, cost: null, result: null, key: body.source!.key } as const;
+      const run = { id: crypto.randomUUID(), status: "queued", progress: null, error: null, counts: null, cost: null, result: null, key: body.source!.key, agent: body.agent } as const;
       runs.set(run.id, run);
       return [201, run];
     }
@@ -404,6 +404,28 @@ describe.skipIf(!URL_ || !KEY)("a vault's runs, findings and pages (live)", () =
     expect((await dev.read(run)).body.status).toBe("completed");
   }, 60_000);
 
+  it("goes by the limit the database has when it starts", async () => {
+    const dev = await developer({ A: "one" });
+    const putBack = await unlimitedDreams(admin, dev.ownerId);
+    const limitBack = await limitRuns(admin, 0.75);
+    try {
+      const asked = async () => {
+        const { id } = (await dev.start()).body;
+        const { agent } = runs.get(id)!;
+        await dev.at(H.stopRunEndpoint, { run: id });
+        return agent;
+      };
+      expect(await asked()).toEqual({ limit: 0.75 });
+      await limitRuns(admin, 2);
+      expect(await asked()).toEqual({ limit: 2 });
+      await limitRuns(admin, null);
+      expect(await asked()).toBeUndefined();
+    } finally {
+      await limitBack();
+      await putBack();
+    }
+  }, 60_000);
+
   describe("on a plan's monthly documents", () => {
     /** An account with this many documents left of Pro's month. */
     async function onPro(left: number, documents: Record<string, string>) {
@@ -536,11 +558,14 @@ describe.skipIf(!URL_ || !KEY)("a vault's runs, findings and pages (live)", () =
     }, 60_000);
 
     it("starts none once the day's money may be spent, over all accounts", async () => {
-      process.env.MARKDREAM_DAILY_LIMIT = "2";
+      // Two that are going, each of which may cost all that a run may.
+      const limitBack = await limitRuns(admin, 0.5);
+      process.env.MARKDREAM_DAILY_LIMIT = "1";
       try {
         for (let i = 0; i < 2; i++) expect((await (await developer({ A: "one" })).start()).status).toBe(202);
         expect(await dev.start()).toMatchObject({ status: 429, body: { code: "too_many_today" } });
       } finally {
+        await limitBack();
         delete process.env.MARKDREAM_DAILY_LIMIT;
       }
     }, 60_000);

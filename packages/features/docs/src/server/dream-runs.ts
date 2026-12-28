@@ -5,7 +5,7 @@ import { DREAM_CREDIT_DAYS, type DreamCredit, type DreamMonth, type DreamPageSta
 import { planMonth } from "@markbase/shared/plans";
 import { dreamedAMonth } from "@markbase/shared/pricing";
 import { hasFilesToDream } from "./dream-files";
-import { dreamPrice, markdreamConfigured, type DreamPrice } from "./markdream";
+import { dreamPrice, markdreamConfigured, mostForRun, type DreamPrice } from "./markdream";
 import { accountMadeAt, awaitsDreamIntro } from "./users";
 import { getVault, listVaultsForUser } from "./vaults";
 
@@ -164,14 +164,15 @@ export async function mayRun(ownerId: string): Promise<RunAllowed | RunRefused> 
   const going = runs.find(isGoing);
   if (going) return { refused: "other_run_going", vaultId: going.vault_id! };
   // Counted by the document, but one run still costs us no more than any other may.
-  if (onMonth) return { from: "month", most: dreamPrice().run || null, documents: month.left };
+  if (onMonth) return { from: "month", most: (await mostForRun()) || null, documents: month.left };
   const most = Math.min(left.most, await leftToday());
   return most < SMALLEST_RUN ? { refused: "too_many_today" } : { from: "credit", most, documents: null };
 }
 
 /** What the runs on a credit may still cost us today, over all accounts. One that is not over, or whose cost nobody knows, counts as the most it can be. */
 async function leftToday(): Promise<number> {
-  const { daily, run } = dreamPrice();
+  const { daily } = dreamPrice();
+  const run = await mostForRun();
   const { data, error } = await db().select("status, cost").eq("free", true).gt("started_at", new Date(Date.now() - DAY_MS).toISOString());
   if (error) throw error;
   const counted = ({ status, cost }: Pick<CreditRun, "status" | "cost">) => (status === "running" ? run : (cost ?? (status === "failed" ? 0 : run)));

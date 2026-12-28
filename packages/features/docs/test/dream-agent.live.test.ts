@@ -3,11 +3,11 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { configureSupabase } from "@markbase/server/supabase";
 import { acceptedMarkdown, getMarkdown, setMarkdown } from "@markbase/shared/docs";
 import { serveSource } from "./source-server";
-import { unlimitedDreams } from "./unlimited-dreams";
+import { limitRuns, unlimitedDreams } from "./unlimited-dreams";
 import type { Actor } from "../src/server/auth";
 import type { VaultRow } from "../src/server/vaults";
 
-// A vault's dream when an agent does it (MARKDREAM_AGENT_LIMIT), against a real
+// A vault's dream when an agent does it (dream_run_limit), against a real
 // Supabase and a real Markdream on this machine. Markdream's agent follows rules
 // here: a line "- page/key: value" goes on that page as "key is value", "The
 // trial is …" in two documents is reported when they differ, and what is open
@@ -26,13 +26,14 @@ describe.skipIf(!URL || !KEY || !MARKDREAM_URL)("a vault's dream that an agent d
   let source: string;
   let close: () => void;
   let limitAgain: () => Promise<void>;
+  let stepsAgain: () => Promise<void>;
   const db = () => admin.schema("docs");
 
   beforeAll(async () => {
-    process.env.MARKDREAM_AGENT_LIMIT = "5";
     configureSupabase(URL!, KEY!);
     admin = createClient(URL!, KEY!, { auth: { persistSession: false } });
     S = await import("../src/server");
+    stepsAgain = await limitRuns(admin, 5);
     ({ url: source, close } = await serveSource());
     const account = await admin.auth.admin.createUser({ email: `agent-${run}@example.com`, password: `pw-${run}-Aa1!`, email_confirm: true });
     if (account.error) throw account.error;
@@ -45,7 +46,7 @@ describe.skipIf(!URL || !KEY || !MARKDREAM_URL)("a vault's dream that an agent d
   afterAll(async () => {
     close?.();
     await limitAgain?.();
-    delete process.env.MARKDREAM_AGENT_LIMIT;
+    await stepsAgain?.();
     if (!owner) return;
     await db().from("documents").delete().eq("owner_id", owner);
     await db().from("vaults").delete().eq("owner_id", owner);
@@ -161,16 +162,16 @@ describe.skipIf(!URL || !KEY || !MARKDREAM_URL)("a vault's dream that an agent d
   it("stops at its spending limit, and the next run goes on with what is left", async () => {
     const { write, dream, files, waiting } = await setup();
     for (let i = 0; i < 20; i++) await write(`Doc ${i}`, `- page-${i}/key: ${i}`);
-    process.env.MARKDREAM_AGENT_LIMIT = "0.35";
+    await limitRuns(admin, 0.35);
     try {
       expect(await dream()).toMatchObject({ state: "idle", error: expect.stringContaining("spending limit") });
       expect((await files()).size).toBe(8);
       expect(await waiting()).toHaveLength(12);
-      process.env.MARKDREAM_AGENT_LIMIT = "0.05";
+      await limitRuns(admin, 0.05);
       expect(await dream()).toMatchObject({ error: "The spending limit was reached before one document was done." });
       expect(await waiting()).toHaveLength(12);
     } finally {
-      process.env.MARKDREAM_AGENT_LIMIT = "5";
+      await limitRuns(admin, 5);
     }
     expect(await dream()).toMatchObject({ error: null });
     expect((await files()).size).toBe(20);
