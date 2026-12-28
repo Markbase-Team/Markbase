@@ -114,11 +114,11 @@ describe("planOnboarding", () => {
     expect(planOnboarding({ noVaults: true, connectSeen: true, machine: null, mountChoices: 0, opener: "skip" })).toEqual(["create"]);
   });
 
-  it("puts opening markdown files last, whenever the Mac has something to say about it", () => {
+  it("puts opening markdown files after the vault and before the tour, whenever the Mac has something to say about it", () => {
     const mac = { mountedCount: 1, offered: true };
-    expect(planOnboarding({ noVaults: true, connectSeen: false, machine: mac, mountChoices: 0, opener: "ask" })).toEqual(["create", "tour", "connect", "opener"]);
+    expect(planOnboarding({ noVaults: true, connectSeen: false, machine: mac, mountChoices: 0, opener: "ask" })).toEqual(["create", "opener", "tour", "connect"]);
     expect(planOnboarding({ noVaults: false, connectSeen: true, machine: mac, mountChoices: 0, opener: "already" })).toEqual(["opener"]);
-    expect(planOnboarding({ noVaults: false, connectSeen: false, machine: { mountedCount: 0, offered: false }, mountChoices: 1, opener: "ask" })).toEqual(["mount", "tour", "connect", "opener"]);
+    expect(planOnboarding({ noVaults: false, connectSeen: false, machine: { mountedCount: 0, offered: false }, mountChoices: 1, opener: "ask" })).toEqual(["mount", "opener", "tour", "connect"]);
     expect(planOnboarding({ noVaults: false, connectSeen: true, machine: mac, mountChoices: 0, opener: "skip" })).toEqual([]);
   });
 
@@ -336,17 +336,18 @@ describe("useOnboardingFlow on a Mac", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("asks about opening markdown files last, recorded as the step comes up", async () => {
+  it("asks about opening markdown files before connecting an agent, recorded once it is answered", async () => {
     profile(false);
     const opener = fakeDefaultOpenerPort();
     show({ vaultsPort: fakeVaultsPort({ firstMountOffered: vi.fn(async () => true) }), defaultOpenerPort: opener, vaults: [work] });
-    expect(await screen.findByText("Do this with your own agent")).toBeTruthy();
-    expect(opener.markOffered).not.toHaveBeenCalled();
-    await connectAnAgent();
     expect(await screen.findByText("Open markdown files with Markbase")).toBeTruthy();
-    await waitFor(() => expect(opener.markOffered).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText("Do this with your own agent")).toBeNull();
+    expect(opener.markAnswered).not.toHaveBeenCalled();
     fireEvent.click(screen.getByText("Set as default"));
     await waitFor(() => expect(opener.accept).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(opener.markAnswered).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText("Do this with your own agent")).toBeTruthy();
+    await connectAnAgent();
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
@@ -355,8 +356,8 @@ describe("useOnboardingFlow on a Mac", () => {
     const opener = fakeDefaultOpenerPort({ status: vi.fn(async () => "already" as const) });
     show({ vaultsPort: fakeVaultsPort({ firstMountOffered: vi.fn(async () => true) }), defaultOpenerPort: opener, vaults: [work] });
     expect(await screen.findByText("Markdown files open in Markbase")).toBeTruthy();
-    await waitFor(() => expect(opener.markOffered).toHaveBeenCalledTimes(1));
     fireEvent.click(screen.getByText("Done"));
+    expect(opener.markAnswered).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(opener.accept).not.toHaveBeenCalled();
   });

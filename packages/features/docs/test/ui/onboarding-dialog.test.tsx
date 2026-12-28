@@ -13,7 +13,7 @@ const request = vi.fn();
 vi.mock("@markbase/shared/api-client", () => ({ api: { request: (...a: [string, RequestInit]) => request(...a) } }));
 vi.mock("../../src/ui/embed-mode", () => ({ useEmbedMode: () => false }));
 
-const { OnboardingDialog, OPENER_FALLBACK } = await import("../../src/ui/onboarding-dialog");
+const { OnboardingDialog, OPENER_FALLBACK, OPENER_WAITING } = await import("../../src/ui/onboarding-dialog");
 
 beforeEach(() => {
   track.mockReset();
@@ -276,15 +276,37 @@ describe("OnboardingDialog", () => {
     expect(track).toHaveBeenCalledWith("connect_modal.click", "web", { agent: "cursor" });
   });
 
-  it("the opener step, third of three: Set as default asks the Mac and goes on", async () => {
+  it("the opener step: Set as default asks the Mac and goes on", async () => {
     const defaultOpener = fakeDefaultOpenerPort();
-    const { onNext } = dialog(["create", "connect", "opener"], 2, { isDesktop: true, ports: { defaultOpener } });
-    expect(screen.queryByText("Not now")).toBeNull();
+    const { onNext } = dialog(["create", "opener", "tour", "connect"], 1, { isDesktop: true, ports: { defaultOpener } });
     expect(screen.getByText("Open markdown files with Markbase")).toBeTruthy();
     expect(screen.getByText(/Make Markbase the default app for \.md files on this Mac/)).toBeTruthy();
     fireEvent.click(screen.getByText("Set as default"));
     await waitFor(() => expect(onNext).toHaveBeenCalledTimes(1));
     expect(defaultOpener.accept).toHaveBeenCalledTimes(1);
+  });
+
+  it("Not now goes on without asking the Mac, and is an answer", () => {
+    const defaultOpener = fakeDefaultOpenerPort();
+    const { onNext } = dialog(["opener"], 0, { isDesktop: true, ports: { defaultOpener } });
+    fireEvent.click(screen.getByText("Not now"));
+    expect(onNext).toHaveBeenCalledTimes(1);
+    expect(defaultOpener.markAnswered).toHaveBeenCalledTimes(1);
+    expect(defaultOpener.accept).not.toHaveBeenCalled();
+  });
+
+  it("while macOS asks, says so and can be left; its answer then moves nothing", async () => {
+    let answer: (ok: boolean) => void = () => {};
+    const defaultOpener = fakeDefaultOpenerPort({ accept: vi.fn(() => new Promise<boolean>((r) => (answer = r))) });
+    const { onNext } = dialog(["opener"], 0, { isDesktop: true, ports: { defaultOpener } });
+    fireEvent.click(screen.getByText("Set as default"));
+    expect(await screen.findByText(OPENER_WAITING)).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.click(screen.getByText("Not now"));
+    expect(onNext).toHaveBeenCalledTimes(1);
+    await act(async () => answer(true));
+    expect(onNext).toHaveBeenCalledTimes(1);
+    expect(defaultOpener.markAnswered).toHaveBeenCalledTimes(1);
   });
 
   it("a Mac that refuses is said in words, with the Finder route, then Continue", async () => {

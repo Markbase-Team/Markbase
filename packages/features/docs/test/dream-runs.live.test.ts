@@ -130,7 +130,7 @@ describe.skipIf(!URL_ || !KEY)("a vault's runs, findings and pages (live)", () =
     const dev = await developer({ Policy: "Refunds take 30 days.", FAQ: "Refunds take 14 days.\n\nWe are in Riga.", Office: "We are in Oslo." });
     // Nothing but what the developer put there.
     expect((await call(H.listDocsEndpoint, dev.me, {}, undefined, `?vault=${dev.id}`)).body.docs).toHaveLength(3);
-    expect((await dev.at(H.listRunsEndpoint)).body).toEqual({ available: true, starts: true, runs: [] });
+    expect((await dev.at(H.listRunsEndpoint)).body).toEqual({ available: true, starts: true, credit: { state: "open", left: 1, total: 1, ends_at: expect.any(String) }, runs: [] });
 
     const started = await dev.start();
     expect(started).toEqual({ status: 202, body: { id: expect.any(String), status: "running" } });
@@ -250,7 +250,7 @@ describe.skipIf(!URL_ || !KEY)("a vault's runs, findings and pages (live)", () =
       const dev = await developer({ Policy: "Refunds take 30 days." });
       vi.stubEnv("MARKDREAM_URL", "");
       try {
-        expect((await dev.at(H.listRunsEndpoint)).body).toEqual({ available: false, starts: false, runs: [] });
+        expect((await dev.at(H.listRunsEndpoint)).body).toEqual({ available: false, starts: false, credit: null, runs: [] });
         const { id: run, source } = (await own(dev)).body;
         expect((await call(H.dreamResultEndpoint, source.key, {}, { run, error: "The model did not answer." })).body).toEqual({ saved: true });
         expect((await dev.at(H.listRunsEndpoint)).body).toMatchObject({ available: true, starts: false, runs: [{ id: run, status: "failed" }] });
@@ -356,30 +356,68 @@ describe.skipIf(!URL_ || !KEY)("a vault's runs, findings and pages (live)", () =
       dev = await developer({ A: "one" });
     });
 
-    it("an account gets one free run, in whichever vault, and again after one that failed", async () => {
+    it("an account spends one credit, in whichever vault, and a run that failed before it cost anything is no loss", async () => {
       const failed = (await dev.start()).body.id;
       Object.assign(runs.get(failed)!, { status: "failed", error: "No model." });
       expect((await dev.read(failed)).body).toMatchObject({ status: "failed", error: "No model." });
       const { id: run } = (await dev.start()).body;
       finish(run, {});
+      runs.get(run)!.cost = 100;
       expect((await dev.read(run)).body.status).toBe("completed");
-      expect(await dev.start()).toMatchObject({ status: 402, body: { code: "free_run_used" } });
+      expect(await dev.start()).toMatchObject({ status: 402, body: { code: "credit_used" } });
+      expect((await dev.at(H.listRunsEndpoint)).body.credit).toMatchObject({ state: "used", left: 0 });
       // Not by starting over in a new vault either.
       await call(H.deleteVaultEndpoint, dev.me, { id: dev.id });
       const again = await developer({ A: "one" }, dev.ownerId);
-      expect(await again.start()).toMatchObject({ status: 402, body: { code: "free_run_used" } });
+      expect(await again.start()).toMatchObject({ status: 402, body: { code: "credit_used" } });
     }, 60_000);
 
-    it("reads up to 15 documents", async () => {
-      const big = await developer(Object.fromEntries(Array.from({ length: 16 }, (_, i) => [`D${i}`, "one"])));
-      expect(await big.start()).toMatchObject({ status: 402, body: { code: "too_many_documents" } });
-      await call(H.deleteDocEndpoint, big.me, { id: big.docs.D0 });
-      expect((await big.start()).status).toBe(202);
+    it("charges a run that was stopped, or whose vault was deleted, what it had cost, and one nobody heard of again what was last known", async () => {
+      const left = async (of: typeof dev) => (await of.at(H.listRunsEndpoint)).body.credit.left;
+      const { id: stopped } = (await dev.start()).body;
+      Object.assign(runs.get(stopped)!, { status: "running", cost: 0.04 });
+      expect((await dev.at(H.stopRunEndpoint, { run: stopped })).status).toBe(200);
+      // The request that was cut off is counted as the most it may have cost.
+      expect(await left(dev)).toBeCloseTo(0.8);
+
+      const { id: lost } = (await dev.start()).body;
+      Object.assign(runs.get(lost)!, { status: "running", cost: 0.05 });
+      await dev.read(lost);
+      runs.delete(lost);
+      expect((await dev.read(lost)).body.status).toBe("failed");
+      expect(await left(dev)).toBeCloseTo(0.75);
+
+      const { id: gone } = (await dev.start()).body;
+      Object.assign(runs.get(gone)!, { status: "completed", cost: 0.1 });
+      await call(H.deleteVaultEndpoint, dev.me, { id: dev.id });
+      expect(runs.has(gone)).toBe(false);
+      expect(await left(await developer({ A: "one" }, dev.ownerId))).toBeCloseTo(0.65);
     }, 60_000);
 
-    it("starts three a day, over all accounts", async () => {
-      for (let i = 0; i < 3; i++) expect((await (await developer({ A: "one" })).start()).status).toBe(202);
-      expect(await dev.start()).toMatchObject({ status: 429, body: { code: "too_many_today" } });
+    it("runs one vault at a time, and notices when the other is done", async () => {
+      const { id: run } = (await dev.start()).body;
+      const other = await developer({ A: "one" }, dev.ownerId);
+      expect(await other.start()).toMatchObject({ status: 409, body: { code: "other_run_going" } });
+      finish(run, {});
+      runs.get(run)!.cost = 0.01;
+      expect((await other.start()).status).toBe(202);
+    }, 60_000);
+
+    it("starts none once the day's money may be spent, over all accounts", async () => {
+      process.env.MARKDREAM_DAILY_LIMIT = "2";
+      try {
+        for (let i = 0; i < 2; i++) expect((await (await developer({ A: "one" })).start()).status).toBe(202);
+        expect(await dev.start()).toMatchObject({ status: 429, body: { code: "too_many_today" } });
+      } finally {
+        delete process.env.MARKDREAM_DAILY_LIMIT;
+      }
+    }, 60_000);
+
+    it("lets one of two that start together go on", async () => {
+      const other = await developer({ A: "one" }, dev.ownerId);
+      const answers = await Promise.all([dev.start(), other.start()]);
+      expect(answers.map((a) => a.status).sort()).toEqual([202, 409]);
+      expect([...runs.values()].filter((r) => r.key.startsWith(dev.id) || r.key.startsWith(other.id))).toHaveLength(1);
     }, 60_000);
   });
 

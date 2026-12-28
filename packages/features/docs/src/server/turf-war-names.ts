@@ -66,7 +66,7 @@ export async function nameTurfOwner(docId: string, userId: string, wanted: strin
   if (now && now.former.length >= NAMES_MOST) throw new TurfRefused(`Your owner has had ${NAMES_MOST} other names. Keep this one.`);
   const checked = await checkWords(docId, userId, name);
   if (checked === "unfit") throw new TurfRefused("That name will not do here. Try another.");
-  if (checked === "unchecked") throw new TurfRefused("No more names can be checked today. Play under the one you have, and change it after midnight UTC.");
+  if (checked === "unchecked") throw new TurfRefused("New names cannot be checked just now. Play under the one you have, and change it later.");
   if (!now) {
     if (!(await claimName(docId, userId, name))) throw taken;
     return name;

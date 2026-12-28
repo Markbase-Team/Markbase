@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
 import { checkpoint, createDoc, docExtensions, getMarkdown, markdownToDoc, observeMarkdown, setMarkdown, type AgentHere, type WholeEdit } from "@markbase/shared/docs";
 import { placesOf } from "../src/ui/agent-edits";
+import { WikiLink } from "../src/ui/wiki-link";
 import { DocAgents, setAgentsHere, showAgentEdits } from "../src/ui/doc-agents";
 
 const edit = (writer: string, before: string, after: string, byAgent = true): WholeEdit => ({ index: 1, at: 0, writer, byAgent, before, after });
@@ -55,7 +56,7 @@ describe("an agent's edit in the editor", () => {
     vi.useFakeTimers();
     doc = createDoc(start);
     checkpoint(doc, { author: "Host" });
-    editor = new Editor({ element: document.createElement("div"), extensions: [...docExtensions, DocAgents], content: markdownToDoc(start).toJSON() });
+    editor = new Editor({ element: document.createElement("div"), extensions: [...docExtensions, DocAgents, WikiLink.configure({ titleOf: (name) => (name === "Beta FAQ" ? "Beta FAQ" : null) })], content: markdownToDoc(start).toJSON() });
     // The binding shows the text while the update is applied; showAgentEdits comes after it.
     observeMarkdown(doc, () => editor.commands.setContent(markdownToDoc(getMarkdown(doc)).toJSON(), { emitUpdate: false }));
     stop = showAgentEdits(editor, doc);
@@ -91,6 +92,25 @@ describe("an agent's edit in the editor", () => {
     expect(ink()).toContain("two whole words");
     vi.advanceTimersByTime(6_000);
     expect(ink()).toBe("");
+  });
+
+  it("types a link's name without its brackets, and the link is a title once it is typed", () => {
+    arrives("First line in the [[Beta FAQ]].\n\n- one\n");
+    const seen = () => {
+      const line = editor.view.dom.querySelector("p")!.cloneNode(true) as Element;
+      line.querySelectorAll(".doc-agent-unwritten, .wikilink-syntax, .wikilink-source").forEach((el) => el.remove());
+      return line.textContent!;
+    };
+    const steps = new Set<string>();
+    for (let i = 0; i < 200; i++) {
+      steps.add(seen());
+      vi.advanceTimersByTime(20);
+    }
+    // What is there only ever grows, letter by letter.
+    expect([...steps].filter((s) => !"First line in the Beta FAQ.".startsWith(s.replace(/\.$/, "")))).toEqual([]);
+    expect([...steps].some((s) => /Beta?\.$|Be\.$|Beta F/.test(s))).toBe(true);
+    expect(seen()).toBe("First line in the Beta FAQ.");
+    expect(editor.view.dom.querySelector("[data-wiki-target]")?.textContent).toBe("Beta FAQ");
   });
 
   it("is typed out at its own pace while the ink of an edit before it dries", () => {

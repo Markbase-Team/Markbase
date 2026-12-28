@@ -240,12 +240,12 @@ try {
   await app.evaluate(click("Not now"));
 
   // The opener step: a development build has nothing to offer (it is not the
-  // app macOS knows), and the record of the step coming up is this Mac's.
+  // app macOS knows), and the record of the step's answer is this Mac's.
   check((await app.evaluate(`window.markbase.defaultOpener.status()`)) === "skip", "a development build has no opener step");
-  await app.evaluate(`window.markbase.defaultOpener.markOffered()`);
+  await app.evaluate(`window.markbase.defaultOpener.markAnswered()`);
   check(
-    Boolean(JSON.parse(readFileSync(join(mac1.userData, "settings.json"), "utf8")).openerStepOfferedAt),
-    "the opener step's offer is recorded for this Mac"
+    Boolean(JSON.parse(readFileSync(join(mac1.userData, "settings.json"), "utf8")).openerStepAnsweredAt),
+    "the opener step's answer is recorded for this Mac"
   );
 
   // Every route a link can take out of the window.
