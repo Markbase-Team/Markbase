@@ -650,7 +650,7 @@ export function DocsShell({
       // is in another vault, or was shared. Its title comes with the document.
       const id = hit?.id ?? (target.startsWith("/") ? idFromPath(target) : null);
       if (!id) {
-        toast(`No document called "${target}" here.`);
+        toast(quote ? "The document this came from is not in this vault anymore." : `No document called "${target}" here.`);
         return;
       }
       openDoc(id, hit?.title ?? loadedTitle(id) ?? titleOf(id), intent);

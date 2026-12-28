@@ -3,13 +3,15 @@
 import { type ReactNode, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import Image from "next/image";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { Button } from "@markbase/ui/button";
 import { Input } from "@markbase/ui/input";
+import { AuthHeading } from "@/components/auth-heading";
+import { ConfirmEmail } from "@/components/confirm-email";
 import { GoogleSignInButton } from "@/components/google-sign-in-button";
 import { reportSignupSource } from "@/components/signup-source-capture";
 import { PartnerAuthBanner } from "@/components/partner";
+import { emailLinkRedirect } from "@/lib/email-link";
 import { appFunnel } from "@/lib/funnels";
 
 type Mode = "login" | "signup";
@@ -84,13 +86,13 @@ export function AuthForm({
   const router = useRouter();
   const copy = COPY[mode];
   const [error, setError] = useState<string | null>(initialError ?? null);
-  const [notice, setNotice] = useState<string | null>(null);
+  // The address waiting to be confirmed; set, the confirm page replaces the form.
+  const [unconfirmed, setUnconfirmed] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError(null);
-    setNotice(null);
     const fd = new FormData(e.currentTarget);
     const email = String(fd.get("email") ?? "");
     const password = String(fd.get("password") ?? "");
@@ -103,7 +105,7 @@ export function AuthForm({
         email,
         password,
         options: {
-          emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}`,
+          emailRedirectTo: emailLinkRedirect(next),
         },
       });
       setLoading(false);
@@ -111,10 +113,10 @@ export function AuthForm({
         setError(error.message);
         return;
       }
-      // With email confirmation on, there's no session yet — prompt the user
-      // to confirm. Otherwise they're signed in and we can continue.
+      // With email confirmation on, there's no session yet — ask them to
+      // confirm. Otherwise they're signed in and we can continue.
       if (!data.session) {
-        setNotice("Check your email to confirm your account, then log in.");
+        setUnconfirmed(email);
         return;
       }
       // Signed in right here, without the /auth/callback round trip — so tell
@@ -131,6 +133,10 @@ export function AuthForm({
       password,
     });
     setLoading(false);
+    if (error?.code === "email_not_confirmed") {
+      setUnconfirmed(email);
+      return;
+    }
     if (error) {
       setError(error.message);
       return;
@@ -141,34 +147,13 @@ export function AuthForm({
     router.refresh();
   }
 
+  if (unconfirmed) return <ConfirmEmail email={unconfirmed} next={next} onBack={() => setUnconfirmed(null)} />;
+
   return (
     <div className="w-full max-w-sm">
       {/* A partner's link brought this browser: say what the account gets. */}
       <PartnerAuthBanner />
-      {/* Brand */}
-      <div className="mb-8 flex flex-col items-center text-center">
-        <Image
-          src="/markbase-logo.png"
-          alt=""
-          width={56}
-          height={56}
-          priority
-          className="size-14 object-contain"
-        />
-        {eyebrow && (
-          <p className="mt-6 text-sm font-medium text-muted-foreground">
-            {eyebrow}
-          </p>
-        )}
-        <h1
-          className={`${eyebrow ? "mt-2" : "mt-6"} text-2xl font-bold tracking-tight`}
-        >
-          {title ?? copy.title}
-        </h1>
-        <p className="mt-1 text-2xl font-bold tracking-tight text-muted-foreground">
-          {subtitle ?? copy.subtitle}
-        </p>
-      </div>
+      <AuthHeading eyebrow={eyebrow} title={title ?? copy.title} subtitle={subtitle ?? copy.subtitle} />
 
       {/* Google — primary, at the top */}
       <GoogleSignInButton next={next} enabled={googleEnabled} />
@@ -198,8 +183,12 @@ export function AuthForm({
           placeholder="Your password"
           className="h-12 rounded-lg px-4 text-sm"
         />
+        {mode === "login" && (
+          <Link href="/forgot-password" className="self-end text-sm text-muted-foreground hover:text-foreground hover:underline">
+            Forgot password?
+          </Link>
+        )}
         {error && <p className="text-sm text-destructive">{error}</p>}
-        {notice && <p className="text-sm text-muted-foreground">{notice}</p>}
         <Button
           type="submit"
           variant="outline"

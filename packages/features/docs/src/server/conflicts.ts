@@ -202,10 +202,12 @@ async function stillRead(vaultId: string, docIds: readonly string[]): Promise<Se
  * call again. An open one is acted on again when the run says something else of
  * it, as when a change it rests on has been accepted. The last call also drops the open conflicts the run no longer
  * found, because someone fixed a side. An agent does not look at all of them
- * again, so there only the ones it says are `settled` go. What it did is added
- * to `notes`.
+ * again, so there the ones it says are `settled` go, and those of the documents
+ * it is through with whose words someone has changed: it is not told of these,
+ * and reports a new one when they disagree still. What it did is added to
+ * `notes`.
  */
-export async function applyFindings(vaultId: string, result: Pick<MarkdreamResult, "findings" | "unchecked"> | Pick<MarkdreamAgentResult, "findings" | "settled">, notes: RunNotes): Promise<boolean> {
+export async function applyFindings(vaultId: string, result: Pick<MarkdreamResult, "findings" | "unchecked"> | Pick<MarkdreamAgentResult, "findings" | "settled" | "done">, notes: RunNotes): Promise<boolean> {
   const reported = disagreementsIn(result.findings);
   const read = await stillRead(vaultId, [...new Set(reported.flatMap((d) => [d.side.id, d.other.id]))]);
   const found = reported.filter((d) => read.has(d.side.id) && read.has(d.other.id));
@@ -225,7 +227,8 @@ export async function applyFindings(vaultId: string, result: Pick<MarkdreamResul
 
   const known = new Set(found.map((d) => d.finding.id));
   if ("settled" in result) {
-    await dropOpen(vaultId, result.settled.filter((id) => !known.has(id)), notes);
+    const over = await rewrittenIn(vaultId, result.done);
+    await dropOpen(vaultId, [...new Set([...result.settled, ...over])].filter((id) => !known.has(id)), notes);
     return true;
   }
   // What an unchecked document disagrees with was not reported, which says nothing about it.
@@ -235,6 +238,16 @@ export async function applyFindings(vaultId: string, result: Pick<MarkdreamResul
   const fixed = (data as Pick<Row, "finding_id" | "doc_id" | "other_id">[]).filter((r) => !known.has(r.finding_id) && !notRead.has(r.doc_id) && !notRead.has(r.other_id));
   await dropOpen(vaultId, fixed.map((r) => r.finding_id), notes);
   return true;
+}
+
+/** The open conflicts of these documents that no longer stand: the words of a side were changed. */
+async function rewrittenIn(vaultId: string, docIds: readonly string[]): Promise<string[]> {
+  const through = new Set(docIds);
+  const { data, error } = await db().select("finding_id, doc_id, quote, other_id, other_quote").eq("vault_id", vaultId).eq("state", "open");
+  if (error) throw error;
+  const theirs = (data as Pick<Row, "finding_id" | "doc_id" | "quote" | "other_id" | "other_quote">[]).filter((r) => through.has(r.doc_id) || through.has(r.other_id));
+  const stand = new Set((await standing(vaultId, theirs)).map((r) => r.finding_id));
+  return theirs.filter((r) => !stand.has(r.finding_id)).map((r) => r.finding_id);
 }
 
 /** Drop these conflicts, where a person has not settled them, and count them in `notes`. */
@@ -322,6 +335,20 @@ function seenFrom(row: Row, docId: string): ConflictOf {
   };
 }
 
+/** Those of a vault's conflicts whose two documents are still in Knowledge, and still say what they said. */
+async function standing<R extends Pick<Row, "doc_id" | "quote" | "other_id" | "other_quote">>(vaultId: string, rows: readonly R[]): Promise<R[]> {
+  const texts = new Map<string, string>();
+  const read = await stillRead(vaultId, [...new Set(rows.flatMap((r) => [r.doc_id, r.other_id]))]);
+  await Promise.all(
+    [...read].map(async (id) => {
+      const doc = await getDocument(id);
+      if (doc) texts.set(id, await readDocCrdt(id, doc.content, getMarkdown));
+    }),
+  );
+  const says = (id: string, quote: string) => offsetForQuote(texts.get(id) ?? "", quote) !== null;
+  return rows.filter((r) => says(r.doc_id, r.quote) && says(r.other_id, r.other_quote));
+}
+
 /**
  * A document's open conflicts: both documents still in Knowledge, and both
  * still saying what they said. Who may open the other document is for the
@@ -332,16 +359,7 @@ export async function conflictsOf(docId: string): Promise<ConflictOf[]> {
   if (error) throw error;
   const rows = data as Row[];
   if (rows.length === 0) return [];
-  const texts = new Map<string, string>();
-  const read = await stillRead(rows[0].vault_id, [...new Set(rows.flatMap((r) => [r.doc_id, r.other_id]))]);
-  await Promise.all(
-    [...read].map(async (id) => {
-      const doc = await getDocument(id);
-      if (doc) texts.set(id, await readDocCrdt(id, doc.content, getMarkdown));
-    }),
-  );
-  const says = (id: string, quote: string) => offsetForQuote(texts.get(id) ?? "", quote) !== null;
-  return rows.filter((r) => says(r.doc_id, r.quote) && says(r.other_id, r.other_quote)).map((r) => seenFrom(r, docId));
+  return (await standing(rows[0].vault_id, rows)).map((r) => seenFrom(r, docId));
 }
 
 /** One open conflict of a document's, or null when there is none with that id (any more). */

@@ -209,7 +209,7 @@ async function heard(docId: string, day: string): Promise<TurfSaid[]> {
   if (entries.error) throw entries.error;
   type Row = { player: string; user_id: string; at: string; team?: string; square?: string; words: string };
   const [lines, diaries] = [moves.data as unknown as Row[], entries.data as unknown as Row[]];
-  // An owner's agents are all on one team for the day.
+  // An owner's agents are all on one team.
   const teams = new Map(lines.map((m) => [m.user_id, m.team ?? ""]));
   return [...lines, ...diaries]
     .sort((a, b) => Date.parse(a.at) - Date.parse(b.at))

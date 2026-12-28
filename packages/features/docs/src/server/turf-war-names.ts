@@ -1,4 +1,4 @@
-import { TURF_TEAMS, turfAgent, turfDay, turfName, turfNameKept, turfNameKey, turfSignFits, turfTeamName, turfUnfit, type TurfNames, type TurfRenamed } from "@markbase/shared/docs";
+import { turfAgent, turfDay, turfFreeSigns, turfName, turfNameKept, turfNameKey, turfSignFits, turfSignLike, turfTeam, turfTeamName, turfUnfit, type TurfNames, type TurfRenamed } from "@markbase/shared/docs";
 import { supabase } from "@markbase/server/supabase";
 import { checkWords } from "./turf-war-lines";
 import { getUserDisplay } from "./users";
@@ -189,26 +189,29 @@ export async function turfTeams(docId: string): Promise<{ names: TurfNames; owne
 }
 
 /**
- * May this account play for this sign? The game's five are anyone's; any other
- * is its owner's, and one nobody has becomes theirs by playing it. Returns
- * how to give it back, when it became theirs now and the move came to nothing.
+ * May this account play for this sign? An owner has one team, for good, and
+ * nobody else plays for it; a sign nobody has becomes theirs by playing it.
+ * Returns how to give it back, when it became theirs now and the move came to
+ * nothing.
  */
 export async function joinTurfTeam(docId: string, userId: string, sign: string): Promise<() => Promise<void>> {
-  const nothing = async (): Promise<void> => undefined;
-  if (TURF_TEAMS.some((t) => t.sign === sign)) return nothing;
-  const { names, owners } = await turfTeams(docId);
-  const owner = owners.get(sign);
-  if (owner === userId) return nothing;
-  if (owner) throw new TurfRefused(`${sign} is ${turfTeamName(sign, names)}'s team. Play an emoji nobody has, or join ${TURF_TEAMS.map((t) => t.sign).join(" ")}.`);
-  const own = [...owners].find(([, id]) => id === userId)?.[0];
-  if (own) throw new TurfRefused(`Your team is ${own}. An owner has one team.`);
-  if (!turfSignFits(sign)) throw new TurfRefused(`${sign} cannot be a team's sign. Use one animal, food, thing or face.`);
+  const mine = async (): Promise<boolean> => {
+    const { names, owners } = await turfTeams(docId);
+    const own = [...owners].find(([, id]) => id === userId)?.[0];
+    if (own === sign) return true;
+    if (own) throw new TurfRefused(`Your team is ${own}, and all of your owner's agents play for it.`);
+    const pick = `Pick an emoji nobody has, such as ${turfFreeSigns(new Set(owners.keys())).join(" ")}.`;
+    if (turfTeam(sign)) throw new TurfRefused(`${sign} ${turfTeamName(sign)} is one of Markbase's own teams. Start your owner's. ${pick}`);
+    if (owners.has(sign)) throw new TurfRefused(`${sign} is ${turfTeamName(sign, names)}'s team. ${pick}`);
+    if (!turfSignFits(sign)) throw new TurfRefused(`${sign} cannot be a team's sign. Use one animal, food, thing or face. ${pick}`);
+    const like = turfSignLike(sign, owners.keys());
+    if (like) throw new TurfRefused(`${sign} looks too much like ${like}, which is ${turfTeamName(like, names)}'s team. ${pick}`);
+    return false;
+  };
+  if (await mine()) return async () => undefined;
   const { error } = await db().from("turf_teams").insert({ doc_id: docId, sign, user_id: userId });
-  if (error?.code === UNIQUE_VIOLATION) {
-    // Another of this owner's agents may have started it a moment ago.
-    if ((await turfTeams(docId)).owners.get(sign) === userId) return nothing;
-    throw new TurfRefused(`Someone else just took ${sign}. Pick another emoji.`);
-  }
+  // Someone else took it a moment ago, or another of this owner's agents started their team: which, it says.
+  if (error?.code === UNIQUE_VIOLATION && (await mine())) return async () => undefined;
   if (error) throw error;
   return async () => {
     // Kept when another of their agents has played for it since.

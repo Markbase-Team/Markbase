@@ -7,6 +7,7 @@ import type { EditorState } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { beingTyped } from "./doc-agents";
+import { hiddenSourcePlugin } from "./hidden-source";
 
 // Wiki-style cross-references: `[[note-name]]` inside a doc (Obsidian syntax).
 //
@@ -18,9 +19,9 @@ import { beingTyped } from "./doc-agents";
 // (see @markbase/docs/workspace-tabs).
 //
 // A link to a document that is there reads as the document's title (or as the
-// words after `|`), and as it is typed while the caret is on it, the way a
-// citation shows its quote. To edit one, put the caret in it with the keyboard
-// or click just beside it. A name nothing in the vault has stays in brackets.
+// words after `|`), wherever the caret is (hidden-source.ts). To point one
+// somewhere else, delete it and type another, or use the Markdown view. A name
+// nothing in the vault has stays in brackets.
 
 /**
  * Open what a link names in the vault. `quote`, when the link is a citation,
@@ -68,6 +69,8 @@ const titleUnder = (event: Event) => (event.target instanceof Element ? event.ta
 
 export const WikiLink = Extension.create<WikiLinkOptions>({
   name: "wikiLink",
+  // Before the editor's own Backspace.
+  priority: 1000,
 
   addOptions() {
     return { onNavigate: () => {}, titleOf: () => null };
@@ -78,10 +81,7 @@ export const WikiLink = Extension.create<WikiLinkOptions>({
     const getOptions = () => this.options;
     /** Whether a link is drawn as its title now, its source hidden. */
     const isTitle = (state: EditorState, h: Hit) =>
-      !(state.selection.from <= h.to && state.selection.to >= h.from) && !beingTyped(state, h.from, h.to) && getOptions().titleOf(h.target) !== null;
-    // Where the titles were when the mouse went down: the press moves the
-    // caret, and a link it lands in shows its source before the click arrives.
-    let titlesAtDown = new Set<number>();
+      !beingTyped(state, h.from, h.to) && getOptions().titleOf(h.target) !== null;
     return [
       new Plugin<Hit[]>({
         key: wikiKey,
@@ -92,12 +92,10 @@ export const WikiLink = Extension.create<WikiLinkOptions>({
         props: {
           decorations(state: EditorState) {
             const hits = wikiKey.getState(state)!;
-            const { from, to } = state.selection;
             return DecorationSet.create(
               state.doc,
               hits.flatMap((h) => {
                 const title = getOptions().titleOf(h.target);
-                const onIt = from <= h.to && to >= h.from;
                 // Its title at once would be ahead of the words an agent types before it.
                 if (title !== null && beingTyped(state, h.from, h.to))
                   return [
@@ -105,26 +103,24 @@ export const WikiLink = Extension.create<WikiLinkOptions>({
                     Decoration.inline(h.from, h.from + 2, { class: "wikilink-syntax" }),
                     Decoration.inline(h.to - 2, h.to, { class: "wikilink-syntax" }),
                   ];
-                if (title === null || onIt) return [Decoration.inline(h.from, h.to, { class: "wikilink", title: HINT })];
+                if (title === null) return [Decoration.inline(h.from, h.to, { class: "wikilink", title: HINT })];
                 const words = h.label ?? title;
                 return [
-                  Decoration.widget(h.from, () => titleElement(h.target, words), { key: `${h.target}|${words}`, side: -1 }),
+                  Decoration.widget(h.from, () => titleElement(h.target, words), { key: `${h.target}|${words}`, side: 1 }),
                   Decoration.inline(h.from, h.to, { class: "wikilink-source" }),
                 ];
               }),
             );
           },
           handleDOMEvents: {
-            // The caret would go to the link, which then shows its source before the click arrives.
-            mousedown: (view, event) => {
-              titlesAtDown = new Set(wikiKey.getState(view.state)!.filter((h) => isTitle(view.state, h)).map((h) => h.from));
+            // The caret stays where it was: a press on a title is to open it.
+            mousedown: (_view, event) => {
               if (titleUnder(event)) event.preventDefault();
               return false;
             },
             click: (_view, event) => {
               const title = titleUnder(event);
               if (!title) return false;
-              titlesAtDown = new Set();
               event.preventDefault();
               getOptions().onNavigate(title.dataset.wikiTarget!, intentFromClick(event));
               return true;
@@ -132,12 +128,10 @@ export const WikiLink = Extension.create<WikiLinkOptions>({
           },
           handleClick(view, pos, event) {
             const hit = wikiKey.getState(view.state)!.find((h) => pos >= h.from && pos < h.to);
-            const wasTitle = !!hit && titlesAtDown.has(hit.from);
-            titlesAtDown = new Set();
             if (!hit) return false;
             // A click on a title is the title's own (above). This one was beside
             // it: before it, or past the end of a line that ends in it.
-            if (wasTitle) {
+            if (isTitle(view.state, hit)) {
               if (pos === hit.from && event.clientX <= view.coordsAtPos(pos, -1).left) return false;
               view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, hit.to)));
               return true;
@@ -148,6 +142,7 @@ export const WikiLink = Extension.create<WikiLinkOptions>({
           },
         },
       }),
+      hiddenSourcePlugin((state) => wikiKey.getState(state)!.filter((h) => isTitle(state, h)).map((h) => ({ from: h.from, hidden: h.from, to: h.to }))),
     ];
   },
 });

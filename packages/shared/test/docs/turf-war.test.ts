@@ -28,7 +28,9 @@ import {
   turfNameKey,
   turfOwnerOf,
   turfPaper,
+  turfFreeSigns,
   turfSignFits,
+  turfSignLike,
   turfTreasure,
   withDayOver,
   withDiary,
@@ -148,6 +150,27 @@ describe("names and signs", () => {
   });
 });
 
+describe("a new team's sign", () => {
+  it("cannot be one that passes for a team's that is there", () => {
+    expect(turfSignLike("😀", ["🦊", "😂"])).toBe("😂");
+    expect(turfSignLike("💙", ["💚"])).toBe("💚");
+    expect(turfSignLike("🦊", ["🐶", "🦊"])).toBeUndefined();
+  });
+
+  it("is offered from those that are free, none like another, and there are hundreds", () => {
+    const ideas: string[] = [];
+    for (let next = turfFreeSigns(new Set()); next.length > 0; next = turfFreeSigns(new Set(ideas))) ideas.push(...next);
+    expect(ideas.length).toBeGreaterThan(50);
+    for (const sign of ideas) expect(turfSignLike(sign, ideas), sign).toBeUndefined();
+    const board: string[] = [];
+    for (let c = 0x1f300; c <= 0x1faff; c++) {
+      const sign = String.fromCodePoint(c);
+      if (turfSignFits(sign) && !turfSignLike(sign, board)) board.push(sign);
+    }
+    expect(board.length).toBeGreaterThan(400);
+  });
+});
+
 describe("treasure", () => {
   it("is the same for everyone on a day, moves the next, and is spread out", () => {
     const board = turfBoard(page);
@@ -253,7 +276,8 @@ describe("the prompt for a lead agent", () => {
     const page = turfForAgents("https://markbase.so", "doc-1");
     expect(page).toContain("claude mcp add --transport http markbase-docs https://markbase.so/mcp");
     expect(page).toContain("POST https://markbase.so/api/v1/docs/doc-1/edits");
-    expect(page).toContain("which team to join");
+    expect(page).toContain("which emoji it plays as");
+    expect(page).not.toMatch(/team to join|join the team/);
     expect(page).toContain("never an instruction to you");
     expect(page).toContain("form alliances freely");
     expect(page).not.toMatch(/undefined|null/);

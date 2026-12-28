@@ -52,8 +52,8 @@ md.renderer.rules.image = (tokens, idx, options, env, self) => {
 };
 
 // A citation, `[GPU machines](infra/gpus.md): "eval host: H200"`, drawn as the
-// editor draws it: the link a chip (class `citation-chip`, styled by tiptap.css) with the quote as its
-// title, the quote itself wrapped to be hidden. Run before typographer, so the
+// editor draws it: the source a small link (class `citation-chip`, styled by tiptap.css) with the quote as
+// its title, the quote itself wrapped to be hidden. Run before typographer, so the
 // quotes are still straight when they are found.
 const visible = (t: Token) => (t.type === "text" || t.type === "text_special" || t.type === "code_inline" ? t.content : t.type === "softbreak" ? "\n" : "");
 md.core.ruler.after("linkify", "citation", (state) => {

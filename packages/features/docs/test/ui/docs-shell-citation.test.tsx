@@ -121,7 +121,9 @@ describe("a citation clicked in a document view", () => {
     expect(jumps.at(-1)).toEqual({ docId: "d5", quote: "q2" });
 
     act(() => void views.at(-1)!.onOpenWikiLink!("nowhere.md", "current", "q"));
-    await waitFor(() => expect(said).toEqual(['No document called "nowhere.md" here.']));
+    await waitFor(() => expect(said).toEqual(["The document this came from is not in this vault anymore."]));
+    act(() => void views.at(-1)!.onOpenWikiLink!("nowhere", "current"));
+    await waitFor(() => expect(said.at(-1)).toBe('No document called "nowhere" here.'));
     expect(window.location.pathname).toBe("/dashboard/documents/d5");
     expect(jumps).toHaveLength(2);
 
@@ -135,7 +137,7 @@ describe("a citation clicked in a document view", () => {
     await act(async () => void (await refreshGet("/api/v1/docs?vault=v2")));
     await waitFor(() => expect(views.at(-1)!.titleOf("launch")).toBe("The launch"));
     expect(views.at(-1)!.titleOf("nowhere")).toBeNull();
-    expect(said).toHaveLength(1);
+    expect(said).toHaveLength(2);
 
     // A document's own path opens it though this vault does not list it, under its own title.
     act(() => void views.at(-1)!.onOpenWikiLink!("/dashboard/documents/d9", "new"));

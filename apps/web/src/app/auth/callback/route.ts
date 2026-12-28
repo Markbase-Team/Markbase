@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { serverEmbedCookieOptions } from "@markbase/shared/embed-cookies";
 import { NextResponse, type NextRequest } from "next/server";
+import { emailLinkType } from "@/lib/email-link";
 import { safeNext } from "@/lib/routes";
 import { SIGNUP_SOURCE_COOKIE } from "@markbase/shared/analytics/funnel/signup-source";
 import { recordSignupSource } from "@markbase/server/analytics/funnel/signup-source-store";
@@ -13,11 +14,17 @@ import { afterResponse } from "@/lib/after-response";
 
 export const runtime = "nodejs";
 
-// Session-establishing redirect. Two ways in, one job (write the session cookie):
+// Session-establishing redirect. Three ways in, one job (write the session cookie):
 //   • OAuth (Google) sends a `code` → exchangeCodeForSession.
 //   • The desktop app sends a magic-link `token_hash` → verifyOtp. Its window
 //     loads this after the system browser authorized it (roadmap C4), so no login
 //     page is ever shown inside Electron.
+//   • The sign-up confirmation email sends a `token_hash` with `type=email`. A
+//     hash works in any browser, where a `code` needs the verifier cookie of the
+//     one that signed up, so the link can be opened on a phone. The template's
+//     link is `{{ .RedirectTo }}&token_hash={{ .TokenHash }}&type=email`.
+//     The reset password email is the same with `type=recovery`, and its `next`
+//     is /reset-password.
 // Supabase must list this URL under Auth → URL Configuration → Redirect URLs.
 //
 // The session cookies are written directly onto the redirect response (not via
@@ -54,7 +61,7 @@ export async function GET(req: NextRequest) {
       }
     );
     const { data, error } = tokenHash
-      ? await supabase.auth.verifyOtp({ type: "magiclink", token_hash: tokenHash })
+      ? await supabase.auth.verifyOtp({ type: emailLinkType(searchParams.get("type")), token_hash: tokenHash })
       : await supabase.auth.exchangeCodeForSession(code as string);
     if (error) failed = error.message;
     // No onboarding here any more. The Welcome document is created in the

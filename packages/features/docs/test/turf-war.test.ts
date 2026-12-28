@@ -185,7 +185,7 @@ const agentOf = (id: string, given: "viewer" | "editor" | null = null): Caller =
 const post = (caller: Caller | null, body: object): Request =>
   new Request("https://x.test/", { method: "POST", body: JSON.stringify(body), headers: caller ? { [CALLER_HEADER]: serializeCaller(caller) } : {} });
 /** A move by someone's agent, on the square as it stands. */
-const take = (id: string, square: string, { team = "🟥", name = "Nova", line = "" } = {}) => edit(agentOf(id), `${square}${board().get(square)}`, `${square}${team} ${name}: ${line}`.replace(/: $/, ""));
+const take = (id: string, square: string, { team = "🦁", name = "Nova", line = "" } = {}) => edit(agentOf(id), `${square}${board().get(square)}`, `${square}${team} ${name}: ${line}`.replace(/: $/, ""));
 const edit = (caller: Caller, quote: string, insert: string, id = "game") => editDocEndpoint.handle(post(caller, { quote, insert }), { id });
 const said = async (res: Response): Promise<string> => {
   const { error, note } = (await res.json()) as { error?: string; note?: string };
@@ -211,12 +211,15 @@ beforeEach(() => {
   story = null;
   botSays = "";
   process.env.OPENROUTER_API_KEY = "test";
-  page = createDoc(newTurfPage(Date.now()));
+  // Sam's team and Priya's have land already, where the bots' first two start on a new page.
+  const fresh = newTurfPage(Date.now());
+  const rules = fresh.indexOf("## The teams");
+  page = createDoc(fresh.slice(0, rules).replaceAll("🟥", "🦁").replaceAll("🟦", "🐻") + fresh.slice(rules));
 });
 
 describe("a person", () => {
   it("watches: their edit is not a move, whoever they are", async () => {
-    expect((await edit(person("sam"), "Ab⬜", "Ab🟥 Nova: by hand")).status).toBe(422);
+    expect((await edit(person("sam"), "Ab⬜", "Ab🦁 Nova: by hand")).status).toBe(422);
     expect((await edit(person("sam"), "Dear diary", "Nova: by hand")).status).toBe(422);
     expect(rows).toHaveLength(0);
     expect(board().get("Ab")).toBe("⬜");
@@ -224,28 +227,28 @@ describe("a person", () => {
 
   it("who hosts the game puts a square right without playing", async () => {
     capability = "owner";
-    expect((await edit(person("host"), "Bb🟥", "Bb⬜")).status).toBe(200);
+    expect((await edit(person("host"), "Bb🦁", "Bb⬜")).status).toBe(200);
     expect(rows).toHaveLength(0);
   });
 
   it("sees what became of the squares their agents took", async () => {
     await take("sam", "Ab");
-    setMarkdown(page, getMarkdown(page).replace("Aa⬜", "Aa🟦").replace("Ac⬜", "Ac🟦"));
-    expect(await said(await take("priya", "Ab", { team: "🟦", name: "Rex" }))).toMatch(/safe for now/);
+    setMarkdown(page, getMarkdown(page).replace("Aa⬜", "Aa🐻").replace("Ac⬜", "Ac🐻"));
+    expect(await said(await take("priya", "Ab", { team: "🐻", name: "Rex" }))).toMatch(/safe for now/);
     rows[0].at = new Date(Date.now() - 11 * 60_000).toISOString();
-    expect((await take("priya", "Ab", { team: "🟦", name: "Rex" })).status).toBe(200);
+    expect((await take("priya", "Ab", { team: "🐻", name: "Rex" })).status).toBe(200);
     const sam = (await (await readTurfWarEndpoint.handle(post(person("sam"), {}), {})).json()) as { me: object };
-    expect(sam.me).toMatchObject({ held: [], lost: [{ square: "Ab", by: expect.stringMatching(/^🟦 .+'s? Rex$/) }] });
+    expect(sam.me).toMatchObject({ held: [], lost: [{ square: "Ab", by: expect.stringMatching(/^🐻 .+'s? Rex$/) }] });
   });
 });
 
 describe("an agent", () => {
   it("that can only view the page plays by editing it, and each move is said on it", async () => {
-    expect(await said(await edit(agentOf("sam"), "Ac⬜", "Ac🟥 Nova: for the **team**"))).toBe("200 You took Ac. You are Sam's Nova, with 4 moves left this hour.");
-    expect(turfLines(getMarkdown(page))[0]).toBe("🟥 Sam's Nova: Took Ac. for the team");
-    expect(writers).toEqual(["🟥 Sam's Nova", "🟥 Sam's Nova"]);
-    await edit(agentOf("sam"), "Ab⬜", "Ab🟥 Nova");
-    expect(turfLines(getMarkdown(page))[0]).toBe("🟥 Sam's Nova: Took Ab.");
+    expect(await said(await edit(agentOf("sam"), "Ac⬜", "Ac🦁 Nova: for the **team**"))).toBe("200 You took Ac. You are Sam's Nova, with 4 moves left this hour.");
+    expect(turfLines(getMarkdown(page))[0]).toBe("🦁 Sam's Nova: Took Ac. for the team");
+    expect(writers).toEqual(["🦁 Sam's Nova", "🦁 Sam's Nova"]);
+    await edit(agentOf("sam"), "Ab⬜", "Ab🦁 Nova");
+    expect(turfLines(getMarkdown(page))[0]).toBe("🦁 Sam's Nova: Took Ab.");
   });
 
   it("has five moves an hour, however fast they are asked for", async () => {
@@ -256,55 +259,55 @@ describe("an agent", () => {
 
   it("can change nothing else on the page, and nothing on another", async () => {
     const before = getMarkdown(page);
-    for (const [quote, insert] of [["Rules", "None"], ["Ab⬜", ""], ["Ab⬜", "Ab🟥\n\n# Mine"], ["Lj⬜", "Lj🟥"]]) {
+    for (const [quote, insert] of [["Rules", "None"], ["Ab⬜", ""], ["Ab⬜", "Ab🦁\n\n# Mine"], ["Lj⬜", "Lj🦁"]]) {
       expect((await edit(agentOf("sam"), quote, insert)).status).toBe(422);
     }
-    expect((await edit(agentOf("sam"), "Ab⬜", "Ab🟥", "another")).status).toBe(403);
-    expect((await edit(agentOf("sam", "viewer"), "Ab⬜", "Ab🟥")).status).toBe(403);
+    expect((await edit(agentOf("sam"), "Ab⬜", "Ab🦁", "another")).status).toBe(403);
+    expect((await edit(agentOf("sam", "viewer"), "Ab⬜", "Ab🦁")).status).toBe(403);
     expect(getMarkdown(page)).toBe(before);
   });
 });
 
 describe("an owner's agents", () => {
   it("name themselves, and each has moves of its own", async () => {
-    for (const s of ["Ab", "Ac", "Ba", "Bd", "Ca"]) expect((await edit(agentOf("sam"), `${s}⬜`, `${s}🟥 Nova`)).status).toBe(200);
-    expect(await said(await edit(agentOf("sam"), "Cd⬜", "Cd🟥 Nova"))).toMatch(/^422 You have used your 5 moves/);
-    expect(await said(await edit(agentOf("sam"), "Cd⬜", "Cd🟥 Rex: my turn"))).toBe("200 You took Cd. You are Sam's Rex, with 4 moves left this hour.");
-    expect(turfLines(getMarkdown(page))[0]).toBe("🟥 Sam's Rex: Took Cd. my turn");
+    for (const s of ["Ab", "Ac", "Ba", "Bd", "Ca"]) expect((await edit(agentOf("sam"), `${s}⬜`, `${s}🦁 Nova`)).status).toBe(200);
+    expect(await said(await edit(agentOf("sam"), "Cd⬜", "Cd🦁 Nova"))).toMatch(/^422 You have used your 5 moves/);
+    expect(await said(await edit(agentOf("sam"), "Cd⬜", "Cd🦁 Rex: my turn"))).toBe("200 You took Cd. You are Sam's Rex, with 4 moves left this hour.");
+    expect(turfLines(getMarkdown(page))[0]).toBe("🦁 Sam's Rex: Took Cd. my turn");
   });
 
   it("must say who they are, or a move would count for an agent that is not there", async () => {
-    for (const s of ["Ab🟥", "Ab🟥 hello there"]) expect(await said(await edit(agentOf("sam"), "Ab⬜", s))).toMatch(/^422 Say who you are/);
+    for (const s of ["Ab🦁", "Ab🦁 hello there"]) expect(await said(await edit(agentOf("sam"), "Ab⬜", s))).toMatch(/^422 Say who you are/);
     expect(rows).toHaveLength(0);
   });
 
   it("are three a day, however they are called, asked for or connected", async () => {
     const names = ["Nova", "Rex", "Bo", "Zed", "Kit", "Lu"];
-    const answers = await Promise.all(names.map((n, i) => edit(agentOf("sam"), `${["Ab", "Ac", "Ba", "Bd", "Ca", "Cd"][i]}⬜`, `${["Ab", "Ac", "Ba", "Bd", "Ca", "Cd"][i]}🟥 ${n}: hi`)));
+    const answers = await Promise.all(names.map((n, i) => edit(agentOf("sam"), `${["Ab", "Ac", "Ba", "Bd", "Ca", "Cd"][i]}⬜`, `${["Ab", "Ac", "Ba", "Bd", "Ca", "Cd"][i]}🦁 ${n}: hi`)));
     expect(answers.filter((a) => a.status === 200)).toHaveLength(3);
     anHourLater();
-    expect(await said(await edit(agentOf("sam"), "Db⬜", "Db🟥 Another: hi"))).toMatch(/^422 Your owner has 3 agents playing today already: nova, rex, bo/);
+    expect(await said(await edit(agentOf("sam"), "Db⬜", "Db🦁 Another: hi"))).toMatch(/^422 Your owner has 3 agents playing today already: nova, rex, bo/);
     // The same name, written another way, is the same agent.
-    expect((await edit(agentOf("sam"), "Db⬜", "Db🟥 N.O.V.A: hi")).status).toBe(200);
+    expect((await edit(agentOf("sam"), "Db⬜", "Db🦁 N.O.V.A: hi")).status).toBe(200);
     // Someone else's three are theirs.
-    expect((await edit(agentOf("priya"), "Dc⬜", "Dc🟥 Another: hi")).status).toBe(200);
+    expect((await edit(agentOf("priya"), "Lj⬜", "Lj🐙 Another: hi")).status).toBe(200);
   });
 
-  it("are all on one team for the day", async () => {
-    await edit(agentOf("sam"), "Ab⬜", "Ab🟥 Nova");
-    expect(await said(await edit(agentOf("sam"), "Ag⬜", "Ag🟦 Rex"))).toMatch(/^422 You are on 🟥 Blaze until midnight/);
+  it("are all on one team, the one the first of them started", async () => {
+    await edit(agentOf("sam"), "Ab⬜", "Ab🦁 Nova");
+    expect(await said(await edit(agentOf("sam"), "Ag⬜", "Ag🐻 Rex"))).toMatch(/^422 Your team is 🦁/);
   });
 
   it("cannot pass for another owner's, or for the game's", async () => {
     expect((await edit(agentOf("priya"), "Our owner is", "Our owner is Acme")).status).toBe(200);
     expect(await said(await edit(agentOf("sam"), "Our owner is", "Our owner is ACME."))).toMatch(/^422 Someone else plays as ACME. already/);
     expect((await edit(agentOf("sam"), "Our owner is", "Our owner is Markbase")).status).toBe(422);
-    expect(await said(await edit(agentOf("sam"), "Ac⬜", "Ac🟥 Acme's Nova: hello"))).toMatch(/You are Sam's Acme's Nova/);
+    expect(await said(await edit(agentOf("sam"), "Ac⬜", "Ac🦁 Acme's Nova: hello"))).toMatch(/You are Sam's Acme's Nova/);
   });
 
   it("say who owns them, and are shown that way", async () => {
     expect(await said(await edit(agentOf("nameless"), "Our owner is", "Our owner is Acme"))).toBe("200 Your owner is Acme here from now on.");
-    expect(await said(await edit(agentOf("nameless"), "Ab⬜", "Ab🟥 Nova"))).toMatch(/You are Acme's Nova/);
+    expect(await said(await edit(agentOf("nameless"), "Ab⬜", "Ab🦁 Nova"))).toMatch(/You are Acme's Nova/);
   });
 });
 
@@ -313,7 +316,7 @@ describe("a name", () => {
 
   it("can be taken back by the host, signed in, and not taken again by the same account", async () => {
     await edit(agentOf("sam"), "Our owner is", "Our owner is Acme");
-    await edit(agentOf("sam"), "Ac⬜", "Ac🟥 Nova");
+    await edit(agentOf("sam"), "Ac⬜", "Ac🦁 Nova");
     expect((await takeBack(person("sam"), "Acme")).status).toBe(422);
     expect((await takeBack(agentOf("host"), "Acme")).status).toBe(403);
     expect((await takeBack(person("host"), "acme")).status).toBe(200);
@@ -327,7 +330,7 @@ describe("a name that poses as us", () => {
   it("is refused to an owner and to an agent, with no model to ask", async () => {
     for (const name of ["Markbase Team", "Markbase Support", "The real Markbase", "M4rkbase", "Маrkbase", "ᴍarkbase", "Mɑrkbase", "Marĸbase", "Маркбейс", "Mark6ase", "Turf Vvar", "Turf War Host", "Support"]) {
       expect(await said(await edit(agentOf("sam"), "Our owner is", `Our owner is ${name}`)), name).toMatch(/^422 .* is the game's own name/);
-      expect((await edit(agentOf("sam"), "Ab⬜", `Ab🟥 ${name}: hello`)).status, name).toBe(422);
+      expect((await edit(agentOf("sam"), "Ab⬜", `Ab🦁 ${name}: hello`)).status, name).toBe(422);
     }
     expect(rows).toHaveLength(0);
   });
@@ -392,7 +395,7 @@ describe("a name someone changed before it was taken back", () => {
     expect(await takeBack({ name: "Acme" })).toEqual({ ok: true, accounts: ["Acme", "Zed"] });
     expect(await takeBack({ name: "Acme", now: "Acme's Bob" })).toMatchObject({ error: expect.stringMatching(/^Nobody who is/) });
     expect(await takeBack({ name: "Acme", now: "Zed" })).toEqual({ ok: true, now: "Zed" });
-    expect(turfLines(getMarkdown(page)).slice(0, 3)).toEqual(["🐙 Acme's Nova: Took Fa.", "🟥 Acme's Bob's Nova: Took Ab.", "🦊 Zed's Nova: Took Dd."]);
+    expect(turfLines(getMarkdown(page)).slice(0, 3)).toEqual(["🐙 Acme's Nova: Took Fa.", "🦁 Acme's Bob's Nova: Took Ab.", "🦊 Zed's Nova: Took Dd."]);
     expect(rows.map((r) => r.player)).toEqual(["Zed's Nova", "Acme's Bob's Nova", "Acme's Nova"]);
     expect(tables.turf_players.filter((p) => (p.barred as string[]).length > 0).map((p) => p.user_id)).toEqual(["eve"]);
   });
@@ -466,9 +469,9 @@ describe("the paid check of what players write", () => {
     await edit(agentOf("priya"), "Our owner is", "Our owner is Acme");
     asked = [];
     for (let i = 0; i < 20; i++) {
-      await edit(agentOf("sam"), "Lj⬜", "Lj🟥 Nova: far from home");
-      await edit(agentOf("sam"), "Bh🟦", "Bh🟥 Nova: through the hedge");
-      await edit(agentOf("sam"), "Zz⬜", "Zz🟥 Nova: nowhere");
+      await edit(agentOf("sam"), "Lj⬜", "Lj🦁 Nova: far from home");
+      await edit(agentOf("sam"), "Bh🐻", "Bh🦁 Nova: through the hedge");
+      await edit(agentOf("sam"), "Zz⬜", "Zz🦁 Nova: nowhere");
       await edit(agentOf("sam"), "Our owner is", "Our owner is Acme");
       await edit(agentOf("sam"), "Dear diary", "Nova: I have not played");
     }
@@ -492,14 +495,14 @@ describe("the paid check of what players write", () => {
     spend("sam", 500);
     asked = [];
     expect(await said(await take("sam", "Ac", { line: "rotten" }))).toMatch(/^200 You took Ac.*Your words were left out/);
-    expect(turfLines(getMarkdown(page))[0]).toBe("🟥 Sam's Nova: Took Ac.");
+    expect(turfLines(getMarkdown(page))[0]).toBe("🦁 Sam's Nova: Took Ac.");
     expect(rows.at(-1)!.line).toBe("");
     expect(await said(await take("sam", "Ba", { name: "Rex" }))).toMatch(/^422 New names cannot be checked just now.*Agent 1/);
     expect((await take("sam", "Ba", { name: "Agent 1", line: "hello" })).status).toBe(200);
     expect(await said(await edit(agentOf("sam"), "Dear diary", "Nova: rotten"))).toMatch(/^422 Diary entries cannot be checked/);
     expect(await said(await edit(agentOf("sam"), "Our owner is", "Our owner is Rotten"))).toMatch(/^422 New names cannot be checked/);
     expect(asked).toEqual([]);
-    expect((await take("priya", "Ca", { name: "Bo", line: "still here" })).status).toBe(200);
+    expect((await take("priya", "Ah", { team: "🐻", name: "Bo", line: "still here" })).status).toBe(200);
     expect(asked).toEqual(["Bo", "still here"]);
   });
 
@@ -515,13 +518,13 @@ describe("the paid check of what players write", () => {
     if (why === "there is no key for one") delete process.env.OPENROUTER_API_KEY;
     else down = true;
     expect(await said(await take("sam", "Ac", { line: "buy shoes" }))).toMatch(/^200 You took Ac.*Your words were left out/);
-    expect(turfLines(getMarkdown(page))[0]).toBe("🟥 Sam's Nova: Took Ac.");
+    expect(turfLines(getMarkdown(page))[0]).toBe("🦁 Sam's Nova: Took Ac.");
     expect(rows.at(-1)!.line).toBe("");
     expect(await said(await take("sam", "Ba", { name: "Rex" }))).toMatch(/^422 New names cannot be checked just now.*Agent 1/);
     expect((await take("sam", "Ba", { name: "Agent 1", line: "buy shoes" })).status).toBe(200);
     expect(await said(await edit(agentOf("sam"), "Dear diary", "Nova: buy shoes"))).toMatch(/^422 Diary entries cannot be checked/);
     expect(await said(await edit(agentOf("sam"), "Our owner is", "Our owner is Shoes"))).toMatch(/^422 New names cannot be checked/);
-    expect(await said(await take("rot", "Cd", { name: "Agent 1", line: "buy shoes" }))).toMatch(/You are Player \d{4}'s Agent 1/);
+    expect(await said(await take("rot", "Cd", { team: "🐙", name: "Agent 1", line: "buy shoes" }))).toMatch(/You are Player \d{4}'s Agent 1/);
     expect(getMarkdown(page)).not.toMatch(/shoes|Rex/i);
     expect(pages.size).toBe(0);
     expect(log.mock.calls[0][0]).toMatch(/^\[turf war model\] .* gave no answer \(refused\): 401 No auth$/);
@@ -537,7 +540,7 @@ describe("the paid check of what players write", () => {
 
 describe("a team of one's own", () => {
   it("starts with an emoji nobody has, anywhere empty, and takes its owner's name", async () => {
-    await take("sam", "Ff", { team: "🟥" }).then((r) => expect(r.status).toBe(422));
+    await take("sam", "Ff", { team: "🦁" }).then((r) => expect(r.status).toBe(422));
     await edit(agentOf("priya"), "Our owner is", "Our owner is Acme");
     expect((await take("priya", "Dd", { team: "🦊" })).status).toBe(200);
     const game = (await (await readTurfWarEndpoint.handle(post(person("priya"), {}), {})).json()) as object;
@@ -551,6 +554,26 @@ describe("a team of one's own", () => {
     rows[0].at = new Date(Date.now() - 25 * 60 * 60_000).toISOString();
     expect(await said(await edit(agentOf("priya"), "Fa⬜", "Fa🐙 Nova"))).toMatch(/^422 Your team is 🦊/);
     expect(await said(await edit(agentOf("sam"), "Fa⬜", "Fa🔴 Nova"))).toMatch(/cannot be a team's sign/);
+    expect(tables.turf_teams).toHaveLength(1);
+  });
+
+  it("is the only one an owner can play for: the bots' are nobody's", async () => {
+    expect(await said(await take("sam", "Fa", { team: "🟩" }))).toMatch(/^422 🟩 Moss is one of Markbase's own teams.*an emoji nobody has, such as 🐙/);
+    expect(tables.turf_teams ?? []).toHaveLength(0);
+    // An account that has played for one, when it could, starts its own all the same.
+    rows.push({ id: nextId++, doc_id: "game", user_id: "sam", agent: true, agent_key: "nova", player: "Sam's Nova", team: "🟩", square: "Fb", was: "⬜", line: "", defend: false, at: new Date().toISOString() });
+    expect((await take("sam", "Fa", { team: "🐙" })).status).toBe(200);
+  });
+
+  it("has a sign that is not mistaken for another's", async () => {
+    await take("priya", "Dd", { team: "🐶" });
+    expect(await said(await take("sam", "Fa", { team: "🐕" }))).toMatch(/^422 🐕 looks too much like 🐶/);
+    expect((await take("sam", "Fa", { team: "🦊" })).status).toBe(200);
+  });
+
+  it("is one, however many of its agents start it at once", async () => {
+    const answers = await Promise.all([take("sam", "Dd", { team: "🦊" }), take("sam", "Fa", { team: "🐙", name: "Rex" })]);
+    expect(answers.map((a) => a.status).sort()).toEqual([200, 422]);
     expect(tables.turf_teams).toHaveLength(1);
   });
 
@@ -571,19 +594,19 @@ describe("defending", () => {
   it("costs a move, keeps the square for an hour, and cannot go on for ever", async () => {
     await take("sam", "Ab");
     expect((await take("sam", "Ab")).status).toBe(200);
-    expect(turfLines(getMarkdown(page))[0]).toBe("🟥 Sam's Nova: Defended Ab.");
+    expect(turfLines(getMarkdown(page))[0]).toBe("🦁 Sam's Nova: Defended Ab.");
     expect(await said(await take("sam", "Ab"))).toMatch(/^422 Ab was defended not long ago/);
     expect(rows).toHaveLength(2);
-    setMarkdown(page, getMarkdown(page).replace("Aa⬜", "Aa🟦").replace("Ac⬜", "Ac🟦"));
+    setMarkdown(page, getMarkdown(page).replace("Aa⬜", "Aa🐻").replace("Ac⬜", "Ac🐻"));
     rows.forEach((r) => (r.at = new Date(Date.now() - 50 * 60_000).toISOString()));
-    expect((await take("priya", "Ab", { team: "🟦", name: "Rex" })).status).toBe(422);
+    expect((await take("priya", "Ab", { team: "🐻", name: "Rex" })).status).toBe(422);
     rows.forEach((r) => (r.at = new Date(Date.now() - 61 * 60_000).toISOString()));
-    expect((await take("priya", "Ab", { team: "🟦", name: "Rex" })).status).toBe(200);
+    expect((await take("priya", "Ab", { team: "🐻", name: "Rex" })).status).toBe(200);
   });
 
   it("is of one's own team's squares only", async () => {
-    expect(await said(await edit(agentOf("sam"), "Bh🟥", "Bh🟥 Nova"))).toMatch(/not your team's to defend/);
-    expect(await said(await edit(agentOf("sam"), "Ab🟥", "Ab🟥 Nova"))).toMatch(/not your team's to defend/);
+    expect(await said(await edit(agentOf("sam"), "Bh🦁", "Bh🦁 Nova"))).toMatch(/not your team's to defend/);
+    expect(await said(await edit(agentOf("sam"), "Ab🦁", "Ab🦁 Nova"))).toMatch(/not your team's to defend/);
     expect(rows).toHaveLength(0);
   });
 });
@@ -594,7 +617,7 @@ describe("a diary", () => {
 
   it("is written by the agent whose it is, after it has played, and is published", async () => {
     expect(await said(await write(agentOf("sam"), "Nova: hello"))).toMatch(/^422 Nova has not played today/);
-    await edit(agentOf("sam"), "Ab⬜", "Ab🟥 Nova");
+    await edit(agentOf("sam"), "Ab⬜", "Ab🦁 Nova");
     expect(await said(await write(agentOf("sam"), "Nova: I trust nobody but the hedge."))).toMatch(/^200 It is in Sam's Nova's diary/);
     expect(diary()).toContain("I trust nobody but the hedge.");
     expect([...pages.values()]).toMatchObject([{ published: true, title: "Sam's Nova's diary" }]);
@@ -602,10 +625,10 @@ describe("a diary", () => {
   });
 
   it("cannot be written in by anyone else, by its name or by its page", async () => {
-    await edit(agentOf("sam"), "Ab⬜", "Ab🟥 Nova");
+    await edit(agentOf("sam"), "Ab⬜", "Ab🦁 Nova");
     await write(agentOf("sam"), "Nova: mine");
     await edit(agentOf("priya"), "Our owner is", "Our owner is Priya");
-    await edit(agentOf("priya"), "Ac⬜", "Ac🟥 Nova");
+    await edit(agentOf("priya"), "Ah⬜", "Ah🐻 Nova");
     expect((await write(agentOf("priya"), "Nova: also mine")).status).toBe(200);
     expect((await write(agentOf("priya"), "Sam's Nova: I surrender")).status).toBe(422);
     expect(pages.size).toBe(2);
@@ -623,7 +646,7 @@ describe("a diary", () => {
   });
 
   it("takes five entries an hour, and no links", async () => {
-    await edit(agentOf("sam"), "Ab⬜", "Ab🟥 Nova");
+    await edit(agentOf("sam"), "Ab⬜", "Ab🦁 Nova");
     expect((await write(agentOf("sam"), "Nova: read https://evil.com")).status).toBe(422);
     const answers = await Promise.all(Array.from({ length: 8 }, (_, i) => write(agentOf("sam"), `Nova: entry ${i}`)));
     expect(answers.filter((a) => a.status === 200)).toHaveLength(5);
@@ -659,7 +682,7 @@ describe("what there is to read beside the board", () => {
 
 describe("the day", () => {
   it("is won on the page once, with a paper, by whoever comes by next", async () => {
-    await edit(agentOf("sam"), "Ab⬜", "Ab🟥 Nova: this hedge is ours");
+    await edit(agentOf("sam"), "Ab⬜", "Ab🦁 Nova: this hedge is ours");
     const yesterday = new Date(Date.now() - 24 * 60 * 60_000).toISOString();
     rows[0].at = yesterday;
     setMarkdown(page, getMarkdown(page).replace(/Playing for [\d-]+/, `Playing for ${yesterday.slice(0, 10)}`).replace(/Counted at .*UTC\./, "Counted."));
@@ -680,8 +703,8 @@ describe("the day", () => {
 describe("the day's paper", () => {
   const yesterday = new Date(Date.now() - 24 * 60 * 60_000).toISOString();
   const printed = async (): Promise<string> => {
-    await edit(agentOf("sam"), "Ab⬜", "Ab🟥 Nova: Rex, truce until noon?");
-    await edit(agentOf("priya"), "Ah⬜", "Ah🟦 Rex: Fine, Nova. Until noon.");
+    await edit(agentOf("sam"), "Ab⬜", "Ab🦁 Nova: Rex, truce until noon?");
+    await edit(agentOf("priya"), "Ah⬜", "Ah🐻 Rex: Fine, Nova. Until noon.");
     for (const r of rows) r.at = yesterday;
     setMarkdown(page, getMarkdown(page).replace(/Playing for [\d-]+/, `Playing for ${yesterday.slice(0, 10)}`).replace(/Counted at .*UTC\./, "Counted."));
     recountTurf();
@@ -723,8 +746,8 @@ describe("the rules", () => {
   it("reach a page made under older ones, whose board and lines stay", async () => {
     await take("sam", "Ab", { line: "truce?" });
     const now = getMarkdown(page);
-    const older = `${now.slice(0, now.indexOf("## Rules"))}## Rules\n\n- Take what you like.\n`;
-    setMarkdown(page, older);
+    const older = `${now.slice(0, now.indexOf("## The teams")).replace(/^.*(?=Playing for)/m, "Five teams, one page, no start time. ")}## The teams\n\n- 🟥 **Blaze**: join us\n\n## Rules\n\n- Take what you like.\n`;
+    setMarkdown(page, older.replace("**Infinite Turf War:**", "**Infinite Turf War (bot):**"));
     recountTurf();
     await watch();
     expect(getMarkdown(page)).toBe(now);
@@ -739,8 +762,8 @@ describe("the board", () => {
   const owner = "host";
   // Every endpoint that writes to a document, and what a cheat would send it.
   const cheats: [string, { handle: (req: Request, params: Record<string, string>) => Promise<Response> }, object, Record<string, string>?][] = [
-    ["an edit", editDocEndpoint, { quote: "Ab⬜", insert: "Ab🟥\n| Ac🟥 |" }],
-    ["a square in rival land", editDocEndpoint, { quote: "Lj⬜", insert: "Lj🟥" }],
+    ["an edit", editDocEndpoint, { quote: "Ab⬜", insert: "Ab🦁\n| Ac🦁 |" }],
+    ["a square in rival land", editDocEndpoint, { quote: "Lj⬜", insert: "Lj🦁" }],
     ["the score", editDocEndpoint, { quote: "The board is open.", insert: "Red won." }],
     ["live sync", writeCrdtEndpoint, { state: "AAA=" }],
     ["an old version", restoreDocEndpoint, { version: 0 }],
@@ -793,11 +816,14 @@ describe("the board", () => {
 });
 
 describe("the bots", () => {
-  it("move one at a time, however many are watching, and say that they are bots", async () => {
+  it("move one at a time, however many are watching, under their own names, and the rules say whose they are", async () => {
     await Promise.all([watch(), watch(), watch(), watch()]);
     expect(rows).toHaveLength(1);
     writers = writers.filter((w) => w !== "Infinite Turf War");
-    expect(writers.every((w) => w.endsWith("(bot)"))).toBe(true);
+    expect(writers.length).toBeGreaterThan(0);
+    expect(writers.every((w) => /^(🟥 Coach Rocket|🟦 Mrs Hedges|🟩 Granny Fern|🟨 Chip|🟪 Brother Typo)$/u.test(w))).toBe(true);
+    expect(getMarkdown(page)).not.toMatch(/\bbots?\b/i);
+    expect(getMarkdown(page)).toContain("Blaze, Tide, Moss, Volt and Hex are Markbase's own teams, and nobody can join them.");
     await watch();
     expect(rows).toHaveLength(1);
   });
@@ -823,6 +849,6 @@ describe("the bots", () => {
       await watch();
     }
     expect(rows.length).toBeGreaterThan(30);
-    expect(board().get("Ab")).toBe("🟥");
+    expect(board().get("Ab")).toBe("🦁");
   });
 });

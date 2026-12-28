@@ -7,7 +7,7 @@ import { markdownToDoc, type DocJSON } from "@markbase/shared/docs";
 import { LinkTitles } from "../src/ui/wiki-link";
 
 // A `[[wiki link]]` in the editor: it reads as its document's title, opens it
-// on a click, and shows its source while the caret is on it. The CRDT binding,
+// on a click, and stays a title wherever the caret is. The CRDT binding,
 // the vault's media and the agent roster are mocked away.
 
 vi.mock("../src/ui/use-crdt-sync", () => ({ useCrdtSync: () => ({ status: "synced" }) }));
@@ -51,16 +51,21 @@ describe("DocEditor with [[wiki links]]", () => {
     fireEvent.click(page.querySelector("p")!);
     expect(open).toHaveBeenCalledTimes(2);
 
-    // With the caret on it, it is there to edit; the text never changed.
-    const at = page.editor.state.doc.textContent.indexOf("[[");
+    // The caret never changes what is shown, and never stops in the hidden source.
+    const text = page.editor.state.doc.textContent;
+    const at = text.indexOf("[[");
     page.editor.commands.setTextSelection(at + 4);
-    expect(words()[0]).toBe("[[birchwood-pricing]]");
+    expect(words()).toEqual(["Pricing and billing", "the prices", "[[nowhere]]"]);
+    expect(page.editor.state.selection.from).toBe(at + 1 + "[[birchwood-pricing]]".length);
+    // Leftwards from after it: before it.
+    page.editor.commands.setTextSelection(at + 4);
+    expect(page.editor.state.selection.from).toBe(at + 1);
+    // A name nothing has is there as typed, and a click on it still asks for it.
     const click = (pos: number) => page.editor.view.someProp("handleClick", (f) => f(page.editor.view, pos, new MouseEvent("click")));
-    click(at + 4);
+    click(text.indexOf("[[nowhere") + 4);
+    expect(open).toHaveBeenLastCalledWith("nowhere", "current");
     expect(open).toHaveBeenCalledTimes(3);
     expect(click(2)).toBeFalsy();
-    page.editor.commands.setTextSelection(1);
-    expect(words()[0]).toBe("Pricing and billing");
     // A click beside a title is not one on it. Past it, the caret goes after the hidden source; before it, it stays there.
     page.editor.view.posAtCoords = () => null; // jsdom has no layout
     page.editor.view.coordsAtPos = () => ({ left: 50, right: 50, top: 0, bottom: 10 });
@@ -79,5 +84,21 @@ describe("DocEditor with [[wiki links]]", () => {
     expect(open).toHaveBeenCalledTimes(3);
     page.editor.commands.setTextSelection(1);
     expect(page.editor.state.doc.textContent).toContain("See [[birchwood-pricing]], [[birchwood-pricing|the prices]]");
+
+    // An arrow goes over a title in one step, and Shift selects it.
+    const press = (key: string, shiftKey = false) => fireEvent.keyDown(page, { key, shiftKey });
+    const ends = () => [page.editor.state.selection.anchor, page.editor.state.selection.head];
+    page.editor.commands.setTextSelection(from);
+    press("ArrowRight");
+    expect(ends()).toEqual([to, to]);
+    press("ArrowLeft", true);
+    expect(ends()).toEqual([to, from]);
+    press("ArrowRight");
+    expect(ends()).toEqual([to, from]);
+
+    // Delete before a title takes all of it.
+    page.editor.commands.setTextSelection(from);
+    fireEvent.keyDown(page, { key: "Delete" });
+    expect(page.editor.state.doc.textContent).toContain("See , [[birchwood-pricing|the prices]]");
   });
 });
