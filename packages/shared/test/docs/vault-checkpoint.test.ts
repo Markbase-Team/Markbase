@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { listVersions, versionCount } from "../../src/docs/versions";
 import type { DocStore, DocPubSub } from "../../src/docs/transport";
 import { VaultSync, type VaultSyncFs } from "../../src/docs/vault-sync";
@@ -225,7 +225,8 @@ describe("VaultSync version tracking", () => {
     a.fileChanged();
     expect(a.maybeCheckpoint(settled())).toBe(true);
 
-    expect(listVersions(b.doc)[0]?.author).toBe("Jessie");
+    // Sent with whatever else changed this quarter second (SEND_EVERY_MS).
+    await vi.waitFor(() => expect(listVersions(b.doc)[0]?.author).toBe("Jessie"));
     a.close();
     b.close();
   });

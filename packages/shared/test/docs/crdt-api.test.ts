@@ -13,6 +13,7 @@ interface Call {
   method: string;
   path: string;
   body?: string;
+  keepalive?: boolean;
 }
 
 /** A fake API: a cloud of snapshots with versions, a change log, and a script of failures. */
@@ -30,7 +31,7 @@ class FakeApi {
 
   request: CrdtRequest = async (path, init = {}) => {
     const method = init.method ?? "GET";
-    this.calls.push({ method, path, body: init.body });
+    this.calls.push({ method, path, body: init.body, ...(init.keepalive && { keepalive: true }) });
     const fail = this.failNext.findIndex((f) => f.match.test(path));
     if (fail >= 0) {
       const [f] = this.failNext.splice(fail, 1);
@@ -99,6 +100,18 @@ describe("ApiCrdtTransport store", () => {
     api.failNext.push({ match: /\/d2\/crdt$/, status: 403 });
     await expect(t.store.save("d2", bytes(1))).rejects.toThrow(/403/);
     expect(api.calls.filter((c) => c.path.includes("/d2/crdt"))).toHaveLength(1);
+    t.close();
+  });
+});
+
+describe("ApiCrdtTransport: the save of a page that is going", () => {
+  it("outlives the page when it is small enough for a browser to allow it", async () => {
+    const api = new FakeApi();
+    const t = new ApiCrdtTransport(api.request);
+    await t.store.save("d1", bytes(1));
+    await t.store.saveLeaving!("d1", bytes(2));
+    await t.store.saveLeaving!("d1", new Uint8Array(60_000));
+    expect(api.calls.map((c) => c.keepalive)).toEqual([undefined, true, undefined]);
     t.close();
   });
 });

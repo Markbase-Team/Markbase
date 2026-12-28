@@ -37,7 +37,7 @@ import { base64ToBytes, bytesToBase64 } from "./crdt-supabase";
  */
 export type CrdtRequest = (
   path: string,
-  init?: { method?: string; headers?: Record<string, string>; body?: string }
+  init?: { method?: string; headers?: Record<string, string>; body?: string; keepalive?: boolean }
 ) => Promise<Response>;
 
 /** What `GET /docs/:id/crdt` answers. */
@@ -242,6 +242,9 @@ export class CrdtChangesFeed {
   }
 }
 
+/** The most a browser lets a page's last requests carry is 64 KB, all of them together; past it the request is refused. */
+const KEEPALIVE_MAX = 60_000;
+
 const CHANGES_PATH = "/api/v1/docs/crdt/changes";
 
 /** Where a document's snapshot is; with `after`, only if it is newer than that version. */
@@ -283,6 +286,7 @@ export class ApiCrdtTransport {
     this.store = {
       load: (docId) => this.load(docId),
       save: (docId, snapshot, images) => this.save(docId, snapshot, images),
+      saveLeaving: (docId, update, images) => this.save(docId, update, images, true),
       loadNewer: (docId) => this.loadNewer(docId),
     };
     this.pubsub = {
@@ -341,7 +345,8 @@ export class ApiCrdtTransport {
     return body.state ? base64ToBytes(body.state) : null;
   }
 
-  private async save(docId: string, snapshot: Uint8Array, images?: string[]): Promise<void> {
+  private async save(docId: string, snapshot: Uint8Array, images?: string[], leaving = false): Promise<void> {
+    const sent = JSON.stringify({ state: bytesToBase64(snapshot), images });
     const body = await retryingDb(
       `saving the snapshot for ${docId}`,
       async () =>
@@ -349,7 +354,8 @@ export class ApiCrdtTransport {
           await this.request(`/api/v1/docs/${docId}/crdt`, {
             method: "POST",
             headers: { "content-type": "application/json" },
-            body: JSON.stringify({ state: bytesToBase64(snapshot), images }),
+            body: sent,
+            ...(leaving && sent.length <= KEEPALIVE_MAX && { keepalive: true }),
           })
         ),
       this.opts.onRetry
