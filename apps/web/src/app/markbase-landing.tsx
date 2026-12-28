@@ -14,11 +14,12 @@ import {
 } from "lucide-react";
 import { SiteFooter } from "@/components/site-footer";
 import { PartnerLandingBanner } from "@/components/partner";
+import { PlanCards } from "@/components/plan-cards";
 import { MARKDOWNLIST_URL } from "@/lib/listings";
 
 import { DOWNLOAD_PAGE, MAC_DOWNLOAD_URL, MAC_FIRST_OPEN_NOTE, REPO_URL } from "@markbase/shared/downloads";
 import { PRICING_PAGE } from "@markbase/shared/limits";
-import { PRICING_PLANS } from "@markbase/shared/pricing";
+import { PRICING_LINE, PRICING_PLANS } from "@markbase/shared/pricing";
 import { COMPARISONS } from "@/lib/comparisons";
 import { latestMacVersion } from "@/lib/latest-release";
 import { ProductScreenshot } from "@/components/product-screenshot";
@@ -471,6 +472,20 @@ export async function MarkbaseLanding() {
         </div>
       </section>
 
+      {/* The plans. /pricing shows them too, and answers questions about them. */}
+      <section id="pricing" className="scroll-mt-24 border-t border-zinc-100 bg-zinc-50 px-6 py-20 md:py-24">
+        <div className="mx-auto flex max-w-6xl flex-col items-center gap-10">
+          <div className="flex max-w-xl flex-col items-center gap-3 text-center">
+            <h2 className={`${DISPLAY} text-3xl font-semibold leading-[1.1] tracking-[-0.05em] md:text-[40px]`}>Pricing</h2>
+            <p className="text-base leading-relaxed text-zinc-600">{PRICING_LINE}</p>
+          </div>
+          <PlanCards plans={PRICING_PLANS} />
+          <Link href={PRICING_PAGE} className={`${textLink} text-sm`}>
+            Questions about the plans <ArrowRight className="size-3.5" />
+          </Link>
+        </div>
+      </section>
+
       {/* FAQ */}
       <section id="faq" className="scroll-mt-24 border-t border-zinc-100 px-6 py-20 md:py-24">
         <div className="mx-auto max-w-6xl">
@@ -570,7 +585,7 @@ function LandingNav() {
           <Link href={DOCS_HREF} className="transition hover:text-zinc-900">
             Docs
           </Link>
-          <Link href={PRICING_PAGE} className="transition hover:text-zinc-900">
+          <Link href="/#pricing" className="transition hover:text-zinc-900">
             Pricing
           </Link>
           <a href={REPO_URL} className="transition hover:text-zinc-900">

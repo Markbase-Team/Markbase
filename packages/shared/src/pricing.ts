@@ -1,6 +1,6 @@
 import { FREE_LIMITS } from "./limits";
 
-// The plans people are shown: the pricing page draws them, and the site's
+// The plans people are shown: the landing page and the pricing page draw them, and the site's
 // structured data lists them. The free one's numbers are the limits the server
 // holds an account to (limits.ts), so the page cannot promise something else.
 // Where the page is, for a sentence that sends people to it: PRICING_URL in
@@ -42,3 +42,6 @@ export const PLATFORM_PLAN: PricingPlan = {
 
 /** In the order they are shown. */
 export const PRICING_PLANS = [FREE_PLAN, PLATFORM_PLAN];
+
+/** The plans in a line, under the word Pricing. */
+export const PRICING_LINE = `Free for up to ${documents} documents. $${PLATFORM_PLAN.price} a month when you need more.`;
