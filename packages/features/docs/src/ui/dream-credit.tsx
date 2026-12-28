@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { DreamCredit, DreamSpending } from "@markbase/shared/docs";
 import { refreshGet } from "@markbase/ui/app-cache";
 import { cn } from "@markbase/ui/utils";
@@ -99,23 +99,29 @@ export function CreditCard({ credit, note }: { credit: DreamCredit; /** One more
 
 export const SPENDING_URL = "/api/v1/me/dream-credit";
 
-/** Settings: the credit, and what each dream took from it. Nothing where there is none. */
-export function DreamCreditSettings() {
+/** The account's credit and what each dream took from it. Null until answered, and if nobody answers. */
+function useDreamSpending(): DreamSpending | null {
   const [spending, setSpending] = useState<DreamSpending | null>(null);
   useEffect(() => {
     let live = true;
     refreshGet<DreamSpending>(SPENDING_URL)
       .then((s) => live && setSpending(s))
-      // Asked again the next time Settings opens.
+      // Asked again the next time it is shown.
       .catch(() => {});
     return () => {
       live = false;
     };
   }, []);
+  return spending;
+}
+
+/** The credit, and what each dream took from it: in Settings, and on the Developer page. Nothing where there is none. */
+export function DreamCreditSettings({ heading = <h3 className="text-sm font-semibold">Dream credit</h3> }: { heading?: ReactNode }) {
+  const spending = useDreamSpending();
   if (!spending?.credit) return null;
   return (
     <section className="space-y-2.5" data-testid="dream-credit-settings">
-      <h3 className="text-sm font-semibold">Dream credit</h3>
+      {heading}
       <CreditCard credit={spending.credit} />
       {spending.dreams.length > 0 && (
         <ul className="quiet-scrollbar max-h-44 overflow-y-auto text-sm">

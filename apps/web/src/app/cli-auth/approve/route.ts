@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { DESKTOP_KEY_NAME, createApiKey } from "@markbase/server/api-keys";
+import { CLI_KEY_NAME, DESKTOP_KEY_NAME, MARKDREAM_KEY_NAME, createApiKey } from "@markbase/server/api-keys";
 import { getCurrentUser } from "@/lib/supabase/server";
 import { recordFunnelEvent } from "@markbase/server/analytics/funnel/events-store";
 import "@/lib/funnels";
@@ -50,7 +50,7 @@ export async function POST(req: Request) {
   // which is what a history entry would otherwise be attributed to. The tool a
   // connection belongs to is settled by its stamped provider (see
   // setConnectionProvider), so the stored name is only ever a fallback.
-  const source = desktop ? DESKTOP_KEY_NAME : markdream ? "markdream" : "markbase CLI";
+  const source = desktop ? DESKTOP_KEY_NAME : markdream ? MARKDREAM_KEY_NAME : CLI_KEY_NAME;
   // A client that says confirm=1 will call /api/v1/keys/confirm once the key
   // reaches it, so mint it inert. Until then it authenticates nothing and the
   // sweep deletes it — which is what makes an abandoned authorization harmless

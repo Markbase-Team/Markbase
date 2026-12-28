@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { supabase } from "./supabase";
 import { isProvider, type Provider } from "@markbase/shared/agent-sessions";
+import type { AccountKey } from "@markbase/shared/account-keys";
 import type { KeyCapability } from "@markbase/shared/auth";
 import { agentOfKey, type AgentId, type ConnectedAgent } from "@markbase/shared/connect-links";
 
@@ -137,6 +138,30 @@ export async function confirmApiKey(token: string): Promise<boolean> {
  * connected, so `hasAgentConnection` leaves it out.
  */
 export const DESKTOP_KEY_NAME = "Markbase Desktop";
+
+/** What the CLI's sign-in key is named, and the one markdream signs in with (see /cli-auth/approve). */
+export const CLI_KEY_NAME = "markbase CLI";
+export const MARKDREAM_KEY_NAME = "markdream";
+const SIGN_IN_KEY = new RegExp(`^(${[DESKTOP_KEY_NAME, CLI_KEY_NAME, MARKDREAM_KEY_NAME].join("|")})( ·|$)`);
+
+/**
+ * The keys an account's owner works with: made by hand, or an agent's. The
+ * ones the apps sign in with are left out, and so is one its client never
+ * collected. Newest first.
+ */
+export async function accountKeys(ownerId: string): Promise<AccountKey[]> {
+  const { data, error } = await supabase
+    .from("api_keys")
+    .select("id, name, key_prefix, scopes, last_used_at, created_at, capability")
+    .eq("owner_id", ownerId)
+    .not("confirmed_at", "is", null)
+    .order("created_at", { ascending: false })
+    .returns<Pick<ApiKey, "id" | "name" | "key_prefix" | "scopes" | "last_used_at" | "created_at" | "capability">[]>();
+  if (error) throw error;
+  return (data ?? [])
+    .filter((key) => !SIGN_IN_KEY.test(key.name))
+    .map(({ scopes, capability, ...key }) => ({ ...key, access: scopes.includes("write") ? (capability ?? "owner") : "viewer" }));
+}
 
 /**
  * Has this account connected an agent? True when it holds a working key other

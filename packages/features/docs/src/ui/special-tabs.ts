@@ -12,7 +12,7 @@ export const CONNECTIONS_TAB = "connections";
 /** The vault's webhooks: its GitHub and Grafana OnCall. */
 export const WEBHOOKS_TAB = "webhooks";
 
-/** The dream API, for people who write their own programs. */
+/** The account's API keys and what its dreams cost, for people who write their own programs. */
 export const DEVELOPER_TAB = "developer";
 
 const TITLES: Record<string, string> = { [CONNECTIONS_TAB]: "Connections", [WEBHOOKS_TAB]: "Webhooks", [DEVELOPER_TAB]: "Developer" };

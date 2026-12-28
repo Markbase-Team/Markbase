@@ -4,6 +4,7 @@ import {
   type Caller,
   type ApiScope,
 } from "@markbase/server/caller";
+import { DESKTOP_KEY_NAME } from "@markbase/server/api-keys";
 import { getCurrentUser } from "@/lib/supabase/server";
 
 // This shell's half of the auth seam.
@@ -38,6 +39,14 @@ export function authenticateAgent(
   need: ApiScope
 ): Promise<AgentAuth> {
   return resolveCaller(req, need, getCurrentUser);
+}
+
+/**
+ * Is it the person themselves: signed in, or through the desktop app's own
+ * key? What reaches the account is theirs to manage, never an agent's key's.
+ */
+export function isThePerson(auth: Extract<AgentAuth, { ok: true }>): boolean {
+  return auth.via === "session" || auth.key.name.startsWith(DESKTOP_KEY_NAME);
 }
 
 // JSON response with CORS headers (use for all /api/v1 responses).
