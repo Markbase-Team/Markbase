@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
-// The shape the Connections and Webhooks tabs share: a page of what can be
-// connected, what is connected at the top.
+// The shape the Connections, Webhooks and Developer tabs share, and the list of
+// the first two: what can be connected, what is connected at the top.
 
 export function ConnectionPage({ title, children }: { title: string; children: ReactNode }) {
   return (

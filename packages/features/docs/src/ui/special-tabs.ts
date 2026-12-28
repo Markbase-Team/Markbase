@@ -12,7 +12,10 @@ export const CONNECTIONS_TAB = "connections";
 /** The vault's webhooks: its GitHub and Grafana OnCall. */
 export const WEBHOOKS_TAB = "webhooks";
 
-const TITLES: Record<string, string> = { [CONNECTIONS_TAB]: "Connections", [WEBHOOKS_TAB]: "Webhooks" };
+/** The dream API, for people who write their own programs. */
+export const DEVELOPER_TAB = "developer";
+
+const TITLES: Record<string, string> = { [CONNECTIONS_TAB]: "Connections", [WEBHOOKS_TAB]: "Webhooks", [DEVELOPER_TAB]: "Developer" };
 
 /** Whether a tab id names one of these views rather than a document. */
 export function isSpecialTab(id: string | null | undefined): id is string {
