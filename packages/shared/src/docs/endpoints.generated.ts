@@ -1333,7 +1333,7 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "skill": {
       "whenToUse": "To see when the dream last read a vault, whether a run is going, and how much each changed.",
       "input": "(nothing)",
-      "output": "{ available, starts, runs: [{ id, status: running | completed | failed | stopped, error, ended_by, started_at, ended_at, documents_read, pages_changed, findings: { new, resolved } }] }",
+      "output": "{ available, starts, credit: { state: open | used | over, left, total (dollars), ends_at } | null, runs: [{ id, status: running | completed | failed | stopped, error, ended_by, started_at, ended_at, documents_read, pages_changed, findings: { new, resolved } }] }",
       "example": "curl -s -H \"$AUTH\" -H \"$CLIENT\" \"$BASE/vaults/$VAULT_ID/runs\" | jq '.runs[0]'"
     }
   },
