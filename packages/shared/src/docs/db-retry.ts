@@ -16,6 +16,8 @@ export interface DbResult<T> {
   data: T;
   error: DbError | null;
   status?: number;
+  /** How long the service said to wait before the next try (retryAfterMs). */
+  retryAfterMs?: number | null;
 }
 
 /**
@@ -98,6 +100,6 @@ export async function retryingDb<T>(
       throw new Error(`${what}: ${result.error.message}`);
     }
     onRetry?.(attempt + 1, result.error.message);
-    await sleep(dbRetryDelay(attempt));
+    await sleep(result.retryAfterMs ?? dbRetryDelay(attempt));
   }
 }

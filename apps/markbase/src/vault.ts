@@ -43,7 +43,7 @@ const HELP = `Usage:
                                       to a folder (default ~/Markbase/shared)
   markbase vault unmount <name>       Stop syncing it here (your files stay put)
                                       (\`shared\` for the Shared Vault)
-  markbase vault status               Shared documents with local-only edits
+  markbase vault status               Files that are not synced, and shared documents with local-only edits
 
 Once mounted, \`markbase vault-sync\` keeps every mounted vault in sync.
 `;
@@ -125,6 +125,16 @@ export async function runVault(args: string[]): Promise<void> {
   }
 
   if (sub === "status") {
+    for (const m of mine) {
+      const files = readVaultIndex(m.dir)?.notSynced ?? [];
+      if (files.length === 0) continue;
+      console.log(`${m.name} → ${m.dir}: ${files.length} file(s) only on this computer`);
+      for (const reason of new Set(files.map((f) => f.reason))) {
+        console.log(`\n${reason}`);
+        for (const f of files) if (f.reason === reason) console.log(`  ${f.path}`);
+      }
+      console.log("\nThey are left as they are, and sync by themselves once they fit.\n");
+    }
     const shared = mine.find((m) => m.vaultId === SHARED_VAULT_ID);
     if (!shared) {
       console.log(`${SHARED_VAULT_NAME} is not mounted here. \`markbase vault mount --shared\` to sync shared documents to a folder.`);

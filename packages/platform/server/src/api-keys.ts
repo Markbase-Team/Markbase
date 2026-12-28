@@ -138,11 +138,21 @@ export async function confirmApiKey(token: string): Promise<boolean> {
  * connected, so `hasAgentConnection` leaves it out.
  */
 export const DESKTOP_KEY_NAME = "Markbase Desktop";
-
-/** What the CLI's sign-in key is named, and the one markdream signs in with (see /cli-auth/approve). */
+/** The names /cli-auth/approve gives the keys of `markbase login` and of markdream. */
 export const CLI_KEY_NAME = "markbase CLI";
 export const MARKDREAM_KEY_NAME = "markdream";
-const SIGN_IN_KEY = new RegExp(`^(${[DESKTOP_KEY_NAME, CLI_KEY_NAME, MARKDREAM_KEY_NAME].join("|")})( ·|$)`);
+
+/** A key one of Markbase's own apps signs in with: its name, and the day it was made. */
+export const appKeyName = (app: string, day: string): string => `${app} · ${day}`;
+
+/**
+ * Is this the name of a key one of Markbase's own apps signed in with? Such a
+ * key may make more requests (@markbase/server/limits), so nothing else may be
+ * given a name like it.
+ */
+export function isAppKeyName(name: string): boolean {
+  return [DESKTOP_KEY_NAME, CLI_KEY_NAME, MARKDREAM_KEY_NAME].some((app) => name.startsWith(appKeyName(app, "")));
+}
 
 /**
  * The keys an account's owner works with: made by hand, or an agent's. The
@@ -159,7 +169,7 @@ export async function accountKeys(ownerId: string): Promise<AccountKey[]> {
     .returns<Pick<ApiKey, "id" | "name" | "key_prefix" | "scopes" | "last_used_at" | "created_at" | "capability">[]>();
   if (error) throw error;
   return (data ?? [])
-    .filter((key) => !SIGN_IN_KEY.test(key.name))
+    .filter((key) => !isAppKeyName(key.name))
     .map(({ scopes, capability, ...key }) => ({ ...key, access: scopes.includes("write") ? (capability ?? "owner") : "viewer" }));
 }
 

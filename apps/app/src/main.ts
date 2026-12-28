@@ -113,6 +113,8 @@ import {
   type VaultSyncProgress,
   type ForkControl,
   type LocalFork,
+  type NotSyncedFile,
+  notSyncedSummary,
   type SharedVaultHost,
 } from "@markbase/local/vault";
 import {
@@ -872,6 +874,14 @@ function notifyFork(f: LocalFork): void {
   n.show();
 }
 
+/** Files a free limit keeps on this Mac alone. The window lists them; this is for when it is closed. */
+function notifyNotSynced(vaultName: string, fresh: NotSyncedFile[]): void {
+  if (fresh.length === 0 || !Notification.isSupported()) return;
+  const n = new Notification({ title: `Not everything in ${vaultName} is synced`, body: notSyncedSummary(fresh) });
+  n.on("click", showMainWindow);
+  n.show();
+}
+
 function sharedVaultHost(): SharedVaultHost {
   return {
     onForks: (forks, fresh) => {
@@ -1193,6 +1203,7 @@ async function startVaultDaemon(v: MountedVault): Promise<() => Promise<void>> {
       log: (m: string) => logVault(`[${v.name}] ${m}`),
       onProgress: (p) => sendVaultProgress(v.vaultId, p),
       onDocsChanged: () => sendVaultDocsChanged(v.vaultId),
+      onNotSynced: (_files, fresh) => notifyNotSynced(v.name, fresh),
       onForeignVault: (found) => void offerRepoint(found, v.name),
       changesFeed,
       nudges: syncNudges,

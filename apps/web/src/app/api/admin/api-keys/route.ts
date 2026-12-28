@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { createApiKey, listApiKeys } from "@markbase/server/api-keys";
+import { createApiKey, isAppKeyName, listApiKeys } from "@markbase/server/api-keys";
 import { getCurrentUser } from "@/lib/supabase/server";
 import { recordFunnelEvent } from "@markbase/server/analytics/funnel/events-store";
 import { gaVisitor, reportAgentConnect } from "@markbase/server/analytics/ga";
@@ -34,6 +34,9 @@ export async function POST(req: Request) {
   const name = typeof body.name === "string" ? body.name.trim() : "";
   if (!name) {
     return NextResponse.json({ error: "name is required" }, { status: 400 });
+  }
+  if (isAppKeyName(name)) {
+    return NextResponse.json({ error: "Markbase's own apps name their keys like that. Pick another name." }, { status: 400 });
   }
   const { apiKey, token } = await createApiKey({
     name,

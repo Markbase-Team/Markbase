@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import type { DreamCredit, DreamSpending } from "@markbase/shared/docs";
+import { FREE_LIMITS } from "@markbase/shared/limits";
 import { refreshGet } from "@markbase/ui/app-cache";
 import { cn } from "@markbase/ui/utils";
 
@@ -13,7 +14,7 @@ const DAY_MS = 24 * 60 * 60_000;
 /** Nearly gone: less than this part of it is left, or less than two days. */
 const LOW = 0.2;
 
-export const ONLY_DREAMS_COST = "Markbase is free to use. Only dreams use credit.";
+export const ONLY_DREAMS_COST = `Markbase is free for up to ${FREE_LIMITS.documents} documents. Only dreams use credit.`;
 
 export const dollars = (amount: number): string => `$${amount.toFixed(2)}`;
 

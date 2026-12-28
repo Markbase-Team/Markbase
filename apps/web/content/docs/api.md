@@ -96,8 +96,10 @@ The answer has an `error` that says what went wrong.
 | 401 | The key is missing, mistyped or removed |
 | 403 | The key's access is too low for this call, or the vault is someone else's |
 | 404 | There is no such document or vault, or you cannot open it |
-| 409 | The text changed since you read it. Read it again, then retry |
+| 409 | The text changed since you read it. Read it again, then retry. Also the answer when the account has no room left |
+| 413 | The document or the file is too big |
 | 422 | The passage you quoted is not in the document. Read it again |
+| 429 | The key made more than 180 requests in a minute. Wait the seconds that `Retry-After` says |
 | 500, 502, 503 | Something failed on the server. Try again later |
 
 ## Next

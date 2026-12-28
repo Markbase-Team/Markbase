@@ -96,7 +96,7 @@ export async function findSavedView(
 }
 
 /** Save a view in a vault the caller is in: a new file, or a new version of theirs there. In a team's vault each person has their own. */
-export async function saveView(input: { actor: Actor & { userId: string }; vaultId: string; spec: ViewSpec }): Promise<{ id: string; created: boolean }> {
+export async function saveView(input: { actor: Actor & { userId: string }; vaultId: string; spec: ViewSpec; /** Asked before a new file is made; throws when it may not be. */ beforeCreate?: () => Promise<unknown> }): Promise<{ id: string; created: boolean }> {
   const yaml = viewToYaml(input.spec);
   const path = viewPath(input.spec.name);
   const { data: existing, error } = await db()
@@ -114,6 +114,7 @@ export async function saveView(input: { actor: Actor & { userId: string }; vault
     });
     return { id: existing.id as string, created: false };
   }
+  await input.beforeCreate?.();
   // The file is YAML, not markdown: it is stored as written, never through the
   // markdown serializer.
   const row = await createDocument({

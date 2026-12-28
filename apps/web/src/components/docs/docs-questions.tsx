@@ -1,8 +1,9 @@
 import { Mail } from "lucide-react";
+import { LIMITS_CONTACT } from "@markbase/shared/limits";
 
 // The way to a person, at the side of every docs page and at its foot on a
 // narrow screen.
-export const DOCS_CONTACT = "hello@markbase.so";
+export const DOCS_CONTACT = LIMITS_CONTACT;
 
 export function DocsQuestions({ className = "" }: { className?: string }) {
   return (

@@ -27,6 +27,7 @@
     "./flags": "./src/flags.ts",
     "./folders": "./src/folders.ts",
     "./instance": "./src/instance.ts",
+    "./limits": "./src/limits.ts",
     "./jobs": "./src/jobs.ts",
     "./partners": "./src/partners.ts",
     "./plans": "./src/plans.ts",

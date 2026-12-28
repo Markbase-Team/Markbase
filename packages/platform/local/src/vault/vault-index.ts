@@ -20,6 +20,7 @@
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import type { NotSyncedFile } from "./not-synced";
 
 /** One document, as the vault folder knows it. */
 export interface VaultIndexEntry {
@@ -73,6 +74,8 @@ export interface VaultIndex {
   /** When the daemon last wrote this, so a reader can judge its age. */
   updatedAt: string;
   docs: VaultIndexEntry[];
+  /** The files a free limit keeps on this computer alone. Absent when there are none. */
+  notSynced?: NotSyncedFile[];
 }
 
 const INDEX_VERSION = 1;
@@ -100,7 +103,8 @@ export function readVaultIndex(vaultDir: string): VaultIndex | null {
 export function writeVaultIndex(
   vaultDir: string,
   vaultId: string,
-  docs: VaultIndexEntry[]
+  docs: VaultIndexEntry[],
+  notSynced: NotSyncedFile[] = []
 ): void {
   try {
     const path = vaultIndexPath(vaultDir);
@@ -110,6 +114,7 @@ export function writeVaultIndex(
       vaultId,
       updatedAt: new Date().toISOString(),
       docs,
+      ...(notSynced.length > 0 && { notSynced }),
     };
     writeFileSync(path, JSON.stringify(index, null, 2) + "\n");
   } catch {

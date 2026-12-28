@@ -25,6 +25,7 @@ import { toast } from "sonner";
 import { docAssetsPath, isImageTarget, isSignedAssetUrl, isVideoTarget, MediaRegistry, uploadAssetFile, type AssetUploadPorts, type MarkdownLens } from "@markbase/shared/docs";
 import { useLatest } from "@markbase/ui/latest-ref";
 import { useDocFetch } from "./doc-client";
+import { toastNotice, toastRefusal } from "./limit-toast";
 import { docGet } from "./doc-get";
 import { isLocalDocId } from "./local-file-crdt";
 
@@ -143,9 +144,10 @@ export function useVaultMedia(vaultId: string | null, docId: string): VaultMedia
         () => ({ ok: false as const, reason: `Couldn't upload ${file.name}. Check your connection and try again.` })
       );
       if (!result.ok) {
-        toast.error(result.reason);
+        toastRefusal(result.reason);
         return null;
       }
+      toastNotice("storage", result.notice);
       const asset = result.asset;
       if (!asset?.url) {
         toast.error(`Couldn't show ${file.name}. Try again.`);

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { CLI_KEY_NAME, DESKTOP_KEY_NAME, MARKDREAM_KEY_NAME, createApiKey } from "@markbase/server/api-keys";
+import { CLI_KEY_NAME, DESKTOP_KEY_NAME, MARKDREAM_KEY_NAME, appKeyName, createApiKey } from "@markbase/server/api-keys";
 import { getCurrentUser } from "@/lib/supabase/server";
 import { recordFunnelEvent } from "@markbase/server/analytics/funnel/events-store";
 import "@/lib/funnels";
@@ -57,7 +57,7 @@ export async function POST(req: Request) {
   // rather than a live full-access credential parked in a browser's history.
   const requiresConfirmation = form.get("confirm") === "1";
   const { token } = await createApiKey({
-    name: `${source} · ${new Date().toISOString().slice(0, 10)}`,
+    name: appKeyName(source, new Date().toISOString().slice(0, 10)),
     ownerId: user.id,
     ownerEmail: user.email ?? null,
     capability: capability === "owner" ? null : capability,

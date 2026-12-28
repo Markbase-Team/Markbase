@@ -77,6 +77,8 @@ export type DocumentListRow = Pick<
 
 const LIST_COLUMNS =
   "id,title,version,owner_id,tab_group_id,position,created_at,updated_at,path,vault_id,content_head";
+/** The database's own cap on an answer (max_rows in supabase/config.toml). */
+const LIST_PAGE = 1000;
 const listColumns = (withContent: boolean) =>
   withContent ? `${LIST_COLUMNS},content` : LIST_COLUMNS;
 
@@ -216,11 +218,23 @@ export async function listDocumentsForUser(
   /** Include each doc's markdown. Only the vault daemon needs it. */
   withContent = false
 ): Promise<DocumentListRow[]> {
-  const { data, error } = await db().rpc("visible_documents", { me: userId, vault: vaultId ?? null }).select(listColumns(withContent)).is("deleted_at", null);
-  if (error) throw error;
+  const rows: DocumentListRow[] = [];
+  let got: DocumentListRow[];
+  // The database answers at most this many rows, and says nothing of the rest.
+  do {
+    const { data, error } = await db()
+      .rpc("visible_documents", { me: userId, vault: vaultId ?? null })
+      .select(listColumns(withContent))
+      .is("deleted_at", null)
+      .order("id")
+      .range(rows.length, rows.length + LIST_PAGE - 1);
+    if (error) throw error;
+    got = (data ?? []) as unknown as DocumentListRow[];
+    rows.push(...got);
+  } while (got.length === LIST_PAGE);
   // One entry per logical document. A document's tabs all share its vault, so
   // the vault scoping above can never split a group.
-  return collapseToPrimary((data ?? []) as unknown as DocumentListRow[]).sort((a, b) =>
+  return collapseToPrimary(rows).sort((a, b) =>
     b.updated_at.localeCompare(a.updated_at)
   );
 }

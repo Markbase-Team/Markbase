@@ -1,7 +1,8 @@
 import { answerFailure } from "@markbase/shared/failure";
 import { callerFromHeaders } from "@markbase/shared/auth";
 import { accountOf, applyAnchoredEdit, DRAFT_LIMIT, setMarkdown, versionCreditText, versionText } from "@markbase/shared/docs";
-import { atLeast, editDocCrdt, isTurfWar, lastReadBy, playWelcomeEdit, showAgent, versionCredit, withVersion } from "../server";
+import { atLeast, editDocCrdt, isTurfWar, lastReadBy, playWelcomeEdit, showAgent, versionCredit, withinDocumentSize, withVersion } from "../server";
+import { LimitReached } from "@markbase/shared/limits";
 import { endpoint } from "./define";
 import { docLink } from "./doc-link";
 import { json } from "./respond";
@@ -66,19 +67,24 @@ export const editDocEndpoint = endpoint({
     const read = readAt === null ? null : { at: readAt, by: versionCreditText(versionCredit(auth.actor)) };
     // The seam records the edit as a version in the actor's name, so /history
     // and "Who wrote it" see it even for a doc no browser has open.
-    await editDocCrdt(id, auth.doc.content, { actor: auth.actor }, (doc) => {
-      // Edit the markdown source where the quote can be found there, so the
-      // rest of the document keeps the formatting it was written with. Only a
-      // quote that exists solely in the rendered projection (across a hard
-      // wrap or a block boundary) falls back to deriving and re-serializing —
-      // which used to be the only path, and flattened tables on every agent
-      // edit.
-      applyAnchoredEdit(doc, { quote, insert, read });
-    });
+    //
+    // Edit the markdown source where the quote can be found there, so the
+    // rest of the document keeps the formatting it was written with. Only a
+    // quote that exists solely in the rendered projection (across a hard
+    // wrap or a block boundary) falls back to deriving and re-serializing —
+    // which used to be the only path, and flattened tables on every agent
+    // edit.
+    await withinDocumentSize(
+      req.headers,
+      auth.doc.owner_id,
+      (doc) => applyAnchoredEdit(doc, { quote, insert, read }),
+      (change) => editDocCrdt(id, auth.doc.content, { actor: auth.actor }, change)
+    );
     await shown;
   } catch (e) {
     await shown;
     await showAgent(id, auth, "here");
+    if (e instanceof LimitReached) throw e; // endpoint() answers it
     // A quote that no longer matches is a client error, not a server fault.
     return answerFailure("docs_editDoc", e, { expected: { matching: /anchor not found/i, status: 422 } });
   }
