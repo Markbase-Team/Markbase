@@ -31,7 +31,7 @@ describe("PanelTabBar", () => {
     fireEvent.click(screen.getAllByRole("button", { name: "Analytics" })[1]);
     expect(open.onPanelTabChange).not.toHaveBeenCalled();
     expect(open.onPanelOpenChange).toHaveBeenCalledWith(false);
-    expect(screen.getAllByRole("button", { name: "Analytics" })[1].className).toContain("bg-muted");
+    expect(screen.getAllByRole("button", { name: "Analytics" })[1].className).toContain("bg-sidebar-accent");
     fireEvent.click(screen.getByRole("button", { name: "Collapse panel" }));
     expect(open.onPanelOpenChange).toHaveBeenLastCalledWith(false);
   });

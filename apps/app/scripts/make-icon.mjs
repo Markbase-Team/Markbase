@@ -1,4 +1,5 @@
-// Build the macOS app icon from the web app's logo — the ONE mark in git.
+// Build the macOS app icon from the web app's logo — the ONE mark in git — and
+// the background of the installer window.
 //
 // macOS does NOT round or pad app icons for you: the icon file must already be a
 // rounded rectangle with the art inset, or it looks oversized and square next to
@@ -55,6 +56,20 @@ for (const [name, px] of [["trayTemplate.png", 18], ["trayTemplate@2x.png", 36]]
     .resize(px, px, { fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } })
     .png()
     .toFile(join(dirname(OUT), name));
+}
+// The window the DMG opens: white like the app, with an arrow from the app to
+// Applications. electron-builder takes build/background.png (and its @2x) by
+// name; without one it uses its own picture, whose grey (237, 236, 236) leans
+// red. 540x380 is that picture's size, and the arrow sits between
+// electron-builder's default icon positions, x 130 and 410 at y 220.
+const installer = Buffer.from(
+  `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="760" viewBox="0 0 540 380">` +
+    `<rect width="540" height="380" fill="#ffffff"/>` +
+    `<path d="M244 212h19v-18l29 29-29 29v-18h-19z" fill="none" stroke="#5f5f5f" ` +
+    `stroke-width="1.5" stroke-dasharray="4 2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`
+);
+for (const [name, scale] of [["background.png", 1], ["background@2x.png", 2]]) {
+  await sharp(installer).resize(540 * scale, 380 * scale).png().toFile(join(dirname(OUT), name));
 }
 try {
   execFileSync("iconutil", ["-c", "icns", iconset, "-o", OUT]); // macOS packaging

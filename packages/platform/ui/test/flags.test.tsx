@@ -106,6 +106,14 @@ function rail() {
 }
 
 describe("AppRail", () => {
+  it("shows the logo above the first entry", () => {
+    render(rail());
+    const logo = screen.getByRole("img", { name: "Markbase" });
+    expect(logo.getAttribute("src")).toBe("/markbase-logo.png");
+    const docs = screen.getByRole("link", { name: "Documents" });
+    expect(logo.compareDocumentPosition(docs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it("lists a flagged entry once its flag is on", async () => {
     render(rail());
     expect(screen.getByRole("link", { name: "Documents" })).toBeTruthy();
@@ -124,6 +132,13 @@ describe("AppRail", () => {
       fireEvent.focus(docs);
     });
     expect((await screen.findByRole("tooltip")).textContent).toContain("Documents");
+  });
+
+  // `data-active:` matches the attribute being there at all, "false" included,
+  // where a shell does not load shadcn's own variant: every icon sat on a tile.
+  it("marks no entry active, so none is tinted", () => {
+    render(rail());
+    expect(screen.getByRole("link", { name: "Documents" }).hasAttribute("data-active")).toBe(false);
   });
 
   it("never lists it for someone the flag is off for", async () => {

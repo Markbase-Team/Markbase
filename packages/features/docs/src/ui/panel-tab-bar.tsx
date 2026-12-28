@@ -51,8 +51,8 @@ export function PanelTabBar({
       className={cn(
         "rounded-md p-1.5 transition-colors",
         panelOpen && panelTab === id
-          ? "bg-muted text-foreground"
-          : "text-muted-foreground hover:bg-muted hover:text-foreground"
+          ? "bg-sidebar-accent text-foreground"
+          : "text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
       )}
     >
       <Icon className="size-4" />

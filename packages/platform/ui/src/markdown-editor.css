@@ -18,6 +18,18 @@
     Roboto, Helvetica, Arial, sans-serif;
   --crepe-font-title: ui-sans-serif, system-ui, -apple-system, "Segoe UI",
     Roboto, Helvetica, Arial, sans-serif;
+  /* The app's greys in place of Crepe's own, for the same reason set here. */
+  --crepe-color-background: var(--background);
+  --crepe-color-on-background: var(--foreground);
+  --crepe-color-surface: var(--sidebar);
+  --crepe-color-surface-low: var(--muted);
+  --crepe-color-on-surface: var(--foreground);
+  --crepe-color-on-surface-variant: var(--muted-foreground);
+  --crepe-color-outline: var(--muted-foreground);
+  --crepe-color-secondary: var(--border);
+  --crepe-color-hover: var(--muted);
+  --crepe-color-selected: var(--sidebar-accent);
+  --crepe-color-inline-area: var(--sidebar-accent);
 }
 
 /* The editable area: give it a sensible min height (from --crepe-min-h, set by
@@ -81,8 +93,8 @@
     overflow-y: hidden;
     -webkit-overflow-scrolling: touch;
     scrollbar-width: none;
-    background: var(--bg-surface, #ffffff);
-    border-top: 1px solid var(--border-subtle, #e5e5e5);
+    background: var(--background);
+    border-top: 1px solid var(--border);
     padding: 4px 6px;
     /* Clear the home indicator only when resting at the very bottom (no kbd). */
     padding-bottom: calc(4px + env(safe-area-inset-bottom, 0px));
@@ -102,12 +114,12 @@
     border: 0;
     border-radius: 8px;
     background: transparent;
-    color: var(--text, #1c1c1c);
+    color: var(--foreground);
     cursor: pointer;
   }
 
   .crepe-mobile-bar button:active {
-    background: var(--bg-surface-low, #ededed);
+    background: var(--muted);
   }
 }
 
@@ -132,19 +144,19 @@
   line-height: 1.4;
   font-weight: 600;
   white-space: nowrap;
-  border: 1px solid var(--border, rgba(0, 0, 0, 0.12));
+  border: 1px solid var(--border);
 }
 .crepe-editor .ticket-chip__badge--muted {
-  color: var(--text-dim, #9ca3af);
+  color: var(--muted-foreground);
 }
 .crepe-editor .ticket-chip__priority {
-  color: var(--text-muted, #6b7280);
+  color: var(--muted-foreground);
 }
 /* Status colors mirror the board's status badges. */
 .crepe-editor .ticket-chip__status--requested {
-  background: #f3f4f6;
-  color: #374151;
-  border-color: #e5e7eb;
+  background: var(--muted);
+  color: var(--muted-foreground);
+  border-color: var(--border);
 }
 .crepe-editor .ticket-chip__status--ready_to_execute {
   background: #eff6ff;

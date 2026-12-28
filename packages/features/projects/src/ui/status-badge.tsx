@@ -2,7 +2,7 @@ import { Badge } from "@markbase/ui/badge";
 import { STATUS_LABELS, type TicketStatus } from "@markbase/shared/types";
 
 export const STATUS_STYLES: Record<TicketStatus, string> = {
-  requested: "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300",
+  requested: "bg-muted text-muted-foreground",
   ready_to_execute:
     "bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300",
   in_progress:
