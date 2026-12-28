@@ -1,9 +1,11 @@
 import Link from "next/link";
 import { FREE_LIMITS, LIMITS_CONTACT, PRICING_PAGE } from "@markbase/shared/limits";
-import { PLATFORM_PLAN, PRICING_LINE, PRICING_PLANS } from "@markbase/shared/pricing";
+import { PRICING_LINE } from "@markbase/shared/pricing";
 import { PlanCards } from "@/components/plan-cards";
+import { PlanTable } from "@/components/plan-table";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
+import { plansToShow } from "@/lib/plans";
 import { pageMetadata } from "@/lib/seo";
 
 export const metadata = pageMetadata({
@@ -13,6 +15,17 @@ export const metadata = pageMetadata({
 });
 
 const link = "font-medium text-zinc-900 underline decoration-[#c7e600] decoration-2 underline-offset-4 hover:decoration-zinc-900";
+
+const DREAM_QUESTIONS = [
+  {
+    q: "What is a dream?",
+    a: "It reads what changed in your vault, writes clear pages that link to their sources, and marks what's out of date for you to accept or reject.",
+  },
+  {
+    q: "What is a dreamed doc?",
+    a: "A document that is new, or has changed since the last dream. One that stayed the same isn't counted again. On Team, everyone's docs go into one pool that the whole team shares.",
+  },
+];
 
 const QUESTIONS = [
   {
@@ -24,7 +37,7 @@ const QUESTIONS = [
     a: "You can't add another until you make room or change plan. Everything you already have stays readable, editable and in sync.",
   },
   {
-    q: `How do I get ${PLATFORM_PLAN.name}?`,
+    q: "How do I get a paid plan?",
     a: (
       <>
         Email{" "}
@@ -49,7 +62,8 @@ const QUESTIONS = [
   },
 ];
 
-export default function PricingPage() {
+export default async function PricingPage() {
+  const { plans, comparison } = await plansToShow();
   return (
     <div className="flex min-h-svh flex-col bg-white text-zinc-900">
       <SiteHeader />
@@ -57,9 +71,15 @@ export default function PricingPage() {
         <h1 className="text-4xl font-semibold tracking-tight md:text-5xl">Pricing</h1>
         <p className="mt-4 mb-12 text-center text-lg text-zinc-600">{PRICING_LINE}</p>
         <h2 className="sr-only">Plans</h2>
-        <PlanCards plans={PRICING_PLANS} />
+        <PlanCards plans={plans} />
+        {comparison && (
+          <>
+            <h2 className="mt-24 mb-8 text-2xl font-semibold tracking-tight">Compare the plans</h2>
+            <PlanTable plans={plans} rows={comparison} />
+          </>
+        )}
         <dl className="mt-16 grid w-full max-w-4xl gap-x-6 gap-y-8 md:grid-cols-2">
-          {QUESTIONS.map(({ q, a }) => (
+          {(comparison ? [...DREAM_QUESTIONS, ...QUESTIONS] : QUESTIONS).map(({ q, a }) => (
             <div key={q}>
               <dt className="font-semibold">{q}</dt>
               <dd className="mt-1.5 text-sm leading-relaxed text-zinc-600">{a}</dd>

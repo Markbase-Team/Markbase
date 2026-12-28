@@ -11,7 +11,8 @@ import { SITE_DISAMBIGUATION, SITE_HEADLINE, SITE_OG_IMAGE, SITE_PROFILES, SITE_
 // page and the screenshots of markbase.lukasbach.com for "Markbase".
 
 vi.mock("@/components/site-header", () => ({ SiteHeader: () => <header>site header</header> }));
-vi.mock("@markbase/docs/server", () => ({ listPublishedDocs: async () => [] }));
+vi.mock("@/lib/supabase/server", () => ({ getCurrentUser: async () => null }));
+vi.mock("@markbase/docs/server", () => ({ listPublishedDocs: async () => [], dreamsOnFor: async () => false }));
 vi.mock("@/lib/latest-release", () => ({ latestMacVersion: async () => null }));
 vi.mock("@/components/stay-in-touch", () => ({ StayInTouchForm: () => null }));
 vi.mock("next/font/local", () => ({ default: () => ({ className: "font", variable: "font" }) }));

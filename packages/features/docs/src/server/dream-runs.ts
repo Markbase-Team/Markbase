@@ -1,6 +1,6 @@
 import { supabase } from "@markbase/server/supabase";
 import { flagsFor } from "@markbase/server/flags";
-import type { DreamCredit, DreamPageStatus, DreamRunStatus, DreamRunSummary, DreamSpending } from "@markbase/shared/docs";
+import { DREAM_CREDIT_DAYS, type DreamCredit, type DreamPageStatus, type DreamRunStatus, type DreamRunSummary, type DreamSpending } from "@markbase/shared/docs";
 import { hasFilesToDream } from "./dream-files";
 import { dreamPrice, markdreamConfigured, type DreamPrice } from "./markdream";
 import { accountMadeAt, awaitsDreamIntro } from "./users";
@@ -18,8 +18,6 @@ const db = () => supabase.schema("docs").from("dream_runs");
 const LISTED = 100;
 
 const DAY_MS = 24 * 60 * 60_000;
-/** How long an account's credit lasts. */
-const CREDIT_DAYS = 7;
 /** Less than this, in dollars, is no run: Markdream makes no request that could take it past its limit, and one answer may cost about this much. */
 const SMALLEST_RUN = 0.5;
 
@@ -73,7 +71,7 @@ export interface CreditLeft {
  * nothing: a crash of ours is not theirs to pay for.
  */
 export function creditLeft({ credit, rate, since }: DreamPrice, madeAt: Date, runs: readonly CreditRun[], now = new Date()): CreditLeft {
-  const endsAt = new Date(Math.max(madeAt.getTime(), since.getTime()) + CREDIT_DAYS * DAY_MS);
+  const endsAt = new Date(Math.max(madeAt.getTime(), since.getTime()) + DREAM_CREDIT_DAYS * DAY_MS);
   const left = Math.max(0, credit - runs.reduce((sum, r) => sum + (r.cost ?? 0) * rate, 0));
   const most = left / rate;
   return { state: most < SMALLEST_RUN ? "used" : now >= endsAt ? "over" : "open", left, most, endsAt };

@@ -22,6 +22,7 @@ import { PRICING_PAGE } from "@markbase/shared/limits";
 import { PRICING_LINE, PRICING_PLANS } from "@markbase/shared/pricing";
 import { COMPARISONS } from "@/lib/comparisons";
 import { latestMacVersion } from "@/lib/latest-release";
+import { plansToShow } from "@/lib/plans";
 import { ProductScreenshot } from "@/components/product-screenshot";
 import { SITE_DESCRIPTION, SITE_DISAMBIGUATION, SITE_HEADLINE, SITE_PROFILES, SITE_SCREENSHOT, SITE_TAGLINE } from "@/lib/seo";
 import { DownloadButton } from "@markbase/ui/download-button";
@@ -212,7 +213,7 @@ const FAQ: { q: string; a: string; links?: { text: string; href: string }[] }[] 
 ];
 
 export async function MarkbaseLanding() {
-  const version = await latestMacVersion();
+  const [version, { plans }] = await Promise.all([latestMacVersion(), plansToShow()]);
   return (
     <div
       className={`${display.variable} ${body.variable} ${mono.variable} min-h-svh bg-white font-[family-name:var(--font-landing-sans)] text-zinc-900 [letter-spacing:-0.02em]`}
@@ -479,7 +480,7 @@ export async function MarkbaseLanding() {
             <h2 className={`${DISPLAY} text-3xl font-semibold leading-[1.1] tracking-[-0.05em] md:text-[40px]`}>Pricing</h2>
             <p className="text-base leading-relaxed text-zinc-600">{PRICING_LINE}</p>
           </div>
-          <PlanCards plans={PRICING_PLANS} />
+          <PlanCards plans={plans} />
           <Link href={PRICING_PAGE} className={`${textLink} text-sm`}>
             Questions about the plans <ArrowRight className="size-3.5" />
           </Link>

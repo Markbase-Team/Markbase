@@ -188,7 +188,7 @@ export { startDueDreams } from "./auto-dream";
 export { creditOf, hasDream, runOfVault, runsOf, spendingOf, dreamsOnFor, type DreamRunRow, type RunRefusal } from "./dream-runs";
 export { dreamSourceChanges, dreamSourceFiles, dreamSourceHistory, dreamSourcePages, isUuid, MOST_FOUND, readDreamSource, searchDreamSource } from "./dream-source";
 export { conflictsOf, findingsOf, openConflict, settleConflict, type ConflictOf, type ConflictSide } from "./conflicts";
-export { markdreamConfigured } from "./markdream";
+export { dreamPrice, markdreamConfigured } from "./markdream";
 export { isTurfWar, turfWarDoc } from "./turf-war-page";
 export { takeBackTurf, takeTurfSquare, turfBotMove, turfWarFor, writeTurfEntry, type TurfMove, type TurfWarState } from "./turf-war";
 export { nameTurfOwner, TurfRefused, turfTeams } from "./turf-war-names";
