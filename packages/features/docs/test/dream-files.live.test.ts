@@ -137,6 +137,21 @@ describe.skipIf(!URL || !KEY)("dream files (live)", () => {
       expect(await (await call(H.readDocEndpoint, "GET", person(), id)).text()).toContain("Fact two.");
     });
 
+    it("asks nobody to accept what the dream writes on its own page, on one from before too", async () => {
+      const revisions = async (id: string) => ((await (await call(H.readDocEndpoint, "GET", person(), id)).json()) as { revisions: unknown[] }).revisions;
+      const id = await save(page("w-6"));
+      await save(page("w-6", "Fact two.\n"));
+      expect(await revisions(id)).toEqual([]);
+      // As pages were written before: the dream's edit waits to be accepted.
+      const { setMarkdown, setTracking } = await import("@markbase/shared/docs");
+      await S.editDocCrdt(id, "", { actor: { kind: "user", userId: owner, name: "Dream" } }, (doc) => setTracking(doc, true));
+      await S.editDocCrdt(id, "", { actor: { kind: "agent", userId: owner, name: "Dream" } }, (doc) => setMarkdown(doc, "Fact three.\n"));
+      expect(await revisions(id)).toHaveLength(1);
+      await save(page("w-6", "Fact four.\n"));
+      expect(await revisions(id)).toEqual([]);
+      expect((await row(id)).content).toBe("Fact four.\n");
+    });
+
     it("cannot change or delete a person's document, even with its id, title and path", async () => {
       const mine = await create(person(), { title: "Policy", content: "Mine.\n", path: "Dream/Policy.md" });
       const before = await row(mine);
