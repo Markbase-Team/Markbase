@@ -123,6 +123,16 @@ export const ACCOUNT_ENDPOINTS: readonly DocEndpoint[] = [
     why: "What reaches the account is the person's to look over; the route refuses an agent's own key.",
   },
   {
+    id: "me_readUsage",
+    method: "GET",
+    path: "/me/usage",
+    capability: null,
+    scope: "read",
+    summary: "How many API requests the account's keys made in the last 30 days, by day and by key",
+    humanOnly: true,
+    why: "It is about every key of the account, so it is the person's to look over; the route refuses an agent's own key.",
+  },
+  {
     id: "me_removeKey",
     method: "DELETE",
     path: "/me/keys/:id",
