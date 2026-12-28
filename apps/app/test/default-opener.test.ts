@@ -88,16 +88,6 @@ describe("the default markdown opener", () => {
     expect(wait).not.toHaveBeenCalled();
   });
 
-  it("gives the person minutes to answer macOS's own question, not seconds", async () => {
-    const timeouts: (number | undefined)[] = [];
-    const run: RunScript = async (_script, args, timeoutMs) => {
-      if (args.length === 2) timeouts.push(timeoutMs);
-      return args.length === 2 ? "0" : APP_BUNDLE_ID;
-    };
-    expect(await becomeDefaultMarkdownOpener(run)).toBe(true);
-    expect(timeouts[0]).toBeGreaterThanOrEqual(60_000);
-  });
-
   it("waits for a change macOS took but has yet to make", async () => {
     let handler = "com.apple.TextEdit";
     let waits = 0;
@@ -109,11 +99,11 @@ describe("the default markdown opener", () => {
     expect(waits).toBe(3);
   });
 
-  it("stops waiting when the person kept the app they had", async () => {
-    const wait = vi.fn(async () => {});
+  it("gives the person five minutes to answer macOS, then stops", async () => {
+    const wait = vi.fn(async (_ms: number) => {});
     const run: RunScript = async (_script, args) => (args.length === 2 ? "0" : "com.apple.TextEdit");
     expect(await becomeDefaultMarkdownOpener(run, wait)).toBe(false);
-    expect(wait).toHaveBeenCalledTimes(60);
+    expect(wait.mock.calls.reduce((total, [ms]) => total + ms, 0)).toBe(5 * 60_000);
   });
 
   it("knows whether markdown opens here", async () => {

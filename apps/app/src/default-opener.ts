@@ -14,9 +14,11 @@
 // the step only says so. After that it is a row in Settings.
 //
 // macOS has the last word. Since 26.4 it asks the person to confirm when an
-// app changes what opens a file type, so an answer takes as long as they do:
-// setting it is not given a short timeout, and the change is looked for until
-// it shows, not once.
+// app changes what opens a file type. The call that sets it does not wait for
+// them: it answers noErr as the question appears, and the old app stays the
+// default until they choose (timed on 27.2). So the change is looked for until
+// it shows, not once. Keeping the old app looks the same as not having
+// answered yet: nothing says so.
 //
 // Nothing here imports electron, so the decision is unit-tested.
 
@@ -42,20 +44,18 @@ const SET_SCRIPT = `function run(argv) {
 }`;
 
 /** Run a JXA script and answer what it printed, or null when it could not run. */
-export type RunScript = (script: string, args: string[], timeoutMs?: number) => Promise<string | null>;
+export type RunScript = (script: string, args: string[]) => Promise<string | null>;
 
-/** How long the person has to answer macOS's own question. */
+/** How long, at least, the person has to answer macOS's own question. */
 const CONFIRM_TIMEOUT_MS = 5 * 60_000;
-/** How long to look for the change once macOS has said yes to it. */
-const SETTLE_TIMEOUT_MS = 60_000;
-const SETTLE_POLL_MS = 1_000;
+const CONFIRM_POLL_MS = 1_000;
 
-const osascript: RunScript = (script, args, timeoutMs = 10_000) =>
+const osascript: RunScript = (script, args) =>
   new Promise((resolve) => {
     execFile(
       "/usr/bin/osascript",
       ["-l", "JavaScript", "-e", script, ...args],
-      { timeout: timeoutMs },
+      { timeout: 10_000 },
       (error, stdout) => resolve(error ? null : stdout.trim())
     );
   });
@@ -88,11 +88,11 @@ export async function becomeDefaultMarkdownOpener(
 ): Promise<boolean> {
   // LaunchServices answers an OSStatus; 0 is noErr, which says the request was
   // taken, not that the person has confirmed it.
-  const status = await run(SET_SCRIPT, [MARKDOWN_CONTENT_TYPE, APP_BUNDLE_ID], CONFIRM_TIMEOUT_MS);
+  const status = await run(SET_SCRIPT, [MARKDOWN_CONTENT_TYPE, APP_BUNDLE_ID]);
   if (await opensMarkdown(run)) return true;
   if (status !== "0") return false;
-  for (let waited = 0; waited < SETTLE_TIMEOUT_MS; waited += SETTLE_POLL_MS) {
-    await wait(SETTLE_POLL_MS);
+  for (let waited = 0; waited < CONFIRM_TIMEOUT_MS; waited += CONFIRM_POLL_MS) {
+    await wait(CONFIRM_POLL_MS);
     if (await opensMarkdown(run)) return true;
   }
   return false;
