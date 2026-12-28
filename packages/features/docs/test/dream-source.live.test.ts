@@ -188,7 +188,11 @@ describe.skipIf(!URL || !KEY)("what a run of the dream reads (live)", () => {
     await begin();
     const row = { vault_id: vault.id, finding_id: "f1", kind: "conflict", doc_id: a, quote: "The office is Riga.", other_id: b, other_quote: "The office is Oslo.", reason: "They differ.", state: "open" };
     expect((await db().from("dream_findings").insert(row)).error).toBeNull();
-    expect((await read(b)).body.findings).toEqual([{ id: "f1", reason: "They differ.", quote: "The office is Oslo.", other: { id: a, quote: "The office is Riga." } }]);
+    expect((await read(b)).body.findings).toEqual([{ id: "f1", reason: "They differ.", quote: "The office is Oslo.", other: { id: a, quote: "The office is Riga." }, newer: null }]);
+    // Where one replaced the other, each is told which.
+    expect((await db().from("dream_findings").update({ kind: "outdated" }).eq("vault_id", vault.id)).error).toBeNull();
+    const newer = async (id: string) => (await read(id)).body.findings?.map((f) => f.newer);
+    expect([await newer(a), await newer(b)]).toEqual([["other"], ["this"]]);
     expect((await read(b, "?lines=1")).body).not.toHaveProperty("findings");
     // Not one with a document the run may not read any more.
     await S.setDocumentPath(a, "Private/A.md");

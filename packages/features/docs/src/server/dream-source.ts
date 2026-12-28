@@ -49,8 +49,8 @@ export interface DreamSourceFile {
   /** Names this text, to read it again once the file has changed. */
   version: string;
   updatedAt: string;
-  /** The disagreements found on earlier runs that are still open, for a document read whole, as it is now. */
-  findings?: { id: string; reason: string; quote: string; other: { id: string; quote: string } }[];
+  /** The disagreements found on earlier runs that are still open, for a document read whole, as it is now. `newer`: which document replaced the other, or null when nothing says so. */
+  findings?: { id: string; reason: string; quote: string; other: { id: string; quote: string }; newer: "this" | "other" | null }[];
 }
 
 export interface DreamSourceAsk {
@@ -167,7 +167,7 @@ export async function readDreamSource(vaultId: string, id: string, ask: DreamSou
 
 /** What is open about a document. The run may read the other one too: `conflictsOf` gives no others. */
 async function openIn(vaultId: string, docId: string): Promise<DreamSourceFile["findings"]> {
-  return (await conflictsOf(docId)).filter((c) => c.vaultId === vaultId).map((c) => ({ id: c.id, reason: c.reason, quote: c.mine.quote, other: { id: c.other.docId, quote: c.other.quote } }));
+  return (await conflictsOf(docId)).filter((c) => c.vaultId === vaultId).map((c) => ({ id: c.id, reason: c.reason, quote: c.mine.quote, other: { id: c.other.docId, quote: c.other.quote }, newer: c.newer }));
 }
 
 const fingerprint = (text: string) => createHash("sha256").update(text).digest("hex").slice(0, 16);
