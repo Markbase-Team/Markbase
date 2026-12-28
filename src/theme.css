@@ -161,6 +161,24 @@
   --tw-prose-counters: var(--muted-foreground);
 }
 
+/* A scrollbar that stays out of the way: slim, with no track, and drawn only
+ * while the list is pointed at, dragged, or reached with the keyboard. The bar
+ * keeps its room while it is not drawn, so the rows never change width.
+ *
+ * Set with the standard properties, not ::-webkit-scrollbar: Chromium ignores
+ * the latter beside them, and styling it would make a trackpad's overlay bar
+ * take up room. Hidden only where something can point at it, and never from
+ * someone who asked for more contrast. */
+@utility quiet-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in oklab, var(--muted-foreground) 50%, transparent) transparent;
+  @media (hover: hover) and (not (prefers-contrast: more)) {
+    &:not(:hover, :active, :focus-visible, :has(:focus-visible)) {
+      scrollbar-color: transparent transparent;
+    }
+  }
+}
+
 /* The guided tour's pointer (tour-pointer.tsx): the cursor leans towards what
  * to click, and a ring leaves it, together. */
 @keyframes tour-nudge {
