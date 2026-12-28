@@ -7,7 +7,8 @@ import { configureSupabase } from "@markbase/server/supabase";
 import { CALLER_HEADER, serializeCaller, type Caller } from "@markbase/shared/auth";
 import type { MarkdreamMemory, MarkdreamResult, MarkdreamRun, MarkdreamTarget } from "../src/server/markdream";
 import type { Endpoint } from "../src/handlers/define";
-import { flagFor, unlimitedDreams } from "./unlimited-dreams";
+import { DREAMED_A_MONTH } from "@markbase/shared/pricing";
+import { flagFor, limitRuns, unlimitedDreams } from "./unlimited-dreams";
 
 // A dream from outside, the way a developer with a key runs one: make a vault,
 // put documents in it, start a run, follow it, and read what it changed, what
@@ -29,10 +30,10 @@ describe.skipIf(!URL_ || !KEY)("a vault's runs, findings and pages (live)", () =
   const before = Object.fromEntries(["MARKDREAM_URL", ...Object.keys(settings)].map((name) => [name, process.env[name]]));
 
   /** Markdream's runs, and the key each was started with. */
-  const runs = new Map<string, MarkdreamRun & { key: string }>();
-  const markdream = (method: string, id: string | undefined, body: { source?: { key: string } }): [number, object?] => {
+  const runs = new Map<string, MarkdreamRun & { key: string; agent?: { limit: number } }>();
+  const markdream = (method: string, id: string | undefined, body: { source?: { key: string }; agent?: { limit: number } }): [number, object?] => {
     if (method === "POST") {
-      const run = { id: crypto.randomUUID(), status: "queued", progress: null, error: null, counts: null, cost: null, result: null, key: body.source!.key } as const;
+      const run = { id: crypto.randomUUID(), status: "queued", progress: null, error: null, counts: null, cost: null, result: null, key: body.source!.key, agent: body.agent } as const;
       runs.set(run.id, run);
       return [201, run];
     }
@@ -132,7 +133,7 @@ describe.skipIf(!URL_ || !KEY)("a vault's runs, findings and pages (live)", () =
     const dev = await developer({ Policy: "Refunds take 30 days.", FAQ: "Refunds take 14 days.\n\nWe are in Riga.", Office: "We are in Oslo." });
     // Nothing but what the developer put there.
     expect((await call(H.listDocsEndpoint, dev.me, {}, undefined, `?vault=${dev.id}`)).body.docs).toHaveLength(3);
-    expect((await dev.at(H.listRunsEndpoint)).body).toEqual({ available: true, starts: true, automatic: false, credit: { state: "open", left: 1, total: 1, ends_at: expect.any(String) }, runs: [] });
+    expect((await dev.at(H.listRunsEndpoint)).body).toEqual({ available: true, starts: true, automatic: false, credit: { state: "open", left: 1, total: 1, ends_at: expect.any(String) }, monthly: null, runs: [] });
 
     const started = await dev.start();
     expect(started).toEqual({ status: 202, body: { id: expect.any(String), status: "running" } });
@@ -303,7 +304,7 @@ describe.skipIf(!URL_ || !KEY)("a vault's runs, findings and pages (live)", () =
       const dev = await developer({ Policy: "Refunds take 30 days." });
       vi.stubEnv("MARKDREAM_URL", "");
       try {
-        expect((await dev.at(H.listRunsEndpoint)).body).toEqual({ available: false, starts: false, automatic: null, credit: null, runs: [] });
+        expect((await dev.at(H.listRunsEndpoint)).body).toEqual({ available: false, starts: false, automatic: null, credit: null, monthly: null, runs: [] });
         const { id: run, source } = (await own(dev)).body;
         expect((await call(H.dreamResultEndpoint, source.key, {}, { run, error: "The model did not answer." })).body).toEqual({ saved: true });
         expect((await dev.at(H.listRunsEndpoint)).body).toMatchObject({ available: true, starts: false, runs: [{ id: run, status: "failed" }] });
@@ -403,6 +404,106 @@ describe.skipIf(!URL_ || !KEY)("a vault's runs, findings and pages (live)", () =
     expect((await dev.read(run)).body.status).toBe("completed");
   }, 60_000);
 
+  it("goes by the limit the database has when it starts", async () => {
+    const dev = await developer({ A: "one" });
+    const putBack = await unlimitedDreams(admin, dev.ownerId);
+    const limitBack = await limitRuns(admin, 0.75);
+    try {
+      const asked = async () => {
+        const { id } = (await dev.start()).body;
+        const { agent } = runs.get(id)!;
+        await dev.at(H.stopRunEndpoint, { run: id });
+        return agent;
+      };
+      expect(await asked()).toEqual({ limit: 0.75 });
+      await limitRuns(admin, 2);
+      expect(await asked()).toEqual({ limit: 2 });
+      await limitRuns(admin, null);
+      expect(await asked()).toBeUndefined();
+    } finally {
+      await limitBack();
+      await putBack();
+    }
+  }, 60_000);
+
+  describe("on a plan's monthly documents", () => {
+    /** An account with this many documents left of Pro's month. */
+    async function onPro(left: number, documents: Record<string, string>) {
+      const dev = await developer(documents);
+      const plan = await admin.from("user_plans").insert({ user_id: dev.ownerId, plan: "pro", since: new Date(Date.now() - 60_000).toISOString() });
+      if (plan.error) throw plan.error;
+      const spent = await admin.schema("docs").from("dream_runs").insert({ id: crypto.randomUUID(), owner_id: dev.ownerId, status: "completed", monthly_documents: DREAMED_A_MONTH.pro - left });
+      if (spent.error) throw spent.error;
+      // Its credit is over.
+      const run = await admin.schema("docs").from("dream_runs").insert({ id: crypto.randomUUID(), owner_id: dev.ownerId, status: "completed", free: true, cost: 100 });
+      if (run.error) throw run.error;
+      const monthly = async () => (await dev.at(H.listRunsEndpoint)).body.monthly.left as number;
+      const listed = async (run: string) => ((await call(H.dreamChangesEndpoint, runs.get(run)!.key)).body.files as { id: string }[]).map((f) => f.id);
+      const end = async (run: string, done: string[], over = {}) => {
+        finish(run, {});
+        runs.get(run)!.result = { pages: [], findings: [], failed: [], settled: [], done, endedBy: null, ...over };
+        return (await dev.read(run)).body;
+      };
+      return { ...dev, monthly, listed, end };
+    }
+    const five = Object.fromEntries(["A", "B", "C", "D", "E"].map((t) => [t, `This is ${t}.`]));
+
+    it("reads no more than are left, counts what it was through with, and leaves the rest for the next month", async () => {
+      const dev = await onPro(3, five);
+      const { id: first } = (await dev.start()).body;
+      const list = await dev.listed(first);
+      expect(list).toHaveLength(3);
+      // One it did not get to is not counted, and is read next.
+      expect(await dev.end(first, list.slice(0, 2), { endedBy: "limit" })).toMatchObject({ status: "completed", ended_by: "limit" });
+      expect(await dev.monthly()).toBe(1);
+
+      const { id: second } = (await dev.start()).body;
+      const next = await dev.listed(second);
+      expect(next).toEqual([list[2]]);
+      await dev.end(second, next);
+      expect(await dev.monthly()).toBe(0);
+      expect(await dev.start()).toMatchObject({ status: 402, body: { code: "month_used", renews_at: (await dev.at(H.listRunsEndpoint)).body.monthly.renews_at } });
+
+      // The month after: the whole amount, and the documents that waited.
+      const { error } = await admin.schema("docs").from("dream_runs").update({ started_at: "2026-01-01T00:00:00Z" }).eq("owner_id", dev.ownerId);
+      if (error) throw error;
+      expect(await dev.monthly()).toBe(DREAMED_A_MONTH.pro);
+      const { id: third } = (await dev.start()).body;
+      const rest = await dev.listed(third);
+      expect([...list, ...rest].sort()).toEqual(Object.values(dev.docs).sort());
+      await dev.end(third, rest);
+      expect(await dev.start()).toMatchObject({ status: 409, body: { code: "nothing_new" } });
+    }, 60_000);
+
+    it("counts nothing for private or deleted documents, or a run that failed, and what a stopped one had read", async () => {
+      const dev = await onPro(10, five);
+      await call(H.renameDocEndpoint, { via: "session", ownerId: dev.ownerId, email: "d@example.com" } as Caller, { id: dev.docs.A }, { path: "Private/A.md" });
+      const { id: failed } = (await dev.start()).body;
+      Object.assign(runs.get(failed)!, { status: "failed", error: "No model." });
+      expect((await dev.read(failed)).body.status).toBe("failed");
+      expect(await dev.monthly()).toBe(10);
+
+      const { id: stopped } = (await dev.start()).body;
+      Object.assign(runs.get(stopped)!, { status: "running", cost: 0.1, progress: { stage: "dream", done: 3, total: 5 } });
+      expect((await dev.at(H.stopRunEndpoint, { run: stopped })).status).toBe(200);
+      // One of the five on its list was private.
+      expect(await dev.monthly()).toBe(8);
+
+      const { id: run } = (await dev.start()).body;
+      await S.deleteDocument(dev.docs.B);
+      await dev.end(run, Object.values(dev.docs));
+      expect(await dev.monthly()).toBe(5);
+    }, 60_000);
+
+    it("of the fixed steps, counts what they say they read", async () => {
+      const dev = await onPro(10, five);
+      const { id: run } = (await dev.start()).body;
+      finish(run, {});
+      await dev.read(run);
+      expect(await dev.monthly()).toBe(8);
+    }, 60_000);
+  });
+
   describe("without the flag that lifts it", () => {
     let dev: Awaited<ReturnType<typeof developer>>;
     beforeEach(async () => {
@@ -457,11 +558,14 @@ describe.skipIf(!URL_ || !KEY)("a vault's runs, findings and pages (live)", () =
     }, 60_000);
 
     it("starts none once the day's money may be spent, over all accounts", async () => {
-      process.env.MARKDREAM_DAILY_LIMIT = "2";
+      // Two that are going, each of which may cost all that a run may.
+      const limitBack = await limitRuns(admin, 0.5);
+      process.env.MARKDREAM_DAILY_LIMIT = "1";
       try {
         for (let i = 0; i < 2; i++) expect((await (await developer({ A: "one" })).start()).status).toBe(202);
         expect(await dev.start()).toMatchObject({ status: 429, body: { code: "too_many_today" } });
       } finally {
+        await limitBack();
         delete process.env.MARKDREAM_DAILY_LIMIT;
       }
     }, 60_000);

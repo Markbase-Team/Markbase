@@ -8,10 +8,10 @@ import { DREAM_FOLDER, getMarkdown, type DreamStatus } from "@markbase/shared/do
 import { linesOf } from "@markbase/shared/docs/markdown";
 import { readDocCrdt } from "./doc-crdt";
 import { applyFindings, dropConflictsFor, retrySkippedConflicts } from "./conflicts";
-import { doneWithChanges, forgetOwnChanges, keepChanges, leftOfChanges, takeChanges } from "./dream-changes";
+import { doneWithChanges, forgetOwnChanges, documentsOnList, hasChanges, keepChanges, leftOfChanges, takeAtMost, takeChanges } from "./dream-changes";
 import { deleteDreamPage, documentsToDream, dreamFiles, movedOutOfKnowledge, movedPage, saveDreamPage } from "./dream-files";
 import { memoryWithout } from "./dream-memory";
-import { addToRun, endRun, isSecondRun, mayRun, newRunNotes, noteCost, noteRun, type RunNotes, type RunRefusal } from "./dream-runs";
+import { addToRun, endRun, isMonthly, isSecondRun, mayRun, newRunNotes, noteCost, noteDocuments, noteRun, type RunNotes, type RunRefused } from "./dream-runs";
 import { isUuid } from "./dream-source";
 import { listVaultPeople } from "./vault-team";
 import { getVault, type VaultRow } from "./vaults";
@@ -32,6 +32,9 @@ import { markdream, markdreamConfigured, MarkdreamError, type MarkdreamAgentResu
 // their run found, saved the same way.
 
 const db = () => supabase.schema("docs");
+
+/** Why a run did not start. `nothing_new`: nothing changed since the last one, so its owner's month is not spent on it. */
+export type StartRefused = { refused: "nothing_to_read" | "nothing_new" | Exclude<RunRefused["refused"], "month_used"> } | { refused: "month_used"; until: string };
 
 /** Documents asked about at a time. */
 const CHUNK = 50;
@@ -120,7 +123,7 @@ export async function vaultOfReadKey(key: string): Promise<string | null> {
  * Start a run for a vault. `url` is where this instance answers the run's
  * reads. A run in progress is left to go on (`already`).
  */
-export async function startDream(vault: VaultRow, url: string): Promise<{ run: string; already: boolean } | { refused: "nothing_to_read" | RunRefusal }> {
+export async function startDream(vault: VaultRow, url: string): Promise<{ run: string; already: boolean } | StartRefused> {
   const made = await db().from("dreams").upsert({ vault_id: vault.id }, { onConflict: "vault_id", ignoreDuplicates: true });
   if (made.error) throw made.error;
   const dream = (await dreamOf(vault.id))!;
@@ -133,8 +136,10 @@ export async function startDream(vault: VaultRow, url: string): Promise<{ run: s
     await checkDream(allowed.vaultId);
     allowed = await mayRun(vault.owner_id);
   }
-  if ("refused" in allowed) return { refused: allowed.refused };
+  if ("refused" in allowed) return allowed.refused === "month_used" ? allowed : { refused: allowed.refused };
+  if (allowed.from === "month" && !(await hasChanges(vault.id))) return { refused: "nothing_new" };
   await prepare(vault.id, known);
+  if (allowed.documents !== null) await takeAtMost(vault.id, allowed.documents);
   let runId: string;
   try {
     runId = (await markdream.start(vault.id, { url, key: await readKey(vault.id) }, dream.memory, allowed.most)).id;
@@ -146,9 +151,8 @@ export async function startDream(vault: VaultRow, url: string): Promise<{ run: s
   }
   const { error } = await db().from("dreams").update({ run_id: runId, agent: null, error: null, saving_at: null, started_at: new Date().toISOString() }).eq("vault_id", vault.id);
   if (error) throw error;
-  const onCredit = allowed.most !== null;
-  await noteRun(runId, vault, onCredit);
-  if (onCredit && (await isSecondRun(vault.owner_id, runId)) && (await stopDream(vault.id, runId, 0))) {
+  await noteRun(runId, vault, allowed.from);
+  if (allowed.from !== null && (await isSecondRun(vault.owner_id, runId)) && (await stopDream(vault.id, runId, 0))) {
     await keepChanges(vault.id);
     return { refused: "other_run_going" };
   }
@@ -184,7 +188,7 @@ export async function startOwnDream(vault: VaultRow): Promise<{ run: string; key
   try {
     await prepare(vault.id, known);
     const key = await readKey(vault.id);
-    await noteRun(run, vault, false);
+    await noteRun(run, vault, null);
     return { run, key };
   } catch (e) {
     await db().from("dreams").update({ run_id: null, read_key: null, started_at: dream.started_at }).eq("vault_id", vault.id).eq("run_id", run);
@@ -211,6 +215,7 @@ export async function stopDream(vaultId: string, runId: string, cost?: number): 
   try {
     // The owner's own run hears of it when its key stops working.
     if (!isOwn(dream)) await markdream.drop(vaultId, runId);
+    if (cost === undefined && run?.progress) await countStopped(vaultId, runId, run.progress);
     const spent = run?.cost != null && run.status === "running" ? run.cost + CUT_OFF_REQUEST : run?.cost;
     await endRun(runId, { status: "stopped", error: null, cost: cost ?? spent ?? undefined });
     const { error } = await db().from("dreams").update({ run_id: null, read_key: null, error: null, finished_at: new Date().toISOString() }).eq("vault_id", vaultId).eq("run_id", runId);
@@ -219,6 +224,26 @@ export async function stopDream(vaultId: string, runId: string, cost?: number): 
     await letGo(vaultId, claim);
   }
   return true;
+}
+
+/**
+ * What a run that is stopped counts of its owner's month: the documents it was
+ * through with. Its progress is over its whole list, so what else is on the
+ * list is taken to be done first: we would rather count too few.
+ */
+async function countStopped(vaultId: string, runId: string, progress: NonNullable<MarkdreamRun["progress"]>): Promise<void> {
+  if (!(await isMonthly(runId))) return;
+  const documents = (await documentsOnList(vaultId)).length;
+  // The later stages of the fixed steps come after everything was read.
+  const read = progress.stage === "dream" ? progress.done - Math.max(0, progress.total - documents) : documents;
+  await noteDocuments(runId, Math.min(documents, read));
+}
+
+/** Count what a run read of its owner's month: the documents on its list that it is through with. The fixed steps do not say which, only how many. */
+async function countRead(vaultId: string, runId: string, { result, counts }: EndedRun): Promise<void> {
+  if (!result || !(await isMonthly(runId))) return;
+  const done = "done" in result ? new Set(result.done) : null;
+  await noteDocuments(runId, done ? (await documentsOnList(vaultId)).filter((id) => done.has(id)).length : (counts?.read ?? 0));
 }
 
 /** Before a vault is deleted: a run of its dream that is going stops, and what it cost is noted, which nobody could ask for later. */
@@ -427,6 +452,7 @@ async function saveRun(dream: DreamRow, runId: string, run: EndedRun | null): Pr
   const claim = await claimSaving(vaultId, runId);
   if (!claim) return false;
   try {
+    if (run) await countRead(vaultId, runId, run);
     const notes = newRunNotes();
     let saved: { memory: MarkdreamMemory | null } | null;
     try {

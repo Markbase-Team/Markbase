@@ -1343,7 +1343,7 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "skill": {
       "whenToUse": "To see when the dream last read a vault, whether a run is going, and how much each changed.",
       "input": "(nothing)",
-      "output": "{ available, starts, credit: { state: open | used | over, left, total (dollars), ends_at } | null, automatic: does it dream by itself at night | null, runs: [{ id, status: running | completed | failed | stopped, error, ended_by, started_at, ended_at, documents_read, pages_changed, findings: { new, resolved } }] }",
+      "output": "{ available, starts, credit: { state: open | used | over, left, total (dollars), ends_at } | null, monthly: { plan: pro | team, left, total (documents), renews_at } | null, automatic: does it dream by itself at night | null, runs: [{ id, status: running | completed | failed | stopped, error, ended_by, started_at, ended_at, documents_read, pages_changed, findings: { new, resolved } }] }",
       "example": "curl -s -H \"$AUTH\" -H \"$CLIENT\" \"$BASE/vaults/$VAULT_ID/runs\" | jq '.runs[0]'"
     }
   },
@@ -1384,7 +1384,7 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
         "name": "automatic",
         "type": "boolean",
         "required": true,
-        "description": "Dream by itself at night, when something changed. It uses the owner's credit."
+        "description": "Dream by itself at night, when something changed. It uses the owner's monthly documents or credit."
       },
       {
         "name": "time_zone",
@@ -1444,7 +1444,7 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "path": "/me/dream-credit",
     "capability": null,
     "scope": "read",
-    "summary": "The account's credit for dreams, and what each dream took from it",
+    "summary": "The account's credit and monthly documents for dreams, and what each dream took from them",
     "humanOnly": true,
     "why": "What the app's Settings shows of the person's credit; an agent reads it with docs_listRuns."
   },

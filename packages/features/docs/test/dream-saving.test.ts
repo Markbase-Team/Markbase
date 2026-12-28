@@ -113,7 +113,8 @@ describe("saving a run", () => {
     ["what is left of it", 1],
     ["taking off what it wrote itself", 2],
   ])("fails, and lets go, when the database refuses %s", async (_step, at) => {
-    answers.push(...Array.from({ length: at }, () => ok([])), refused);
+    // First, that no month pays for the run.
+    answers.push(ok([]), ...Array.from({ length: at }, () => ok([])), refused);
     await expect(checkDream("v")).rejects.toThrow("refused");
     expect(ended()).toEqual([]);
     expect(released()).toBe(true);
@@ -132,8 +133,8 @@ describe("saving a run", () => {
     [["a", "b"], "2 documents could not be read. The next run tries again."],
   ])("says what could not be read", async (ids, reason) => {
     run.result!.failed = ids.map((id) => ({ id, error: "x" }));
-    // The list of changes: done, what is left of it, and the dream's own taken off. The run and the dream end, and letting go.
-    answers.push(ok({}), ok([]), ok({}), ok({}), ok({}), ok({}), ok({ ...DREAM, run_id: null, error: reason, finished_at: "t1" }));
+    // That no month pays for the run. The list of changes: done, what is left of it, and the dream's own taken off. The run and the dream end, and letting go.
+    answers.push(ok([]), ok({}), ok([]), ok({}), ok({}), ok({}), ok({}), ok({ ...DREAM, run_id: null, error: reason, finished_at: "t1" }));
     expect(await checkDream("v")).toEqual({ state: "idle", finishedAt: "t1", error: reason });
     expect(ended()).toMatchObject([{ run_id: null, read_key: null, memory, error: reason }]);
   });
@@ -145,8 +146,8 @@ describe("saving a run", () => {
     run.result = { pages: [], findings: [], settled: [], done: ["d1", "p1"], failed: [], endedBy };
     answers[0] = ok({ ...DREAM, memory });
     const page = Array.from({ length: 1000 }, (_, i) => ({ doc_id: `x${i}`, page_id: null }));
-    // The list of changes, in two parts. Then as for any run.
-    answers.push(ok(page), ok([{ doc_id: "d1", page_id: null }, { doc_id: "f1", page_id: "p1" }, { doc_id: "f2", page_id: "p2" }]), ok({}), ok([]), ok({}), ok({}), ok({}), ok({}), ok({ ...DREAM, run_id: null, error: reason, finished_at: "t1" }));
+    // That no month pays for the run, and the list of changes, in two parts. Then as for any run.
+    answers.push(ok([]), ok(page), ok([{ doc_id: "d1", page_id: null }, { doc_id: "f1", page_id: "p1" }, { doc_id: "f2", page_id: "p2" }]), ok({}), ok([]), ok({}), ok({}), ok({}), ok({}), ok({ ...DREAM, run_id: null, error: reason, finished_at: "t1" }));
     expect(await checkDream("v")).toMatchObject({ state: "idle", error: reason });
     const [, , args] = calls.find(([name]) => name === "rpc")!;
     expect((args as { failed: string[] }).failed).toEqual([...page.map((c) => c.doc_id), "f2"]);

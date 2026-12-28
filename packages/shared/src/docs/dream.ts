@@ -84,6 +84,8 @@ export interface DreamRuns {
   starts: boolean;
   /** The caller's credit for dreams. Null where there is none to tell of: no limit, not their vault, or no runs here. */
   credit: DreamCredit | null;
+  /** What the caller's plan has left of this month. Null where there is none to tell of. While it lasts, dreams take from it and not from the credit. */
+  monthly: DreamMonth | null;
   /** Does the vault dream by itself at night, when something changed? Null where that is not the caller's to set, or there are no runs here. */
   automatic: boolean | null;
   runs: DreamRunSummary[];
@@ -103,14 +105,25 @@ export interface DreamCredit {
   ends_at: string;
 }
 
-/** An account's credit, and what each dream took from it, newest first: what Settings shows. */
+/** The documents that a plan's dreams read in a month. A new or changed one counts each time a dream reads it. */
+export interface DreamMonth {
+  plan: "pro" | "team";
+  left: number;
+  total: number;
+  /** When the next month begins, with the whole amount. What was left is not added to it. */
+  renews_at: string;
+}
+
+/** An account's credit and month, and what each dream took from them, newest first: what Settings shows. */
 export interface DreamSpending {
   /** Null where there is none to tell of: no dreams here, or no limit. */
   credit: DreamCredit | null;
+  /** As in DreamRuns. */
+  monthly: DreamMonth | null;
   /** The vaults of theirs with something of their own for a dream to read, while they have yet to be told of dreams: the app tells everyone once. Null when there is nothing to tell. */
   introduce: string[] | null;
-  /** `charged`: in dollars, as the credit is. `vault`: null once it is deleted. */
-  dreams: { id: string; vault: string | null; started_at: string; status: DreamRunStatus; charged: number }[];
+  /** `charged`: in dollars, as the credit is. `documents`: what it counted of the month, null for one on the credit. `vault`: null once it is deleted. */
+  dreams: { id: string; vault: string | null; started_at: string; status: DreamRunStatus; charged: number; documents: number | null }[];
 }
 
 /** A passage a finding is about, or a whole document when `anchor` is null. */

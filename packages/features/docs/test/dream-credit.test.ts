@@ -1,13 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { AccountPlan } from "@markbase/shared/plans";
+import { planMonth } from "@markbase/shared/plans";
 import type { CreditRun } from "../src/server/dream-runs";
 
 // An account's credit for dreams: given once, for a week, over all its vaults,
 // and a limit on what all accounts together may cost in a day.
 
-type Row = CreditRun & { owner_id: string; started_at: string; vaults?: { name: string } | null };
+type Row = CreditRun & { owner_id: string; started_at: string; free: boolean; monthly_documents: number | null; vaults?: { name: string } | null };
 let rows: Row[] = [];
 let flags: string[] = [];
 let madeAt = new Date();
+/** The most one run may spend. */
+let limit: number | null = null;
+let plan: AccountPlan | null = null;
 
 /** The account's vaults, by whether a dream could read something in each, and whether it has yet to be told of dreams. */
 let vaults: Record<string, boolean> = {};
@@ -18,7 +23,8 @@ function query() {
   let found = [...rows];
   const q = {
     select: () => q,
-    eq: (column: string, value: unknown) => ((found = column === "free" ? found : found.filter((r) => r[column as keyof Row] === value)), q),
+    or: () => ((found = found.filter((r) => r.free || r.monthly_documents !== null)), q),
+    eq: (column: string, value: unknown) => ((found = found.filter((r) => r[column as keyof Row] === value)), q),
     gt: (_: string, value: string) => ((found = found.filter((r) => r.started_at > value)), q),
     order: (column: "started_at" | "id") => (column === "started_at" && found.sort((a, b) => a.started_at.localeCompare(b.started_at) || a.id.localeCompare(b.id)), q),
     limit: () => q,
@@ -28,15 +34,18 @@ function query() {
 }
 vi.mock("@markbase/server/supabase", () => ({ supabase: { schema: () => ({ from: query }) } }));
 vi.mock("@markbase/server/flags", () => ({ flagsFor: async () => flags }));
+vi.mock("../src/server/dream-limit", () => ({ runLimit: async () => limit }));
+vi.mock("@markbase/server/db/plans", () => ({ paidPlanOf: async () => plan }));
 vi.mock("../src/server/users", () => ({ accountMadeAt: async () => madeAt, awaitsDreamIntro: async () => untold }));
 vi.mock("../src/server/vaults", () => ({ listVaultsForUser: async () => Object.keys(vaults).map((id) => ({ id })) }));
 vi.mock("../src/server/dream-files", () => ({ hasFilesToDream: async (id: string) => vaults[id] }));
 
-const { creditLeft, creditOf, isSecondRun, mayRun, spendingOf } = await import("../src/server/dream-runs");
+const { allowanceOf, creditLeft, isSecondRun, mayRun, spendingOf } = await import("../src/server/dream-runs");
+const creditOf = async (id: string) => (await allowanceOf(id)).credit;
 
 const DAY = 24 * 60 * 60_000;
 const ago = (days: number) => new Date(Date.now() - days * DAY);
-const run = (over: Partial<Row> = {}): Row => ({ id: "r1", vault_id: "v1", status: "completed", cost: 0.25, owner_id: "me", started_at: ago(0.1).toISOString(), ...over });
+const run = (over: Partial<Row> = {}): Row => ({ id: "r1", vault_id: "v1", status: "completed", cost: 0.25, owner_id: "me", free: true, monthly_documents: null, started_at: ago(0.1).toISOString(), ...over });
 
 beforeEach(() => {
   rows = [];
@@ -44,15 +53,16 @@ beforeEach(() => {
   vaults = {};
   untold = true;
   madeAt = ago(1);
+  plan = null;
   vi.stubEnv("MARKDREAM_CREDIT", "1");
   vi.stubEnv("MARKDREAM_RATE", "1");
   vi.stubEnv("MARKDREAM_DAILY_LIMIT", "");
-  vi.stubEnv("MARKDREAM_AGENT_LIMIT", "");
+  limit = null;
   vi.stubEnv("MARKDREAM_LIVE_SINCE", "2026-01-01");
 });
 
 describe("what is left of a credit", () => {
-  const price = { credit: 1, rate: 1, daily: 5, run: 1, since: new Date("2026-01-01") };
+  const price = { credit: 1, rate: 1, daily: 5, since: new Date("2026-01-01") };
   const left = (...runs: Partial<Row>[]) => creditLeft(price, madeAt, runs.map(run)).left;
 
   it("is what the runs did not cost, in whichever vault, and also once a vault is gone", () => {
@@ -91,9 +101,9 @@ it("gives $25 for a week from the sign-up, or from the go-live day to an account
 
 describe("may an account start a dream", () => {
   it("with what is left, until it is used up or over", async () => {
-    expect(await mayRun("me")).toEqual({ most: 1 });
+    expect(await mayRun("me")).toEqual({ from: "credit", most: 1, documents: null });
     rows = [run()];
-    expect(await mayRun("me")).toEqual({ most: 0.75 });
+    expect(await mayRun("me")).toEqual({ from: "credit", most: 0.75, documents: null });
     expect(await creditOf("me")).toEqual({ state: "open", left: 0.75, total: 1, ends_at: new Date(madeAt.getTime() + 7 * DAY).toISOString() });
     // Too little is left to read a document with.
     rows.push(run({ id: "r2", cost: 0.71 }));
@@ -109,17 +119,17 @@ describe("may an account start a dream", () => {
   it("charges a run at the rate, and tells the owner nothing of what it cost", async () => {
     vi.stubEnv("MARKDREAM_CREDIT", "6");
     vi.stubEnv("MARKDREAM_RATE", "3");
-    expect(await mayRun("me")).toEqual({ most: 2 });
+    expect(await mayRun("me")).toEqual({ from: "credit", most: 2, documents: null });
     rows = [run({ cost: 0.5 })];
     expect(await creditOf("me")).toEqual({ state: "open", left: 4.5, total: 6, ends_at: expect.any(String) });
-    expect(await mayRun("me")).toEqual({ most: 1.5 });
+    expect(await mayRun("me")).toEqual({ from: "credit", most: 1.5, documents: null });
   });
 
   it("without a limit, for one the flag names", async () => {
     flags = ["unlimited-dreams"];
     rows = [run({ cost: 5 })];
     madeAt = ago(100);
-    expect(await mayRun("me")).toEqual({ most: null });
+    expect(await mayRun("me")).toEqual({ from: null, most: null, documents: null });
     expect(await creditOf("me")).toBeNull();
   });
 
@@ -134,18 +144,18 @@ describe("may an account start a dream", () => {
   it("for no more than is left of the day, over all accounts", async () => {
     vi.stubEnv("MARKDREAM_DAILY_LIMIT", "3");
     rows = [run({ id: "a", owner_id: "a", cost: 1.3 })];
-    expect(await mayRun("me")).toEqual({ most: 1 });
+    expect(await mayRun("me")).toEqual({ from: "credit", most: 1, documents: null });
     // One that is going, whatever it has cost so far, or was stopped at an unknown cost may cost all it could. One that failed at once cost nothing.
     rows.push(run({ id: "b", owner_id: "b", status: "running", cost: 0.1 }), run({ id: "c", owner_id: "c", status: "failed", cost: null }));
-    expect(await mayRun("me")).toEqual({ most: expect.closeTo(0.7) });
+    expect(await mayRun("me")).toEqual({ from: "credit", most: expect.closeTo(0.7), documents: null });
     rows.push(run({ id: "d", owner_id: "d", status: "stopped", cost: null }));
     expect(await mayRun("me")).toEqual({ refused: "too_many_today" });
     // What an agent may cost is less.
-    vi.stubEnv("MARKDREAM_AGENT_LIMIT", "0.5");
-    expect(await mayRun("me")).toEqual({ most: expect.closeTo(0.7) });
-    vi.stubEnv("MARKDREAM_AGENT_LIMIT", "");
+    limit = 0.5;
+    expect(await mayRun("me")).toEqual({ from: "credit", most: expect.closeTo(0.7), documents: null });
+    limit = null;
     rows[1].started_at = ago(1.1).toISOString();
-    expect(await mayRun("me")).toEqual({ most: expect.closeTo(0.7) });
+    expect(await mayRun("me")).toEqual({ from: "credit", most: expect.closeTo(0.7), documents: null });
   });
 });
 
@@ -157,12 +167,12 @@ describe("what the app shows of a credit", () => {
     const spending = await spendingOf("me");
     expect(spending.credit?.left).toBe(5);
     expect(spending.dreams.map((d) => [d.vault, d.status, d.charged])).toEqual([["Work", "completed", 1], [null, "running", 0]]);
-    expect(Object.keys(spending.dreams[0]).sort()).toEqual(["charged", "id", "started_at", "status", "vault"]);
+    expect(Object.keys(spending.dreams[0]).sort()).toEqual(["charged", "documents", "id", "started_at", "status", "vault"]);
   });
 
   it("is nothing for an account with no limit", async () => {
     flags = ["unlimited-dreams"];
-    expect(await spendingOf("me")).toEqual({ credit: null, introduce: null, dreams: [] });
+    expect(await spendingOf("me")).toEqual({ credit: null, monthly: null, introduce: null, dreams: [] });
   });
 
   it("names the vaults to offer a dream of, to an account not told yet, while it has a credit and no dream", async () => {
@@ -179,5 +189,60 @@ describe("what the app shows of a credit", () => {
     rows = [];
     madeAt = ago(8);
     expect(await offered()).toBeNull();
+  });
+});
+
+describe("the documents of a plan's month", () => {
+  const month = (over: Partial<Row> = {}) => run({ free: false, monthly_documents: 50, ...over });
+  beforeEach(() => {
+    plan = { plan: "pro", people: 1, since: ago(10) };
+    madeAt = ago(100);
+  });
+
+  it("are what the pricing page says: 200 for Pro, and 300 for each person of a Team, from 2", async () => {
+    const total = async () => (await allowanceOf("me")).monthly?.total;
+    expect(await total()).toBe(200);
+    plan = { plan: "team", people: 1, since: ago(10) };
+    expect(await total()).toBe(600);
+    plan.people = 5;
+    expect(await total()).toBe(1500);
+  });
+
+  it("are spent by its runs in any vault this month, and are whole again the next, with nothing carried over", async () => {
+    rows = [month(), month({ id: "r2", vault_id: null, monthly_documents: 30 }), month({ id: "old", monthly_documents: 199, started_at: ago(11).toISOString() }), month({ id: "theirs", owner_id: "you" })];
+    expect(await allowanceOf("me")).toEqual({ credit: null, monthly: { plan: "pro", left: 120, total: 200, renews_at: planMonth(plan!.since).until.toISOString() } });
+    expect(await mayRun("me")).toEqual({ from: "month", most: 1, documents: 120 });
+  });
+
+  it("pause dreams when they are used up, and say until when", async () => {
+    rows = [month({ monthly_documents: 200 })];
+    expect(await mayRun("me")).toEqual({ refused: "month_used", until: planMonth(plan!.since).until.toISOString() });
+  });
+
+  it("go before a credit, which goes on once they are used up", async () => {
+    madeAt = ago(1);
+    rows = [month({ cost: 5 })];
+    expect(await mayRun("me")).toMatchObject({ from: "month", documents: 150 });
+    expect((await allowanceOf("me")).credit).toMatchObject({ state: "open", left: 1 });
+    rows = [month({ monthly_documents: 200, cost: 5 })];
+    expect(await mayRun("me")).toEqual({ from: "credit", most: 1, documents: null });
+    rows.push(run({ id: "r2", cost: 1 }));
+    expect(await mayRun("me")).toMatchObject({ refused: "month_used" });
+  });
+
+  it("are for one run at a time, and not held to the day's limit on credits", async () => {
+    vi.stubEnv("MARKDREAM_DAILY_LIMIT", "0");
+    expect(await mayRun("me")).toMatchObject({ from: "month" });
+    rows = [month({ id: "b", vault_id: "v2", status: "running", monthly_documents: 0 })];
+    expect(await mayRun("me")).toEqual({ refused: "other_run_going", vaultId: "v2" });
+  });
+
+  it("show in Settings with what each dream counted, and nobody with a plan is told of dreams again", async () => {
+    madeAt = ago(1);
+    vaults = { mine: true };
+    rows = [month({ cost: 0.4, vaults: { name: "Work" } }), run({ id: "r2", cost: 0.5, vaults: null })];
+    const spending = await spendingOf("me");
+    expect(spending.introduce).toBeNull();
+    expect(spending.dreams.map((d) => [d.documents, d.charged])).toEqual([[50, 0], [null, 0.5]]);
   });
 });

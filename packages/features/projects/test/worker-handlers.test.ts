@@ -34,7 +34,7 @@ const tickets = {
   listMessages: vi.fn(),
   listProjectProperties: vi.fn(),
 };
-const plans = { getUserPlan: vi.fn() };
+const plans = { isPaidUser: vi.fn() };
 const repos = {
   reportWorkerRepos: vi.fn(),
   reportWorkerSessions: vi.fn(),
@@ -136,7 +136,7 @@ beforeEach(() => {
   jobs.claimNextJob.mockResolvedValue(null);
   repos.takeRepoRescan.mockResolvedValue(false);
   refresh.listRefreshRequests.mockResolvedValue({ tickets: [], projects: [] });
-  plans.getUserPlan.mockResolvedValue("pro");
+  plans.isPaidUser.mockResolvedValue(true);
 });
 
 describe("POST /worker/claim", () => {
@@ -408,10 +408,10 @@ describe("PATCH /worker/claude-version", () => {
 });
 
 describe("GET /me/plan", () => {
-  it("answers the caller's plan", async () => {
+  it("answers pro for a paid plan", async () => {
     const res = await handlers.myPlanHandler(host)(req("a-key"));
     expect(await res.json()).toEqual({ plan: "pro" });
-    expect(plans.getUserPlan).toHaveBeenCalledWith(A);
+    expect(plans.isPaidUser).toHaveBeenCalledWith(A);
   });
 });
 

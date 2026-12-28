@@ -1,4 +1,5 @@
 import { supabase } from "@markbase/server/supabase";
+import { filesToRead } from "./dream-files";
 
 // The files of a vault that changed since its last dream. The database adds
 // one whenever a document changes (docs.note_dream_change), so a run finds
@@ -23,6 +24,48 @@ export interface DreamChange {
 export async function takeChanges(vaultId: string): Promise<void> {
   const { error } = await db().rpc("take_dream_changes", { vault: vaultId });
   if (error) throw error;
+}
+
+/** Is there anything on the list for a run to read? */
+export async function hasChanges(vaultId: string): Promise<boolean> {
+  const { data, error } = await db().from(TABLE).select("doc_id").eq("vault_id", vaultId).limit(1);
+  if (error) throw error;
+  return data.length > 0;
+}
+
+/** People's documents asked about at a time. */
+const DOCS = 200;
+
+/** Leave at most this many documents of people's on the list that was just taken. The ones that changed last wait for the next run. */
+export async function takeAtMost(vaultId: string, most: number): Promise<void> {
+  const taken = () => db().from(TABLE).select("doc_id, taken").eq("vault_id", vaultId).is("page_id", null).order("taken").limit(DOCS);
+  for (let seen = 0, after = 0; ; ) {
+    const { data, error } = await taken().gt("taken", after);
+    if (error) throw error;
+    const files = await filesToRead(vaultId, data.map((r) => r.doc_id));
+    const docs = data.filter((r) => files.has(r.doc_id));
+    const over = docs[most - seen];
+    if (over) {
+      const left = await db().from(TABLE).update({ taken: null }).eq("vault_id", vaultId).is("page_id", null).gte("taken", over.taken);
+      if (left.error) throw left.error;
+    }
+    if (over || data.length < DOCS) return;
+    seen += docs.length;
+    after = data.at(-1)!.taken;
+  }
+}
+
+/** The documents of people's on the run's list, without the ones it may not read. */
+export async function documentsOnList(vaultId: string): Promise<string[]> {
+  const ids: string[] = [];
+  for (let after: string | null = null; ; ) {
+    const part: DreamChange[] = await takenChanges(vaultId, after, DOCS);
+    const own = part.filter((c) => !c.page_id).map((c) => c.doc_id);
+    const files = await filesToRead(vaultId, own);
+    ids.push(...own.filter((id) => files.has(id)));
+    if (part.length < DOCS) return ids;
+    after = part.at(-1)!.doc_id;
+  }
 }
 
 /** Keep all of the list for the run after this one too: this one began before the list was taken. */

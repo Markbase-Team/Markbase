@@ -1,5 +1,6 @@
 import { DREAM_CREDIT_DAYS } from "./docs/dream";
 import { FREE_LIMITS } from "./limits";
+import type { AccountPlan } from "./plans";
 
 // The plans people are shown: the landing page and the pricing page draw them,
 // and the site's structured data lists them. The free one's numbers are the
@@ -8,7 +9,8 @@ import { FREE_LIMITS } from "./limits";
 // PRICING_URL in limits.ts.
 //
 // Nobody can pay online yet: whoever wants a paid plan writes to us, and we
-// turn on the `higher-limits` flag for their account.
+// turn on the `higher-limits` flag for their account. Pro and Team also get a
+// row in public.user_plans (./plans), which gives them their dreams.
 
 export interface PricingPlan {
   name: string;
@@ -59,6 +61,12 @@ export const DREAMED_A_MONTH = { pro: 200, team: 300 } as const;
 
 /** The fewest people a Team plan is for: a smaller team pays for this many. */
 export const TEAM_MIN_PEOPLE = 2;
+
+/** The documents that dreams read in a month for an account with this plan: what the server holds it to. */
+export function dreamedAMonth({ plan, people }: Pick<AccountPlan, "plan" | "people">): number {
+  if (plan === "team") return DREAMED_A_MONTH.team * Math.max(people, TEAM_MIN_PEOPLE);
+  return plan === "pro" ? DREAMED_A_MONTH.pro : 0;
+}
 
 /**
  * The plans with dreams, for whoever has them (dreamsOnFor in

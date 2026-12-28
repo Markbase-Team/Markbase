@@ -32,7 +32,7 @@ vi.mock("../src/server/dream-runs", async (importOriginal) => ({
   hasDream: async () => configured || ran.length > 0,
   runsOf: async () => ran,
   spendingOf: (userId: string) => spendingOf(userId),
-  creditOf: async (userId: string) => ({ state: "open", left: 0.5, total: 1, ends_at: `of ${userId}` }),
+  allowanceOf: async (userId: string) => ({ credit: { state: "open", left: 0.5, total: 1, ends_at: `of ${userId}` }, monthly: { plan: "pro", left: 3, total: 200, renews_at: `of ${userId}` } }),
 }));
 const setAutomatic = vi.fn();
 vi.mock("../src/server/dream-files", async (importOriginal) => ({
@@ -93,7 +93,7 @@ describe("the calls everyone runs a dream with", () => {
     expect(await call(startRunEndpoint, AGENT, "vault_1")).toEqual({ status: 202, body: { id: RUN, status: "running" } });
     startDream.mockResolvedValue({ run: RUN, already: true });
     expect(await call(startRunEndpoint, PERSON, "vault_1")).toMatchObject({ status: 409, body: { code: "already_running", run_id: RUN } });
-    for (const [refused, status] of [["nothing_to_read", 409], ["credit_used", 402], ["credit_over", 402], ["other_run_going", 409], ["too_many_today", 429]] as const) {
+    for (const [refused, status] of [["nothing_to_read", 409], ["nothing_new", 409], ["credit_used", 402], ["credit_over", 402], ["other_run_going", 409], ["too_many_today", 429]] as const) {
       startDream.mockResolvedValue({ refused });
       expect(await call(startRunEndpoint, PERSON, "vault_1")).toEqual({ status, body: { code: refused, error: expect.any(String) } });
     }
@@ -104,15 +104,15 @@ describe("the calls everyone runs a dream with", () => {
   it("says when there is none on this instance", async () => {
     configured = false;
     expect((await call(startRunEndpoint, PERSON, "vault_1")).status).toBe(404);
-    expect(await call(listRunsEndpoint, PERSON, "vault_1")).toEqual({ status: 200, body: { available: false, starts: false, credit: null, automatic: null, runs: [] } });
+    expect(await call(listRunsEndpoint, PERSON, "vault_1")).toEqual({ status: 200, body: { available: false, starts: false, credit: null, monthly: null, automatic: null, runs: [] } });
   });
 
-  it("tells the vault's owner what is left of their credit", async () => {
-    expect((await call(listRunsEndpoint, PERSON, "vault_1")).body).toMatchObject({ starts: true, credit: { state: "open", left: 0.5, total: 1, ends_at: "of owner_1" } });
+  it("tells the vault's owner what is left of their credit and month", async () => {
+    expect((await call(listRunsEndpoint, PERSON, "vault_1")).body).toMatchObject({ starts: true, credit: { state: "open", left: 0.5, total: 1, ends_at: "of owner_1" }, monthly: { left: 3, total: 200, renews_at: "of owner_1" } });
   });
 
   it("tells an account its credit, and nothing where there are no dreams", async () => {
-    const spending = { credit: null, introduce: ["vault_1"], dreams: [] };
+    const spending = { credit: null, monthly: null, introduce: ["vault_1"], dreams: [] };
     spendingOf.mockReset().mockResolvedValueOnce(spending).mockRejectedValueOnce(new Error("select dream_runs: timeout"));
     expect(await call(readSpendingEndpoint, PERSON, "")).toEqual({ status: 200, body: spending });
     expect(spendingOf).toHaveBeenCalledWith("owner_1");
@@ -120,7 +120,7 @@ describe("the calls everyone runs a dream with", () => {
     expect(failed.status).toBe(500);
     expect(JSON.stringify(failed.body)).not.toContain("timeout");
     configured = false;
-    expect(await call(readSpendingEndpoint, PERSON, "")).toEqual({ status: 200, body: { credit: null, introduce: null, dreams: [] } });
+    expect(await call(readSpendingEndpoint, PERSON, "")).toEqual({ status: 200, body: { credit: null, monthly: null, introduce: null, dreams: [] } });
   });
 
   it("notes that a person was told of dreams", async () => {

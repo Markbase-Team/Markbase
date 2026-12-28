@@ -154,7 +154,7 @@ describe("the Dream window", () => {
   });
 
   it("says when there is no dream here, and drops an answer that comes after it closed", async () => {
-    json.mockResolvedValueOnce({ available: false, starts: false, credit: null, automatic: null, runs: [] });
+    json.mockResolvedValueOnce({ available: false, starts: false, credit: null, monthly: null, automatic: null, runs: [] });
     const first = await open();
     expect(screen.getByText("The dream is not set up here.")).toBeTruthy();
     first.unmount();
@@ -230,6 +230,21 @@ describe("the Dream window", () => {
     expect(screen.getByText("Couldn't change that. Try again.")).toBeTruthy();
   });
 
+  it("says what a plan has left of the month, and when dreams start again once it is used up", async () => {
+    const monthly = { plan: "pro", left: 120, total: 200, renews_at: "2027-01-28T12:00:00Z" } as const;
+    json.mockResolvedValueOnce({ ...list(ended()), automatic: true, monthly });
+    const view = await open();
+    expect(screen.getByTestId("dream-month").textContent).toMatch(/120 of 200 documents left this month.*Starts again on .*28.*counts each time a dream reads it/);
+    expect(screen.getByTestId("dream-automatic").textContent).toMatch(/Uses your monthly documents\./);
+    expect(screen.getByRole("button", { name: "Dream now" })).toBeTruthy();
+    view.unmount();
+    json.mockResolvedValueOnce({ ...list(ended()), automatic: true, monthly: { ...monthly, left: 0 } });
+    await open();
+    expect(screen.getByTestId("dream-month").textContent).toMatch(/used this month.s 200 documents.*Dreams start again on .*28.*all still here/);
+    expect(screen.queryByRole("button", { name: "Dream now" })).toBeNull();
+    expect(screen.getByTestId("dream-automatic")).toBeTruthy();
+  });
+
   it("says whose credit a team's vault uses", async () => {
     const credit = { state: "open", left: 2, total: 2, ends_at: "2027-01-04T12:00:00Z" } as const;
     const show = async (role: "owner" | "member") => {
@@ -243,7 +258,7 @@ describe("the Dream window", () => {
     expect(screen.getByTestId("dream-automatic").textContent).toMatch(/as the vault.s owner/);
     mine.unmount();
     await show("member");
-    expect(screen.getByText(/uses their credit, never yours/)).toBeTruthy();
+    expect(screen.getByText(/uses their credit or plan, never yours/)).toBeTruthy();
     expect(screen.queryByTestId("dream-automatic")).toBeNull();
   });
 
