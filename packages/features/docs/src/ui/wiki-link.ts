@@ -1,4 +1,6 @@
+import { createContext } from "react";
 import { Extension } from "@tiptap/core";
+import { wikiLinksIn, type WikiLinkHit } from "@markbase/shared/docs/doc-links";
 import { intentFromClick, type OpenIntent } from "@markbase/shared/docs/workspace-tabs";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import type { EditorState } from "@tiptap/pm/state";
@@ -8,15 +10,16 @@ import type { Node as PMNode } from "@tiptap/pm/model";
 // Wiki-style cross-references: `[[note-name]]` inside a doc (Obsidian syntax).
 //
 // They stay PLAIN TEXT in the model — so markdown and the CRDT round-trip
-// untouched, and an agent writing `[[foo]]` just works. This plugin only
-// DECORATES each `[[…]]` as a link and, on click, hands the target name to the
-// app (`onNavigate`) to resolve against the vault and open. A plain click follows
+// untouched, and an agent writing `[[foo]]` just works. This plugin only draws
+// each `[[…]]` as a link and, on click, hands the target name to the app
+// (`onNavigate`) to resolve against the vault and open. A plain click follows
 // it in the tab you're in; ⌘/Ctrl-click opens a new tab — tabs are workspaces
-// (see @markbase/docs/workspace-tabs). To edit a link's text, put the caret in
-// it with the keyboard or click just beside it.
+// (see @markbase/docs/workspace-tabs).
 //
-// `[[name|alias]]` and `[[name#heading]]` are accepted — the target is the part
-// before the first `|` or `#`.
+// A link to a document that is there reads as the document's title (or as the
+// words after `|`), and as it is typed while the caret is on it, the way a
+// citation shows its quote. To edit one, put the caret in it with the keyboard
+// or click just beside it. A name nothing in the vault has stays in brackets.
 
 /**
  * Open what a link names in the vault. `quote`, when the link is a citation,
@@ -24,41 +27,54 @@ import type { Node as PMNode } from "@tiptap/pm/model";
  */
 export type OpenWikiLink = (target: string, intent: OpenIntent, quote?: string) => void;
 
+/** The title of the document a link names, or null when there is none. */
+export type LinkTitle = (target: string) => string | null;
+
+/** The titles of the vault on screen, for the editors in it. */
+export const LinkTitles = createContext<LinkTitle>(() => null);
+
 export interface WikiLinkOptions {
   onNavigate: (target: string, intent: OpenIntent) => void;
+  titleOf: LinkTitle;
 }
 
-type Hit = { from: number; to: number; target: string };
+type Hit = WikiLinkHit & { from: number; to: number };
 
 const wikiKey = new PluginKey<Hit[]>("wikiLink");
-const WIKI_RE = /\[\[([^[\]\n]+?)\]\]/g;
+const HINT = "Click to open · ⌘/Ctrl+click for a new tab";
 
 function findWikiLinks(doc: PMNode): Hit[] {
   const out: Hit[] = [];
   doc.descendants((node, pos) => {
-    if (!node.isText || !node.text) return true;
-    const text = node.text;
-    WIKI_RE.lastIndex = 0;
-    let m: RegExpExecArray | null;
-    while ((m = WIKI_RE.exec(text)) !== null) {
-      const target = m[1].split("|")[0].split("#")[0].trim();
-      if (target) out.push({ from: pos + m.index, to: pos + m.index + m[0].length, target });
-    }
+    if (!node.isText || node.marks.some((m) => m.type.name === "code")) return true;
+    for (const hit of wikiLinksIn(node.text!)) out.push({ ...hit, from: pos + hit.index, to: pos + hit.index + hit.length });
     return true;
   });
   return out;
 }
 
+/** The title a link reads as, in place of its source. */
+function titleElement(target: string, words: string): HTMLElement {
+  const el = document.createElement("span");
+  el.className = "wikilink";
+  el.dataset.wikiTarget = target;
+  el.title = HINT;
+  el.textContent = words;
+  return el;
+}
+
+const titleUnder = (event: Event) => (event.target instanceof Element ? event.target.closest<HTMLElement>("[data-wiki-target]") : null);
+
 export const WikiLink = Extension.create<WikiLinkOptions>({
   name: "wikiLink",
 
   addOptions() {
-    return { onNavigate: () => {} };
+    return { onNavigate: () => {}, titleOf: () => null };
   },
 
   addProseMirrorPlugins() {
-    // Read the latest callback each click (DocEditor points it at a ref).
-    const getNavigate = () => this.options.onNavigate;
+    // Read the latest callbacks each time (DocEditor points them at refs).
+    const getOptions = () => this.options;
     return [
       new Plugin<Hit[]>({
         key: wikiKey,
@@ -68,23 +84,41 @@ export const WikiLink = Extension.create<WikiLinkOptions>({
         },
         props: {
           decorations(state: EditorState) {
-            const hits = wikiKey.getState(state);
-            if (!hits || hits.length === 0) return DecorationSet.empty;
+            const hits = wikiKey.getState(state)!;
+            const { from, to } = state.selection;
             return DecorationSet.create(
               state.doc,
-              hits.map((h) =>
-                Decoration.inline(h.from, h.to, {
-                  class: "wikilink",
-                  title: "Click to open · ⌘/Ctrl+click for a new tab",
-                })
-              )
+              hits.flatMap((h) => {
+                const title = getOptions().titleOf(h.target);
+                const onIt = from <= h.to && to >= h.from;
+                if (title === null || onIt) return [Decoration.inline(h.from, h.to, { class: "wikilink", title: HINT })];
+                const words = h.label ?? title;
+                return [
+                  Decoration.widget(h.from, () => titleElement(h.target, words), { key: `${h.target}|${words}`, side: -1 }),
+                  Decoration.inline(h.from, h.to, { class: "wikilink-source" }),
+                ];
+              }),
             );
           },
+          handleDOMEvents: {
+            // The caret would go to the link, which then shows its source before the click arrives.
+            mousedown: (_view, event) => {
+              if (titleUnder(event)) event.preventDefault();
+              return false;
+            },
+            click: (_view, event) => {
+              const title = titleUnder(event);
+              if (!title) return false;
+              event.preventDefault();
+              getOptions().onNavigate(title.dataset.wikiTarget!, intentFromClick(event));
+              return true;
+            },
+          },
           handleClick(view, pos, event) {
-            const hit = wikiKey.getState(view.state)?.find((h) => pos >= h.from && pos < h.to);
+            const hit = wikiKey.getState(view.state)!.find((h) => pos >= h.from && pos < h.to);
             if (!hit) return false;
             event.preventDefault();
-            getNavigate()(hit.target, intentFromClick(event));
+            getOptions().onNavigate(hit.target, intentFromClick(event));
             return true;
           },
         },

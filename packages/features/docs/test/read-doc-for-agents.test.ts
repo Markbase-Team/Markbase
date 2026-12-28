@@ -40,6 +40,9 @@ vi.mock("@markbase/server/db/agent-sessions", async (importOriginal) => ({
   claimAgentSession: async () => null,
 }));
 
+const named = vi.fn(async (): Promise<{ name: string; id: string; title: string }[]> => []);
+vi.mock("../src/server/linked-docs", () => ({ namedInWikiLinks: () => named(), linkedDocs: vi.fn() }));
+
 const { readDocEndpoint, createDocEndpoint } = await import("../src/handlers/documents");
 
 const AGENT: Caller = { via: "api_key", ownerId: "owner_1", key: { id: "key_1", provider: "claude_desktop", capability: null } };
@@ -64,6 +67,18 @@ describe("docs_readDoc for an agent", () => {
       expect(body.capability).toBe("owner");
       expect(body.tabs).toHaveLength(1);
     }
+  });
+
+  it("says where its links open, and is read without them when that fails", async () => {
+    named.mockResolvedValueOnce([{ name: "gpu-fleet", id: "doc_2", title: "GPU fleet" }]);
+    const mcp = { "X-MCP-Request": "1" };
+    expect((await (await read(AGENT, mcp)).json()).links).toEqual([{ name: "gpu-fleet", id: "doc_2", title: "GPU fleet", url: expect.stringMatching(/^https:.*\/dashboard\/documents\/doc_2/) }]);
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    named.mockRejectedValueOnce(new Error("down"));
+    const body = await (await read(AGENT, mcp)).json();
+    expect(body.doc.content).toContain("The text.");
+    expect(body).not.toHaveProperty("links");
+    expect(log).toHaveBeenCalled();
   });
 
   it("still gives the browser and the desktop app the editor copy", async () => {
