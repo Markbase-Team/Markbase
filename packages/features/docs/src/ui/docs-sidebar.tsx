@@ -6,6 +6,7 @@ import { submitKeys } from "@markbase/ui/keys";
 import { DreamRow } from "./dream-row";
 import { VaultTree } from "./vault-tree";
 import { VaultSwitcher } from "./vault-switcher";
+import { NotSyncedNotice } from "./not-synced-notice";
 import { DocSearchResults } from "./doc-search";
 import { isSharedScope } from "./scope";
 import type { VaultMeta } from "./new-vault-modal";
@@ -156,7 +157,10 @@ export const DocsSidebar = memo(function DocsSidebar({
         )}
       </div>
 
-      {notice && <div className="shrink-0 px-2 pt-1 pb-2">{notice}</div>}
+      <div className="flex shrink-0 flex-col gap-2 px-2 pt-1 pb-2 empty:hidden">
+        <NotSyncedNotice vaultId={focusedVaultId} />
+        {notice}
+      </div>
 
       <VaultSwitcher
         vaults={vaults}

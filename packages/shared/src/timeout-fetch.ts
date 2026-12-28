@@ -36,3 +36,16 @@ export function fetchWithTimeout(
   const signal = rest.signal ? AbortSignal.any([rest.signal, deadline]) : deadline;
   return fetch(input, { ...rest, signal });
 }
+
+/** The longest a refused request is held before it is sent again. The limits on requests are per minute. */
+const LONGEST_WAIT_MS = 60_000;
+
+/**
+ * How long to wait before sending this request again, when the API said there
+ * were too many (429, with Retry-After). Null for any other answer.
+ */
+export function retryAfterMs(res: Pick<Response, "status" | "headers">): number | null {
+  if (res.status !== 429) return null;
+  const seconds = Number(res.headers.get("retry-after"));
+  return seconds > 0 ? Math.min(seconds * 1000, LONGEST_WAIT_MS) : null;
+}

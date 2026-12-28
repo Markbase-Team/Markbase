@@ -7,6 +7,7 @@ import {
   publishDocument,
   publishVersions,
   reorderTabs,
+  roomForDocument,
   unpublishDocument,
 } from "../server";
 import { endpoint } from "./define";
@@ -38,7 +39,8 @@ export const addTabEndpoint = endpoint({
   summary: "Add a tab",
   humanOnly: true,
   why: "Tabs were removed from the app; the endpoints stay for documents that still have them.",
-}, async (_req, { id }) => {
+}, async (req, { id }, auth) => {
+  if (auth.doc.vault_id) await roomForDocument(req.headers, auth.doc.vault_id, auth.doc.owner_id);
   return json({ tab: await createTab(id) }, 201);
 });
 

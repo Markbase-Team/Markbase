@@ -5,6 +5,7 @@ import {
   type RouteParams,
 } from "@markbase/shared/endpoint";
 import type { DocEndpoint } from "@markbase/shared/docs/endpoints";
+import { LIMIT_STATUS, LimitReached } from "@markbase/shared/limits";
 import { atLeast, type Capability, type DocAuth, type SignedInActor } from "../server";
 import { accountActor, requireDocCapability } from "./actor";
 import { json } from "./respond";
@@ -76,6 +77,18 @@ function accountWith(need: Capability | undefined): Access<AccountCaller> {
   };
 }
 
+/** `run`, with a free limit it met (server/free-limits.ts) told to the caller. */
+function answeringLimits<C>(run: (req: Request, params: RouteParams, ctx: C) => Promise<Response>): typeof run {
+  return async (req, params, ctx) => {
+    try {
+      return await run(req, params, ctx);
+    } catch (e) {
+      if (e instanceof LimitReached) return json(e.refusal, LIMIT_STATUS[e.refusal.limit]);
+      throw e;
+    }
+  };
+}
+
 /**
  * Define a documents endpoint. The access check comes from `def.capability`
  * and runs before `run`: a role on the document, or a signed-in caller.
@@ -100,7 +113,7 @@ export function endpoint(
     return docsEndpoints.define(
       def,
       accountWith(def.connectionAccess),
-      run as (req: Request, params: RouteParams, caller: AccountCaller) => Promise<Response>
+      answeringLimits(run as (req: Request, params: RouteParams, caller: AccountCaller) => Promise<Response>)
     );
   }
   if (!def.path.includes(":id")) {
@@ -109,7 +122,7 @@ export function endpoint(
   return docsEndpoints.define(
     def,
     roleOnDoc(def.capability, rules),
-    run as (req: Request, params: RouteParams, auth: AllowedOnDoc) => Promise<Response>
+    answeringLimits(run as (req: Request, params: RouteParams, auth: AllowedOnDoc) => Promise<Response>)
   );
 }
 

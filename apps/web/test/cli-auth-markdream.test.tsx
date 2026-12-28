@@ -8,7 +8,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const createApiKey = vi.fn(async (_: object) => ({ token: "mk_new" }));
 vi.mock("@/lib/supabase/server", () => ({ getCurrentUser: async () => ({ id: "u1", email: "ada@example.com" }) }));
-vi.mock("@markbase/server/api-keys", () => ({ DESKTOP_KEY_NAME: "Markbase app", createApiKey: (o: object) => createApiKey(o) }));
+vi.mock("@markbase/server/api-keys", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@markbase/server/api-keys")>()),
+  createApiKey: (o: object) => createApiKey(o),
+}));
 vi.mock("@markbase/server/analytics/funnel/events-store", () => ({ recordFunnelEvent: async () => {} }));
 vi.mock("@/lib/funnels", () => ({}));
 

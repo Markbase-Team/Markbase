@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, it, expect, afterEach, beforeEach } from "vitest";
 import { baseStoreDir, locksDir } from "../../src/vault/markbase-home";
 import {
   existsSync,
@@ -18,6 +18,7 @@ import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import * as Y from "yjs";
 import { getMarkdown, setMarkdown, type DocStore, type DocPubSub } from "@markbase/shared/docs";
+import { documentSizeRefusal, documentsRefusal, LimitReached, storageRefusal, type LimitRefusal } from "@markbase/shared/limits";
 import { startVaultSync, type DocSummary, type VaultWatcher } from "../../src/vault/vault-sync-run";
 import { VaultNotOursError } from "../../src/vault/vault-account";
 import { readVaultIndex } from "../../src/vault/vault-index";
@@ -153,8 +154,11 @@ class FakeAppServer {
   notModified = 0;
   /** Make the media list fail, the way it does when the database is down. */
   refuseAssetLists = false;
+  /** A free limit that refuses every upload of at least this many bytes (the form's included). */
+  assetLimit: { from: number; refusal: LimitRefusal } | null = null;
   /** Accept every request and never answer, the way a hung server does. */
   hang = false;
+  refusedUploads = 0;
   /** Requests received while hanging. */
   hung = 0;
   /**
@@ -275,6 +279,11 @@ class FakeAppServer {
         req.on("data", (c: Buffer) => chunks.push(c));
         req.on("end", () => {
           const body = Buffer.concat(chunks).toString("utf8");
+          if (this.assetLimit && body.length >= this.assetLimit.from) {
+            this.refusedUploads++;
+            res.writeHead(409, { "content-type": "application/json" }).end(JSON.stringify(this.assetLimit.refusal));
+            return;
+          }
           const m = /name="path"\r?\n\r?\n([^\r\n]+)/.exec(body);
           if (m) this.uploaded.push(m[1]);
           res.writeHead(200, { "content-type": "application/json" }).end("{}");
@@ -382,6 +391,8 @@ async function vault(): Promise<{
   remove: (p: string) => void;
   /** How many times the daemon reported this vault's document set changing. */
   docsChanged: () => number;
+  /** What the host was told about files a free limit keeps out. */
+  toldNotSynced: { files: string[]; fresh: string[] }[];
   app: FakeAppServer;
 }> {
   const dir = mkdtempSync(join(tmpdir(), "vault-scenario-"));
@@ -398,6 +409,7 @@ async function vault(): Promise<{
   Object.defineProperty(cloud, "storagePuts", { get: () => app.storagePuts });
   const watcher = new TestWatcher();
   let docsChangedCount = 0;
+  const toldNotSynced: { files: string[]; fresh: string[] }[] = [];
   // A distinct id per test: the sync lock is keyed by vault, and the vault index
   // is written under it.
   const vaultId = `00000000-0000-4000-8000-${String(++vaultSeq).padStart(12, "0")}`;
@@ -416,6 +428,7 @@ async function vault(): Promise<{
       watcher.emit("unlink", join(dir, p));
     },
     docsChanged: () => docsChangedCount,
+    toldNotSynced,
     start: async () => {
       const stop = await startVaultSync({
         dir,
@@ -431,6 +444,9 @@ async function vault(): Promise<{
         watch: () => watcher,
         onDocsChanged: () => {
           docsChangedCount++;
+        },
+        onNotSynced: (files, fresh) => {
+          toldNotSynced.push({ files: files.map((f) => f.path), fresh: fresh.map((f) => f.path) });
         },
         log: () => {},
       });
@@ -1254,5 +1270,103 @@ describe("an empty listing for a vault that has documents is not believed", () =
     v.cloud.docs = [];
     await waitFor(() => v.read("only.md") === null);
     expect(existsSync(join(v.dir, ".trash"))).toBe(true);
+  });
+});
+
+// A free limit (@markbase/shared/limits) keeps a file out: it must stay exactly
+// as it is, be listed for the person, and go up by itself once there is room.
+describe("a file over a free limit", () => {
+  /** A cloud with room for this many more documents. */
+  const roomFor = (v: Awaited<ReturnType<typeof vault>>, room: { left: number }): void => {
+    const adopt = v.cloud.adopt;
+    v.cloud.adopt = async (path, content) => {
+      if (content.length > 1_000) throw new LimitReached(documentSizeRefusal(content.length));
+      if (room.left <= 0) {
+        asked.push(path);
+        throw new LimitReached(documentsRefusal(200));
+      }
+      room.left--;
+      return adopt(path, content);
+    };
+  };
+  let asked: string[] = [];
+  beforeEach(() => (asked = []));
+  const listed = (v: { dir: string }): string[] => (readVaultIndex(v.dir)?.notSynced ?? []).map((f) => f.path);
+
+  it("stays on this computer, is listed, and syncs once there is room", async () => {
+    const v = await vault();
+    const room = { left: 1 };
+    roomFor(v, room);
+    for (const n of ["a", "b", "c", "d"]) writeFileSync(join(v.dir, `${n}.md`), `# ${n}\n`);
+    await v.start();
+
+    await waitFor(() => v.toldNotSynced.length > 0);
+    expect(v.cloud.adopted).toEqual(["a.md"]);
+    // The first refusal answers for the rest of the folder.
+    expect(asked[0]).toBe("b.md");
+    expect(asked).not.toContain("c.md");
+    expect(v.toldNotSynced).toEqual([{ files: ["b.md", "c.md", "d.md"], fresh: ["b.md", "c.md", "d.md"] }]);
+    expect(readVaultIndex(v.dir)?.notSynced?.[2]).toMatchObject({ path: "d.md", limit: "documents", reason: documentsRefusal(200).error });
+    for (const n of ["b", "c", "d"]) expect(v.read(`${n}.md`)).toBe(`# ${n}\n`);
+
+    room.left = 2;
+    await waitFor(() => listed(v).length === 1);
+    expect(v.cloud.adopted.slice().sort()).toHaveLength(3);
+    room.left = 5;
+    await waitFor(() => v.toldNotSynced.at(-1)?.files.length === 0);
+    expect(v.cloud.adopted.slice().sort()).toEqual(["a.md", "b.md", "c.md", "d.md"]);
+    expect(v.toldNotSynced.at(-1)).toEqual({ files: [], fresh: [] });
+  });
+
+  it("is news once, not again after a restart", async () => {
+    const v = await vault();
+    roomFor(v, { left: 0 });
+    writeFileSync(join(v.dir, "a.md"), "# a\n");
+    await v.start();
+    await waitFor(() => v.toldNotSynced.length === 1);
+    await stops.pop()?.();
+    writeFileSync(join(v.dir, "b.md"), "# b\n");
+    await v.start();
+    await waitFor(() => v.toldNotSynced.length === 2);
+    expect(v.toldNotSynced[1]).toEqual({ files: ["a.md", "b.md"], fresh: ["b.md"] });
+  });
+
+  it("syncs a document that was too long when it is made shorter, and forgets one that is deleted", async () => {
+    const v = await vault();
+    roomFor(v, { left: 9 });
+    await v.start();
+    v.touch("long.md", "x".repeat(2_000));
+    v.touch("longer.md", "y".repeat(3_000));
+    await waitFor(() => listed(v).length === 2);
+    expect(v.read("long.md")).toHaveLength(2_000);
+
+    v.touch("long.md", "short now\n");
+    v.remove("longer.md");
+    await waitFor(() => readVaultIndex(v.dir)?.notSynced === undefined);
+    expect(v.cloud.adopted).toEqual(["long.md"]);
+  });
+
+  it("lists an image there is no room for, does not send it again and again, and still sends a smaller one", async () => {
+    const v = await vault();
+    v.app.assetLimit = { from: 5_000, refusal: storageRefusal(500 * 1024 * 1024) };
+    mkdirSync(join(v.dir, "assets"));
+    writeFileSync(join(v.dir, "assets", "a-big.png"), Buffer.alloc(6_000));
+    writeFileSync(join(v.dir, "assets", "b-bigger.png"), Buffer.alloc(9_000));
+    writeFileSync(join(v.dir, "assets", "c-small.png"), Buffer.alloc(100));
+    v.cloud.createViaApi("note.md", "![a](assets/a-big.png)\n\n![b](assets/b-bigger.png)\n\n![c](assets/c-small.png)\n");
+    await v.start();
+
+    await waitFor(() => listed(v).length === 2);
+    expect(listed(v)).toEqual(["assets/a-big.png", "assets/b-bigger.png"]);
+    expect(v.app.uploaded).toContain("assets/c-small.png");
+    await settle();
+    // The second is bigger still, so it was not sent to find out; and neither is tried on every pass.
+    expect(v.app.refusedUploads).toBe(1);
+
+    v.app.assetLimit = null;
+    writeFileSync(join(v.dir, "assets", "a-big.png"), Buffer.alloc(5_500));
+    v.watcher.emit("change", join(v.dir, "assets", "a-big.png"));
+    await waitFor(() => listed(v).length === 1);
+    expect(v.app.uploaded).toContain("assets/a-big.png");
   });
 });

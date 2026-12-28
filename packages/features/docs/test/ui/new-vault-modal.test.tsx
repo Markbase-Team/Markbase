@@ -9,7 +9,8 @@ import { File as ReadableFile } from "node:buffer";
 
 const request = vi.fn();
 const json = vi.fn();
-vi.mock("@markbase/shared/api-client", () => ({
+vi.mock("@markbase/shared/api-client", async (original) => ({
+  ...(await original<typeof import("@markbase/shared/api-client")>()),
   api: { request: (...a: [string, RequestInit]) => request(...a), json: (...a: [string, RequestInit]) => json(...a) },
 }));
 const toastSuccess = vi.fn();

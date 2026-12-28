@@ -28,6 +28,7 @@
 
 import type { DocPubSub, DocStore } from "./transport";
 import { retryingDb, type DbResult } from "./db-retry";
+import { retryAfterMs } from "../timeout-fetch";
 import { base64ToBytes, bytesToBase64 } from "./crdt-supabase";
 
 /**
@@ -101,6 +102,7 @@ async function asDbResult<T>(res: Response): Promise<DbResult<T>> {
       data: null as T,
       error: { message: `${res.status} ${text.slice(0, 200)}`, code: `HTTP_${res.status}` },
       status: res.status,
+      retryAfterMs: retryAfterMs(res),
     };
   }
   return { data: (text ? JSON.parse(text) : {}) as T, error: null, status: res.status };

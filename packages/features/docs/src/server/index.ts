@@ -137,6 +137,7 @@ export {
   ASSET_URL_TTL_SECONDS,
   type AssetRow,
 } from "./assets";
+export { roomForDocument, roomForFile, withinDocumentSize } from "./free-limits";
 export { ownerDisplayName, forgetOwnerName } from "./owner-name";
 
 // Who is asking, as an author. Takes what the handler layer read off the

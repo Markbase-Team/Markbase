@@ -61,7 +61,8 @@ vi.mock("@supabase/ssr", () => ({
 }));
 
 // The connector approval's checks and key.
-vi.mock("@markbase/server/api-keys", () => ({
+vi.mock("@markbase/server/api-keys", async (original) => ({
+  ...(await original<typeof import("@markbase/server/api-keys")>()),
   createApiKey: async () => ({ apiKey: { id: "k1" }, token: "mb_token" }),
   listApiKeys: async () => [],
 }));

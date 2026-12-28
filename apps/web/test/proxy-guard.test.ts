@@ -27,6 +27,16 @@ vi.mock("@markbase/server/caller", async () => {
       resolveCaller(...a),
   };
 });
+// The shared count of a key's requests: this server's alone, here.
+vi.mock("@markbase/server/supabase", () => {
+  const used: Record<string, number> = {};
+  return {
+    supabase: {
+      rpc: async (_: string, a: { key: string; n: number }) => ({ data: (used[a.key] = (used[a.key] ?? 0) + a.n), error: null }),
+      from: () => ({ select: () => ({ returns: async () => ({ data: [], error: null }) }) }),
+    },
+  };
+});
 vi.mock("@supabase/ssr", () => ({
   createServerClient: () => ({
     auth: { getUser: async () => ({ data: { user: null } }) },
@@ -170,6 +180,22 @@ describe("proxy — the auth gate in front of /api/v1/terms", () => {
     );
 
     expect(res.status).toBe(200);
+  });
+
+  it("stops a key that calls too fast, before the handler, and says when to try again", async () => {
+    vi.stubEnv("APP_URL", "https://markbase.so");
+    const { FREE_LIMITS } = await import("@markbase/shared/limits");
+    resolveCaller.mockResolvedValue({ ...KEY, key: { ...KEY.key, id: "key_fast" } });
+    for (let i = 0; i < FREE_LIMITS.requestsPerMinute; i++) expect((await proxy(req())).status).toBe(200);
+    const res = await proxy(req());
+    expect(res.status).toBe(429);
+    expect(Number(res.headers.get("retry-after"))).toBeGreaterThan(0);
+    expect(res.headers.get("access-control-allow-origin")).toBe("*");
+    await expect(res.json()).resolves.toMatchObject({ code: "limit", limit: "requests" });
+    // A person in the browser is not counted, whatever their key did.
+    resolveCaller.mockResolvedValue(SESSION);
+    expect((await proxy(req())).status).toBe(200);
+    vi.unstubAllEnvs();
   });
 
   it("falls back to Origin when the browser sent no Sec-Fetch-Site", async () => {
