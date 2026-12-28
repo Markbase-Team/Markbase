@@ -56,6 +56,7 @@ vi.mock("@markbase/docs/server", () => ({
   getDocument: async () => ({ id: "d1", title: "Runbook", owner_id: "u1", content: "" }),
   getUserDisplay: async () => ({ name: "Sam", email: null }),
   grantMember: vi.fn(),
+  dreamsOnFor: async () => false,
 }));
 
 const { MarkbaseLanding } = await import("../src/app/markbase-landing");
@@ -175,7 +176,7 @@ describe("the blog list", () => {
 describe("the docs site", () => {
   it("marks the section and the page you are on with the lime", () => {
     const body = render(
-      <DocsBody markdown="# Agents" section="Get started" updated={null} markdownHref="/docs/agents.md">
+      <DocsBody markdown="# Agents" section="Get started" updated={null}>
         <p>Body</p>
       </DocsBody>,
     );

@@ -1,5 +1,5 @@
-import { agentJson, authenticateAgent, CORS_HEADERS, preflight } from "@/lib/agent-auth";
-import { DESKTOP_KEY_NAME, disconnectAgent } from "@markbase/server/api-keys";
+import { agentJson, authenticateAgent, CORS_HEADERS, isThePerson, preflight } from "@/lib/agent-auth";
+import { disconnectAgent } from "@markbase/server/api-keys";
 import { answerFailure } from "@markbase/shared/failure";
 import { isAgentId } from "@markbase/shared/connect-links";
 
@@ -16,7 +16,7 @@ export function OPTIONS() {
 export async function DELETE(req: Request, { params }: { params: Promise<{ agent: string }> }) {
   const auth = await authenticateAgent(req, "write");
   if (!auth.ok) return agentJson({ error: auth.error }, auth.status);
-  if (auth.via === "api_key" && !auth.key.name.startsWith(DESKTOP_KEY_NAME)) {
+  if (!isThePerson(auth)) {
     return agentJson({ error: "Disconnect agents from Markbase, under Connections." }, 403);
   }
   const { agent } = await params;

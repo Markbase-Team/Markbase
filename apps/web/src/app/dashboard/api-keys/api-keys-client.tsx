@@ -8,7 +8,6 @@ import { Input } from "@markbase/ui/input";
 import { Label } from "@markbase/ui/label";
 import { cn } from "@/lib/utils";
 import { AppHeader } from "@markbase/ui/app-header";
-import { DreamApiGuide } from "@markbase/docs/ui/dream-api-guide";
 import { ConnectAgents } from "@markbase/ui/connect-agents";
 import { CopyButton } from "@markbase/ui/copy-button";
 
@@ -38,7 +37,7 @@ function fmtDate(s: string | null): string {
   return new Date(s).toLocaleString();
 }
 
-export function ApiKeysClient({ instance, dream }: { instance: string; /** Can this instance run a dream? */ dream: boolean }) {
+export function ApiKeysClient({ instance }: { instance: string }) {
   const [keys, setKeys] = useState<ApiKey[]>([]);
   const [name, setName] = useState("");
   const [scopes, setScopes] = useState<ApiScope[]>(["read", "write"]);
@@ -221,12 +220,6 @@ export function ApiKeysClient({ instance, dream }: { instance: string; /** Can t
             </code>
             <CopyButton text={newToken} />
           </div>
-        </div>
-      )}
-
-      {dream && (
-        <div className="mt-10">
-          <DreamApiGuide base={instance} />
         </div>
       )}
 

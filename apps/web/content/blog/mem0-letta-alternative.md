@@ -74,7 +74,7 @@ Yes. They solve different problems. A Letta or Mem0 agent can also connect to Ma
 
 ### Is Markbase free?
 
-Markbase is free to use at markbase.so today. The code is open source under Apache-2.0, and a team can self-host it.
+Markbase has a free plan at markbase.so, and a [paid one](/pricing) for more documents. The code is open source under Apache-2.0, and a team can self-host it.
 
 ## Where this comes from
 

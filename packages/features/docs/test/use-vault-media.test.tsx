@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type { ReactElement } from "react";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -16,7 +17,7 @@ vi.mock("@markbase/shared/api-client", () => ({
 }));
 
 const toastError = vi.fn();
-vi.mock("sonner", () => ({ toast: { error: (message: string) => toastError(message) } }));
+vi.mock("sonner", () => ({ toast: { error: (message: string | ReactElement<{ children: string }>) => toastError(typeof message === "string" ? message : message.props.children) } }));
 
 const { DIRECT_UPLOAD_BYTES, MAX_ASSET_BYTES } = await import("@markbase/shared/docs");
 const { useVaultMedia } = await import("../src/ui/use-vault-media");

@@ -73,7 +73,7 @@ It is good for searching a large pile of text. It is weak as shared memory for d
 
 ### Is Markbase free?
 
-Markbase is free to use at markbase.so today. The code is open source under Apache-2.0, and a team can self-host it.
+Markbase has a free plan at markbase.so, and a [paid one](/pricing) for more documents. The code is open source under Apache-2.0, and a team can self-host it.
 
 ## Related reading
 

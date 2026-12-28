@@ -42,6 +42,13 @@ export const DOCS_NAV: DocsSection[] = [
     ],
   },
   {
+    title: "API",
+    pages: [
+      { slug: "api", title: "Use the API" },
+      { slug: "api-reference", title: "API reference" },
+    ],
+  },
+  {
     title: "Deployment",
     pages: [
       { slug: "self-hosting", title: "Self-hosting" },

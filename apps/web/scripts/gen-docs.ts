@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { repoRoot } from "@markbase/registry";
+import { API_CALLS, apiReference } from "./api-reference";
 
 // Writes src/generated/docs-pages.ts from apps/web/content/docs/*.md, and
 // src/generated/blog-posts.ts from content/blog/*.md, so the docs pages and
@@ -11,11 +12,11 @@ import { repoRoot } from "@markbase/registry";
 // `tsc` and the tests, like gen-feature-slots.ts.
 const web = join(repoRoot(), "apps/web");
 
-/** Every `.md` file in a content directory, by file name without the extension. */
+/** Every `.md` file in a content directory, by file name without the extension, with the API's calls where a page asks for them. */
 function readMarkdown(dir: string): Record<string, string> {
   const pages: Record<string, string> = {};
   for (const file of readdirSync(dir).filter((f) => f.endsWith(".md")).sort()) {
-    pages[file.replace(/\.md$/, "")] = readFileSync(join(dir, file), "utf8");
+    pages[file.replace(/\.md$/, "")] = readFileSync(join(dir, file), "utf8").replace(API_CALLS, () => apiReference());
   }
   return pages;
 }

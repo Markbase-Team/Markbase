@@ -9,7 +9,8 @@ import { SITE_DESCRIPTION, SITE_HEADLINE, SITE_TAGLINE } from "@/lib/seo";
 // @/lib/seo, so the site cannot describe itself two ways.
 
 vi.mock("@/components/site-header", () => ({ SiteHeader: () => <header>site header</header> }));
-vi.mock("@markbase/docs/server", () => ({ listPublishedDocs: async () => [] }));
+vi.mock("@/lib/supabase/server", () => ({ getCurrentUser: async () => null }));
+vi.mock("@markbase/docs/server", () => ({ listPublishedDocs: async () => [], dreamsOnFor: async () => false }));
 vi.mock("@/lib/latest-release", () => ({ latestMacVersion: async () => null }));
 vi.mock("@/components/stay-in-touch", () => ({ StayInTouchForm: () => null }));
 vi.mock("next/font/local", () => ({ default: () => ({ className: "font", variable: "font" }) }));
@@ -52,7 +53,7 @@ describe("every page", () => {
     const metadata = await generateMetadata();
     expect(metadata.title).toBe(`Markbase — ${SITE_HEADLINE}`);
     expect(`Markbase — ${SITE_HEADLINE}`.length).toBeLessThanOrEqual(65);
-    expect(metadata.description).toBe(`${SITE_DESCRIPTION} Open source and free.`);
+    expect(metadata.description).toBe(`${SITE_DESCRIPTION} Open source, with a free plan.`);
     expect((metadata.description as string).length).toBeLessThanOrEqual(160);
   });
 

@@ -15,6 +15,13 @@
       "href": "/dashboard/documents/connections",
       "icon": "Plug",
       "alert": "no-agents"
+    },
+    {
+      "id": "developer",
+      "title": "Developer",
+      "href": "/dashboard/documents/developer",
+      "icon": "CodeXml",
+      "flag": "dreams"
     }
   ],
   "routes": [

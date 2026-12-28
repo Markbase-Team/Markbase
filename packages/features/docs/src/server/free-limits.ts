@@ -12,7 +12,6 @@ import {
   storageRefusal,
 } from "@markbase/shared/limits";
 import type { Doc as YDoc } from "yjs";
-import { dreamsOnFor } from "./dream-runs";
 
 // The free limits on what an account holds: how many documents, how long each
 // is, and how much its images and files take. The numbers and the sentences are
@@ -45,8 +44,7 @@ async function heldBy(vaultId: string): Promise<Held | null> {
 
 /**
  * Is there room for one more document in this vault, holding `text`? Answers
- * with what to tell whoever makes it, once most of the room is used. How many
- * there may be is limited only for an owner who has dreams.
+ * with what to tell whoever makes it, once most of the room is used.
  */
 export async function roomForDocument(headers: RequestHeaders, vaultId: string, userId: string, text = ""): Promise<string | null> {
   if (!limitsHold(headers)) return null;
@@ -59,8 +57,7 @@ export async function roomForDocument(headers: RequestHeaders, vaultId: string, 
 
   if (await limitsLifted(owner)) return null;
   if (long) throw new LimitReached(documentSizeRefusal(text.length));
-  if (!held || !(await dreamsOnFor(owner))) return null;
-  if (held.documents >= FREE_LIMITS.documents) throw new LimitReached(documentsRefusal(held.documents, own));
+  if (held && held.documents >= FREE_LIMITS.documents) throw new LimitReached(documentsRefusal(held.documents, own));
   return notice;
 }
 

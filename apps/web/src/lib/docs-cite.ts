@@ -67,10 +67,12 @@ export function docsPageData(found: Found) {
 /**
  * The page as markdown (GET /docs/<slug>.md): what it was written in, and what
  * an AI crawler reads most reliably, with a footer that says where it came
- * from and what Markbase is.
+ * from and what Markbase is. Its links to other docs pages are whole
+ * addresses, to their markdown, so an agent it is pasted to can follow them.
  */
 export function docsMarkdownDocument(found: Found): string {
   const updated = docsUpdated(found.page.slug);
   const source = `Markbase docs: ${docsUrl(found.page.slug)}${updated ? `, updated ${updated}` : ""}.`;
-  return `${found.markdown.trim()}\n\n---\n\n_${source} ${SITE_DEFINITION}_\n`;
+  const markdown = found.markdown.trim().replace(/\]\(\/docs\/([a-z0-9-]+)/g, (_, slug: string) => `](${docsUrl(slug)}.md`);
+  return `${markdown}\n\n---\n\n_${source} ${SITE_DEFINITION}_\n`;
 }

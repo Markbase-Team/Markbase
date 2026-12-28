@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { DOWNLOAD_PAGE } from "@markbase/shared/downloads";
+import { PRICING_PAGE } from "@markbase/shared/limits";
 import { CommunityIcons } from "@/components/community-links";
 import { StayInTouchForm } from "@/components/stay-in-touch";
 import { comparisonLinks } from "@/lib/comparisons";
@@ -14,6 +15,7 @@ import { SITE_TAGLINE } from "@/lib/seo";
 
 const PRODUCT: [string, string][] = [
   ["Docs", "/docs"],
+  ["Pricing", PRICING_PAGE],
   ["Releases", "/releases"],
   ["Blog", "/blog"],
   ["Mac app", DOWNLOAD_PAGE],

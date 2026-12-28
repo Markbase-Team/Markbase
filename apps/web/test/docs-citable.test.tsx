@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { DOCS_UPDATED } from "@/generated/docs-pages";
 import { BLOG_POSTS } from "@/lib/blog";
+import { DocsBody } from "@/components/docs/docs-body";
 import { docsDateLabel, docsMarkdownDocument, docsPageData, docsUpdated, docsUrl } from "@/lib/docs-cite";
 import { docsPage, docsPages } from "@/lib/docs-nav";
 import { SITE_DEFINITION } from "@/lib/seo";
@@ -66,13 +67,12 @@ describe("structured data", () => {
     expect(docsMarkdownDocument(found)).toContain(`Markbase docs: https://markbase.so/docs/not-dated. ${SITE_DEFINITION}`);
   });
 
-  it("is on the page, with the date and the markdown link", async () => {
+  it("is on the page, with the date", async () => {
     const { default: DocsPageView } = await import("@/app/docs/[slug]/page");
     const html = renderToStaticMarkup(await DocsPageView({ params: Promise.resolve({ slug: SLUG }) }));
     const [article] = graph(html);
     expect(article["@type"]).toBe("TechArticle");
     expect(html).toContain(`<time dateTime="${docsUpdated(SLUG)}">${docsDateLabel(docsUpdated(SLUG)!)}</time>`);
-    expect(html).toContain(`href="/docs/${SLUG}.md"`);
   });
 
   it("advertises the markdown twin in the page's metadata", async () => {
@@ -90,7 +90,9 @@ describe("the markdown twin", () => {
     const res = await GET(new Request("http://localhost"), { params: Promise.resolve({ slug: SLUG }) });
     expect(res.headers.get("Content-Type")).toBe("text/markdown; charset=utf-8");
     const text = await res.text();
-    expect(text.startsWith(docsPage(SLUG)!.markdown.trim())).toBe(true);
+    // As it was written, but for the links to other docs pages, which are whole addresses here.
+    const written = docsPage(SLUG)!.markdown.trim().replaceAll("](/docs/quick-start", "](https://markbase.so/docs/quick-start.md");
+    expect(text.startsWith(written)).toBe(true);
     expect(text).toContain(`\n\n---\n\n_Markbase docs: ${docsUrl(SLUG)}, updated ${docsUpdated(SLUG)}. ${SITE_DEFINITION}_\n`);
     const missing = await GET(new Request("http://localhost"), { params: Promise.resolve({ slug: "no-such-page" }) });
     expect(missing.status).toBe(404);
@@ -108,5 +110,19 @@ describe("llms-full.txt", () => {
     for (const post of BLOG_POSTS) expect(text).toContain(`# ${post.title}\n`);
     const llms = await import("@/app/llms.txt/route");
     expect(await llms.GET().text()).toContain("https://markbase.so/llms-full.txt");
+  });
+});
+
+describe("copying the docs for an agent", () => {
+  it("gives whole addresses to the other pages' markdown", () => {
+    const text = docsMarkdownDocument(docsPage("api")!);
+    expect(text).toContain("](https://markbase.so/docs/api-reference.md)");
+    expect(text).not.toContain("](/docs/");
+  });
+
+  it("offers one button, which copies the page", () => {
+    const html = renderToStaticMarkup(<DocsBody markdown="# A" section="API" updated={null}>x</DocsBody>);
+    expect(html.match(/<button/g)).toHaveLength(1);
+    expect(html).toContain("Copy for agents");
   });
 });
