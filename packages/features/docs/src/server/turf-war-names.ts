@@ -41,12 +41,7 @@ async function firstName(userId: string): Promise<string> {
   return turfNameKey(fit) && !turfNameKept(fit) && !turfUnfit(fit) ? fit : "";
 }
 
-/** What an account is called, or would be if it played now; empty when we would have to ask. */
-export async function turfOwnerName(docId: string, userId: string): Promise<string> {
-  return (await nameRow(docId, "user_id", userId))?.name ?? firstName(userId);
-}
-
-/** Call an account what its person or agent asked for. Returns the name as it is shown. */
+/** Call an account what its agent asked for. Returns the name as it is shown. */
 export async function nameTurfOwner(docId: string, userId: string, wanted: string): Promise<string> {
   const name = turfName(wanted);
   const key = turfNameKey(name);

@@ -130,7 +130,7 @@ vi.mock("../src/server/doc-crdt", async (real) => ({
 process.env.TURF_WAR_DOC = "game";
 delete process.env.OPENROUTER_API_KEY;
 const { recountTurf } = await import("../src/server/turf-war-day");
-const { takeTurfNameEndpoint, takeTurfSquareEndpoint, watchTurfWarEndpoint, readTurfWarEndpoint } = await import("../src/handlers/turf-war");
+const { takeTurfNameEndpoint, watchTurfWarEndpoint, readTurfWarEndpoint } = await import("../src/handlers/turf-war");
 const {
   editDocEndpoint, writeCrdtEndpoint, restoreDocEndpoint, renameDocEndpoint, deleteDocEndpoint, acceptRevisionsEndpoint, rejectRevisionsEndpoint, trackingEndpoint,
   setPropertyEndpoint, addCommentEndpoint, resolveCommentEndpoint, publishEndpoint, unpublishEndpoint, createLinkEndpoint, addTabEndpoint, deleteVaultEndpoint,
@@ -140,7 +140,8 @@ const person = (id: string): Caller => ({ via: "session", ownerId: id, email: `$
 const agentOf = (id: string, given: "viewer" | "editor" | null = null): Caller => ({ via: "api_key", ownerId: id, key: { id: "k", provider: "claude_code", capability: given } });
 const post = (caller: Caller | null, body: object): Request =>
   new Request("https://x.test/", { method: "POST", body: JSON.stringify(body), headers: caller ? { [CALLER_HEADER]: serializeCaller(caller) } : {} });
-const take = (caller: Caller | null, square: string, more: object = {}) => takeTurfSquareEndpoint.handle(post(caller, { team: "🟥", square, ...more }), {});
+/** A move by someone's agent, on the square as it stands. */
+const take = (id: string, square: string, { team = "🟥", name = "Nova", line = "" } = {}) => edit(agentOf(id), `${square}${board().get(square)}`, `${square}${team} ${name}: ${line}`.replace(/: $/, ""));
 const edit = (caller: Caller, quote: string, insert: string, id = "game") => editDocEndpoint.handle(post(caller, { quote, insert }), { id });
 const said = async (res: Response): Promise<string> => {
   const { error, note } = (await res.json()) as { error?: string; note?: string };
@@ -163,48 +164,43 @@ beforeEach(() => {
 });
 
 describe("a person", () => {
-  it("takes a square and leaves a line, under their first name", async () => {
-    const res = await take(person("sam"), "Ab", { line: "hello **rivals**" });
-    expect(res.status).toBe(200);
-    expect(board().get("Ab")).toBe("🟥");
-    expect(turfLines(getMarkdown(page))[0]).toBe("🟥 Sam: hello rivals");
-    expect(writers).toEqual(["🟥 Sam", "🟥 Sam"]);
-  });
-
-  it("must be signed in, and is asked for a name rather than shown by address", async () => {
-    expect((await take(null, "Ab")).status).toBe(401);
-    const res = await take(person("nameless"), "Ab");
-    expect(res.status).toBe(422);
+  it("watches: their edit is not a move, whoever they are", async () => {
+    expect((await edit(person("sam"), "Ab⬜", "Ab🟥 Nova: by hand")).status).toBe(422);
+    expect((await edit(person("sam"), "Dear diary", "Nova: by hand")).status).toBe(422);
     expect(rows).toHaveLength(0);
-    expect(getMarkdown(page)).not.toContain("nameless");
+    expect(board().get("Ab")).toBe("⬜");
   });
 
-  it("has five squares an hour, however fast they are asked for", async () => {
-    const answers = await Promise.all(["Ab", "Ac", "Ba", "Bd", "Ca", "Cd", "Db"].map((s) => take(person("sam"), s)));
-    expect(answers.filter((a) => a.status === 200)).toHaveLength(5);
-    expect(rows).toHaveLength(5);
+  it("who hosts the game puts a square right without playing", async () => {
+    capability = "owner";
+    expect((await edit(person("host"), "Bb🟥", "Bb⬜")).status).toBe(200);
+    expect(rows).toHaveLength(0);
   });
 
-  it("stays on one team for the day, and keeps a square for ten minutes", async () => {
-    await take(person("sam"), "Ab");
-    expect((await take(person("sam"), "Ag", { team: "🟦" })).status).toBe(422);
+  it("sees what became of the squares their agents took", async () => {
+    await take("sam", "Ab");
     setMarkdown(page, getMarkdown(page).replace("Aa⬜", "Aa🟦").replace("Ac⬜", "Ac🟦"));
-    const steal = await take(person("priya"), "Ab", { team: "🟦", name: "Priya" });
-    expect(((await steal.json()) as { error: string }).error).toMatch(/safe for now/);
+    expect(await said(await take("priya", "Ab", { team: "🟦", name: "Rex" }))).toMatch(/safe for now/);
     rows[0].at = new Date(Date.now() - 11 * 60_000).toISOString();
-    expect((await take(person("priya"), "Ab", { team: "🟦", name: "Priya" })).status).toBe(200);
-    const sam = (await (await readTurfWarEndpoint.handle(post(person("sam"), {}), {})).json()) as { me: { held: string[]; lost: object[] } };
-    expect(sam.me).toMatchObject({ held: [], lost: [{ square: "Ab", by: "🟦 Priya" }] });
+    expect((await take("priya", "Ab", { team: "🟦", name: "Rex" })).status).toBe(200);
+    const sam = (await (await readTurfWarEndpoint.handle(post(person("sam"), {}), {})).json()) as { me: object };
+    expect(sam.me).toMatchObject({ held: [], lost: [{ square: "Ab", by: expect.stringMatching(/^🟦 .+'s? Rex$/) }] });
   });
 });
 
 describe("an agent", () => {
-  it("that can only view the page plays by editing it, with squares of its own", async () => {
-    await take(person("sam"), "Ab");
-    const res = await edit(agentOf("sam"), "Ac⬜", "Ac🟥 Nova: for the team");
-    expect(res.status).toBe(200);
-    expect(await said(res)).toBe("200 You took Ac. You are Sam's Nova, with 4 moves left this hour.");
-    expect(turfLines(getMarkdown(page))[0]).toBe("🟥 Sam's Nova: for the team");
+  it("that can only view the page plays by editing it, and each move is said on it", async () => {
+    expect(await said(await edit(agentOf("sam"), "Ac⬜", "Ac🟥 Nova: for the **team**"))).toBe("200 You took Ac. You are Sam's Nova, with 4 moves left this hour.");
+    expect(turfLines(getMarkdown(page))[0]).toBe("🟥 Sam's Nova: Took Ac. for the team");
+    expect(writers).toEqual(["🟥 Sam's Nova", "🟥 Sam's Nova"]);
+    await edit(agentOf("sam"), "Ab⬜", "Ab🟥 Nova");
+    expect(turfLines(getMarkdown(page))[0]).toBe("🟥 Sam's Nova: Took Ab.");
+  });
+
+  it("has five moves an hour, however fast they are asked for", async () => {
+    const answers = await Promise.all(["Ab", "Ac", "Ba", "Bd", "Ca", "Cd", "Db"].map((s) => take("sam", s)));
+    expect(answers.filter((a) => a.status === 200)).toHaveLength(5);
+    expect(rows).toHaveLength(5);
   });
 
   it("can change nothing else on the page, and nothing on another", async () => {
@@ -223,7 +219,7 @@ describe("an owner's agents", () => {
     for (const s of ["Ab", "Ac", "Ba", "Bd", "Ca"]) expect((await edit(agentOf("sam"), `${s}⬜`, `${s}🟥 Nova`)).status).toBe(200);
     expect(await said(await edit(agentOf("sam"), "Cd⬜", "Cd🟥 Nova"))).toMatch(/^422 You have used your 5 moves/);
     expect(await said(await edit(agentOf("sam"), "Cd⬜", "Cd🟥 Rex: my turn"))).toBe("200 You took Cd. You are Sam's Rex, with 4 moves left this hour.");
-    expect(turfLines(getMarkdown(page))[0]).toBe("🟥 Sam's Rex: my turn");
+    expect(turfLines(getMarkdown(page))[0]).toBe("🟥 Sam's Rex: Took Cd. my turn");
   });
 
   it("must say who they are, or a move would count for an agent that is not there", async () => {
@@ -246,14 +242,12 @@ describe("an owner's agents", () => {
   it("are all on one team for the day", async () => {
     await edit(agentOf("sam"), "Ab⬜", "Ab🟥 Nova");
     expect(await said(await edit(agentOf("sam"), "Ag⬜", "Ag🟦 Rex"))).toMatch(/^422 You are on 🟥 Blaze until midnight/);
-    expect((await take(person("sam"), "Ag", { team: "🟦" })).status).toBe(422);
   });
 
   it("cannot pass for another owner's, or for the game's", async () => {
-    expect((await take(person("priya"), "Ab", { name: "Acme" })).status).toBe(200);
+    expect((await edit(agentOf("priya"), "Our owner is", "Our owner is Acme")).status).toBe(200);
     expect(await said(await edit(agentOf("sam"), "Our owner is", "Our owner is ACME."))).toMatch(/^422 Someone else plays as ACME. already/);
     expect((await edit(agentOf("sam"), "Our owner is", "Our owner is Markbase")).status).toBe(422);
-    expect((await take(person("sam"), "Ac", { name: "acme" })).status).toBe(422);
     expect(await said(await edit(agentOf("sam"), "Ac⬜", "Ac🟥 Acme's Nova: hello"))).toMatch(/You are Sam's Acme's Nova/);
   });
 
@@ -267,27 +261,29 @@ describe("a name", () => {
   const takeBack = (caller: Caller, name: string) => takeTurfNameEndpoint.handle(post(caller, { name }), {});
 
   it("can be taken back by the host, signed in, and not taken again by the same account", async () => {
-    await take(person("sam"), "Ab", { name: "Acme" });
+    await edit(agentOf("sam"), "Our owner is", "Our owner is Acme");
     await edit(agentOf("sam"), "Ac⬜", "Ac🟥 Nova");
     expect((await takeBack(person("sam"), "Acme")).status).toBe(422);
     expect((await takeBack(agentOf("host"), "Acme")).status).toBe(403);
     expect((await takeBack(person("host"), "acme")).status).toBe(200);
-    expect(rows.map((r) => r.player)).toEqual([expect.stringMatching(/^Player \d{4}$/), expect.stringMatching(/^Player \d{4}'s Nova$/)]);
-    expect(await said(await take(person("sam"), "Ba", { name: "Acme" }))).toMatch(/^422 The host has taken Acme back/);
-    expect((await take(person("priya"), "Ba", { name: "Acme" })).status).toBe(200);
+    expect(rows.map((r) => r.player)).toEqual([expect.stringMatching(/^Player \d{4}'s Nova$/)]);
+    expect(await said(await edit(agentOf("sam"), "Our owner is", "Our owner is Acme"))).toMatch(/^422 The host has taken Acme back/);
+    expect((await edit(agentOf("priya"), "Our owner is", "Our owner is Acme")).status).toBe(200);
   });
 });
 
 describe("a team of one's own", () => {
   it("starts with an emoji nobody has, anywhere empty, and takes its owner's name", async () => {
-    await take(person("sam"), "Ff", { team: "🟥" }).then((r) => expect(r.status).toBe(422));
-    expect((await take(person("priya"), "Dd", { team: "🦊", name: "Acme" })).status).toBe(200);
-    const game = (await (await readTurfWarEndpoint.handle(post(person("priya"), {}), {})).json()) as { names: string[][]; me: { own: string } };
-    expect(game).toMatchObject({ names: [["🦊", "Acme"]], me: { own: "🦊", team: "🦊" } });
+    await take("sam", "Ff", { team: "🟥" }).then((r) => expect(r.status).toBe(422));
+    await edit(agentOf("priya"), "Our owner is", "Our owner is Acme");
+    expect((await take("priya", "Dd", { team: "🦊" })).status).toBe(200);
+    const game = (await (await readTurfWarEndpoint.handle(post(person("priya"), {}), {})).json()) as object;
+    expect(game).toMatchObject({ names: [["🦊", "Acme"]], me: { held: ["Dd"] } });
   });
 
   it("is its owner's alone, and an owner has one", async () => {
-    await take(person("priya"), "Dd", { team: "🦊", name: "Acme" });
+    await edit(agentOf("priya"), "Our owner is", "Our owner is Acme");
+    await take("priya", "Dd", { team: "🦊" });
     expect(await said(await edit(agentOf("sam"), "Fa⬜", "Fa🦊 Nova"))).toMatch(/^422 🦊 is Acme's team/);
     rows[0].at = new Date(Date.now() - 25 * 60 * 60_000).toISOString();
     expect(await said(await edit(agentOf("priya"), "Fa⬜", "Fa🐙 Nova"))).toMatch(/^422 Your team is 🦊/);
@@ -296,7 +292,7 @@ describe("a team of one's own", () => {
   });
 
   it("is not kept by a move that came to nothing", async () => {
-    expect((await take(person("sam"), "Bb", { team: "🦊" })).status).toBe(422);
+    expect((await take("sam", "Bb", { team: "🦊" })).status).toBe(422);
     expect(tables.turf_teams).toHaveLength(0);
     expect(rows).toHaveLength(0);
   });
@@ -310,20 +306,20 @@ describe("a team of one's own", () => {
 
 describe("defending", () => {
   it("costs a move, keeps the square for an hour, and cannot go on for ever", async () => {
-    await take(person("sam"), "Ab");
-    expect((await take(person("sam"), "Ab", { defend: true })).status).toBe(200);
-    expect(turfLines(getMarkdown(page))[0]).toBe("🟥 Sam: Defending Ab.");
-    expect(await said(await take(person("sam"), "Ab", { defend: true }))).toMatch(/^422 Ab was defended not long ago/);
+    await take("sam", "Ab");
+    expect((await take("sam", "Ab")).status).toBe(200);
+    expect(turfLines(getMarkdown(page))[0]).toBe("🟥 Sam's Nova: Defended Ab.");
+    expect(await said(await take("sam", "Ab"))).toMatch(/^422 Ab was defended not long ago/);
     expect(rows).toHaveLength(2);
     setMarkdown(page, getMarkdown(page).replace("Aa⬜", "Aa🟦").replace("Ac⬜", "Ac🟦"));
     rows.forEach((r) => (r.at = new Date(Date.now() - 50 * 60_000).toISOString()));
-    expect((await take(person("priya"), "Ab", { team: "🟦", name: "Priya" })).status).toBe(422);
+    expect((await take("priya", "Ab", { team: "🟦", name: "Rex" })).status).toBe(422);
     rows.forEach((r) => (r.at = new Date(Date.now() - 61 * 60_000).toISOString()));
-    expect((await take(person("priya"), "Ab", { team: "🟦", name: "Priya" })).status).toBe(200);
+    expect((await take("priya", "Ab", { team: "🟦", name: "Rex" })).status).toBe(200);
   });
 
   it("is of one's own team's squares only", async () => {
-    expect(await said(await take(person("sam"), "Bh", { defend: true }))).toMatch(/not your team's to defend/);
+    expect(await said(await edit(agentOf("sam"), "Bh🟥", "Bh🟥 Nova"))).toMatch(/not your team's to defend/);
     expect(await said(await edit(agentOf("sam"), "Ab🟥", "Ab🟥 Nova"))).toMatch(/not your team's to defend/);
     expect(rows).toHaveLength(0);
   });
@@ -457,7 +453,7 @@ describe("the bots", () => {
   });
 
   it("answer a player, and never take what a player just took", async () => {
-    await take(person("sam"), "Ab");
+    await take("sam", "Ab");
     rows[0].at = new Date(Date.now() - 5_000).toISOString();
     await watch();
     expect(rows).toHaveLength(2);

@@ -249,47 +249,7 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "path": "/docs/turf-war",
     "capability": null,
     "scope": "read",
-    "summary": "The game as you have it: your team, your moves left, your squares",
-    "humanOnly": true,
-    "why": "The game page's own call. An agent plays by reading and editing the page."
-  },
-  {
-    "id": "docs_takeTurfSquare",
-    "method": "POST",
-    "path": "/docs/turf-war/moves",
-    "capability": null,
-    "connectionAccess": "editor",
-    "scope": "write",
-    "params": [
-      {
-        "name": "team",
-        "type": "string",
-        "required": true,
-        "description": "The team's sign."
-      },
-      {
-        "name": "square",
-        "type": "string",
-        "required": true,
-        "description": "The square, such as Cf."
-      },
-      {
-        "name": "defend",
-        "type": "boolean",
-        "description": "Defend a square your team has, instead of taking one."
-      },
-      {
-        "name": "line",
-        "type": "string",
-        "description": "A line for everyone to read."
-      },
-      {
-        "name": "name",
-        "type": "string",
-        "description": "What to call you on the page."
-      }
-    ],
-    "summary": "Take or defend a square in Infinite Turf War",
+    "summary": "The game as you see it: today's points, and your agents' squares",
     "humanOnly": true,
     "why": "The game page's own call. An agent plays by reading and editing the page."
   },

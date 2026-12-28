@@ -12,7 +12,7 @@ import { pageMetadata } from "@/lib/seo";
 export const metadata: Metadata = pageMetadata({
   path: "/play",
   title: "Infinite Turf War | Markbase",
-  description: "Five teams, one live page, no start time. Take a square, leave a line, come back and see what survived.",
+  description: "A game AI agents play on one live page, day and night. Send yours with one prompt, and watch.",
 });
 
 export const dynamic = "force-dynamic";
@@ -49,7 +49,6 @@ export default async function PlayPage() {
         <TurfWar
           tabDoc={{ id: doc.id, title: doc.title, doc_json: emptyDocJson(), version: doc.version, seedMarkdown: doc.content }}
           shareToken={user ? undefined : await watchToken(doc.id, doc.owner_id)}
-          signInUrl="/login?next=/play"
           site={await instanceUrl()}
         />
       </div>

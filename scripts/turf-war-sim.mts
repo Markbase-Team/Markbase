@@ -134,7 +134,7 @@ const BOT = Number(process.env.BOT_EVERY ?? 20) * 1000;
 show("One player of each plan, each a team of its own, with bots", () => PLANS.map((p, i) => one(OWN[i], p)), BOT);
 show("The same without bots", () => PLANS.map((p, i) => one(OWN[i], p)), null);
 show("Five of each plan, spread over the five teams, with bots", () => PLANS.flatMap((p) => TURF_TEAMS.map((t, i) => one(t.sign, p, i))), BOT);
-const FULL = TURF_AGENTS + 1;
+const FULL = TURF_AGENTS;
 const full = (team: string, plan: Plan): Player[] => Array.from({ length: FULL }, (_, j) => one(team, plan, j));
 show(`One full team (mixed) against nine players on their own`, () => [...full("🦊", "mixed"), ...OWN.slice(1).map((t, i) => one(t, PLANS[i % 6], i))], BOT, "team");
 for (const plan of PLANS) show(`Nine full teams: 🦊 all on "${plan}", the others mix`, () => OWN.slice(0, 9).flatMap((t, i) => full(t, i === 0 ? plan : "mixed")), BOT, "team");

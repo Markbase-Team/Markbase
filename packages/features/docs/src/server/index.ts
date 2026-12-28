@@ -187,5 +187,5 @@ export { dreamSourceChanges, dreamSourceFiles, dreamSourceHistory, dreamSourcePa
 export { conflictsOf, findingsOf, openConflict, settleConflict, type ConflictOf, type ConflictSide } from "./conflicts";
 export { markdreamConfigured } from "./markdream";
 export { isTurfWar, turfWarDoc } from "./turf-war-page";
-export { takeBackTurf, takeTurfSquare, turfBotMove, turfWarFor, writeTurfEntry, type TurfMove, type TurfPlayer, type TurfWarState } from "./turf-war";
+export { takeBackTurf, takeTurfSquare, turfBotMove, turfWarFor, writeTurfEntry, type TurfMove, type TurfWarState } from "./turf-war";
 export { nameTurfOwner, TurfRefused, turfTeams } from "./turf-war-names";

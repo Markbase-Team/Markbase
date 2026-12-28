@@ -49,8 +49,7 @@ const NOT_KEPT: ReadonlySet<string> = new Set([
   "docs_settleConflict",
   "docs_startDream",
   "docs_showWork",
-  // Many small moves on one public page; a sync that keeps a copy of it finds them on its poll.
-  "docs_takeTurfSquare",
+  // The bots' small moves on one public page; a sync that keeps a copy of it finds them on its poll.
   "docs_watchTurfWar",
 ]);
 

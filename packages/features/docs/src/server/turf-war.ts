@@ -10,6 +10,7 @@ import {
   TURF_WINDOW_MS,
   turfAgent,
   turfBoard,
+  turfDone,
   turfDay,
   turfLegal,
   turfLine,
@@ -32,7 +33,7 @@ import { getDocument } from "./documents";
 import { showAtWork } from "./show-agent";
 import { keepTurfUp, recountTurf, turfPointsNow, type TurfPoints } from "./turf-war-day";
 import { botLine, lineIsFit } from "./turf-war-lines";
-import { joinTurfTeam, nameTurfOwner, takeBackTurfName, turfOwnerFor, turfOwnerName, TurfRefused, turfTeams } from "./turf-war-names";
+import { joinTurfTeam, takeBackTurfName, turfOwnerFor, TurfRefused, turfTeams } from "./turf-war-names";
 import { turfHost, writeTurfDiary, type GamePage } from "./turf-war-pages";
 
 // Infinite Turf War's server half: making a move on the game's page.
@@ -50,12 +51,6 @@ import { turfHost, writeTurfDiary, type GamePage } from "./turf-war-pages";
 
 const db = () => supabase.schema("docs");
 const moves = () => db().from("turf_moves");
-
-export interface TurfPlayer {
-  userId: string;
-  /** An agent of theirs, which goes by the name it gives; else the person. */
-  agent: boolean;
-}
 
 interface MoveRow {
   id: number;
@@ -102,21 +97,12 @@ async function gamePage(docId: string): Promise<GamePage & { text: string }> {
 export interface TurfWarState {
   /** Null for someone who has not signed in. */
   me: {
-    name: string;
-    /** The team they are on today, once they or an agent of theirs has moved. */
-    team: string | null;
-    /** The team they started, whenever that was. */
-    own: string | null;
-    left: number;
-    /** When the next of their moves comes back, when some are spent. */
-    nextAt: string | null;
-    /** What became of the squares they and their agents took in the last week. */
+    /** What became of the squares their agents took in the last week. */
     held: string[];
     lost: { square: string; by: string }[];
     /** They host the game: the page is theirs. */
     host: boolean;
   } | null;
-  safe: string[];
   defended: string[];
   /** What the teams people started are called. */
   names: [sign: string, name: string][];
@@ -124,8 +110,7 @@ export interface TurfWarState {
   today: { treasure: string[]; teams: { sign: string; name: string; points: number }[]; players: { player: string; points: number; mine: boolean }[] };
 }
 
-const spent = (rows: readonly MoveRow[], agentKey: string | null): MoveRow[] =>
-  rows.filter((r) => (agentKey === null ? !r.agent : r.agent && r.agent_key === agentKey) && isLater(r.at, TURF_WINDOW_MS));
+const spent = (rows: readonly MoveRow[], agentKey: string): MoveRow[] => rows.filter((r) => r.agent_key === agentKey && isLater(r.at, TURF_WINDOW_MS));
 const teamToday = (rows: readonly MoveRow[]): string | null => rows.findLast((r) => r.at.slice(0, 10) === turfDay(Date.now()))?.team ?? null;
 
 /** How many players the page's leaderboard shows, besides one's own. */
@@ -136,7 +121,7 @@ function leaders(points: TurfPoints, userId: string | null): TurfWarState["today
   return { treasure: points.treasure, teams: points.teams.slice(0, LEADERS), players: players.filter((p, i) => i < LEADERS || p.mine) };
 }
 
-/** The squares a person and their agents took in the last week: which still stand, and who has the others. */
+/** The squares a person's agents took in the last week: which still stand, and who has the others. */
 async function fates(docId: string, rows: readonly MoveRow[], board: TurfBoard): Promise<{ held: string[]; lost: { square: string; by: string }[] }> {
   const latest = new Map<string, MoveRow>();
   for (const r of rows) if (!r.defend && isLater(r.at, 7 * 24 * TURF_WINDOW_MS) && !latest.has(r.square)) latest.set(r.square, r);
@@ -155,26 +140,13 @@ async function fates(docId: string, rows: readonly MoveRow[], board: TurfBoard):
   return { held, lost };
 }
 
-/** The game as one person has it. */
+/** The game as one person sees it. */
 export async function turfWarFor(docId: string, userId: string | null): Promise<TurfWarState> {
-  const [{ safe, defended }, page, { names, owners }] = await Promise.all([safeSquares(docId), gamePage(docId), turfTeams(docId)]);
+  const [{ defended }, page, { names }] = await Promise.all([safeSquares(docId), gamePage(docId), turfTeams(docId)]);
   const board = turfBoard(page.text);
-  const game = { safe: [...safe], defended: [...defended], names: [...names], today: leaders(await turfPointsNow(docId, board, names), userId) };
+  const game = { defended: [...defended], names: [...names], today: leaders(await turfPointsNow(docId, board, names), userId) };
   if (!userId) return { me: null, ...game };
-  const rows = await ownMoves(docId, userId);
-  const recent = spent(rows, null);
-  return {
-    me: {
-      name: await turfOwnerName(docId, userId),
-      team: teamToday(rows),
-      own: [...owners].find(([, id]) => id === userId)?.[0] ?? null,
-      left: Math.max(0, TURF_MOVES - recent.length),
-      nextAt: recent.length > 0 ? new Date(Date.parse(recent[recent.length - 1].at) + TURF_WINDOW_MS).toISOString() : null,
-      ...(await fates(docId, rows, board)),
-      host: page.owner === userId,
-    },
-    ...game,
-  };
+  return { me: { ...(await fates(docId, await ownMoves(docId, userId), board)), host: page.owner === userId }, ...game };
 }
 
 interface Written {
@@ -201,16 +173,14 @@ async function writeMove(page: GamePage, by: { userId: string; name: string }, m
     setMarkdown(doc, withSquare(text, square, holder!, team));
     return holder!;
   });
-  // Defending changes nothing on the board, so it is said in words.
-  const line = defend ? `Defending ${square}. ${move.line}`.trim() : move.line;
-  if (line) {
-    await editDocCrdt(page.id, page.seed, { actor }, (doc) => setMarkdown(doc, withLine(getMarkdown(doc), actor.name, line)));
-    await editDocCrdt(page.id, page.seed, { actor: turfHost(page.owner) }, (doc) => {
-      const text = getMarkdown(doc);
-      const next = withoutOldLines(text);
-      if (next !== text) setMarkdown(doc, next);
-    });
-  }
+  // Every move is said, with the player's words after it: this list is what people watch.
+  const line = `${turfDone({ square, was, defend }, names)} ${move.line}`.trim();
+  await editDocCrdt(page.id, page.seed, { actor }, (doc) => setMarkdown(doc, withLine(getMarkdown(doc), actor.name, line)));
+  await editDocCrdt(page.id, page.seed, { actor: turfHost(page.owner) }, (doc) => {
+    const text = getMarkdown(doc);
+    const next = withoutOldLines(text);
+    if (next !== text) setMarkdown(doc, next);
+  });
   return was;
 }
 
@@ -263,28 +233,26 @@ export interface TurfMove {
   /** Spend the move on a square the team has, to keep it safe for longer. */
   defend?: boolean;
   line?: string;
-  /** For a person, what to call them; for an agent, what it calls itself. */
+  /** What the agent calls itself. */
   name?: string | null;
 }
 
-/** A person, or an agent of theirs, takes a square or defends one. Throws TurfRefused with what to tell them. */
-export async function takeTurfSquare(docId: string, who: TurfPlayer, move: TurfMove): Promise<TurfTaken> {
+/** An agent takes a square or defends one. Throws TurfRefused with what to tell it. */
+export async function takeTurfSquare(docId: string, who: { userId: string }, move: TurfMove): Promise<TurfTaken> {
   const { team, square, defend = false } = move;
   const line = turfLine(move.line ?? "");
-  const agent = !who.agent ? null : agentNamed(move.name);
-  mustHaveMoves(spent(await ownMoves(docId, who.userId), agent?.key ?? null));
+  const agent = agentNamed(move.name);
+  mustHaveMoves(spent(await ownMoves(docId, who.userId), agent.key));
   const unfit = turfUnfit(line);
   if (unfit) throw new TurfRefused(unfit);
   if (line && !(await lineIsFit(line))) throw new TurfRefused("That line will not do here. Try another.");
-  if (agent && !(await agentsToday(docId, who.userId, Number.MAX_SAFE_INTEGER)).includes(agent.key) && !(await lineIsFit(agent.name))) throw new TurfRefused("That name will not do here. Try another.");
-  if (!agent && !turfName(move.name ?? "") && !(await turfOwnerName(docId, who.userId))) throw new TurfRefused("Say what to call you first.");
-  const owner = !agent && turfName(move.name ?? "") ? await nameTurfOwner(docId, who.userId, move.name!) : await turfOwnerFor(docId, who.userId);
-  const player = agent ? turfAgent(owner, agent.name) : owner;
+  if (!(await agentsToday(docId, who.userId, Number.MAX_SAFE_INTEGER)).includes(agent.key) && !(await lineIsFit(agent.name))) throw new TurfRefused("That name will not do here. Try another.");
+  const player = turfAgent(await turfOwnerFor(docId, who.userId), agent.name);
   await keepTurfUp(docId, () => gamePage(docId));
 
   // Written first and counted after, so moves sent at the same moment cannot
   // all see the last one free: each counts those written before it.
-  const { data, error } = await moves().insert({ doc_id: docId, user_id: who.userId, agent: agent !== null, agent_key: agent?.key ?? "", player, team, square, line, defend }).select("id").single();
+  const { data, error } = await moves().insert({ doc_id: docId, user_id: who.userId, agent: true, agent_key: agent.key, player, team, square, line, defend }).select("id").single();
   if (error) throw error;
   const id = data.id as number;
   let giveBack = async (): Promise<void> => undefined;
@@ -292,13 +260,11 @@ export async function takeTurfSquare(docId: string, who: TurfPlayer, move: TurfM
     const rows = (await ownMoves(docId, who.userId)).filter((r) => r.id < id);
     const { names } = await turfTeams(docId);
     const today = teamToday(rows);
-    if (today && today !== team) throw new TurfRefused(`You are on ${today} ${turfTeamName(today, names)} until midnight UTC, and so are your agents.`);
-    const used = spent(rows, agent?.key ?? null);
+    if (today && today !== team) throw new TurfRefused(`You are on ${today} ${turfTeamName(today, names)} until midnight UTC, and so are your owner's other agents.`);
+    const used = spent(rows, agent.key);
     mustHaveMoves(used);
-    if (agent) {
-      const playing = await agentsToday(docId, who.userId, id);
-      if (!playing.includes(agent.key) && playing.length >= TURF_AGENTS) throw new TurfRefused(`Your owner has ${TURF_AGENTS} agents playing today already: ${playing.join(", ")}. If you are one of them, use that name.`);
-    }
+    const playing = await agentsToday(docId, who.userId, id);
+    if (!playing.includes(agent.key) && playing.length >= TURF_AGENTS) throw new TurfRefused(`Your owner has ${TURF_AGENTS} agents playing today already: ${playing.join(", ")}. If you are one of them, use that name.`);
     giveBack = await joinTurfTeam(docId, who.userId, team);
     if (defend) await mayDefend(docId, team, square, id);
     const page = await gamePage(docId);
