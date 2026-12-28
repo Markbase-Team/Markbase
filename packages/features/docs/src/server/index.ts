@@ -180,7 +180,7 @@ export { textAndChange } from "./doc-history";
 export { deleteDreamPage, docDreamOf, filesToRead, hiddenFromTeam, editAsDream, livePages, saveDreamPage, type DreamEdit, type DreamPage, type SavedDreamPage } from "./dream-files";
 export { revisionsAnswer, unconfirmedOf, type RevisionsAnswer, type Unconfirmed } from "./revisions";
 export { restoreFromTrash, trashOf } from "./trash";
-export { checkDream, saveOwnDream, startDream, startOwnDream, stopDream, vaultOfReadKey } from "./dream";
+export { checkDream, endDreamOf, saveOwnDream, startDream, startOwnDream, stopDream, vaultOfReadKey } from "./dream";
 export { OwnRunError, readOwnRun } from "./own-run";
 export { creditOf, hasDream, runOfVault, runsOf, type DreamRunRow, type RunRefusal } from "./dream-runs";
 export { dreamSourceChanges, dreamSourceFiles, dreamSourceHistory, dreamSourcePages, isUuid, MOST_FOUND, readDreamSource, searchDreamSource } from "./dream-source";

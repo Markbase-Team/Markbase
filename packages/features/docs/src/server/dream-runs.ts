@@ -67,14 +67,12 @@ export interface CreditLeft {
  * An account's credit is given once and never again. Its days begin when the
  * account was made, or for one that was there before, when dreams were first
  * offered. A run is charged from what it really cost, times the rate. One that
- * never got anywhere cost nothing. One that was stopped, or lost with its
- * vault, before anyone knew its cost took all of the credit, or stopping would
- * be a way to run for nothing.
+ * ended before anyone knew its cost is charged what was last heard of it, or
+ * nothing: a crash of ours is not theirs to pay for.
  */
 export function creditLeft({ credit, rate, since }: DreamPrice, madeAt: Date, runs: readonly CreditRun[], now = new Date()): CreditLeft {
   const endsAt = new Date(Math.max(madeAt.getTime(), since?.getTime() ?? 0) + CREDIT_DAYS * DAY_MS);
-  const charged = (r: CreditRun) => (r.cost !== null ? r.cost * rate : r.status === "failed" || isGoing(r) ? 0 : credit);
-  const left = Math.max(0, credit - runs.reduce((sum, r) => sum + charged(r), 0));
+  const left = Math.max(0, credit - runs.reduce((sum, r) => sum + (r.cost ?? 0) * rate, 0));
   const most = left / rate;
   return { state: most < SMALLEST_RUN ? "used" : now >= endsAt ? "over" : "open", left, most, endsAt };
 }
@@ -113,12 +111,13 @@ export async function mayRun(ownerId: string): Promise<{ most: number | null } |
   return most < SMALLEST_RUN ? { refused: "too_many_today" } : { most };
 }
 
-/** What the runs on a credit may still cost us today, over all accounts. One whose cost nobody knows yet counts as the most it can be. */
+/** What the runs on a credit may still cost us today, over all accounts. One that is not over, or whose cost nobody knows, counts as the most it can be. */
 async function leftToday(): Promise<number> {
   const { daily, run } = dreamPrice();
   const { data, error } = await db().select("status, cost").eq("free", true).gt("started_at", new Date(Date.now() - DAY_MS).toISOString());
   if (error) throw error;
-  return (data as Pick<CreditRun, "status" | "cost">[]).reduce((left, r) => left - (r.cost ?? (r.status === "failed" ? 0 : run)), daily);
+  const counted = ({ status, cost }: Pick<CreditRun, "status" | "cost">) => (status === "running" ? run : (cost ?? (status === "failed" ? 0 : run)));
+  return (data as Pick<CreditRun, "status" | "cost">[]).reduce((left, r) => left - counted(r), daily);
 }
 
 /** Did another of the account's runs begin just before this one, on the same credit? Asked once this one is noted, so of two at the same time one hears of the other. */
@@ -129,6 +128,13 @@ export async function isSecondRun(ownerId: string, runId: string): Promise<boole
 /** Note that a run began. Two calls that start the same one note it once. */
 export async function noteRun(id: string, vault: { id: string; owner_id: string }, free: boolean): Promise<void> {
   const { error } = await db().upsert({ id, vault_id: vault.id, owner_id: vault.owner_id, free }, { onConflict: "id", ignoreDuplicates: true });
+  if (error) throw error;
+}
+
+/** Note what a run has cost so far, in dollars: it is what its owner is charged if we never hear how it ended. */
+export async function noteCost(id: string, cost: number | null): Promise<void> {
+  if (cost === null) return;
+  const { error } = await db().update({ cost }).eq("id", id);
   if (error) throw error;
 }
 
@@ -150,7 +156,7 @@ export async function addToRun(id: string, notes: RunNotes): Promise<void> {
   if (saved.error) throw saved.error;
 }
 
-export type RunEnd = Pick<DreamRunRow, "error"> & { status: Exclude<DreamRunStatus, "running">; cost?: number | null } & Partial<Pick<DreamRunRow, "ended_by" | "documents_read" | "changed_pages" | "failed_documents">>;
+export type RunEnd = Pick<DreamRunRow, "error"> & { status: Exclude<DreamRunStatus, "running">; /** Left out when it is not known: what was last heard of it stays. */ cost?: number } & Partial<Pick<DreamRunRow, "ended_by" | "documents_read" | "changed_pages" | "failed_documents">>;
 
 /** The run is over, and what it found is saved. */
 export async function endRun(id: string, end: RunEnd): Promise<void> {

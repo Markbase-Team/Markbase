@@ -52,12 +52,12 @@ describe("what is left of a credit", () => {
     expect(left({ cost: 1.02 })).toBe(0);
   });
 
-  it("counts a failed run by what it cost, and all of the credit for one that ended before anyone knew", () => {
+  it("counts a run by what is known of its cost, however it ended", () => {
     expect(left({ status: "failed", cost: null })).toBe(1);
     expect(left({ status: "failed", cost: 0.4 })).toBe(0.6);
-    expect(left({ status: "stopped", cost: null })).toBe(0);
-    expect(left({ status: "running", cost: null, vault_id: null })).toBe(0);
-    expect(left({ status: "running", cost: null })).toBe(1);
+    expect(left({ status: "stopped", cost: null })).toBe(1);
+    expect(left({ status: "running", cost: 0.3, vault_id: null })).toBe(0.7);
+    expect(left({ status: "running", cost: null, vault_id: null })).toBe(1);
   });
 
   it("lasts 7 days from the sign-up, or from when dreams were first offered to one that was there", () => {
@@ -94,8 +94,6 @@ describe("may an account start a dream", () => {
     rows = [run({ cost: 0.5 })];
     expect(await creditOf("me")).toEqual({ state: "open", left: 4.5, total: 6, ends_at: expect.any(String) });
     expect(await mayRun("me")).toEqual({ most: 1.5 });
-    rows = [run({ cost: null, status: "stopped" })];
-    expect(await mayRun("me")).toEqual({ refused: "credit_used" });
   });
 
   it("without a limit, for one the flag names", async () => {
@@ -118,8 +116,8 @@ describe("may an account start a dream", () => {
     vi.stubEnv("MARKDREAM_DAILY_LIMIT", "3");
     rows = [run({ id: "a", owner_id: "a", cost: 1.3 })];
     expect(await mayRun("me")).toEqual({ most: 1 });
-    // One that is going, or was stopped, may cost all it could. One that failed at once cost nothing.
-    rows.push(run({ id: "b", owner_id: "b", status: "running", cost: null }), run({ id: "c", owner_id: "c", status: "failed", cost: null }));
+    // One that is going, whatever it has cost so far, or was stopped at an unknown cost may cost all it could. One that failed at once cost nothing.
+    rows.push(run({ id: "b", owner_id: "b", status: "running", cost: 0.1 }), run({ id: "c", owner_id: "c", status: "failed", cost: null }));
     expect(await mayRun("me")).toEqual({ most: expect.closeTo(0.7) });
     rows.push(run({ id: "d", owner_id: "d", status: "stopped", cost: null }));
     expect(await mayRun("me")).toEqual({ refused: "too_many_today" });

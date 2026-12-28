@@ -1,10 +1,11 @@
 import { knowledgeOnceVault } from "@markbase/shared/docs";
-import { answerFailure } from "@markbase/shared/failure";
+import { answerFailure, logFailure } from "@markbase/shared/failure";
 import { hasAgentConnection } from "@markbase/server/api-keys";
 import {
   convertFolderToVault,
   createVaultForAccount,
   deleteVault,
+  endDreamOf,
   getVault,
   githubRepositoryOf,
   knownInVault,
@@ -218,6 +219,8 @@ export const deleteVaultEndpoint = endpoint({
   if ("error" in own) return own.error;
 
   try {
+    // A Markdream that does not answer is no reason to keep a vault.
+    await endDreamOf(id).catch((e) => logFailure("docs_deleteVault: the vault's dream was not stopped", e, "upstream"));
     await deleteVault(id, a.actor.userId);
     return json({ ok: true });
   } catch (e) {

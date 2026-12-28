@@ -372,6 +372,28 @@ describe.skipIf(!URL_ || !KEY)("a vault's runs, findings and pages (live)", () =
       expect(await again.start()).toMatchObject({ status: 402, body: { code: "credit_used" } });
     }, 60_000);
 
+    it("charges a run that was stopped, or whose vault was deleted, what it had cost, and one nobody heard of again what was last known", async () => {
+      const left = async (of: typeof dev) => (await of.at(H.listRunsEndpoint)).body.credit.left;
+      const { id: stopped } = (await dev.start()).body;
+      Object.assign(runs.get(stopped)!, { status: "running", cost: 0.04 });
+      expect((await dev.at(H.stopRunEndpoint, { run: stopped })).status).toBe(200);
+      // The request that was cut off is counted as the most it may have cost.
+      expect(await left(dev)).toBeCloseTo(0.8);
+
+      const { id: lost } = (await dev.start()).body;
+      Object.assign(runs.get(lost)!, { status: "running", cost: 0.05 });
+      await dev.read(lost);
+      runs.delete(lost);
+      expect((await dev.read(lost)).body.status).toBe("failed");
+      expect(await left(dev)).toBeCloseTo(0.75);
+
+      const { id: gone } = (await dev.start()).body;
+      Object.assign(runs.get(gone)!, { status: "completed", cost: 0.1 });
+      await call(H.deleteVaultEndpoint, dev.me, { id: dev.id });
+      expect(runs.has(gone)).toBe(false);
+      expect(await left(await developer({ A: "one" }, dev.ownerId))).toBeCloseTo(0.65);
+    }, 60_000);
+
     it("runs one vault at a time, and notices when the other is done", async () => {
       const { id: run } = (await dev.start()).body;
       const other = await developer({ A: "one" }, dev.ownerId);
