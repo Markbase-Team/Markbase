@@ -110,8 +110,14 @@ export default async function PublishedDocPage({
         <MermaidDiagrams />
       </div>
       <footer className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t pt-6 text-sm text-muted-foreground">
-        <span>Published by {authorName}</span>
-        <span aria-hidden>·</span>
+        {/* Not for Markbase's own pages, or an owner with no name: the credit
+            at the end already says Markbase. */}
+        {authorName !== "Markbase" && (
+          <>
+            <span>Published by {authorName}</span>
+            <span aria-hidden>·</span>
+          </>
+        )}
         <a
           href={`/p/${slug}/download`}
           download
