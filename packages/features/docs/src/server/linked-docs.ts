@@ -1,5 +1,5 @@
 import { supabase } from "@markbase/server/supabase";
-import { docBaseName, docRefsIn, docResolver, type LinkableDoc, type LinkedDoc, type LinkedDocs } from "@markbase/shared/docs/doc-links";
+import { docBaseName, docRefsIn, docResolver, wikiRefsIn, type LinkableDoc, type LinkedDoc, type LinkedDocs } from "@markbase/shared/docs/doc-links";
 import type { DocumentRow } from "./documents";
 
 /** The API answers at most this many rows at once. */
@@ -30,6 +30,17 @@ async function rowsOf(vaultId: string, userId: string, naming?: string[]): Promi
     rows.push(...got);
   } while (got.length === ROWS);
   return rows;
+}
+
+/** The documents a text's `[[wiki links]]` name, as far as this person can open them. The vault is read only when there are any. */
+export async function namedInWikiLinks(content: string, vaultId: string | null, userId: string): Promise<{ name: string; id: string; title: string }[]> {
+  const names = wikiRefsIn(content);
+  if (!vaultId || names.length === 0) return [];
+  const resolve = docResolver(await rowsOf(vaultId, userId));
+  return names.flatMap((name) => {
+    const doc = resolve(name);
+    return doc ? [{ name, id: doc.id, title: doc.title }] : [];
+  });
 }
 
 /**

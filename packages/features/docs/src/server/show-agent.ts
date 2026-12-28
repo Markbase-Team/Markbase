@@ -17,7 +17,16 @@ export async function showAgent(
 ): Promise<void> {
   if (by.actor.kind !== "agent" || !atLeast(by.capability, "editor")) return;
   const who = versionCreditText(versionCredit(by.actor));
-  if (!who) return;
+  if (who) await showAtWork(docId, who, doing, at);
+}
+
+/** Show `who`, by the name its edits carry, at work in a document. Never rejects. */
+export async function showAtWork(
+  docId: string,
+  who: string,
+  doing: AgentActivity["doing"],
+  at: { quote?: string; draft?: string } = {}
+): Promise<void> {
   try {
     await broadcastActivity(docId, {
       who,

@@ -20,11 +20,14 @@ export function CopyButton({
   text,
   label = "Copy",
   iconOnly = false,
+  variant = "outline",
   className,
 }: {
   text: string;
   label?: string;
   iconOnly?: boolean;
+  /** `accent` where copying is the panel's one action. */
+  variant?: "outline" | "accent";
   className?: string;
 }) {
   const [copied, setCopied] = useState(false);
@@ -44,7 +47,7 @@ export function CopyButton({
     );
   }
   return (
-    <Button type="button" variant="outline" size="sm" onClick={() => void copy()} className={cn("gap-1.5", className)}>
+    <Button type="button" variant={variant} size={variant === "accent" ? "default" : "sm"} onClick={() => void copy()} className={cn("gap-1.5", className)}>
       <Icon className="size-4" />
       {copied ? "Copied" : label}
     </Button>
