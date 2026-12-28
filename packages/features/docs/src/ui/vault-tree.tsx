@@ -10,6 +10,7 @@ import { cn } from "@markbase/ui/utils";
 import { LocalDate } from "./local-date";
 import { useActiveDocId, useIsActiveDoc } from "./active-doc";
 import { LinkedSection } from "./linked-files";
+import { DreamLogo } from "./doc-icon";
 import {
   Bot,
   ChevronRight,
@@ -193,6 +194,9 @@ const rowStart = (depth: number) => 4 + depth * 20;
 
 /** From there to what the row shows first: a folder's icon, or a file's title. */
 const ROW_INSET = 6;
+
+/** What the dream's logo and the gap after it (`size-4`, `gap-2`) take before a title. */
+const LOGO_ROOM = 24;
 
 /** First retry after the list request fails; later ones back off from here. */
 const LIST_RETRY_MS = 5_000;
@@ -600,8 +604,10 @@ export function VaultTree({
   // a drag moved over them, and the browser never delivered the drop.
   function docRow(doc: DocMeta, depth: number) {
     const p = pathOf(doc);
-    // No icon: it was the same on every row. In the sidebar the title starts where
-    // the icons of the folders beside it do, so it never reads as inside one of them.
+    // Only a file the dream wrote has an icon, its logo: one on every row said nothing.
+    // In the sidebar any other title starts where the icons of the folders beside it
+    // do, so it never reads as inside one of them.
+    const byDream = inDreamFolder(p);
     const indent = dense ? ROW_INSET : 40 + depth * 20;
     return (
       <IfActive key={doc.id} docId={doc.id}>
@@ -639,11 +645,12 @@ export function VaultTree({
             onOpenDoc(doc.id, doc.title, "new");
           }}
           className={cn(
-            "flex min-w-0 flex-1 text-left",
-            dense ? "items-center py-1 pr-1.5 text-sm" : "items-center py-3 pr-4 text-muted-foreground"
+            "flex min-w-0 flex-1 items-center gap-2 text-left",
+            dense ? "py-1 pr-1.5 text-sm" : "py-3 pr-4 text-muted-foreground"
           )}
           style={{ paddingLeft: `${indent}px` }}
         >
+          {byDream && <DreamLogo className="size-4" />}
           {dense ? (
             // One line, so many fit. How it opens is a hover away.
             <span className={cn("min-w-0 flex-1 truncate", active ? "font-semibold" : "text-foreground/80")}>{doc.title || "Untitled"}</span>
@@ -690,7 +697,7 @@ export function VaultTree({
           </button>
         )}
       </li>
-      {dense && active && <LinkedSection docId={doc.id} title={doc.title} left={rowStart(depth) + indent} onOpenDoc={onOpenDoc} />}
+      {dense && active && <LinkedSection docId={doc.id} title={doc.title} left={rowStart(depth) + indent + (byDream ? LOGO_ROOM : 0)} onOpenDoc={onOpenDoc} />}
       </>
       )}
       </IfActive>

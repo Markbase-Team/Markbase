@@ -39,6 +39,12 @@ describe("the Trash window", () => {
     expect(screen.getByText("Only the newest are shown.")).toBeTruthy();
   });
 
+  it("has the dream's logo on a file the dream wrote, and a page on any other", async () => {
+    json.mockResolvedValue({ docs: [doc({}), doc({ id: "d2", title: "Fleet", path: "dream/fleet.md" })], more: false });
+    await open();
+    expect(screen.getAllByRole("listitem").map((li) => li.querySelector("[data-testid=dream-logo]") !== null)).toEqual([false, true]);
+  });
+
   it("brings one back, tells the shell, and asks again", async () => {
     json.mockResolvedValueOnce({ docs: [doc({})], more: false }).mockResolvedValueOnce({ ok: true }).mockResolvedValueOnce({ docs: [], more: false });
     await open();

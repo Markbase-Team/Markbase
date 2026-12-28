@@ -1,8 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { FileText, Loader2, Trash2 } from "lucide-react";
+import { Loader2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { DocIcon } from "./doc-icon";
 import { api } from "@markbase/shared/api-client";
 import { folderOf } from "@markbase/shared/folders";
 import type { TrashedDoc, VaultTrash } from "@markbase/shared/docs";
@@ -72,7 +73,7 @@ export function TrashDialog({ vault, onClose, onRestored }: { vault: { id: strin
           <ul className="-mx-2 max-h-[50vh] overflow-y-auto">
             {trash.docs.map((doc) => (
               <li key={doc.id} className="flex items-center gap-3 rounded-md px-2 py-2 hover:bg-accent">
-                <FileText className="size-4 shrink-0 text-muted-foreground" />
+                <DocIcon path={doc.path} className="size-4" />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm">{doc.title || "Untitled"}</p>
                   <p className="truncate text-xs text-muted-foreground">
