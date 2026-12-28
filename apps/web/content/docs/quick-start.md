@@ -7,8 +7,8 @@ stays in step with the cloud.
 
 ## Create an account
 
-Sign up at [markbase.so](https://markbase.so/signup). The hosted app is free
-to start. If your team runs its own instance, open the join link a teammate
+Sign up at [markbase.so](https://markbase.so/signup). The hosted app has a
+[free plan](/pricing). If your team runs its own instance, open the join link a teammate
 sent you instead; see [Invite your team](/docs/invite-your-team).
 
 ## With the desktop app

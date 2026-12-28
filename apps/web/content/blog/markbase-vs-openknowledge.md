@@ -21,7 +21,7 @@ OpenKnowledge is a free, open-source markdown editor from Inkeep that runs local
 | Webhooks and views | None today | Webhooks on change; saved views over document properties |
 | Platforms | CLI and browser; OK Desktop for Mac | Web, Mac on Apple silicon |
 | License | GPL-3.0 | Apache-2.0 |
-| Price | Free; no hosted service | Free to use today; self-hosting free |
+| Price | Free; no hosted service | Free plan; [paid plan](/pricing) for more documents; self-hosting free |
 
 Features are as described in Inkeep's repository and docs in December 2026. Sources are at the bottom.
 
@@ -58,7 +58,7 @@ This is where the two part ways most. OpenKnowledge is an editor with collaborat
 ## Price
 
 - **OpenKnowledge** is free. There is no hosted service to pay for, because there is no hosted service. You run it, or you run OK Desktop, the Mac app.
-- **Markbase** is free to use at markbase.so today. Self-hosting is free too, on your own Supabase project.
+- **Markbase** has a free plan at markbase.so, and a [paid one](/pricing) for more documents. Self-hosting is free too, on your own Supabase project.
 
 ## Pick OpenKnowledge if
 

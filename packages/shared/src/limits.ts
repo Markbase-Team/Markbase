@@ -1,3 +1,5 @@
+import { DEFAULT_APP_URL } from "./instance";
+
 // The free limits: what an account on the hosted Markbase may hold and how
 // fast a key may call, and every sentence said about them.
 //
@@ -35,6 +37,11 @@ const NEARLY = 0.8;
 /** Where a person asks for more. */
 export const LIMITS_CONTACT = "hello@markbase.so";
 
+/** The website's page with the plans (./pricing). */
+export const PRICING_PAGE = "/pricing";
+/** Its full address, for a message read outside the website. The limits hold only on the hosted Markbase, so it is always this one. */
+export const PRICING_URL = `${DEFAULT_APP_URL}${PRICING_PAGE}`;
+
 export type LimitKind = "documents" | "document_size" | "storage" | "file_size" | "requests";
 
 /** A refusal, as the API answers it. */
@@ -61,12 +68,14 @@ const megabytesUsed = (bytes: number): string => `${count(Math.floor(bytes / (10
 const refusal = (limit: LimitKind, error: string): LimitRefusal => ({ error, code: "limit", limit });
 
 const ASK = `ask us for more at ${LIMITS_CONTACT}`;
+/** For documents there is a plan with more of them. */
+const PLANS = `see our plans at ${PRICING_URL}`;
 /** Whose limit it is: the vault's owner's, who in a team's vault may be someone else. */
 const holder = (own: boolean) => (own ? { has: "You have", whose: "your" } : { has: "This vault's owner has", whose: "their" });
 
 export function documentsRefusal(held: number, own = true): LimitRefusal {
   const { has } = holder(own);
-  return refusal("documents", `${has} ${count(held)} documents, and the limit is ${count(FREE_LIMITS.documents)}. To add more, move some to the trash or ${ASK}. Everything already there keeps working.`);
+  return refusal("documents", `${has} ${count(held)} documents, and the limit is ${count(FREE_LIMITS.documents)}. To add more, move some to the trash or ${PLANS}. Everything already there keeps working.`);
 }
 
 export function storageRefusal(held: number, own = true): LimitRefusal {
@@ -92,7 +101,7 @@ export function requestsRefusal(perMinute: number, retryAfterSeconds: number): L
 /** The warning at 80% of the documents, for the answer to the one just made. Null below that. */
 export function documentsNotice(held: number, own = true): string | null {
   if (held < FREE_LIMITS.documents * NEARLY) return null;
-  return `${holder(own).has} ${count(held)} of ${count(FREE_LIMITS.documents)} documents. To go past that, ${ASK}.`;
+  return `${holder(own).has} ${count(held)} of ${count(FREE_LIMITS.documents)} documents. To go past that, ${PLANS}.`;
 }
 
 /** The same for images and files. */

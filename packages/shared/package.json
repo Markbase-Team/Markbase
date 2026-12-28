@@ -31,6 +31,7 @@
     "./jobs": "./src/jobs.ts",
     "./partners": "./src/partners.ts",
     "./plans": "./src/plans.ts",
+    "./pricing": "./src/pricing.ts",
     "./analytics/funnel/events": "./src/analytics/funnel/events.ts",
     "./analytics/funnel/funnels": "./src/analytics/funnel/funnels.ts",
     "./analytics/funnel/onboarding": "./src/analytics/funnel/onboarding.ts",

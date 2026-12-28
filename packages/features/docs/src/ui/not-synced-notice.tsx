@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { LimitText } from "./limit-text";
 import { useDocsPorts, type NotSyncedFile } from "./ports";
 
 // The card above the vault switcher while a free limit keeps files of this
@@ -40,13 +41,13 @@ export function NotSyncedNotice({ vaultId }: { vaultId: string | null }) {
       <span className="font-medium">
         {files.length === 1 ? "1 file isn\u2019t synced" : `${files.length.toLocaleString("en-US")} files aren\u2019t synced`}
       </span>
-      {reasons.length === 1 && <span className="text-xs text-muted-foreground">{reasons[0]}</span>}
+      {reasons.length === 1 && <span className="text-xs text-muted-foreground"><LimitText>{reasons[0]}</LimitText></span>}
       <details className="text-xs text-muted-foreground">
         <summary className="cursor-pointer">Show {files.length === 1 ? "it" : "them"}</summary>
         <div className="quiet-scrollbar mt-1.5 flex max-h-40 flex-col gap-2 overflow-y-auto">
           {reasons.map((reason) => (
             <div key={reason}>
-              {reasons.length > 1 && <p>{reason}</p>}
+              {reasons.length > 1 && <p><LimitText>{reason}</LimitText></p>}
               <ul className="break-words text-foreground">
                 {files.filter((f) => f.reason === reason).map((f) => <li key={f.path}>{f.path}</li>)}
               </ul>

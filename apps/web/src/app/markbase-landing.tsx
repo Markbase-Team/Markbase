@@ -17,6 +17,8 @@ import { PartnerLandingBanner } from "@/components/partner";
 import { MARKDOWNLIST_URL } from "@/lib/listings";
 
 import { DOWNLOAD_PAGE, MAC_DOWNLOAD_URL, MAC_FIRST_OPEN_NOTE, REPO_URL } from "@markbase/shared/downloads";
+import { PRICING_PAGE } from "@markbase/shared/limits";
+import { PRICING_PLANS } from "@markbase/shared/pricing";
 import { COMPARISONS } from "@/lib/comparisons";
 import { latestMacVersion } from "@/lib/latest-release";
 import { ProductScreenshot } from "@/components/product-screenshot";
@@ -93,7 +95,13 @@ const structuredData = (version: string | null) => ({
         height: SITE_SCREENSHOT.height,
         caption: SITE_SCREENSHOT.alt,
       },
-      offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+      offers: PRICING_PLANS.map(({ name, price }) => ({
+        "@type": "Offer",
+        name,
+        price: String(price),
+        priceCurrency: "USD",
+        url: `${SITE_URL}${PRICING_PAGE}`,
+      })),
       downloadUrl: MAC_DOWNLOAD_URL,
       ...(version ? { softwareVersion: version } : {}),
       license: "https://www.apache.org/licenses/LICENSE-2.0",
@@ -561,6 +569,9 @@ function LandingNav() {
           </Link>
           <Link href={DOCS_HREF} className="transition hover:text-zinc-900">
             Docs
+          </Link>
+          <Link href={PRICING_PAGE} className="transition hover:text-zinc-900">
+            Pricing
           </Link>
           <a href={REPO_URL} className="transition hover:text-zinc-900">
             GitHub

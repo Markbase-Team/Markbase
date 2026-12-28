@@ -21,7 +21,7 @@ Obsidian is a personal knowledge base: a free app over a local folder of markdow
 | Publishing | Obsidian Publish, $8 a site a month | Any document as a public page, included |
 | Platforms | Windows, Mac, Linux, iOS, Android | Web, Mac on Apple silicon |
 | Open source | No; the app is closed source | Apache-2.0; self-host on your own Supabase |
-| Price | App free; Sync $4 or $8 a user a month billed yearly; commercial license optional | Free to use today |
+| Price | App free; Sync $4 or $8 a user a month billed yearly; commercial license optional | Free plan; [paid plan](/pricing) for more documents |
 
 Prices and features are as published by Obsidian in December 2026. Sources are at the bottom.
 
@@ -29,7 +29,7 @@ Prices and features are as published by Obsidian in December 2026. Sources are a
 
 - **Plain files.** An Obsidian vault and a Markbase vault are both folders of `.md` files. Open either in VS Code, grep it, commit it. Nothing is locked in.
 - **Agents that edit files work on both.** Claude Code, Codex and Cursor edit markdown on disk, so pointing one at an Obsidian vault or a Markbase folder just works. This is the quiet reason both tools fit the agent era better than a hosted wiki does.
-- **Free to start.** The Obsidian app is free, and since February 2025 its commercial license is optional. Markbase is free to use at markbase.so.
+- **Free to start.** The Obsidian app is free, and since February 2025 its commercial license is optional. Markbase has a free plan at markbase.so.
 
 ## Where Obsidian is better
 
@@ -59,7 +59,7 @@ Both tools let a local agent edit files. The difference is what happens around t
 ## Price
 
 - **Obsidian.** The app is free. Sync is $4 a user a month on the Standard plan and $8 on Plus, billed yearly. Publish is $8 a site a month. The commercial license, $50 a user a year, is voluntary.
-- **Markbase.** Free to use at markbase.so today, with sync, comments, history and sharing included. Open source under Apache-2.0; self-host it as one Docker image on your own Supabase project.
+- **Markbase.** A free plan at markbase.so, with sync, comments, history and sharing included, and a [paid one](/pricing) for more documents. Open source under Apache-2.0; self-host it as one Docker image on your own Supabase project.
 
 ## Pick Obsidian if
 
