@@ -1018,3 +1018,21 @@ describe("one way to Google Analytics", () => {
     expect(GA_HOMES.map((f) => GA_BY_HAND.test(readFileSync(join(REPO, f), "utf8")))).toEqual([true, true]);
   });
 });
+
+/** A scrollbar styled in a component. How a quiet one looks, and when it may be hidden, is `quiet-scrollbar` in the theme. */
+const SCROLLBAR_BY_HAND = /\[scrollbar-(?:color|width):|scrollbar(?:Color|Width)\s*:/;
+
+describe("the quiet scrollbar has one definition", () => {
+  it("no component styles a scrollbar; it uses the theme's quiet-scrollbar", () => {
+    const roots = [...Object.values(PKG_DIR).map((d) => join(d, "src")), join(REPO, "apps/web/src"), join(REPO, "apps/app/src")];
+    const found = roots.flatMap((root) => sourceFiles(root)).filter((f) => SCROLLBAR_BY_HAND.test(readFileSync(f, "utf8")));
+    expect(found.map((f) => f.slice(REPO.length + 1)).sort()).toEqual([]);
+  });
+
+  it("and the sidebar's list and its search results wear it", () => {
+    expect(readFileSync(join(REPO, "packages/platform/ui/src/theme.css"), "utf8")).toContain("@utility quiet-scrollbar");
+    for (const file of ["vault-tree.tsx", "doc-search.tsx"]) {
+      expect(readFileSync(join(FEATURES, "docs/src/ui", file), "utf8")).toContain("quiet-scrollbar");
+    }
+  });
+});
