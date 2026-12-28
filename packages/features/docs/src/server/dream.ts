@@ -11,7 +11,7 @@ import { applyFindings, dropConflictsFor, retrySkippedConflicts } from "./confli
 import { doneWithChanges, forgetOwnChanges, keepChanges, leftOfChanges, takeChanges } from "./dream-changes";
 import { deleteDreamPage, documentsToDream, dreamFiles, movedOutOfKnowledge, movedPage, saveDreamPage } from "./dream-files";
 import { memoryWithout } from "./dream-memory";
-import { addToRun, endRun, mayRun, newRunNotes, noteRun, type RunNotes, type RunRefusal } from "./dream-runs";
+import { addToRun, endRun, isSecondRun, mayRun, newRunNotes, noteCost, noteRun, type RunNotes, type RunRefusal } from "./dream-runs";
 import { isUuid } from "./dream-source";
 import { listVaultPeople } from "./vault-team";
 import { getVault, type VaultRow } from "./vaults";
@@ -42,6 +42,8 @@ const SAVING_MS = 10 * 60_000;
 const OWN = "markdream";
 /** How long a run its owner does may take. A computer that was closed never says that its run is over. */
 const OWN_RUN_MS = 24 * 60 * 60_000;
+/** What the request that a stop cuts off may cost, in dollars. Markdream does not hear what it did cost. */
+const CUT_OFF_REQUEST = 0.16;
 
 /** Why an agent's run is over with documents left, as a person reads it. */
 const ENDED = {
@@ -105,14 +107,18 @@ export async function startDream(vault: VaultRow, url: string): Promise<{ run: s
   const dream = (await dreamOf(vault.id))!;
   if (dream.run_id) return { run: dream.run_id, already: true };
   const known = documentsIn(dream.memory);
-  const toRead = async () => (await documentsToDream(vault.id)).filter((d) => d.content.trim()).length;
-  if (known.length === 0 && !dream.started_at && (await toRead()) === 0) return { refused: "nothing_to_read" };
-  const allowed = await mayRun(vault.owner_id, toRead);
-  if ("refused" in allowed) return allowed;
+  if (known.length === 0 && !dream.started_at && !(await documentsToDream(vault.id)).some((d) => d.content.trim())) return { refused: "nothing_to_read" };
+  let allowed = await mayRun(vault.owner_id);
+  if ("vaultId" in allowed) {
+    // It may be over, and nobody has asked since.
+    await checkDream(allowed.vaultId);
+    allowed = await mayRun(vault.owner_id);
+  }
+  if ("refused" in allowed) return { refused: allowed.refused };
   await prepare(vault.id, known);
   let runId: string;
   try {
-    runId = (await markdream.start(vault.id, { url, key: await readKey(vault.id) }, dream.memory)).id;
+    runId = (await markdream.start(vault.id, { url, key: await readKey(vault.id) }, dream.memory, allowed.most)).id;
   } catch (e) {
     // A run started by a call that ended before it could say so: take it up.
     if (!(e instanceof MarkdreamError) || !e.runId) throw e;
@@ -121,7 +127,9 @@ export async function startDream(vault: VaultRow, url: string): Promise<{ run: s
   }
   const { error } = await db().from("dreams").update({ run_id: runId, agent: null, error: null, saving_at: null, started_at: new Date().toISOString() }).eq("vault_id", vault.id);
   if (error) throw error;
-  await noteRun(runId, vault, allowed.free);
+  const onCredit = allowed.most !== null;
+  await noteRun(runId, vault, onCredit);
+  if (onCredit && (await isSecondRun(vault.owner_id, runId)) && (await stopDream(vault.id, runId, 0))) return { refused: "other_run_going" };
   return { run: runId, already: false };
 }
 
@@ -168,27 +176,38 @@ const isOwn = (dream: DreamRow) => dream.agent === OWN;
 /**
  * Stop a run that is going. False when there is nothing to stop: it is not
  * the vault's run in progress, or it has ended and what it found is being
- * saved. What it had not finished is on the next run's list.
+ * saved. What it had not finished is on the next run's list. `cost`: what it
+ * cost, when that is known better than Markdream does.
  */
-export async function stopDream(vaultId: string, runId: string): Promise<boolean> {
+export async function stopDream(vaultId: string, runId: string, cost?: number): Promise<boolean> {
   const dream = await dreamOf(vaultId);
   if (dream?.run_id !== runId) return false;
-  if (!isOwn(dream)) {
-    const status = (await runOf(vaultId, runId))?.status;
-    if (status !== "queued" && status !== "running") return false;
-  }
+  const run = isOwn(dream) ? null : await runOf(vaultId, runId);
+  if (!isOwn(dream) && run?.status !== "queued" && run?.status !== "running") return false;
   const claim = await claimSaving(vaultId, runId);
   if (!claim) return false;
   try {
     // The owner's own run hears of it when its key stops working.
     if (!isOwn(dream)) await markdream.drop(vaultId, runId);
-    await endRun(runId, { status: "stopped", error: null });
+    const spent = run?.cost != null && run.status === "running" ? run.cost + CUT_OFF_REQUEST : run?.cost;
+    await endRun(runId, { status: "stopped", error: null, cost: cost ?? spent ?? undefined });
     const { error } = await db().from("dreams").update({ run_id: null, read_key: null, error: null, finished_at: new Date().toISOString() }).eq("vault_id", vaultId).eq("run_id", runId);
     if (error) throw error;
   } finally {
     await letGo(vaultId, claim);
   }
   return true;
+}
+
+/** Before a vault is deleted: a run of its dream that is going stops, and what it cost is noted, which nobody could ask for later. */
+export async function endDreamOf(vaultId: string): Promise<void> {
+  const dream = await dreamOf(vaultId);
+  if (!dream?.run_id || (await stopDream(vaultId, dream.run_id)) || isOwn(dream)) return;
+  // It has ended, and what it found is not saved yet.
+  const run = await runOf(vaultId, dream.run_id);
+  if (!run) return;
+  await noteCost(run.id, run.cost);
+  await markdream.drop(vaultId, run.id);
 }
 
 /**
@@ -312,16 +331,19 @@ export async function checkDream(vaultId: string): Promise<DreamStatus> {
     return statusOf((await dreamOf(vaultId))!);
   }
   const run = await runOf(vaultId, dream.run_id);
-  if (run?.status === "queued" || run?.status === "running") return statusOf(dream, run.progress);
-  if (!(await saveRun(dream, dream.run_id, run))) return statusOf(dream, run?.progress);
+  if (run?.status === "queued" || run?.status === "running") {
+    await noteCost(run.id, run.cost);
+    return statusOf(dream, run);
+  }
+  if (!(await saveRun(dream, dream.run_id, run))) return statusOf(dream, run);
   // Markdream lets go of what is left on its own after a while.
   if (run) await markdream.drop(vaultId, run.id).catch((e) => logFailure(`checkDream: the result of run ${run.id} is left over`, e, "upstream"));
   return statusOf((await dreamOf(vaultId))!);
 }
 
 /** What the app is told of a dream that has run. */
-const statusOf = (dream: DreamRow, progress: MarkdreamRun["progress"] = null): DreamStatus =>
-  dream.run_id ? { state: "running", startedAt: dream.started_at, progress } : { state: "idle", finishedAt: dream.finished_at, error: dream.error };
+const statusOf = (dream: DreamRow, run: MarkdreamRun | null = null): DreamStatus =>
+  dream.run_id ? { state: "running", startedAt: dream.started_at, waiting: run?.status === "queued", progress: run?.progress ?? null } : { state: "idle", finishedAt: dream.finished_at, error: dream.error };
 
 /**
  * Save what a run that its owner did found. False when there is more to do:
@@ -367,7 +389,7 @@ async function saveRun(dream: DreamRow, runId: string, run: EndedRun | null): Pr
       error: reason,
       ended_by: endedBy,
       documents_read: run?.counts?.read ?? 0,
-      cost: run?.cost ?? null,
+      cost: run?.cost ?? undefined,
       changed_pages: (run?.result?.pages ?? []).map(({ id, status }) => ({ id, status })),
       failed_documents: run?.result?.failed ?? [],
     });

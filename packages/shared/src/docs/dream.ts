@@ -7,7 +7,7 @@ import type { VaultKind } from "./knowledge";
 /** How a vault's dream is going. */
 export type DreamStatus =
   | { state: "never" }
-  | { state: "running"; startedAt: string | null; progress: { stage: "dream" | "lint" | "check"; done: number; total: number } | null }
+  | { state: "running"; startedAt: string | null; /** It has not begun: other vaults' runs are before it. */ waiting: boolean; progress: { stage: "dream" | "lint" | "check"; done: number; total: number } | null }
   | { state: "idle"; finishedAt: string | null; error: string | null };
 
 /** A vault's dream. Not available: this instance has no Markdream. */
@@ -62,6 +62,8 @@ export type DreamPageStatus = "live" | "merged" | "archived" | "removed";
 
 /** One run, with what it changed. Documents and pages that are gone, or were made private since, are left out. */
 export interface DreamRunDetail extends DreamRunSummary {
+  /** A running one that has not begun: other vaults' runs are before it. */
+  waiting: boolean;
   /** How far a running one is. Null before it says, and once it has ended. */
   progress: { stage: "dream" | "lint" | "check"; done: number; total: number } | null;
   changes: {
@@ -80,7 +82,20 @@ export interface DreamRuns {
   available: boolean;
   /** Can this instance do a run? When it can't, the vault's owner does them with the markdream command. */
   starts: boolean;
+  /** The caller's credit for dreams. Null where there is none to tell of: no limit, not their vault, or no runs here. */
+  credit: DreamCredit | null;
   runs: DreamRunSummary[];
+}
+
+/** What an account may spend on dreams: given once, for a week, and never refilled. */
+export interface DreamCredit {
+  /** `used`: too little is left for a run. `over`: its days are. */
+  state: "open" | "used" | "over";
+  /** How much of it is left, in dollars. */
+  left: number;
+  /** What it was, in dollars. */
+  total: number;
+  ends_at: string;
 }
 
 /** A passage a finding is about, or a whole document when `anchor` is null. */

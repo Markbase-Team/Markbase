@@ -203,7 +203,7 @@ curl -s -H "$AUTH" -H "$CLIENT" "$BASE/docs/$ID" | jq -r '.doc.content'
 
 - **When:** Every change to an existing document. `quote` matches the rendered text (no markdown syntax — `ready`, not `**ready**`); `insert` is markdown whose structure is preserved (inline marks merge; headings/lists become real blocks). To add, quote an anchor line and repeat it at the start of `insert`. After the last edit of a request, call `docs_showChanges` once.
 - **Input:** `{ quote: string (rendered text), insert: markdown }`
-- **Output:** { ok: true, url }  ·  422 if the quote didn’t match
+- **Output:** { ok: true, url }  ·  422 if the quote didn’t match, or someone changed it since you read it (the error says who): read again
 
 ```bash
 curl -s -X POST -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' \
@@ -415,7 +415,7 @@ curl -s -X PUT -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' -d '{
 
 - **When:** To see when the dream last read a vault, whether a run is going, and how much each changed.
 - **Input:** `(nothing)`
-- **Output:** { available, starts, runs: [{ id, status: running | completed | failed | stopped, error, ended_by, started_at, ended_at, documents_read, pages_changed, findings: { new, resolved } }] }
+- **Output:** { available, starts, credit: { state: open | used | over, left, total (dollars), ends_at } | null, runs: [{ id, status: running | completed | failed | stopped, error, ended_by, started_at, ended_at, documents_read, pages_changed, findings: { new, resolved } }] }
 
 ```bash
 curl -s -H "$AUTH" -H "$CLIENT" "$BASE/vaults/$VAULT_ID/runs" | jq '.runs[0]'
@@ -426,7 +426,7 @@ curl -s -H "$AUTH" -H "$CLIENT" "$BASE/vaults/$VAULT_ID/runs" | jq '.runs[0]'
 
 - **When:** To follow a run that is going, or to see which documents, pages and findings a finished one changed.
 - **Input:** `(nothing)`
-- **Output:** the run as docs_listRuns gives it, with progress: { stage, done, total } | null, changes: { documents: [{ id, title }], pages: [{ id, title, status }], findings: [id] } and failed: [{ id, title, error }]
+- **Output:** the run as docs_listRuns gives it, with waiting: true while other vaults' runs are before it, progress: { stage, done, total } | null, changes: { documents: [{ id, title }], pages: [{ id, title, status }], findings: [id] } and failed: [{ id, title, error }]
 
 ```bash
 curl -s -H "$AUTH" -H "$CLIENT" "$BASE/vaults/$VAULT_ID/runs/$RUN_ID" | jq '.changes'

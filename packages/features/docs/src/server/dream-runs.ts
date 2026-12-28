@@ -1,7 +1,8 @@
 import { supabase } from "@markbase/server/supabase";
 import { flagsFor } from "@markbase/server/flags";
-import type { DreamPageStatus, DreamRunStatus, DreamRunSummary } from "@markbase/shared/docs";
-import { markdreamConfigured } from "./markdream";
+import type { DreamCredit, DreamPageStatus, DreamRunStatus, DreamRunSummary } from "@markbase/shared/docs";
+import { dreamPrice, markdreamConfigured, type DreamPrice } from "./markdream";
+import { accountMadeAt } from "./users";
 
 // Every run a vault's dream has had, and what each changed: docs.dream_runs.
 //
@@ -14,11 +15,11 @@ const db = () => supabase.schema("docs").from("dream_runs");
 /** The most runs a list answers with. */
 const LISTED = 100;
 
-/** An account may try the dream once, on a vault of this many documents at most. */
-export const FREE_DOCUMENTS = 15;
-/** Free runs a day, over all accounts: what the free ones may cost us together. */
-const FREE_RUNS_A_DAY = 3;
 const DAY_MS = 24 * 60 * 60_000;
+/** How long an account's credit lasts. */
+const CREDIT_DAYS = 7;
+/** Less than this, in dollars, is no run: Markdream makes no request that could take it past its limit, and one answer may cost about this much. */
+const SMALLEST_RUN = 0.5;
 
 export interface DreamRunRow {
   id: string;
@@ -47,25 +48,93 @@ export interface RunNotes {
 export const newRunNotes = (): RunNotes => ({ documents: new Set(), findings: new Set(), resolved: 0 });
 
 /** Why an account may not start a dream. */
-export type RunRefusal = "free_run_used" | "too_many_documents" | "too_many_today";
+export type RunRefusal = "credit_used" | "credit_over" | "other_run_going" | "too_many_today";
 
-/** May this account start a dream of so many documents, and would it be its free one? */
-export async function mayRun(ownerId: string, documents: () => Promise<number>): Promise<{ free: boolean } | { refused: RunRefusal }> {
-  if ((await flagsFor(ownerId)).includes("unlimited-dreams")) return { free: false };
-  const freeRuns = () => db().select("id", { count: "exact", head: true }).eq("free", true);
-  // One that failed was no try.
-  const used = await freeRuns().eq("owner_id", ownerId).neq("status", "failed");
-  if (used.error) throw used.error;
-  if (used.count) return { refused: "free_run_used" };
-  if ((await documents()) > FREE_DOCUMENTS) return { refused: "too_many_documents" };
-  const today = await freeRuns().gt("started_at", new Date(Date.now() - DAY_MS).toISOString());
-  if (today.error) throw today.error;
-  return (today.count ?? 0) >= FREE_RUNS_A_DAY ? { refused: "too_many_today" } : { free: true };
+/** A run that was paid from an account's credit. */
+export type CreditRun = Pick<DreamRunRow, "id" | "vault_id" | "status"> & { /** What its models cost, in dollars. */ cost: number | null };
+
+/** What is left of an account's credit, and until when. */
+export interface CreditLeft {
+  state: DreamCredit["state"];
+  /** In dollars, as its owner sees it. */
+  left: number;
+  /** What a run may cost before it is all spent, in dollars. For us alone. */
+  most: number;
+  endsAt: Date;
+}
+
+/**
+ * An account's credit is given once and never again. Its days begin when the
+ * account was made, or for one that was there before, when dreams were first
+ * offered. A run is charged from what it really cost, times the rate. One that
+ * ended before anyone knew its cost is charged what was last heard of it, or
+ * nothing: a crash of ours is not theirs to pay for.
+ */
+export function creditLeft({ credit, rate, since }: DreamPrice, madeAt: Date, runs: readonly CreditRun[], now = new Date()): CreditLeft {
+  const endsAt = new Date(Math.max(madeAt.getTime(), since?.getTime() ?? 0) + CREDIT_DAYS * DAY_MS);
+  const left = Math.max(0, credit - runs.reduce((sum, r) => sum + (r.cost ?? 0) * rate, 0));
+  const most = left / rate;
+  return { state: most < SMALLEST_RUN ? "used" : now >= endsAt ? "over" : "open", left, most, endsAt };
+}
+
+/** Is it going? One whose vault was deleted never ends. */
+const isGoing = (r: CreditRun) => r.status === "running" && r.vault_id !== null;
+
+const isUnlimited = async (ownerId: string) => (await flagsFor(ownerId)).includes("unlimited-dreams");
+
+/** The runs an account paid for with its credit, oldest first. */
+async function creditRuns(ownerId: string): Promise<CreditRun[]> {
+  const { data, error } = await db().select("id, vault_id, status, cost").eq("free", true).eq("owner_id", ownerId).order("started_at").order("id");
+  if (error) throw error;
+  return data as CreditRun[];
+}
+
+const leftOf = async (ownerId: string, runs: readonly CreditRun[]) => creditLeft(dreamPrice(), await accountMadeAt(ownerId), runs);
+
+/** An account's credit, as the app tells its owner. Null for one that has no limit. */
+export async function creditOf(ownerId: string): Promise<DreamCredit | null> {
+  if (await isUnlimited(ownerId)) return null;
+  const { state, left, endsAt } = await leftOf(ownerId, await creditRuns(ownerId));
+  return { state, left, total: dreamPrice().credit, ends_at: endsAt.toISOString() };
+}
+
+/** May this account start a dream, and what may it cost, in dollars? Null for one that has no limit. */
+export async function mayRun(ownerId: string): Promise<{ most: number | null } | { refused: Exclude<RunRefusal, "other_run_going"> } | { refused: "other_run_going"; vaultId: string }> {
+  if (await isUnlimited(ownerId)) return { most: null };
+  const runs = await creditRuns(ownerId);
+  const left = await leftOf(ownerId, runs);
+  if (left.state !== "open") return { refused: left.state === "used" ? "credit_used" : "credit_over" };
+  // It may spend all that is left, so nothing is left for another until it ends.
+  const going = runs.find(isGoing);
+  if (going) return { refused: "other_run_going", vaultId: going.vault_id! };
+  const most = Math.min(left.most, await leftToday());
+  return most < SMALLEST_RUN ? { refused: "too_many_today" } : { most };
+}
+
+/** What the runs on a credit may still cost us today, over all accounts. One that is not over, or whose cost nobody knows, counts as the most it can be. */
+async function leftToday(): Promise<number> {
+  const { daily, run } = dreamPrice();
+  const { data, error } = await db().select("status, cost").eq("free", true).gt("started_at", new Date(Date.now() - DAY_MS).toISOString());
+  if (error) throw error;
+  const counted = ({ status, cost }: Pick<CreditRun, "status" | "cost">) => (status === "running" ? run : (cost ?? (status === "failed" ? 0 : run)));
+  return (data as Pick<CreditRun, "status" | "cost">[]).reduce((left, r) => left - counted(r), daily);
+}
+
+/** Did another of the account's runs begin just before this one, on the same credit? Asked once this one is noted, so of two at the same time one hears of the other. */
+export async function isSecondRun(ownerId: string, runId: string): Promise<boolean> {
+  return (await creditRuns(ownerId)).find(isGoing)?.id !== runId;
 }
 
 /** Note that a run began. Two calls that start the same one note it once. */
 export async function noteRun(id: string, vault: { id: string; owner_id: string }, free: boolean): Promise<void> {
   const { error } = await db().upsert({ id, vault_id: vault.id, owner_id: vault.owner_id, free }, { onConflict: "id", ignoreDuplicates: true });
+  if (error) throw error;
+}
+
+/** Note what a run has cost so far, in dollars: it is what its owner is charged if we never hear how it ended. */
+export async function noteCost(id: string, cost: number | null): Promise<void> {
+  if (cost === null) return;
+  const { error } = await db().update({ cost }).eq("id", id);
   if (error) throw error;
 }
 
@@ -87,7 +156,7 @@ export async function addToRun(id: string, notes: RunNotes): Promise<void> {
   if (saved.error) throw saved.error;
 }
 
-export type RunEnd = Pick<DreamRunRow, "error"> & { status: Exclude<DreamRunStatus, "running">; cost?: number | null } & Partial<Pick<DreamRunRow, "ended_by" | "documents_read" | "changed_pages" | "failed_documents">>;
+export type RunEnd = Pick<DreamRunRow, "error"> & { status: Exclude<DreamRunStatus, "running">; /** Left out when it is not known: what was last heard of it stays. */ cost?: number } & Partial<Pick<DreamRunRow, "ended_by" | "documents_read" | "changed_pages" | "failed_documents">>;
 
 /** The run is over, and what it found is saved. */
 export async function endRun(id: string, end: RunEnd): Promise<void> {

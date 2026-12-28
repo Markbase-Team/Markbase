@@ -19,13 +19,14 @@ import { MOUNT_VAULT_COPY, MountVaultForm } from "./mount-vault-form";
  *      no vault as files yet, to pick one of the account's cloud vaults and a
  *      folder for it.
  *      On the website a new account's vault is made for it ("vault", no dialog).
- *   2. "tour" — what an agent does, tried on the account's first document
- *      (onboarding-tour.tsx). It happens in the page, so this modal is closed.
- *   3. "connect" — Connect an agent, shown once to each account (remembered per
- *      account: GET /api/v1/me/profile's connect_modal_seen).
- *   4. "opener" — on the desktop, opening markdown files with the app: an
+ *   2. "opener" — on the desktop, opening markdown files with the app: an
  *      offer to become the Mac's default for .md, or, where it already is,
- *      a word that double-clicking one opens it here. Once per machine.
+ *      a word that double-clicking one opens it here. Asked until answered,
+ *      once per machine; "Not now" is an answer, and Settings has it after.
+ *   3. "tour" — what an agent does, tried on the account's first document
+ *      (onboarding-tour.tsx). It happens in the page, so this modal is closed.
+ *   4. "connect" — Connect an agent, shown once to each account (remembered per
+ *      account: GET /api/v1/me/profile's connect_modal_seen).
  *
  * docs-shell decides which steps a person needs and holds where they are, so
  * the modal survives the empty state turning into the full one when the first
@@ -185,17 +186,30 @@ export const OPENER_COPY = {
 export const OPENER_FALLBACK =
   "Couldn't change the default app. In Finder, choose Get Info on a .md file, then Open with › Markbase › Change All.";
 
+/** While macOS has not said yet: since 26.4 it asks the person itself. */
+export const OPENER_WAITING = "If your Mac asks which app to use, choose Markbase.";
+
 function OpenerStep({ status, onDone }: { status: "ask" | "already"; onDone: () => void }) {
   const { defaultOpener } = useDocsPorts();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The Mac's answer can come after they pressed Not now: it is then nobody's.
+  const left = useRef(false);
+
+  function leave() {
+    if (left.current) return;
+    left.current = true;
+    void defaultOpener?.markAnswered().catch(() => {});
+    onDone();
+  }
 
   async function accept() {
     if (!defaultOpener) return;
     setBusy(true);
     const ok = await defaultOpener.accept().catch(() => false);
+    if (left.current) return;
     setBusy(false);
-    if (ok) onDone();
+    if (ok) leave();
     else setError(OPENER_FALLBACK);
   }
 
@@ -210,7 +224,7 @@ function OpenerStep({ status, onDone }: { status: "ask" | "already"; onDone: () 
           </p>
         )}
         <div className="flex justify-end">
-          <Button type="button" onClick={onDone}>
+          <Button type="button" onClick={leave}>
             {error ? "Continue" : "Done"}
           </Button>
         </div>
@@ -218,10 +232,20 @@ function OpenerStep({ status, onDone }: { status: "ask" | "already"; onDone: () 
     );
   }
   return (
-    <div className="flex justify-end">
-      <Button type="button" disabled={busy} onClick={() => void accept()}>
-        Set as default
-      </Button>
-    </div>
+    <>
+      {busy && (
+        <p role="status" className="text-sm text-muted-foreground">
+          {OPENER_WAITING}
+        </p>
+      )}
+      <div className="flex justify-end gap-2">
+        <Button type="button" variant="ghost" onClick={leave}>
+          Not now
+        </Button>
+        <Button type="button" disabled={busy} onClick={() => void accept()}>
+          {busy ? "Waiting for your Mac…" : "Set as default"}
+        </Button>
+      </div>
+    </>
   );
 }

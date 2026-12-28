@@ -25,6 +25,7 @@ import { toast } from "sonner";
 import { docAssetsPath, isImageTarget, isSignedAssetUrl, isVideoTarget, MediaRegistry, uploadAssetFile, type AssetUploadPorts, type MarkdownLens } from "@markbase/shared/docs";
 import { useLatest } from "@markbase/ui/latest-ref";
 import { useDocFetch } from "./doc-client";
+import { docGet } from "./doc-get";
 import { isLocalDocId } from "./local-file-crdt";
 
 /** A large file goes to storage on a signed URL: this page's own fetch, with no credentials of ours. */
@@ -110,9 +111,7 @@ export function useVaultMedia(vaultId: string | null, docId: string): VaultMedia
       // Async, not synchronous: see the note in use-doc-comments.
       setReady(false);
       try {
-        const res = await docFetchRef.current(docAssetsPath(askDoc), { cache: "no-store" });
-        if (!res.ok) throw new Error(`${res.status} for the document's images`);
-        const body = (await res.json()) as AssetResponse;
+        const body = await docGet<AssetResponse>(docFetchRef.current, docAssetsPath(askDoc));
         if (cancelled) return;
         let added = 0;
         for (const a of body.assets ?? []) {

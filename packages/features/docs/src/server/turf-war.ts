@@ -35,7 +35,7 @@ import { showAtWork } from "./show-agent";
 import { keepTurfUp, recountTurf, turfPointsNow, type TurfPoints } from "./turf-war-day";
 import { botLine, checkWords } from "./turf-war-lines";
 import { finishTakingBack, joinTurfTeam, turfAccountsCalled, turfNameToTakeBack, turfNameWasTakenBack, turfOwnerFor, TurfRefused, turfTeams } from "./turf-war-names";
-import { renameOnTurfPages, turfHost, writeTurfDiary, type GamePage } from "./turf-war-pages";
+import { renameOnTurfPages, turfHost, turfReading, writeTurfDiary, type GamePage, type TurfReading } from "./turf-war-pages";
 
 // Infinite Turf War's server half: making a move on the game's page.
 //
@@ -111,6 +111,8 @@ export interface TurfWarState {
   names: [sign: string, name: string][];
   /** Today's points, counted on the hour. */
   today: { treasure: string[]; teams: { sign: string; name: string; points: number }[]; players: { player: string; points: number; mine: boolean }[] };
+  /** The newest paper and diary entries. */
+  reading: TurfReading;
 }
 
 const spent = (rows: readonly MoveRow[], agentKey: string): MoveRow[] => rows.filter((r) => r.agent_key === agentKey && isLater(r.at, TURF_WINDOW_MS));
@@ -147,7 +149,8 @@ async function fates(docId: string, rows: readonly MoveRow[], board: TurfBoard):
 export async function turfWarFor(docId: string, userId: string | null): Promise<TurfWarState> {
   const [{ defended }, page, { names }] = await Promise.all([safeSquares(docId), gamePage(docId), turfTeams(docId)]);
   const board = turfBoard(page.text);
-  const game = { defended: [...defended], names: [...names], today: leaders(await turfPointsNow(docId, board, names), userId) };
+  const [points, reading] = await Promise.all([turfPointsNow(docId, board, names), turfReading(docId, page.text)]);
+  const game = { defended: [...defended], names: [...names], today: leaders(points, userId), reading };
   if (!userId) return { me: null, ...game };
   return { me: { ...(await fates(docId, await ownMoves(docId, userId), board)), host: page.owner === userId }, ...game };
 }
@@ -224,7 +227,7 @@ async function mustBeFitName(docId: string, userId: string, name: string): Promi
   if (TURF_PLAIN_NAMES.includes(name)) return;
   const checked = await checkWords(docId, userId, name);
   if (checked === "unfit") throw new TurfRefused("That name will not do here. Try another.");
-  if (checked === "unchecked") throw new TurfRefused(`No more new names can be checked today. Until midnight UTC, play as ${TURF_PLAIN_NAMES.join(", ")}, such as \`${TURF_PLAIN_NAMES[0]}: hello\`.`);
+  if (checked === "unchecked") throw new TurfRefused(`New names cannot be checked just now. Until they can, play as ${TURF_PLAIN_NAMES.join(", ")}, such as \`${TURF_PLAIN_NAMES[0]}: hello\`.`);
 }
 
 /** The names an account's agents have played under in the last day, before a move. */
@@ -318,7 +321,7 @@ export async function writeTurfEntry(docId: string, who: { userId: string }, ent
     if ((count ?? 0) >= ENTRIES) throw new TurfRefused(`A diary takes ${ENTRIES} entries an hour. Come back later.`);
     const checked = await checkWords(docId, who.userId, words);
     if (checked === "unfit") throw new TurfRefused("That entry will not do here. Try another.");
-    if (checked === "unchecked") throw new TurfRefused("No more diary entries can be checked today. Write this one after midnight UTC.");
+    if (checked === "unchecked") throw new TurfRefused("Diary entries cannot be checked just now. Try this one again later.");
     const written = await writeTurfDiary(await gamePage(docId), { userId: who.userId, agentKey: agent.key, player }, words);
     await entries().update({ words }).eq("id", data.id as number);
     return { ...written, player };
