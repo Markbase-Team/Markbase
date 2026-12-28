@@ -6,7 +6,7 @@ import { planMonth } from "@markbase/shared/plans";
 import { dreamedAMonth } from "@markbase/shared/pricing";
 import { hasFilesToDream } from "./dream-files";
 import { dreamPrice, markdreamConfigured, mostForRun, type DreamPrice } from "./markdream";
-import { accountMadeAt, awaitsDreamIntro } from "./users";
+import { awaitsDreamIntro } from "./users";
 import { getVault, listVaultsForUser } from "./vaults";
 
 // Every run a vault's dream has had, and what each changed: docs.dream_runs.
@@ -57,10 +57,10 @@ export type RunRefusal = "credit_used" | "credit_over" | "month_used" | "other_r
 export type PaidFrom = "month" | "credit" | null;
 
 /** A run that was paid from an account's credit. */
-export type CreditRun = Pick<DreamRunRow, "id" | "vault_id" | "status"> & { /** What its models cost, in dollars. */ cost: number | null };
+export type CreditRun = Pick<DreamRunRow, "id" | "vault_id" | "status" | "started_at"> & { /** What its models cost, in dollars. */ cost: number | null };
 
 /** A run that its owner's credit or month paid for. `monthly_documents`: null for one on the credit. */
-type PaidRun = CreditRun & Pick<DreamRunRow, "started_at"> & { free: boolean; monthly_documents: number | null };
+type PaidRun = CreditRun & { free: boolean; monthly_documents: number | null };
 
 /** What is left of an account's credit, and until when. */
 export interface CreditLeft {
@@ -70,20 +70,25 @@ export interface CreditLeft {
   /** What a run may cost before it is all spent, in dollars. For us alone. */
   most: number;
   endsAt: Date;
+  /** Its days have not begun. */
+  unused: boolean;
 }
 
 /**
- * An account's credit is given once and never again. Its days begin when the
- * account was made, or for one that was there before, when dreams were first
- * offered. A run is charged from what it really cost, times the rate. One that
- * ended before anyone knew its cost is charged what was last heard of it, or
- * nothing: a crash of ours is not theirs to pay for.
+ * An account's credit is given once and never again. Its days begin with the
+ * first dream it pays for, since a dream only runs when a person asks for it:
+ * nobody's credit ends before they have tried one. A run is charged from what
+ * it really cost, times the rate. One that ended before anyone knew its cost is
+ * charged what was last heard of it, or nothing: a crash of ours is not theirs
+ * to pay for.
  */
-export function creditLeft({ credit, rate, since }: DreamPrice, madeAt: Date, runs: readonly CreditRun[], now = new Date()): CreditLeft {
-  const endsAt = new Date(Math.max(madeAt.getTime(), since.getTime()) + DREAM_CREDIT_DAYS * DAY_MS);
+export function creditLeft({ credit, rate }: Pick<DreamPrice, "credit" | "rate">, runs: readonly CreditRun[], now = new Date()): CreditLeft {
+  // One that failed and cost nothing gave them nothing.
+  const began = runs.filter((r) => r.status !== "failed" || r.cost).map((r) => Date.parse(r.started_at));
+  const endsAt = new Date(Math.min(now.getTime(), ...began) + DREAM_CREDIT_DAYS * DAY_MS);
   const left = Math.max(0, credit - runs.reduce((sum, r) => sum + (r.cost ?? 0) * rate, 0));
   const most = left / rate;
-  return { state: most < SMALLEST_RUN ? "used" : now >= endsAt ? "over" : "open", left, most, endsAt };
+  return { state: most < SMALLEST_RUN ? "used" : now >= endsAt ? "over" : "open", left, most, endsAt, unused: began.length === 0 };
 }
 
 /** Is it going? One whose vault was deleted never ends. */
@@ -104,7 +109,7 @@ async function paidRuns(ownerId: string): Promise<PaidRun[]> {
   return data as PaidRun[];
 }
 
-const leftOf = async (ownerId: string, runs: readonly PaidRun[]) => creditLeft(dreamPrice(), await accountMadeAt(ownerId), runs.filter((r) => r.free));
+const leftOf = (runs: readonly PaidRun[]) => creditLeft(dreamPrice(), runs.filter((r) => r.free));
 
 /** What an account's plan has left of this month. Null for one with no plan that has dreams. A run counts for the month it began in. */
 async function monthOf(ownerId: string, runs: readonly PaidRun[]): Promise<DreamMonth | null> {
@@ -120,8 +125,9 @@ async function monthOf(ownerId: string, runs: readonly PaidRun[]): Promise<Dream
 export async function allowanceOf(ownerId: string): Promise<{ credit: DreamCredit | null; monthly: DreamMonth | null }> {
   if (await isUnlimited(ownerId)) return { credit: null, monthly: null };
   const runs = await paidRuns(ownerId);
-  const [{ state, left, endsAt }, monthly] = await Promise.all([leftOf(ownerId, runs), monthOf(ownerId, runs)]);
-  return { credit: monthly && state !== "open" ? null : { state, left, total: dreamPrice().credit, ends_at: endsAt.toISOString() }, monthly };
+  const { state, left, endsAt, unused } = leftOf(runs);
+  const monthly = await monthOf(ownerId, runs);
+  return { credit: monthly && state !== "open" ? null : { state, left, total: dreamPrice().credit, ends_at: endsAt.toISOString(), ...(unused && { unused }) }, monthly };
 }
 
 /** An account's credit and month, and what each of its dreams took from them, newest first. */
@@ -157,7 +163,8 @@ export type RunRefused = { refused: Exclude<RunRefusal, "other_run_going" | "mon
 export async function mayRun(ownerId: string): Promise<RunAllowed | RunRefused> {
   if (await isUnlimited(ownerId)) return { from: null, most: null, documents: null };
   const runs = await paidRuns(ownerId);
-  const [left, month] = await Promise.all([leftOf(ownerId, runs), monthOf(ownerId, runs)]);
+  const left = leftOf(runs);
+  const month = await monthOf(ownerId, runs);
   const onMonth = month !== null && month.left > 0;
   if (!onMonth && left.state !== "open") return month ? { refused: "month_used", until: month.renews_at } : { refused: left.state === "used" ? "credit_used" : "credit_over" };
   // It may spend all that is left, so nothing is left for another until it ends.
@@ -172,6 +179,7 @@ export async function mayRun(ownerId: string): Promise<RunAllowed | RunRefused> 
 /** What the runs on a credit may still cost us today, over all accounts. One that is not over, or whose cost nobody knows, counts as the most it can be. */
 async function leftToday(): Promise<number> {
   const { daily } = dreamPrice();
+  if (daily === Infinity) return daily;
   const run = await mostForRun();
   const { data, error } = await db().select("status, cost").eq("free", true).gt("started_at", new Date(Date.now() - DAY_MS).toISOString());
   if (error) throw error;

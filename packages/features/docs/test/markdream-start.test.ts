@@ -21,7 +21,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
 });
-const right = { CREDIT: "6", RATE: "3", LIVE_SINCE: "2027-01-31", DAILY_LIMIT: "" };
+const right = { CREDIT: "6", RATE: "3", DAILY_LIMIT: "" };
 /** The settings, right but for these. */
 const set = (over: Partial<typeof right>) => {
   for (const [name, value] of Object.entries({ ...right, ...over })) vi.stubEnv(`MARKDREAM_${name}`, value);
@@ -50,10 +50,10 @@ it.each([
   expect({ agent, limit: dollars }).toEqual({ agent: undefined, limit: undefined, ...asked });
 });
 
-it("reads the credit an account gets, the rate and the day, and the most a run may cost", async () => {
-  expect(dreamPrice()).toEqual({ credit: 6, rate: 3, daily: 5, since: new Date("2027-01-31") });
-  set({ CREDIT: "0", DAILY_LIMIT: "20", LIVE_SINCE: "2027-01-31T17:30:00Z" });
-  expect(dreamPrice()).toEqual({ credit: 0, rate: 3, daily: 20, since: new Date("2027-01-31T17:30:00Z") });
+it("reads the credit an account gets, and the rate, and the most a run may cost", async () => {
+  expect(dreamPrice()).toEqual({ credit: 6, rate: 3, daily: Infinity });
+  set({ CREDIT: "0", DAILY_LIMIT: "20" });
+  expect(dreamPrice()).toEqual({ credit: 0, rate: 3, daily: 20 });
   set({});
   expect(await mostForRun()).toBe(2);
   limit = 1.5;
@@ -65,10 +65,6 @@ it.each<[Partial<typeof right>, string]>([
   [{ CREDIT: "-1" }, "MARKDREAM_CREDIT is not valid"],
   [{ RATE: "" }, "MARKDREAM_RATE is missing"],
   [{ RATE: "0" }, "MARKDREAM_RATE is not valid"],
-  [{ LIVE_SINCE: "" }, "MARKDREAM_LIVE_SINCE is missing"],
-  [{ LIVE_SINCE: "soon" }, "MARKDREAM_LIVE_SINCE is not valid"],
-  [{ LIVE_SINCE: "5" }, "MARKDREAM_LIVE_SINCE is not valid"],
-  [{ LIVE_SINCE: "2027-13-31" }, "MARKDREAM_LIVE_SINCE is not valid"],
   [{ DAILY_LIMIT: "lots" }, "MARKDREAM_DAILY_LIMIT is not valid"],
 ])("has no dreams with %j, and the log says so once", async (over, says) => {
   const log = vi.spyOn(console, "error").mockImplementation(() => {});

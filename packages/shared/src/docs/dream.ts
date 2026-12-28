@@ -91,10 +91,10 @@ export interface DreamRuns {
   runs: DreamRunSummary[];
 }
 
-/** How long an account's credit lasts. */
+/** How long an account's credit lasts, from its first dream. */
 export const DREAM_CREDIT_DAYS = 7;
 
-/** What an account may spend on dreams: given once, for a week, and never refilled. */
+/** What an account may spend on dreams: given once, for a week from its first dream, and never refilled. */
 export interface DreamCredit {
   /** `used`: too little is left for a run. `over`: its days are. */
   state: "open" | "used" | "over";
@@ -103,6 +103,8 @@ export interface DreamCredit {
   /** What it was, in dollars. */
   total: number;
   ends_at: string;
+  /** No dream has used it, so its days have not begun. `ends_at` is then when they would be over if one began now. */
+  unused?: true;
 }
 
 /** The documents that a plan's dreams read in a month. A new or changed one counts each time a dream reads it. */

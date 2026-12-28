@@ -3,13 +3,13 @@ import type { AccountPlan } from "@markbase/shared/plans";
 import { planMonth } from "@markbase/shared/plans";
 import type { CreditRun } from "../src/server/dream-runs";
 
-// An account's credit for dreams: given once, for a week, over all its vaults,
-// and a limit on what all accounts together may cost in a day.
+// An account's credit for dreams: given once, for a week from its first dream,
+// over all its vaults, and a limit on what all accounts together may cost in a
+// day, where there is one.
 
 type Row = CreditRun & { owner_id: string; started_at: string; free: boolean; monthly_documents: number | null; vaults?: { name: string } | null };
 let rows: Row[] = [];
 let flags: string[] = [];
-let madeAt = new Date();
 /** The most one run may spend. */
 let limit: number | null = null;
 let plan: AccountPlan | null = null;
@@ -36,7 +36,7 @@ vi.mock("@markbase/server/supabase", () => ({ supabase: { schema: () => ({ from:
 vi.mock("@markbase/server/flags", () => ({ flagsFor: async () => flags }));
 vi.mock("../src/server/dream-limit", () => ({ runLimit: async () => limit }));
 vi.mock("@markbase/server/db/plans", () => ({ paidPlanOf: async () => plan }));
-vi.mock("../src/server/users", () => ({ accountMadeAt: async () => madeAt, awaitsDreamIntro: async () => untold }));
+vi.mock("../src/server/users", () => ({ awaitsDreamIntro: async () => untold }));
 vi.mock("../src/server/vaults", () => ({ listVaultsForUser: async () => Object.keys(vaults).map((id) => ({ id })) }));
 vi.mock("../src/server/dream-files", () => ({ hasFilesToDream: async (id: string) => vaults[id] }));
 
@@ -52,18 +52,16 @@ beforeEach(() => {
   flags = [];
   vaults = {};
   untold = true;
-  madeAt = ago(1);
   plan = null;
   vi.stubEnv("MARKDREAM_CREDIT", "1");
   vi.stubEnv("MARKDREAM_RATE", "1");
   vi.stubEnv("MARKDREAM_DAILY_LIMIT", "");
   limit = null;
-  vi.stubEnv("MARKDREAM_LIVE_SINCE", "2026-01-01");
 });
 
 describe("what is left of a credit", () => {
-  const price = { credit: 1, rate: 1, daily: 5, since: new Date("2026-01-01") };
-  const left = (...runs: Partial<Row>[]) => creditLeft(price, madeAt, runs.map(run)).left;
+  const price = { credit: 1, rate: 1 };
+  const left = (...runs: Partial<Row>[]) => creditLeft(price, runs.map(run)).left;
 
   it("is what the runs did not cost, in whichever vault, and also once a vault is gone", () => {
     expect(left()).toBe(1);
@@ -79,24 +77,30 @@ describe("what is left of a credit", () => {
     expect(left({ status: "running", cost: null, vault_id: null })).toBe(1);
   });
 
-  it("lasts 7 days from the sign-up, or from when dreams were first offered to one that was there", () => {
-    const at = (made: string, since: string, now: string) => creditLeft({ ...price, since: new Date(since) }, new Date(made), [], new Date(now));
-    expect(at("2027-02-01T10:00:00Z", "2027-01-31", "2027-02-08T09:59:00Z")).toMatchObject({ state: "open", endsAt: new Date("2027-02-08T10:00:00Z") });
-    expect(at("2027-02-01T10:00:00Z", "2027-01-31", "2027-02-08T10:00:00Z").state).toBe("over");
-    expect(at("2026-05-01T10:00:00Z", "2027-01-31", "2027-02-06T23:00:00Z").state).toBe("open");
-    expect(at("2026-05-01T10:00:00Z", "2027-01-31", "2027-02-07T00:00:00Z").state).toBe("over");
+  it("lasts 7 days from the first dream, and does not begin before one", () => {
+    const at = (now: string, ...runs: Partial<Row>[]) => creditLeft(price, runs.map(run), new Date(now));
+    const first = { started_at: "2027-02-01T10:00:00Z" };
+    expect(at("2027-02-08T09:59:00Z", { started_at: "2027-02-05T10:00:00Z" }, first)).toMatchObject({ state: "open", unused: false, endsAt: new Date("2027-02-08T10:00:00Z") });
+    expect(at("2027-02-08T10:00:00Z", first).state).toBe("over");
+    // One that is going has begun them too, before anyone knows what it cost.
+    expect(at("2027-02-02T10:00:00Z", { ...first, status: "running", cost: null }).unused).toBe(false);
+    expect(at("2028-01-01T00:00:00Z")).toMatchObject({ state: "open", unused: true, endsAt: new Date("2028-01-08T00:00:00Z") });
+    // One that broke before it cost anything gave them nothing.
+    expect(at("2028-01-01T00:00:00Z", { ...first, status: "failed", cost: null }, { ...first, status: "failed", cost: 0 }).unused).toBe(true);
+    expect(at("2028-01-01T00:00:00Z", { ...first, status: "failed", cost: 0.1 }).state).toBe("over");
   });
 });
 
-it("gives $25 for a week from the sign-up, or from the go-live day to an account that was there", async () => {
+it("tells its owner that the days have not begun, until a dream has", async () => {
   vi.stubEnv("MARKDREAM_CREDIT", "25");
-  const live = ago(2);
-  vi.stubEnv("MARKDREAM_LIVE_SINCE", live.toISOString());
-  const ends = (from: Date) => new Date(from.getTime() + 7 * DAY).toISOString();
-  madeAt = ago(200);
-  expect(await creditOf("me")).toEqual({ state: "open", left: 25, total: 25, ends_at: ends(live) });
-  madeAt = ago(1);
-  expect(await creditOf("me")).toEqual({ state: "open", left: 25, total: 25, ends_at: ends(madeAt) });
+  expect(await creditOf("me")).toEqual({ state: "open", left: 25, total: 25, unused: true, ends_at: expect.any(String) });
+  rows = [run({ cost: 1 })];
+  expect(await creditOf("me")).toEqual({ state: "open", left: 24, total: 25, ends_at: new Date(Date.parse(rows[0].started_at) + 7 * DAY).toISOString() });
+});
+
+it("has no limit for a day unless there is one", async () => {
+  rows = Array.from({ length: 50 }, (_, i) => run({ id: `r${i}`, owner_id: `other${i}`, cost: 10 }));
+  expect(await mayRun("me")).toEqual({ from: "credit", most: 1, documents: null });
 });
 
 describe("may an account start a dream", () => {
@@ -104,14 +108,14 @@ describe("may an account start a dream", () => {
     expect(await mayRun("me")).toEqual({ from: "credit", most: 1, documents: null });
     rows = [run()];
     expect(await mayRun("me")).toEqual({ from: "credit", most: 0.75, documents: null });
-    expect(await creditOf("me")).toEqual({ state: "open", left: 0.75, total: 1, ends_at: new Date(madeAt.getTime() + 7 * DAY).toISOString() });
+    expect(await creditOf("me")).toEqual({ state: "open", left: 0.75, total: 1, ends_at: new Date(Date.parse(rows[0].started_at) + 7 * DAY).toISOString() });
     // Too little is left to read a document with.
     rows.push(run({ id: "r2", cost: 0.71 }));
     expect(await mayRun("me")).toEqual({ refused: "credit_used" });
-    rows = [];
-    madeAt = ago(8);
+    rows = [run({ started_at: ago(8).toISOString() })];
     expect(await mayRun("me")).toEqual({ refused: "credit_over" });
     expect((await creditOf("me"))?.state).toBe("over");
+    rows = [];
     vi.stubEnv("MARKDREAM_CREDIT", "0");
     expect(await mayRun("me")).toEqual({ refused: "credit_used" });
   });
@@ -128,7 +132,6 @@ describe("may an account start a dream", () => {
   it("without a limit, for one the flag names", async () => {
     flags = ["unlimited-dreams"];
     rows = [run({ cost: 5 })];
-    madeAt = ago(100);
     expect(await mayRun("me")).toEqual({ from: null, most: null, documents: null });
     expect(await creditOf("me")).toBeNull();
   });
@@ -186,17 +189,17 @@ describe("what the app shows of a credit", () => {
     untold = true;
     rows = [run()];
     expect(await offered()).toBeNull();
-    rows = [];
-    madeAt = ago(8);
+    rows = [run({ started_at: ago(8).toISOString() })];
     expect(await offered()).toBeNull();
   });
 });
 
 describe("the documents of a plan's month", () => {
   const month = (over: Partial<Row> = {}) => run({ free: false, monthly_documents: 50, ...over });
+  /** The dream that began a credit long ago. */
+  const first = () => run({ id: "first", started_at: ago(100).toISOString() });
   beforeEach(() => {
     plan = { plan: "pro", people: 1, since: ago(10) };
-    madeAt = ago(100);
   });
 
   it("are what the pricing page says: 200 for Pro, and 300 for each person of a Team, from 2", async () => {
@@ -209,18 +212,17 @@ describe("the documents of a plan's month", () => {
   });
 
   it("are spent by its runs in any vault this month, and are whole again the next, with nothing carried over", async () => {
-    rows = [month(), month({ id: "r2", vault_id: null, monthly_documents: 30 }), month({ id: "old", monthly_documents: 199, started_at: ago(11).toISOString() }), month({ id: "theirs", owner_id: "you" })];
+    rows = [month(), month({ id: "r2", vault_id: null, monthly_documents: 30 }), month({ id: "old", monthly_documents: 199, started_at: ago(11).toISOString() }), month({ id: "theirs", owner_id: "you" }), first()];
     expect(await allowanceOf("me")).toEqual({ credit: null, monthly: { plan: "pro", left: 120, total: 200, renews_at: planMonth(plan!.since).until.toISOString() } });
     expect(await mayRun("me")).toEqual({ from: "month", most: 1, documents: 120 });
   });
 
   it("pause dreams when they are used up, and say until when", async () => {
-    rows = [month({ monthly_documents: 200 })];
+    rows = [month({ monthly_documents: 200 }), first()];
     expect(await mayRun("me")).toEqual({ refused: "month_used", until: planMonth(plan!.since).until.toISOString() });
   });
 
   it("go before a credit, which goes on once they are used up", async () => {
-    madeAt = ago(1);
     rows = [month({ cost: 5 })];
     expect(await mayRun("me")).toMatchObject({ from: "month", documents: 150 });
     expect((await allowanceOf("me")).credit).toMatchObject({ state: "open", left: 1 });
@@ -238,7 +240,6 @@ describe("the documents of a plan's month", () => {
   });
 
   it("show in Settings with what each dream counted, and nobody with a plan is told of dreams again", async () => {
-    madeAt = ago(1);
     vaults = { mine: true };
     rows = [month({ cost: 0.4, vaults: { name: "Work" } }), run({ id: "r2", cost: 0.5, vaults: null })];
     const spending = await spendingOf("me");
