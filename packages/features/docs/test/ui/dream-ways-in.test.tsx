@@ -10,7 +10,7 @@ import type { DreamCredit } from "@markbase/shared/docs";
 const json = vi.fn<(path: string, init?: RequestInit) => Promise<unknown>>();
 vi.mock("@markbase/shared/api-client", () => ({ api: { json: (path: string, init?: RequestInit) => json(path, init), request: async (path: string, init?: RequestInit) => Response.json(await json(path, init)) } }));
 
-const { creditTag, DreamCreditSettings, endsLine, isLow, offerLine, spentWords } = await import("../../src/ui/dream-credit");
+const { allowanceTag, creditTag, DreamCreditSettings, endsLine, isLow, offerLine, spentWords } = await import("../../src/ui/dream-credit");
 const { DreamRow, runningTag } = await import("../../src/ui/dream-row");
 const { DreamIntro, resetDreamIntroForTests } = await import("../../src/ui/dream-intro");
 const { invalidateCache } = await import("@markbase/ui/app-cache");
@@ -46,6 +46,7 @@ describe("the words for a credit", () => {
 
   it("offer the whole of it, or what is left", () => {
     expect(offerLine(credit(), NOW)).toMatch(/^\$25 free until .*8/);
+    expect(offerLine(credit({ unused: true }), NOW)).toBe("$25 free for 7 days from your first dream.");
     expect(offerLine(credit({ left: 7.5 }), NOW)).toMatch(/^\$7\.50 free credit left until/);
   });
 
@@ -56,6 +57,14 @@ describe("the words for a credit", () => {
     expect(creditTag(credit({ state: "over" }))).toBeNull();
     expect(spentWords(credit({ state: "used", left: 0 })).text).toMatch(/^You can't add more yet/);
   });
+});
+
+it("counts a month's documents before a credit, and says until when dreams are paused", () => {
+  const month = (left: number) => ({ plan: "team", left, total: 600, renews_at: at(28, 12) }) as const;
+  expect(allowanceTag({ monthly: month(1), credit: credit() })).toBe("1 doc left");
+  expect(allowanceTag({ monthly: month(0), credit: credit({ left: 7.5 }) })).toBe("$7.50 left");
+  expect(allowanceTag({ monthly: month(0), credit: null })).toMatch(/^Until .*28/);
+  expect(allowanceTag({ credit: null })).toBeNull();
 });
 
 describe("the sidebar's way in", () => {
@@ -96,6 +105,12 @@ describe("the sidebar's way in", () => {
     await tick(10_000);
     expect(screen.getByTestId("dream-row").textContent).toBe("Dream again$20.00 left");
     expect(onFiles).toHaveBeenCalledTimes(1);
+  });
+
+  it("says dreams are paused once the month is used up", async () => {
+    answers[RUNS] = { available: true, starts: true, credit: null, monthly: { plan: "pro", left: 0, total: 200, renews_at: at(28, 12) }, runs: [ended] };
+    await show();
+    expect(screen.getByTestId("dream-row").textContent).toMatch(/^Dreams pausedUntil .*28/);
   });
 
   it("only tells of dreams where none can be started", async () => {
@@ -139,7 +154,7 @@ describe("the window that tells everyone once", () => {
 
   it("asks once, and takes no for good", async () => {
     const view = await show();
-    expect(screen.getByTestId("dream-intro").textContent).toMatch(/\$25 free until .*No card needed\.Markbase is free for up to 200 documents\. Only dreams use credit\./);
+    expect(screen.getByTestId("dream-intro").textContent).toMatch(/\$25 free until .*No card needed\./);
     expect(answered()).toBe(0);
     fireEvent.click(screen.getByRole("button", { name: "Not now" }));
     await tick(0);

@@ -3,8 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import { Loader2, MoonStar } from "lucide-react";
 import { Button } from "@markbase/ui/button";
-import { creditTag, offerLine } from "./dream-credit";
-import { askDream, DREAM_OFFER, DREAM_PROMISE, DreamDialog, type Dream } from "./dream-dialog";
+import { allowanceTag, isSpent, offerLine, onMonth } from "./dream-credit";
+import { askDream, DreamDialog, type Dream } from "./dream-dialog";
+import { DREAM_OFFER, DREAM_PROMISE } from "./dream-hero";
 import type { VaultMeta } from "./new-vault-modal";
 import { useHasDream } from "./use-has-dream";
 
@@ -67,9 +68,10 @@ export function DreamRow({ vault, onFiles }: { vault: VaultMeta; /** A run ended
 
   if (!hasDream || !dream?.available) return null;
   const { run, credit } = dream;
+  const spent = isSpent(dream);
   const canStart = vault.role !== "member" && dream.starts !== false;
-  const invites = !run && canStart && credit?.state !== "used" && credit?.state !== "over";
-  const tag = going ? runningTag(run!) : canStart && credit ? creditTag(credit) : null;
+  const invites = !run && canStart && !spent;
+  const tag = going ? runningTag(run!) : canStart ? allowanceTag(dream) : null;
   return (
     <>
       {invites ? (
@@ -86,12 +88,12 @@ export function DreamRow({ vault, onFiles }: { vault: VaultMeta; /** A run ended
             <MoonStar />
             Organize my vault
           </Button>
-          {credit && <p className="-mt-1 text-center text-[11px] text-muted-foreground">{offerLine(credit).replace(/\.$/, "")}</p>}
+          {credit && !onMonth(dream) && <p className="-mt-1 text-center text-[11px] text-muted-foreground">{offerLine(credit).replace(/\.$/, "")}</p>}
         </div>
       ) : (
         <button type="button" onClick={() => setOpen(true)} className="mx-1 flex w-[calc(100%-0.5rem)] items-center gap-2 rounded-md px-1.5 py-1.5 text-left text-sm hover:bg-muted" data-testid="dream-row">
           {going ? <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" aria-hidden /> : <MoonStar className="size-4 shrink-0 text-muted-foreground" aria-hidden />}
-          <span className="min-w-0 flex-1 truncate">{going ? "Dreaming" : canStart && credit?.state !== "used" && credit?.state !== "over" ? "Dream again" : "About dreams"}</span>
+          <span className="min-w-0 flex-1 truncate">{going ? "Dreaming" : !canStart || (spent && !dream.monthly) ? "About dreams" : spent ? "Dreams paused" : "Dream again"}</span>
           {tag && <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{tag}</span>}
         </button>
       )}

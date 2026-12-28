@@ -7,7 +7,6 @@ export async function unlimitedDreams(admin: SupabaseClient, userId: string): Pr
   // A Markdream needs these, though a run without a limit is not charged.
   process.env.MARKDREAM_CREDIT ||= "1";
   process.env.MARKDREAM_RATE ||= "1";
-  process.env.MARKDREAM_LIVE_SINCE ||= "2026-01-01";
   return flagFor(admin, "unlimited-dreams", userId);
 }
 
@@ -24,4 +23,17 @@ export async function flagFor(admin: SupabaseClient, name: FlagName, userId: str
   };
   await change((ids) => [...new Set([...ids, userId])]);
   return () => change((ids) => ids.filter((id) => id !== userId));
+}
+
+/** Set the most one run may spend, in dollars, or have the fixed steps do the runs (null). Returns what puts it back. It holds for every test on this database. */
+export async function limitRuns(admin: SupabaseClient, dollars: number | null): Promise<() => Promise<void>> {
+  const config = () => admin.schema("docs").from("app_config");
+  const { data, error } = await config().select("value").eq("key", "dream_run_limit").maybeSingle();
+  if (error) throw error;
+  const put = async (value: string | null) => {
+    const saved = value === null ? await config().delete().eq("key", "dream_run_limit") : await config().upsert({ key: "dream_run_limit", value });
+    if (saved.error) throw saved.error;
+  };
+  await put(dollars === null ? null : String(dollars));
+  return () => put(data?.value ?? null);
 }

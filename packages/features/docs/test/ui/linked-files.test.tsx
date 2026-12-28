@@ -160,13 +160,12 @@ describe("a long list", () => {
     rect.mockRestore();
   });
 
-  it("starts a row's highlight clear of the line of the folder it is in", async () => {
+  it("indents a file as far as the folders beside it, and past the folder it is in", async () => {
     docs = FEW;
     await show();
-    await openDoc("deep");
-    const line = (folder: string) => screen.getByText(folder).closest("li")!.querySelector<HTMLElement>("ul > span")!.style.left;
-    expect([line("Work"), rowOf("Plan").style.marginLeft]).toEqual(["18px", "24px"]);
-    expect([line("Old"), rowOf("Deep").style.marginLeft]).toEqual(["38px", "44px"]);
+    const start = (el: HTMLElement) => parseInt(el.style.marginLeft) + parseInt(el.querySelector("button")!.style.paddingLeft);
+    const folder = (name: string) => start(screen.getByText(name).closest("div")!);
+    expect([start(rowOf("Top")), folder("Work"), start(rowOf("Plan")), folder("Old"), start(rowOf("Deep"))]).toEqual([10, 10, 30, 30, 50]);
   });
 });
 

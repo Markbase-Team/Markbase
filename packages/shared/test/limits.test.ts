@@ -21,7 +21,7 @@ describe("what a limit says", () => {
       "You have 200 documents, and the limit is 200. To add more, move some to the trash or see our plans at https://markbase.so/pricing. Everything already there keeps working."
     );
     expect(storageRefusal(498.7 * MB).error).toBe(
-      "There's no room for this file: 498 MB of your 500 MB for images and files is used. Upload a smaller one or ask us for more at hello@markbase.so. Everything already there keeps working."
+      "There's no room for this file: 498 MB of your 500 MB for images and files is used. Upload a smaller one or see our plans at https://markbase.so/pricing. Everything already there keeps working."
     );
   });
 
@@ -44,7 +44,7 @@ describe("what a limit says", () => {
     expect(documentsNotice(FREE_LIMITS.documents * 0.8 - 1)).toBeNull();
     expect(documentsNotice(160)).toBe("You have 160 of 200 documents. To go past that, see our plans at https://markbase.so/pricing.");
     expect(storageNotice(399 * MB)).toBeNull();
-    expect(storageNotice(400 * MB)).toBe("You have used 400 MB of 500 MB for images and files. To go past that, ask us for more at hello@markbase.so.");
+    expect(storageNotice(400 * MB)).toBe("You have used 400 MB of 500 MB for images and files. To go past that, see our plans at https://markbase.so/pricing.");
   });
 });
 

@@ -1,14 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, MoonStar } from "lucide-react";
+import { MoonStar } from "lucide-react";
 import { api } from "@markbase/shared/api-client";
 import type { DreamCredit, DreamSpending } from "@markbase/shared/docs";
 import { Button } from "@markbase/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@markbase/ui/dialog";
-import { cn } from "@markbase/ui/utils";
-import { offerLine, ONLY_DREAMS_COST, SPENDING_URL } from "./dream-credit";
-import { DREAM_OFFER, DREAM_PROMISE, DreamDialog, NOTHING_YET } from "./dream-dialog";
+import { Dialog, DialogContent } from "@markbase/ui/dialog";
+import { CreditOffer, SPENDING_URL } from "./dream-credit";
+import { DreamDialog, NOTHING_YET } from "./dream-dialog";
+import { DREAM_OFFER, DreamHero } from "./dream-hero";
 import type { VaultMeta } from "./new-vault-modal";
 
 // The one window that tells everyone of dreams, and asks whether they want one.
@@ -30,34 +30,6 @@ export function resetDreamIntroForTests(): void {
 
 /** To a new account, which has just been shown an agent at work on one document. */
 const AFTER_THE_TOUR = "An agent works on one document at a time. Dream does it for your whole vault: it links your notes and fixes what\u2019s out of date.";
-
-const LINES = ["w-9", "w-6", "w-8"];
-
-/** Loose notes on one side, the pages they become on the other. */
-function NotesToPages() {
-  return (
-    <div className="-mx-4 -mt-4 flex h-36 items-center justify-center gap-6 overflow-hidden bg-primary text-primary-foreground" aria-hidden>
-      <div className="relative h-24 w-32">
-        {["top-1 left-0 -rotate-12", "top-0 right-1 rotate-6", "bottom-0 left-9 rotate-3"].map((at) => (
-          <div key={at} className={cn("absolute w-14 space-y-1.5 rounded-md bg-white p-2 shadow-md", at)}>
-            {LINES.map((w) => (
-              <div key={w} className={cn("h-1 rounded-full bg-black/20", w)} />
-            ))}
-          </div>
-        ))}
-      </div>
-      <ArrowRight className="size-5 shrink-0" />
-      <div className="w-32 space-y-2 rounded-lg bg-white p-3 shadow-md">
-        {["w-16", "w-20", "w-14", "w-18"].map((w) => (
-          <div key={w} className="flex items-center gap-2">
-            <div className="size-2.5 shrink-0 rounded-[3px] bg-black/75" />
-            <div className={cn("h-1.5 rounded-full bg-black/20", w)} />
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
 
 export function DreamIntro({ ready, step = false, onStepDone, vaults, focusedVaultId, onFocus, onFiles }: { /** Nothing else is being asked of them, and what is open is their own. */ ready: boolean; /** It is one of a new account's first steps, which goes on when this is over or there is nothing to tell. */ step?: boolean; onStepDone?: () => void; vaults: VaultMeta[]; focusedVaultId: string | null; onFocus: (vaultId: string) => void; onFiles: () => void }) {
   const [offer, setOffer] = useState<{ credit: DreamCredit; choices: VaultMeta[] } | null>(null);
@@ -148,19 +120,7 @@ export function DreamIntro({ ready, step = false, onStepDone, vaults, focusedVau
   return (
     <Dialog open onOpenChange={(open) => !open && answer(null)}>
       <DialogContent className="gap-5" data-testid="dream-intro">
-        <NotesToPages />
-        <div className="space-y-2 text-center">
-          <DialogTitle className="text-2xl leading-tight font-semibold">
-            {DREAM_PROMISE[0]}
-            <br />
-            {DREAM_PROMISE[1]}
-          </DialogTitle>
-          <DialogDescription className="mx-auto max-w-sm text-[15px] text-balance">{step ? AFTER_THE_TOUR : DREAM_OFFER}</DialogDescription>
-        </div>
-        <div className="space-y-0.5 text-center text-sm">
-          <p className="font-medium">{offerLine(credit)} No card needed.</p>
-          <p className="text-muted-foreground">{ONLY_DREAMS_COST}</p>
-        </div>
+        <DreamHero>{step ? AFTER_THE_TOUR : DREAM_OFFER}</DreamHero>
         {nothingYet ? (
           <div className="space-y-3">
             <p className="text-center text-sm text-balance text-muted-foreground">{NOTHING_YET}</p>
@@ -179,6 +139,7 @@ export function DreamIntro({ ready, step = false, onStepDone, vaults, focusedVau
             </Button>
           </div>
         )}
+        <CreditOffer credit={credit} />
       </DialogContent>
     </Dialog>
   );

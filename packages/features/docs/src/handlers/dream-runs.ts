@@ -1,7 +1,7 @@
 import { answerFailure } from "@markbase/shared/failure";
 import { getMarkdown, KNOWLEDGE, PRIVATE_FOLDER, type DreamFinding, type DreamPageSummary, type DreamRunDetail, type DreamRuns, type DreamRunSummary, type DreamSpending } from "@markbase/shared/docs";
 import { instanceUrlOf } from "@markbase/server/instance-url";
-import { checkDream, creditOf, filesToRead, findingsOf, getDocument, hasDream, isUuid, livePages, readDocCrdt, runOfVault, runsOf, spendingOf, startDream, startOwnDream, stopDream, markDreamIntroAnswered, dreamsOnFor, isAutomatic, setAutomatic, type DreamRunRow, type RunRefusal } from "../server";
+import { allowanceOf, checkDream, filesToRead, findingsOf, getDocument, hasDream, isUuid, livePages, readDocCrdt, runOfVault, runsOf, spendingOf, startDream, startOwnDream, stopDream, markDreamIntroAnswered, dreamsOnFor, isAutomatic, setAutomatic, type DreamRunRow, type StartRefused } from "../server";
 import { endpoint } from "./define";
 import { docLink } from "./doc-link";
 import { json } from "./respond";
@@ -15,7 +15,8 @@ import { ownVault, vaultIn } from "./vaults";
 /** Where this instance answers a run's reads. */
 export const dreamSourceUrl = (req: Request): string => `${instanceUrlOf(req.headers)}/api/v1/dream`;
 
-const REFUSALS: Record<"nothing_to_read" | RunRefusal, [string, number]> = {
+const REFUSALS: Record<Exclude<StartRefused["refused"], "month_used">, [string, number]> = {
+  nothing_new: ["Nothing has changed since the last dream.", 409],
   nothing_to_read: [`There is nothing in ${KNOWLEDGE} to read. Write something, or move a document out of ${PRIVATE_FOLDER}, first.`, 409],
   credit_used: ["This account has used its free dream credit. Contact us to run more.", 402],
   credit_over: ["This account's free dream credit has expired. Contact us to run more.", 402],
@@ -24,9 +25,13 @@ const REFUSALS: Record<"nothing_to_read" | RunRefusal, [string, number]> = {
 };
 
 /** Why a dream did not start, with a `code` for a program. */
-export function refusal(why: "nothing_to_read" | RunRefusal): Response {
-  const [error, status] = REFUSALS[why];
-  return json({ error, code: why }, status);
+export function refusal(why: StartRefused): Response {
+  if (why.refused === "month_used") {
+    const day = new Date(why.until).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
+    return json({ error: `This month's dreamed documents are used up. Dreams start again on ${day}.`, code: why.refused, renews_at: why.until }, 402);
+  }
+  const [error, status] = REFUSALS[why.refused];
+  return json({ error, code: why.refused }, status);
 }
 
 /** The instance can run none, or not for this vault's owner yet. */
@@ -83,7 +88,7 @@ export const startRunEndpoint = endpoint({
   if (!(await dreamsOnFor(own.vault.owner_id))) return noDream();
   try {
     const started = await startDream(own.vault, dreamSourceUrl(req));
-    if ("refused" in started) return refusal(started.refused);
+    if ("refused" in started) return refusal(started);
     if (started.already) return json({ error: "A run of this vault is going.", code: "already_running", run_id: started.run }, 409);
     return json({ id: started.run, status: "running" } satisfies Pick<DreamRunSummary, "id" | "status">, 202);
   } catch (e) {
@@ -107,7 +112,7 @@ export const startOwnRunEndpoint = endpoint({
   if ("error" in own) return own.error;
   try {
     const started = await startOwnDream(own.vault);
-    if ("refused" in started) return refusal(started.refused);
+    if ("refused" in started) return refusal(started);
     if ("going" in started) return json({ error: "A run of this vault is going.", code: "already_running", run_id: started.going }, 409);
     return json({ id: started.run, source: { url: dreamSourceUrl(req), key: started.key } }, 201);
   } catch (e) {
@@ -126,7 +131,7 @@ export const listRunsEndpoint = endpoint({
   skill: {
     whenToUse: "To see when the dream last read a vault, whether a run is going, and how much each changed.",
     input: "(nothing)",
-    output: "{ available, starts, credit: { state: open | used | over, left, total (dollars), ends_at } | null, automatic: does it dream by itself at night | null, runs: [{ id, status: running | completed | failed | stopped, error, ended_by, started_at, ended_at, documents_read, pages_changed, findings: { new, resolved } }] }",
+    output: "{ available, starts, credit: { state: open | used | over, left, total (dollars), ends_at, unused: true until a first dream begins its days } | null, monthly: { plan: pro | team, left, total (documents), renews_at } | null, automatic: does it dream by itself at night | null, runs: [{ id, status: running | completed | failed | stopped, error, ended_by, started_at, ended_at, documents_read, pages_changed, findings: { new, resolved } }] }",
     example: `curl -s -H "$AUTH" -H "$CLIENT" "$BASE/vaults/$VAULT_ID/runs" | jq '.runs[0]'`,
   },
 }, async (_req, { id }, a) => {
@@ -135,8 +140,8 @@ export const listRunsEndpoint = endpoint({
   try {
     const starts = await dreamsOnFor(at.vault.owner_id);
     const theirs = starts && at.role === "owner";
-    const [available, runs, credit, automatic] = await Promise.all([hasDream(id), runsOf(id), theirs ? creditOf(a.actor.userId) : null, theirs ? isAutomatic(id) : null]);
-    return json({ available, starts, credit, automatic, runs: runs.map(summaryOf) } satisfies DreamRuns);
+    const [available, runs, { credit, monthly }, automatic] = await Promise.all([hasDream(id), runsOf(id), theirs ? allowanceOf(a.actor.userId) : { credit: null, monthly: null }, theirs ? isAutomatic(id) : null]);
+    return json({ available, starts, credit, monthly, automatic, runs: runs.map(summaryOf) } satisfies DreamRuns);
   } catch (e) {
     return answerFailure("docs_listRuns", e);
   }
@@ -208,7 +213,7 @@ export const setDreamSettingsEndpoint = endpoint({
   connectionAccess: "owner",
   scope: "write",
   params: [
-    { name: "automatic", type: "boolean", required: true, description: "Dream by itself at night, when something changed. It uses the owner's credit." },
+    { name: "automatic", type: "boolean", required: true, description: "Dream by itself at night, when something changed. It uses the owner's monthly documents or credit." },
     { name: "time_zone", type: "string", description: "Whose night it is, like America/Los_Angeles. UTC when left out." },
   ],
   summary: "Turn a vault's automatic dreams on or off",
@@ -308,19 +313,19 @@ export const readPageEndpoint = endpoint({
   }
 });
 
-// GET — the caller's credit for dreams, and what each dream took from it.
+// GET — the caller's credit for dreams and their plan's month, and what each dream took from them.
 export const readSpendingEndpoint = endpoint({
   id: "docs_readDreamSpending",
   method: "GET",
   path: "/me/dream-credit",
   capability: null,
   scope: "read",
-  summary: "The account's credit for dreams, and what each dream took from it",
+  summary: "The account's credit and monthly documents for dreams, and what each dream took from them",
   humanOnly: true,
   why: "What the app's Settings shows of the person's credit; an agent reads it with docs_listRuns.",
 }, async (_req, _params, a) => {
   try {
-    return json(((await dreamsOnFor(a.actor.userId)) ? await spendingOf(a.actor.userId) : { credit: null, introduce: null, dreams: [] }) satisfies DreamSpending);
+    return json(((await dreamsOnFor(a.actor.userId)) ? await spendingOf(a.actor.userId) : { credit: null, monthly: null, introduce: null, dreams: [] }) satisfies DreamSpending);
   } catch (e) {
     return answerFailure("docs_readDreamSpending", e);
   }

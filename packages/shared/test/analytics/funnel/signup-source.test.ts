@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { shouldReplace, type SignupSource } from "../../../src/analytics/funnel/signup-source";
+import { SIGNUP_SOURCE_COOKIE, serializeSource, shouldReplace, sourceOfSignup, type SignupSource } from "../../../src/analytics/funnel/signup-source";
 
 // First touch wins, with two exceptions: a tagged link beats an untagged
 // visit, and a partner's link beats any other tag, since it carries a perk.
@@ -36,5 +36,23 @@ describe("shouldReplace", () => {
   it("does not let a campaign, or the partner's link again, replace a partner's", () => {
     expect(shouldReplace(source("hirey"), source("newsletter"))).toBe(false);
     expect(shouldReplace(source("hirey"), source("Hirey"))).toBe(false);
+  });
+});
+
+describe("sourceOfSignup", () => {
+  const kept = serializeSource(source("hirey"));
+  const cookie = serializeSource(source("reddit"));
+
+  it("reads what the account kept, whatever this browser's cookie says", () => {
+    const user = { user_metadata: { [SIGNUP_SOURCE_COOKIE]: kept } };
+    expect(sourceOfSignup(user, undefined)).toBe(kept);
+    expect(sourceOfSignup(user, cookie)).toBe(kept);
+  });
+
+  it("reads the cookie when the account kept nothing, or nothing readable", () => {
+    expect(sourceOfSignup({}, cookie)).toBe(cookie);
+    expect(sourceOfSignup({ user_metadata: {} }, cookie)).toBe(cookie);
+    expect(sourceOfSignup({ user_metadata: { [SIGNUP_SOURCE_COOKIE]: "not json" } }, cookie)).toBe(cookie);
+    expect(sourceOfSignup({}, undefined)).toBeUndefined();
   });
 });

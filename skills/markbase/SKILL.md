@@ -1,6 +1,6 @@
 ---
 name: markbase
-version: 0.9.3
+version: 0.9.4
 description: Read and write Markbase collaborative markdown documents over the HTTP API — list/create docs, edit a passage by quoting it, comment, and read version history. Markbase: Automate your institutional knowledge. Use when the user shares a Markbase doc link (markbase.so/dashboard/documents/…) or asks to work with a Markbase document, or mentions MARKBASE_API_KEY.
 ---
 
@@ -415,7 +415,7 @@ curl -s -X PUT -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' -d '{
 
 - **When:** To see when the dream last read a vault, whether a run is going, and how much each changed.
 - **Input:** `(nothing)`
-- **Output:** { available, starts, credit: { state: open | used | over, left, total (dollars), ends_at } | null, automatic: does it dream by itself at night | null, runs: [{ id, status: running | completed | failed | stopped, error, ended_by, started_at, ended_at, documents_read, pages_changed, findings: { new, resolved } }] }
+- **Output:** { available, starts, credit: { state: open | used | over, left, total (dollars), ends_at, unused: true until a first dream begins its days } | null, monthly: { plan: pro | team, left, total (documents), renews_at } | null, automatic: does it dream by itself at night | null, runs: [{ id, status: running | completed | failed | stopped, error, ended_by, started_at, ended_at, documents_read, pages_changed, findings: { new, resolved } }] }
 
 ```bash
 curl -s -H "$AUTH" -H "$CLIENT" "$BASE/vaults/$VAULT_ID/runs" | jq '.runs[0]'

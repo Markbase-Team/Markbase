@@ -8,7 +8,7 @@ import type { ImgHTMLAttributes } from "react";
 
 type Failure = { message: string; code?: string } | null;
 type Credentials = { email: string; password: string };
-type WithRedirect = { email: string; options: { emailRedirectTo: string } };
+type WithRedirect = { email: string; options: { emailRedirectTo: string; data?: { mb_source?: string } } };
 const signUp = vi.fn<(p: Credentials & WithRedirect) => Promise<{ data: { session: object | null }; error: Failure }>>();
 const signInWithPassword = vi.fn<(p: Credentials) => Promise<{ error: Failure }>>();
 const resend = vi.fn<(p: WithRedirect & { type: string }) => Promise<{ error: Failure }>>();
@@ -49,6 +49,18 @@ describe("confirming an email address", () => {
     expect(screen.queryByPlaceholderText("Your password")).toBeNull();
     expect(signUp.mock.calls[0]![0].options.emailRedirectTo).toBe(REDIRECT);
     expect(push).not.toHaveBeenCalled();
+  });
+
+  it("keeps where the sign-up came from with the account, for a link opened in another browser", async () => {
+    document.cookie = "mb_source=came-from-hirey";
+    submit("signup");
+    await confirmPage();
+    expect(signUp.mock.calls[0]![0].options.data).toEqual({ mb_source: "came-from-hirey" });
+    document.cookie = "mb_source=; Max-Age=0";
+    cleanup();
+    submit("signup");
+    await confirmPage();
+    expect(signUp.mock.calls[1]![0].options.data).toEqual({ mb_source: undefined });
   });
 
   it("goes straight in when the account needs no confirming", async () => {

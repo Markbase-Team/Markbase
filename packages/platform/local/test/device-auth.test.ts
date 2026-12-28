@@ -80,6 +80,25 @@ describe("awaitDeviceAuth", () => {
     expect(parsed.searchParams.get("state")).toBeTruthy();
   });
 
+  // A browser sends 127.0.0.1's cookies to every port, so the callback carries
+  // those of every other server the person ran there.
+  it("takes a callback that carries more cookies than Node's 16 KB limit", async () => {
+    const { url } = await app();
+    let status = 0;
+    const { key } = await awaitDeviceAuth({
+      appUrl: url,
+      open: (authUrl) => {
+        const asked = new URL(authUrl).searchParams;
+        void fetch(`${asked.get("callback")}/?key=jsk_minted&state=${asked.get("state")}`, {
+          headers: { cookie: `other=${"x".repeat(100_000)}` },
+        }).then((res) => (status = res.status));
+      },
+      timeoutMs: 2_000,
+    });
+    expect(key).toBe("jsk_minted");
+    await vi.waitFor(() => expect(status).toBe(200));
+  });
+
   // A loopback port is open to anything running on the machine. Without the state
   // check, any local process could hand us a key it controls — and we'd save it
   // and start syncing someone else's account.

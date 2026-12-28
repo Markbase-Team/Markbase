@@ -1,8 +1,10 @@
 import { supabase } from "@markbase/server/supabase";
+import { logFailure } from "@markbase/shared/failure";
 import { FIRST_DOC_PATHS, acceptRevisions, applyAnchoredEdit, checkpoint, getMarkdown, inKnowledge, inPrivate, isPrivate, readReview, setMarkdown, setTracking, splitFrontmatter, threeWayMerge, versionCount, withFrontmatterOf, type AnchoredEdit, type VaultKind } from "@markbase/shared/docs";
 import { collapseToPrimary } from "@markbase/shared/docs/tab-group";
 import type { Actor } from "./auth";
 import { editDocCrdt, readDocCrdt } from "./doc-crdt";
+import { forgetOwnEdit, listedAt } from "./dream-changes";
 import { createDocument, deleteDocument, getDocument, pathFollowingTitle, renameDocument, setDocumentPath, type DocumentRow } from "./documents";
 import { nudgeDocText } from "./sync-nudges";
 import { isTurfWar } from "./turf-war-page";
@@ -308,12 +310,13 @@ class Refused extends Error {
   }
 }
 
-/** Change a passage of a person's document. It takes effect at once and stays a revision until someone accepts or rejects it. `label` names the version in its history. */
+/** Change a passage of a person's document. It takes effect at once and stays a revision until someone accepts or rejects it. `label` names the version in its history. The next run is not told of it, unless a person changed the document too. */
 export async function editAsDream(vaultId: string, docId: string, edit: AnchoredEdit, label?: string): Promise<DreamEdit> {
   const row = await getDocument(docId);
   if (!row || row.vault_id !== vaultId || row.is_dream || isTurfWar(docId) || !inKnowledge((await placesInDatabase([row])).get(docId)!.path, await kindOf(vaultId))) return "not_found";
+  const listed = await listedAt(vaultId, docId);
   try {
-    await editDocCrdt(docId, row.content, { actor: dream(row.owner_id), ...(label && { label }) }, (doc) => {
+    const { result: text } = await editDocCrdt(docId, row.content, { actor: dream(row.owner_id), ...(label && { label }) }, (doc) => {
       // A document's first version is never a revision, so the text as it was must be one before the dream's.
       if (versionCount(doc) === 0) checkpoint(doc, {});
       if (readReview(doc)?.tracking === false) throw new Refused("not_tracked");
@@ -327,7 +330,19 @@ export async function editAsDream(vaultId: string, docId: string, edit: Anchored
       const after = getMarkdown(doc);
       if (withFrontmatterOf(after, before) !== after) throw new Refused("not_tracked");
       if (!splitFrontmatter(after).body.trim()) throw new Refused("empties");
+      return { before, after };
     });
+    if (listed && text.before === row.content) {
+      try {
+        await forgetOwnEdit(vaultId, docId, listed, async () => {
+          const now = await getDocument(docId);
+          return now?.content === text.after && now.title === row.title && now.path === row.path;
+        });
+      } catch (e) {
+        // The correction is made. At worst the next run reads the document once more.
+        logFailure("taking the dream's own correction off its list", e);
+      }
+    }
     await nudgeDocText(docId);
     return "edited";
   } catch (e) {

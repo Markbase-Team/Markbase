@@ -1,6 +1,7 @@
 import { logFailure } from "@markbase/shared/failure";
 import type { JsonObject } from "@markbase/shared/json";
 import { fetchWithTimeout, TRANSFER_TIMEOUT_MS } from "@markbase/shared/timeout-fetch";
+import { runLimit } from "./dream-limit";
 
 // Markdream, the service that dreams. Markbase is its one caller: it starts a run
 // of a vault, and collects what the run found. The run reads the vault from
@@ -73,7 +74,7 @@ export interface MarkdreamResult {
   endedBy?: "limit" | null;
 }
 
-/** What a run found when an agent did it (`MARKDREAM_AGENT_LIMIT`). It reads what it chooses, so it says what it is through with, and nothing of the rest. */
+/** What a run found when an agent did it (`runLimit`). It reads what it chooses, so it says what it is through with, and nothing of the rest. */
 export interface MarkdreamAgentResult {
   pages: MarkdreamPage[];
   /** Only the new ones: an earlier one holds until it is in `settled`. */
@@ -116,23 +117,15 @@ export interface DreamPrice {
   credit: number;
   /** What a run is charged for each dollar its models cost (`MARKDREAM_RATE`). */
   rate: number;
-  /** What the runs on a credit may cost us in a day, over all accounts, in dollars (`MARKDREAM_DAILY_LIMIT`). */
+  /** What the runs on a credit may cost us in a day, over all accounts, in dollars (`MARKDREAM_DAILY_LIMIT`). Infinity without one: then the credits alone limit them. */
   daily: number;
-  /** The most one run may cost, in dollars, whatever is left of a credit. */
-  run: number;
-  /** The day dreams were first offered here (`MARKDREAM_LIVE_SINCE`). */
-  since: Date;
 }
-
-/** A day, or a day and a time: "5" is also a date to JavaScript. */
-const DAY = /^\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:\d{2}))?$/;
 
 /**
  * What the settings say, and which of them are missing or wrong. A missing
- * credit, rate or day is not guessed: without the day, for one, the credit of
- * every account that was there before dreams were would be over.
+ * credit or rate is not guessed.
  */
-function settings(): DreamPrice & { /** Dollars a run may cost when an agent does it. Null, when it is not set: Markdream's fixed steps do the runs. */ agent: number | null; wrong: string[] } {
+function settings(): DreamPrice & { wrong: string[] } {
   const wrong: string[] = [];
   const read = <T>(name: string, what: string, parse: (given: string) => T | null, missing?: T): T => {
     const given = process.env[name]?.trim();
@@ -144,10 +137,8 @@ function settings(): DreamPrice & { /** Dollars a run may cost when an agent doe
   const dollars = (least: (n: number) => boolean) => (given: string) => (Number.isFinite(Number(given)) && least(Number(given)) ? Number(given) : null);
   const credit = read("MARKDREAM_CREDIT", "the dollars an account gets once for dreams, 0 or more", dollars((n) => n >= 0));
   const rate = read("MARKDREAM_RATE", "what a run is charged for each dollar it cost, above 0", dollars((n) => n > 0));
-  const since = read("MARKDREAM_LIVE_SINCE", "the day dreams are first offered, like 2027-01-31 or 2027-01-31T17:00:00Z", (given) => (DAY.test(given) && !Number.isNaN(Date.parse(given)) ? new Date(given) : null));
-  const daily = read("MARKDREAM_DAILY_LIMIT", "the dollars that the dreams of a day may cost, 0 or more", dollars((n) => n >= 0), 5);
-  const agent = read<number | null>("MARKDREAM_AGENT_LIMIT", "the dollars a run may spend, above 0", dollars((n) => n > 0), null);
-  return { credit, rate, daily, since, run: Math.min(credit / rate, agent ?? Infinity), agent, wrong };
+  const daily = read("MARKDREAM_DAILY_LIMIT", "the dollars that the dreams of a day may cost, 0 or more", dollars((n) => n >= 0), Infinity);
+  return { credit, rate, daily, wrong };
 }
 
 let told = "";
@@ -162,9 +153,15 @@ export function markdreamConfigured(): boolean {
 }
 
 export function dreamPrice(): DreamPrice {
-  const { wrong, agent: _, ...price } = settings();
+  const { wrong, ...price } = settings();
   if (wrong.length > 0) throw new Error(wrong.join("; "));
   return price;
+}
+
+/** The most one run may cost, in dollars, whatever is left of a credit. */
+export async function mostForRun(): Promise<number> {
+  const { credit, rate } = dreamPrice();
+  return Math.min(credit / rate, (await runLimit()) ?? Infinity);
 }
 
 async function call<T>(method: string, vault: string, path: string, body?: object): Promise<T> {
@@ -182,8 +179,8 @@ async function call<T>(method: string, vault: string, path: string, body?: objec
 
 export const markdream = {
   /** Start a run of a vault. `source` is where it reads the vault, and the key it reads it with. `most`: the dollars it may spend, when its owner has only so many left. */
-  start: (vault: string, source: { url: string; key: string }, memory: MarkdreamMemory | null, most: number | null = null) => {
-    const { agent } = settings();
+  start: async (vault: string, source: { url: string; key: string }, memory: MarkdreamMemory | null, most: number | null = null) => {
+    const agent = await runLimit();
     const limit = most === null ? {} : { limit: most };
     return call<MarkdreamRun>("POST", vault, "", { source, memory, ...(agent === null ? limit : { agent: { limit: Math.min(agent, most ?? agent) } }) });
   },

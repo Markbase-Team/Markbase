@@ -50,7 +50,7 @@ export const startDreamEndpoint = endpoint({
   if (!(await dreamsOnFor(own.vault.owner_id))) return noDream();
   try {
     const started = await startDream(own.vault, dreamSourceUrl(req));
-    if ("refused" in started) return refusal(started.refused);
+    if ("refused" in started) return refusal(started);
     return json({ available: true, ...(await checkDream(id)) } satisfies VaultDream, 202);
   } catch (e) {
     return answerFailure("docs_startDream", e, { kind: "upstream" });

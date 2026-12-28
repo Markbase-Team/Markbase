@@ -3,7 +3,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { configureSupabase } from "@markbase/server/supabase";
 import { getMarkdown, revisionsOf } from "@markbase/shared/docs";
 import { serveSource } from "./source-server";
-import { unlimitedDreams } from "./unlimited-dreams";
+import { limitRuns, unlimitedDreams } from "./unlimited-dreams";
 import type { Actor } from "../src/server/auth";
 import type { VaultRow } from "../src/server/vaults";
 
@@ -20,6 +20,7 @@ describe.skipIf(!URL || !KEY || !MARKDREAM_URL)("a vault's dream (live)", () => 
   const run = Date.now().toString(36);
   let admin: SupabaseClient;
   let S: typeof import("../src/server");
+  let agentAgain: () => Promise<void>;
   let me: Actor;
   let owner: string;
   let source: string;
@@ -39,9 +40,11 @@ describe.skipIf(!URL || !KEY || !MARKDREAM_URL)("a vault's dream (live)", () => 
     me = { kind: "user", userId: owner, name: "Person" };
     // One account, many vaults: past its credit.
     limitAgain = await unlimitedDreams(admin, owner);
+    agentAgain = await limitRuns(admin, null);
   }, 30_000);
 
   afterAll(async () => {
+    await agentAgain?.();
     close?.();
     await limitAgain?.();
     if (!owner) return;

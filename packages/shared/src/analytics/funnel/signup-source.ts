@@ -142,6 +142,23 @@ export function readSourceCookie(cookieHeader: string): string | null {
   return null;
 }
 
+/** As much of an account as `sourceOfSignup` needs: what its sign-up kept with it. */
+export interface SignupMetadata {
+  user_metadata?: { [SIGNUP_SOURCE_COOKIE]?: string };
+}
+
+/**
+ * The sign-up's source, in the cookie's form. An email sign-up keeps its
+ * cookie's value in the account's metadata under the cookie's name, because its
+ * confirmation link is often opened in another browser (a mail app's own, a
+ * phone), which has no cookie or one of a different visit. So the account's
+ * copy comes first, and the cookie answers for every other way in.
+ */
+export function sourceOfSignup(user: SignupMetadata, cookieValue: string | undefined): string | undefined {
+  const kept = user.user_metadata?.[SIGNUP_SOURCE_COOKIE];
+  return parseSource(kept) ? kept : cookieValue;
+}
+
 /**
  * Whether an account is new enough that this sign-in is its sign-up. See
  * FRESH_ACCOUNT_MS for why it is a window and not "right now".

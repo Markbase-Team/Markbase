@@ -82,13 +82,6 @@ export async function getUserProfile(userId: string): Promise<UserProfile> {
   };
 }
 
-/** When this account was made. */
-export async function accountMadeAt(userId: string): Promise<Date> {
-  const { data, error } = await supabase.auth.admin.getUserById(userId);
-  if (error) throw new Error(error.message);
-  return new Date(data.user.created_at);
-}
-
 /**
  * Record that this account has been shown the "Connect an agent" modal. The
  * first time is kept: a second call (two tabs, a retry) leaves it as it was.

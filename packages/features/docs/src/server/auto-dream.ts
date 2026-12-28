@@ -8,7 +8,8 @@ import { getVault } from "./vaults";
 
 // "Keep this vault organized": a vault whose owner turned it on dreams by
 // itself, at night, when something it may read has changed. It is a dream like
-// any other: from the owner's credit, and one at a time.
+// any other: from the owner's month or credit, and one at a time. While neither
+// has anything left it waits, and goes on when the next month begins.
 
 /**
  * Start the dreams that are due. Called on a schedule, all through the night:

@@ -97,6 +97,19 @@ export const API_SECTIONS: readonly { title: string; calls: Readonly<Record<stri
     },
   },
   {
+    title: "Dreams",
+    calls: {
+      docs_startRun: "Start a run",
+      docs_listRuns: "List a vault's runs",
+      docs_readRun: "Read one run",
+      docs_stopRun: "Stop a run",
+      docs_listFindings: "List where documents disagree",
+      docs_listPages: "List the dream's pages",
+      docs_readPage: "Read one of its pages",
+      docs_setDreamSettings: "Turn nightly dreams on or off",
+    },
+  },
+  {
     title: "Your account",
     calls: {
       me_whoami: "See whose key this is",
@@ -105,21 +118,11 @@ export const API_SECTIONS: readonly { title: string; calls: Readonly<Record<stri
   },
 ];
 
-/**
- * Calls the page leaves out on purpose. An agent in a chat makes the first
- * ones. The dream's are not on for everyone yet: when they are, they get a
- * section above, with the calls that start and stop a run.
- */
-export const NOT_IN_REFERENCE: readonly string[] = [
-  "docs_getStarted",
-  "docs_showWork",
-  "docs_showChanges",
-  "docs_listRuns",
-  "docs_readRun",
-  "docs_listFindings",
-  "docs_listPages",
-  "docs_readPage",
-];
+/** Calls the page leaves out on purpose: an agent in a chat makes them. */
+export const NOT_IN_REFERENCE: readonly string[] = ["docs_getStarted", "docs_showWork", "docs_showChanges"];
+
+/** Calls that are no agent's tools, since they spend a person's credit, but that a person's own program makes. */
+export const FOR_PROGRAMS: readonly string[] = ["docs_startRun", "docs_stopRun", "docs_setDreamSettings"];
 
 /** The reference as markdown: a heading for each section, and a smaller one for each call. */
 export function apiReference(endpoints: readonly DocEndpoint[] = ALL_ENDPOINTS): string {
