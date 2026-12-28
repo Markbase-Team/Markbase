@@ -24,7 +24,7 @@ type Run = Parameters<typeof dreamLine>[0] & object;
 const running = (done: number, total: number): Run => ({ id: "r1", status: "running", error: null, ended_at: null, progress: { stage: "dream", done, total } });
 const ended = (error: string | null = null, ended_at: string | null = null): Run => ({ id: "r1", status: "completed", error, ended_at });
 /** The vault's runs, as the list answers. */
-const list = (...runs: Run[]) => ({ available: true, starts: true, runs }) as DreamRuns;
+const list = (...runs: Run[]) => ({ available: true, starts: true, credit: null, runs }) as DreamRuns;
 const tick = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 
 describe("the Dream window", () => {
@@ -71,12 +71,12 @@ describe("the Dream window", () => {
     expect(screen.getByText("Read 2 of 3 changed documents")).toBeTruthy();
     expect(onFiles).not.toHaveBeenCalled();
 
-    json.mockResolvedValueOnce(ended(null, new Date().toISOString()));
+    json.mockResolvedValueOnce(ended(null, new Date().toISOString())).mockResolvedValueOnce(list(ended(null, new Date().toISOString())));
     await tick(3000);
     expect(onFiles).toHaveBeenCalledTimes(1);
     expect(button().disabled).toBe(false);
     await tick(10_000);
-    expect(json).toHaveBeenCalledTimes(4);
+    expect(json).toHaveBeenCalledTimes(5);
     fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
     expect(onClose).toHaveBeenCalled();
   });
@@ -141,7 +141,7 @@ describe("the Dream window", () => {
   });
 
   it("says when there is no dream here, and drops an answer that comes after it closed", async () => {
-    json.mockResolvedValueOnce({ available: false, starts: false, runs: [] });
+    json.mockResolvedValueOnce({ available: false, starts: false, credit: null, runs: [] });
     const first = await open();
     expect(screen.getByText("The dream is not set up here.")).toBeTruthy();
     first.unmount();
@@ -156,6 +156,29 @@ describe("the Dream window", () => {
       await tick(10_000);
     }
     expect(json).toHaveBeenCalledTimes(4);
+  });
+
+  it("says what is left of the credit, and starts nothing once it is used up or over", async () => {
+    const credit = { state: "open", left: 1.624, total: 2, ends_at: "2027-01-04T12:00:00Z" } as const;
+    const spent = { ...credit, state: "used", left: 0.3 } as const;
+    json.mockResolvedValueOnce({ ...list(), credit }).mockResolvedValueOnce({ id: "r1", status: "running" });
+    const view = await open();
+    expect(screen.getByTestId("dream-credit").textContent).toMatch(/\$1\.62 of your \$2\.00 free dream credit left, until .*4.*doesn't refill/);
+    fireEvent.click(button());
+    await tick(0);
+    expect(screen.queryByTestId("dream-credit")).toBeNull();
+    // The run took the rest: the window says so without being opened again.
+    json.mockResolvedValueOnce(ended()).mockResolvedValueOnce({ ...list(ended()), credit: spent });
+    await tick(3000);
+    expect(screen.getByTestId("dream-credit").textContent).toMatch(/used up: the \$0\.30 left is too little for another dream\. Contact us/);
+    expect(button().disabled).toBe(true);
+    view.unmount();
+
+    json.mockResolvedValueOnce({ ...list(), credit: { ...credit, state: "over" } });
+    await open();
+    expect(screen.getByTestId("dream-credit").textContent).toMatch(/expired on .*4/);
+    expect(screen.queryByTestId("first-dream")).toBeNull();
+    expect((screen.getByRole("button", { name: "Start the first dream" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("puts each state in a line", () => {

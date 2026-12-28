@@ -37,7 +37,7 @@ describe.skipIf(!URL || !KEY || !MARKDREAM_URL)("a vault's dream (live)", () => 
     if (account.error) throw account.error;
     owner = account.data.user.id;
     me = { kind: "user", userId: owner, name: "Person" };
-    // One account, many vaults: past its free dream.
+    // One account, many vaults: past its credit.
     limitAgain = await unlimitedDreams(admin, owner);
   }, 30_000);
 

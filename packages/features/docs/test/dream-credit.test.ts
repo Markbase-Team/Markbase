@@ -1,0 +1,133 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { CreditRun } from "../src/server/dream-runs";
+
+// An account's credit for dreams: given once, for a week, over all its vaults,
+// and a limit on what all accounts together may cost in a day.
+
+type Row = CreditRun & { owner_id: string; started_at: string };
+let rows: Row[] = [];
+let flags: string[] = [];
+let madeAt = new Date();
+
+/** docs.dream_runs, as far as these questions go. */
+function query() {
+  let found = [...rows];
+  const q = {
+    select: () => q,
+    eq: (column: string, value: unknown) => ((found = column === "free" ? found : found.filter((r) => r[column as keyof Row] === value)), q),
+    gt: (_: string, value: string) => ((found = found.filter((r) => r.started_at > value)), q),
+    order: (column: "started_at" | "id") => (column === "started_at" && found.sort((a, b) => a.started_at.localeCompare(b.started_at) || a.id.localeCompare(b.id)), q),
+    then: (done: (answer: { data: Row[]; error: null }) => void) => done({ data: found, error: null }),
+  };
+  return q;
+}
+vi.mock("@markbase/server/supabase", () => ({ supabase: { schema: () => ({ from: query }) } }));
+vi.mock("@markbase/server/flags", () => ({ flagsFor: async () => flags }));
+vi.mock("../src/server/users", () => ({ accountMadeAt: async () => madeAt }));
+
+const { creditLeft, creditOf, isSecondRun, mayRun } = await import("../src/server/dream-runs");
+
+const DAY = 24 * 60 * 60_000;
+const ago = (days: number) => new Date(Date.now() - days * DAY);
+const run = (over: Partial<Row> = {}): Row => ({ id: "r1", vault_id: "v1", status: "completed", cost: 0.25, owner_id: "me", started_at: ago(0.1).toISOString(), ...over });
+
+beforeEach(() => {
+  rows = [];
+  flags = [];
+  madeAt = ago(1);
+  vi.stubEnv("MARKDREAM_CREDIT", "1");
+  vi.stubEnv("MARKDREAM_RATE", "");
+  vi.stubEnv("MARKDREAM_DAILY_LIMIT", "");
+  vi.stubEnv("MARKDREAM_AGENT_LIMIT", "");
+  vi.stubEnv("MARKDREAM_LIVE_SINCE", "");
+});
+
+describe("what is left of a credit", () => {
+  const price = { credit: 1, rate: 1, daily: 5, run: 1, since: null };
+  const left = (...runs: Partial<Row>[]) => creditLeft(price, madeAt, runs.map(run)).left;
+
+  it("is what the runs did not cost, in whichever vault, and also once a vault is gone", () => {
+    expect(left()).toBe(1);
+    expect(left({}, { vault_id: "v2" }, { vault_id: null })).toBe(0.25);
+    expect(left({ cost: 1.02 })).toBe(0);
+  });
+
+  it("counts a failed run by what it cost, and all of the credit for one that ended before anyone knew", () => {
+    expect(left({ status: "failed", cost: null })).toBe(1);
+    expect(left({ status: "failed", cost: 0.4 })).toBe(0.6);
+    expect(left({ status: "stopped", cost: null })).toBe(0);
+    expect(left({ status: "running", cost: null, vault_id: null })).toBe(0);
+    expect(left({ status: "running", cost: null })).toBe(1);
+  });
+
+  it("lasts 7 days from the sign-up, or from when dreams were first offered to one that was there", () => {
+    const at = (made: string, since: string | null, now: string) => creditLeft({ ...price, since: since === null ? null : new Date(since) }, new Date(made), [], new Date(now));
+    expect(at("2027-02-01T10:00:00Z", "2027-01-31", "2027-02-08T09:59:00Z")).toMatchObject({ state: "open", endsAt: new Date("2027-02-08T10:00:00Z") });
+    expect(at("2027-02-01T10:00:00Z", "2027-01-31", "2027-02-08T10:00:00Z").state).toBe("over");
+    expect(at("2026-05-01T10:00:00Z", "2027-01-31", "2027-02-06T23:00:00Z").state).toBe("open");
+    expect(at("2026-05-01T10:00:00Z", "2027-01-31", "2027-02-07T00:00:00Z").state).toBe("over");
+    expect(at("2026-05-01T10:00:00Z", null, "2027-02-01T00:00:00Z").state).toBe("over");
+  });
+});
+
+describe("may an account start a dream", () => {
+  it("with what is left, until it is used up or over", async () => {
+    expect(await mayRun("me")).toEqual({ most: 1 });
+    rows = [run()];
+    expect(await mayRun("me")).toEqual({ most: 0.75 });
+    expect(await creditOf("me")).toEqual({ state: "open", left: 0.75, total: 1, ends_at: new Date(madeAt.getTime() + 7 * DAY).toISOString() });
+    // Too little is left to read a document with.
+    rows.push(run({ id: "r2", cost: 0.71 }));
+    expect(await mayRun("me")).toEqual({ refused: "credit_used" });
+    rows = [];
+    madeAt = ago(8);
+    expect(await mayRun("me")).toEqual({ refused: "credit_over" });
+    expect((await creditOf("me"))?.state).toBe("over");
+    vi.stubEnv("MARKDREAM_CREDIT", "0");
+    expect(await mayRun("me")).toEqual({ refused: "credit_used" });
+  });
+
+  it("charges a run at the rate, and tells the owner nothing of what it cost", async () => {
+    vi.stubEnv("MARKDREAM_CREDIT", "6");
+    vi.stubEnv("MARKDREAM_RATE", "3");
+    expect(await mayRun("me")).toEqual({ most: 2 });
+    rows = [run({ cost: 0.5 })];
+    expect(await creditOf("me")).toEqual({ state: "open", left: 4.5, total: 6, ends_at: expect.any(String) });
+    expect(await mayRun("me")).toEqual({ most: 1.5 });
+    rows = [run({ cost: null, status: "stopped" })];
+    expect(await mayRun("me")).toEqual({ refused: "credit_used" });
+  });
+
+  it("without a limit, for one the flag names", async () => {
+    flags = ["unlimited-dreams"];
+    rows = [run({ cost: 5 })];
+    madeAt = ago(100);
+    expect(await mayRun("me")).toEqual({ most: null });
+    expect(await creditOf("me")).toBeNull();
+  });
+
+  it("one at a time, since a run may spend all that is left", async () => {
+    rows = [run({ id: "b", vault_id: "v2", status: "running", cost: null })];
+    expect(await mayRun("me")).toEqual({ refused: "other_run_going", vaultId: "v2" });
+    // Two that began together: the later one is told.
+    rows.unshift(run({ id: "c", vault_id: "v3", status: "running", cost: null, started_at: new Date().toISOString() }));
+    expect([await isSecondRun("me", "b"), await isSecondRun("me", "c")]).toEqual([false, true]);
+  });
+
+  it("for no more than is left of the day, over all accounts", async () => {
+    vi.stubEnv("MARKDREAM_DAILY_LIMIT", "3");
+    rows = [run({ id: "a", owner_id: "a", cost: 1.3 })];
+    expect(await mayRun("me")).toEqual({ most: 1 });
+    // One that is going, or was stopped, may cost all it could. One that failed at once cost nothing.
+    rows.push(run({ id: "b", owner_id: "b", status: "running", cost: null }), run({ id: "c", owner_id: "c", status: "failed", cost: null }));
+    expect(await mayRun("me")).toEqual({ most: expect.closeTo(0.7) });
+    rows.push(run({ id: "d", owner_id: "d", status: "stopped", cost: null }));
+    expect(await mayRun("me")).toEqual({ refused: "too_many_today" });
+    // What an agent may cost is less.
+    vi.stubEnv("MARKDREAM_AGENT_LIMIT", "0.5");
+    expect(await mayRun("me")).toEqual({ most: expect.closeTo(0.7) });
+    vi.stubEnv("MARKDREAM_AGENT_LIMIT", "");
+    rows[1].started_at = ago(1.1).toISOString();
+    expect(await mayRun("me")).toEqual({ most: expect.closeTo(0.7) });
+  });
+});
