@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Download } from "lucide-react";
@@ -131,6 +132,7 @@ export default async function PublishedDocPage({
             other surface uses, so each published page says which Markbase. */}
         <span>
           <Link href="/" className="font-medium text-foreground hover:underline">
+            <Image src="/markbase-logo.png" alt="" width={16} height={16} className="mr-1.5 inline size-4 object-contain align-[-3px]" />
             Published with Markbase
           </Link>
           : {SITE_HEADLINE}

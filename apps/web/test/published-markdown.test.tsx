@@ -66,6 +66,7 @@ describe("the published page's footer", () => {
     const footer = html.slice(html.indexOf("<footer"));
     expect(footer.includes("Published by Jessie")).toBe(named);
     expect(footer.match(/Markbase/g)).toHaveLength(1);
+    expect(footer).toContain("markbase-logo.png");
   });
 });
 
