@@ -52,6 +52,18 @@ describe("a visitor who has to log in first", () => {
   });
 });
 
+describe("markdream", () => {
+  const sent = received(authorizeUrl("https://markbase.so", { ...device, confirm: true, app: "markdream" }));
+  it("gets a page of its own, that waits for a yes, and keeps it through a log in", () => {
+    expect(authorizeFraming(sent)).toMatchObject({ markdream: true, desktop: false, autoFinish: false, confirm: true, title: "Connect markdream" });
+    expect(afterLogin(sent)).toEqual(sent);
+  });
+  it("is nothing else, and nothing else is it", () => {
+    expect(authorizeFraming({ ...sent, desktop: "1" }).markdream).toBe(false);
+    expect(authorizeFraming({ ...sent, app: "other" })).toMatchObject({ markdream: false, title: "Connect the markbase CLI" });
+  });
+});
+
 describe("a desktop sign-in", () => {
   it("gets a page that finishes by itself and says Sign in", () => {
     const framing = authorizeFraming(received(authorizeUrl("https://markbase.so", { ...device, desktop: true })));

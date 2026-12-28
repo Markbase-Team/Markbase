@@ -836,9 +836,9 @@ const ONE_DEFINITION: { what: string; home: string; copy: RegExp }[] = [
     copy: /["'`](?:Knowledge|Private)(?:\/[^"'`]*)?["'`]|\bdream_excluded\b/,
   },
   {
-    what: "the one caller of Zeroth",
-    home: "packages/features/docs/src/server/zeroth.ts",
-    copy: /\bZEROTH_(?:URL|API_KEY)\b/,
+    what: "the one caller of Markdream",
+    home: "packages/features/docs/src/server/markdream.ts",
+    copy: /\bMARKDREAM_(?:URL|API_KEY)\b/,
   },
   {
     what: "what became of each place two documents disagree",

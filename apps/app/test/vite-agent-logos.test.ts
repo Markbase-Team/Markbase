@@ -1,4 +1,4 @@
-import { mkdtempSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -19,5 +19,13 @@ describe("agentLogos", () => {
     (plugin.closeBundle as () => void)();
 
     expect(readdirSync(to)).toEqual(["codex.svg"]);
+  });
+
+  it("copies a single file, as it does Markbase's own logo", () => {
+    const root = mkdtempSync(join(tmpdir(), "logo-"));
+    writeFileSync(join(root, "markbase-logo.png"), "png");
+    const to = join(root, "dist", "renderer", "markbase-logo.png");
+    (agentLogos(join(root, "markbase-logo.png"), to).closeBundle as () => void)();
+    expect(readFileSync(to, "utf8")).toBe("png");
   });
 });

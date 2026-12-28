@@ -1,10 +1,11 @@
 import { supabase } from "@markbase/server/supabase";
 import { flagsFor } from "@markbase/server/flags";
 import type { DreamPageStatus, DreamRunStatus, DreamRunSummary } from "@markbase/shared/docs";
+import { markdreamConfigured } from "./markdream";
 
 // Every run a vault's dream has had, and what each changed: docs.dream_runs.
 //
-// Zeroth forgets a result once it is saved, so what a run did is noted here
+// Markdream forgets a result once it is saved, so what a run did is noted here
 // while it is saved, over as many calls as that takes. Ids only: a title or a
 // text would still be here after its document was made private.
 
@@ -99,6 +100,14 @@ export async function runsOf(vaultId: string): Promise<DreamRunRow[]> {
   const { data, error } = await db().select("*").eq("vault_id", vaultId).order("started_at", { ascending: false }).limit(LISTED);
   if (error) throw error;
   return data as DreamRunRow[];
+}
+
+/** Does this vault have a dream: one this instance can run, or one its owner ran on their computer? */
+export async function hasDream(vaultId: string): Promise<boolean> {
+  if (markdreamConfigured()) return true;
+  const { data, error } = await db().select("id").eq("vault_id", vaultId).limit(1);
+  if (error) throw error;
+  return data.length > 0;
 }
 
 /** One of them, or null when this vault had no such run. */

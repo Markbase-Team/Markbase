@@ -2,18 +2,21 @@
 
 // The revisions the editor marks (track changes, Word style: every edit takes
 // effect at once and stays marked until someone accepts or rejects it, except
-// to the person who typed it), and what the bar does with them. The server
-// works them out (GET /docs/:id/timeline, `changes`); accepting and rejecting
-// are POST /docs/:id/revisions/accept and /reject, turning tracking off is
-// PUT /docs/:id/tracking, and each answer is followed by the timeline again.
+// to the person who typed it), and what the bar does with them. They are worked
+// out from the open document as it changes (use-live-revisions.ts), or, where
+// that cannot be, by the server (GET /docs/:id/timeline, `changes`). Accepting
+// and rejecting are POST /docs/:id/revisions/accept and /reject, turning
+// tracking off is PUT /docs/:id/tracking, and each answer is followed by the
+// timeline again.
 //
 // Whether the marks show is the reader's own choice, kept per device for every
 // document: hiding them accepts nothing.
 
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { changesFor, type ChangeTouch, type InlineChanges, type TimelineWithChanges } from "@markbase/shared/docs";
+import { changesFor, type ChangeTouch, type InlineChanges, type Revision, type TimelineWithChanges } from "@markbase/shared/docs";
 import type { ChangeMarks, LoadHistory } from "./doc-inline-changes";
 import { useDocFetch } from "./doc-client";
+import type { LiveRevisions } from "./use-live-revisions";
 
 const SHOWN_KEY = "markbase:changes-shown";
 
@@ -59,18 +62,55 @@ async function errorOf(res: Response, fallback: string): Promise<string> {
   return body.error ?? fallback;
 }
 
-/** The revisions the editor marks and the bar acts on, from the timeline's answer. `refresh` asks for it again. */
+const CHANGED_MEANWHILE = "The text changed while you looked. Here it is now.";
+
+/** How long what was just typed takes to be saved: the pause the editor waits for (transport.ts), and the save. */
+const SAVED_WITHIN_MS = 1_200;
+
+/** What a 409 says: the revisions of the text the server has, and that text's mark. */
+interface Stale {
+  revisions?: Revision[];
+  base?: string;
+}
+
+/** What to send for the same revisions of the server's text, and whether that is all of them. */
+interface Again {
+  body: string;
+  whole: boolean;
+}
+
+/**
+ * The ids the server has for `picked`, by what each was and says now. The text
+ * here runs ahead of the saved one while anyone types, so the two may count
+ * lines differently, and a line may still be on its way there. Two that say the
+ * same are told apart by their order when there are as many on both sides.
+ */
+export function sameRevisions(picked: readonly Revision[], here: readonly Revision[], there: readonly Revision[]): string[] {
+  const says = (r: Revision): string => JSON.stringify([r.kind, r.was, r.now]);
+  return picked.flatMap((p) => {
+    const alike = (list: readonly Revision[]) => list.filter((r) => says(r) === says(p));
+    const ours = alike(here);
+    const theirs = alike(there);
+    return ours.length === theirs.length ? [theirs[ours.findIndex((r) => r.id === p.id)].id] : [];
+  });
+}
+
+/**
+ * The revisions the editor marks and the bar acts on: `live`, from the open
+ * document, or else the timeline's answer. `refresh` asks for that again.
+ */
 export function useInlineChanges(
   docId: string,
   timeline: TimelineWithChanges | null,
   viewer: string | null | undefined,
   refresh: () => Promise<void>,
+  live: LiveRevisions | null = null,
 ): InlineChangesView {
   const docFetch = useDocFetch();
   const [shown, setShownState] = useState(() => readStorage(SHOWN_KEY) !== "off");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const raw = timeline?.changes ?? null;
+  const raw = live?.changes ?? timeline?.changes ?? null;
   const changes = useMemo(() => (raw ? changesFor(raw, viewer) : null), [raw, viewer]);
   const base = timeline?.review?.base ?? null;
   // Read when a review is sent, not when it was made: a mark's Accept button
@@ -80,21 +120,38 @@ export function useInlineChanges(
   useLayoutEffect(() => {
     baseRef.current = base;
   }, [base]);
-  const tracking = timeline?.review?.tracking ?? null;
+  const liveRef = useRef(live);
+  useLayoutEffect(() => {
+    liveRef.current = live;
+  }, [live]);
+  const tracking = live?.tracking ?? timeline?.review?.tracking ?? null;
 
   const setShown = useCallback((s: boolean) => {
     writeStorage(SHOWN_KEY, s ? "on" : "off");
     setShownState(s);
   }, []);
 
-  /** Send one change of the review state, then read the timeline again whatever came of it. */
+  /**
+   * Send one change of the review state, then read the timeline again whatever
+   * came of it. `again` is what to send instead when the text had changed.
+   */
   const send = useCallback(
-    async (path: string, init: RequestInit, fallback: string): Promise<void> => {
+    async (path: string, init: RequestInit, fallback: string, again?: (now: Stale) => Again | null): Promise<void> => {
       setBusy(true);
       setError(null);
       try {
-        const res = await docFetch(`/api/v1/docs/${docId}/${path}`, { ...init, headers: { "content-type": "application/json" } });
-        if (res.status === 409) setError("The text changed while you looked. Here it is now.");
+        const ask = (body = init.body) => docFetch(`/api/v1/docs/${docId}/${path}`, { ...init, body, headers: { "content-type": "application/json" } });
+        const instead = async (stale: Response) => (stale.status === 409 && again ? again((await stale.json().catch(() => ({}))) as Stale) : null);
+        let res = await ask();
+        let retry = await instead(res);
+        if (res.status === 409 && again && !retry?.whole) {
+          // What was picked may have been typed a moment ago, and be on its way.
+          await new Promise((done) => setTimeout(done, SAVED_WITHIN_MS));
+          res = await ask();
+          retry = await instead(res);
+        }
+        if (retry) res = await ask(retry.body);
+        if (res.status === 409 || (retry && res.ok && !retry.whole)) setError(CHANGED_MEANWHILE);
         else if (!res.ok) setError(await errorOf(res, fallback));
       } catch {
         setError("Couldn't reach Markbase. Try again.");
@@ -108,10 +165,17 @@ export function useInlineChanges(
 
   const review = useCallback(
     async (way: ReviewWay, ids: string[] | "all"): Promise<void> => {
-      const base = baseRef.current;
+      const here = liveRef.current?.latest();
+      const base = here?.base ?? baseRef.current;
       if (base === null) return;
       const body = JSON.stringify(ids === "all" ? { all: true, base } : { ids, base });
-      await send(`revisions/${way}`, { method: "POST", body }, way === "accept" ? "Couldn't accept it." : "Couldn't reject it.");
+      const again = (now: Stale): Again | null => {
+        if (!here || !now.revisions || now.base === undefined) return null;
+        const picked = here.revisions.filter((r) => ids === "all" || ids.includes(r.id));
+        const theirs = sameRevisions(picked, here.revisions, now.revisions);
+        return theirs.length === 0 ? null : { body: JSON.stringify({ ids: theirs, base: now.base }), whole: theirs.length === picked.length };
+      };
+      await send(`revisions/${way}`, { method: "POST", body }, way === "accept" ? "Couldn't accept it." : "Couldn't reject it.", here && again);
     },
     [send],
   );
@@ -125,6 +189,8 @@ export function useInlineChanges(
   const since = changes?.from?.kind === "review" ? null : (changes?.since ?? null);
   const history = useCallback<LoadHistory>(
     async (index) => {
+      const here = since === null ? liveRef.current?.latest().history.get(index) : undefined;
+      if (here) return here;
       const query = since === null ? `unit=${index}` : `since=${since}&unit=${index}`;
       const res = await docFetch(`/api/v1/docs/${docId}/line-history?${query}`, { cache: "no-store" });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);

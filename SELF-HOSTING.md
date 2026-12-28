@@ -156,9 +156,24 @@ schema arrive about a minute apart, in either order.
 
 A migration that destroys data (dropping a table or a column, changing a
 column's type, adding `not null`, truncating) dumps the tables it touches to
-the run's artifacts (kept 30 days) before it is applied. To have it wait for
-approval as well, add a required reviewer to a GitHub environment named
-`Production` (**Settings → Environments**; Vercel's GitHub app creates one).
+the run's artifacts (kept 30 days) before it is applied. Anyone can download
+the artifacts of a public repository, so the dump is encrypted first, with the
+repository secret `BACKUP_PASSPHRASE`. Make one with `openssl rand -base64 32`,
+and keep a copy in your password manager: GitHub never shows a secret again,
+and a backup cannot be opened without it. Until the secret is set, a migration
+that destroys data stops before it touches the database, **Database ready**
+fails, and the previous build keeps serving; set it and re-run the failed jobs.
+Other migrations do not need it.
+
+To open a backup, download the artifact, unzip it, and run this (it asks for
+the passphrase):
+
+```bash
+gpg --output tables.sql --decrypt tables-before-<commit>.sql.gpg
+```
+
+To have such a migration wait for approval as well, add a required reviewer to
+a GitHub environment named `Production` (**Settings → Environments**; Vercel's GitHub app creates one).
 Its build waits on Vercel's side for as long as the run waits.
 
 ### Knowing when it breaks

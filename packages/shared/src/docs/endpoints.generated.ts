@@ -1269,6 +1269,17 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "why": "A dream costs money, so a person starts it, or a program they wrote."
   },
   {
+    "id": "docs_startOwnRun",
+    "method": "POST",
+    "path": "/vaults/:id/own-runs",
+    "capability": null,
+    "connectionAccess": "editor",
+    "scope": "write",
+    "summary": "Start a run of a vault's dream that you do yourself, with markdream on your computer",
+    "humanOnly": true,
+    "why": "For the markdream command, which its owner runs: a dream costs them money."
+  },
+  {
     "id": "docs_listRuns",
     "method": "GET",
     "path": "/vaults/:id/runs",
@@ -1278,7 +1289,7 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "skill": {
       "whenToUse": "To see when the dream last read a vault, whether a run is going, and how much each changed.",
       "input": "(nothing)",
-      "output": "{ available, runs: [{ id, status: running | completed | failed | stopped, error, ended_by, started_at, ended_at, documents_read, pages_changed, findings: { new, resolved } }] }",
+      "output": "{ available, starts, runs: [{ id, status: running | completed | failed | stopped, error, ended_by, started_at, ended_at, documents_read, pages_changed, findings: { new, resolved } }] }",
       "example": "curl -s -H \"$AUTH\" -H \"$CLIENT\" \"$BASE/vaults/$VAULT_ID/runs\" | jq '.runs[0]'"
     }
   },
@@ -1395,7 +1406,7 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     ],
     "summary": "The files that changed since the last run of the dream",
     "humanOnly": true,
-    "why": "For Zeroth, with the key of its run; an agent reads a document's timeline."
+    "why": "For Markdream, with the key of its run; an agent reads a document's timeline."
   },
   {
     "id": "docs_dreamPages",
@@ -1412,7 +1423,7 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     ],
     "summary": "The dream's own pages, the ones a person deleted too",
     "humanOnly": true,
-    "why": "For Zeroth, with the key of its run; an agent lists documents with docs_listDocs."
+    "why": "For Markdream, with the key of its run; an agent lists documents with docs_listDocs."
   },
   {
     "id": "docs_dreamFiles",
@@ -1434,7 +1445,7 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     ],
     "summary": "The files a run of the dream reads, a folder at a time or all of them",
     "humanOnly": true,
-    "why": "For Zeroth, with the key of its run; an agent lists documents with docs_listDocs."
+    "why": "For Markdream, with the key of its run; an agent lists documents with docs_listDocs."
   },
   {
     "id": "docs_dreamSearch",
@@ -1462,7 +1473,7 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     ],
     "summary": "Search the files a run of the dream reads, closest first",
     "humanOnly": true,
-    "why": "For Zeroth, with the key of its run; an agent searches with docs_searchDocs."
+    "why": "For Markdream, with the key of its run; an agent searches with docs_searchDocs."
   },
   {
     "id": "docs_dreamFile",
@@ -1489,7 +1500,7 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     ],
     "summary": "Read a file for a run of the dream",
     "humanOnly": true,
-    "why": "For Zeroth, with the key of its run; an agent reads a document with docs_readDoc."
+    "why": "For Markdream, with the key of its run; an agent reads a document with docs_readDoc."
   },
   {
     "id": "docs_dreamFileHistory",
@@ -1506,7 +1517,7 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     ],
     "summary": "What happened to a file, for a run of the dream",
     "humanOnly": true,
-    "why": "For Zeroth, with the key of its run; an agent asks docs_docTimeline."
+    "why": "For Markdream, with the key of its run; an agent asks docs_docTimeline."
   },
   {
     "id": "docs_dreamDone",
@@ -1524,7 +1535,40 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     ],
     "summary": "Say a run of the dream is over; saved is false while there is more to save",
     "humanOnly": true,
-    "why": "For Zeroth, with the key of its run."
+    "why": "For Markdream, with the key of its run."
+  },
+  {
+    "id": "docs_dreamResult",
+    "method": "POST",
+    "path": "/dream/result",
+    "capability": null,
+    "scope": "write",
+    "params": [
+      {
+        "name": "run",
+        "type": "string",
+        "description": "The run that ended.",
+        "required": true
+      },
+      {
+        "name": "result",
+        "type": "json",
+        "description": "What markdream gave. Left out when there is nothing."
+      },
+      {
+        "name": "error",
+        "type": "string",
+        "description": "Why there is no result, for a person."
+      },
+      {
+        "name": "cost",
+        "type": "number",
+        "description": "Dollars the run spent, when that is known."
+      }
+    ],
+    "summary": "Hand in what your own run of the dream found; saved is false while there is more to save",
+    "humanOnly": true,
+    "why": "For the markdream command, with the key of its run."
   },
   {
     "id": "docs_conflicts",

@@ -32,7 +32,10 @@ export async function POST(req: Request) {
   // account, no ceiling. The CLI path caps agents on a (possibly shared) machine,
   // so it honours the picked capability.
   const desktop = form.get("desktop") === "1";
-  const capability = desktop ? "owner" : pickedCapability(form.get("capability"));
+  // markdream starts a dream of its owner's vault, and hands in what it found:
+  // that takes "editor", whatever the form says.
+  const markdream = !desktop && form.get("app") === "markdream";
+  const capability = desktop ? "owner" : markdream ? "editor" : pickedCapability(form.get("capability"));
 
   // The CLI probed `claude --version` on the machine and passed the result
   // through. Recording it on the key is what unlocks the Claude-Code-only
@@ -47,7 +50,7 @@ export async function POST(req: Request) {
   // which is what a history entry would otherwise be attributed to. The tool a
   // connection belongs to is settled by its stamped provider (see
   // setConnectionProvider), so the stored name is only ever a fallback.
-  const source = desktop ? DESKTOP_KEY_NAME : "markbase CLI";
+  const source = desktop ? DESKTOP_KEY_NAME : markdream ? "markdream" : "markbase CLI";
   // A client that says confirm=1 will call /api/v1/keys/confirm once the key
   // reaches it, so mint it inert. Until then it authenticates nothing and the
   // sweep deletes it — which is what makes an abandoned authorization harmless

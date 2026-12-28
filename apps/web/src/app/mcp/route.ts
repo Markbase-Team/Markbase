@@ -23,7 +23,7 @@ import {
 import { isJsonObject } from "@markbase/shared/json";
 import { authenticateAgent } from "@/lib/agent-auth";
 import { openPageUrl } from "@markbase/shared/instance";
-import { claudeCardHost, embedEnabled } from "@/lib/embed";
+import { claudeCardHost, embedEnabled, maySignInFrame } from "@/lib/embed";
 import { instanceUrl } from "@/lib/instance-url";
 import { noteMcpEvent } from "@/lib/user-analytics";
 
@@ -165,7 +165,9 @@ export async function POST(req: Request) {
   // request goes without it.
   const overview = saysHello(messages) ? await overviewFor(origin, credentials) : null;
 
-  const embed = embedEnabled();
+  // Offered only to a connection the hand-off will sign in: a key with less
+  // than full access keeps the plain cards.
+  const embed = embedEnabled() && maySignInFrame(caller);
   // The cards that frame the app get a fixed sandbox host, the one the app
   // names in frame-ancestors (next.config.ts). It is derived from this
   // server's URL, which is how Claude derives it.

@@ -24,15 +24,17 @@ type LastRun = Pick<DreamRunSummary, "id" | "status" | "error" | "ended_at"> & P
 /** What the window knows of the dream. */
 interface Dream {
   available: boolean;
+  /** Can Markbase run it? Only the list of runs says. */
+  starts?: boolean;
   run: LastRun | null;
 }
 
 /** Ask how the dream is going: a run in progress by its id, which also saves one that has ended, or else the newest there is. */
 async function askDream(vaultId: string, going: string | null): Promise<Dream> {
   if (going) return { available: true, run: await api.json<DreamRunDetail>(dreamRunsPath(vaultId, going), { cache: "no-store" }) };
-  const { available, runs } = await api.json<DreamRuns>(dreamRunsPath(vaultId), { cache: "no-store" });
+  const { available, starts, runs } = await api.json<DreamRuns>(dreamRunsPath(vaultId), { cache: "no-store" });
   const run = runs[0] ?? null;
-  return run?.status === "running" ? askDream(vaultId, run.id) : { available, run };
+  return run?.status === "running" ? { ...(await askDream(vaultId, run.id)), starts } : { available, starts, run };
 }
 
 /** What the window says about the dream, in one line. */
@@ -96,7 +98,7 @@ export function DreamDialog({ vault, onClose, onFiles }: { vault: VaultMeta; onC
     const running = next.run?.status === "running";
     if (wasRunning.current && !running) files.current();
     wasRunning.current = running;
-    setDream(next);
+    setDream((known) => ({ ...known, ...next }));
     setError(null);
   }, []);
 
@@ -165,7 +167,7 @@ export function DreamDialog({ vault, onClose, onFiles }: { vault: VaultMeta; onC
               {running && <p className="text-muted-foreground">You can close this window. The dream goes on.</p>}
               {(refused ?? error) && <p className="text-destructive">{refused ?? error}</p>}
             </div>
-            {vault.role === "member" ? <p className="text-sm text-muted-foreground">The vault&rsquo;s owner starts its dreams.</p> : <div className="flex gap-2">
+            {vault.role === "member" || dream?.starts === false ? <p className="text-sm text-muted-foreground">{dream?.starts === false ? "The vault\u2019s owner runs it with the markdream command on their computer." : "The vault\u2019s owner starts its dreams."}</p> : <div className="flex gap-2">
               {first && (
                 <Button variant="outline" size="cta" className="flex-1" onClick={onClose}>
                   Not yet

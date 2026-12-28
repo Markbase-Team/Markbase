@@ -1,7 +1,8 @@
 import { answerFailure } from "@markbase/shared/failure";
+import type { Json } from "@markbase/shared/json";
 import { accountOf, type DocDream, type VaultDream } from "@markbase/shared/docs";
 import { instanceUrlOf } from "@markbase/server/instance-url";
-import { checkDream, docDreamOf, dreamSourceChanges, dreamSourceFiles, dreamSourceHistory, dreamSourcePages, isUuid, MOST_FOUND, readDreamSource, searchDreamSource, startDream, vaultOfReadKey, zerothConfigured } from "../server";
+import { checkDream, docDreamOf, dreamSourceChanges, dreamSourceFiles, dreamSourceHistory, dreamSourcePages, hasDream, isUuid, MOST_FOUND, OwnRunError, readDreamSource, readOwnRun, saveOwnDream, searchDreamSource, startDream, vaultOfReadKey, markdreamConfigured } from "../server";
 import { endpoint, selfCheckedEndpoint } from "./define";
 import { dreamSourceUrl, refusal } from "./dream-runs";
 import { json } from "./respond";
@@ -24,8 +25,8 @@ export const vaultDreamEndpoint = endpoint({
 }, async (_req, { id }, a) => {
   const found = await vaultIn(id, a.actor.userId);
   if ("error" in found) return found.error;
-  if (!zerothConfigured()) return json({ available: false } satisfies VaultDream);
   try {
+    if (!(await hasDream(id))) return json({ available: false } satisfies VaultDream);
     return json({ available: true, ...(await checkDream(id)) } satisfies VaultDream);
   } catch (e) {
     return answerFailure("docs_vaultDream", e, { kind: "upstream" });
@@ -46,7 +47,7 @@ export const startDreamEndpoint = endpoint({
 }, async (req, { id }, a) => {
   const own = await ownVault(id, a.actor.userId);
   if ("error" in own) return own.error;
-  if (!zerothConfigured()) return json({ error: "This instance has no dream set up." }, 404);
+  if (!markdreamConfigured()) return json({ error: "This instance has no dream set up." }, 404);
   try {
     const started = await startDream(own.vault, dreamSourceUrl(req));
     if ("refused" in started) return refusal(started.refused);
@@ -67,13 +68,13 @@ export const docDreamEndpoint = endpoint({
   humanOnly: true,
   why: "What the app shows under a document; an agent sees where a document is in the list.",
 }, async (_req, { id }, auth) => {
-  const { author, ...dream } = await docDreamOf(id);
+  const { author, vault, ...dream } = await docDreamOf(id);
   // With no dream, where a document is still says whether its team can open it.
-  if (!zerothConfigured() && dream.kind !== "team") return json({ available: false } satisfies DocDream);
+  if (dream.kind !== "team" && !(vault && (await hasDream(vault)))) return json({ available: false } satisfies DocDream);
   return json({ available: true, ...dream, mine: author === accountOf(auth.actor) } satisfies DocDream);
 });
 
-// What a run of the dream reads, and where it says it is over. Zeroth calls these, with the key its run was
+// What a run of the dream reads, and where it says it is over. Markdream calls these, with the key its run was
 // started with: it reads one vault, and stops working when the run ends.
 
 const RUN_ONLY = "The caller is a run of the dream, proven by the key it was started with; no account is behind the call.";
@@ -99,7 +100,7 @@ export const dreamChangesEndpoint = selfCheckedEndpoint({
   params: [{ name: "after", type: "string", description: "The next of an earlier answer, for the files after it." }],
   summary: "The files that changed since the last run of the dream",
   humanOnly: true,
-  why: "For Zeroth, with the key of its run; an agent reads a document's timeline.",
+  why: "For Markdream, with the key of its run; an agent reads a document's timeline.",
 }, RUN_ONLY, async (req) => {
   const vaultId = await vaultRead(req);
   if (!vaultId) return noKey();
@@ -118,7 +119,7 @@ export const dreamPagesEndpoint = selfCheckedEndpoint({
   params: [{ name: "after", type: "string", description: "The next of an earlier answer, for the pages after it." }],
   summary: "The dream's own pages, the ones a person deleted too",
   humanOnly: true,
-  why: "For Zeroth, with the key of its run; an agent lists documents with docs_listDocs.",
+  why: "For Markdream, with the key of its run; an agent lists documents with docs_listDocs.",
 }, RUN_ONLY, async (req) => {
   const vaultId = await vaultRead(req);
   if (!vaultId) return noKey();
@@ -140,7 +141,7 @@ export const dreamFilesEndpoint = selfCheckedEndpoint({
   ],
   summary: "The files a run of the dream reads, a folder at a time or all of them",
   humanOnly: true,
-  why: "For Zeroth, with the key of its run; an agent lists documents with docs_listDocs.",
+  why: "For Markdream, with the key of its run; an agent lists documents with docs_listDocs.",
 }, RUN_ONLY, async (req) => {
   const vaultId = await vaultRead(req);
   if (!vaultId) return noKey();
@@ -164,7 +165,7 @@ export const dreamSearchEndpoint = selfCheckedEndpoint({
   ],
   summary: "Search the files a run of the dream reads, closest first",
   humanOnly: true,
-  why: "For Zeroth, with the key of its run; an agent searches with docs_searchDocs.",
+  why: "For Markdream, with the key of its run; an agent searches with docs_searchDocs.",
 }, RUN_ONLY, async (req) => {
   const vaultId = await vaultRead(req);
   if (!vaultId) return noKey();
@@ -197,7 +198,7 @@ export const dreamFileEndpoint = selfCheckedEndpoint({
   ],
   summary: "Read a file for a run of the dream",
   humanOnly: true,
-  why: "For Zeroth, with the key of its run; an agent reads a document with docs_readDoc.",
+  why: "For Markdream, with the key of its run; an agent reads a document with docs_readDoc.",
 }, RUN_ONLY, async (req, { id }) => {
   const vaultId = await vaultRead(req);
   if (!vaultId) return noKey();
@@ -220,7 +221,7 @@ export const dreamFileHistoryEndpoint = selfCheckedEndpoint({
   params: [{ name: "before", type: "number", description: "The older of an earlier answer, for the versions before it." }],
   summary: "What happened to a file, for a run of the dream",
   humanOnly: true,
-  why: "For Zeroth, with the key of its run; an agent asks docs_docTimeline.",
+  why: "For Markdream, with the key of its run; an agent asks docs_docTimeline.",
 }, RUN_ONLY, async (req, { id }) => {
   const vaultId = await vaultRead(req);
   if (!vaultId) return noKey();
@@ -240,7 +241,7 @@ export const dreamDoneEndpoint = selfCheckedEndpoint({
   params: [{ name: "run", type: "string", description: "The run that ended.", required: true }],
   summary: "Say a run of the dream is over; saved is false while there is more to save",
   humanOnly: true,
-  why: "For Zeroth, with the key of its run.",
+  why: "For Markdream, with the key of its run.",
 }, RUN_ONLY, async (req) => {
   // The key stops working once all of it is saved, so a second call for the same run is refused.
   const vaultId = await vaultRead(req);
@@ -249,5 +250,35 @@ export const dreamDoneEndpoint = selfCheckedEndpoint({
     return json({ saved: (await checkDream(vaultId)).state !== "running" });
   } catch (e) {
     return answerFailure("docs_dreamDone", e, { kind: "upstream" });
+  }
+});
+
+// POST — what a run its owner did has found. Sent again, the same, while saved is false.
+export const dreamResultEndpoint = selfCheckedEndpoint({
+  id: "docs_dreamResult",
+  method: "POST",
+  path: "/dream/result",
+  capability: null,
+  scope: "write",
+  params: [
+    { name: "run", type: "string", description: "The run that ended.", required: true },
+    { name: "result", type: "json", description: "What markdream gave. Left out when there is nothing." },
+    { name: "error", type: "string", description: "Why there is no result, for a person." },
+    { name: "cost", type: "number", description: "Dollars the run spent, when that is known." },
+  ],
+  summary: "Hand in what your own run of the dream found; saved is false while there is more to save",
+  humanOnly: true,
+  why: "For the markdream command, with the key of its run.",
+}, RUN_ONLY, async (req) => {
+  // As with done, the key stops working once all of it is saved.
+  const vaultId = await vaultRead(req);
+  if (!vaultId) return noKey();
+  try {
+    const { run, ...ended } = readOwnRun((await req.json().catch(() => null)) as Json);
+    const saved = await saveOwnDream(vaultId, run, ended);
+    return saved === null ? json({ error: "This is not a run you do yourself, or it is over." }, 409) : json({ saved });
+  } catch (e) {
+    if (e instanceof OwnRunError) return json({ error: e.message }, 400);
+    return answerFailure("docs_dreamResult", e);
   }
 });
