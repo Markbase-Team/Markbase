@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { AccountKey, MeKeys } from "@markbase/shared/account-keys";
+import type { AccountKey, MeKeys, MeUsage } from "@markbase/shared/account-keys";
 import { api } from "@markbase/shared/api-client";
 import type { KeyCapability } from "@markbase/shared/auth";
 import { peekGet, refreshGet, subscribeAppCache } from "@markbase/ui/app-cache";
@@ -12,25 +12,34 @@ import { peekGet, refreshGet, subscribeAppCache } from "@markbase/ui/app-cache";
 
 export const KEYS_URL = "/api/v1/me/keys";
 
-/** The keys, newest first; null until the first answer, "failed" if none comes. */
-export function useAccountKeys(): AccountKey[] | "failed" | null {
-  const [keys, setKeys] = useState<AccountKey[] | "failed" | null>(() => peekGet<MeKeys>(KEYS_URL)?.keys ?? null);
+/** An answer about the account, kept up to date with the cache; null until the first one, "failed" if none comes. */
+function useAccountAnswer<T extends object>(url: string): T | "failed" | null {
+  const [answer, setAnswer] = useState<T | "failed" | null>(() => peekGet<T>(url) ?? null);
   useEffect(() => {
     let live = true;
     const unsubscribe = subscribeAppCache(() => {
-      const cached = peekGet<MeKeys>(KEYS_URL);
-      if (cached) setKeys(cached.keys);
+      const cached = peekGet<T>(url);
+      if (cached) setAnswer(cached);
     });
-    refreshGet<MeKeys>(KEYS_URL)
-      .then((d) => live && setKeys(d.keys))
-      .catch(() => live && setKeys((had) => had ?? "failed"));
+    refreshGet<T>(url)
+      .then((d) => live && setAnswer(d))
+      .catch(() => live && setAnswer((had) => had ?? "failed"));
     return () => {
       live = false;
       unsubscribe();
     };
-  }, []);
-  return keys;
+  }, [url]);
+  return answer;
 }
+
+/** The keys, newest first. */
+export function useAccountKeys(): AccountKey[] | "failed" | null {
+  const answer = useAccountAnswer<MeKeys>(KEYS_URL);
+  return answer === null || answer === "failed" ? answer : answer.keys;
+}
+
+/** How many API requests they made, by day and by key. */
+export const useApiUsage = () => useAccountAnswer<MeUsage>("/api/v1/me/usage");
 
 /** Ask for the list again after a change. The change is made: a list that does not come back is not its failure. */
 const listAgain = () => refreshGet<MeKeys>(KEYS_URL).catch(() => {});
