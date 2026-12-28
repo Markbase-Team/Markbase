@@ -18,6 +18,8 @@ const TITLE = "Start here";
 const WHERE = "## Where to look";
 /** Entries in one part. A person reads the first ones and comes back. */
 const MOST = 12;
+/** Things in one file that are said as one: they are marked where they stand, and a person goes through them there. */
+const MANY = 3;
 
 /** Its page id, the same on every run: a person who deletes it gets no other. */
 export function startPageId(vaultId: string): string {
@@ -36,6 +38,14 @@ function byReason(findings: readonly DreamFinding[], places: (f: DreamFinding) =
   const found = new Map<string, DreamPassage[]>();
   for (const f of findings) found.set(flat(f.reason), [...(found.get(flat(f.reason)) ?? []), ...places(f)]);
   return [...found].map(([reason, all]) => ({ reason, links: linksTo(all) }));
+}
+
+/** The entries of what is wrong in files: each reason with its files, and a file with many reasons of its own said once. */
+function inFiles(findings: readonly DreamFinding[]): string[] {
+  const all = byReason(findings, (f) => f.targets);
+  const ofLinks = new Map<string, string[]>();
+  for (const { reason, links } of all) ofLinks.set(links, [...(ofLinks.get(links) ?? []), reason]);
+  return [...ofLinks].flatMap(([links, reasons]) => (reasons.length < MANY ? reasons.map((r) => `- ${r} In ${links}.`) : [`- ${reasons.length} things in ${links}. The first: ${reasons[0]}`]));
 }
 
 /** Does the dream's correction still wait for a person? One that was accepted, rejected or written over does not. */
@@ -57,8 +67,8 @@ export async function startText(vaultId: string, lines: readonly string[]): Prom
   return [
     ...part("## Only you can say", byReason(open.filter((f) => f.kind === "conflict"), (f) => [...f.targets, ...f.evidence]).map(({ reason, links }) => `- ${reason} See ${links}.`)),
     ...part("## Files that are out of date", open.filter(isWhole).map((f) => `- ${linksTo(f.targets)}, replaced by ${linksTo(f.evidence)}. ${flat(f.reason)}`)),
-    ...part("## Corrected, for you to accept or reject", byReason(corrected, (f) => f.targets).map(({ reason, links }) => `- ${reason} In ${links}.`)),
-    ...part("## Out of date, for you to correct", byReason(open.filter((f) => f.kind === "outdated" && !isWhole(f)), (f) => f.targets).map(({ reason, links }) => `- ${reason} In ${links}.`)),
+    ...part("## Corrected, for you to accept or reject", inFiles(corrected)),
+    ...part("## Out of date, for you to correct", inFiles(open.filter((f) => f.kind === "outdated" && !isWhole(f)))),
     ...(lines.length > 0 ? [`${WHERE}\n\n${lines.join("\n")}`] : []),
   ].join("\n\n");
 }
