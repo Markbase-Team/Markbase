@@ -14,3 +14,9 @@ declare module "*.png" {
   const dataUrl: string;
   export default dataUrl;
 }
+
+/** The brand font, inlined as a data URL (tsup.config.ts). */
+declare module "*.woff2" {
+  const url: string;
+  export default url;
+}

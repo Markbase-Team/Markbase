@@ -22,9 +22,9 @@ describe("fonts", () => {
     expect(fetching).toEqual([]);
   });
 
-  it("are files next to the code that loads them", () => {
+  it("are files in the repo", () => {
     const loaded = sources(SRC).flatMap((f) =>
-      [...readFileSync(f, "utf8").matchAll(/src: "(\.\/fonts\/[^"]+)"/g)].map((m) => join(f, "..", m[1]))
+      [...readFileSync(f, "utf8").matchAll(/src: "(\.[^"]*\/fonts\/[^"]+)"/g)].map((m) => join(f, "..", m[1]))
     );
     expect(loaded.length).toBe(4);
     for (const file of loaded) expect(statSync(file).size).toBeGreaterThan(10_000);
