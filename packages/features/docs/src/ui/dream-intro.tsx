@@ -121,7 +121,6 @@ export function DreamIntro({ ready, step = false, onStepDone, vaults, focusedVau
     <Dialog open onOpenChange={(open) => !open && answer(null)}>
       <DialogContent className="gap-5" data-testid="dream-intro">
         <DreamHero>{step ? AFTER_THE_TOUR : DREAM_OFFER}</DreamHero>
-        <CreditOffer credit={credit} />
         {nothingYet ? (
           <div className="space-y-3">
             <p className="text-center text-sm text-balance text-muted-foreground">{NOTHING_YET}</p>
@@ -140,6 +139,7 @@ export function DreamIntro({ ready, step = false, onStepDone, vaults, focusedVau
             </Button>
           </div>
         )}
+        <CreditOffer credit={credit} />
       </DialogContent>
     </Dialog>
   );

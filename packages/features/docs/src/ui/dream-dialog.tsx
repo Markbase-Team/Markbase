@@ -297,7 +297,6 @@ export function DreamDialog({ vault, vaults, onVault, onClose, onFiles }: { vaul
                 <Switch checked={first ? keep : dream.automatic} onCheckedChange={(on) => (first ? setKeep(on) : void setAutomatic(on))} aria-label="Keep this vault organized" />
               </label>
             )}
-            {offers && credit && !monthly && <CreditOffer credit={credit} note={teamNote} />}
             {!runsHere ? (
               <p className="text-sm text-muted-foreground">
                 {dream?.starts === false ? "The vault\u2019s owner runs it with the markdream command on their computer." : "Only the vault\u2019s owner can start a dream here. It uses their credit or plan, never yours."}
@@ -312,16 +311,19 @@ export function DreamDialog({ vault, vaults, onVault, onClose, onFiles }: { vaul
                 Close
               </Button>
             ) : (
-              <DialogFooter className="flex-row border-t-0 pt-1">
-                {first && (
-                  <Button variant="outline" size="cta" className="flex-1" onClick={onClose}>
-                    Not yet
+              <DialogFooter className="flex-col gap-3 border-t-0 pt-1 sm:flex-col">
+                <div className="flex gap-2">
+                  {first && (
+                    <Button variant="outline" size="cta" className="flex-1" onClick={onClose}>
+                      Not yet
+                    </Button>
+                  )}
+                  <Button variant="accent" size="cta" className="flex-1" disabled={!dream || starting || (first && nothingYet)} onClick={() => void start()}>
+                    {starting ? <Loader2 className="animate-spin" /> : first && <MoonStar />}
+                    {first ? "Start dreaming" : dream?.automatic ? "Dream now" : "Dream again"}
                   </Button>
-                )}
-                <Button variant="accent" size="cta" className="flex-1" disabled={!dream || starting || (first && nothingYet)} onClick={() => void start()}>
-                  {starting ? <Loader2 className="animate-spin" /> : first && <MoonStar />}
-                  {first ? "Start dreaming" : dream?.automatic ? "Dream now" : "Dream again"}
-                </Button>
+                </div>
+                {offers && credit && !monthly && <CreditOffer credit={credit} note={teamNote} />}
               </DialogFooter>
             )}
           </>

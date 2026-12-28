@@ -178,7 +178,7 @@ describe("the Dream window", () => {
     const view = await open();
     // In the words of the window that asked whether they want one.
     expect(screen.getByRole("dialog").textContent).toMatch(/Write it down\.Forget about it\./);
-    expect(screen.getByTestId("dream-offer").textContent).toMatch(/\$1\.62 free credit left until .*No card needed\.Markbase is free for up to 200 documents\. Only dreams use credit\./);
+    expect(screen.getByTestId("dream-offer").textContent).toMatch(/\$1\.62 free credit left until .*No card needed\.$/);
     expect(screen.queryByTestId("dream-credit")).toBeNull();
     fireEvent.click(button());
     await tick(0);

@@ -154,7 +154,7 @@ describe("the window that tells everyone once", () => {
 
   it("asks once, and takes no for good", async () => {
     const view = await show();
-    expect(screen.getByTestId("dream-intro").textContent).toMatch(/\$25 free until .*No card needed\.Markbase is free for up to 200 documents\. Only dreams use credit\./);
+    expect(screen.getByTestId("dream-intro").textContent).toMatch(/\$25 free until .*No card needed\./);
     expect(answered()).toBe(0);
     fireEvent.click(screen.getByRole("button", { name: "Not now" }));
     await tick(0);
