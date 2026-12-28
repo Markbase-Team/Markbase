@@ -10,6 +10,7 @@ import { AuthHeading } from "@/components/auth-heading";
 import { ConfirmEmail } from "@/components/confirm-email";
 import { GoogleSignInButton } from "@/components/google-sign-in-button";
 import { reportSignupSource } from "@/components/signup-source-capture";
+import { SIGNUP_SOURCE_COOKIE, readSourceCookie } from "@markbase/shared/analytics/funnel/signup-source";
 import { PartnerAuthBanner } from "@/components/partner";
 import { emailLinkRedirect } from "@/lib/email-link";
 import { appFunnel } from "@/lib/funnels";
@@ -106,6 +107,9 @@ export function AuthForm({
         password,
         options: {
           emailRedirectTo: emailLinkRedirect(next),
+          // Kept with the account: the confirmation email may be opened in a
+          // browser that does not have this one's cookie.
+          data: { [SIGNUP_SOURCE_COOKIE]: readSourceCookie(document.cookie) ?? undefined },
         },
       });
       setLoading(false);

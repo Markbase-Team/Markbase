@@ -3,7 +3,7 @@ import { serverEmbedCookieOptions } from "@markbase/shared/embed-cookies";
 import { NextResponse, type NextRequest } from "next/server";
 import { emailLinkType } from "@/lib/email-link";
 import { safeNext } from "@/lib/routes";
-import { SIGNUP_SOURCE_COOKIE } from "@markbase/shared/analytics/funnel/signup-source";
+import { SIGNUP_SOURCE_COOKIE, sourceOfSignup } from "@markbase/shared/analytics/funnel/signup-source";
 import { recordSignupSource } from "@markbase/server/analytics/funnel/signup-source-store";
 import { recordPartnerSignup } from "@markbase/server/partners";
 import { recordFunnelEvent } from "@markbase/server/analytics/funnel/events-store";
@@ -70,14 +70,15 @@ export async function GET(req: NextRequest) {
     // every client reaches, where this callback was only ever one way in.
     //
     // What does happen here: if this browser is turning into a NEW account,
-    // the source cookie it arrived with (where it came from, see
+    // where it came from (the source an email sign-up kept with the account, or
+    // this browser's cookie; see sourceOfSignup in
     // @markbase/shared/analytics/funnel/signup-source) is written down against that account. A sign-in by
     // an older account records nothing; the cookie goes either way.
     if (!error) {
       if (data.user) {
-        const sourceCookie = req.cookies.get(SIGNUP_SOURCE_COOKIE)?.value;
+        const sourceValue = sourceOfSignup(data.user, req.cookies.get(SIGNUP_SOURCE_COOKIE)?.value);
         // A partner's link (utm_source=hirey) marks the new account as theirs.
-        await Promise.all([recordSignupSource(data.user, sourceCookie), recordPartnerSignup(data.user, sourceCookie)]);
+        await Promise.all([recordSignupSource(data.user, sourceValue), recordPartnerSignup(data.user, sourceValue)]);
         // Funnel events: a sign-in every time, and a sign-up the first time.
         // Headed for a connector's authorize page, this account is being made
         // for an AI app, so its source is "mcp".
