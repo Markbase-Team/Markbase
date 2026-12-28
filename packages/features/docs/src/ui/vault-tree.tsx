@@ -1,20 +1,20 @@
 "use client";
 
 import { api } from "@markbase/shared/api-client";
-import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { readLocalJson, removeLocal, writeLocalJson } from "./local-store";
 import { toast } from "sonner";
 import { usePrompt } from "@markbase/ui/prompt-dialog";
 import { useNavigation } from "@markbase/ui/navigation";
 import { cn } from "@markbase/ui/utils";
 import { LocalDate } from "./local-date";
-import { useIsActiveDoc } from "./active-doc";
+import { useActiveDocId, useIsActiveDoc } from "./active-doc";
+import { LinkedSection } from "./linked-files";
 import {
   Bot,
   ChevronRight,
   ChevronsDownUp,
   ChevronsUpDown,
-  FileText,
   Folder,
   FolderOpen,
   Loader2,
@@ -91,19 +91,59 @@ function collapsedKey(vaultId: string | null): string {
   return `${COLLAPSED_KEY}:${vaultId ?? "all"}`;
 }
 
-function readCollapsed(vaultId: string | null): Set<string> {
+function readCollapsed(vaultId: string | null): Set<string> | null {
   // Checked, not cast: this is whatever was in storage last, possibly written by
   // an older build.
   const paths = readLocalJson(collapsedKey(vaultId));
-  if (!Array.isArray(paths)) return new Set();
+  if (!Array.isArray(paths)) return null;
   return new Set(paths.filter((p): p is string => typeof p === "string"));
 }
 
-function writeCollapsed(vaultId: string | null, collapsed: Set<string>): void {
+function writeCollapsed(vaultId: string | null, collapsed: Set<string> | null): void {
   const key = collapsedKey(vaultId);
-  // Nothing shut is the default, so store nothing rather than an empty array.
-  if (collapsed.size === 0) removeLocal(key);
+  // Nobody has arranged this one: store nothing, so it keeps following the vault's size.
+  if (collapsed === null) removeLocal(key);
   else writeLocalJson(key, [...collapsed]);
+}
+
+/**
+ * A vault with more documents than this starts with its folders shut. All open,
+ * a hundred files are three screens of rows that look the same; shut, they are
+ * ten names.
+ */
+const LONG_LIST = 40;
+
+/** Every folder a path is in, outermost first. */
+function foldersAbove(path: string): string[] {
+  const parts = folderOf(path).split("/").filter(Boolean);
+  return parts.map((_, i) => parts.slice(0, i + 1).join("/"));
+}
+
+/** Names in reading order: "Dec 8" before "Dec 15". */
+const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+
+/**
+ * Keeps the open document in sight: opens the folders it is in, and scrolls to
+ * its row when it was opened from elsewhere (a link, a tab, search). Apart from
+ * the tree, which is not redrawn when the open document changes.
+ */
+function KeepInSight({ pathOfDoc, heldFor, onOpenDocAt }: { pathOfDoc: ReadonlyMap<string, string>; heldFor: string | null; onOpenDocAt: (docId: string, folders: string[]) => void }) {
+  const docId = useActiveDocId();
+  const path = docId ? pathOfDoc.get(docId) : undefined;
+  useEffect(() => {
+    if (docId && path !== undefined) onOpenDocAt(docId, foldersAbove(path));
+  }, [docId, path, onOpenDocAt]);
+  // Once its folders are open and the last document's are shut, which moves the rows.
+  useEffect(() => {
+    const row = heldFor ? document.querySelector(`[data-doc-row=${JSON.stringify(heldFor)}]`) : null;
+    const list = row?.closest("[data-doc-list]");
+    if (!row || !list) return;
+    const at = row.getBoundingClientRect();
+    const seen = list.getBoundingClientRect();
+    // Already in sight (it was clicked here): the list stays where it is.
+    if (at.top < seen.top || at.bottom > seen.bottom) row.scrollIntoView?.({ block: "center" });
+  }, [heldFor]);
+  return null;
 }
 
 /** Every folder path in the tree, root excluded (it is not a row). */
@@ -144,6 +184,12 @@ const ROW_ACTION = "hidden p-1 group-hover:block group-has-[:focus-visible]:bloc
 function IfActive({ docId, children }: { docId: string; children: (active: boolean) => ReactNode }) {
   return children(useIsActiveDoc(docId));
 }
+
+/**
+ * Where a sidebar row, and so its highlight, starts. Each level is clear of the
+ * line down from the folder it is in, which is 14px into that folder's row.
+ */
+const rowStart = (depth: number) => 4 + depth * 20;
 
 /** First retry after the list request fails; later ones back off from here. */
 const LIST_RETRY_MS = 5_000;
@@ -199,7 +245,16 @@ export function VaultTree({
   // Which folders are shut. Remembered per vault, because a tree you have tidied
   // is a layout you chose: it was rebuilt from scratch on every mount, so every
   // navigation threw the arrangement away and reopened everything.
-  const [collapsed, setCollapsed] = useState<Set<string>>(() => readCollapsed(vaultId));
+  // Null until someone arranges it: then the vault's size decides (LONG_LIST).
+  const [arranged, setArranged] = useState<Set<string> | null>(() => readCollapsed(vaultId));
+  // The folders the open document is in. Open while it is, and not part of the
+  // arrangement, so following links does not leave every folder open behind you.
+  const [holding, setHolding] = useState<ReadonlySet<string>>(new Set());
+  const [heldFor, setHeldFor] = useState<string | null>(null);
+  const holdOpen = useCallback((docId: string, folders: string[]) => {
+    setHolding(new Set(folders));
+    setHeldFor(docId);
+  }, []);
   const [emptyPrivateOpen, setEmptyPrivateOpen] = useState(false);
   const [drag, setDrag] = useState<Drag | null>(null);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
@@ -309,12 +364,12 @@ export function VaultTree({
   useEffect(() => {
     if (shownVault.current === vaultId) return;
     shownVault.current = vaultId;
-    setCollapsed(readCollapsed(vaultId));
+    setArranged(readCollapsed(vaultId));
   }, [vaultId]);
 
   useEffect(() => {
-    writeCollapsed(vaultId, collapsed);
-  }, [vaultId, collapsed]);
+    writeCollapsed(vaultId, arranged);
+  }, [vaultId, arranged]);
 
   const hasDream = useHasDream(vaultId);
   const kind = useVaultKind(vaultId);
@@ -330,7 +385,7 @@ export function VaultTree({
       if (at) at.push(d);
       else byPath.set(p, [d]);
     }
-    const ps = [...byPath.keys()];
+    const ps = [...byPath.keys()].sort(byName.compare);
     const tree = buildFolderTree(ps);
     const parts: { section: Section; node: FolderNode }[] = [];
     // The folders these are in are the sections, so what is in them goes under the heading.
@@ -357,6 +412,10 @@ export function VaultTree({
     }
     return { root: tree, sections: parts, docsByPath: byPath, paths: ps };
   }, [docs, hasDream, kind]);
+
+  const pathOfDoc = useMemo(() => new Map(docs.map((d) => [d.id, pathOf(d)])), [docs]);
+  const collapsed = useMemo(() => arranged ?? new Set(docs.length > LONG_LIST ? allFolderPaths(root) : []), [arranged, docs.length, root]);
+  const isOpen = (folder: string) => holding.has(folder) || !collapsed.has(folder);
 
   /**
    * Apply the moves the folder engine computed: every affected document's path is
@@ -534,21 +593,22 @@ export function VaultTree({
   // a drag moved over them, and the browser never delivered the drop.
   function docRow(doc: DocMeta, depth: number) {
     const p = pathOf(doc);
-    // In the sidebar the file's icon sits where a folder's does. On a page there is
-    // no icon, so the title starts past the folder's (size-4) and its gap.
-    const indent = dense ? 6 + depth * 14 : 40 + depth * 20;
+    // No icon: it was the same on every row. The title starts where the name of
+    // the folder it is in does, past that folder's icon (size-4) and its gap.
+    const indent = dense ? (depth === 0 ? 30 : 10) : 40 + depth * 20;
     return (
       <IfActive key={doc.id} docId={doc.id}>
       {(active) => (
+      <>
       <li
+        data-doc-row={doc.id}
         className={cn(
           "group flex items-center",
-          // The open document wears the brand lime, faintly: "you are here"
-          // without competing with the title.
-          active ? "bg-primary/35 dark:bg-primary/15" : "hover:bg-muted",
-          dense && "mx-1 rounded-md",
+          active ? "bg-selected" : "hover:bg-muted",
+          dense && "my-0.5 mr-1 rounded-sm",
           drag?.path === p && "opacity-50"
         )}
+        style={dense ? { marginLeft: `${rowStart(depth)}px` } : undefined}
         aria-current={active ? "page" : undefined}
         draggable={!readOnly}
         onDragStart={() => !readOnly && setDrag({ kind: "doc", path: p })}
@@ -573,16 +633,13 @@ export function VaultTree({
           }}
           className={cn(
             "flex min-w-0 flex-1 text-left",
-            dense ? "items-center gap-2 py-1 pr-1.5 text-sm" : "items-center py-3 pr-4 text-muted-foreground"
+            dense ? "items-center py-1 pr-1.5 text-sm" : "items-center py-3 pr-4 text-muted-foreground"
           )}
           style={{ paddingLeft: `${indent}px` }}
         >
           {dense ? (
             // One line, so many fit. How it opens is a hover away.
-            <>
-              <FileText className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-              <span className="min-w-0 flex-1 truncate text-foreground/90">{doc.title || "Untitled"}</span>
-            </>
+            <span className={cn("min-w-0 flex-1 truncate", active ? "font-semibold" : "text-foreground/80")}>{doc.title || "Untitled"}</span>
           ) : (
             <>
               <span className="min-w-0 flex-1 truncate">{doc.title || "Untitled"}</span>
@@ -626,6 +683,8 @@ export function VaultTree({
           </button>
         )}
       </li>
+      {dense && active && <LinkedSection docId={doc.id} title={doc.title} left={rowStart(depth) + indent} onOpenDoc={onOpenDoc} />}
+      </>
       )}
       </IfActive>
     );
@@ -635,16 +694,18 @@ export function VaultTree({
     return (
       <>
         {node.folders.map((f) => {
-          const open = !collapsed.has(f.path);
+          const open = isOpen(f.path);
           const FolderIcon = open ? FolderOpen : Folder;
           return (
-            <li key={f.path} className="list-none">
+            // An open folder ends with a gap, so one group reads apart from the next.
+            <li key={f.path} className={cn("list-none", dense && open && "pb-2")}>
               <div
                 className={cn(
                   "group flex items-center",
-                  dense && "mx-1 rounded-md",
+                  dense && "my-1 mr-1 rounded-sm",
                   dropTarget === f.path ? "bg-primary/30" : "hover:bg-muted"
                 )}
+                style={dense ? { marginLeft: `${rowStart(depth)}px` } : undefined}
                 draggable={!readOnly}
                 onDragStart={(e) => {
                   if (readOnly) return;
@@ -673,9 +734,9 @@ export function VaultTree({
                   aria-expanded={open}
                   className={cn(
                     "flex min-w-0 flex-1 items-center gap-2 text-left",
-                    dense ? "py-1 pr-1.5 text-sm text-foreground/90" : "py-2 pr-2 text-muted-foreground"
+                    dense ? "py-1 pr-1.5 text-sm font-medium" : "py-2 pr-2 text-muted-foreground"
                   )}
-                  style={{ paddingLeft: `${dense ? 6 + depth * 14 : 16 + depth * 20}px` }}
+                  style={{ paddingLeft: `${dense ? 6 : 16 + depth * 20}px` }}
                 >
                   {/* In the sidebar a folder, which turns into the arrow under the pointer. */}
                   {dense && <FolderIcon className="size-4 shrink-0 text-muted-foreground group-hover:hidden" aria-hidden />}
@@ -688,6 +749,11 @@ export function VaultTree({
                   />
                   <span className="min-w-0 flex-1 truncate">{f.name}</span>
                 </button>
+                {dense && !open && (
+                  <span className="mr-2 shrink-0 text-xs text-muted-foreground tabular-nums group-hover:hidden">
+                    {filesUnder(paths, f.path).reduce((n, path) => n + docsByPath.get(path)!.length, 0)}
+                  </span>
+                )}
                 {!readOnly && (
                   <>
                     <button
@@ -720,7 +786,9 @@ export function VaultTree({
                 )}
               </div>
               {open && (
-                <ul>
+                <ul className="relative">
+                  {/* Down from the folder's icon, past everything in it. */}
+                  {dense && <span className="absolute inset-y-0 w-px bg-border" style={{ left: `${rowStart(depth) + 14}px` }} aria-hidden />}
                   {nodes(f, depth + 1)}
                 </ul>
               )}
@@ -747,7 +815,7 @@ export function VaultTree({
     const isEmpty = node.folders.length + node.files.length === 0;
     // Most vaults keep nothing private, so an empty Private is shut until someone opens it.
     const startsShut = path === PERSONAL.path && isEmpty && kind === "personal";
-    const open = startsShut ? emptyPrivateOpen : !collapsed.has(path);
+    const open = startsShut ? emptyPrivateOpen : isOpen(path);
     return (
       <li
         key={path}
@@ -788,20 +856,20 @@ export function VaultTree({
   }
 
   function toggle(path: string) {
-    setCollapsed((prev) => {
-      const next = new Set(prev);
-      if (next.has(path)) next.delete(path);
-      else next.add(path);
-      return next;
-    });
+    const next = new Set(collapsed);
+    if (isOpen(path)) next.add(path);
+    else next.delete(path);
+    setArranged(next);
+    setHolding(new Set([...holding].filter((held) => held !== path)));
   }
 
   // The sections are not folders: "collapse all" leaves them as they are.
   const folderPaths = (sections.length > 0 ? sections.map((s) => s.node) : [root]).flatMap(allFolderPaths);
-  const anyOpen = folderPaths.some((path) => !collapsed.has(path));
+  const anyOpen = folderPaths.some(isOpen);
 
   return (
     <div className={dense ? "flex min-h-0 flex-1 flex-col" : "space-y-4"}>
+      <KeepInSight pathOfDoc={pathOfDoc} heldFor={heldFor} onOpenDocAt={holdOpen} />
       {/* One control, not two: with everything shut the only useful next move is
           to open it again. A separate disabled "expand all" beside it would be
           two buttons of which one is always dead. */}
@@ -809,9 +877,10 @@ export function VaultTree({
         <div className={cn("flex justify-end", dense ? "px-2 pb-1" : "")}>
           <button
             type="button"
-            onClick={() =>
-              setCollapsed((prev) => new Set([...SECTION_PATHS.filter((p) => inSections && prev.has(p)), ...(anyOpen ? folderPaths : [])]))
-            }
+            onClick={() => {
+              setArranged(new Set([...SECTION_PATHS.filter((p) => inSections && collapsed.has(p)), ...(anyOpen ? folderPaths : [])]));
+              setHolding(new Set());
+            }}
             aria-label={anyOpen ? "Collapse all folders" : "Expand all folders"}
             title={anyOpen ? "Collapse all folders" : "Expand all folders"}
             className="grid size-6 place-items-center rounded text-muted-foreground transition hover:bg-muted hover:text-foreground"
@@ -870,6 +939,7 @@ export function VaultTree({
       ) : (
         // Dropping on the list background moves the item to the vault root, which is Knowledge where there are sections.
         <ul
+          data-doc-list
           className={cn(
             dense ? "min-h-0 flex-1 overflow-y-auto" : "divide-y rounded-lg border",
             dropTarget === "" && (dense ? "bg-primary/10" : "ring-2 ring-primary"),

@@ -1652,6 +1652,38 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     }
   },
   {
+    "id": "docs_linkedDocs",
+    "method": "GET",
+    "path": "/docs/:id/linked",
+    "capability": "viewer",
+    "scope": "read",
+    "params": [
+      {
+        "name": "side",
+        "type": "string",
+        "description": "`to`: only what it links to. `from`: only what links to it."
+      },
+      {
+        "name": "search",
+        "type": "string",
+        "description": "Only files with this in their name or folder."
+      },
+      {
+        "name": "skip",
+        "type": "number",
+        "description": "How many to pass over."
+      },
+      {
+        "name": "most",
+        "type": "number",
+        "description": "How many to answer with."
+      }
+    ],
+    "summary": "The files a document links to, and the ones that link to it",
+    "humanOnly": true,
+    "why": "The sidebar's list. An agent reads a document's links in its text."
+  },
+  {
     "id": "docs_listTrash",
     "method": "GET",
     "path": "/vaults/:id/trash",
