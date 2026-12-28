@@ -44,6 +44,9 @@ import { cn } from "./utils";
 // Navigation goes through the port (@markbase/ui/navigation), so this knows
 // neither Next's Link nor the desktop's pushState — each shell's provider does.
 
+/** The logo, served by the website from its public folder and by the desktop app from its renderer build (vite.config.mts). */
+const LOGO = "/markbase-logo.png";
+
 /** One entry, as a feature's manifest declares it. */
 export type RailEntry = SidebarSlotProps["entry"];
 
@@ -122,9 +125,13 @@ export function AppRail({
         // footer) — they darken to full colour on hover.
         className="[&_[data-sidebar=menu-button]]:font-normal [&_[data-sidebar=menu-button]]:text-muted-foreground [&_[data-sidebar=menu-sub-button]]:font-normal [&_[data-sidebar=menu-sub-button]]:text-muted-foreground"
       >
-        {/* No brand header — the rail starts below the full-width header row
-            (its fixed top is offset by --app-header-h), so its nav sits at the
-            top with no inset. No active-item highlight either, by choice. */}
+        {/* The logo tops the rail, which starts below the full-width header row
+            (its fixed top is offset by --app-header-h), so on the desktop it is
+            clear of the traffic lights. No active-item highlight, by choice. */}
+        <div className="flex shrink-0 justify-center pt-2">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={LOGO} alt="Markbase" width={28} height={28} draggable={false} className="size-7" />
+        </div>
         <SidebarContent className="flex-none">
           <SidebarGroup>
             <SidebarGroupContent>

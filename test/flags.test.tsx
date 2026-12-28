@@ -106,6 +106,14 @@ function rail() {
 }
 
 describe("AppRail", () => {
+  it("shows the logo above the first entry", () => {
+    render(rail());
+    const logo = screen.getByRole("img", { name: "Markbase" });
+    expect(logo.getAttribute("src")).toBe("/markbase-logo.png");
+    const docs = screen.getByRole("link", { name: "Documents" });
+    expect(logo.compareDocumentPosition(docs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it("lists a flagged entry once its flag is on", async () => {
     render(rail());
     expect(screen.getByRole("link", { name: "Documents" })).toBeTruthy();
