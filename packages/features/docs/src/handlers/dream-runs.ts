@@ -45,11 +45,12 @@ const summaryOf = (row: DreamRunRow): DreamRunSummary => ({
 });
 
 /** A run with what it changed, by the names things have now. */
-async function detailOf(vaultId: string, row: DreamRunRow, progress: DreamRunDetail["progress"]): Promise<DreamRunDetail> {
+async function detailOf(vaultId: string, row: DreamRunRow, { waiting, progress }: Pick<DreamRunDetail, "waiting" | "progress">): Promise<DreamRunDetail> {
   const [files, pages] = await Promise.all([filesToRead(vaultId, [...new Set([...row.changed_documents, ...row.failed_documents.map((f) => f.id).filter(isUuid)])]), livePages(vaultId)]);
   const byPage = new Map(pages.map((p) => [p.pageId, p]));
   return {
     ...summaryOf(row),
+    waiting,
     progress,
     changes: {
       documents: row.changed_documents.flatMap((id) => (files.has(id) ? [{ id, title: files.get(id)!.title }] : [])),
@@ -148,7 +149,7 @@ export const readRunEndpoint = endpoint({
   skill: {
     whenToUse: "To follow a run that is going, or to see which documents, pages and findings a finished one changed.",
     input: "(nothing)",
-    output: "the run as docs_listRuns gives it, with progress: { stage, done, total } | null, changes: { documents: [{ id, title }], pages: [{ id, title, status }], findings: [id] } and failed: [{ id, title, error }]",
+    output: "the run as docs_listRuns gives it, with waiting: true while other vaults' runs are before it, progress: { stage, done, total } | null, changes: { documents: [{ id, title }], pages: [{ id, title, status }], findings: [id] } and failed: [{ id, title, error }]",
     example: `curl -s -H "$AUTH" -H "$CLIENT" "$BASE/vaults/$VAULT_ID/runs/$RUN_ID" | jq '.changes'`,
   },
 }, async (_req, { id, run }, a) => {
@@ -158,13 +159,13 @@ export const readRunEndpoint = endpoint({
   try {
     let row = await runOfVault(id, run);
     if (!row) return noRun();
-    let progress: DreamRunDetail["progress"] = null;
+    let going: Pick<DreamRunDetail, "waiting" | "progress"> = { waiting: false, progress: null };
     if (row.status === "running") {
       const now = await checkDream(id);
-      if (now.state === "running") progress = now.progress;
+      if (now.state === "running") going = now;
       else row = (await runOfVault(id, run)) ?? row;
     }
-    return json((await detailOf(id, row, progress)) satisfies DreamRunDetail);
+    return json((await detailOf(id, row, going)) satisfies DreamRunDetail);
   } catch (e) {
     return answerFailure("docs_readRun", e, { kind: "upstream" });
   }

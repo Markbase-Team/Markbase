@@ -19,7 +19,7 @@ import { dreamRunsPath } from "./use-has-dream";
 const ASK_EVERY_MS = 3000;
 
 /** The vault's newest run. How far it is comes with the run itself, not with the list. */
-type LastRun = Pick<DreamRunSummary, "id" | "status" | "error" | "ended_at"> & Partial<Pick<DreamRunDetail, "progress">>;
+type LastRun = Pick<DreamRunSummary, "id" | "status" | "error" | "ended_at"> & Partial<Pick<DreamRunDetail, "waiting" | "progress">>;
 
 /** What the window knows of the dream. */
 interface Dream {
@@ -42,6 +42,7 @@ export function dreamLine(run: LastRun | null): string {
   if (!run) return "Nothing has been read yet.";
   if (run.status === "stopped") return "The last run was stopped.";
   if (run.status !== "running") return run.error ?? "The dream files are up to date with the last run.";
+  if (run.waiting) return "Waiting in line. It starts by itself.";
   const p = run.progress;
   if (!p) return "Getting ready";
   if (p.stage === "check") return p.done < p.total ? `Compared ${p.done} of ${p.total} changed documents` : "Saving what it found";
@@ -175,7 +176,7 @@ export function DreamDialog({ vault, onClose, onFiles }: { vault: VaultMeta; onC
               )}
               <Button variant="accent" size="cta" className="flex-1" disabled={!dream || running || starting} onClick={() => void start()}>
                 {(running || starting) && <Loader2 className="animate-spin" />}
-                {running ? "Dreaming" : first ? "Start the first dream" : "Dream now"}
+                {running ? (dream?.run?.waiting ? "Waiting" : "Dreaming") : first ? "Start the first dream" : "Dream now"}
               </Button>
             </div>}
           </>
