@@ -2,9 +2,9 @@ import { answerFailure } from "@markbase/shared/failure";
 import type { Json } from "@markbase/shared/json";
 import { accountOf, type DocDream, type VaultDream } from "@markbase/shared/docs";
 import { instanceUrlOf } from "@markbase/server/instance-url";
-import { checkDream, docDreamOf, dreamSourceChanges, dreamSourceFiles, dreamSourceHistory, dreamSourcePages, hasDream, isUuid, MOST_FOUND, OwnRunError, readDreamSource, readOwnRun, saveOwnDream, searchDreamSource, startDream, vaultOfReadKey, markdreamConfigured } from "../server";
+import { checkDream, docDreamOf, dreamsOnFor, dreamSourceChanges, dreamSourceFiles, dreamSourceHistory, dreamSourcePages, hasDream, isUuid, MOST_FOUND, OwnRunError, readDreamSource, readOwnRun, saveOwnDream, searchDreamSource, startDream, vaultOfReadKey } from "../server";
 import { endpoint, selfCheckedEndpoint } from "./define";
-import { dreamSourceUrl, refusal } from "./dream-runs";
+import { dreamSourceUrl, noDream, refusal } from "./dream-runs";
 import { json } from "./respond";
 import { ownVault, vaultIn } from "./vaults";
 
@@ -47,7 +47,7 @@ export const startDreamEndpoint = endpoint({
 }, async (req, { id }, a) => {
   const own = await ownVault(id, a.actor.userId);
   if ("error" in own) return own.error;
-  if (!markdreamConfigured()) return json({ error: "This instance has no dream set up." }, 404);
+  if (!(await dreamsOnFor(own.vault.owner_id))) return noDream();
   try {
     const started = await startDream(own.vault, dreamSourceUrl(req));
     if ("refused" in started) return refusal(started.refused);
