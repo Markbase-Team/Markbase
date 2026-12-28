@@ -84,8 +84,8 @@ export interface DreamRuns {
   starts: boolean;
   /** The caller's credit for dreams. Null where there is none to tell of: no limit, not their vault, or no runs here. */
   credit: DreamCredit | null;
-  /** Does it also run by itself, overnight, when something changed? Its owner's to say. Null or left out where that is not offered. */
-  automatic?: boolean | null;
+  /** Does the vault dream by itself at night, when something changed? Null where that is not the caller's to set, or there are no runs here. */
+  automatic: boolean | null;
   runs: DreamRunSummary[];
 }
 

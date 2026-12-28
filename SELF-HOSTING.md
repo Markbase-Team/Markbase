@@ -239,16 +239,18 @@ is, as before.
 
 ### Scheduled jobs
 
-On the hosted app, Vercel calls two cron routes. Nothing calls them on a
-self-hosted instance unless you schedule it — on Vercel, add them to
-`apps/web/vercel.json` under `crons`. They are optional:
+Vercel calls the routes listed under `crons` in `apps/web/vercel.json`. Nothing
+calls them on another host unless you schedule it. They are optional:
 
+- `GET /api/cron/dreams` — starts the dreams of vaults that dream by themselves
+  at night, and saves a dream that ended while this instance could not be told
+  (needs `MARKDREAM_URL`). Every ten minutes.
 - `GET /api/cron/sweep-vault-assets` — removes uploaded images no document
   references any more.
 - `GET /api/cron/classify-unread` — the AI inbox triage (needs `OPENROUTER_API_KEY`).
 
 Set `CRON_SECRET` in `.env` and call them with `Authorization: Bearer
-<CRON_SECRET>` from cron on the host, say daily.
+<CRON_SECRET>` from cron on the host (the last two once a day is enough).
 
 ### Updating (Docker)
 

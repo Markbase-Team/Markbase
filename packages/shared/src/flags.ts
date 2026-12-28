@@ -10,11 +10,13 @@
 // `worker-stopped` is the one that takes something away: our switch to shut
 // ticket workers down from the server, for the accounts it names or, turned on,
 // for everyone (see workerClaimHandler in packages/features/projects).
+// `dreams` is who has dreams, where the instance can run them (`dreamsOnFor` in
+// @markbase/docs/server): it counts for the vaults the account owns.
 // `unlimited-dreams` lifts the limit on dreams (dream-runs.ts in
 // packages/features/docs/src/server) for the accounts it names. An account
 // without it has a credit, given once, for a week.
 
-export const FLAG_NAMES = ["runbooks", "worker-stopped", "unlimited-dreams"] as const;
+export const FLAG_NAMES = ["runbooks", "worker-stopped", "dreams", "unlimited-dreams"] as const;
 
 export type FlagName = (typeof FLAG_NAMES)[number];
 

@@ -1333,7 +1333,7 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "skill": {
       "whenToUse": "To see when the dream last read a vault, whether a run is going, and how much each changed.",
       "input": "(nothing)",
-      "output": "{ available, starts, credit: { state: open | used | over, left, total (dollars), ends_at } | null, runs: [{ id, status: running | completed | failed | stopped, error, ended_by, started_at, ended_at, documents_read, pages_changed, findings: { new, resolved } }] }",
+      "output": "{ available, starts, credit: { state: open | used | over, left, total (dollars), ends_at } | null, automatic: does it dream by itself at night | null, runs: [{ id, status: running | completed | failed | stopped, error, ended_by, started_at, ended_at, documents_read, pages_changed, findings: { new, resolved } }] }",
       "example": "curl -s -H \"$AUTH\" -H \"$CLIENT\" \"$BASE/vaults/$VAULT_ID/runs\" | jq '.runs[0]'"
     }
   },
@@ -1361,6 +1361,30 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "summary": "Stop a run of a vault's dream",
     "humanOnly": true,
     "why": "Who starts a dream stops it."
+  },
+  {
+    "id": "docs_setDreamSettings",
+    "method": "PATCH",
+    "path": "/vaults/:id/dream-settings",
+    "capability": null,
+    "connectionAccess": "owner",
+    "scope": "write",
+    "params": [
+      {
+        "name": "automatic",
+        "type": "boolean",
+        "required": true,
+        "description": "Dream by itself at night, when something changed. It uses the owner's credit."
+      },
+      {
+        "name": "time_zone",
+        "type": "string",
+        "description": "Whose night it is, like America/Los_Angeles. UTC when left out."
+      }
+    ],
+    "summary": "Turn a vault's automatic dreams on or off",
+    "humanOnly": true,
+    "why": "These dreams cost money, so the vault's owner decides."
   },
   {
     "id": "docs_listFindings",

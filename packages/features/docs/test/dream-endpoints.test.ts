@@ -23,16 +23,18 @@ vi.mock("../src/server/markdream", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/server/markdream")>()),
   markdreamConfigured: () => configured,
 }));
-vi.mock("../src/server/dream", () => ({ startDream: (v: object, url: string) => startDream(v, url), checkDream: (id: string) => checkDream(id), startOwnDream: () => startOwnDream(), saveOwnDream: () => saveOwnDream(), vaultOfReadKey: async (key: string) => (key === "key_of_vault_1" ? "vault_1" : null) }));
+vi.mock("../src/server/dream", () => ({ isAutomatic: async () => true, setAutomatic: (id: string, zone: string | null) => setAutomatic(id, zone), startDream: (v: object, url: string) => startDream(v, url), checkDream: (id: string) => checkDream(id), startOwnDream: () => startOwnDream(), saveOwnDream: () => saveOwnDream(), vaultOfReadKey: async (key: string) => (key === "key_of_vault_1" ? "vault_1" : null) }));
 // Runs the vault had, when this instance can do none itself.
 let ran: DreamRunRow[] = [];
 vi.mock("../src/server/dream-runs", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/server/dream-runs")>()),
+  dreamsOnFor: async (ownerId: string) => configured && ownerId === "owner_1",
   hasDream: async () => configured || ran.length > 0,
   runsOf: async () => ran,
   spendingOf: (userId: string) => spendingOf(userId),
   creditOf: async (userId: string) => ({ state: "open", left: 0.5, total: 1, ends_at: `of ${userId}` }),
 }));
+const setAutomatic = vi.fn();
 vi.mock("../src/server/dream-files", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/server/dream-files")>()),
   docDreamOf: async () => ({ written: false, id: "doc_1", path: "Diary.md", kind: "personal", author: "owner_1", vault: "vault_1" }),
@@ -60,7 +62,7 @@ vi.mock("@markbase/server/db/agent-sessions", async (importOriginal) => ({
 }));
 
 const { vaultDreamEndpoint, startDreamEndpoint, docDreamEndpoint, dreamDoneEndpoint, dreamResultEndpoint } = await import("../src/handlers/dream");
-const { answerIntroEndpoint, listFindingsEndpoint, listPagesEndpoint, listRunsEndpoint, readPageEndpoint, readRunEndpoint, readSpendingEndpoint, startOwnRunEndpoint, startRunEndpoint, stopRunEndpoint } = await import("../src/handlers/dream-runs");
+const { answerIntroEndpoint, listFindingsEndpoint, listPagesEndpoint, listRunsEndpoint, readPageEndpoint, readRunEndpoint, readSpendingEndpoint, startOwnRunEndpoint, startRunEndpoint, stopRunEndpoint, setDreamSettingsEndpoint } = await import("../src/handlers/dream-runs");
 const { createDocEndpoint, renameDocEndpoint } = await import("../src/handlers/documents");
 const { convertFolderToVaultEndpoint } = await import("../src/handlers/vaults");
 
@@ -102,7 +104,7 @@ describe("the calls everyone runs a dream with", () => {
   it("says when there is none on this instance", async () => {
     configured = false;
     expect((await call(startRunEndpoint, PERSON, "vault_1")).status).toBe(404);
-    expect(await call(listRunsEndpoint, PERSON, "vault_1")).toEqual({ status: 200, body: { available: false, starts: false, credit: null, runs: [] } });
+    expect(await call(listRunsEndpoint, PERSON, "vault_1")).toEqual({ status: 200, body: { available: false, starts: false, credit: null, automatic: null, runs: [] } });
   });
 
   it("tells the vault's owner what is left of their credit", async () => {
@@ -126,6 +128,23 @@ describe("the calls everyone runs a dream with", () => {
     expect(await call(answerIntroEndpoint, PERSON, "")).toEqual({ status: 200, body: { ok: true } });
     expect(markDreamIntroAnswered).toHaveBeenCalledWith("owner_1");
     expect((await call(answerIntroEndpoint, PERSON, "")).status).toBe(500);
+  });
+
+  it("dreams by itself where its owner says so, in the night of their time zone", async () => {
+    const set = (caller: Caller, body: object) => call(setDreamSettingsEndpoint, caller, "vault_1", JSON.stringify(body));
+    setAutomatic.mockReset().mockImplementation(async (_id, zone) => zone !== "Mars/Base");
+    expect((await call(listRunsEndpoint, PERSON, "vault_1")).body.automatic).toBe(true);
+    expect(await set(PERSON, { automatic: true, time_zone: "Asia/Tokyo" })).toEqual({ status: 200, body: { automatic: true } });
+    expect(await set(PERSON, { automatic: true })).toEqual({ status: 200, body: { automatic: true } });
+    expect(setAutomatic.mock.calls).toEqual([["vault_1", "Asia/Tokyo"], ["vault_1", "UTC"]]);
+    for (const wrong of [{}, { automatic: "yes" }, { automatic: true, time_zone: "Mars/Base" }, { automatic: true, time_zone: 5 }]) expect((await set(PERSON, wrong)).status).toBe(400);
+    expect((await set(OTHER, { automatic: true })).status).toBe(403);
+    // No dreams for this account (any more): it can only be turned off.
+    configured = false;
+    setAutomatic.mockClear();
+    expect((await set(PERSON, { automatic: true })).status).toBe(404);
+    expect(await set(PERSON, { automatic: false })).toEqual({ status: 200, body: { automatic: false } });
+    expect(setAutomatic.mock.calls).toEqual([["vault_1", null]]);
   });
 
   it("shows the runs its owner did on their computer, where the instance can do none", async () => {

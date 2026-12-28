@@ -15,7 +15,7 @@ import { addToRun, endRun, isSecondRun, mayRun, newRunNotes, noteCost, noteRun, 
 import { isUuid } from "./dream-source";
 import { listVaultPeople } from "./vault-team";
 import { getVault, type VaultRow } from "./vaults";
-import { markdream, MarkdreamError, type MarkdreamAgentResult, type MarkdreamMemory, type MarkdreamPage, type MarkdreamResult, type MarkdreamRun } from "./markdream";
+import { markdream, markdreamConfigured, MarkdreamError, type MarkdreamAgentResult, type MarkdreamMemory, type MarkdreamPage, type MarkdreamResult, type MarkdreamRun } from "./markdream";
 
 // A vault's dream, from Markbase's side.
 //
@@ -42,6 +42,8 @@ const SAVING_MS = 10 * 60_000;
 const OWN = "markdream";
 /** How long a run its owner does may take. A computer that was closed never says that its run is over. */
 const OWN_RUN_MS = 24 * 60 * 60_000;
+/** The most calls saveEndedDreams makes to save one run, each of which saves a part. The next time goes on from there. */
+const CALLS_FOR_ONE = 25;
 /** What the request that a stop cuts off may cost, in dollars. Markdream does not hear what it did cost. */
 const CUT_OFF_REQUEST = 0.16;
 
@@ -60,12 +62,29 @@ interface DreamRow {
   error: string | null;
   started_at: string | null;
   finished_at: string | null;
+  /** Whose night it dreams by itself in (auto-dream.ts). Null: it does not. */
+  auto_zone: string | null;
 }
 
 async function dreamOf(vaultId: string): Promise<DreamRow | null> {
   const { data, error } = await db().from("dreams").select("*").eq("vault_id", vaultId).maybeSingle();
   if (error) throw error;
   return data as DreamRow | null;
+}
+
+/** What Postgres answers to a time zone it does not know. */
+const NO_SUCH_ZONE = "22023";
+
+/** Does this vault dream by itself? */
+export async function isAutomatic(vaultId: string): Promise<boolean> {
+  return (await dreamOf(vaultId))?.auto_zone != null;
+}
+
+/** Have a vault dream by itself in the night of this time zone, or no more (null). False: there is no such zone. */
+export async function setAutomatic(vaultId: string, zone: string | null): Promise<boolean> {
+  const { error } = await db().from("dreams").upsert({ vault_id: vaultId, auto_zone: zone }, { onConflict: "vault_id" });
+  if (error && error.code !== NO_SUCH_ZONE) throw error;
+  return !error;
 }
 
 /** The documents a run knew of. */
@@ -129,7 +148,10 @@ export async function startDream(vault: VaultRow, url: string): Promise<{ run: s
   if (error) throw error;
   const onCredit = allowed.most !== null;
   await noteRun(runId, vault, onCredit);
-  if (onCredit && (await isSecondRun(vault.owner_id, runId)) && (await stopDream(vault.id, runId, 0))) return { refused: "other_run_going" };
+  if (onCredit && (await isSecondRun(vault.owner_id, runId)) && (await stopDream(vault.id, runId, 0))) {
+    await keepChanges(vault.id);
+    return { refused: "other_run_going" };
+  }
   return { run: runId, already: false };
 }
 
@@ -341,6 +363,39 @@ export async function checkDream(vaultId: string): Promise<DreamStatus> {
   return statusOf((await dreamOf(vaultId))!);
 }
 
+/**
+ * Save every run that has ended and that nobody asked about: Markdream says
+ * when a run is over, but this instance may have been down just then. Called
+ * on a schedule. Goes on with the next vault when one fails, and starts on no
+ * other once `until` has passed.
+ */
+export async function saveEndedDreams(until: number): Promise<{ saved: number; going: number; failed: number }> {
+  const { data, error } = await db().from("dreams").select("*").not("run_id", "is", null).order("started_at");
+  if (error) throw error;
+  const counts = { saved: 0, going: 0, failed: 0 };
+  for (const dream of data as DreamRow[]) {
+    if (Date.now() > until) break;
+    if (!isOwn(dream) && !markdreamConfigured()) continue;
+    try {
+      counts[(await saveEnded(dream, until)) ? "saved" : "going"]++;
+    } catch (e) {
+      counts.failed++;
+      logFailure(`saveEndedDreams: run ${dream.run_id} is not saved yet`, e, "upstream");
+    }
+  }
+  return counts;
+}
+
+/** Save this run if it has ended. False when it goes on, or there is more to save. */
+async function saveEnded(dream: DreamRow, until: number): Promise<boolean> {
+  const isSaved = async () => (await checkDream(dream.vault_id)).state !== "running";
+  if (await isSaved()) return true;
+  const status = isOwn(dream) ? "running" : (await runOf(dream.vault_id, dream.run_id!))?.status;
+  if (status === "queued" || status === "running") return false;
+  for (let call = 1; call < CALLS_FOR_ONE && Date.now() < until; call++) if (await isSaved()) return true;
+  return false;
+}
+
 /** What the app is told of a dream that has run. */
 const statusOf = (dream: DreamRow, run: MarkdreamRun | null = null): DreamStatus =>
   dream.run_id ? { state: "running", startedAt: dream.started_at, waiting: run?.status === "queued", progress: run?.progress ?? null } : { state: "idle", finishedAt: dream.finished_at, error: dream.error };
@@ -380,6 +435,8 @@ async function saveRun(dream: DreamRow, runId: string, run: EndedRun | null): Pr
       await addToRun(runId, notes);
     }
     if (!saved) return false;
+    // It did nothing with its list: to the next run, all of it is still new.
+    if (!run?.result) await keepChanges(vaultId);
     const failed = run?.result?.failed.length ?? 0;
     const endedBy = run?.result?.endedBy ?? null;
     // A run with no result and no reason was over so long ago that Markdream let go of it.

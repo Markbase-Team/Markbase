@@ -7,7 +7,7 @@ import { configureSupabase } from "@markbase/server/supabase";
 import { CALLER_HEADER, serializeCaller, type Caller } from "@markbase/shared/auth";
 import type { MarkdreamMemory, MarkdreamResult, MarkdreamRun, MarkdreamTarget } from "../src/server/markdream";
 import type { Endpoint } from "../src/handlers/define";
-import { unlimitedDreams } from "./unlimited-dreams";
+import { flagFor, unlimitedDreams } from "./unlimited-dreams";
 
 // A dream from outside, the way a developer with a key runs one: make a vault,
 // put documents in it, start a run, follow it, and read what it changed, what
@@ -84,6 +84,7 @@ describe.skipIf(!URL_ || !KEY)("a vault's runs, findings and pages (live)", () =
     const made = await admin.auth.admin.createUser({ email: `runs-${stamp}-${people.length}@example.com`, password: `pw-${stamp}-Aa1!`, email_confirm: true });
     if (made.error) throw made.error;
     people.push(made.data.user.id);
+    await flagFor(admin, "dreams", made.data.user.id);
     return made.data.user.id;
   }
 
@@ -131,7 +132,7 @@ describe.skipIf(!URL_ || !KEY)("a vault's runs, findings and pages (live)", () =
     const dev = await developer({ Policy: "Refunds take 30 days.", FAQ: "Refunds take 14 days.\n\nWe are in Riga.", Office: "We are in Oslo." });
     // Nothing but what the developer put there.
     expect((await call(H.listDocsEndpoint, dev.me, {}, undefined, `?vault=${dev.id}`)).body.docs).toHaveLength(3);
-    expect((await dev.at(H.listRunsEndpoint)).body).toEqual({ available: true, starts: true, credit: { state: "open", left: 1, total: 1, ends_at: expect.any(String) }, runs: [] });
+    expect((await dev.at(H.listRunsEndpoint)).body).toEqual({ available: true, starts: true, automatic: false, credit: { state: "open", left: 1, total: 1, ends_at: expect.any(String) }, runs: [] });
 
     const started = await dev.start();
     expect(started).toEqual({ status: 202, body: { id: expect.any(String), status: "running" } });
@@ -243,6 +244,31 @@ describe.skipIf(!URL_ || !KEY)("a vault's runs, findings and pages (live)", () =
     expect((await dev.read(run)).body).toMatchObject({ status: "completed", ended_by: "limit", error: expect.stringContaining("spending limit"), failed: [{ id: dev.docs.B, title: "B" }] });
   }, 60_000);
 
+  it("saves runs that ended while nobody asked, past one that fails", async () => {
+    const many = Array.from({ length: 25 }, (_, i) => i);
+    const facts = (what: string) => many.map((i) => `fact ${i} is ${what}.`).join("\n\n");
+    const ended = await developer({ A: facts("one"), B: facts("two") });
+    const going = await developer({ A: "one" });
+    const broken = await developer({ A: "one" });
+    const [run, on, lost] = [(await ended.start()).body.id, (await going.start()).body.id, (await broken.start()).body.id];
+    // More than one call saves.
+    finish(run, { findings: many.map((i) => ({ id: `f${i}`, kind: "conflict" as const, action: "change" as const, reason: "They differ.", targets: [passage(ended.docs.A, `fact ${i} is one.`), passage(ended.docs.B, `fact ${i} is two.`)], evidence: [] })) });
+    finish(lost, {});
+    runs.get(lost)!.result!.pages = null!;
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      expect((await S.saveEndedDreams(0)).saved).toBe(0);
+      const { saved, failed } = await S.saveEndedDreams(Date.now() + 30_000);
+      expect([saved >= 1, failed >= 1]).toEqual([true, true]);
+    } finally {
+      error.mockRestore();
+    }
+    const statusOf = async (id: string) => (await admin.schema("docs").from("dream_runs").select("status, new_findings").eq("id", id).single()).data!;
+    expect(await statusOf(run)).toMatchObject({ status: "completed", new_findings: { length: 25 } });
+    expect((await statusOf(on)).status).toBe("running");
+    expect((await statusOf(lost)).status).toBe("running");
+  }, 60_000);
+
   describe("that its owner does, with markdream on their own computer", () => {
     const own = (dev: Awaited<ReturnType<typeof developer>>) => dev.at(H.startOwnRunEndpoint);
     const nothing = { pages: [], findings: [], settled: [], done: [], failed: [], endedBy: null };
@@ -253,7 +279,7 @@ describe.skipIf(!URL_ || !KEY)("a vault's runs, findings and pages (live)", () =
       const dev = await developer({ Policy: "Refunds take 30 days." });
       vi.stubEnv("MARKDREAM_URL", "");
       try {
-        expect((await dev.at(H.listRunsEndpoint)).body).toEqual({ available: false, starts: false, credit: null, runs: [] });
+        expect((await dev.at(H.listRunsEndpoint)).body).toEqual({ available: false, starts: false, automatic: null, credit: null, runs: [] });
         const { id: run, source } = (await own(dev)).body;
         expect((await call(H.dreamResultEndpoint, source.key, {}, { run, error: "The model did not answer." })).body).toEqual({ saved: true });
         expect((await dev.at(H.listRunsEndpoint)).body).toMatchObject({ available: true, starts: false, runs: [{ id: run, status: "failed" }] });
@@ -424,10 +450,114 @@ describe.skipIf(!URL_ || !KEY)("a vault's runs, findings and pages (live)", () =
     }, 60_000);
   });
 
+  describe("that starts by itself", () => {
+    const URL = "https://markbase.local/api/v1/dream";
+    const table = (name: string) => admin.schema("docs").from(name);
+    /** A zone where it is this hour now. */
+    const zoneAt = (hour: number) => {
+      const ahead = ((hour - new Date().getUTCHours() + 36) % 24) - 12;
+      return `Etc/GMT${ahead > 0 ? "-" : "+"}${Math.abs(ahead)}`;
+    };
+    const turn = (dev: Awaited<ReturnType<typeof developer>>, automatic: boolean, time_zone = zoneAt(3)) => call(H.setDreamSettingsEndpoint, dev.me, { id: dev.id }, { automatic, time_zone });
+    const runOfDream = async (id: string) => (await table("dreams").select("run_id").eq("vault_id", id).single()).data!.run_id as string | null;
+    const dreams = async () => S.startDueDreams(URL, Date.now() + 30_000);
+    const edit = (doc: string, content: string) => table("documents").update({ content, updated_at: new Date().toISOString() }).eq("id", doc).throwOnError();
+    /** The last dream was a day ago. */
+    const nextNight = (id: string) => table("dreams").update({ started_at: new Date(Date.now() - 24 * 60 * 60_000).toISOString() }).eq("vault_id", id).throwOnError();
+    /** A vault that has had its first dream, and dreams by itself. */
+    const dreamer = async (owner?: string) => {
+      const dev = await developer({ A: "one", "Private/B": "mine" }, owner);
+      const { id } = (await dev.start()).body;
+      finish(id, {});
+      runs.get(id)!.cost = 0.01;
+      await dev.read(id);
+      await nextNight(dev.id);
+      expect((await turn(dev, true)).body).toEqual({ automatic: true });
+      expect((await dev.at(H.listRunsEndpoint)).body.automatic).toBe(true);
+      return dev;
+    };
+
+    it("starts at night, once, and only when something it reads changed", async () => {
+      const dev = await dreamer();
+      await dreams();
+      expect(await runOfDream(dev.id)).toBeNull();
+      // Private is not read.
+      await table("documents").update({ path: "Private/B.md" }).eq("id", dev.docs["Private/B"]).throwOnError();
+      await dreams();
+      expect(await runOfDream(dev.id)).toBeNull();
+
+      await edit(dev.docs.A, "two");
+      await turn(dev, true, zoneAt(12));
+      await dreams();
+      expect(await runOfDream(dev.id)).toBeNull();
+      await turn(dev, false);
+      await dreams();
+      expect(await runOfDream(dev.id)).toBeNull();
+      await turn(dev, true);
+      await dreams();
+      const run = await runOfDream(dev.id);
+      expect(run).not.toBeNull();
+      // One that is going is left to go on, and one a night is enough.
+      await dreams();
+      expect(await runOfDream(dev.id)).toBe(run);
+      finish(run!, {});
+      await S.saveEndedDreams(Date.now() + 30_000);
+      await edit(dev.docs.A, "three");
+      await dreams();
+      expect(await runOfDream(dev.id)).toBeNull();
+    }, 60_000);
+
+    it("does not dream again of what only it corrected, and does after a run that failed", async () => {
+      const dev = await dreamer();
+      await edit(dev.docs.A, "two");
+      const { data: last } = await table("dream_runs").select("id").eq("vault_id", dev.id).single().throwOnError();
+      const ended = (at: number) => table("dream_runs").update({ changed_documents: [dev.docs.A], ended_at: new Date(at).toISOString() }).eq("id", last!.id).throwOnError();
+      await ended(Date.now() + 60_000);
+      await dreams();
+      expect(await runOfDream(dev.id)).toBeNull();
+      await ended(Date.now() - 60_000);
+      await dreams();
+      const run = (await runOfDream(dev.id))!;
+      Object.assign(runs.get(run)!, { status: "failed", error: "It broke.", cost: 0.01 });
+      await dev.read(run);
+      await nextNight(dev.id);
+      await dreams();
+      expect(await runOfDream(dev.id)).not.toBeNull();
+    }, 60_000);
+
+    it("is over with the credit, and is not for an account without dreams", async () => {
+      const dev = await dreamer();
+      await edit(dev.docs.A, "two");
+      const flagOff = await flagFor(admin, "dreams", dev.ownerId);
+      await flagOff();
+      expect((await dev.at(H.listRunsEndpoint)).body).toMatchObject({ starts: false, credit: null, automatic: null });
+      expect((await dev.start()).status).toBe(404);
+      await dreams();
+      expect(await runOfDream(dev.id)).toBeNull();
+      await flagFor(admin, "dreams", dev.ownerId);
+      await table("dream_runs").update({ cost: 100 }).eq("vault_id", dev.id).throwOnError();
+      await dreams();
+      expect(await runOfDream(dev.id)).toBeNull();
+      await table("dream_runs").update({ cost: 0.01 }).eq("vault_id", dev.id).throwOnError();
+      await dreams();
+      expect(await runOfDream(dev.id)).not.toBeNull();
+    }, 60_000);
+
+    it("needs a time zone there is", async () => {
+      const dev = await developer({ A: "one" });
+      expect((await turn(dev, true, "Mars/Base")).status).toBe(400);
+      expect((await turn(dev, true, "America/Los_Angeles")).status).toBe(200);
+      // Its first dream is for a person to start.
+      await turn(dev, true);
+      await dreams();
+      expect(await runOfDream(dev.id)).toBeNull();
+    }, 60_000);
+  });
+
   it("is only for people in the vault, and only its owner starts one", async () => {
     const dev = await developer({ A: "one" });
     const stranger = { via: "session", ownerId: await account(), email: "s@example.com" } as Caller;
-    for (const endpoint of [H.listRunsEndpoint, H.startRunEndpoint, H.readRunEndpoint, H.stopRunEndpoint, H.listFindingsEndpoint, H.listPagesEndpoint, H.readPageEndpoint])
+    for (const endpoint of [H.listRunsEndpoint, H.startRunEndpoint, H.readRunEndpoint, H.stopRunEndpoint, H.setDreamSettingsEndpoint, H.listFindingsEndpoint, H.listPagesEndpoint, H.readPageEndpoint])
       expect((await dev.at(endpoint, { run: "x", page: "x" }, stranger)).status, endpoint.def.id).toBe(403);
     expect((await dev.read("x")).status).toBe(404);
     const viewer = { ...dev.me, key: { id: "k", provider: null, capability: "viewer" } } as unknown as Caller;

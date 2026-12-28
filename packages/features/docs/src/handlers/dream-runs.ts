@@ -1,7 +1,7 @@
 import { answerFailure } from "@markbase/shared/failure";
 import { getMarkdown, KNOWLEDGE, PRIVATE_FOLDER, type DreamFinding, type DreamPageSummary, type DreamRunDetail, type DreamRuns, type DreamRunSummary, type DreamSpending } from "@markbase/shared/docs";
 import { instanceUrlOf } from "@markbase/server/instance-url";
-import { checkDream, creditOf, filesToRead, findingsOf, getDocument, hasDream, isUuid, livePages, readDocCrdt, runOfVault, runsOf, spendingOf, startDream, startOwnDream, stopDream, markDreamIntroAnswered, markdreamConfigured, type DreamRunRow, type RunRefusal } from "../server";
+import { checkDream, creditOf, filesToRead, findingsOf, getDocument, hasDream, isUuid, livePages, readDocCrdt, runOfVault, runsOf, spendingOf, startDream, startOwnDream, stopDream, markDreamIntroAnswered, dreamsOnFor, isAutomatic, setAutomatic, type DreamRunRow, type RunRefusal } from "../server";
 import { endpoint } from "./define";
 import { docLink } from "./doc-link";
 import { json } from "./respond";
@@ -29,7 +29,8 @@ export function refusal(why: "nothing_to_read" | RunRefusal): Response {
   return json({ error, code: why }, status);
 }
 
-const noDream = () => json({ error: "This instance has no dream set up." }, 404);
+/** The instance can run none, or not for this vault's owner yet. */
+export const noDream = () => json({ error: "There are no dreams here." }, 404);
 const noRun = () => json({ error: "This vault has no such run." }, 404);
 const noPage = () => json({ error: "The dream has no such page in this vault." }, 404);
 
@@ -79,7 +80,7 @@ export const startRunEndpoint = endpoint({
 }, async (req, { id }, a) => {
   const own = await ownVault(id, a.actor.userId);
   if ("error" in own) return own.error;
-  if (!markdreamConfigured()) return noDream();
+  if (!(await dreamsOnFor(own.vault.owner_id))) return noDream();
   try {
     const started = await startDream(own.vault, dreamSourceUrl(req));
     if ("refused" in started) return refusal(started.refused);
@@ -125,16 +126,17 @@ export const listRunsEndpoint = endpoint({
   skill: {
     whenToUse: "To see when the dream last read a vault, whether a run is going, and how much each changed.",
     input: "(nothing)",
-    output: "{ available, starts, credit: { state: open | used | over, left, total (dollars), ends_at } | null, runs: [{ id, status: running | completed | failed | stopped, error, ended_by, started_at, ended_at, documents_read, pages_changed, findings: { new, resolved } }] }",
+    output: "{ available, starts, credit: { state: open | used | over, left, total (dollars), ends_at } | null, automatic: does it dream by itself at night | null, runs: [{ id, status: running | completed | failed | stopped, error, ended_by, started_at, ended_at, documents_read, pages_changed, findings: { new, resolved } }] }",
     example: `curl -s -H "$AUTH" -H "$CLIENT" "$BASE/vaults/$VAULT_ID/runs" | jq '.runs[0]'`,
   },
 }, async (_req, { id }, a) => {
   const at = await vaultIn(id, a.actor.userId);
   if ("error" in at) return at.error;
   try {
-    const starts = markdreamConfigured();
-    const [available, runs, credit] = await Promise.all([hasDream(id), runsOf(id), starts && at.role === "owner" ? creditOf(a.actor.userId) : null]);
-    return json({ available, starts, credit, runs: runs.map(summaryOf) } satisfies DreamRuns);
+    const starts = await dreamsOnFor(at.vault.owner_id);
+    const theirs = starts && at.role === "owner";
+    const [available, runs, credit, automatic] = await Promise.all([hasDream(id), runsOf(id), theirs ? creditOf(a.actor.userId) : null, theirs ? isAutomatic(id) : null]);
+    return json({ available, starts, credit, automatic, runs: runs.map(summaryOf) } satisfies DreamRuns);
   } catch (e) {
     return answerFailure("docs_listRuns", e);
   }
@@ -194,6 +196,37 @@ export const stopRunEndpoint = endpoint({
     return json({ id: run, status: "stopped" } satisfies Pick<DreamRunSummary, "id" | "status">);
   } catch (e) {
     return answerFailure("docs_stopRun", e, { kind: "upstream" });
+  }
+});
+
+// PATCH { automatic, time_zone? } — whether the vault dreams by itself, at night, when something in it changed.
+export const setDreamSettingsEndpoint = endpoint({
+  id: "docs_setDreamSettings",
+  method: "PATCH",
+  path: "/vaults/:id/dream-settings",
+  capability: null,
+  connectionAccess: "owner",
+  scope: "write",
+  params: [
+    { name: "automatic", type: "boolean", required: true, description: "Dream by itself at night, when something changed. It uses the owner's credit." },
+    { name: "time_zone", type: "string", description: "Whose night it is, like America/Los_Angeles. UTC when left out." },
+  ],
+  summary: "Turn a vault's automatic dreams on or off",
+  humanOnly: true,
+  why: "These dreams cost money, so the vault's owner decides.",
+}, async (req, { id }, a) => {
+  const own = await ownVault(id, a.actor.userId);
+  if ("error" in own) return own.error;
+  const body: { automatic?: boolean; time_zone?: string } | null = await req.json().catch(() => null);
+  const { automatic, time_zone: zone = "UTC" } = body ?? {};
+  if (typeof automatic !== "boolean") return json({ error: "automatic is true or false." }, 400);
+  try {
+    // Off is always possible.
+    if (automatic && !(await dreamsOnFor(own.vault.owner_id))) return noDream();
+    if (typeof zone !== "string" || !zone || !(await setAutomatic(id, automatic ? zone : null))) return json({ error: "time_zone is one like America/Los_Angeles." }, 400);
+    return json({ automatic });
+  } catch (e) {
+    return answerFailure("docs_setDreamSettings", e);
   }
 });
 
@@ -287,7 +320,7 @@ export const readSpendingEndpoint = endpoint({
   why: "What the app's Settings shows of the person's credit; an agent reads it with docs_listRuns.",
 }, async (_req, _params, a) => {
   try {
-    return json((markdreamConfigured() ? await spendingOf(a.actor.userId) : { credit: null, introduce: null, dreams: [] }) satisfies DreamSpending);
+    return json(((await dreamsOnFor(a.actor.userId)) ? await spendingOf(a.actor.userId) : { credit: null, introduce: null, dreams: [] }) satisfies DreamSpending);
   } catch (e) {
     return answerFailure("docs_readDreamSpending", e);
   }

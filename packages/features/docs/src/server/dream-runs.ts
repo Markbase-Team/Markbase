@@ -4,7 +4,7 @@ import type { DreamCredit, DreamPageStatus, DreamRunStatus, DreamRunSummary, Dre
 import { hasFilesToDream } from "./dream-files";
 import { dreamPrice, markdreamConfigured, type DreamPrice } from "./markdream";
 import { accountMadeAt, awaitsDreamIntro } from "./users";
-import { listVaultsForUser } from "./vaults";
+import { getVault, listVaultsForUser } from "./vaults";
 
 // Every run a vault's dream has had, and what each changed: docs.dream_runs.
 //
@@ -81,6 +81,9 @@ export function creditLeft({ credit, rate, since }: DreamPrice, madeAt: Date, ru
 
 /** Is it going? One whose vault was deleted never ends. */
 const isGoing = (r: CreditRun) => r.status === "running" && r.vault_id !== null;
+
+/** Does this account have dreams in its vaults? The instance has to be able to run them, and the `dreams` flag to be on for the account. */
+export const dreamsOnFor = async (ownerId: string): Promise<boolean> => markdreamConfigured() && (await flagsFor(ownerId)).includes("dreams");
 
 const isUnlimited = async (ownerId: string) => (await flagsFor(ownerId)).includes("unlimited-dreams");
 
@@ -186,15 +189,17 @@ export async function endRun(id: string, end: RunEnd): Promise<void> {
 }
 
 /** A vault's runs, newest first. */
-export async function runsOf(vaultId: string): Promise<DreamRunRow[]> {
-  const { data, error } = await db().select("*").eq("vault_id", vaultId).order("started_at", { ascending: false }).limit(LISTED);
+export async function runsOf(vaultId: string, most = LISTED): Promise<DreamRunRow[]> {
+  const { data, error } = await db().select("*").eq("vault_id", vaultId).order("started_at", { ascending: false }).limit(most);
   if (error) throw error;
   return data as DreamRunRow[];
 }
 
-/** Does this vault have a dream: one this instance can run, or one its owner ran on their computer? */
+/** Does this vault have a dream: one its owner can start here, or one that has run? */
 export async function hasDream(vaultId: string): Promise<boolean> {
-  if (markdreamConfigured()) return true;
+  const vault = await getVault(vaultId);
+  if (!vault) return false;
+  if (await dreamsOnFor(vault.owner_id)) return true;
   const { data, error } = await db().select("id").eq("vault_id", vaultId).limit(1);
   if (error) throw error;
   return data.length > 0;

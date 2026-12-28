@@ -848,7 +848,12 @@ const ONE_DEFINITION: { what: string; home: string; copy: RegExp }[] = [
   {
     what: "a vault's dream, and what it has read",
     home: "packages/features/docs/src/server/dream.ts",
-    copy: /["'](?:dreams|dream_texts|finish_dream)["']/,
+    copy: /from\(\s*["'](?:dreams|dream_texts)["']|["']finish_dream["']/,
+  },
+  {
+    what: "who has dreams",
+    home: "packages/features/docs/src/server/dream-runs.ts",
+    copy: /(?:includes|useFlag)\(\s*["']dreams["']/,
   },
   {
     what: "the runs a vault's dream has had",
