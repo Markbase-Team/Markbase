@@ -984,6 +984,27 @@ describe("the app's greys have one definition", () => {
 });
 
 /**
+ * The web and the desktop app draw the same screens, so they load one font
+ * file. The desktop named the computer's own font until 2026-12-28, and the
+ * same text looked heavier there.
+ */
+describe("the app's font has one definition", () => {
+  const read = (path: string) => readFileSync(join(REPO, path), "utf8");
+  const FILE = "packages/platform/ui/src/fonts/dm-sans-latin-wght.woff2";
+
+  it("the web and every desktop window load the file in @markbase/ui", () => {
+    expect(existsSync(join(REPO, FILE))).toBe(true);
+    expect(read("apps/web/src/app/layout.tsx")).toContain(FILE);
+    expect(read("apps/app/src/brand-font.ts")).toContain(FILE);
+    for (const css of ["dashboard/dashboard.css", "viewer/viewer.css"]) {
+      expect(read(`apps/app/src/renderer/${css}`)).toContain('@import "@markbase/ui/font.css"');
+      expect(read(`apps/app/src/renderer/${css}`)).not.toContain("--font-sans:");
+    }
+    expect(read("apps/app/src/organize.html")).toContain("/* BRAND_FONT_FACE */");
+  });
+});
+
+/**
  * Files that report to Google Analytics past the shared helpers, as
  * "packages/…/file.ts".
  *
