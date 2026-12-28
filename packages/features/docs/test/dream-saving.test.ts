@@ -103,7 +103,7 @@ describe("a run its owner does", () => {
 describe("saving a run", () => {
   it("is still going while disagreements are left, and lets the next call go on", async () => {
     applyFindings.mockResolvedValue(false);
-    expect(await checkDream("v")).toEqual({ state: "running", startedAt: "t0", progress });
+    expect(await checkDream("v")).toEqual({ state: "running", startedAt: "t0", waiting: false, progress });
     expect(ended()).toEqual([]);
     expect(released()).toBe(true);
   });
