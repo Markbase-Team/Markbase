@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { Loader2, MoonStar } from "lucide-react";
 import { Button } from "@markbase/ui/button";
 import { allowanceTag, isSpent, offerLine, onMonth } from "./dream-credit";
-import { askDream, DREAM_OFFER, DREAM_PROMISE, DreamDialog, type Dream } from "./dream-dialog";
+import { askDream, DreamDialog, type Dream } from "./dream-dialog";
+import { DREAM_OFFER, DREAM_PROMISE } from "./dream-hero";
 import type { VaultMeta } from "./new-vault-modal";
 import { useHasDream } from "./use-has-dream";
 

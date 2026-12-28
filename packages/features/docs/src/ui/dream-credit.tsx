@@ -8,7 +8,7 @@ import { cn } from "@markbase/ui/utils";
 
 // An account's credit for dreams, and what its plan has left of the month, in
 // the same words wherever they show: the Dream window, the sidebar and Settings. Dreams are the only thing in
-// Markbase that costs money, so every place that names a price says so.
+// Markbase that costs money, and the cards that count it down say so.
 
 const DAY_MS = 24 * 60 * 60_000;
 /** Nearly gone: less than this part of it is left, or less than two days. */
@@ -40,6 +40,15 @@ const DAYS_LEFT = `${DREAM_CREDIT_DAYS} days from your first dream`;
 export function offerLine({ left, total, ends_at, unused }: DreamCredit, now?: Date): string {
   const amount = left < total ? `${dollars(left)} free credit left` : `${dollars(total).replace(/\.00$/, "")} free`;
   return unused ? `${amount} for ${DAYS_LEFT}.` : `${amount} until ${endsWhen(ends_at, now)}.`;
+}
+
+/** The price of a first dream, under the buttons of the windows that offer one. */
+export function CreditOffer({ credit, note }: { credit: DreamCredit; /** One more line, about this place. */ note?: string }) {
+  return (
+    <p className="text-center text-sm text-balance text-muted-foreground" data-testid="dream-offer">
+      {offerLine(credit)} No card needed.{note && ` ${note}`}
+    </p>
+  );
 }
 
 const endsSoon = (endsAt: string, now: Date) => new Date(endsAt).getTime() - now.getTime() < 2 * DAY_MS;
