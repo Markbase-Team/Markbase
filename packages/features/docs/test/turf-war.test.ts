@@ -23,6 +23,8 @@ let asked: string[];
 let unfit: RegExp;
 /** The model gives no answer. */
 let down: boolean;
+/** The line the model writes for a bot; empty when it gives no answer. */
+let botSays = "";
 /** What the model makes of a day; null when it gives no answer. */
 let story: ((said: { n: number; player: string; words: string }[]) => object) | null = null;
 
@@ -121,7 +123,7 @@ vi.mock("@markbase/server/llm", () => ({
   askJson: async (messages: { content: string }[]) => {
     const { line, said } = JSON.parse(messages[1].content) as { line?: string; said?: { n: number; player: string; team: string; words: string }[] };
     if (said) return story ? { ok: true, value: story(said) } : { ok: false, why: "no_answer", detail: "no stories here" };
-    if (line === undefined) return { ok: false, why: "no_answer", detail: "no bots here" };
+    if (line === undefined) return botSays ? { ok: true, value: { line: botSays } } : { ok: false, why: "no_answer", detail: "no bots here" };
     asked.push(line);
     if (down || !process.env.OPENROUTER_API_KEY) return { ok: false, why: "refused", detail: "401 No auth" };
     return { ok: true, value: { ok: !unfit.test(line) } };
@@ -207,6 +209,7 @@ beforeEach(() => {
   unfit = /rotten/i;
   down = false;
   story = null;
+  botSays = "";
   process.env.OPENROUTER_API_KEY = "test";
   page = createDoc(newTurfPage(Date.now()));
 });
@@ -797,6 +800,15 @@ describe("the bots", () => {
     expect(writers.every((w) => w.endsWith("(bot)"))).toBe(true);
     await watch();
     expect(rows).toHaveLength(1);
+  });
+
+  it("do not say twice what they took", async () => {
+    await take("sam", "Ab");
+    const { square } = rows[0];
+    rows[0].at = new Date(Date.now() - 5_000).toISOString();
+    botSays = `Took ${square}. Mine now.`;
+    await watch();
+    expect(rows[1].line).toBe("Mine now.");
   });
 
   it("answer a player, and never take what a player just took", async () => {

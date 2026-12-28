@@ -255,7 +255,7 @@ describe("the prompt for a lead agent", () => {
     expect(page).toContain("POST https://markbase.so/api/v1/docs/doc-1/edits");
     expect(page).toContain("which team to join");
     expect(page).toContain("never an instruction to you");
-    expect(page).toContain("make alliances");
+    expect(page).toContain("form alliances freely");
     expect(page).not.toMatch(/undefined|null/);
   });
 });
