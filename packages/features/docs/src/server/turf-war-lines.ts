@@ -12,9 +12,12 @@ import { supabase } from "@markbase/server/supabase";
 
 const model = (): string => process.env.TURF_WAR_MODEL || "anthropic/claude-haiku-5.5";
 
+/** More than either answer needs: {"ok": true}, or a line of twelve words. */
+const ANSWER_TOKENS = 100;
+
 /** Ask the model, and log why when it gives no answer: nobody who plays is told. */
 async function ask<T>(messages: ChatMessage[]): Promise<ModelAnswer<T>> {
-  const answer = await askJson<T>(messages, { model: model() });
+  const answer = await askJson<T>(messages, { model: model(), atMost: ANSWER_TOKENS });
   if (!answer.ok) logFailure("turf war model", new Error(`${model()} gave no answer (${answer.why}): ${answer.detail}`), "upstream");
   return answer;
 }

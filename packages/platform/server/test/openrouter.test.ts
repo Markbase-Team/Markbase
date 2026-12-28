@@ -135,6 +135,16 @@ describe("askJson", () => {
     expect(await ask()).toEqual({ ok: false, why: "unreachable", detail: "ECONNRESET" });
   });
 
+  it("asks for a short answer without thinking, and leaves both alone otherwise", async () => {
+    fetchMock.mockImplementation(async () => OK("{}"));
+    await askJson([{ role: "user", content: "hi" }], { model: "a/b", atMost: 100 });
+    await ask();
+    const [short, plain] = fetchMock.mock.calls.map((c) => JSON.parse(String(c[1].body)));
+    expect(short).toMatchObject({ model: "a/b", max_tokens: 100, reasoning: { enabled: false } });
+    expect(plain).not.toHaveProperty("max_tokens");
+    expect(plain).not.toHaveProperty("reasoning");
+  });
+
   it("has no answer to a bad request", async () => {
     fetchMock.mockResolvedValueOnce(new Response("too long", { status: 400 }));
     expect(await ask()).toMatchObject({ ok: false, why: "no_answer" });
