@@ -2,7 +2,7 @@
 import "./setup";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { AccountKey } from "@markbase/shared/account-keys";
+import { lastDays, type AccountKey, type MeUsage } from "@markbase/shared/account-keys";
 import { invalidateCache } from "@markbase/ui/app-cache";
 import { SHARED_SCOPE } from "../../src/ui/scope";
 
@@ -12,11 +12,16 @@ import { SHARED_SCOPE } from "../../src/ui/scope";
 let starts: () => boolean;
 let keys: AccountKey[] | "refused";
 let credit: object | null;
+let usage: MeUsage | "refused";
 const calls: { method: string; path: string; body?: string }[] = [];
 function answer(method: string, path: string): object {
   if (path.endsWith("/runs")) return { starts: starts() };
   if (path === "/api/v1/me/dream-credit") return { credit, introduce: false, dreams: [{ id: "r1", vault: "Support", started_at: "2026-12-27T10:00:00Z", status: "completed", charged: 0.94 }] };
   if (path === "/api/admin/api-keys") return { token: "jsk_the_whole_key" };
+  if (path === "/api/v1/me/usage") {
+    if (usage === "refused") throw new Error("offline");
+    return usage;
+  }
   if (keys === "refused") throw new Error("offline");
   if (method === "DELETE") keys = keys.filter((k) => !path.endsWith(k.id));
   return { keys };
@@ -38,6 +43,11 @@ const show = (vaultId: string | null = "v1") =>
   );
 const key = (id: string, over: Partial<AccountKey> = {}): AccountKey => ({ id, name: `Key ${id}`, key_prefix: "jsk_8fKqAAAA", last_used_at: null, created_at: "2026-12-01T00:00:00Z", access: "owner", ...over });
 
+const usageOf = (now: string, calls: number[], byKey: Record<string, number>): MeUsage => {
+  const days = lastDays(Date.parse(now));
+  return { days: days.map((day, i) => ({ day, calls: calls[i - days.length + calls.length] ?? 0 })), keys: byKey };
+};
+
 beforeEach(() => {
   vi.stubGlobal("fetch", async (url: string | URL | Request, init: RequestInit = {}) => {
     const path = new URL(String(url), "http://x").pathname;
@@ -50,6 +60,7 @@ beforeEach(() => {
   openExternal.mockClear();
   starts = () => true;
   keys = [key("k1", { name: "Support sync", last_used_at: new Date().toISOString() }), key("k2", { name: "Widget", access: "viewer" })];
+  usage = usageOf("2027-03-01T10:00:00Z", [1200, 0, 50], { k1: 1250 });
   credit = { state: "open", left: 3.42, total: 5, ends_at: "2099-01-04T00:00:00Z" };
   origin = "https://notes.example.com";
   desktop = false;
@@ -76,11 +87,36 @@ describe("DeveloperTab", () => {
   it("lists each key with its access and last use, and what each dream took", async () => {
     show();
     const rows = await screen.findAllByTestId("api-key");
-    expect(rows.map((r) => r.textContent)).toEqual(["Support syncFull access · Used just now · jsk_8fKqAAAA…", "WidgetCan view · Never used · jsk_8fKqAAAA…"]);
+    expect(rows.map((r) => r.textContent)).toEqual(["Support syncFull access · Used just now · jsk_8fKqAAAA…1,250 calls", "WidgetCan view · Never used · jsk_8fKqAAAA…0 calls"]);
     const dreams = await screen.findByTestId("dream-credit-settings");
     expect(within(dreams).getByRole("heading", { name: "Dreams" })).toBeTruthy();
     expect(dreams.textContent).toContain("$3.42");
     expect(dreams.textContent).toContain("$0.94");
+  });
+
+  it("shows the calls of the last 30 days, a bar for each", async () => {
+    show();
+    const section = await screen.findByTestId("api-usage");
+    await within(section).findByText("1,250");
+    expect(section.textContent).toContain("Last 30 days");
+    const bars = within(section).getAllByTestId("usage-bar").map((b) => b.style.height);
+    expect(bars).toHaveLength(30);
+    expect(bars.slice(-3)).toEqual(["60%", "0%", "2.5%"]);
+    const rows = within(within(section).getByRole("table", { name: "API calls per day" })).getAllByRole("row");
+    expect(rows.slice(-3).map((r) => r.textContent)).toEqual(["February 271,200 calls", "February 280 calls", "March 150 calls"]);
+  });
+
+  it("says since when calls are counted, when there are none, and when they did not load", async () => {
+    usage = usageOf("2026-12-30T10:00:00Z", [], {});
+    const first = show();
+    expect(await screen.findByText("No API calls yet.")).toBeTruthy();
+    expect(screen.getByText("Since December 28")).toBeTruthy();
+    first.unmount();
+    invalidateCache();
+    usage = "refused";
+    show();
+    expect(await screen.findByText(/Couldn.t load your usage/)).toBeTruthy();
+    expect((await screen.findAllByTestId("api-key")).map((r) => r.textContent).join()).not.toContain("calls");
   });
 
   it("opens the public docs", async () => {
