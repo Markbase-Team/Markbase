@@ -104,5 +104,7 @@ The answer has an `error` that says what went wrong.
 
 ## Next
 
+Have a vault keep itself up to date: see [Dreams from the API](/docs/dreams).
+
 Every call is in the [API reference](/docs/api-reference). To give an agent
 these calls as tools instead, see [Agents](/docs/agents).
