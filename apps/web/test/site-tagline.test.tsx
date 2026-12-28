@@ -52,7 +52,7 @@ describe("every page", () => {
     const metadata = await generateMetadata();
     expect(metadata.title).toBe(`Markbase — ${SITE_HEADLINE}`);
     expect(`Markbase — ${SITE_HEADLINE}`.length).toBeLessThanOrEqual(65);
-    expect(metadata.description).toBe(`${SITE_DESCRIPTION} Open source and free.`);
+    expect(metadata.description).toBe(`${SITE_DESCRIPTION} Open source, with a free plan.`);
     expect((metadata.description as string).length).toBeLessThanOrEqual(160);
   });
 

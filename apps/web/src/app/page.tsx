@@ -45,7 +45,7 @@ export async function generateMetadata() {
     return pageMetadata({
       path: "/",
       title: `Markbase — ${SITE_HEADLINE}`,
-      description: `${SITE_DESCRIPTION} Open source and free.`,
+      description: `${SITE_DESCRIPTION} Open source, with a free plan.`,
     });
   }
   return {};

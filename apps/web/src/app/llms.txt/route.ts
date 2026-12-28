@@ -1,4 +1,5 @@
 import { REPO_URL } from "@markbase/shared/downloads";
+import { FREE_LIMITS, PRICING_PAGE } from "@markbase/shared/limits";
 import { BLOG_POSTS } from "@/lib/blog";
 import { SITE_DEFINITION, SITE_DESCRIPTION, SITE_DISAMBIGUATION, SITE_OG_IMAGE, SITE_PROFILES, SITE_SCREENSHOT } from "@/lib/seo";
 import { DOCS_NAV, docsDescription, docsPage } from "@/lib/docs-nav";
@@ -18,7 +19,7 @@ ${SITE_DEFINITION}
 
 - Every change is attributed to the person or agent who made it, with version history.
 - Comments anchor to the exact text. Documents are shared with roles (viewer, commenter, editor) or by link with people who have no account.
-- Open source (Apache-2.0) and self-hostable on Supabase with Docker or Vercel; free to use at ${SITE}.
+- Open source (Apache-2.0) and self-hostable on Supabase with Docker or Vercel; free for up to ${FREE_LIMITS.documents} documents at ${SITE}, with a paid plan for more (${SITE}${PRICING_PAGE}).
 - Clients: the web app, a macOS desktop app, and a CLI (@markbase/cli) that runs the sync, an MCP server and the HTTP API.
 - HTTP API: an OpenAPI 3.1 document at ${SITE}/api/v1/openapi.json lists every endpoint an agent may call; MCP server at ${SITE}/mcp.
 - Source: ${REPO_URL}
@@ -51,7 +52,7 @@ function llmsTxt(): string {
     ...sections,
     `## Blog\n\n${blog.join("\n")}`,
     IMAGES,
-    `## Optional\n\n- [Releases](${SITE}/releases): the desktop app's releases\n- [Contact](${SITE}/contact)\n- [Privacy](${SITE}/privacy-policy)\n- [Terms](${SITE}/terms)`,
+    `## Optional\n\n- [Pricing](${SITE}${PRICING_PAGE}): the plans\n- [Releases](${SITE}/releases): the desktop app's releases\n- [Contact](${SITE}/contact)\n- [Privacy](${SITE}/privacy-policy)\n- [Terms](${SITE}/terms)`,
   ].join("\n\n") + "\n";
 }
 

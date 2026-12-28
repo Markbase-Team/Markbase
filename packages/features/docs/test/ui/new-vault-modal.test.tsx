@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type { ReactElement } from "react";
 import "./setup";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -16,7 +17,7 @@ vi.mock("@markbase/shared/api-client", async (original) => ({
 const toastSuccess = vi.fn();
 const toastError = vi.fn();
 vi.mock("sonner", () => ({
-  toast: { success: (...a: [string, object | undefined]) => toastSuccess(...a), error: (m: string) => toastError(m) },
+  toast: { success: (...a: [string, object | undefined]) => toastSuccess(...a), error: (m: ReactElement<{ children: string }>) => toastError(m.props.children) },
 }));
 let embed = false;
 vi.mock("../../src/ui/embed-mode", () => ({ useEmbedMode: () => embed }));

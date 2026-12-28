@@ -22,7 +22,7 @@ Markbase is a Notion alternative for one kind of team: the one whose documents a
 | Publishing | Public pages and Notion Sites | Any document as a public page |
 | Platforms | Web, Mac, Windows, iOS, Android | Web, Mac on Apple silicon |
 | Open source | No | Apache-2.0; self-host on your own Supabase |
-| Price | Free; $10 and $20 a seat a month billed yearly; AI credits on Business and Enterprise | Free to use today |
+| Price | Free; $10 and $20 a seat a month billed yearly; AI credits on Business and Enterprise | Free plan; [paid plan](/pricing) for more documents |
 
 Prices and features are as published by Notion in December 2026. Sources are at the bottom.
 
@@ -57,7 +57,7 @@ Notion wins on breadth. Comments, mentions, page-level permissions, guests, team
 ## Price
 
 - **Notion** is free for one person, $10 a seat a month on Plus and $20 on Business, billed yearly. Notion AI is included on Business and Enterprise through a monthly credit allowance, 1,500 Standard and 500 Select credits a seat on Business, with extra usage at $10 per 1,000 credits. Free and Plus get a trial.
-- **Markbase** is free to use at markbase.so today. There is no AI meter, because the AI is whichever agents you already pay for. The code is open source under Apache-2.0, and you can self-host it as one Docker image on a Supabase project you own.
+- **Markbase** has a free plan at markbase.so, and a [paid one](/pricing) for more documents. There is no AI meter, because the AI is whichever agents you already pay for. The code is open source under Apache-2.0, and you can self-host it as one Docker image on a Supabase project you own.
 
 ## Pick Notion if
 
@@ -92,7 +92,7 @@ No. Markbase brings no model and charges no AI credits. It connects the agents y
 
 ### Is Markbase free?
 
-Markbase is free to use at markbase.so today. The code is open source under Apache-2.0, and a team can self-host the same build as one Docker image on a Supabase project it owns.
+Markbase has a free plan at markbase.so, and a [paid one](/pricing) for more documents. The code is open source under Apache-2.0, and a team can self-host the same build as one Docker image on a Supabase project it owns.
 
 ## Related comparisons
 

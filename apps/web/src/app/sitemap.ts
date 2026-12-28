@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
 import { listPublishedDocs } from "@markbase/docs/server";
+import { PRICING_PAGE } from "@markbase/shared/limits";
 import { BLOG_POSTS } from "@/lib/blog";
 import { docsPages } from "@/lib/docs-nav";
 
@@ -9,7 +10,7 @@ function baseUrl(): string {
   return process.env.APP_URL ?? "https://markbase.so";
 }
 
-// Lists the home page, the docs, the releases, the public legal pages, the blog,
+// Lists the home page, the docs, the pricing, the releases, the public legal pages, the blog,
 // and every published doc so crawlers (Google, and AI bots like GPTBot /
 // PerplexityBot / ClaudeBot) can discover pages that aren't linked from anywhere
 // else. `changeFrequency` and
@@ -20,6 +21,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   return [
     { url: base },
     ...docsPages().map((p) => ({ url: `${base}/docs/${p.slug}` })),
+    { url: `${base}${PRICING_PAGE}` },
     { url: `${base}/releases` },
     { url: `${base}/contact` },
     { url: `${base}/privacy-policy` },
