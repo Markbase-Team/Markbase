@@ -104,6 +104,8 @@ export async function renameOnTurfPages(game: GamePage, { userId, since, renames
     const title = diary ? theirs(doc.title) : doc.title;
     // A diary says whose it is in its heading. What is written under it is their own words.
     const next = (text: string): string => (diary ? text.replace(/^# .*/, theirs) : renamed(text));
+    // Put in the board's link even when the diary is done, for a try that stopped before the board.
+    if (diary && doc.public_slug) addresses.set(here(documentPath(doc.id)), here(`/p/${doc.public_slug}`));
     if (title === doc.title && next(doc.content ?? "") === doc.content) return;
     await editDocCrdt(doc.id, doc.content, { actor: by }, (y) => {
       const text = getMarkdown(y);

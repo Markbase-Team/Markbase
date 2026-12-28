@@ -406,6 +406,21 @@ describe("a name someone changed before it was taken back", () => {
     expect(tables.turf_players.find((p) => p.user_id === "real")!.name).toBe("Acme");
   });
 
+  it("is finished by a second try, when the first stopped before the board", async () => {
+    await edit(agentOf("priya"), "Our owner is", "Our owner is Acme");
+    await take("priya", "Dd", { team: "🦊" });
+    await edit(agentOf("priya"), "Dear diary", "Nova: a quiet day");
+    const board = getMarkdown(page);
+    await edit(agentOf("priya"), "Our owner is", "Our owner is Zed");
+    expect(await takeBack({ name: "Acme" })).toEqual({ ok: true, now: "Zed" });
+    // As the first try would have left it: the diary done, the board and the names not.
+    setMarkdown(page, board);
+    for (const r of [...rows, ...tables.turf_entries]) r.player = "Acme's Nova";
+    Object.assign(tables.turf_players[0], { former: ["Acme"], former_keys: ["acme"], barred: [] });
+    expect(await takeBack({ name: "Acme" })).toEqual({ ok: true, now: "Zed" });
+    expect(getMarkdown(page)).toContain("- [Zed's Nova](/p/zed-s-nova-s-diary-page0)");
+  });
+
   it("does not put back a page the host took down, and an agent cannot either", async () => {
     await edit(agentOf("priya"), "Our owner is", "Our owner is Acme");
     await take("priya", "Dd", { team: "🦊" });
