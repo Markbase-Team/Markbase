@@ -6,6 +6,7 @@
 // where it is done, and the answer is the timeline again.
 
 import { useCallback, useState } from "react";
+import type * as Y from "yjs";
 import type { DocEvent, TimelineWithChanges } from "@markbase/shared/docs";
 import { useDocFetch } from "./doc-client";
 import { useDocAnswer } from "./use-doc-answer";
@@ -23,6 +24,8 @@ export interface DocTimelineState {
   /** List the edits before the ones listed (GET /docs/:id/timeline?before=), when there are some. */
   loadOlder: () => Promise<void>;
   loadingOlder: boolean;
+  /** The open document, once the editor has opened it. */
+  ydoc: Y.Doc | null;
 }
 
 /** Pages of older edits, for the answer they go before. */
@@ -35,7 +38,7 @@ interface OlderPages {
 /** `since`: the version to work out `changes` from, or "check" for the last check only; undefined, the server picks. */
 export function useDocTimeline(docId: string, enabled = true, since?: number | "check"): DocTimelineState {
   const docFetch = useDocFetch();
-  const { available, answer, loading, ask } = useDocAnswer<TimelineWithChanges>(docId, since === undefined ? "timeline" : `timeline?since=${since}`, enabled);
+  const { available, answer, loading, ask, live } = useDocAnswer<TimelineWithChanges>(docId, since === undefined ? "timeline" : `timeline?since=${since}`, enabled);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pages, setPages] = useState<OlderPages | null>(null);
@@ -86,5 +89,5 @@ export function useDocTimeline(docId: string, enabled = true, since?: number | "
   }, [answer, docFetch, docId, earlier]);
 
   const timeline = answer && earlier ? { ...answer, events: [...earlier.events, ...answer.events], older: earlier.older } : answer;
-  return { available, timeline, loading, confirm, confirming, refresh, error, loadOlder, loadingOlder };
+  return { available, timeline, loading, confirm, confirming, refresh, error, loadOlder, loadingOlder, ydoc: live.ydoc };
 }

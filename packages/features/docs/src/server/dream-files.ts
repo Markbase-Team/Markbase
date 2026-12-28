@@ -126,12 +126,12 @@ export async function trashedDocuments(vaultId: string, ownerId: string, limit: 
 }
 
 /** Whether the dream wrote a document, and where it is in whose vault, which says whether the dream reads it. */
-export async function docDreamOf(docId: string): Promise<{ written: boolean; id: string; path: string; kind: VaultKind; author: string }> {
+export async function docDreamOf(docId: string): Promise<{ written: boolean; id: string; path: string; kind: VaultKind; author: string; vault: string | null }> {
   const { data, error } = await supabase.schema("docs").from("documents").select("*").eq("id", docId).single();
   if (error) throw error;
   const row = data as DocumentRow;
   const { id, path } = (await placesInDatabase([row])).get(docId)!;
-  return { written: row.is_dream, id, path: path ?? pathFollowingTitle(null, row.title), kind: await kindOf(row.vault_id), author: row.owner_id };
+  return { written: row.is_dream, id, path: path ?? pathFollowingTitle(null, row.title), kind: await kindOf(row.vault_id), author: row.owner_id, vault: row.vault_id };
 }
 
 /** Would this document at this path be one its vault's team cannot open? A file of the dream's is theirs anywhere but in Private. */

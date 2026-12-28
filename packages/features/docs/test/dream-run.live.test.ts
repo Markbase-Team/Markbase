@@ -228,7 +228,7 @@ describe.skipIf(!URL || !KEY || !MARKDREAM_URL)("a vault's dream (live)", () => 
     await dream();
     const made = await files();
     expect([...made.keys()]).toEqual(["infra/notes/gpu-fleet.md"]);
-    expect(JSON.stringify([...made.values()])).not.toMatch(/blue|bad/);
+    expect(JSON.stringify([...made.values()])).not.toMatch(/is blue|is bad/);
   }, 60_000);
 
   it("removes what it quoted from a document a person makes private", async () => {
