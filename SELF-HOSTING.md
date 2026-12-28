@@ -248,9 +248,11 @@ calls them on another host unless you schedule it. They are optional:
 - `GET /api/cron/sweep-vault-assets` — removes uploaded images no document
   references any more.
 - `GET /api/cron/classify-unread` — the AI inbox triage (needs `OPENROUTER_API_KEY`).
+- `GET /api/cron/signup-domains` — refreshes the list of throwaway email domains
+  (see [Throwaway email addresses](#throwaway-email-addresses)). Once a week.
 
 Set `CRON_SECRET` in `.env` and call them with `Authorization: Bearer
-<CRON_SECRET>` from cron on the host (the last two once a day is enough).
+<CRON_SECRET>` from cron on the host (once a day is enough for the asset and inbox ones).
 
 ### Updating (Docker)
 
@@ -281,6 +283,26 @@ Then turn public sign-up off in the Supabase project (**Authentication →
 Sign In / Up → Allow new users to sign up**). Invited accounts are created
 with the secret key and keep working; nothing else can create one. Existing
 accounts still sign in, with Google too if you enabled it.
+
+### Throwaway email addresses
+
+If you leave public sign-up on, the database can refuse accounts on disposable
+email domains such as mailinator.com. In the Supabase project, open
+**Authentication → Hooks**, add the **Before User Created** hook, choose
+**Postgres** and the function `public.refuse_disposable_signup`. Without the
+hook nothing is refused.
+
+The domains are in `public.signup_domains`: the public
+[disposable-email-domains](https://github.com/disposable-email-domains/disposable-email-domains)
+list, which `GET /api/cron/signup-domains` refreshes, and your own rows, which
+it leaves alone. Until its first run only mailinator.com is refused. To refuse
+or let in a domain yourself, in the SQL editor (`false` lets it in):
+
+```sql
+insert into public.signup_domains (domain, blocked, source)
+values ('example.org', true, 'manual')
+on conflict (domain) do update set blocked = excluded.blocked, source = excluded.source;
+```
 
 ### Inviting teammates
 

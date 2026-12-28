@@ -34,5 +34,5 @@ it("saves what has ended, then starts what is due", async () => {
 });
 
 it("is called by Vercel every ten minutes", () => {
-  expect(vercel.crons).toEqual([{ path: "/api/cron/dreams", schedule: "*/10 * * * *" }]);
+  expect(vercel.crons).toContainEqual({ path: "/api/cron/dreams", schedule: "*/10 * * * *" });
 });

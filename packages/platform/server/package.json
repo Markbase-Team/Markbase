@@ -25,6 +25,7 @@
     "./limits": "./src/limits.ts",
     "./llm": "./src/llm/index.ts",
     "./mcp-oauth": "./src/mcp-oauth.ts",
+    "./signup-domains": "./src/signup-domains.ts",
     "./skill-bundle": "./src/skill-bundle.ts",
     "./supabase": "./src/supabase.ts",
     "./secrets": "./src/secrets.ts"
