@@ -25,7 +25,8 @@ describe.skipIf(!URL_ || !KEY)("a vault's runs, findings and pages (live)", () =
   let S: typeof import("../src/server");
   let server: Server;
   const people: string[] = [];
-  const before = { url: process.env.MARKDREAM_URL, key: process.env.MARKDREAM_API_KEY };
+  const settings = { MARKDREAM_API_KEY: "test", MARKDREAM_CREDIT: "1", MARKDREAM_RATE: "1", MARKDREAM_LIVE_SINCE: "2026-01-01" };
+  const before = Object.fromEntries(["MARKDREAM_URL", ...Object.keys(settings)].map((name) => [name, process.env[name]]));
 
   /** Markdream's runs, and the key each was started with. */
   const runs = new Map<string, MarkdreamRun & { key: string }>();
@@ -57,7 +58,7 @@ describe.skipIf(!URL_ || !KEY)("a vault's runs, findings and pages (live)", () =
     });
     await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
     process.env.MARKDREAM_URL = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-    process.env.MARKDREAM_API_KEY = "test";
+    Object.assign(process.env, settings);
   }, 30_000);
 
   // Each test has the whole day's free runs to itself.
@@ -68,7 +69,7 @@ describe.skipIf(!URL_ || !KEY)("a vault's runs, findings and pages (live)", () =
 
   afterAll(async () => {
     server?.close();
-    for (const [name, value] of [["MARKDREAM_URL", before.url], ["MARKDREAM_API_KEY", before.key]] as const) {
+    for (const [name, value] of Object.entries(before)) {
       if (value === undefined) delete process.env[name];
       else process.env[name] = value;
     }

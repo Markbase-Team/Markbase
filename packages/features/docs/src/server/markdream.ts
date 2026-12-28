@@ -1,3 +1,4 @@
+import { logFailure } from "@markbase/shared/failure";
 import type { JsonObject } from "@markbase/shared/json";
 import { fetchWithTimeout, TRANSFER_TIMEOUT_MS } from "@markbase/shared/timeout-fetch";
 
@@ -109,18 +110,6 @@ export class MarkdreamError extends Error {
   }
 }
 
-/** Is a Markdream set up for this instance? Without one there is no dream. */
-export const markdreamConfigured = (): boolean => Boolean(process.env.MARKDREAM_URL && process.env.MARKDREAM_API_KEY);
-
-/** Dollars a run may cost when an agent does it. Null, when it is not set: Markdream's fixed steps do the runs. */
-function agentLimit(): number | null {
-  const given = process.env.MARKDREAM_AGENT_LIMIT;
-  if (!given) return null;
-  const limit = Number(given);
-  if (!(limit > 0)) throw new Error("MARKDREAM_AGENT_LIMIT is the dollars a run may spend, a number above 0");
-  return limit;
-}
-
 /** What an account gets once to spend on dreams, and what they are charged at. */
 export interface DreamPrice {
   /** The credit, in dollars, as its owner sees it (`MARKDREAM_CREDIT`). */
@@ -131,25 +120,55 @@ export interface DreamPrice {
   daily: number;
   /** The most one run may cost, in dollars, whatever is left of a credit. */
   run: number;
-  /** The day dreams were first offered here (`MARKDREAM_LIVE_SINCE`), when that is said. */
-  since: Date | null;
+  /** The day dreams were first offered here (`MARKDREAM_LIVE_SINCE`). */
+  since: Date;
+}
+
+/** A day, or a day and a time: "5" is also a date to JavaScript. */
+const DAY = /^\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:\d{2}))?$/;
+
+/**
+ * What the settings say, and which of them are missing or wrong. A missing
+ * credit, rate or day is not guessed: without the day, for one, the credit of
+ * every account that was there before dreams were would be over.
+ */
+function settings(): DreamPrice & { /** Dollars a run may cost when an agent does it. Null, when it is not set: Markdream's fixed steps do the runs. */ agent: number | null; wrong: string[] } {
+  const wrong: string[] = [];
+  const read = <T>(name: string, what: string, parse: (given: string) => T | null, missing?: T): T => {
+    const given = process.env[name]?.trim();
+    if (!given && missing !== undefined) return missing;
+    const value = given ? parse(given) : null;
+    if (value === null) wrong.push(`${name} is ${given ? "not valid" : "missing"}: it is ${what}`);
+    return value as T;
+  };
+  const dollars = (least: (n: number) => boolean) => (given: string) => (Number.isFinite(Number(given)) && least(Number(given)) ? Number(given) : null);
+  const credit = read("MARKDREAM_CREDIT", "the dollars an account gets once for dreams, 0 or more", dollars((n) => n >= 0));
+  const rate = read("MARKDREAM_RATE", "what a run is charged for each dollar it cost, above 0", dollars((n) => n > 0));
+  const since = read("MARKDREAM_LIVE_SINCE", "the day dreams are first offered, like 2027-01-31 or 2027-01-31T17:00:00Z", (given) => (DAY.test(given) && !Number.isNaN(Date.parse(given)) ? new Date(given) : null));
+  const daily = read("MARKDREAM_DAILY_LIMIT", "the dollars that the dreams of a day may cost, 0 or more", dollars((n) => n >= 0), 5);
+  const agent = read<number | null>("MARKDREAM_AGENT_LIMIT", "the dollars a run may spend, above 0", dollars((n) => n > 0), null);
+  return { credit, rate, daily, since, run: Math.min(credit / rate, agent ?? Infinity), agent, wrong };
+}
+
+let told = "";
+
+/** Is a Markdream set up for this instance? Without one there is no dream, nor while a setting is missing or wrong: the log says which. */
+export function markdreamConfigured(): boolean {
+  if (!process.env.MARKDREAM_URL || !process.env.MARKDREAM_API_KEY) return false;
+  const wrong = settings().wrong.join("; ");
+  if (wrong && wrong !== told) logFailure("dreams are off", new Error(wrong));
+  told = wrong;
+  return !wrong;
 }
 
 export function dreamPrice(): DreamPrice {
-  const { MARKDREAM_CREDIT, MARKDREAM_RATE, MARKDREAM_DAILY_LIMIT, MARKDREAM_LIVE_SINCE: day } = process.env;
-  const credit = Number(MARKDREAM_CREDIT || 1);
-  if (!(credit >= 0)) throw new Error("MARKDREAM_CREDIT is the dollars an account gets for dreams, a number");
-  const rate = Number(MARKDREAM_RATE || 1);
-  if (!(rate > 0)) throw new Error("MARKDREAM_RATE is what a run is charged for each dollar it cost, a number above 0");
-  const daily = Number(MARKDREAM_DAILY_LIMIT || 5);
-  if (!(daily >= 0)) throw new Error("MARKDREAM_DAILY_LIMIT is the dollars the free dreams of a day may cost, a number");
-  const since = day ? new Date(day) : null;
-  if (since && Number.isNaN(since.getTime())) throw new Error("MARKDREAM_LIVE_SINCE is the day dreams were first offered, like 2027-01-31");
-  return { credit, rate, daily, run: Math.min(credit / rate, agentLimit() ?? Infinity), since };
+  const { wrong, agent: _, ...price } = settings();
+  if (wrong.length > 0) throw new Error(wrong.join("; "));
+  return price;
 }
 
 async function call<T>(method: string, vault: string, path: string, body?: object): Promise<T> {
-  if (!markdreamConfigured()) throw new Error("MARKDREAM_URL and MARKDREAM_API_KEY are not set");
+  if (!markdreamConfigured()) throw new Error("Markdream is not set up");
   const res = await fetchWithTimeout(`${process.env.MARKDREAM_URL!.replace(/\/$/, "")}/v1/vaults/${vault}/runs${path}`, {
     method,
     headers: { authorization: `Bearer ${process.env.MARKDREAM_API_KEY}`, "content-type": "application/json" },
@@ -164,7 +183,7 @@ async function call<T>(method: string, vault: string, path: string, body?: objec
 export const markdream = {
   /** Start a run of a vault. `source` is where it reads the vault, and the key it reads it with. `most`: the dollars it may spend, when its owner has only so many left. */
   start: (vault: string, source: { url: string; key: string }, memory: MarkdreamMemory | null, most: number | null = null) => {
-    const agent = agentLimit();
+    const { agent } = settings();
     const limit = most === null ? {} : { limit: most };
     return call<MarkdreamRun>("POST", vault, "", { source, memory, ...(agent === null ? limit : { agent: { limit: Math.min(agent, most ?? agent) } }) });
   },

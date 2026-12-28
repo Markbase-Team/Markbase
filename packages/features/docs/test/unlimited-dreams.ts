@@ -2,6 +2,10 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 /** Let an account start as many dreams as it likes. Returns what puts the limit back. */
 export async function unlimitedDreams(admin: SupabaseClient, userId: string): Promise<() => Promise<void>> {
+  // A Markdream needs these, though a run without a limit is not charged.
+  process.env.MARKDREAM_CREDIT ||= "1";
+  process.env.MARKDREAM_RATE ||= "1";
+  process.env.MARKDREAM_LIVE_SINCE ||= "2026-01-01";
   const flags = () => admin.from("feature_flags");
   const made = await flags().upsert({ name: "unlimited-dreams", description: "Past the one credit." }, { onConflict: "name", ignoreDuplicates: true });
   if (made.error) throw made.error;
