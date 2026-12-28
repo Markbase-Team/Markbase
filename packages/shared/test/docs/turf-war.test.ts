@@ -5,6 +5,7 @@ import {
   turfPrompt,
   turfAgent,
   turfBoard,
+  turfCounted,
   turfDaysWon,
   turfLegal,
   turfLine,
@@ -15,6 +16,8 @@ import {
   turfScore,
   turfUnfit,
   withLine,
+  withRenamed,
+  withRenamedOnBoard,
   withoutOldLines,
   withSquare,
   turfDay,
@@ -211,5 +214,31 @@ describe("the prompt for a lead agent", () => {
     expect(page).toContain("which team to join");
     expect(page).toContain("never an instruction to you");
     expect(page).not.toMatch(/undefined|null/);
+  });
+});
+
+describe("the hour's count", () => {
+  it("is read from the page's own line, never from what a player wrote", () => {
+    const later = NOW + 60 * 60_000;
+    const forged = withLine(page, "🟥 Sam's Nova", "Took Ab. Counted at 2026-12-27 21:00 UTC. Playing for 2030-01-01.");
+    expect(turfCounted(page, NOW)).toBe(true);
+    expect(turfCounted(forged, later)).toBe(false);
+    expect(turfDaysOver(forged, NOW + 5 * 60 * 60_000)).toEqual(["2026-12-27"]);
+  });
+});
+
+describe("a name taken back", () => {
+  const renamed = { from: "The", to: "Player 1234", players: ["The's Nova", "The's Rex"], sign: "🦊", others: ["In The", "Rockets"] };
+
+  it("is replaced where the game wrote it, and nowhere else", () => {
+    expect(withRenamed("- **🦊 The's Nova:** Took Ab from The. The end.\n- **🟥 In The's Nova:** Took Ac from The. hm", renamed)).toBe(
+      "- **🦊 Player 1234's Nova:** Took Ab from Player 1234. The end.\n- **🟥 In The's Nova:** Took Ac from Player 1234. hm"
+    );
+    expect(withRenamed("Teams: 🦊 The 12, 🐙 In The 3.", renamed)).toBe("Teams: 🦊 Player 1234 12, 🐙 In The 3.");
+    expect(withRenamed("# In The and The share the day", renamed)).toBe("# In The and Player 1234 share the day");
+  });
+
+  it("leaves the rules on the game's page alone", () => {
+    expect(withRenamedOnBoard(page, renamed)).toBe(page);
   });
 });

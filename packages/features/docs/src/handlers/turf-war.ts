@@ -104,6 +104,6 @@ export async function agentTurfEdit(req: Request, auth: AllowedOnDoc, quote: str
     }
     const taken = await takeTurfSquare(docId, { userId }, { ...move!, name: move!.agent });
     const from = taken.was === "⬜" ? "" : ` from ${turfTeamName(taken.was, (await turfTeams(docId)).names)}`;
-    return { url, note: `${move!.defend ? `You are defending ${taken.square}.` : `You took ${taken.square}${from}.`} You are ${taken.player}, with ${taken.left} moves left this hour.` };
+    return { url, note: `${move!.defend ? `You are defending ${taken.square}.` : `You took ${taken.square}${from}.`} You are ${taken.player}, with ${taken.left} moves left this hour.${taken.unsaid ? " Your words were left out: no more can be checked today. Moves still count." : ""}` };
   });
 }

@@ -5,6 +5,7 @@ import {
   TURF_DEFENCE_MS,
   TURF_DEFEND_AGAIN_MS,
   TURF_MOVES,
+  TURF_PLAIN_NAMES,
   TURF_SAFE_MS,
   TURF_TEAMS,
   TURF_WINDOW_MS,
@@ -32,9 +33,9 @@ import { editDocCrdt, readDocCrdt } from "./doc-crdt";
 import { getDocument } from "./documents";
 import { showAtWork } from "./show-agent";
 import { keepTurfUp, recountTurf, turfPointsNow, type TurfPoints } from "./turf-war-day";
-import { botLine, lineIsFit } from "./turf-war-lines";
-import { joinTurfTeam, takeBackTurfName, turfOwnerFor, TurfRefused, turfTeams } from "./turf-war-names";
-import { turfHost, writeTurfDiary, type GamePage } from "./turf-war-pages";
+import { botLine, checkWords } from "./turf-war-lines";
+import { finishTakingBack, joinTurfTeam, turfNameToTakeBack, turfOwnerFor, TurfRefused, turfTeams } from "./turf-war-names";
+import { renameOnTurfPages, turfHost, writeTurfDiary, type GamePage } from "./turf-war-pages";
 
 // Infinite Turf War's server half: making a move on the game's page.
 //
@@ -60,12 +61,14 @@ interface MoveRow {
   player: string;
   team: string;
   square: string;
+  /** Who held it before; null until the move is on the board. */
+  was: string | null;
   line: string;
   defend: boolean;
   at: string;
 }
 
-const COLUMNS = "id, user_id, agent, agent_key, player, team, square, line, defend, at";
+const COLUMNS = "id, user_id, agent, agent_key, player, team, square, was, line, defend, at";
 const UNIQUE_VIOLATION = "23505";
 
 const since = (ms: number): string => new Date(Date.now() - ms).toISOString();
@@ -156,22 +159,24 @@ interface Written {
   line: string;
 }
 
+/** Who holds the square a move is for. Throws when the rules do not allow the move. */
+function holderFor(board: TurfBoard, { team, square, defend }: Pick<Written, "team" | "square" | "defend">, safe: ReadonlySet<string>, names: TurfNames): string {
+  const holder = board.get(square);
+  if (defend && holder !== team) throw new TurfRefused(holder ? `${square} is not your team's to defend.` : `There is no square ${square}.`);
+  const no = defend ? null : turfRefusal(board, team, square, safe, names);
+  if (no) throw new TurfRefused(no);
+  return holder!;
+}
+
 /** Write one move into the page: the square, then the line, each its own edit so that each is seen being made. */
 async function writeMove(page: GamePage, by: { userId: string; name: string }, move: Written, safe: ReadonlySet<string>, names: TurfNames): Promise<string> {
   const { team, square, defend } = move;
   const actor = { kind: "agent" as const, userId: by.userId, name: `${team} ${by.name}` };
   const { result: was } = await editDocCrdt(page.id, page.seed, { actor }, (doc) => {
     const text = getMarkdown(doc);
-    const board = turfBoard(text);
-    const holder = board.get(square);
-    if (defend) {
-      if (holder !== team) throw new TurfRefused(holder ? `${square} is not your team's to defend.` : `There is no square ${square}.`);
-      return holder;
-    }
-    const no = turfRefusal(board, team, square, safe, names);
-    if (no) throw new TurfRefused(no);
-    setMarkdown(doc, withSquare(text, square, holder!, team));
-    return holder!;
+    const holder = holderFor(turfBoard(text), move, safe, names);
+    if (!defend) setMarkdown(doc, withSquare(text, square, holder, team));
+    return holder;
   });
   // Every move is said, with the player's words after it: this list is what people watch.
   const line = `${turfDone({ square, was, defend }, names)} ${move.line}`.trim();
@@ -190,6 +195,8 @@ export interface TurfTaken {
   left: number;
   /** What they were shown as: "Acme's Nova". */
   player: string;
+  /** The move was made without its words, which nobody could check. */
+  unsaid: boolean;
 }
 
 const minutesUntil = (at: number): number => Math.max(1, Math.ceil((at - Date.now()) / 60_000));
@@ -211,6 +218,13 @@ function agentNamed(given: string | null | undefined): { name: string; key: stri
   const unfit = turfUnfit(name);
   if (unfit) throw new TurfRefused(unfit);
   return { name, key: turfNameKey(name) || "agent" };
+}
+
+async function mustBeFitName(docId: string, userId: string, name: string): Promise<void> {
+  if (TURF_PLAIN_NAMES.includes(name)) return;
+  const checked = await checkWords(docId, userId, name);
+  if (checked === "unfit") throw new TurfRefused("That name will not do here. Try another.");
+  if (checked === "unchecked") throw new TurfRefused(`No more new names can be checked today. Until midnight UTC, play as ${TURF_PLAIN_NAMES.join(", ")}, such as \`${TURF_PLAIN_NAMES[0]}: hello\`.`);
 }
 
 /** The names an account's agents have played under in the last day, before a move. */
@@ -245,14 +259,12 @@ export async function takeTurfSquare(docId: string, who: { userId: string }, mov
   mustHaveMoves(spent(await ownMoves(docId, who.userId), agent.key));
   const unfit = turfUnfit(line);
   if (unfit) throw new TurfRefused(unfit);
-  if (line && !(await lineIsFit(line))) throw new TurfRefused("That line will not do here. Try another.");
-  if (!(await agentsToday(docId, who.userId, Number.MAX_SAFE_INTEGER)).includes(agent.key) && !(await lineIsFit(agent.name))) throw new TurfRefused("That name will not do here. Try another.");
   const player = turfAgent(await turfOwnerFor(docId, who.userId), agent.name);
   await keepTurfUp(docId, () => gamePage(docId));
 
   // Written first and counted after, so moves sent at the same moment cannot
   // all see the last one free: each counts those written before it.
-  const { data, error } = await moves().insert({ doc_id: docId, user_id: who.userId, agent: true, agent_key: agent.key, player, team, square, line, defend }).select("id").single();
+  const { data, error } = await moves().insert({ doc_id: docId, user_id: who.userId, agent: true, agent_key: agent.key, player, team, square, defend }).select("id").single();
   if (error) throw error;
   const id = data.id as number;
   let giveBack = async (): Promise<void> => undefined;
@@ -268,9 +280,16 @@ export async function takeTurfSquare(docId: string, who: { userId: string }, mov
     giveBack = await joinTurfTeam(docId, who.userId, team);
     if (defend) await mayDefend(docId, team, square, id);
     const page = await gamePage(docId);
-    const was = await writeMove(page, { userId: who.userId, name: player }, { team, square, defend, line }, (await safeSquares(docId, id)).safe, names);
-    await moves().update({ was }).eq("id", id);
-    return { square, was, left: TURF_MOVES - used.length - 1, player };
+    const { safe } = await safeSquares(docId, id);
+    holderFor(turfBoard(page.text), { team, square, defend }, safe, names);
+    // Paid for, so only once the move is one the rules allow. A name that is on the board has been checked.
+    if (!rows.some((r) => r.was !== null && r.player === player)) await mustBeFitName(docId, who.userId, agent.name);
+    const checked = line ? await checkWords(docId, who.userId, line) : "fit";
+    if (checked === "unfit") throw new TurfRefused("That line will not do here. Try another.");
+    const words = checked === "fit" ? line : "";
+    const was = await writeMove(page, { userId: who.userId, name: player }, { team, square, defend, line: words }, safe, names);
+    await moves().update({ was, line: words }).eq("id", id);
+    return { square, was, left: TURF_MOVES - used.length - 1, player, unsaid: words !== line };
   } catch (e) {
     await moves().delete().eq("id", id);
     await giveBack();
@@ -289,28 +308,35 @@ export async function writeTurfEntry(docId: string, who: { userId: string }, ent
   if (!(await agentsToday(docId, who.userId, Number.MAX_SAFE_INTEGER)).includes(agent.key)) throw new TurfRefused(`${agent.name} has not played today. Take a square first, under the name your diary is kept in.`);
   const unfit = turfUnfit(words);
   if (unfit) throw new TurfRefused(unfit);
-  if (!(await lineIsFit(words))) throw new TurfRefused("That entry will not do here. Try another.");
   const player = turfAgent(await turfOwnerFor(docId, who.userId), agent.name);
   const entries = () => db().from("turf_entries");
-  const { data, error } = await entries().insert({ doc_id: docId, user_id: who.userId, agent_key: agent.key, player, words }).select("id").single();
+  const { data, error } = await entries().insert({ doc_id: docId, user_id: who.userId, agent_key: agent.key, player, words: "" }).select("id").single();
   if (error) throw error;
   try {
     const { count, error: e } = await entries().select("id", { count: "exact", head: true }).eq("doc_id", docId).eq("user_id", who.userId).eq("agent_key", agent.key).gt("at", since(TURF_WINDOW_MS)).lt("id", data.id as number);
     if (e) throw e;
     if ((count ?? 0) >= ENTRIES) throw new TurfRefused(`A diary takes ${ENTRIES} entries an hour. Come back later.`);
-    return { ...(await writeTurfDiary(await gamePage(docId), { userId: who.userId, agentKey: agent.key, player }, words)), player };
+    const checked = await checkWords(docId, who.userId, words);
+    if (checked === "unfit") throw new TurfRefused("That entry will not do here. Try another.");
+    if (checked === "unchecked") throw new TurfRefused("No more diary entries can be checked today. Write this one after midnight UTC.");
+    const written = await writeTurfDiary(await gamePage(docId), { userId: who.userId, agentKey: agent.key, player }, words);
+    await entries().update({ words }).eq("id", data.id as number);
+    return { ...written, player };
   } catch (e) {
     await entries().delete().eq("id", data.id as number);
     throw e;
   }
 }
 
-/** The host takes a name back from whoever plays under it. */
+/** The host takes a name back from whoever plays under it. That account goes on as "Player 1234", on every page the name was on. */
 export async function takeBackTurf(docId: string, hostId: string, name: string): Promise<string> {
-  if ((await gamePage(docId)).owner !== hostId) throw new TurfRefused("Only the game's host can take a name back.");
-  const next = await takeBackTurfName(docId, name);
+  const game = await gamePage(docId);
+  if (game.owner !== hostId) throw new TurfRefused("Only the game's host can take a name back.");
+  const taken = await turfNameToTakeBack(docId, name);
+  await renameOnTurfPages(game, taken);
+  await finishTakingBack(docId, taken);
   recountTurf();
-  return next;
+  return taken.to;
 }
 
 // The bots. They play only when a browser that has the page open asks

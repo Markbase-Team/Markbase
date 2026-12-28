@@ -49,12 +49,23 @@ create table docs.turf_pages (
 );
 create index turf_pages_page on docs.turf_pages (page);
 
+-- How many of a day's paid checks of players' words each account has used. The
+-- row without an account is everyone's together.
+create table docs.turf_checks (
+  doc_id  uuid not null references docs.documents (id) on delete cascade,
+  day     date not null,
+  user_id uuid references auth.users (id) on delete cascade,
+  used    integer not null default 1,
+  unique nulls not distinct (doc_id, day, user_id)
+);
+
+alter table docs.turf_checks enable row level security;
 alter table docs.turf_players enable row level security;
 alter table docs.turf_teams enable row level security;
 alter table docs.turf_entries enable row level security;
 alter table docs.turf_pages enable row level security;
-revoke all on table docs.turf_players, docs.turf_teams, docs.turf_entries, docs.turf_pages from public, anon, authenticated;
-grant all on table docs.turf_players, docs.turf_teams, docs.turf_entries, docs.turf_pages to service_role;
+revoke all on table docs.turf_players, docs.turf_teams, docs.turf_entries, docs.turf_pages, docs.turf_checks from public, anon, authenticated;
+grant all on table docs.turf_players, docs.turf_teams, docs.turf_entries, docs.turf_pages, docs.turf_checks to service_role;
 
 -- Which of an account's agents moved, by the name it chose (as a key); '' for the person.
 alter table docs.turf_moves add column agent_key text not null default '';
@@ -68,6 +79,22 @@ create function docs.turf_agents(game uuid, account uuid, since timestamptz, bef
 returns setof text language sql stable set search_path = '' as $$
   select distinct m.agent_key from docs.turf_moves m
    where m.doc_id = game and m.user_id = account and m.agent and m.at > since and m.id < before;
+$$;
+
+-- Count one more check, if the account and the day have one left. The rows are
+-- locked as they are counted, so checks asked for at once cannot pass a limit.
+create function docs.turf_may_check(game uuid, account uuid, own_limit integer, all_limit integer)
+returns boolean language plpgsql set search_path = '' as $$
+declare
+  today date := (now() at time zone 'UTC')::date;
+begin
+  insert into docs.turf_checks as c (doc_id, day, user_id) values (game, today, account)
+    on conflict (doc_id, day, user_id) do update set used = c.used + 1 where c.used < own_limit;
+  if not found then return false; end if;
+  insert into docs.turf_checks as c (doc_id, day, user_id) values (game, today, null)
+    on conflict (doc_id, day, user_id) do update set used = c.used + 1 where c.used < all_limit;
+  return found;
+end;
 $$;
 
 -- What a day has come to, up to a time: at every full hour, each square scores
@@ -120,5 +147,5 @@ returns json language sql stable set search_path = '' as $$
   );
 $$;
 
-revoke all on function docs.turf_agents(uuid, uuid, timestamptz, bigint), docs.turf_points(uuid, date, timestamptz, text[], text[], integer), docs.turf_events(uuid, date, text) from public, anon, authenticated;
-grant execute on function docs.turf_agents(uuid, uuid, timestamptz, bigint), docs.turf_points(uuid, date, timestamptz, text[], text[], integer), docs.turf_events(uuid, date, text) to service_role;
+revoke all on function docs.turf_agents(uuid, uuid, timestamptz, bigint), docs.turf_points(uuid, date, timestamptz, text[], text[], integer), docs.turf_events(uuid, date, text), docs.turf_may_check(uuid, uuid, integer, integer) from public, anon, authenticated;
+grant execute on function docs.turf_agents(uuid, uuid, timestamptz, bigint), docs.turf_points(uuid, date, timestamptz, text[], text[], integer), docs.turf_events(uuid, date, text), docs.turf_may_check(uuid, uuid, integer, integer) to service_role;

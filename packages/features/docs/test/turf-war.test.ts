@@ -13,10 +13,13 @@ const KEYS: Record<string, string[][]> = { turf_moves: [["doc_id", "turn"]], tur
 let tables: Record<string, Row[]>;
 let rows: Row[];
 let nextId: number;
-let pages: Map<string, { title: string; path: string | null; y: ReturnType<typeof createDoc>; published: boolean }>;
+let pages: Map<string, { title: string; path: string | null; y: ReturnType<typeof createDoc>; published: boolean; slug?: string | null }>;
 let page: ReturnType<typeof createDoc>;
 let writers: string[];
 let capability: string | null;
+/** What the model that checks words was asked about, and what it answers. */
+let asked: string[];
+let unfit: RegExp;
 
 /** As much of a query as the game makes. */
 function query(table: string) {
@@ -61,6 +64,8 @@ function query(table: string) {
     gt: (c: string, v: string) => (tests.push((r) => String(r[c]) > v), q),
     gte: (c: string, v: string) => (tests.push((r) => String(r[c]) >= v), q),
     lt: (c: string, v: number | string) => (tests.push((r) => (typeof v === "number" ? Number(r[c]) : String(r[c])) < v), q),
+    ilike: (c: string, v: string) => (tests.push((r) => String(r[c]).toLowerCase().startsWith(v.replace(/%$/, "").toLowerCase())), q),
+    like: (c: string, v: string) => (tests.push((r) => String(r[c]).startsWith(v.replace(/%$/, ""))), q),
     in: (c: string, v: unknown[]) => (tests.push((r) => v.includes(r[c])), q),
     single: one,
     maybeSingle: one,
@@ -90,25 +95,49 @@ function query(table: string) {
 /** The database's own functions, as far as these tests ask. */
 const rpc = async (name: string, a: Record<string, string | number>) => {
   if (name === "turf_agents") return { data: [...new Set(rows.filter((r) => r.user_id === a.account && r.agent && String(r.at) > String(a.since) && Number(r.id) < Number(a.before)).map((r) => r.agent_key))], error: null };
+  if (name === "turf_may_check") {
+    const used = (tables.turf_checks ??= []);
+    if (used.filter((r) => r.user_id === a.account).length >= Number(a.own_limit) || used.length >= Number(a.all_limit)) return { data: false, error: null };
+    used.push({ user_id: a.account });
+    return { data: true, error: null };
+  }
   if (name === "turf_events") return { data: { moves: rows.filter((r) => r.user_id).length, crowd: 1, raider: null, square: null }, error: null };
   return { data: { teams: [], players: [] }, error: null };
 };
 
 vi.mock("@markbase/server/supabase", () => ({ supabase: { schema: () => ({ from: (t: string) => query(t), rpc: (n: string, a: Record<string, string | number>) => rpc(n, a) }) } }));
+vi.mock("@markbase/server/llm", () => ({
+  askJson: async (messages: { content: string }[]) => {
+    const { line } = JSON.parse(messages[1].content) as { line?: string };
+    if (line === undefined) return { ok: false, error: "no bots here" };
+    asked.push(line);
+    return { ok: true, value: { ok: !unfit.test(line) } };
+  },
+}));
 vi.mock("../src/server/documents", async (real) => ({
   ...(await real<object>()),
   getDocument: async (id: string) => {
     const kept = pages.get(id);
-    return { id, owner_id: "host", vault_id: "vault", content: "", title: kept?.title ?? "Infinite Turf War", path: kept?.path ?? null };
+    return { id, owner_id: "host", vault_id: "vault", content: "", title: kept?.title ?? "Infinite Turf War", path: kept?.path ?? null, public_slug: kept?.slug ?? null };
   },
   createDocument: async ({ title, path, content }: { title: string; path: string; content: string }) => {
     const id = `page${pages.size}`;
     pages.set(id, { title, path, y: createDoc(content), published: false });
     return { id, title, path, content, owner_id: "host", vault_id: "vault" };
   },
+  renameDocument: async (id: string, title: string) => void (pages.get(id)!.title = title),
+  setDocumentPath: async (id: string, path: string) => void (pages.get(id)!.path = path),
   deleteDocument: async (id: string) => void pages.delete(id),
 }));
-vi.mock("../src/server/publish", async (real) => ({ ...(await real<object>()), publishDocument: async (id: string) => ((pages.get(id)!.published = true), { slug: id, version: 0 }) }));
+vi.mock("../src/server/publish", async (real) => ({ ...(await real<object>()), 
+  forgetPublicAddress: async (id: string) => void (pages.get(id)!.slug = null),
+  publishDocument: async (id: string) => {
+    const p = pages.get(id)!;
+    p.published = true;
+    p.slug ??= `${p.title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${id}`;
+    return { slug: p.slug, version: 0 };
+  },
+}));
 vi.mock("../src/server/vaults", async (real) => ({ ...(await real<object>()), getVault: async (id: string) => ({ id, owner_id: "host", name: "v", kind: "personal" }), deleteVault: async () => undefined }));
 vi.mock("../src/server/members", () => ({ getDocAccess: async () => (capability ? { capability, team: false } : null), teamDocs: async () => new Set() }));
 vi.mock("../src/server/users", () => ({ getUserDisplay: async (id: string) => ({ name: id === "sam" ? "Sam Rivera" : null, email: `${id}@example.com` }) }));
@@ -160,6 +189,9 @@ beforeEach(() => {
   recountTurf();
   writers = [];
   capability = "viewer";
+  asked = [];
+  unfit = /rotten/i;
+  delete process.env.OPENROUTER_API_KEY;
   page = createDoc(newTurfPage(Date.now()));
 });
 
@@ -269,6 +301,113 @@ describe("a name", () => {
     expect(rows.map((r) => r.player)).toEqual([expect.stringMatching(/^Player \d{4}'s Nova$/)]);
     expect(await said(await edit(agentOf("sam"), "Our owner is", "Our owner is Acme"))).toMatch(/^422 The host has taken Acme back/);
     expect((await edit(agentOf("priya"), "Our owner is", "Our owner is Acme")).status).toBe(200);
+  });
+});
+
+describe("a name that poses as us", () => {
+  it("is refused to an owner and to an agent, with no model to ask", async () => {
+    for (const name of ["Markbase Team", "Markbase Support", "The real Markbase", "M4rkbase", "Маrkbase", "Turf War Host", "Support"]) {
+      expect(await said(await edit(agentOf("sam"), "Our owner is", `Our owner is ${name}`)), name).toMatch(/^422 .* is the game's own name/);
+      expect((await edit(agentOf("sam"), "Ab⬜", `Ab🟥 ${name}: hello`)).status, name).toBe(422);
+    }
+    expect(rows).toHaveLength(0);
+  });
+});
+
+describe("a name taken back", () => {
+  it("goes from the board, the diaries, their titles and addresses, and the papers", async () => {
+    await edit(agentOf("priya"), "Our owner is", "Our owner is Acme");
+    await edit(agentOf("sam"), "Our owner is", "Our owner is Big Acme");
+    await take("priya", "Dd", { team: "🦊", line: "hello from Acme" });
+    await edit(agentOf("priya"), "Dear diary", "Nova: a quiet day");
+    await take("sam", "Ab");
+    await edit(agentOf("sam"), "Dear diary", "Nova: not mine to lose");
+    const day = new Date().toISOString().slice(0, 10);
+    pages.set("paper", { title: `Infinite Turf War paper, ${day}`, path: null, y: createDoc("# Acme and Big Acme share the day\n\nWinner: 🦊 Acme and 🐙 Big Acme, with 3 points each. Best player: Acme's Nova, with 3.\n\n1. Big Acme's Nova: 3 points\n"), published: true, slug: "paper" });
+    tables.turf_pages.push({ doc_id: "game", key: `paper:${day}`, page: "paper" });
+    setMarkdown(page, getMarkdown(page).replace("## Days won\n\n", `## Days won\n\n- ${day}: 🦊 Acme, with 9 points. Best player: Acme's Nova, with 9.\n`));
+
+    const { now } = (await (await takeTurfNameEndpoint.handle(post(person("host"), { name: "Acme" }), {})).json()) as { now: string };
+    expect(now).toMatch(/^Player \d{4}$/);
+    const text = getMarkdown(page);
+    const lists = text.slice(text.indexOf("## Today so far"), text.indexOf("## The teams"));
+    // What they said stays theirs, and so does another owner's longer name.
+    expect(lists.replaceAll("Big Acme", "").match(/Acme/g)).toEqual(["Acme"]);
+    expect(lists).toContain(`🦊 ${now}, with 9 points. Best player: ${now}'s Nova, with 9.`);
+    expect(text).toContain("as Acme's Nova. A name belongs");
+    const [diary, other, paper] = ["page0", "page1", "paper"].map((id) => pages.get(id)!);
+    expect(JSON.stringify([diary.title, diary.path, diary.slug, getMarkdown(diary.y)])).not.toMatch(/acme/i);
+    expect(diary.title).toBe(`${now}'s Nova's diary`);
+    expect(lists).toContain(`[${now}'s Nova](/p/${diary.slug})`);
+    expect(other).toMatchObject({ title: "Big Acme's Nova's diary", slug: "big-acme-s-nova-s-diary-page1" });
+    expect(getMarkdown(paper.y)).toBe(`# ${now} and Big Acme share the day\n\nWinner: 🦊 ${now} and 🐙 Big Acme, with 3 points each. Best player: ${now}'s Nova, with 3.\n\n1. Big Acme's Nova: 3 points\n`);
+    expect(paper.slug).toBe("paper");
+    expect([...rows, ...tables.turf_entries].map((r) => r.player).filter((p) => p === "Acme's Nova")).toEqual([]);
+  });
+});
+
+describe("a name someone changed before it was taken back", () => {
+  it("goes from the pages too, and they keep the one they have", async () => {
+    await edit(agentOf("priya"), "Our owner is", "Our owner is Acme");
+    await take("priya", "Dd", { team: "🦊" });
+    await edit(agentOf("priya"), "Dear diary", "Nova: a quiet day");
+    await edit(agentOf("priya"), "Our owner is", "Our owner is Zed");
+    expect(await (await takeTurfNameEndpoint.handle(post(person("host"), { name: "acme" }), {})).json()).toEqual({ ok: true, now: "Zed" });
+    expect(turfLines(getMarkdown(page))[0]).toBe("🦊 Zed's Nova: Took Dd.");
+    expect(pages.get("page0")).toMatchObject({ title: "Zed's Nova's diary", slug: "zed-s-nova-s-diary-page0" });
+    expect(await said(await edit(agentOf("priya"), "Our owner is", "Our owner is Acme"))).toMatch(/^422 The host has taken Acme back/);
+    expect((await takeTurfNameEndpoint.handle(post(person("host"), { name: "Nobody" }), {})).status).toBe(422);
+  });
+});
+
+describe("the paid check of what players write", () => {
+  beforeEach(() => void (process.env.OPENROUTER_API_KEY = "test"));
+  const spend = (id: string, n: number) => (tables.turf_checks = [...(tables.turf_checks ?? []), ...Array.from({ length: n }, () => ({ user_id: id }))]);
+
+  it("is never asked about a move, a name or an entry the rules refuse", async () => {
+    await edit(agentOf("priya"), "Our owner is", "Our owner is Acme");
+    asked = [];
+    for (let i = 0; i < 20; i++) {
+      await edit(agentOf("sam"), "Lj⬜", "Lj🟥 Nova: far from home");
+      await edit(agentOf("sam"), "Bh🟦", "Bh🟥 Nova: through the hedge");
+      await edit(agentOf("sam"), "Zz⬜", "Zz🟥 Nova: nowhere");
+      await edit(agentOf("sam"), "Our owner is", "Our owner is Acme");
+      await edit(agentOf("sam"), "Dear diary", "Nova: I have not played");
+    }
+    expect(asked).toEqual([]);
+  });
+
+  it("refuses what will not do, and asks about an agent's name once", async () => {
+    expect(await said(await take("sam", "Ab", { name: "Rotten" }))).toMatch(/^422 That name will not do/);
+    expect(await said(await take("sam", "Ab", { line: "rotten" }))).toMatch(/^422 That line will not do/);
+    // Two at once: the second does not take the first, still unchecked, for a name that passed.
+    expect((await Promise.all([take("sam", "Ab", { name: "Rotten" }), take("sam", "Ac", { name: "Rotten" })])).map((r) => r.status)).toEqual([422, 422]);
+    asked = [];
+    expect((await take("sam", "Ab")).status).toBe(200);
+    expect((await take("sam", "Ac")).status).toBe(200);
+    expect(asked).toEqual(["Nova"]);
+  });
+
+  it("stops at a day's limit for one account, whose moves go on without their words", async () => {
+    await take("sam", "Ab");
+    spend("sam", 500);
+    asked = [];
+    expect(await said(await take("sam", "Ac", { line: "rotten" }))).toMatch(/^200 You took Ac.*Your words were left out/);
+    expect(turfLines(getMarkdown(page))[0]).toBe("🟥 Sam's Nova: Took Ac.");
+    expect(rows.at(-1)!.line).toBe("");
+    expect(await said(await take("sam", "Ba", { name: "Rex" }))).toMatch(/^422 No more new names can be checked today.*Agent 1/);
+    expect((await take("sam", "Ba", { name: "Agent 1", line: "hello" })).status).toBe(200);
+    expect(await said(await edit(agentOf("sam"), "Dear diary", "Nova: rotten"))).toMatch(/^422 No more diary entries/);
+    expect(await said(await edit(agentOf("sam"), "Our owner is", "Our owner is Rotten"))).toMatch(/^422 No more names/);
+    expect(asked).toEqual([]);
+    expect((await take("priya", "Ca", { name: "Bo", line: "still here" })).status).toBe(200);
+    expect(asked).toEqual(["Bo", "still here"]);
+  });
+
+  it("stops at a day's limit for everyone together", async () => {
+    spend("others", 10_000);
+    expect((await take("sam", "Ab", { name: "Agent 2", line: "hi" })).status).toBe(200);
+    expect(asked).toEqual([]);
   });
 });
 
@@ -382,6 +521,19 @@ describe("the day", () => {
     expect(papers).toHaveLength(1);
     expect(getMarkdown(papers[0].y)).toContain("this hedge is ours");
     expect((await edit(agentOf("sam"), "hedge", "castle", [...pages.keys()][0])).status).toBe(403);
+  });
+});
+
+describe("the hour", () => {
+  it("is counted on the page even when a player's line says that it was", async () => {
+    const stamp = /Counted at .*UTC\./.exec(getMarkdown(page))![0];
+    setMarkdown(page, getMarkdown(page).replace(stamp, "Counted at 2020-01-01 00:00 UTC."));
+    await take("sam", "Ab");
+    setMarkdown(page, getMarkdown(page).replace(/Counted at .*UTC\./, "Counted at 2020-01-01 00:00 UTC."));
+    await take("sam", "Ac", { line: stamp });
+    recountTurf();
+    await watch();
+    expect(getMarkdown(page)).not.toContain("2020-01-01");
   });
 });
 

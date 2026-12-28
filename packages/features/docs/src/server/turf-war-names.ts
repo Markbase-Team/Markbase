@@ -1,6 +1,6 @@
-import { TURF_TEAMS, turfAgent, turfName, turfNameKept, turfNameKey, turfSignFits, turfTeamName, turfUnfit, type TurfNames } from "@markbase/shared/docs";
+import { TURF_TEAMS, turfAgent, turfName, turfNameKept, turfNameKey, turfSignFits, turfTeamName, turfUnfit, type TurfNames, type TurfRenamed } from "@markbase/shared/docs";
 import { supabase } from "@markbase/server/supabase";
-import { lineIsFit } from "./turf-war-lines";
+import { checkWords } from "./turf-war-lines";
 import { getUserDisplay } from "./users";
 
 // Who is who in Infinite Turf War: what each account is called, and the teams
@@ -52,8 +52,13 @@ export async function nameTurfOwner(docId: string, userId: string, wanted: strin
   if (unfit) throw new TurfRefused(unfit);
   if (turfNameKept(name)) throw new TurfRefused(`${name} is the game's own name. Pick another.`);
   if (now?.barred.includes(key)) throw new TurfRefused(`The host has taken ${name} back from this account. Pick another name.`);
-  if (!(await lineIsFit(name))) throw new TurfRefused("That name will not do here. Try another.");
-  if (!(await claimName(docId, userId, name))) throw new TurfRefused(`Someone else plays as ${name} already. Pick another name, or write to us if it is your company's.`);
+  const taken = new TurfRefused(`Someone else plays as ${name} already. Pick another name, or write to us if it is your company's.`);
+  const holder = await nameRow(docId, "name_key", key);
+  if (holder && holder.user_id !== userId) throw taken;
+  const checked = await checkWords(docId, userId, name);
+  if (checked === "unfit") throw new TurfRefused("That name will not do here. Try another.");
+  if (checked === "unchecked") throw new TurfRefused("No more names can be checked today. Play under the one you have, and change it after midnight UTC.");
+  if (!(await claimName(docId, userId, name))) throw taken;
   return name;
 }
 
@@ -73,24 +78,69 @@ export async function turfOwnerFor(docId: string, userId: string): Promise<strin
   }
 }
 
-/** Take a name back from the account that plays under it, for the host. That account goes on as "Player 1234". */
-export async function takeBackTurfName(docId: string, name: string): Promise<string> {
-  const row = await nameRow(docId, "name_key", turfNameKey(turfName(name)));
-  if (!row) throw new TurfRefused(`Nobody plays as ${name}.`);
-  let next = numbered();
-  while (!(await claimName(docId, row.user_id, next, { barred: [...row.barred, row.name_key] }))) next = numbered();
-  // The leaderboard names a player as their last move does.
-  const { data, error } = await db().from("turf_moves").select("id, player").eq("doc_id", docId).eq("user_id", row.user_id).order("id", { ascending: false }).limit(1000);
-  if (error) throw error;
-  const shown = new Map<string, number[]>();
-  for (const m of data as { id: number; player: string }[]) shown.set(m.player, [...(shown.get(m.player) ?? []), m.id]);
-  for (const [player, ids] of shown) {
-    if (!player.startsWith(row.name)) continue;
-    const agent = player.slice(row.name.length).replace(/^'s? /, "");
-    const { error: e } = await db().from("turf_moves").update({ player: agent ? turfAgent(next, agent) : next }).eq("doc_id", docId).in("id", ids);
-    if (e) throw e;
+/** Everything a name that is being taken back was shown on. */
+export interface TurfTakenBack extends TurfRenamed {
+  userId: string;
+  /** The days they played, whose papers may name them. */
+  days: string[];
+}
+
+/** Someone who played under a name and has changed it since: the pages they were on still say it. */
+async function playedAs(docId: string, name: string): Promise<{ row: NameRow; from: string } | null> {
+  const owned = turfAgent(name, "").trimEnd();
+  for (const table of ["turf_moves", "turf_entries"]) {
+    const { data, error } = await db().from(table).select("player, user_id").eq("doc_id", docId).not("user_id", "is", null).ilike("player", `${owned.replace(/[\\%_]/g, "\\$&")} %`).order("id", { ascending: false }).limit(1);
+    if (error) throw error;
+    const [last] = data as { player: string; user_id: string }[];
+    const row = last && (await nameRow(docId, "user_id", last.user_id));
+    if (row) return { row, from: last.player.slice(0, name.length) };
   }
-  return next;
+  return null;
+}
+
+/**
+ * Who plays under a name, or did, and what they are to be called instead:
+ * "Player 1234", or the name they have changed to by themselves.
+ */
+export async function turfNameToTakeBack(docId: string, name: string): Promise<TurfTakenBack> {
+  const wanted = turfName(name);
+  const now = await nameRow(docId, "name_key", turfNameKey(wanted));
+  const past = now || !turfNameKey(wanted) ? null : await playedAs(docId, wanted);
+  const row = now ?? past?.row;
+  if (!row) throw new TurfRefused(`Nobody plays as ${name}.`);
+  const from = past?.from ?? row.name;
+  const seen = async (table: "turf_moves" | "turf_entries") => {
+    const { data, error } = await db().from(table).select("player, at").eq("doc_id", docId).eq("user_id", row.user_id).order("id", { ascending: false }).limit(1000);
+    if (error) throw error;
+    return data as { player: string; at: string }[];
+  };
+  const [played, wrote, { owners }, all] = await Promise.all([seen("turf_moves"), seen("turf_entries"), turfTeams(docId), db().from("turf_players").select("name").eq("doc_id", docId).limit(1000)]);
+  if (all.error) throw all.error;
+  let to = past ? row.name : numbered();
+  while (!past && (await nameRow(docId, "name_key", turfNameKey(to)))) to = numbered();
+  return {
+    userId: row.user_id,
+    from,
+    to,
+    players: [...new Set([...played, ...wrote].map((r) => r.player))].filter((p) => p.startsWith(turfAgent(from, ""))),
+    sign: [...owners].find(([, id]) => id === row.user_id)?.[0] ?? null,
+    others: (all.data as { name: string }[]).map((p) => p.name).filter((n) => n !== from),
+    days: [...new Set(played.map((r) => r.at.slice(0, 10)))],
+  };
+}
+
+/** Take the name itself. Last, once it is off every page: until then the host can ask again. */
+export async function finishTakingBack(docId: string, { userId, from, to, players }: TurfTakenBack): Promise<void> {
+  // The leaderboard names a player as their last move does, and the paper as each move and entry does.
+  for (const player of players) {
+    const now = turfAgent(to, player.slice(turfAgent(from, "").length));
+    for (const table of ["turf_moves", "turf_entries"]) {
+      const { error } = await db().from(table).update({ player: now }).eq("doc_id", docId).eq("user_id", userId).eq("player", player);
+      if (error) throw error;
+    }
+  }
+  const barred = (await nameRow(docId, "user_id", userId))?.barred ?? [];
+  if (!(await claimName(docId, userId, to, { barred: [...barred, turfNameKey(from)] }))) throw new Error(`${to} was taken meanwhile`);
 }
 
 /** The teams people started, by sign, in the order they started, and what each is called: its owner's name. */

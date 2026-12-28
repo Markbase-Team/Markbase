@@ -110,7 +110,7 @@ function BoardMarks({ board, treasure, defended, names }: { board: TurfBoard; tr
   }).join("\n");
   return (
     <style>{`
-.turf-war .ProseMirror :is(td, th) { position: relative; padding: 0.3rem 0; text-align: center; font-weight: 400; background: none; white-space: nowrap; font-size: clamp(0.6rem, 2.6vw, 0.875rem); }
+.turf-war .ProseMirror :is(td, th) { position: relative; border: 1px solid var(--border); color: var(--foreground); padding: 0.3rem 0; text-align: center; font-weight: 400; background: none; white-space: nowrap; font-size: clamp(0.6rem, 2.6vw, 0.875rem); }
 .turf-war .ProseMirror :is(td, th) p { margin: 0; }
 @media (max-width: 767px) {
   .turf-war .ProseMirror > :is(h1, p) { margin-block: 0.25rem; font-size: 0.875rem; line-height: 1.4; }

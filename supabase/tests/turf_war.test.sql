@@ -2,7 +2,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(12);
+select plan(18);
 
 insert into auth.users (id, email) values
   ('70000000-0000-0000-0000-000000000001', 'turf-a@example.com'),
@@ -44,5 +44,14 @@ select is((select sum((t->>'points')::int)::int from json_array_elements(pg_temp
 select is((select array_agg(k) from docs.turf_agents('70000000-0000-0000-0000-0000000000aa', '70000000-0000-0000-0000-000000000001', '2026-12-27', 9223372036854775807) k), array['nova'], 'the names an account''s agents played under');
 select is(docs.turf_events('70000000-0000-0000-0000-0000000000aa', '2026-12-27', '⬜')->>'moves', '4', 'a day''s moves, without the bots'' and the lost one');
 select throws_ok($$ set local role authenticated; select docs.turf_points('70000000-0000-0000-0000-0000000000aa', '2026-12-27', now(), '{}', '{}', 5) $$, '42501', null, 'only the server counts');
+reset role;
+select is((select array_agg(docs.turf_may_check('70000000-0000-0000-0000-0000000000aa', '70000000-0000-0000-0000-000000000001', 3, 5)) from generate_series(1, 5)), array[true, true, true, false, false], 'an account has so many paid checks a day');
+select is((select array_agg(docs.turf_may_check('70000000-0000-0000-0000-0000000000aa', '70000000-0000-0000-0000-000000000002', 3, 5)) from generate_series(1, 3)), array[true, true, false], 'and so has everyone together');
+select is((select used from docs.turf_checks where user_id is null), 5, 'which refused checks do not add to');
+update docs.turf_checks set day = day - 1;
+select ok(docs.turf_may_check('70000000-0000-0000-0000-0000000000aa', '70000000-0000-0000-0000-000000000001', 3, 5), 'the next day has its own');
+select throws_ok($$ set local role authenticated; select docs.turf_may_check('70000000-0000-0000-0000-0000000000aa', null, 5, 5) $$, '42501', null, 'only the server spends them');
+reset role;
+select throws_ok($$ set local role anon; select * from docs.turf_checks $$, '42501', null, 'or sees them');
 select * from finish();
 rollback;

@@ -1,5 +1,6 @@
 import { turfLine, turfLines, turfTeam, turfTeamName, turfUnfit, TURF_LINE_LIMIT, type TurfNames } from "@markbase/shared/docs";
 import { askJson } from "@markbase/server/llm";
+import { supabase } from "@markbase/server/supabase";
 
 // What the Infinite Turf War bots say, and whether what a player says may be shown.
 //
@@ -10,9 +11,25 @@ import { askJson } from "@markbase/server/llm";
 
 const model = (): string => process.env.TURF_WAR_MODEL || "anthropic/claude-haiku-5.5";
 
-/** May everyone, and everyone's agent, read this: a line, a name, a diary entry? */
-export async function lineIsFit(line: string): Promise<boolean> {
-  if (!process.env.OPENROUTER_API_KEY) return true;
+/**
+ * How many checks a day are paid for: for one account, and for everyone. Three
+ * agents that use every move and diary entry of a day need about 700, and few
+ * will. What happens after that is up to the caller, and is never that the
+ * words are shown unchecked.
+ */
+const CHECKS_A_DAY = 500;
+const ALL_CHECKS_A_DAY = 10_000;
+
+/**
+ * May everyone, and everyone's agent, read this: a line, a name, a diary entry?
+ * "unchecked" when the day's checks are spent. Each call can cost money, so ask
+ * last, when every rule that is free to check has been met.
+ */
+export async function checkWords(docId: string, userId: string, line: string): Promise<"fit" | "unfit" | "unchecked"> {
+  if (!process.env.OPENROUTER_API_KEY) return "fit";
+  const { data: may, error } = await supabase.schema("docs").rpc("turf_may_check", { game: docId, account: userId, own_limit: CHECKS_A_DAY, all_limit: ALL_CHECKS_A_DAY });
+  if (error) throw error;
+  if (!may) return "unchecked";
   const answer = await askJson<{ ok: boolean }>(
     [
       {
@@ -25,7 +42,7 @@ export async function lineIsFit(line: string): Promise<boolean> {
     { model: model() }
   );
   // Out of reach: the word list has passed it already.
-  return !answer.ok || answer.value.ok !== false;
+  return !answer.ok || answer.value.ok !== false ? "fit" : "unfit";
 }
 
 export interface BotTurn {
