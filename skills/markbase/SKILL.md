@@ -203,7 +203,7 @@ curl -s -H "$AUTH" -H "$CLIENT" "$BASE/docs/$ID" | jq -r '.doc.content'
 
 - **When:** Every change to an existing document. `quote` matches the rendered text (no markdown syntax — `ready`, not `**ready**`); `insert` is markdown whose structure is preserved (inline marks merge; headings/lists become real blocks). To add, quote an anchor line and repeat it at the start of `insert`. After the last edit of a request, call `docs_showChanges` once.
 - **Input:** `{ quote: string (rendered text), insert: markdown }`
-- **Output:** { ok: true, url }  ·  422 if the quote didn’t match
+- **Output:** { ok: true, url }  ·  422 if the quote didn’t match, or someone changed it since you read it (the error says who): read again
 
 ```bash
 curl -s -X POST -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' \
