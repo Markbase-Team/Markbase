@@ -19,15 +19,23 @@ export const dollars = (amount: number): string => `$${amount.toFixed(2)}`;
 
 const dayOf = (at: Date) => at.toLocaleDateString(undefined, { month: "long", day: "numeric" });
 
-/** "Ends January 4", and to the minute once that is today or tomorrow. */
-export function endsLine(endsAt: string, now = new Date()): string {
+/** "January 4", and to the minute once that is today or tomorrow. */
+export function endsWhen(endsAt: string, now = new Date()): string {
   const end = new Date(endsAt);
   const time = end.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
   const tomorrow = new Date(now);
   tomorrow.setDate(now.getDate() + 1);
-  if (end.toDateString() === now.toDateString()) return `Ends today at ${time}`;
-  if (end.toDateString() === tomorrow.toDateString()) return `Ends tomorrow at ${time}`;
-  return `Ends ${dayOf(end)}`;
+  if (end.toDateString() === now.toDateString()) return `today at ${time}`;
+  if (end.toDateString() === tomorrow.toDateString()) return `tomorrow at ${time}`;
+  return dayOf(end);
+}
+
+export const endsLine = (endsAt: string, now?: Date): string => `Ends ${endsWhen(endsAt, now)}`;
+
+/** What an offer of a first dream says of its price. */
+export function offerLine({ left, total, ends_at }: DreamCredit, now?: Date): string {
+  const amount = left < total ? `${dollars(left)} free credit left` : `${dollars(total).replace(/\.00$/, "")} free`;
+  return `${amount} until ${endsWhen(ends_at, now)}.`;
 }
 
 /** Is it open, and nearly gone or over? */

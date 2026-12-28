@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Loader2, MoonStar } from "lucide-react";
 import { Button } from "@markbase/ui/button";
-import { creditTag, dollars, endsLine } from "./dream-credit";
+import { creditTag, offerLine } from "./dream-credit";
 import { askDream, DREAM_PROMISE, DreamDialog, type Dream } from "./dream-dialog";
 import type { VaultMeta } from "./new-vault-modal";
 import { useHasDream } from "./use-has-dream";
@@ -79,14 +79,16 @@ export function DreamRow({ vault, onFiles }: { vault: VaultMeta; /** A run ended
             <br />
             {DREAM_PROMISE[1]}
           </p>
-          <p className="text-[13px] leading-snug text-muted-foreground">It sorts your notes into linked pages, updates what&rsquo;s out of date and shows you where they disagree.</p>
+          <p className="text-[13px] leading-snug text-muted-foreground">Dream turns your scattered notes into clear, linked pages, and fixes what&rsquo;s out of date.</p>
           <Button variant="accent" size="cta" className="w-full" onClick={() => setOpen(true)}>
             <MoonStar />
-            Start my first dream
+            Organize my vault
           </Button>
           {credit && (
-            <p className="text-center text-xs text-muted-foreground">
-              {dollars(credit.left)} free credit. {endsLine(credit.ends_at)}.
+            <p className="text-center text-xs text-balance text-muted-foreground">
+              {offerLine(credit)}
+              <br />
+              No card needed.
             </p>
           )}
         </div>
