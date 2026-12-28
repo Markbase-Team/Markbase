@@ -473,7 +473,7 @@ export async function MarkbaseLanding() {
       </section>
 
       {/* The plans. /pricing shows them too, and answers questions about them. */}
-      <section id="pricing" className="scroll-mt-24 border-t border-zinc-100 bg-zinc-50 px-6 py-20 md:py-24">
+      <section id="pricing" className="scroll-mt-24 border-t border-zinc-100 px-6 py-20 md:py-24">
         <div className="mx-auto flex max-w-6xl flex-col items-center gap-10">
           <div className="flex max-w-xl flex-col items-center gap-3 text-center">
             <h2 className={`${DISPLAY} text-3xl font-semibold leading-[1.1] tracking-[-0.05em] md:text-[40px]`}>Pricing</h2>

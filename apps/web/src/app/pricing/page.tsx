@@ -53,12 +53,12 @@ export default function PricingPage() {
   return (
     <div className="flex min-h-svh flex-col bg-white text-zinc-900">
       <SiteHeader />
-      <main className="mx-auto w-full max-w-6xl flex-1 px-6 py-16">
-        <h1 className="text-4xl font-semibold tracking-tight">Pricing</h1>
-        <p className="mt-3 text-lg text-zinc-600">{PRICING_LINE}</p>
+      <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col items-center px-6 py-16 md:py-20">
+        <h1 className="text-4xl font-semibold tracking-tight md:text-5xl">Pricing</h1>
+        <p className="mt-4 mb-12 text-center text-lg text-zinc-600">{PRICING_LINE}</p>
         <h2 className="sr-only">Plans</h2>
-        <PlanCards plans={PRICING_PLANS} className="mt-10" />
-        <dl className="mt-16 grid max-w-4xl gap-x-6 gap-y-8 md:grid-cols-2">
+        <PlanCards plans={PRICING_PLANS} />
+        <dl className="mt-16 grid w-full max-w-4xl gap-x-6 gap-y-8 md:grid-cols-2">
           {QUESTIONS.map(({ q, a }) => (
             <div key={q}>
               <dt className="font-semibold">{q}</dt>

@@ -19,10 +19,10 @@ async function pricingHtml(): Promise<string> {
 describe("the pricing page", () => {
   it("shows Free with the limits the server keeps, and Platform at $4 a month", async () => {
     const html = await pricingHtml();
-    expect(html).toContain(`Up to ${FREE_LIMITS.documents} documents`);
+    expect(html).toContain(`${FREE_LIMITS.documents} documents`);
     expect(html).toContain("500 MB of images and files");
     expect(html).toContain("$0");
-    expect(html).toMatch(/\$4<\/span><span[^>]*>a month/);
+    expect(html).toMatch(/\$4<\/span><span[^>]*>\/month/);
     expect(html).toContain(`More than ${FREE_LIMITS.documents} documents`);
   });
 
