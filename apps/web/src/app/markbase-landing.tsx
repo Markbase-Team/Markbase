@@ -18,7 +18,7 @@ import { PlanCards } from "@/components/plan-cards";
 import { MARKDOWNLIST_URL } from "@/lib/listings";
 
 import { DOWNLOAD_PAGE, MAC_DOWNLOAD_URL, MAC_FIRST_OPEN_NOTE, REPO_URL } from "@markbase/shared/downloads";
-import { PRICING_PAGE } from "@markbase/shared/limits";
+import { FREE_LIMITS, PRICING_PAGE } from "@markbase/shared/limits";
 import { PRICING_LINE, PRICING_PLANS } from "@markbase/shared/pricing";
 import { COMPARISONS } from "@/lib/comparisons";
 import { latestMacVersion } from "@/lib/latest-release";
@@ -237,7 +237,7 @@ export async function MarkbaseLanding() {
           <div className="grid items-end gap-10 lg:grid-cols-12 lg:gap-8">
             <div className="flex flex-col items-start gap-6 lg:col-span-7">
               <span className="inline-flex items-center gap-2 text-sm font-medium text-zinc-600">
-                <span className="size-1.5 rounded-full bg-[#a3d100]" /> Open source · free to use
+                <span className="size-1.5 rounded-full bg-[#a3d100]" /> Open source · {FREE_LIMITS.documents} documents free
               </span>
               <h1
                 className={`${DISPLAY} max-w-2xl text-4xl font-semibold leading-[1.06] tracking-[-0.05em] text-balance md:text-6xl`}
@@ -258,8 +258,9 @@ export async function MarkbaseLanding() {
             <div className="flex flex-col items-start gap-4 lg:col-span-5">
               <DocWithComment />
               <p className="mt-6 max-w-sm text-sm leading-relaxed text-zinc-600">
-                One markdown folder for people and agents. Claude, Cursor or Codex read it, edit the exact
-                passage you name, and comment on the line. Every change is a version.
+                One markdown folder for people and agents. You write in a WYSIWYG editor. Claude, Cursor or
+                Codex read the same files, edit the exact passage you name, and comment on the line. Every
+                change is a version.
               </p>
               <a href={REPO_URL} className="inline-flex items-center gap-2 text-sm text-zinc-600 transition hover:text-zinc-900">
                 <GitFork className="size-3.5 text-zinc-900" /> Open source under Markbase-Team on GitHub
@@ -401,7 +402,7 @@ export async function MarkbaseLanding() {
             <Step
               n="01"
               title="Write a document"
-              body="Sign in and write in a markdown editor, or mount a folder you already have on your Mac."
+              body="Sign in and write in a WYSIWYG markdown editor, or mount a folder you already have on your Mac."
             >
               <div className="flex flex-col gap-2">
                 <Eyebrow>New document</Eyebrow>
@@ -540,7 +541,7 @@ export async function MarkbaseLanding() {
               Bring your team and its agents into one document
             </h2>
             <p className="text-base leading-relaxed text-zinc-600">
-              Free to start. Works with the agent you already use.
+              Your first {FREE_LIMITS.documents} documents are free. Works with the agent you already use.
             </p>
             <div className="mt-1 flex flex-wrap justify-center gap-3">
               <Link href="/login" className={ghostBtn}>
