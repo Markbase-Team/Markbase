@@ -36,7 +36,7 @@ describe("the pricing page", () => {
     expect(html).toContain("500 MB of images and files");
     expect(html).toContain("$0");
     expect(html).toMatch(/\$4<\/span><span[^>]*>\/month/);
-    expect(html).toContain("Unlimited documents");
+    for (const item of ["Unlimited documents", "Unlimited images and files", "Files up to 25 MB each"]) expect(html).toContain(item);
   });
 
   it("starts the free plan at sign-in, and asks for the paid one by email", async () => {
@@ -85,6 +85,14 @@ describe("the landing page", () => {
     const plans = (from: string) => [...from.matchAll(/<h3[^>]*>[^<]*<\/h3>.*?<\/ul>/g)].map((m) => m[0]);
     expect(plans(section)).toHaveLength(2);
     expect(plans(section)).toEqual(plans(await pricingHtml()));
+  });
+});
+
+describe("the editor", () => {
+  it("is called WYSIWYG on the landing page and in the free plan", async () => {
+    const { MarkbaseLanding } = await import("@/app/markbase-landing");
+    expect(renderToStaticMarkup(await MarkbaseLanding())).toContain("You write in a WYSIWYG editor.");
+    expect(await pricingHtml()).toContain("WYSIWYG markdown editor");
   });
 });
 

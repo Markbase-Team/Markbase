@@ -67,8 +67,7 @@ const megabytes = (bytes: number): string => `${count(Math.ceil(bytes / (1024 * 
 const megabytesUsed = (bytes: number): string => `${count(Math.floor(bytes / (1024 * 1024)))} MB`;
 const refusal = (limit: LimitKind, error: string): LimitRefusal => ({ error, code: "limit", limit });
 
-const ASK = `ask us for more at ${LIMITS_CONTACT}`;
-/** For documents there is a plan with more of them. */
+/** The paid plans have no limit on documents, or on images and files. */
 const PLANS = `see our plans at ${PRICING_URL}`;
 /** Whose limit it is: the vault's owner's, who in a team's vault may be someone else. */
 const holder = (own: boolean) => (own ? { has: "You have", whose: "your" } : { has: "This vault's owner has", whose: "their" });
@@ -82,7 +81,7 @@ export function storageRefusal(held: number, own = true): LimitRefusal {
   const { whose } = holder(own);
   return refusal(
     "storage",
-    `There's no room for this file: ${megabytesUsed(held)} of ${whose} ${megabytes(FREE_LIMITS.storageBytes)} for images and files is used. Upload a smaller one or ${ASK}. Everything already there keeps working.`
+    `There's no room for this file: ${megabytesUsed(held)} of ${whose} ${megabytes(FREE_LIMITS.storageBytes)} for images and files is used. Upload a smaller one or ${PLANS}. Everything already there keeps working.`
   );
 }
 
@@ -107,7 +106,7 @@ export function documentsNotice(held: number, own = true): string | null {
 /** The same for images and files. */
 export function storageNotice(held: number, own = true): string | null {
   if (held < FREE_LIMITS.storageBytes * NEARLY) return null;
-  return `${holder(own).has} used ${megabytesUsed(held)} of ${megabytes(FREE_LIMITS.storageBytes)} for images and files. To go past that, ${ASK}.`;
+  return `${holder(own).has} used ${megabytesUsed(held)} of ${megabytes(FREE_LIMITS.storageBytes)} for images and files. To go past that, ${PLANS}.`;
 }
 
 /** The refusal in an API answer's body, or null when it says something else. */

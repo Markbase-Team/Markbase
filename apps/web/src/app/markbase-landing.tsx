@@ -258,8 +258,9 @@ export async function MarkbaseLanding() {
             <div className="flex flex-col items-start gap-4 lg:col-span-5">
               <DocWithComment />
               <p className="mt-6 max-w-sm text-sm leading-relaxed text-zinc-600">
-                One markdown folder for people and agents. Claude, Cursor or Codex read it, edit the exact
-                passage you name, and comment on the line. Every change is a version.
+                One markdown folder for people and agents. You write in a WYSIWYG editor. Claude, Cursor or
+                Codex read the same files, edit the exact passage you name, and comment on the line. Every
+                change is a version.
               </p>
               <a href={REPO_URL} className="inline-flex items-center gap-2 text-sm text-zinc-600 transition hover:text-zinc-900">
                 <GitFork className="size-3.5 text-zinc-900" /> Open source under Markbase-Team on GitHub
@@ -401,7 +402,7 @@ export async function MarkbaseLanding() {
             <Step
               n="01"
               title="Write a document"
-              body="Sign in and write in a markdown editor, or mount a folder you already have on your Mac."
+              body="Sign in and write in a WYSIWYG markdown editor, or mount a folder you already have on your Mac."
             >
               <div className="flex flex-col gap-2">
                 <Eyebrow>New document</Eyebrow>
