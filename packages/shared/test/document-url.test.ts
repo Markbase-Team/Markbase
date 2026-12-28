@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { documentIdFromPath, documentPath, documentUrl, SHARED_SCOPE } from "../src/document-url";
+import { documentIdFromPath, documentIdFromUrl, documentPath, documentUrl, SHARED_SCOPE } from "../src/document-url";
 
 describe("where a document opens", () => {
   it("is a path under the documents surface, focused on a vault when one is named", () => {
@@ -19,5 +19,14 @@ describe("where a document opens", () => {
     expect(documentIdFromPath("/dashboard/documents")).toBeNull();
     expect(documentIdFromPath("/docs/d1")).toBeNull();
     expect(documentIdFromPath("/")).toBeNull();
+  });
+});
+
+describe("documentIdFromUrl", () => {
+  it("is the way back from documentUrl, on this instance only", () => {
+    expect(documentIdFromUrl(documentUrl("https://markbase.so", "d1", "v1"), "https://markbase.so/")).toBe("d1");
+    expect(documentIdFromUrl("https://team.example.com/dashboard/documents/d1", "https://markbase.so")).toBeNull();
+    expect(documentIdFromUrl("https://markbase.so/p/a-page", "https://markbase.so")).toBeNull();
+    expect(documentIdFromUrl("notes.md", "https://markbase.so")).toBeNull();
   });
 });

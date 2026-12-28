@@ -69,8 +69,8 @@ import { basename, dirname, extname, join, relative, resolve, sep } from "node:p
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { SUPABASE_KEY_DEFAULT, SUPABASE_URL_DEFAULT } from "./supabase-defaults";
 import { fillSupabaseOrigin } from "./page-policy";
-import { documentPath } from "@markbase/shared/document-url";
-import { DEFAULT_APP_URL, parseConnectLink, parseOpenLink } from "@markbase/shared/instance";
+import { documentIdFromUrl, documentPath } from "@markbase/shared/document-url";
+import { DEFAULT_APP_URL, openDocLink, parseConnectLink, parseOpenLink } from "@markbase/shared/instance";
 import { connectToInstance, instanceStatus, type InstanceStatus } from "./instance";
 import {
   awaitDeviceAuth,
@@ -2418,13 +2418,15 @@ function createWindow(initialUrl?: string): void {
     if (url.includes("/login") && !url.includes("cli-auth") && !signInAttempt) void signIn();
   });
 
-  // window.open always goes to the system browser — never a new embedded window.
+  // window.open goes to the system browser — never a new embedded window — unless
+  // it names a document on this instance, which this app shows itself.
   // The Google button opens ${APP_URL}/auth/google (an APP_URL path!) there on
   // purpose: the whole OAuth, including PKCE's code_verifier, has to run in one
   // browser, and that browser must be the system one where Google will render.
-  // So we can't special-case by origin; any window.open is a "send to the browser"
-  // intent in this app.
+  // So we can't special-case by origin; any other window.open is a "send to the
+  // browser" intent in this app.
   win.webContents.setWindowOpenHandler(({ url }) => {
+    if (openInstanceDocument(url)) return { action: "deny" };
     if (/^https?:/.test(url)) shell.openExternal(url);
     return { action: "deny" };
   });
@@ -2473,6 +2475,12 @@ function createWindow(initialUrl?: string): void {
       }
       if (from && from.origin === new URL(APP_URL).origin) void handleConnectLink(url);
       else logVault(`link ignored (not from the instance's pages): ${url}`);
+      return;
+    }
+    // From one of the app's own pages, a link to a document on the site would
+    // replace the app with the website. The site's sign-in pages may go there.
+    if (win.webContents.getURL().startsWith(`${HOME_ORIGIN}/`) && openInstanceDocument(url)) {
+      e.preventDefault();
       return;
     }
     if (ours(url)) return;
@@ -3306,6 +3314,18 @@ async function handleOpenLink(raw: string): Promise<void> {
   createWindow(url);
 }
 
+/**
+ * Show a full link to a document on this instance in the app rather than in a
+ * browser. False when `url` is anything else. The editor opens its own links in
+ * a tab; this is for the rest: a file's window, the agent chat, a middle-click.
+ */
+function openInstanceDocument(url: string): boolean {
+  const docId = documentIdFromUrl(url, APP_URL);
+  if (!docId) return false;
+  void handleOpenLink(openDocLink(APP_URL, docId));
+  return true;
+}
+
 /** A markbase:// link the OS handed over: open a document, or join an instance. */
 function handleLink(raw: string): Promise<void> {
   return parseOpenLink(raw) ? handleOpenLink(raw) : handleConnectLink(raw);
@@ -3458,6 +3478,7 @@ function registerClaudeAuthIpc(): void {
   ipcMain.on("markbase:open-external", (_e, arg: { url: string }) => {
     switch (externalLinkRoute(arg.url)) {
       case "web":
+        if (openInstanceDocument(arg.url)) return;
         void shell.openExternal(arg.url);
         return;
       // A `file://` link to something on this Mac. A vault holds notes ABOUT

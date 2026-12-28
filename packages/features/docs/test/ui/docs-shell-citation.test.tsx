@@ -54,7 +54,7 @@ beforeEach(() => {
       const url = new URL(input, "http://localhost");
       const doc = /^\/api\/v1\/docs\/(d\d)$/.exec(url.pathname)?.[1];
       const body = doc
-        ? { doc: { id: doc, title: doc, doc_json: { type: "doc", content: [] }, version: 1, content: "" }, capability: "editor", tabs: [{ id: doc, position: 0 }] }
+        ? { doc: { id: doc, title: `Title of ${doc}`, doc_json: { type: "doc", content: [] }, version: 1, content: "" }, capability: "editor", tabs: [{ id: doc, position: 0 }] }
         : url.pathname === "/api/v1/docs" && url.searchParams.get("vault") === "v2"
           ? { docs: [{ id: "d5", path: "infra/gpus.md", title: "GPU machines" }, { id: "d7", path: "ops.md", title: "Ops" }] }
           : url.pathname === "/api/v1/vaults"
@@ -115,5 +115,10 @@ describe("a citation clicked in a document view", () => {
     await new Promise((r) => setTimeout(r, 20));
     expect(window.location.pathname).toBe("/dashboard/documents/d5");
     expect(jumps).toHaveLength(2);
+
+    // A document's own path opens it though this vault does not list it, under its own title.
+    act(() => views.at(-1)!.onOpenWikiLink!("/dashboard/documents/d9", "new"));
+    await waitFor(() => expect(window.location.pathname).toBe("/dashboard/documents/d9"));
+    await findByText("Title of d9");
   });
 });

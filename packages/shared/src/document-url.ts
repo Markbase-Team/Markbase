@@ -28,6 +28,16 @@ export function documentUrl(appUrl: string, docId: string, vault: string | null 
   return `${normalizeInstanceUrl(appUrl)}${documentPath(docId, vault)}`;
 }
 
+/** The document a full link opens on this instance, or null for any other address: the way back from `documentUrl`. */
+export function documentIdFromUrl(url: string, appUrl: string): string | null {
+  try {
+    const { origin, pathname } = new URL(url);
+    return origin === normalizeInstanceUrl(appUrl) ? documentIdFromPath(pathname) : null;
+  } catch {
+    return null;
+  }
+}
+
 /** The path an invite to a vault opens at. */
 export const vaultInvitePath = (token: string): string => `/v/${encodeURIComponent(token)}`;
 
