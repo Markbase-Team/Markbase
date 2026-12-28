@@ -65,6 +65,7 @@ describe("the pricing page with dreams on", () => {
     expect([...html.matchAll(/<th scope="col"[^>]*>([^<]*)/g)].map((m) => m[1])).toEqual(names);
     expect(html).toContain("$25 of dreams to try, for 7 days");
     expect(html).toContain(`${DREAMED_A_MONTH.pro} documents dreamed a month`);
+    expect(html).toMatch(/\$15<\/span><span[^>]*>\/month/);
     expect(html).toMatch(/\$20<\/span><span[^>]*>\/person\/month/);
     expect(html).toContain("subject=Markbase%20Team%20plan");
   });
