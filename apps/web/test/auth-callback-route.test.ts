@@ -26,7 +26,12 @@ describe("GET /auth/callback", () => {
     expect(exchangeCodeForSession).not.toHaveBeenCalled();
   });
 
-  it.each(["", "&type=recovery"])("reads any other token hash as the desktop app's magic link (%s)", async (type) => {
+  it("opens the new password page from a reset link", async () => {
+    expect(await visit("next=%2Freset-password&token_hash=h3&type=recovery")).toBe("https://markbase.so/reset-password");
+    expect(verifyOtp).toHaveBeenCalledWith({ type: "recovery", token_hash: "h3" });
+  });
+
+  it.each(["", "&type=invite"])("reads any other token hash as the desktop app's magic link (%s)", async (type) => {
     await visit(`next=%2Fdashboard&token_hash=h2${type}`);
     expect(verifyOtp).toHaveBeenCalledWith({ type: "magiclink", token_hash: "h2" });
   });
