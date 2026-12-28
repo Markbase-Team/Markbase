@@ -1,4 +1,4 @@
-import { revisionsOf } from "@markbase/shared/docs";
+import { revisionsOf, setMarkdown } from "@markbase/shared/docs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -231,6 +231,30 @@ describe.skipIf(!URL_ || !KEY)("a vault's runs, findings and pages (live)", () =
       finish(next, {});
       runs.get(next)!.result = { pages: [], findings: [], failed: [], settled: ["f1", "unheard-of"], done: [dev.docs.A], endedBy: "limit" };
       expect((await dev.read(next)).body).toMatchObject({ status: "completed", ended_by: "limit", error: expect.any(String), findings: { new: 0, resolved: 1 } });
+      expect((await dev.at(H.listFindingsEndpoint)).body.findings.map((f: { id: string }) => f.id)).toEqual(["f2"]);
+    } finally {
+      await putBack();
+    }
+  }, 60_000);
+
+  it("closes a conflict an agent was through with once someone has rewritten a side of it, and no other", async () => {
+    const dev = await developer({ A: "fact 1 is one.\n\nfact 2 is one.", B: "fact 1 is two.\n\nfact 2 is two." });
+    const putBack = await unlimitedDreams(admin, dev.ownerId);
+    try {
+      const { id: run } = (await dev.start()).body;
+      const findings = [1, 2].map((i) => ({ id: `f${i}`, kind: "conflict" as const, action: "change" as const, reason: "They differ.", targets: [passage(dev.docs.A, `fact ${i} is one.`), passage(dev.docs.B, `fact ${i} is two.`)], evidence: [] }));
+      finish(run, { findings });
+      await dev.read(run);
+      await S.editDocCrdt(dev.docs.A, "", { actor: { kind: "user", userId: dev.ownerId, name: "Person" } }, (doc) => setMarkdown(doc, "fact 1 is two.\n\nfact 2 is one."));
+      const again = async (done: string[]) => {
+        const { id } = (await dev.start()).body;
+        finish(id, {});
+        runs.get(id)!.result = { pages: [], findings: [], failed: [], settled: [], done, endedBy: null };
+        return (await dev.read(id)).body.findings;
+      };
+      // Not through with the document: whether they still disagree is not known.
+      expect(await again([])).toEqual({ new: 0, resolved: 0 });
+      expect(await again([dev.docs.A])).toEqual({ new: 0, resolved: 1 });
       expect((await dev.at(H.listFindingsEndpoint)).body.findings.map((f: { id: string }) => f.id)).toEqual(["f2"]);
     } finally {
       await putBack();
