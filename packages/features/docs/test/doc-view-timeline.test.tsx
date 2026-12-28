@@ -211,10 +211,10 @@ describe("DocView and the timeline", () => {
     expect(quoteJump.holds("d1")).toBe(true);
     expect(quoteJump.holds("d2")).toBe(false);
     expect(quoteJump.jump("d1", "Restart the worker.")).toBe(true);
-    expect(scrollToQuote).toHaveBeenCalledWith("Restart the worker.");
-    expect(quoteJump.jump("d9", "q")).toBe(false);
+    expect(scrollToQuote).toHaveBeenCalledWith("Restart the worker.", { caret: true });
+    expect(quoteJump.jump("d9", "q")).toBeNull();
     // A quote's markdown is taken off: the editor looks for the words as they read.
     quoteJump.jump("d1", "Restart **the** `worker`.");
-    expect(scrollToQuote).toHaveBeenLastCalledWith("Restart the worker.");
+    expect(scrollToQuote).toHaveBeenLastCalledWith("Restart the worker.", { caret: true });
   });
 });

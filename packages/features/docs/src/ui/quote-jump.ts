@@ -40,24 +40,30 @@ export function requestQuoteJump(jump: QuoteJump): void {
 /** How long a view keeps trying while its document loads: every RETRY_MS, TRIES times. */
 export const RETRY_MS = 250;
 export const TRIES = 24;
+/** How many of those a document on screen gets to have the words: what is saved can come in just after it opens. */
+export const TRIES_ON_SCREEN = 8;
 
 /**
  * Serve the jumps for the documents this view holds. `jump` scrolls to the
- * quote and says whether it found it; while it does not (the editor is still
- * loading, or the view is not yet on screen) it is tried again for a while.
+ * quote and says whether it found it, or null while the document is not on
+ * screen. It is tried again for a while, and `onMissing` told when the document
+ * is there and the words are not: they have been changed since.
  */
-export function useQuoteJump(holds: (docId: string) => boolean, jump: (docId: string, quote: string) => boolean): void {
+export function useQuoteJump(holds: (docId: string) => boolean, jump: (docId: string, quote: string) => boolean | null, onMissing?: () => void): void {
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | null = null;
-    const attempt = (left: number) => {
+    const attempt = (left: number, misses = 0) => {
       timer = null;
       const want = pending;
       if (!want || !holds(want.docId)) return;
-      if (jump(want.docId, want.quote) || left <= 1) {
+      const found = jump(want.docId, want.quote);
+      const missed = found === false ? misses + 1 : 0;
+      if (found || missed >= TRIES_ON_SCREEN || left <= 1) {
         pending = null;
+        if (found === false) onMissing?.();
         return;
       }
-      timer = setTimeout(() => attempt(left - 1), RETRY_MS);
+      timer = setTimeout(() => attempt(left - 1, missed), RETRY_MS);
     };
     const start = () => {
       if (timer) clearTimeout(timer);
@@ -70,5 +76,5 @@ export function useQuoteJump(holds: (docId: string) => boolean, jump: (docId: st
       listeners.delete(start);
       if (timer) clearTimeout(timer);
     };
-  }, [holds, jump]);
+  }, [holds, jump, onMissing]);
 }

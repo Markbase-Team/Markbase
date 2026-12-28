@@ -121,7 +121,9 @@ describe("a citation clicked in a document view", () => {
     expect(jumps.at(-1)).toEqual({ docId: "d5", quote: "q2" });
 
     act(() => void views.at(-1)!.onOpenWikiLink!("nowhere.md", "current", "q"));
-    await waitFor(() => expect(said).toEqual(['No document called "nowhere.md" here.']));
+    await waitFor(() => expect(said).toEqual(["The document this came from is not in this vault anymore."]));
+    act(() => void views.at(-1)!.onOpenWikiLink!("nowhere", "current"));
+    await waitFor(() => expect(said.at(-1)).toBe('No document called "nowhere" here.'));
     expect(window.location.pathname).toBe("/dashboard/documents/d5");
     expect(jumps).toHaveLength(2);
 
