@@ -45,7 +45,7 @@ export const PLATFORM_PLAN: PricingPlan = {
   price: 4,
   summary: "For bigger vaults",
   adds: "Free",
-  includes: [`More than ${documents} documents`],
+  includes: ["Unlimited documents"],
 };
 
 /** What anyone can have today, in the order shown. */
@@ -86,7 +86,6 @@ export function plansWithDreams(credit: number): PricingPlan[] {
         `Team vaults, from ${TEAM_MIN_PEOPLE} people`,
         "Private files for each person",
         `${DREAMED_A_MONTH.team} dreamed docs a month per person`,
-        "No document limit",
         "One bill",
         "Free viewers",
       ],
@@ -96,9 +95,8 @@ export function plansWithDreams(credit: number): PricingPlan[] {
 
 /** What differs between the plans with dreams, a row each: a cell for each plan, in their order. */
 export function planComparison(credit: number): { label: string; cells: (string | boolean)[] }[] {
-  const more = `More than ${documents}`;
   return [
-    { label: "Documents", cells: [documents, more, more, "No limit"] },
+    { label: "Documents", cells: [documents, "Unlimited", "Unlimited", "Unlimited"] },
     { label: "Dreamed docs", cells: [`$${credit}, for ${DREAM_CREDIT_DAYS} days`, false, `${DREAMED_A_MONTH.pro} a month`, `${DREAMED_A_MONTH.team} a month per person`] },
     { label: "Team vaults", cells: [false, false, false, `From ${TEAM_MIN_PEOPLE} people`] },
     { label: "Private files for each person", cells: [false, false, false, true] },

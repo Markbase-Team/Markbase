@@ -36,7 +36,7 @@ describe("the pricing page", () => {
     expect(html).toContain("500 MB of images and files");
     expect(html).toContain("$0");
     expect(html).toMatch(/\$4<\/span><span[^>]*>\/month/);
-    expect(html).toContain(`More than ${FREE_LIMITS.documents} documents`);
+    expect(html).toContain("Unlimited documents");
   });
 
   it("starts the free plan at sign-in, and asks for the paid one by email", async () => {
