@@ -1,10 +1,11 @@
 import { answerFailure } from "@markbase/shared/failure";
 import { callerFromHeaders } from "@markbase/shared/auth";
 import { accountOf, applyAnchoredEdit, DRAFT_LIMIT, setMarkdown, versionCreditText, versionText } from "@markbase/shared/docs";
-import { editDocCrdt, lastReadBy, playWelcomeEdit, showAgent, versionCredit, withVersion } from "../server";
+import { atLeast, editDocCrdt, isTurfWar, lastReadBy, playWelcomeEdit, showAgent, versionCredit, withVersion } from "../server";
 import { endpoint } from "./define";
 import { docLink } from "./doc-link";
 import { json } from "./respond";
+import { agentTurfEdit } from "./turf-war";
 
 // The write paths into a document's CRDT besides a snapshot (crdt.ts): replace
 // a quoted passage, or make a past version the head.
@@ -46,6 +47,15 @@ export const editDocEndpoint = endpoint({
   const quote = body.quote;
   const insert = body.insert;
 
+  // On the game's page an edit is a move, and anyone who can read it may make one.
+  if (isTurfWar(id)) {
+    const answer = await agentTurfEdit(req, auth, quote, insert);
+    if (answer) return answer;
+    if (!atLeast(auth.capability, "editor")) {
+      return json({ error: "On this page an edit is a move: quote a square as it stands (`Cf⬜`) and insert it with your team's sign, your name and a line if you like (`Cf🟦 Nova: hello`). \"How agents play\" on the page has the others." }, 422);
+    }
+  }
+
   // Said while the edit is being saved, so a reader's eye is at the passage when it changes.
   const shown = showAgent(id, auth, "writing", { quote });
   try {
@@ -73,7 +83,7 @@ export const editDocEndpoint = endpoint({
     return answerFailure("docs_editDoc", e, { expected: { matching: /anchor not found/i, status: 422 } });
   }
   return json({ ok: true, url: docLink(req, accountOf(auth.actor), auth.doc, auth.team) });
-});
+}, { has: isTurfWar, need: "viewer" });
 
 // POST — an agent says what it is doing between a read and an edit, which
 // nothing else can tell. It goes to whoever has the document open and is

@@ -31,6 +31,12 @@ describe("where an agent's edit landed", () => {
     expect(places.map((p) => [p.who, read(third, p).trim()])).toEqual([["A", "more"], ["B", "and a half"]]);
   });
 
+  it("is a place for each passage one edit changed, and not what is between them", () => {
+    const after = "one more\n\ntwo\n\nthree more\n";
+    const places = placesOf([edit("A", "one\n\ntwo\n\nthree\n", after)], markdownToDoc(after));
+    expect(places.map((p) => [p.who, read(after, p).trim()])).toEqual([["A", "more"], ["A", "more"]]);
+  });
+
   it("allows for what the reader typed since", () => {
     const after = "one\n\ntwo more\n";
     const shown = "typing here one\n\ntwo more\n";
@@ -85,6 +91,19 @@ describe("an agent's edit in the editor", () => {
     expect(ink()).toContain("two whole words");
     vi.advanceTimersByTime(6_000);
     expect(ink()).toBe("");
+  });
+
+  it("is typed out at its own pace while the ink of an edit before it dries", () => {
+    arrives("First line. Said.\n\n- one\n", "Ada");
+    vi.advanceTimersByTime(2_000);
+    arrives("First line. Said.\n\n- one, and a good deal more was said after it\n", "Linus");
+    vi.advanceTimersByTime(400);
+    const partly = hidden().length;
+    expect(partly).toBeGreaterThan(0);
+    vi.advanceTimersByTime(200);
+    expect(hidden().length).toBeLessThan(partly);
+    vi.advanceTimersByTime(1_000);
+    expect(hidden()).toBe("");
   });
 
   it("keeps its ink to itself when two edits around it arrive in one update", () => {

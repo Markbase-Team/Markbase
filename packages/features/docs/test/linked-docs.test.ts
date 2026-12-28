@@ -42,7 +42,7 @@ vi.mock("../src/handlers/actor", () => ({
   accountActor: vi.fn(),
 }));
 
-const { linkedDocs } = await import("../src/server/linked-docs");
+const { linkedDocs, namedInWikiLinks } = await import("../src/server/linked-docs");
 const { linkedDocsEndpoint } = await import("../src/handlers/linked-docs");
 
 const all = { side: null, search: "", skip: 0, most: 50 } as const;
@@ -61,6 +61,16 @@ beforeEach(() => {
     row("retro", "Retro", "See [the plan](Plan.md).", { updated_at: "2026-12-04T00:00:00Z", path: null }),
     row("talk", "Talk", "The Plan, named but not linked."),
   ];
+});
+
+describe("namedInWikiLinks", () => {
+  it("finds the documents by file name, for one person, and reads no vault without a link", async () => {
+    rows.push(row("dream", "Pricing and billing", "", { path: "dream/birchwood-pricing.md" }));
+    expect(await namedInWikiLinks("[[birchwood-pricing]] [[Nowhere]] [x](Plan.md)", "v1", "u1")).toEqual([{ name: "birchwood-pricing", id: "dream", title: "Pricing and billing" }]);
+    expect(asked).toEqual([{ me: "u1", vault: "v1" }]);
+    expect([await namedInWikiLinks("[x](Plan.md)", "v1", "u1"), await namedInWikiLinks("[[Plan]]", null, "u1")]).toEqual([[], []]);
+    expect(asked).toHaveLength(1);
+  });
 });
 
 describe("linkedDocs", () => {
