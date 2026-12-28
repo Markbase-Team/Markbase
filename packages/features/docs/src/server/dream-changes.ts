@@ -60,6 +60,39 @@ export async function doneWithChanges(vaultId: string, failed: readonly string[]
   return data.map((row) => row.doc_id as string);
 }
 
+/** A document's place on the list, before the dream corrects it. Null: a person changed it since the run began, so it stays for the next run whatever the dream does. */
+export interface ListedAt {
+  seq: number | null;
+}
+
+/** Ask after reading the document's row: an edit in between is then in the text the dream changes, and not in the row. */
+export async function listedAt(vaultId: string, docId: string): Promise<ListedAt | null> {
+  const row = await placeOf(vaultId, docId);
+  if (!row) return { seq: null };
+  return row.taken === row.seq ? { seq: row.seq } : null;
+}
+
+async function placeOf(vaultId: string, docId: string): Promise<{ seq: number; taken: number | null } | null> {
+  const { data, error } = await db().from(TABLE).select("seq, taken").eq("vault_id", vaultId).eq("doc_id", docId).maybeSingle();
+  if (error) throw error;
+  return data;
+}
+
+/**
+ * The dream's own correction of a document is no news to the next run: put the
+ * document back where it was on the list. `same` reads the row again and says
+ * whether it holds the dream's text and nothing else. It is asked after the
+ * number is read, and the list changes only while it has that number, so a
+ * person's edit at any moment keeps the document on the list.
+ */
+export async function forgetOwnEdit(vaultId: string, docId: string, before: ListedAt, same: () => Promise<boolean>): Promise<void> {
+  const now = await placeOf(vaultId, docId);
+  if (!now || now.seq === before.seq || !(await same())) return;
+  const change = before.seq === null ? db().from(TABLE).delete() : db().from(TABLE).update({ taken: now.seq });
+  const { error } = await change.eq("vault_id", vaultId).eq("doc_id", docId).eq("seq", now.seq);
+  if (error) throw error;
+}
+
 /** What the dream just wrote to its own pages is no news to the next run. What a person changed in them (`edited`) is. */
 export async function forgetOwnChanges(vaultId: string, edited: readonly string[]): Promise<void> {
   let own = db().from(TABLE).delete().eq("vault_id", vaultId).not("page_id", "is", null);
