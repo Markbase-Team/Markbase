@@ -46,6 +46,12 @@ function parseLoose<T>(content: string): T | null {
   return null;
 }
 
+/** What the provider said was wrong, in its own words, for the log. */
+async function saidWrong(res: Response): Promise<string> {
+  const body = await res.text().catch(() => "");
+  return `${res.status} ${parseLoose<OpenRouterResponse>(body)?.error?.message ?? ""}`.trim().slice(0, 300);
+}
+
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /**
@@ -53,9 +59,10 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
  * missing or the provider will not take it (or the account is out of credit),
  * so asking again changes nothing until someone fixes it. "unreachable": the
  * provider could not be reached or kept failing. "no_answer": it was reached
- * and this question got nothing usable back.
+ * and this question got nothing usable back. `detail` is the status and the
+ * provider's own words, for the caller's log.
  */
-export type ModelAnswer<T> = { ok: true; value: T } | { ok: false; why: "refused" | "unreachable" | "no_answer" };
+export type ModelAnswer<T> = { ok: true; value: T } | { ok: false; why: "refused" | "unreachable" | "no_answer"; detail: string };
 
 /** The statuses that are about the key or the account, not about the question. */
 const REFUSED = new Set([401, 402, 403]);
@@ -69,10 +76,11 @@ const REFUSED = new Set([401, 402, 403]);
 // temperature: some take no other.
 export async function askJson<T>(messages: ChatMessage[], asked: { model?: string } = {}): Promise<ModelAnswer<T>> {
   const apiKey = process.env.OPENROUTER_API_KEY;
-  if (!apiKey) return { ok: false, why: "refused" };
+  if (!apiKey) return { ok: false, why: "refused", detail: "OPENROUTER_API_KEY is not set" };
   const model = asked.model || process.env.OPENROUTER_MODEL || DEFAULT_MODEL;
 
   let why: "unreachable" | "no_answer" = "unreachable";
+  let detail = "";
   const ATTEMPTS = 3;
   for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
     if (attempt > 0) await sleep(300 * attempt);
@@ -92,17 +100,19 @@ export async function askJson<T>(messages: ChatMessage[], asked: { model?: strin
           response_format: { type: "json_object" },
         }),
       });
-    } catch {
+    } catch (e) {
       why = "unreachable";
+      detail = e instanceof Error ? e.message : "network error";
       continue; // network error — retry
     }
 
     if (res.status === 429 || res.status >= 500) {
       why = "unreachable";
+      detail = await saidWrong(res);
       continue; // transient — retry
     }
-    if (REFUSED.has(res.status)) return { ok: false, why: "refused" };
-    if (!res.ok) return { ok: false, why: "no_answer" }; // a bad request won't improve on retry
+    if (REFUSED.has(res.status)) return { ok: false, why: "refused", detail: await saidWrong(res) };
+    if (!res.ok) return { ok: false, why: "no_answer", detail: await saidWrong(res) }; // a bad request won't improve on retry
 
     // `res.json()` is typed as unknown; name the shape we expect rather than
     // letting it spread. This was a latent error in the old home — attention has
@@ -110,13 +120,14 @@ export async function askJson<T>(messages: ChatMessage[], asked: { model?: strin
     const data = (await res.json()) as OpenRouterResponse;
     const content = data.choices?.[0]?.message?.content;
     why = "no_answer";
+    detail = data.error?.message ?? (content ? "its answer was not JSON" : "its answer was empty");
     if (!content) continue;
 
     const value = parseLoose<T>(content);
     if (value) return { ok: true, value };
     // unparseable — retry once more before giving up
   }
-  return { ok: false, why };
+  return { ok: false, why, detail };
 }
 
 // The answer, or null when there is none for any reason. Throws when no key is

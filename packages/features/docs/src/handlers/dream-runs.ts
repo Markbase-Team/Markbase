@@ -1,7 +1,7 @@
 import { answerFailure } from "@markbase/shared/failure";
 import { getMarkdown, KNOWLEDGE, PRIVATE_FOLDER, type DreamFinding, type DreamPageSummary, type DreamRunDetail, type DreamRuns, type DreamRunSummary } from "@markbase/shared/docs";
 import { instanceUrlOf } from "@markbase/server/instance-url";
-import { checkDream, filesToRead, findingsOf, FREE_DOCUMENTS, getDocument, hasDream, isUuid, livePages, readDocCrdt, runOfVault, runsOf, startDream, startOwnDream, stopDream, markdreamConfigured, type DreamRunRow, type RunRefusal } from "../server";
+import { checkDream, creditOf, filesToRead, findingsOf, getDocument, hasDream, isUuid, livePages, readDocCrdt, runOfVault, runsOf, startDream, startOwnDream, stopDream, markdreamConfigured, type DreamRunRow, type RunRefusal } from "../server";
 import { endpoint } from "./define";
 import { docLink } from "./doc-link";
 import { json } from "./respond";
@@ -17,8 +17,9 @@ export const dreamSourceUrl = (req: Request): string => `${instanceUrlOf(req.hea
 
 const REFUSALS: Record<"nothing_to_read" | RunRefusal, [string, number]> = {
   nothing_to_read: [`There is nothing in ${KNOWLEDGE} to read. Write something, or move a document out of ${PRIVATE_FOLDER}, first.`, 409],
-  free_run_used: ["This account has had its free dream. Contact us to run more.", 402],
-  too_many_documents: [`The free dream reads up to ${FREE_DOCUMENTS} documents, and this vault has more. Use a smaller vault, or contact us.`, 402],
+  credit_used: ["This account has used its free dream credit. Contact us to run more.", 402],
+  credit_over: ["This account's free dream credit has expired. Contact us to run more.", 402],
+  other_run_going: ["A dream of another of your vaults is going. Start this one when it ends.", 409],
   too_many_today: ["Today's free dreams are used up. Try again tomorrow.", 429],
 };
 
@@ -124,15 +125,16 @@ export const listRunsEndpoint = endpoint({
   skill: {
     whenToUse: "To see when the dream last read a vault, whether a run is going, and how much each changed.",
     input: "(nothing)",
-    output: "{ available, starts, runs: [{ id, status: running | completed | failed | stopped, error, ended_by, started_at, ended_at, documents_read, pages_changed, findings: { new, resolved } }] }",
+    output: "{ available, starts, credit: { state: open | used | over, left, total (dollars), ends_at } | null, runs: [{ id, status: running | completed | failed | stopped, error, ended_by, started_at, ended_at, documents_read, pages_changed, findings: { new, resolved } }] }",
     example: `curl -s -H "$AUTH" -H "$CLIENT" "$BASE/vaults/$VAULT_ID/runs" | jq '.runs[0]'`,
   },
 }, async (_req, { id }, a) => {
   const at = await vaultIn(id, a.actor.userId);
   if ("error" in at) return at.error;
   try {
-    const [available, runs] = await Promise.all([hasDream(id), runsOf(id)]);
-    return json({ available, starts: markdreamConfigured(), runs: runs.map(summaryOf) } satisfies DreamRuns);
+    const starts = markdreamConfigured();
+    const [available, runs, credit] = await Promise.all([hasDream(id), runsOf(id), starts && at.role === "owner" ? creditOf(a.actor.userId) : null]);
+    return json({ available, starts, credit, runs: runs.map(summaryOf) } satisfies DreamRuns);
   } catch (e) {
     return answerFailure("docs_listRuns", e);
   }
