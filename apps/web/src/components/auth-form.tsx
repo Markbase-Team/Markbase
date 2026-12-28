@@ -7,10 +7,11 @@ import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { Button } from "@markbase/ui/button";
 import { Input } from "@markbase/ui/input";
 import { AuthHeading } from "@/components/auth-heading";
-import { ConfirmEmail, confirmationRedirect } from "@/components/confirm-email";
+import { ConfirmEmail } from "@/components/confirm-email";
 import { GoogleSignInButton } from "@/components/google-sign-in-button";
 import { reportSignupSource } from "@/components/signup-source-capture";
 import { PartnerAuthBanner } from "@/components/partner";
+import { emailLinkRedirect } from "@/lib/email-link";
 import { appFunnel } from "@/lib/funnels";
 
 type Mode = "login" | "signup";
@@ -104,7 +105,7 @@ export function AuthForm({
         email,
         password,
         options: {
-          emailRedirectTo: confirmationRedirect(next),
+          emailRedirectTo: emailLinkRedirect(next),
         },
       });
       setLoading(false);
@@ -182,6 +183,11 @@ export function AuthForm({
           placeholder="Your password"
           className="h-12 rounded-lg px-4 text-sm"
         />
+        {mode === "login" && (
+          <Link href="/forgot-password" className="self-end text-sm text-muted-foreground hover:text-foreground hover:underline">
+            Forgot password?
+          </Link>
+        )}
         {error && <p className="text-sm text-destructive">{error}</p>}
         <Button
           type="submit"
