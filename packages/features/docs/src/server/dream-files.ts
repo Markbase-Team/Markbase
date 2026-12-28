@@ -1,5 +1,5 @@
 import { supabase } from "@markbase/server/supabase";
-import { FIRST_DOC_PATHS, applyAnchoredEdit, checkpoint, getMarkdown, inKnowledge, inPrivate, isPrivate, readReview, setMarkdown, splitFrontmatter, threeWayMerge, versionCount, withFrontmatterOf, type AnchoredEdit, type VaultKind } from "@markbase/shared/docs";
+import { FIRST_DOC_PATHS, acceptRevisions, applyAnchoredEdit, checkpoint, getMarkdown, inKnowledge, inPrivate, isPrivate, readReview, setMarkdown, setTracking, splitFrontmatter, threeWayMerge, versionCount, withFrontmatterOf, type AnchoredEdit, type VaultKind } from "@markbase/shared/docs";
 import { collapseToPrimary } from "@markbase/shared/docs/tab-group";
 import type { Actor } from "./auth";
 import { editDocCrdt, readDocCrdt } from "./doc-crdt";
@@ -268,7 +268,15 @@ export async function saveDreamPage(vaultId: string, page: DreamPage): Promise<S
   };
   const edited = await readDocCrdt(file.id, file.content, (doc) => next(getMarkdown(doc)) !== getMarkdown(doc));
   if (edited) {
-    await editDocCrdt(file.id, file.content, { actor: dream(file.owner_id) }, (doc) => setMarkdown(doc, next(getMarkdown(doc))));
+    await editDocCrdt(file.id, file.content, { actor: dream(file.owner_id) }, (doc) => {
+      const text = next(getMarkdown(doc));
+      // The page is the dream's own, so nobody has to accept what it writes there. One from before this has edits that wait.
+      if (readReview(doc)?.tracking !== false) {
+        acceptRevisions(doc, "all", null);
+        setTracking(doc, false);
+      }
+      setMarkdown(doc, text);
+    });
   }
   return { outcome: renamed || moved || edited ? "updated" : "unchanged", docId: file.id };
 }
