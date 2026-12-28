@@ -56,6 +56,7 @@ function draw(result) {
     root.innerHTML = '<p class="state error">' + escapeHtml(result.error || "There is no document in this answer.") + "</p>";
     return;
   }
+  setWikiLinks(result.data.links);
   var full = mb.mode() === "fullscreen";
   var chips = "";
   var role = ROLES[result.data.capability];

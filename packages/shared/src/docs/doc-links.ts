@@ -61,24 +61,45 @@ export function docResolver<T extends LinkableDoc>(docs: readonly T[]): (ref: st
 }
 
 const WIKI = /(?<!!)\[\[([^[\]\n]+?)\]\]/g;
-const INLINE = /(?<!!)\[(?:[^\]\\\n]|\\.)*\]\((?:<([^>\n]+)>|([^)\s]+))[^)\n]*\)/g;
 const CODE = /^(```|~~~)[\s\S]*?^\1|`[^`\n]+`/gm;
+
+/** A `[[wiki link]]` in a line of text. */
+export interface WikiLinkHit {
+  index: number;
+  length: number;
+  /** What it names, without the alias or the heading. */
+  target: string;
+  /** The words it asks to be shown as (`[[name|these]]`), or null. */
+  label: string | null;
+}
+
+/** Every `[[name]]`, `[[name|label]]` and `[[name#heading]]` in a text. Not `![[embeds]]`. */
+export function wikiLinksIn(text: string): WikiLinkHit[] {
+  return [...text.matchAll(WIKI)].flatMap((m) => {
+    const [name, ...label] = m[1].split("|");
+    const target = name.split("#")[0].trim();
+    return target ? [{ index: m.index, length: m[0].length, target, label: label.join("|").trim() || null }] : [];
+  });
+}
+
+/** What a text's `[[wiki links]]` name, each once. Those in code are not links. */
+export const wikiRefsIn = (markdown: string): string[] => [...new Set(wikiLinksIn(markdown.replace(CODE, "")).map((l) => l.target))];
+const INLINE = /(?<!!)\[(?:[^\]\\\n]|\\.)*\]\((?:<([^>\n]+)>|([^)\s]+))[^)\n]*\)/g;
 
 /** What a text links to inside the vault, as written, each once. */
 export function docRefsIn(markdown: string): string[] {
   const text = markdown.replace(CODE, "");
   const refs = new Set<string>();
-  for (const m of text.matchAll(WIKI)) refs.add(m[1].split("|")[0].split("#")[0].trim());
+  for (const link of wikiLinksIn(text)) refs.add(link.target);
   for (const m of text.matchAll(INLINE)) {
     const target = (m[1] ?? m[2]).split("#")[0];
-    if (/^[a-z][a-z0-9+.-]*:/i.test(target) || target.startsWith("//")) continue;
+    if (!target || /^[a-z][a-z0-9+.-]*:/i.test(target) || target.startsWith("//")) continue;
     try {
       refs.add(decodeURIComponent(target));
     } catch {
       refs.add(target);
     }
   }
-  refs.delete("");
   return [...refs];
 }
 

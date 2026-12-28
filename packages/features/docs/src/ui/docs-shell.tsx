@@ -1,7 +1,8 @@
 "use client";
 
 import { api } from "@markbase/shared/api-client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
 import { readLocal, readLocalJson, writeLocal, writeLocalJson } from "./local-store";
 import { requestQuoteJump } from "./quote-jump";
 import { useClientValue } from "./client-value";
@@ -40,7 +41,8 @@ import { SHARED_SCOPE, isSharedScope } from "./scope";
 import { DocsStoreProvider, loadDocWorkspace, loadedTitle, preloadDocWorkspaces } from "./docs-store";
 import { DocsWorkspace } from "./docs-workspace";
 import { DocsHeader } from "./docs-header";
-import { fetchDocList, refreshDocList, invalidateDocLists } from "./doc-list-fetch";
+import { fetchDocList, refreshDocList, invalidateDocLists, peekDocList, subscribeDocLists } from "./doc-list-fetch";
+import { LinkTitles } from "./wiki-link";
 import { cachedGet, invalidateUrl } from "@markbase/ui/app-cache";
 import { usePrompt } from "@markbase/ui/prompt-dialog";
 import { AgentLauncherProvider } from "./agent-launcher";
@@ -125,6 +127,9 @@ function seqOf(state: { mbSeq?: number } | null): number | null {
 }
 
 type WikiDoc = LinkableDoc;
+
+/** Where the list of a vault's documents answers, or of those shared with you. */
+const docListUrl = (vaultId: string) => (isSharedScope(vaultId) ? "/api/v1/docs?scope=shared" : `/api/v1/docs?vault=${encodeURIComponent(vaultId)}`);
 
 /**
  * Orchestrates the documents surface's navigation: the documentation sidebar
@@ -538,9 +543,26 @@ export function DocsShell({
     // A new focus is a fresh doc set — baseline it without reloading the tree.
     vaultSigRef.current = "";
     let cancelled = false;
-    const url = sharedFocused
-      ? "/api/v1/docs?scope=shared"
-      : `/api/v1/docs?vault=${encodeURIComponent(focusedVaultId)}`;
+    const url = docListUrl(focusedVaultId);
+    const apply = (d: { docs?: WikiDoc[] }) => {
+      if (cancelled) return;
+      const docs = d.docs ?? [];
+      setDocsReadFor(focusedVaultId);
+      const sig = docs
+        .map((x) => `${x.id}:${x.path ?? ""}:${x.title}`)
+        .sort()
+        .join("|");
+      if (sig !== vaultSigRef.current) {
+        setVaultDocs(docs);
+        // Not on the first fetch for a vault (baseline) — only a real change,
+        // so the tree picks up added/renamed/moved files in place.
+        if (vaultSigRef.current) setTreeVersion((v) => v + 1);
+        vaultSigRef.current = sig;
+        titlesRef.current = new Map(docs.map((x) => [x.id, x.title]));
+        const next = reduceTabs(tabsRef.current, { type: "retitle", titles: titlesRef.current });
+        if (next !== tabsRef.current) commit(next, "replace");
+      }
+    };
     // `refresh` means "the doc set may have changed underneath us" (a focus/
     // visibility event); the first call just reads the cache. Refreshes are
     // throttled: on the desktop, clicking the title-bar drag region fires a
@@ -550,29 +572,15 @@ export function DocsShell({
       const p = refresh
         ? refreshDocList<{ docs?: WikiDoc[] }>(url, FOCUS_REFRESH_MS)
         : fetchDocList<{ docs?: WikiDoc[] }>(url);
-      p
-        .then((d) => {
-          if (cancelled) return;
-          const docs = d.docs ?? [];
-          setDocsReadFor(focusedVaultId);
-          const sig = docs
-            .map((x) => `${x.id}:${x.path ?? ""}:${x.title}`)
-            .sort()
-            .join("|");
-          if (sig !== vaultSigRef.current) {
-            setVaultDocs(docs);
-            // Not on the first fetch for a vault (baseline) — only a real change,
-            // so the tree picks up added/renamed/moved files in place.
-            if (vaultSigRef.current) setTreeVersion((v) => v + 1);
-            vaultSigRef.current = sig;
-            titlesRef.current = new Map(docs.map((x) => [x.id, x.title]));
-            const next = reduceTabs(tabsRef.current, { type: "retitle", titles: titlesRef.current });
-            if (next !== tabsRef.current) commit(next, "replace");
-          }
-        })
-        .catch(() => {});
+      p.then(apply).catch(() => {});
     };
     load();
+    // The tree reads the list again when files were made, moved or deleted, by
+    // a dream too. A link to a new page opens only if this copy is that new.
+    const offList = subscribeDocLists(() => {
+      const list = peekDocList<{ docs?: WikiDoc[] }>(url);
+      if (list) apply(list);
+    });
     // Refresh when you come back to the window (Electron focus, or a browser tab
     // becoming visible again).
     const onFocus = () => load(true);
@@ -598,6 +606,7 @@ export function DocsShell({
 
     return () => {
       cancelled = true;
+      offList();
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onVisible);
       offDocsChanged?.();
@@ -622,18 +631,27 @@ export function DocsShell({
   );
 
   // Follow a `[[wiki-link]]`: resolve the target name against the focused vault's
-  // docs and open it. Unresolved names (a note that doesn't exist yet) are a
-  // no-op — nothing to open.
+  // docs and open it. A name nothing has (a note that doesn't exist yet) says so.
+  const resolveDoc = useMemo(() => docResolver(vaultDocs), [vaultDocs]);
+  const linkTitle = useCallback((target: string) => resolveDoc(target)?.title ?? null, [resolveDoc]);
   const openWikiLink = useCallback(
-    (target: string, intent: OpenIntent = "current", quote?: string) => {
+    async (target: string, intent: OpenIntent = "current", quote?: string) => {
       // A citation names its document by id or by path; a wiki link by path or name.
       // The editor reads a relative link against the page's URL, so an id comes
       // as `dashboard/documents/<id>`.
-      const hit = docResolver(vaultDocs)(target);
+      let hit = resolveDoc(target);
+      // Not in our copy of the list: it may have been made since, by an agent or on another device.
+      if (!hit && !target.startsWith("/") && focusedVaultId) {
+        const fresh = await refreshDocList<{ docs?: WikiDoc[] }>(docListUrl(focusedVaultId)).catch(() => null);
+        hit = docResolver(fresh?.docs ?? [])(target);
+      }
       // A document's own path opens it even when this vault does not list it: it
       // is in another vault, or was shared. Its title comes with the document.
       const id = hit?.id ?? (target.startsWith("/") ? idFromPath(target) : null);
-      if (!id) return;
+      if (!id) {
+        toast(`No document called "${target}" here.`);
+        return;
+      }
       openDoc(id, hit?.title ?? loadedTitle(id) ?? titleOf(id), intent);
       if (!hit && !isSpecialTab(id)) {
         void loadDocWorkspace(id).then(() => {
@@ -644,7 +662,7 @@ export function DocsShell({
       // A citation's quote: scroll to the passage and flash it once the document is open.
       if (quote) requestQuoteJump({ docId: id, quote });
     },
-    [vaultDocs, openDoc, idFromPath, titleOf, commit]
+    [resolveDoc, focusedVaultId, openDoc, idFromPath, titleOf, commit]
   );
 
   // Stable, because the workspace and its memoised slots receive them.
@@ -969,6 +987,7 @@ export function DocsShell({
     <DocsRoutingProvider value={routing}>
     <AgentLauncherProvider>
     <DocsStoreProvider>
+    <LinkTitles.Provider value={linkTitle}>
       <div className="flex h-svh w-full min-w-0">
         {/* The sidebar column: its header and its tree in ONE container, so
             the header is exactly the column's width wherever this surface is
@@ -1053,6 +1072,7 @@ export function DocsShell({
         />
         {onboardingDialogs}
       </div>
+    </LinkTitles.Provider>
     </DocsStoreProvider>
     </AgentLauncherProvider>
     </DocsRoutingProvider>

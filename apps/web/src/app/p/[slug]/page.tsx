@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Download } from "lucide-react";
-import { getPublishedTabs, getUserDisplay } from "@markbase/docs/server";
+import { getPublishedTabs, getUserDisplay, publishedLinks } from "@markbase/docs/server";
 import { markdownToHtml, excerpt } from "@markbase/shared/docs/html";
 import { linkDocImages } from "@markbase/shared/docs";
 import { cn } from "@/lib/utils";
@@ -61,13 +61,13 @@ export default async function PublishedDocPage({
   // The name the owner chose, else their sign-in's — never their email: this
   // page is public.
   const authorName = owner.name || "Markbase";
-  const tabs = data.tabs.map((t) => ({
+  const tabs = await Promise.all(data.tabs.map(async (t) => ({
     id: t.id,
     title: t.title,
     // Vault images point at the one route to a document's images, which signs
     // a URL when asked: cached HTML never holds an expiring link.
-    html: markdownToHtml(linkDocImages(t.content, t.id)),
-  }));
+    html: markdownToHtml(linkDocImages(t.content, t.id), await publishedLinks(t)),
+  })));
 
   const jsonLd = {
     "@context": "https://schema.org",

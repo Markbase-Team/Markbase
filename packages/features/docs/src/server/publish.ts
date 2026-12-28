@@ -15,6 +15,8 @@ import {
   versionCount,
   type VersionMeta,
 } from "@markbase/shared/docs";
+import { docResolver, wikiRefsIn, type LinkableDoc } from "@markbase/shared/docs/doc-links";
+import type { PageLinks } from "@markbase/shared/docs/html";
 import type { Actor } from "./auth";
 import { shownTo } from "./doc-images";
 import { withVersion } from "./version-archive";
@@ -189,6 +191,25 @@ export interface PublishedTab {
   /** The tab's path in its vault; image references are relative to it. */
   path: string | null;
   vaultId: string | null;
+}
+
+/** Where the `[[wiki links]]` of a published tab lead: to pages of its vault that are published too. A stranger learns nothing of the others. */
+export async function publishedLinks(tab: Pick<PublishedTab, "content" | "vaultId">): Promise<PageLinks> {
+  if (!tab.vaultId || wikiRefsIn(tab.content).length === 0) return () => null;
+  const { data, error } = await db()
+    .from("documents")
+    .select("id, title, path, public_slug")
+    .eq("vault_id", tab.vaultId)
+    .not("published_at", "is", null)
+    .not("public_slug", "is", null)
+    .is("deleted_at", null)
+    .order("id");
+  if (error) throw error;
+  const resolve = docResolver(data as (LinkableDoc & { public_slug: string })[]);
+  return (target) => {
+    const page = resolve(target);
+    return page && { title: page.title, href: `/p/${encodeURIComponent(page.public_slug)}` };
+  };
 }
 
 // A published doc plus all tabs in its group (ordered left→right), so the public

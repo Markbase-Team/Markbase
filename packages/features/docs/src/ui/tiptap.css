@@ -278,7 +278,7 @@ a[href^="agent:"] {
 .ProseMirror .citation-chip.citation-open {
   max-width: none;
 }
-.ProseMirror .citation-quote {
+.ProseMirror :is(.citation-quote, .wikilink-source) {
   display: none;
 }
 

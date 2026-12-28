@@ -49,7 +49,9 @@ import {
 } from "../server";
 import { folderOf, normalizePath } from "@markbase/shared/folders";
 import { sharedDocPath } from "@markbase/shared/shared-vault";
-import { endpoint } from "./define";
+import { logFailure } from "@markbase/shared/failure";
+import { namedInWikiLinks } from "../server/linked-docs";
+import { endpoint, type AllowedOnDoc } from "./define";
 import { docLink } from "./doc-link";
 import { json } from "./respond";
 
@@ -269,7 +271,7 @@ export const readDocEndpoint = endpoint({
     whenToUse:
       "Always read before you edit — you quote from the current text. Every edit, yours included, takes effect at once and stays a revision until someone accepts or rejects it: `revisions` says what changed, when and by whom, without what the person you work for typed themselves; `content` is the text as it stands. When there is `unconfirmed`, ask the person about that text before you rely on it.",
     input: "",
-    output: '{ doc: { id, title, url, content: markdown, version }, revisions: [{ id, kind: added | changed | format | removed, was, now, at, by: [{ name, agent }], edits }], tracking, revisions_base, unconfirmed?: { note, passages? }, capability }',
+    output: '{ doc: { id, title, url, content: markdown, version }, revisions: [{ id, kind: added | changed | format | removed, was, now, at, by: [{ name, agent }], edits }], tracking, revisions_base, unconfirmed?: { note, passages? }, links?: [{ name, id, title, url }] for the documents its [[name]] links open, capability }',
     example: `curl -s -H "$AUTH" -H "$CLIENT" "$BASE/docs/$ID" | jq -r '.doc.content'`,
   },
 }, async (req, { id }, auth) => {
@@ -323,7 +325,8 @@ export const readDocEndpoint = endpoint({
   const url = docLink(req, accountOf(auth.actor), auth.doc, auth.team);
   if (viaMcp(req)) {
     // The note about unconfirmed text is first: an app may cut a long answer short.
-    return json({ ...review, doc: { ...forAgent({ ...auth.doc, content: derived.content }), url }, capability: auth.capability, tabs });
+    const links = await linksForAgent(req, auth, derived.content);
+    return json({ ...review, doc: { ...forAgent({ ...auth.doc, content: derived.content }), url }, ...(links.length > 0 && { links }), capability: auth.capability, tabs });
   }
   return json({
     doc: { ...auth.doc, url, content: derived.content, doc_json: derived.doc_json },
@@ -332,6 +335,18 @@ export const readDocEndpoint = endpoint({
     tabs,
   });
 });
+
+/** Where a document's `[[wiki links]]` open, for an agent and the card its app draws. Without them it can still be read. */
+async function linksForAgent(req: Request, auth: AllowedOnDoc, content: string) {
+  // A guest on a share link sees one document, not its vault.
+  const userId = accountOf(auth.actor);
+  if (!userId) return [];
+  const named = await namedInWikiLinks(content, auth.doc.vault_id, userId).catch((e) => {
+    logFailure("docs_readDoc: the documents its links name", e);
+    return [];
+  });
+  return named.map((l) => ({ ...l, url: docLink(req, userId, { ...auth.doc, id: l.id }, auth.team) }));
+}
 
 /**
  * A document row as an agent gets it: without the editor's copies — doc_json,

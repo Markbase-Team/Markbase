@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { docRefsIn, docResolver } from "../src/docs/doc-links";
+import { docRefsIn, docResolver, wikiLinksIn, wikiRefsIn } from "../src/docs/doc-links";
 
 const doc = (id: string, title: string, path: string | null) => ({ id, title, path });
 
@@ -12,6 +12,19 @@ describe("docRefsIn", () => {
   });
   it("leaves out images, web addresses, headings and code", () => {
     expect(docRefsIn("![[pic.png]] ![p](p.png) [w](https://a.b/c) [m](mailto:a@b.c) [h](#top) `[[code]]`\n```\n[[fence]]\n```\n")).toEqual([]);
+  });
+});
+
+describe("wikiLinksIn", () => {
+  it("says what each names, and the words it asks for", () => {
+    expect(wikiLinksIn("See [[a/Plan#Top|the | plan]], [[ b ]] ![[pic.png]] [[#here]] [[c|]]")).toEqual([
+      { index: 4, length: 25, target: "a/Plan", label: "the | plan" },
+      { index: 31, length: 7, target: "b", label: null },
+      { index: 62, length: 6, target: "c", label: null },
+    ]);
+  });
+  it("names each once, and none in code", () => {
+    expect(wikiRefsIn("[[a]] [[a|x]] `[[b]]` [c](c.md)")).toEqual(["a"]);
   });
 });
 
