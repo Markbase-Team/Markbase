@@ -8,6 +8,9 @@ import { isSharedScope } from "./scope";
 /** Where a vault's runs answer, or one of them. */
 export const dreamRunsPath = (vaultId: string, run?: string): string => `/api/v1/vaults/${encodeURIComponent(vaultId)}/runs${run ? `/${encodeURIComponent(run)}` : ""}`;
 
+/** Where its owner says whether it runs by itself. */
+export const dreamSettingsPath = (vaultId: string): string => `/api/v1/vaults/${encodeURIComponent(vaultId)}/dream-settings`;
+
 /** Does this vault have a dream? Asked once per vault; false until answered, and for no vault or someone else's. */
 export function useHasDream(vaultId: string | null): boolean {
   const [found, setFound] = useState<string | null>(null);

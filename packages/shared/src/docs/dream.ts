@@ -84,6 +84,8 @@ export interface DreamRuns {
   starts: boolean;
   /** The caller's credit for dreams. Null where there is none to tell of: no limit, not their vault, or no runs here. */
   credit: DreamCredit | null;
+  /** Does it also run by itself, overnight, when something changed? Its owner's to say. Null or left out where that is not offered. */
+  automatic?: boolean | null;
   runs: DreamRunSummary[];
 }
 
@@ -102,6 +104,8 @@ export interface DreamCredit {
 export interface DreamSpending {
   /** Null where there is none to tell of: no dreams here, or no limit. */
   credit: DreamCredit | null;
+  /** The vaults of theirs a dream could read, when they were here before dreams were and have not been told of them yet: the app tells them once. Empty for everyone else. */
+  introduce: string[];
   /** `charged`: in dollars, as the credit is. `vault`: null once it is deleted. */
   dreams: { id: string; vault: string | null; started_at: string; status: DreamRunStatus; charged: number }[];
 }

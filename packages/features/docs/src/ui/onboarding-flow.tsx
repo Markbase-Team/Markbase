@@ -40,6 +40,8 @@ type Onboarding = {
 let onboardingState: Onboarding = null;
 /** Steps have been worked out for this page; never again until a reload. */
 let onboardingDecided = false;
+/** It was worked out that there was nothing to ask: a person who is settled here. */
+let nothingToAsk = false;
 /** Whether this account has seen the connect step, once known. */
 let connectSeenThisPage: boolean | null = null;
 /** This Mac has been told it was offered the "mount" step. */
@@ -80,6 +82,7 @@ export function requestConnect(): void {
 export function resetOnboardingForTests(): void {
   onboardingState = null;
   onboardingDecided = false;
+  nothingToAsk = false;
   connectSeenThisPage = null;
   mountOfferRecorded = false;
   makingVault = false;
@@ -141,6 +144,8 @@ export function useOnboardingFlow({
 }): {
   /** The account's first vault is on its way: a moment of nothing to show. */
   settingUp: boolean;
+  /** Nothing had to be asked on this page, and nothing is being asked now. */
+  settled: boolean;
   /** The onboarding modal and the menu's vault picker, for the shell to render. */
   dialogs: ReactNode;
   /** For the "New vault" dialog: a vault made there brings the connect step. */
@@ -208,6 +213,7 @@ export function useOnboardingFlow({
     };
   }, [defaultOpenerPort, embed]);
 
+  const [settled, setSettled] = useState(nothingToAsk);
   const noVaults = !loadingVaults && vaults.length === 0 && !sharedExists;
   const mountChoices = vaults.filter((v) => v.id !== SHARED_SCOPE && !machine?.mounted.has(v.id));
 
@@ -226,7 +232,10 @@ export function useOnboardingFlow({
       mountChoices: mountChoices.length,
       opener: openerStatus,
     });
-    if (steps.length > 0) setOnboarding({ steps, index: 0, afterFirstVault: noVaults, opener: openerStatus });
+    if (steps.length === 0) {
+      nothingToAsk = true;
+      setSettled(true);
+    } else setOnboarding({ steps, index: 0, afterFirstVault: noVaults, opener: openerStatus });
   }, [embed, loadingVaults, connectSeen, machine, noVaults, mountChoices.length, vaultsPort, defaultOpenerPort, opener]);
 
   // Recorded as each step comes up, not as it closes: seen is seen, however
@@ -333,5 +342,5 @@ export function useOnboardingFlow({
   );
 
   const settingUp = !embed && noVaults && vaultsPort === null && (step === "vault" || (!onboardingDecided && connectSeen === null));
-  return { dialogs, onCreatedVault, settingUp };
+  return { dialogs, onCreatedVault, settingUp, settled: settled && onboarding === null };
 }

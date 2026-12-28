@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Loader2, MoonStar } from "lucide-react";
 import { Button } from "@markbase/ui/button";
 import { creditTag, offerLine } from "./dream-credit";
-import { askDream, DREAM_PROMISE, DreamDialog, type Dream } from "./dream-dialog";
+import { askDream, DREAM_OFFER, DREAM_PROMISE, DreamDialog, type Dream } from "./dream-dialog";
 import type { VaultMeta } from "./new-vault-modal";
 import { useHasDream } from "./use-has-dream";
 
@@ -79,7 +79,7 @@ export function DreamRow({ vault, onFiles }: { vault: VaultMeta; /** A run ended
             <br />
             {DREAM_PROMISE[1]}
           </p>
-          <p className="text-[13px] leading-snug text-muted-foreground">Dream turns your scattered notes into clear, linked pages, and fixes what&rsquo;s out of date.</p>
+          <p className="text-[13px] leading-snug text-muted-foreground">{DREAM_OFFER}</p>
           <Button variant="accent" size="cta" className="w-full" onClick={() => setOpen(true)}>
             <MoonStar />
             Organize my vault

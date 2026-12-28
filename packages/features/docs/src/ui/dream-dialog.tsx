@@ -6,11 +6,13 @@ import { api } from "@markbase/shared/api-client";
 import { inKnowledge, isPrivate, KNOWLEDGE, PRIVATE_FOLDER, type DreamCredit, type DreamRunDetail, type DreamRuns, type DreamRunSummary, type VaultKind } from "@markbase/shared/docs";
 import { Button } from "@markbase/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@markbase/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@markbase/ui/select";
+import { Switch } from "@markbase/ui/switch";
 import { RelativeTime } from "@markbase/ui/relative-time";
 import { CreditCard } from "./dream-credit";
 import { refreshDocList } from "./doc-list-fetch";
 import type { VaultMeta } from "./new-vault-modal";
-import { dreamRunsPath } from "./use-has-dream";
+import { dreamRunsPath, dreamSettingsPath } from "./use-has-dream";
 
 // A vault's dream: start one, and see how it is going. A run takes minutes to
 // hours and goes on with this window closed; its files are saved when it ends.
@@ -29,6 +31,8 @@ export interface Dream {
   starts?: boolean;
   /** What the owner may still spend. Only the list of runs says. */
   credit?: DreamCredit | null;
+  /** Does it run by itself? Only the list of runs says, and only where that is offered. */
+  automatic?: boolean | null;
   run: LastRun | null;
 }
 
@@ -39,9 +43,9 @@ export async function askDream(vaultId: string, going: string | null): Promise<D
     // Over: the list says what is left of the credit now.
     if (run.status === "running") return { available: true, run };
   }
-  const { available, starts, credit, runs } = await api.json<DreamRuns>(dreamRunsPath(vaultId), { cache: "no-store" });
+  const { available, starts, credit, automatic, runs } = await api.json<DreamRuns>(dreamRunsPath(vaultId), { cache: "no-store" });
   const run = runs[0] ?? null;
-  return run?.status === "running" ? { ...(await askDream(vaultId, run.id)), starts, credit } : { available, starts, credit, run };
+  return run?.status === "running" ? { ...(await askDream(vaultId, run.id)), starts, credit, automatic } : { available, starts, credit, automatic, run };
 }
 
 /** What the window says about the dream, in one line. */
@@ -66,6 +70,7 @@ export function didLine({ documents_read: read = 0, pages_changed: pages = 0, fi
 }
 
 /** Why anyone would want one, wherever it is offered. */
+export const DREAM_OFFER = "Dream turns your scattered notes into clear, linked pages, and fixes what\u2019s out of date.";
 export const DREAM_PROMISE = ["Write it down.", "Forget about it."] as const;
 
 const WHAT_IT_DOES = [
@@ -116,7 +121,7 @@ function FirstDream({ vaultId, kind }: { vaultId: string; kind: VaultKind }) {
   );
 }
 
-export function DreamDialog({ vault, onClose, onFiles }: { vault: VaultMeta; onClose: () => void; /** A run ended: the vault's files may have changed. */ onFiles: () => void }) {
+export function DreamDialog({ vault, vaults, onVault, onClose, onFiles }: { vault: VaultMeta; /** The vaults to choose from, where this was not opened from one. */ vaults?: VaultMeta[]; onVault?: (vault: VaultMeta) => void; onClose: () => void; /** A run ended: the vault's files may have changed. */ onFiles: () => void }) {
   const [dream, setDream] = useState<Dream | null>(null);
   const [error, setError] = useState<string | null>(null);
   /** Counts the asks that failed: one that fails as the last one did calls for another too. */
@@ -186,6 +191,19 @@ export function DreamDialog({ vault, onClose, onFiles }: { vault: VaultMeta; onC
     setStopping(false);
   }
 
+  /** Their time zone goes with it: it runs in their night. */
+  async function setAutomatic(automatic: boolean) {
+    const say = (value: boolean) => setDream((known) => known && { ...known, automatic: value });
+    say(automatic);
+    setRefused(null);
+    try {
+      await api.json(dreamSettingsPath(vault.id), { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ automatic, ...(automatic && { time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone }) }) });
+    } catch (e) {
+      say(!automatic);
+      setRefused(e instanceof Error && e.message ? e.message : "Couldn't change that. Try again.");
+    }
+  }
+
   const running = going !== null;
   const first = dream?.available === true && !dream.run;
   const run = dream?.run ?? null;
@@ -211,6 +229,23 @@ export function DreamDialog({ vault, onClose, onFiles }: { vault: VaultMeta; onC
           <p className="text-sm text-muted-foreground">The dream is not set up here.</p>
         ) : (
           <>
+            {vaults && vaults.length > 1 && !running && (
+              <div className="flex items-center gap-3 text-sm">
+                <span className="shrink-0 font-medium">Vault</span>
+                <Select value={vault.id} onValueChange={(id) => onVault?.(vaults.find((v) => v.id === id)!)}>
+                  <SelectTrigger className="min-w-0 flex-1" aria-label="Vault">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {vaults.map((v) => (
+                      <SelectItem key={v.id} value={v.id}>
+                        {v.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
             <div className="space-y-1 text-sm" role="status">
               {!dream && !error && <Loader2 className="size-4 animate-spin text-muted-foreground" aria-label="Loading" />}
               {dream && (first ? !spent && <FirstDream vaultId={vault.id} kind={kind} /> : <p className="font-medium">{did ?? dreamLine(run)}</p>)}
@@ -229,6 +264,15 @@ export function DreamDialog({ vault, onClose, onFiles }: { vault: VaultMeta; onC
             </div>
             {credit && running && <p className="text-sm text-muted-foreground">It stops by itself before it goes past your credit. If you stop it, what it has used so far still counts.</p>}
             {credit && !running && <CreditCard credit={credit} note={spent ? undefined : kind === "team" ? "In this vault they use yours, not your team\u2019s." : first ? "You get this credit once, for 7 days. No card needed." : undefined} />}
+            {runsHere && run && !spent && typeof dream?.automatic === "boolean" && (
+              <label className="flex items-start gap-3 text-sm" data-testid="dream-automatic">
+                <span className="min-w-0 flex-1">
+                  <span className="block font-medium">Keep this vault organized</span>
+                  <span className="block text-muted-foreground">Dreams overnight, only when something changed. Uses {kind === "team" ? "your credit, as the vault\u2019s owner" : "your credit"}.</span>
+                </span>
+                <Switch checked={dream.automatic} onCheckedChange={(on) => void setAutomatic(on)} aria-label="Keep this vault organized" />
+              </label>
+            )}
             {!runsHere ? (
               <p className="text-sm text-muted-foreground">
                 {dream?.starts === false ? "The vault\u2019s owner runs it with the markdream command on their computer." : "Only the vault\u2019s owner can start a dream here. It uses their credit, never yours."}
@@ -251,7 +295,7 @@ export function DreamDialog({ vault, onClose, onFiles }: { vault: VaultMeta; onC
                 )}
                 <Button variant="accent" size="cta" className="flex-1" disabled={!dream || starting} onClick={() => void start()}>
                   {starting && <Loader2 className="animate-spin" />}
-                  {first ? "Start dreaming" : "Dream again"}
+                  {first ? "Start dreaming" : dream?.automatic ? "Dream now" : "Dream again"}
                 </Button>
               </div>
             )}

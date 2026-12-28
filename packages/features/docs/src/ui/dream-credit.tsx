@@ -89,7 +89,7 @@ export function CreditCard({ credit, note }: { credit: DreamCredit; /** One more
   );
 }
 
-const SPENDING_URL = "/api/v1/me/dream-credit";
+export const SPENDING_URL = "/api/v1/me/dream-credit";
 
 /** Settings: the credit, and what each dream took from it. Nothing where there is none. */
 export function DreamCreditSettings() {

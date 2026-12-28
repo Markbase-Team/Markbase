@@ -66,6 +66,8 @@ export interface UserProfile {
  */
 interface OnboardingMetadata {
   connect_modal_seen_at?: string | null;
+  /** When the person answered the one window that tells an older account about dreams. */
+  dream_intro_answered_at?: string | null;
 }
 
 export async function getUserProfile(userId: string): Promise<UserProfile> {
@@ -92,14 +94,27 @@ export async function accountMadeAt(userId: string): Promise<Date> {
  * first time is kept: a second call (two tabs, a retry) leaves it as it was.
  */
 export async function markConnectModalSeen(userId: string): Promise<UserProfile> {
+  await noteOnce(userId, "connect_modal_seen_at");
+  return getUserProfile(userId);
+}
+
+async function noteOnce(userId: string, what: keyof OnboardingMetadata): Promise<void> {
   const { data, error } = await supabase.auth.admin.getUserById(userId);
   if (error) throw new Error(error.message);
   const current = (data.user?.user_metadata ?? {}) as OnboardingMetadata;
-  if (clean(current.connect_modal_seen_at)) return getUserProfile(userId);
-  const meta = { ...(data.user?.user_metadata ?? {}), connect_modal_seen_at: new Date().toISOString() };
-  const updated = await supabase.auth.admin.updateUserById(userId, { user_metadata: meta });
+  if (clean(current[what])) return;
+  const updated = await supabase.auth.admin.updateUserById(userId, { user_metadata: { ...current, [what]: new Date().toISOString() } });
   if (updated.error) throw new Error(updated.error.message);
-  return getUserProfile(userId);
+}
+
+/** The person has answered the window about dreams, so it does not open again, on any device. */
+export const markDreamIntroAnswered = (userId: string): Promise<void> => noteOnce(userId, "dream_intro_answered_at");
+
+/** Was this account here before `since`, and has it yet to be told of dreams? */
+export async function awaitsDreamIntro(userId: string, since: Date): Promise<boolean> {
+  const { data, error } = await supabase.auth.admin.getUserById(userId);
+  if (error) throw new Error(error.message);
+  return new Date(data.user.created_at) < since && !clean((data.user.user_metadata as OnboardingMetadata | undefined)?.dream_intro_answered_at);
 }
 
 /**

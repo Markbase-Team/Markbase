@@ -32,6 +32,7 @@ import { NewVaultModal, type VaultMeta } from "./new-vault-modal";
 import { FOCUS_KEY, VAULTS_URL } from "./vault-focus";
 import { isSpecialTab, specialTitle } from "./special-tabs";
 import { useOnboardingFlow } from "./onboarding-flow";
+import { DreamIntro } from "./dream-intro";
 import { TOUR_DOC_PATH } from "@markbase/shared/docs/tour";
 import { playTourEdit } from "./tour-edit";
 import { docCrdtPool } from "./doc-crdt-pool";
@@ -859,7 +860,7 @@ export function DocsShell({
   const tourDoc = tourReady ? ((!sharedFocused && vaultDocs.find((d) => d.path === TOUR_DOC_PATH)) || null) : undefined;
   const openTourDoc = useCallback((doc: { id: string; title: string }) => openDoc(doc.id, doc.title), [openDoc]);
   const playLiveEdit = useCallback((docId: string) => playTourEdit(docId, docCrdtPool(ports)), [ports]);
-  const { dialogs: onboardingDialogs, onCreatedVault, settingUp } = useOnboardingFlow({
+  const { dialogs: onboardingDialogs, onCreatedVault, settingUp, settled } = useOnboardingFlow({
     vaultsPort: ports.vaults,
     defaultOpenerPort: ports.defaultOpener,
     vaults,
@@ -1071,6 +1072,7 @@ export function DocsShell({
           isFirstVault={vaults.length === 0}
         />
         {onboardingDialogs}
+        {!embed && <DreamIntro ready={settled && !sharedFocused} vaults={vaults} focusedVaultId={focusedVaultId} onFocus={focus} onFiles={onFilesChanged} />}
       </div>
     </LinkTitles.Provider>
     </DocsStoreProvider>

@@ -1,7 +1,7 @@
 import { answerFailure } from "@markbase/shared/failure";
 import { getMarkdown, KNOWLEDGE, PRIVATE_FOLDER, type DreamFinding, type DreamPageSummary, type DreamRunDetail, type DreamRuns, type DreamRunSummary, type DreamSpending } from "@markbase/shared/docs";
 import { instanceUrlOf } from "@markbase/server/instance-url";
-import { checkDream, creditOf, filesToRead, findingsOf, getDocument, hasDream, isUuid, livePages, readDocCrdt, runOfVault, runsOf, spendingOf, startDream, startOwnDream, stopDream, markdreamConfigured, type DreamRunRow, type RunRefusal } from "../server";
+import { checkDream, creditOf, filesToRead, findingsOf, getDocument, hasDream, isUuid, livePages, readDocCrdt, runOfVault, runsOf, spendingOf, startDream, startOwnDream, stopDream, markDreamIntroAnswered, markdreamConfigured, type DreamRunRow, type RunRefusal } from "../server";
 import { endpoint } from "./define";
 import { docLink } from "./doc-link";
 import { json } from "./respond";
@@ -287,8 +287,27 @@ export const readSpendingEndpoint = endpoint({
   why: "What the app's Settings shows of the person's credit; an agent reads it with docs_listRuns.",
 }, async (_req, _params, a) => {
   try {
-    return json((markdreamConfigured() ? await spendingOf(a.actor.userId) : { credit: null, dreams: [] }) satisfies DreamSpending);
+    return json((markdreamConfigured() ? await spendingOf(a.actor.userId) : { credit: null, introduce: [], dreams: [] }) satisfies DreamSpending);
   } catch (e) {
     return answerFailure("docs_readDreamSpending", e);
+  }
+});
+
+// POST — the person answered the window that tells them about dreams. It does not open again.
+export const answerIntroEndpoint = endpoint({
+  id: "docs_answerDreamIntro",
+  method: "POST",
+  path: "/me/dream-credit/introduced",
+  capability: null,
+  scope: "write",
+  summary: "Note that this account has been told about dreams",
+  humanOnly: true,
+  why: "Whether the app tells the person about dreams again.",
+}, async (_req, _params, a) => {
+  try {
+    await markDreamIntroAnswered(a.actor.userId);
+    return json({ ok: true });
+  } catch (e) {
+    return answerFailure("docs_answerDreamIntro", e);
   }
 });

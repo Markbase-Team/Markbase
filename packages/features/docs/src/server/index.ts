@@ -75,6 +75,7 @@ export {
   getUserProfile,
   setUserDisplayName,
   markConnectModalSeen,
+  markDreamIntroAnswered,
   resolveName,
   DISPLAY_NAME_MAX,
   type UserProfile,

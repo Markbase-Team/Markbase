@@ -14,7 +14,7 @@ export * from "./views";
 export * from "./webhooks";
 export * from "./revisions";
 export * from "./dream";
-export { listFindingsEndpoint, listPagesEndpoint, listRunsEndpoint, readPageEndpoint, readRunEndpoint, readSpendingEndpoint, startOwnRunEndpoint, startRunEndpoint, stopRunEndpoint } from "./dream-runs";
+export { answerIntroEndpoint, listFindingsEndpoint, listPagesEndpoint, listRunsEndpoint, readPageEndpoint, readRunEndpoint, readSpendingEndpoint, startOwnRunEndpoint, startRunEndpoint, stopRunEndpoint } from "./dream-runs";
 export { conflictsEndpoint, settleConflictEndpoint } from "./conflicts";
 export * from "./changes";
 export * from "./linked-docs";

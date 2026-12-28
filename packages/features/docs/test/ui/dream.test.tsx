@@ -35,7 +35,7 @@ describe("the Dream window", () => {
     await tick(0);
     return view;
   };
-  const button = () => screen.getByRole("button", { name: /dream/i }) as HTMLButtonElement;
+  const button = () => screen.getByRole("button", { name: /^(Start dreaming|Dream again|Dream now|Stop this dream)$/ }) as HTMLButtonElement;
 
   beforeEach(() => {
     vi.useFakeTimers();
@@ -52,7 +52,7 @@ describe("the Dream window", () => {
     await open();
     // Before anything is read: how much would be, and how to keep a file out.
     expect(request).toHaveBeenCalledWith("/api/v1/docs?vault=v1");
-    expect(screen.getByTestId("first-dream").textContent).toMatch(/everything in Knowledge: 2 files.*never reads Private: 1 file\./);
+    expect(screen.getByTestId("first-dream").textContent).toMatch(/reads 2 files in Knowledge and never Private \(1 file\)\./);
     fireEvent.click(screen.getByText("Not yet"));
     expect(onClose).toHaveBeenCalledTimes(1);
     await tick(10_000);
@@ -63,7 +63,7 @@ describe("the Dream window", () => {
     await tick(0);
     expect(json).toHaveBeenLastCalledWith("/api/v1/vaults/v1/runs", { method: "POST" });
     expect(screen.getByText("Getting ready")).toBeTruthy();
-    expect(button().disabled).toBe(true);
+    expect(button().textContent).toBe("Stop this dream");
 
     json.mockResolvedValueOnce(running(2, 3));
     await tick(3000);
@@ -97,7 +97,7 @@ describe("the Dream window", () => {
     await tick(3000);
     expect(screen.queryByText("Offline")).toBeNull();
     // The list did not come either: the words without the numbers.
-    expect(screen.getByTestId("first-dream").textContent).toMatch(/everything in Knowledge\. .*never reads Private\./);
+    expect(screen.getByTestId("first-dream").textContent).toMatch(/reads everything in Knowledge and never Private\./);
     json.mockRejectedValueOnce(new Error("")).mockResolvedValueOnce(list());
     fireEvent.click(button());
     await tick(0);
@@ -121,7 +121,7 @@ describe("the Dream window", () => {
     request.mockResolvedValueOnce(Response.json({ docs: [] }));
     await fetchDocList("/api/v1/docs?vault=v1");
     await open();
-    expect(screen.getByTestId("first-dream").textContent).toMatch(/everything in Knowledge: 2 files/);
+    expect(screen.getByTestId("first-dream").textContent).toMatch(/reads 2 files in Knowledge/);
   });
 
   it("offers no run where only the owner's computer can do one, also while one is going", async () => {
@@ -163,22 +163,75 @@ describe("the Dream window", () => {
     const spent = { ...credit, state: "used", left: 0.3 } as const;
     json.mockResolvedValueOnce({ ...list(), credit }).mockResolvedValueOnce({ id: "r1", status: "running" });
     const view = await open();
-    expect(screen.getByTestId("dream-credit").textContent).toMatch(/\$1\.62 of your \$2\.00 free dream credit left, until .*4.*doesn't refill/);
+    expect(screen.getByTestId("dream-credit").textContent).toMatch(/\$1\.62 left of \$2\.00 free credit.*Ends.*Markbase is free to use\. Only dreams use credit\. You get this credit once/);
     fireEvent.click(button());
     await tick(0);
     expect(screen.queryByTestId("dream-credit")).toBeNull();
     // The run took the rest: the window says so without being opened again.
     json.mockResolvedValueOnce(ended()).mockResolvedValueOnce({ ...list(ended()), credit: spent });
     await tick(3000);
-    expect(screen.getByTestId("dream-credit").textContent).toMatch(/used up: the \$0\.30 left is too little for another dream\. Contact us/);
-    expect(button().disabled).toBe(true);
+    expect(screen.getByTestId("dream-credit").textContent).toMatch(/used up.*The \$0\.30 left is too little for another dream\. You can't add more yet/);
+    expect(screen.queryByRole("button", { name: /dream/i })).toBeNull();
+    fireEvent.click(screen.getAllByRole("button", { name: "Close" }).at(-1)!);
+    expect(onClose).toHaveBeenCalled();
     view.unmount();
 
     json.mockResolvedValueOnce({ ...list(), credit: { ...credit, state: "over" } });
     await open();
-    expect(screen.getByTestId("dream-credit").textContent).toMatch(/expired on .*4/);
+    expect(screen.getByTestId("dream-credit").textContent).toMatch(/ended on .*4/);
     expect(screen.queryByTestId("first-dream")).toBeNull();
-    expect((screen.getByRole("button", { name: "Start the first dream" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: "Start dreaming" })).toBeNull();
+  });
+
+  it("stops a dream that is going, and says why it could not", async () => {
+    json.mockResolvedValueOnce({ ...list(running(0, 3)), credit: { state: "open", left: 2, total: 2, ends_at: "2027-01-04T12:00:00Z" } }).mockResolvedValueOnce(running(1, 3));
+    await open();
+    expect(screen.getByText(/what it has used so far still counts/)).toBeTruthy();
+    json.mockRejectedValueOnce(new Error("")).mockResolvedValueOnce(list(running(1, 3))).mockResolvedValueOnce(running(1, 3));
+    fireEvent.click(button());
+    await tick(0);
+    expect(screen.getByText("Couldn't stop the dream.")).toBeTruthy();
+    json.mockResolvedValueOnce({ id: "r1", status: "stopped" }).mockResolvedValueOnce(list({ ...ended(), status: "stopped" }));
+    fireEvent.click(button());
+    await tick(0);
+    expect(json).toHaveBeenCalledWith("/api/v1/vaults/v1/runs/r1", { method: "DELETE" });
+    expect(screen.getByText("The last run was stopped.")).toBeTruthy();
+    expect(onFiles).toHaveBeenCalled();
+  });
+
+  it("says what the last dream did, and offers to do it overnight", async () => {
+    json.mockResolvedValueOnce({ ...list({ ...ended(), documents_read: 1, pages_changed: 4, findings: { new: 2, resolved: 0 } } as Run), automatic: false });
+    await open();
+    expect(screen.getByText("Read 1 document, wrote 4 pages and found 2 passages to check.")).toBeTruthy();
+    const automatic = () => screen.getByRole("switch", { name: "Keep this vault organized" }).getAttribute("aria-checked");
+    expect([automatic(), button().textContent]).toEqual(["false", "Dream again"]);
+    json.mockResolvedValueOnce({ automatic: true } as never);
+    fireEvent.click(screen.getByRole("switch"));
+    await tick(0);
+    expect(json).toHaveBeenLastCalledWith("/api/v1/vaults/v1/dream-settings", expect.objectContaining({ method: "PATCH", body: JSON.stringify({ automatic: true, time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone }) }));
+    expect([automatic(), button().textContent]).toEqual(["true", "Dream now"]);
+    json.mockRejectedValueOnce(new Error(""));
+    fireEvent.click(screen.getByRole("switch"));
+    await tick(0);
+    expect(automatic()).toBe("true");
+    expect(screen.getByText("Couldn't change that. Try again.")).toBeTruthy();
+  });
+
+  it("says whose credit a team's vault uses", async () => {
+    const credit = { state: "open", left: 2, total: 2, ends_at: "2027-01-04T12:00:00Z" } as const;
+    const show = async (role: "owner" | "member") => {
+      json.mockResolvedValueOnce({ ...list(ended()), automatic: role === "owner" ? false : null, credit: role === "owner" ? credit : null });
+      const view = render(<DreamDialog vault={{ id: "v1", name: "Work", kind: "team", role }} onClose={onClose} onFiles={onFiles} />);
+      await tick(0);
+      return view;
+    };
+    const mine = await show("owner");
+    expect(screen.getByTestId("dream-credit").textContent).toMatch(/they use yours, not your team/);
+    expect(screen.getByTestId("dream-automatic").textContent).toMatch(/as the vault.s owner/);
+    mine.unmount();
+    await show("member");
+    expect(screen.getByText(/uses their credit, never yours/)).toBeTruthy();
+    expect(screen.queryByTestId("dream-automatic")).toBeNull();
   });
 
   it("puts each state in a line", () => {
