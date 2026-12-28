@@ -6,6 +6,7 @@ import { API_PATH_PREFIX } from "@markbase/shared/docs/openapi";
 import { Button } from "@markbase/ui/button";
 import { ConnectionPage } from "./connection-page";
 import { DreamApiGuide } from "./dream-api-guide";
+import { ONLY_DREAMS_COST } from "./dream-credit";
 import { useDocsPorts } from "./ports";
 import { useSiteOrigin } from "./site-origin";
 import { useStartsDreams } from "./use-has-dream";
@@ -62,7 +63,7 @@ function DreamApi({ origin }: { origin: string }) {
       <p className="mt-2 text-sm text-muted-foreground">
         Read and write your documents, and run dreams over them, from your own code. A dream reads the documents in a vault, finds text that is outdated or contradictory, and keeps pages about what is in it.
       </p>
-      <p className="mt-2 text-sm text-muted-foreground">Your documents stay in your Markbase vault. A dream reads them there and writes its pages back. Markbase is free to use. Only dreams use credit.</p>
+      <p className="mt-2 text-sm text-muted-foreground">Your documents stay in your Markbase vault. A dream reads them there and writes its pages back. {ONLY_DREAMS_COST}</p>
       {/* Keys are made on the website, also for the desktop app. */}
       <Button variant="accent" className="mt-4" onClick={() => links.openExternal(`${origin}/dashboard/api-keys`)}>
         Get an API key

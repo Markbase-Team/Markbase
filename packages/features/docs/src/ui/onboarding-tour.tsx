@@ -168,6 +168,8 @@ export function OnboardingTour({
   docTitle,
   onDoc,
   playEdit,
+  part = "all",
+  onLast,
   onDone,
 }: {
   userId: string | null;
@@ -177,6 +179,10 @@ export function OnboardingTour({
   onDoc: boolean;
   /** Have the agent make its live edit in the document. */
   playEdit: () => Promise<void>;
+  /** "document": up to the last step, on the agent button, which waits for something else to be shown first. "waiting": it is being shown. */
+  part?: "document" | "waiting" | "all";
+  /** In "document": only the last step is left. */
+  onLast?: () => void;
   /** The last step is done: they pressed the agent button. */
   onDone: () => void;
 }) {
@@ -193,6 +199,7 @@ export function OnboardingTour({
   const step = TOUR_STEPS[index];
   // The last step's control is there whichever document is open.
   const last = index === TOUR_STEPS.length - 1;
+  const held = last && part !== "all";
   const elsewhere = !onDoc && !last;
   const away = elsewhere && began;
 
@@ -210,13 +217,16 @@ export function OnboardingTour({
   };
   const endRef = useRef(end);
   const playRef = useRef(playEdit);
+  const lastRef = useRef(onLast);
   useEffect(() => {
     endRef.current = end;
     playRef.current = playEdit;
+    lastRef.current = onLast;
   });
 
   useEffect(() => {
     writeLocal(placeKey(userId), step.id);
+    if (held) return;
     const go = (to: number) => (to < TOUR_STEPS.length ? setIndex(to) : endRef.current());
     let missingSince: number | null = null;
     let frame = 0;
@@ -289,8 +299,13 @@ export function OnboardingTour({
       cancelAnimationFrame(frame);
       document.removeEventListener("click", onClick, true);
     };
-  }, [index, step, surface, userId, elsewhere, docTitle]);
+  }, [index, step, surface, userId, elsewhere, docTitle, held]);
 
+  useEffect(() => {
+    if (last && part === "document") lastRef.current?.();
+  }, [last, part]);
+
+  if (held) return null;
   const said = away ? comeBack(docTitle) : ((surface === "desktop" && step.desktop) || step);
   return (
     <TourPointer target={at.target} clear={at.beside} step={index + 1} total={TOUR_STEPS.length} title={said.title} onSkip={last ? undefined : skip}>

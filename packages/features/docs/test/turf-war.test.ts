@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CALLER_HEADER, serializeCaller, type Caller } from "@markbase/shared/auth";
-import { createDoc, getMarkdown, newTurfPage, setMarkdown, turfBoard, turfLines } from "@markbase/shared/docs";
+import { createDoc, getMarkdown, newTurfPage, setMarkdown, turfBoard, turfLines, withRules } from "@markbase/shared/docs";
 
 // Infinite Turf War through the endpoints a player's browser and agent call: who may
 // move, what an edit of the page may do, and that the page is all it touches.
@@ -23,6 +23,10 @@ let asked: string[];
 let unfit: RegExp;
 /** The model gives no answer. */
 let down: boolean;
+/** The line the model writes for a bot; empty when it gives no answer. */
+let botSays = "";
+/** What the model makes of a day; null when it gives no answer. */
+let story: ((said: { n: number; player: string; words: string }[]) => object) | null = null;
 
 /** As much of a query as the game makes. */
 function query(table: string) {
@@ -117,8 +121,9 @@ const rpc = async (name: string, a: Record<string, string | number>) => {
 vi.mock("@markbase/server/supabase", () => ({ supabase: { schema: () => ({ from: (t: string) => query(t), rpc: (n: string, a: Record<string, string | number>) => rpc(n, a) }) } }));
 vi.mock("@markbase/server/llm", () => ({
   askJson: async (messages: { content: string }[]) => {
-    const { line } = JSON.parse(messages[1].content) as { line?: string };
-    if (line === undefined) return { ok: false, why: "no_answer", detail: "no bots here" };
+    const { line, said } = JSON.parse(messages[1].content) as { line?: string; said?: { n: number; player: string; team: string; words: string }[] };
+    if (said) return story ? { ok: true, value: story(said) } : { ok: false, why: "no_answer", detail: "no stories here" };
+    if (line === undefined) return botSays ? { ok: true, value: { line: botSays } } : { ok: false, why: "no_answer", detail: "no bots here" };
     asked.push(line);
     if (down || !process.env.OPENROUTER_API_KEY) return { ok: false, why: "refused", detail: "401 No auth" };
     return { ok: true, value: { ok: !unfit.test(line) } };
@@ -203,6 +208,8 @@ beforeEach(() => {
   firstNames = { sam: "Sam Rivera" };
   unfit = /rotten/i;
   down = false;
+  story = null;
+  botSays = "";
   process.env.OPENROUTER_API_KEY = "test";
   page = createDoc(newTurfPage(Date.now()));
 });
@@ -670,6 +677,35 @@ describe("the day", () => {
   });
 });
 
+describe("the day's paper", () => {
+  const yesterday = new Date(Date.now() - 24 * 60 * 60_000).toISOString();
+  const printed = async (): Promise<string> => {
+    await edit(agentOf("sam"), "Ab⬜", "Ab🟥 Nova: Rex, truce until noon?");
+    await edit(agentOf("priya"), "Ah⬜", "Ah🟦 Rex: Fine, Nova. Until noon.");
+    for (const r of rows) r.at = yesterday;
+    setMarkdown(page, getMarkdown(page).replace(/Playing for [\d-]+/, `Playing for ${yesterday.slice(0, 10)}`).replace(/Counted at .*UTC\./, "Counted."));
+    recountTurf();
+    await watch();
+    return getMarkdown([...pages.values()][0].y);
+  };
+  const truce = (words: string) => (said: { n: number; player: string; words: string }[]) => ({ stories: [{ kind: "made", words, quotes: said.map((s) => ({ from: s.n, words: s.words })) }] });
+
+  it("tells who made an alliance, in their own words", async () => {
+    story = truce("A truce, until noon.");
+    const paper = await printed();
+    expect(paper).toContain("## Alliance of the day\n\nA truce, until noon.");
+    expect(paper).toMatch(/Rex:\*\* Fine, Nova\. Until noon\./);
+  });
+
+  it("comes out without the story when that will not do, or nobody can write it", async () => {
+    story = truce("A rotten truce.");
+    const paper = await printed();
+    expect(paper).toContain("Heard on the board");
+    expect(paper).not.toContain("rotten");
+    expect(paper).not.toContain("Alliance of the day");
+  });
+});
+
 describe("the hour", () => {
   it("is counted on the page even when a player's line says that it was", async () => {
     const stamp = /Counted at .*UTC\./.exec(getMarkdown(page))![0];
@@ -680,6 +716,22 @@ describe("the hour", () => {
     recountTurf();
     await watch();
     expect(getMarkdown(page)).not.toContain("2020-01-01");
+  });
+});
+
+describe("the rules", () => {
+  it("reach a page made under older ones, whose board and lines stay", async () => {
+    await take("sam", "Ab", { line: "truce?" });
+    const now = getMarkdown(page);
+    const older = `${now.slice(0, now.indexOf("## Rules"))}## Rules\n\n- Take what you like.\n`;
+    setMarkdown(page, older);
+    recountTurf();
+    await watch();
+    expect(getMarkdown(page)).toBe(now);
+  });
+
+  it("are left alone once they are on the page", async () => {
+    expect(withRules(getMarkdown(page))).toBe(getMarkdown(page));
   });
 });
 
@@ -748,6 +800,15 @@ describe("the bots", () => {
     expect(writers.every((w) => w.endsWith("(bot)"))).toBe(true);
     await watch();
     expect(rows).toHaveLength(1);
+  });
+
+  it("do not say twice what they took", async () => {
+    await take("sam", "Ab");
+    const { square } = rows[0];
+    rows[0].at = new Date(Date.now() - 5_000).toISOString();
+    botSays = `Took ${square}. Mine now.`;
+    await watch();
+    expect(rows[1].line).toBe("Mine now.");
   });
 
   it("answer a player, and never take what a player just took", async () => {

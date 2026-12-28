@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { ChevronRight, LogOut, Settings } from "lucide-react";
 import type { SidebarEntry } from "@markbase/registry";
 import { DEFAULT_APP_URL } from "@markbase/shared/instance";
+import { DreamCreditSettings } from "@markbase/docs/ui/dream-credit";
 import { DisplayNameField } from "@markbase/ui/display-name-field";
 import { JoinLinkField } from "@markbase/ui/join-link";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -108,6 +109,7 @@ export function AppSidebar({
           </DialogHeader>
           <DisplayNameField />
           {instanceUrl !== DEFAULT_APP_URL && <JoinLinkField />}
+          <DreamCreditSettings />
           <div>
             <Button
               variant="outline"

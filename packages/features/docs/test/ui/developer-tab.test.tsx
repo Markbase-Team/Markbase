@@ -10,7 +10,7 @@ import { SHARED_SCOPE } from "../../src/ui/scope";
 
 let runs: () => Promise<{ starts: boolean }>;
 const asked = vi.fn();
-vi.mock("@markbase/ui/app-cache", () => ({ cachedGet: (url: string) => (asked(url), runs()) }));
+vi.mock("@markbase/ui/app-cache", async (real) => ({ ...(await real<typeof import("@markbase/ui/app-cache")>()), cachedGet: (url: string) => (asked(url), runs()) }));
 let origin: string | null = "https://notes.example.com";
 vi.mock("../../src/ui/site-origin", () => ({ useSiteOrigin: () => origin }));
 

@@ -25,7 +25,11 @@ import { MOUNT_VAULT_COPY, MountVaultForm } from "./mount-vault-form";
  *      once per machine; "Not now" is an answer, and Settings has it after.
  *   3. "tour" — what an agent does, tried on the account's first document
  *      (onboarding-tour.tsx). It happens in the page, so this modal is closed.
- *   4. "connect" — Connect an agent, shown once to each account (remembered per
+ *   4. "dream" — what a dream does for the whole vault (dream-intro.tsx), before
+ *      the connect step, which takes them out of Markbase. Where there are no
+ *      dreams it passes at once.
+ *   5. "agents" — the tour's last stop, the agent button that opens the next.
+ *   6. "connect" — Connect an agent, shown once to each account (remembered per
  *      account: GET /api/v1/me/profile's connect_modal_seen).
  *
  * docs-shell decides which steps a person needs and holds where they are, so
@@ -44,10 +48,10 @@ import { MOUNT_VAULT_COPY, MountVaultForm } from "./mount-vault-form";
  * funnel events, since neither leaves a row of its own: a person who copies a
  * command and never runs it ends with no key.
  */
-export type OnboardingStep = "vault" | "create" | "mount" | "tour" | "connect" | "opener";
+export type OnboardingStep = "vault" | "create" | "mount" | "tour" | "dream" | "agents" | "connect" | "opener";
 
 /** The steps that are not in the modal: the page does them, or the person does them in the page. */
-const OUTSIDE: ReadonlySet<OnboardingStep> = new Set(["vault", "tour"]);
+const OUTSIDE: ReadonlySet<OnboardingStep> = new Set(["vault", "tour", "dream", "agents"]);
 
 export function OnboardingDialog({
   steps,

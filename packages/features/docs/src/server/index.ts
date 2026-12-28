@@ -75,6 +75,7 @@ export {
   getUserProfile,
   setUserDisplayName,
   markConnectModalSeen,
+  markDreamIntroAnswered,
   resolveName,
   DISPLAY_NAME_MAX,
   type UserProfile,
@@ -183,7 +184,7 @@ export { restoreFromTrash, trashOf } from "./trash";
 export { checkDream, endDreamOf, isAutomatic, saveEndedDreams, saveOwnDream, setAutomatic, startDream, startOwnDream, stopDream, vaultOfReadKey } from "./dream";
 export { OwnRunError, readOwnRun } from "./own-run";
 export { startDueDreams } from "./auto-dream";
-export { creditOf, dreamsOnFor, hasDream, runOfVault, runsOf, type DreamRunRow, type RunRefusal } from "./dream-runs";
+export { creditOf, hasDream, runOfVault, runsOf, spendingOf, dreamsOnFor, type DreamRunRow, type RunRefusal } from "./dream-runs";
 export { dreamSourceChanges, dreamSourceFiles, dreamSourceHistory, dreamSourcePages, isUuid, MOST_FOUND, readDreamSource, searchDreamSource } from "./dream-source";
 export { conflictsOf, findingsOf, openConflict, settleConflict, type ConflictOf, type ConflictSide } from "./conflicts";
 export { markdreamConfigured } from "./markdream";

@@ -1429,6 +1429,26 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     }
   },
   {
+    "id": "docs_readDreamSpending",
+    "method": "GET",
+    "path": "/me/dream-credit",
+    "capability": null,
+    "scope": "read",
+    "summary": "The account's credit for dreams, and what each dream took from it",
+    "humanOnly": true,
+    "why": "What the app's Settings shows of the person's credit; an agent reads it with docs_listRuns."
+  },
+  {
+    "id": "docs_answerDreamIntro",
+    "method": "POST",
+    "path": "/me/dream-credit/introduced",
+    "capability": null,
+    "scope": "write",
+    "summary": "Note that this account has been told about dreams",
+    "humanOnly": true,
+    "why": "Whether the app tells the person about dreams again."
+  },
+  {
     "id": "docs_vaultDream",
     "method": "GET",
     "path": "/vaults/:id/dream",

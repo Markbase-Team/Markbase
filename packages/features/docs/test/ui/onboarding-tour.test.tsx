@@ -158,6 +158,27 @@ describe("OnboardingTour", () => {
     await at("agents", "Now do this with your own agent");
   });
 
+  it("stops before the agent button while something else is shown, then goes on from there", async () => {
+    const onLast = vi.fn();
+    const onDone = vi.fn();
+    const view = render(tour({ part: "document", onLast, onDone }));
+    await at("link", "Your agent added a missing link");
+    fireEvent.click(screen.getByRole("button", { name: /skip/i }));
+    await waitFor(() => expect(onLast).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole("status")).toBeNull();
+    view.rerender(tour({ part: "waiting", onLast, onDone }));
+    fireEvent.click($('[aria-label="Open in agent"]'));
+    await new Promise((done) => setTimeout(done, 50));
+    expect(onDone).not.toHaveBeenCalled();
+    view.rerender(tour({ part: "all", onLast, onDone }));
+    await at("agents", "Now do this with your own agent");
+    fireEvent.click($('[aria-label="Open in agent"]'));
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
+    // They skipped it, so it is not counted as finished.
+    expect(track).not.toHaveBeenCalledWith("tour.finish", "web", expect.anything());
+    expect(onLast).toHaveBeenCalledTimes(1);
+  });
+
   it("shows the way back when they leave the document, and waits there", async () => {
     const view = render(tour());
     await screen.findByText("Your agent added a missing link");
