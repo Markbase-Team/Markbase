@@ -64,7 +64,7 @@ export function DocSearchResults({
   }
 
   return (
-    <ul className="min-h-0 flex-1 overflow-y-auto">
+    <ul className="quiet-scrollbar min-h-0 flex-1 overflow-y-auto">
       {hits.map((h) => (
         <li key={h.id}>
           <button

@@ -941,7 +941,7 @@ export function VaultTree({
         <ul
           data-doc-list
           className={cn(
-            dense ? "min-h-0 flex-1 overflow-y-auto" : "divide-y rounded-lg border",
+            dense ? "quiet-scrollbar min-h-0 flex-1 overflow-y-auto" : "divide-y rounded-lg border",
             dropTarget === "" && (dense ? "bg-primary/10" : "ring-2 ring-primary"),
             busy && "opacity-60"
           )}
