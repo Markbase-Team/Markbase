@@ -35,7 +35,7 @@ import { showAtWork } from "./show-agent";
 import { keepTurfUp, recountTurf, turfPointsNow, type TurfPoints } from "./turf-war-day";
 import { botLine, checkWords } from "./turf-war-lines";
 import { finishTakingBack, joinTurfTeam, turfAccountsCalled, turfNameToTakeBack, turfNameWasTakenBack, turfOwnerFor, TurfRefused, turfTeams } from "./turf-war-names";
-import { renameOnTurfPages, turfHost, writeTurfDiary, type GamePage } from "./turf-war-pages";
+import { renameOnTurfPages, turfHost, turfReading, writeTurfDiary, type GamePage, type TurfReading } from "./turf-war-pages";
 
 // Infinite Turf War's server half: making a move on the game's page.
 //
@@ -111,6 +111,8 @@ export interface TurfWarState {
   names: [sign: string, name: string][];
   /** Today's points, counted on the hour. */
   today: { treasure: string[]; teams: { sign: string; name: string; points: number }[]; players: { player: string; points: number; mine: boolean }[] };
+  /** The newest paper and diary entries. */
+  reading: TurfReading;
 }
 
 const spent = (rows: readonly MoveRow[], agentKey: string): MoveRow[] => rows.filter((r) => r.agent_key === agentKey && isLater(r.at, TURF_WINDOW_MS));
@@ -147,7 +149,8 @@ async function fates(docId: string, rows: readonly MoveRow[], board: TurfBoard):
 export async function turfWarFor(docId: string, userId: string | null): Promise<TurfWarState> {
   const [{ defended }, page, { names }] = await Promise.all([safeSquares(docId), gamePage(docId), turfTeams(docId)]);
   const board = turfBoard(page.text);
-  const game = { defended: [...defended], names: [...names], today: leaders(await turfPointsNow(docId, board, names), userId) };
+  const [points, reading] = await Promise.all([turfPointsNow(docId, board, names), turfReading(docId, page.text)]);
+  const game = { defended: [...defended], names: [...names], today: leaders(points, userId), reading };
   if (!userId) return { me: null, ...game };
   return { me: { ...(await fates(docId, await ownMoves(docId, userId), board)), host: page.owner === userId }, ...game };
 }

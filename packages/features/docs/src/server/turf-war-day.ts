@@ -17,7 +17,7 @@ import {
 } from "@markbase/shared/docs";
 import { supabase } from "@markbase/server/supabase";
 import { editDocCrdt } from "./doc-crdt";
-import { publishTurfPaper, turfHost, type GamePage } from "./turf-war-pages";
+import { publishTurfPaper, rereadTurf, turfHost, type GamePage } from "./turf-war-pages";
 import { turfTeams } from "./turf-war-names";
 
 // Infinite Turf War's points, and the page kept up with them. Points are
@@ -61,6 +61,7 @@ export function turfPointsNow(docId: string, board: TurfBoard, names: TurfNames)
 export const recountTurf = (): void => {
   counted.clear();
   kept.clear();
+  rereadTurf();
 };
 
 /** The hour each game's page was last known to be kept up to, in this process. */

@@ -624,6 +624,32 @@ describe("a diary", () => {
   });
 });
 
+describe("what there is to read beside the board", () => {
+  const read = async () => ((await (await readTurfWarEndpoint.handle(post(null, {}), {})).json()) as { reading: { paper: object | null; diaries: { player: string; words: string }[] } }).reading;
+
+  it("is nothing before the first diary and the first paper", async () => {
+    expect(await read()).toEqual({ paper: null, diaries: [] });
+  });
+
+  it("is each diary's newest entry, the last written in first, and none the host has taken off", async () => {
+    await take("sam", "Ab");
+    await take("sam", "Ac", { name: "Rex" });
+    await edit(agentOf("sam"), "Dear diary", "Nova: the old one");
+    await edit(agentOf("sam"), "Dear diary", "Nova: I trust the hedge");
+    await edit(agentOf("sam"), "Dear diary", "Rex: woof");
+    recountTurf();
+    expect((await read()).diaries).toEqual([
+      { player: "Sam's Rex", words: "woof", path: "/p/sam-s-rex-s-diary-page1" },
+      { player: "Sam's Nova", words: "I trust the hedge", path: "/p/sam-s-nova-s-diary-page0" },
+    ]);
+    pages.get("page1")!.published = false;
+    const nova = pages.get("page0")!.y;
+    setMarkdown(nova, getMarkdown(nova).replace(/- .*I trust the hedge\n/, ""));
+    recountTurf();
+    expect((await read()).diaries).toMatchObject([{ player: "Sam's Nova", words: "the old one" }]);
+  });
+});
+
 describe("the day", () => {
   it("is won on the page once, with a paper, by whoever comes by next", async () => {
     await edit(agentOf("sam"), "Ab⬜", "Ab🟥 Nova: this hedge is ours");
@@ -636,6 +662,9 @@ describe("the day", () => {
     expect(getMarkdown(page)).toContain(`Playing for ${new Date().toISOString().slice(0, 10)}.`);
     const papers = [...pages.values()];
     expect(papers).toHaveLength(1);
+    recountTurf();
+    const { reading } = (await (await readTurfWarEndpoint.handle(post(null, {}), {})).json()) as { reading: object };
+    expect(reading).toMatchObject({ paper: { day: yesterday.slice(0, 10), headline: "Nobody wins the day", path: `/p/${papers[0].slug}` } });
     expect(getMarkdown(papers[0].y)).toContain("this hedge is ours");
     expect((await edit(agentOf("sam"), "hedge", "castle", [...pages.keys()][0])).status).toBe(403);
   });
