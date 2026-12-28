@@ -19,10 +19,10 @@ async function pricingHtml(): Promise<string> {
 describe("the pricing page", () => {
   it("shows Free with the limits the server keeps, and Platform at $4 a month", async () => {
     const html = await pricingHtml();
-    expect(html).toContain(`Up to ${FREE_LIMITS.documents} documents`);
+    expect(html).toContain(`${FREE_LIMITS.documents} documents`);
     expect(html).toContain("500 MB of images and files");
     expect(html).toContain("$0");
-    expect(html).toMatch(/\$4<\/span><span[^>]*>a month/);
+    expect(html).toMatch(/\$4<\/span><span[^>]*>\/month/);
     expect(html).toContain(`More than ${FREE_LIMITS.documents} documents`);
   });
 
@@ -37,6 +37,18 @@ describe("the pricing page", () => {
   });
 });
 
+describe("the landing page", () => {
+  it("shows the same plans in a section of its own, where its bar's Pricing link goes", async () => {
+    const { MarkbaseLanding } = await import("@/app/markbase-landing");
+    const html = renderToStaticMarkup(await MarkbaseLanding());
+    expect(html).toContain('href="/#pricing"');
+    const section = html.match(/<section id="pricing".*?Questions about the plans/)?.[0] ?? "";
+    const plans = (from: string) => [...from.matchAll(/<h3[^>]*>[^<]*<\/h3>.*?<\/ul>/g)].map((m) => m[0]);
+    expect(plans(section)).toHaveLength(2);
+    expect(plans(section)).toEqual(plans(await pricingHtml()));
+  });
+});
+
 describe("links to it", () => {
   it("are in the header, the footer and the landing page", async () => {
     const { SiteHeader } = await import("@/components/site-header");
@@ -44,7 +56,7 @@ describe("links to it", () => {
     const { MarkbaseLanding } = await import("@/app/markbase-landing");
     expect(renderToStaticMarkup(<SiteHeader />)).toContain('href="/pricing"');
     expect(renderToStaticMarkup(<SiteFooter />)).toContain('href="/pricing"');
-    // Its own bar, and the footer.
+    // Under its own plans, and in the footer.
     expect(renderToStaticMarkup(await MarkbaseLanding()).match(/href="\/pricing"/g)).toHaveLength(2);
   });
 
