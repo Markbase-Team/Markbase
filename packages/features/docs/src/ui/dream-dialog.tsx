@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FilePenLine, FileText, GitCompareArrows, Loader2, MoonStar } from "lucide-react";
 import { api } from "@markbase/shared/api-client";
-import { inKnowledge, isPrivate, KNOWLEDGE, PRIVATE_FOLDER, type DreamCredit, type DreamRunDetail, type DreamRuns, type DreamRunSummary, type VaultKind } from "@markbase/shared/docs";
+import { FIRST_DOC_PATHS, inKnowledge, isPrivate, KNOWLEDGE, PRIVATE_FOLDER, type DreamCredit, type DreamRunDetail, type DreamRuns, type DreamRunSummary, type VaultKind } from "@markbase/shared/docs";
 import { Button } from "@markbase/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@markbase/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@markbase/ui/select";
@@ -79,24 +79,34 @@ const WHAT_IT_DOES = [
   { icon: GitCompareArrows, title: "Shows you where notes disagree", text: "You choose which one stands." },
 ];
 
+/** Where only what an account arrives with could be read. */
+export const NOTHING_YET = "Write or import something of your own first, so a dream has something to read.";
+
 /**
  * What a vault's first dream is about to do. Its files were there before the
  * dream was, and nobody put them where a dream reads, so the first time it
  * says how many it will read, and how to keep one out.
  */
-function FirstDream({ vaultId, kind }: { vaultId: string; kind: VaultKind }) {
+function FirstDream({ vaultId, kind, onNothing }: { vaultId: string; kind: VaultKind; /** Is there nothing of their own to read? What an account arrives with is ours. */ onNothing: (nothing: boolean) => void }) {
   const [paths, setPaths] = useState<(string | null)[] | null>(null);
+  const tell = useRef(onNothing);
+  tell.current = onNothing;
   useEffect(() => {
     let live = true;
     // Not the list from memory: files may have come from the disk since, and a person decides by these numbers.
     refreshDocList<{ docs?: { path: string | null }[] }>(`/api/v1/docs?vault=${encodeURIComponent(vaultId)}`)
-      .then((list) => live && setPaths((list.docs ?? []).map((d) => d.path)))
+      .then((list) => {
+        if (!live) return;
+        const all = (list.docs ?? []).map((d) => d.path);
+        setPaths(all);
+        tell.current(!all.some((p) => inKnowledge(p, kind) && !(p && FIRST_DOC_PATHS.includes(p))));
+      })
       // Without the numbers, the words still say which files.
       .catch(() => {});
     return () => {
       live = false;
     };
-  }, [vaultId]);
+  }, [vaultId, kind]);
   const reads = paths?.filter((p) => inKnowledge(p, kind)).length;
   const leaves = paths?.filter((p) => isPrivate(p, kind)).length;
   return (
@@ -131,6 +141,7 @@ export function DreamDialog({ vault, vaults, onVault, onClose, onFiles }: { vaul
   const [starting, setStarting] = useState(false);
   const [stopping, setStopping] = useState(false);
   const wasRunning = useRef(false);
+  const [nothingYet, setNothingYet] = useState(false);
   const files = useRef(onFiles);
   files.current = onFiles;
 
@@ -248,7 +259,7 @@ export function DreamDialog({ vault, vaults, onVault, onClose, onFiles }: { vaul
             )}
             <div className="space-y-1 text-sm" role="status">
               {!dream && !error && <Loader2 className="size-4 animate-spin text-muted-foreground" aria-label="Loading" />}
-              {dream && (first ? !spent && <FirstDream vaultId={vault.id} kind={kind} /> : <p className="font-medium">{did ?? dreamLine(run)}</p>)}
+              {dream && (first ? !spent && <FirstDream vaultId={vault.id} kind={kind} onNothing={setNothingYet} /> : <p className="font-medium">{did ?? dreamLine(run)}</p>)}
               {part !== null && (
                 <div className="my-2.5">
                   <Bar part={part} />
@@ -262,6 +273,7 @@ export function DreamDialog({ vault, vaults, onVault, onClose, onFiles }: { vaul
               {running && <p className="text-muted-foreground">You can close this window. The dream goes on.</p>}
               {(refused ?? error) && <p className="text-destructive">{refused ?? error}</p>}
             </div>
+            {first && !spent && nothingYet && <p className="text-sm font-medium">{NOTHING_YET}</p>}
             {credit && running && <p className="text-sm text-muted-foreground">It stops by itself before it goes past your credit. If you stop it, what it has used so far still counts.</p>}
             {credit && !running && <CreditCard credit={credit} note={spent ? undefined : kind === "team" ? "In this vault they use yours, not your team\u2019s." : first ? "You get this credit once, for 7 days. No card needed." : undefined} />}
             {runsHere && run && !spent && typeof dream?.automatic === "boolean" && (
@@ -293,7 +305,7 @@ export function DreamDialog({ vault, vaults, onVault, onClose, onFiles }: { vaul
                     Not yet
                   </Button>
                 )}
-                <Button variant="accent" size="cta" className="flex-1" disabled={!dream || starting} onClick={() => void start()}>
+                <Button variant="accent" size="cta" className="flex-1" disabled={!dream || starting || (first && nothingYet)} onClick={() => void start()}>
                   {starting && <Loader2 className="animate-spin" />}
                   {first ? "Start dreaming" : dream?.automatic ? "Dream now" : "Dream again"}
                 </Button>

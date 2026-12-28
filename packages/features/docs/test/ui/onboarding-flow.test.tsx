@@ -55,7 +55,7 @@ function Harness(props: {
   tourDoc?: { id: string; title: string } | null;
   openTourDoc?: (doc: { id: string }) => void;
 }) {
-  const { dialogs, onCreatedVault, settingUp } = useOnboardingFlow({
+  const { dialogs, onCreatedVault, settingUp, settled, cameThrough } = useOnboardingFlow({
     vaultsPort: props.vaultsPort,
     defaultOpenerPort: props.defaultOpenerPort ?? null,
     vaults: props.vaults,
@@ -76,6 +76,7 @@ function Harness(props: {
         made-in-new-vault-dialog
       </button>
       {settingUp && <p>setting up</p>}
+      {settled && <p>{cameThrough ? "came through" : "settled"}</p>}
       {dialogs}
     </>
   );
@@ -153,8 +154,10 @@ describe("useOnboardingFlow in a browser", () => {
     fireEvent.click(screen.getByText("tour of What you can do"));
     expect(await screen.findByText("Do this with your own agent")).toBeTruthy();
     await waitFor(() => expect(json).toHaveBeenCalledWith("/api/v1/me/connect-modal", { method: "POST" }));
+    expect(screen.queryByText(/settled|came through/)).toBeNull();
     await connectAnAgent();
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByText("came through")).toBeTruthy();
   });
 
   it("asks a new account for its vault when making one failed", async () => {
@@ -172,8 +175,11 @@ describe("useOnboardingFlow in a browser", () => {
     await act(async () => {});
     act(() => requestConnect());
     expect(await screen.findByText("Do this with your own agent")).toBeTruthy();
+    expect(screen.queryByText("settled")).toBeNull();
     fireEvent.click(screen.getByText("Later"));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    // Not a new account's first steps: they opened it themselves.
+    expect(screen.getByText("settled")).toBeTruthy();
   });
 
   it("an account with vaults that never saw it: connect on load, once per page", async () => {

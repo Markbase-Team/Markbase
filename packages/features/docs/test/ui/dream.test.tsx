@@ -3,6 +3,7 @@ import "./setup";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DocDream, DreamRunDetail, DreamRuns } from "@markbase/shared/docs";
+import { FIRST_DOC_PATHS } from "@markbase/shared/docs/tour";
 
 // The Dream window follows a run while it is open and tells the shell when it
 // ends; the button in a document's header moves it into and out of Private.
@@ -122,6 +123,18 @@ describe("the Dream window", () => {
     await fetchDocList("/api/v1/docs?vault=v1");
     await open();
     expect(screen.getByTestId("first-dream").textContent).toMatch(/reads 2 files in Knowledge/);
+  });
+
+  it("does not spend a credit on the documents an account arrives with", async () => {
+    json.mockResolvedValue(list());
+    request.mockImplementation(async () => Response.json({ docs: [...FIRST_DOC_PATHS, "Private/b.md"].map((path) => ({ path })) }));
+    const view = await open();
+    expect(screen.getByText(/Write or import something of your own first/)).toBeTruthy();
+    expect(button().disabled).toBe(true);
+    view.unmount();
+    request.mockImplementation(async () => Response.json({ docs: [...FIRST_DOC_PATHS, "Plan.md"].map((path) => ({ path })) }));
+    await open();
+    expect(button().disabled).toBe(false);
   });
 
   it("offers no run where only the owner's computer can do one, also while one is going", async () => {

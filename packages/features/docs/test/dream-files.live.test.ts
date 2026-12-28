@@ -251,6 +251,20 @@ describe.skipIf(!URL || !KEY)("dream files (live)", () => {
       expect(await hasFilesToDream(fresh)).toBe(false);
       await S.setDocumentPath(doc.id, "Diary.md");
       expect(await hasFilesToDream(fresh)).toBe(true);
+      // What an account arrives with is not something of its own.
+      const { ensureFirstVault } = await import("../src/server/first-vault");
+      const made = await admin.auth.admin.createUser({ email: `arrives-${run}@example.com`, email_confirm: true });
+      const newcomer = made.data.user!.id;
+      try {
+        const first = (await ensureFirstVault(newcomer)).vault.id;
+        expect(await hasFilesToDream(first)).toBe(false);
+        await S.createDocument({ owner_id: newcomer, by: { kind: "user", userId: newcomer, name: "Newcomer" }, vault_id: first, title: "Plan", content: "Mine.", path: "Plan.md" });
+        expect(await hasFilesToDream(first)).toBe(true);
+      } finally {
+        await documents().delete().eq("owner_id", newcomer);
+        await admin.schema("docs").from("vaults").delete().eq("owner_id", newcomer);
+        await admin.auth.admin.deleteUser(newcomer);
+      }
     });
   });
 });

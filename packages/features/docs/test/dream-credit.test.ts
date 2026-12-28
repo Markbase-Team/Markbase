@@ -28,7 +28,7 @@ function query() {
 }
 vi.mock("@markbase/server/supabase", () => ({ supabase: { schema: () => ({ from: query }) } }));
 vi.mock("@markbase/server/flags", () => ({ flagsFor: async () => flags }));
-vi.mock("../src/server/users", () => ({ accountMadeAt: async () => madeAt, awaitsDreamIntro: async (_: string, since: Date) => untold && madeAt < since }));
+vi.mock("../src/server/users", () => ({ accountMadeAt: async () => madeAt, awaitsDreamIntro: async () => untold }));
 vi.mock("../src/server/vaults", () => ({ listVaultsForUser: async () => Object.keys(vaults).map((id) => ({ id })) }));
 vi.mock("../src/server/dream-files", () => ({ hasFilesToDream: async (id: string) => vaults[id] }));
 
@@ -162,24 +162,22 @@ describe("what the app shows of a credit", () => {
 
   it("is nothing for an account with no limit", async () => {
     flags = ["unlimited-dreams"];
-    expect(await spendingOf("me")).toEqual({ credit: null, introduce: [], dreams: [] });
+    expect(await spendingOf("me")).toEqual({ credit: null, introduce: null, dreams: [] });
   });
 
-  it("names the vaults to offer an older account a dream of, once, while it has a credit and no dream", async () => {
+  it("names the vaults to offer a dream of, to an account not told yet, while it has a credit and no dream", async () => {
     vaults = { mine: true, empty: false };
-    madeAt = ago(100);
-    vi.stubEnv("MARKDREAM_LIVE_SINCE", ago(1).toISOString());
     const offered = async () => (await spendingOf("me")).introduce;
     expect(await offered()).toEqual(["mine"]);
-    untold = false;
+    vaults = { empty: false };
     expect(await offered()).toEqual([]);
+    untold = false;
+    expect(await offered()).toBeNull();
     untold = true;
     rows = [run()];
-    expect(await offered()).toEqual([]);
+    expect(await offered()).toBeNull();
     rows = [];
-    vi.stubEnv("MARKDREAM_LIVE_SINCE", ago(8).toISOString());
-    expect(await offered()).toEqual([]);
-    madeAt = ago(1);
-    expect(await offered()).toEqual([]);
+    madeAt = ago(8);
+    expect(await offered()).toBeNull();
   });
 });

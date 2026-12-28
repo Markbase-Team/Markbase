@@ -118,7 +118,7 @@ describe("the calls everyone runs a dream with", () => {
     expect(failed.status).toBe(500);
     expect(JSON.stringify(failed.body)).not.toContain("timeout");
     configured = false;
-    expect(await call(readSpendingEndpoint, PERSON, "")).toEqual({ status: 200, body: { credit: null, introduce: [], dreams: [] } });
+    expect(await call(readSpendingEndpoint, PERSON, "")).toEqual({ status: 200, body: { credit: null, introduce: null, dreams: [] } });
   });
 
   it("notes that a person was told of dreams", async () => {

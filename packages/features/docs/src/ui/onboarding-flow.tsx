@@ -36,12 +36,14 @@ type Onboarding = {
   afterFirstVault: boolean;
   /** What the opener step says, when there is one. */
   opener: DefaultOpenerStatus;
+  /** They asked for this step themselves. */
+  asked?: boolean;
 } | null;
 let onboardingState: Onboarding = null;
 /** Steps have been worked out for this page; never again until a reload. */
 let onboardingDecided = false;
-/** It was worked out that there was nothing to ask: a person who is settled here. */
-let nothingToAsk = false;
+/** They came to the end of the first steps on this page, the connect step last: a new account. */
+let cameThrough = false;
 /** Whether this account has seen the connect step, once known. */
 let connectSeenThisPage: boolean | null = null;
 /** This Mac has been told it was offered the "mount" step. */
@@ -75,14 +77,14 @@ export function useInTour(): boolean {
 /** Show the connect step now, for whoever asked for it. Nothing when a step is showing already. */
 export function requestConnect(): void {
   if (onboardingState) return;
-  setOnboarding({ steps: ["connect"], index: 0, afterFirstVault: false, opener: "skip" });
+  setOnboarding({ steps: ["connect"], index: 0, afterFirstVault: false, opener: "skip", asked: true });
 }
 
 /** A fresh page, for tests: nothing decided, nothing seen, nothing open. */
 export function resetOnboardingForTests(): void {
   onboardingState = null;
   onboardingDecided = false;
-  nothingToAsk = false;
+  cameThrough = false;
   connectSeenThisPage = null;
   mountOfferRecorded = false;
   makingVault = false;
@@ -144,8 +146,10 @@ export function useOnboardingFlow({
 }): {
   /** The account's first vault is on its way: a moment of nothing to show. */
   settingUp: boolean;
-  /** Nothing had to be asked on this page, and nothing is being asked now. */
+  /** What had to be asked on this page has been, and nothing is being asked now. */
   settled: boolean;
+  /** They have just come through the first steps as a new account. */
+  cameThrough: boolean;
   /** The onboarding modal and the menu's vault picker, for the shell to render. */
   dialogs: ReactNode;
   /** For the "New vault" dialog: a vault made there brings the connect step. */
@@ -213,7 +217,7 @@ export function useOnboardingFlow({
     };
   }, [defaultOpenerPort, embed]);
 
-  const [settled, setSettled] = useState(nothingToAsk);
+  const [settled, setSettled] = useState(onboardingDecided);
   const noVaults = !loadingVaults && vaults.length === 0 && !sharedExists;
   const mountChoices = vaults.filter((v) => v.id !== SHARED_SCOPE && !machine?.mounted.has(v.id));
 
@@ -232,10 +236,8 @@ export function useOnboardingFlow({
       mountChoices: mountChoices.length,
       opener: openerStatus,
     });
-    if (steps.length === 0) {
-      nothingToAsk = true;
-      setSettled(true);
-    } else setOnboarding({ steps, index: 0, afterFirstVault: noVaults, opener: openerStatus });
+    if (steps.length > 0) setOnboarding({ steps, index: 0, afterFirstVault: noVaults, opener: openerStatus });
+    setSettled(true);
   }, [embed, loadingVaults, connectSeen, machine, noVaults, mountChoices.length, vaultsPort, defaultOpenerPort, opener]);
 
   // Recorded as each step comes up, not as it closes: seen is seen, however
@@ -256,7 +258,10 @@ export function useOnboardingFlow({
   const next = useCallback(() => {
     const o = onboardingState;
     if (!o) return;
-    setOnboarding(o.index + 1 < o.steps.length ? { ...o, index: o.index + 1 } : null);
+    const last = o.index + 1 >= o.steps.length;
+    // Not a connect step they opened themselves from the agent button.
+    if (last && o.steps[o.index] === "connect" && !o.asked) cameThrough = true;
+    setOnboarding(last ? null : { ...o, index: o.index + 1 });
   }, []);
 
   // The vault a new account on the website gets. If it cannot be made, they are
@@ -342,5 +347,5 @@ export function useOnboardingFlow({
   );
 
   const settingUp = !embed && noVaults && vaultsPort === null && (step === "vault" || (!onboardingDecided && connectSeen === null));
-  return { dialogs, onCreatedVault, settingUp, settled: settled && onboarding === null };
+  return { dialogs, onCreatedVault, settingUp, settled: settled && onboarding === null, cameThrough };
 }

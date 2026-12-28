@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DreamCredit } from "@markbase/shared/docs";
 
 // The ways into the dream outside its window: the sidebar's card and row, the
-// one window that tells older accounts, and the credit in Settings.
+// one window that tells everyone once, and the credit in Settings.
 
 const json = vi.fn<(path: string, init?: RequestInit) => Promise<unknown>>();
 vi.mock("@markbase/shared/api-client", () => ({ api: { json: (path: string, init?: RequestInit) => json(path, init), request: async (path: string, init?: RequestInit) => Response.json(await json(path, init)) } }));
@@ -118,12 +118,12 @@ describe("the sidebar's way in", () => {
   });
 });
 
-describe("the window that tells older accounts", () => {
+describe("the window that tells everyone once", () => {
   const CREDIT = "/api/v1/me/dream-credit";
   const onFocus = vi.fn();
   const vaults = [{ id: "v1", name: "Work" }, { id: "v2", name: "Home" }, { id: "v3", name: "Empty" }];
-  const show = async (ready = true, focused = "v3") => {
-    const view = render(<DreamIntro ready={ready} vaults={vaults} focusedVaultId={focused} onFocus={onFocus} onFiles={() => {}} />);
+  const show = async (ready = true, focused = "v3", isNew = false) => {
+    const view = render(<DreamIntro ready={ready} isNew={isNew} vaults={vaults} focusedVaultId={focused} onFocus={onFocus} onFiles={() => {}} />);
     await tick(0);
     return view;
   };
@@ -185,7 +185,7 @@ describe("the window that tells older accounts", () => {
     await tick(0);
     expect(screen.queryByTestId("dream-intro")).toBeNull();
     typing.unmount();
-    for (const none of [{ credit: credit(), introduce: [], dreams: [] }, undefined]) {
+    for (const none of [{ credit: credit(), introduce: [], dreams: [] }, { credit: credit(), introduce: null, dreams: [] }, undefined]) {
       resetDreamIntroForTests();
       answers[CREDIT] = none;
       const view = await show();
@@ -193,6 +193,42 @@ describe("the window that tells older accounts", () => {
       view.unmount();
     }
     expect(answered()).toBe(0);
+  });
+
+  it("tells a new account at the end of its first steps, and asks it once it has something to read", async () => {
+    answers[CREDIT] = { credit: credit(), introduce: [], dreams: [] };
+    const view = render(<DreamIntro ready={false} vaults={vaults} focusedVaultId="v3" onFocus={onFocus} onFiles={() => {}} />);
+    // The name of their vault, typed in those steps.
+    fireEvent.keyDown(document.body, { key: "a" });
+    view.rerender(<DreamIntro ready isNew vaults={vaults} focusedVaultId="v3" onFocus={onFocus} onFiles={() => {}} />);
+    await tick(0);
+    expect(screen.getByTestId("dream-intro").textContent).toMatch(/Dream does it for your whole vault.*Write or import something of your own first/);
+    expect(screen.queryByRole("button", { name: "Organize my vault" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Got it" }));
+    await tick(0);
+    expect(screen.queryByTestId("dream-intro")).toBeNull();
+    expect(answered()).toBe(0);
+
+    // Back after a while, on the same page: nothing to read still, then something.
+    const away = async (minutes: number) => {
+      fireEvent.blur(window);
+      await tick(minutes * 60_000);
+      fireEvent.focus(window);
+      await tick(0);
+    };
+    await away(31);
+    expect(screen.queryByTestId("dream-intro")).toBeNull();
+    answers[CREDIT] = { credit: credit(), introduce: ["v1"], dreams: [] };
+    await away(5);
+    expect(screen.queryByTestId("dream-intro")).toBeNull();
+    await away(31);
+    fireEvent.click(screen.getByRole("button", { name: "Not now" }));
+    expect(answered()).toBe(1);
+  });
+
+  it("asks a new account that has something already", async () => {
+    await show(true, "v1", true);
+    expect(screen.getByRole("button", { name: "Organize my vault" })).toBeTruthy();
   });
 });
 

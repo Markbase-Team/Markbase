@@ -287,7 +287,7 @@ export const readSpendingEndpoint = endpoint({
   why: "What the app's Settings shows of the person's credit; an agent reads it with docs_listRuns.",
 }, async (_req, _params, a) => {
   try {
-    return json((markdreamConfigured() ? await spendingOf(a.actor.userId) : { credit: null, introduce: [], dreams: [] }) satisfies DreamSpending);
+    return json((markdreamConfigured() ? await spendingOf(a.actor.userId) : { credit: null, introduce: null, dreams: [] }) satisfies DreamSpending);
   } catch (e) {
     return answerFailure("docs_readDreamSpending", e);
   }

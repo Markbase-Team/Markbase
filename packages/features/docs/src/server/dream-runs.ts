@@ -103,13 +103,13 @@ export async function creditOf(ownerId: string): Promise<DreamCredit | null> {
 /** An account's credit, and what each of its dreams took from it, newest first. */
 export async function spendingOf(ownerId: string): Promise<DreamSpending> {
   const credit = await creditOf(ownerId);
-  if (!credit) return { credit, introduce: [], dreams: [] };
+  if (!credit) return { credit, introduce: null, dreams: [] };
   const { data, error } = await db().select("id, status, cost, started_at, vaults(name)").eq("free", true).eq("owner_id", ownerId).order("started_at", { ascending: false }).limit(LISTED);
   if (error) throw error;
-  const { rate, since } = dreamPrice();
+  const { rate } = dreamPrice();
   const rows = data as unknown as (Pick<DreamRunRow, "id" | "status" | "started_at"> & { cost: number | null; vaults: { name: string } | null })[];
-  const told = credit.state !== "open" || rows.length > 0 || !since || !(await awaitsDreamIntro(ownerId, since));
-  return { credit, introduce: told ? [] : await vaultsToRead(ownerId), dreams: rows.map(({ id, status, cost, started_at, vaults }) => ({ id, vault: vaults?.name ?? null, started_at, status, charged: (cost ?? 0) * rate })) };
+  const told = credit.state !== "open" || rows.length > 0 || !(await awaitsDreamIntro(ownerId));
+  return { credit, introduce: told ? null : await vaultsToRead(ownerId), dreams: rows.map(({ id, status, cost, started_at, vaults }) => ({ id, vault: vaults?.name ?? null, started_at, status, charged: (cost ?? 0) * rate })) };
 }
 
 /** The vaults an account owns with something in them for a dream to read. */

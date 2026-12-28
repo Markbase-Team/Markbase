@@ -66,7 +66,7 @@ export interface UserProfile {
  */
 interface OnboardingMetadata {
   connect_modal_seen_at?: string | null;
-  /** When the person answered the one window that tells an older account about dreams. */
+  /** When the person answered the one window that tells them about dreams. */
   dream_intro_answered_at?: string | null;
 }
 
@@ -110,11 +110,11 @@ async function noteOnce(userId: string, what: keyof OnboardingMetadata): Promise
 /** The person has answered the window about dreams, so it does not open again, on any device. */
 export const markDreamIntroAnswered = (userId: string): Promise<void> => noteOnce(userId, "dream_intro_answered_at");
 
-/** Was this account here before `since`, and has it yet to be told of dreams? */
-export async function awaitsDreamIntro(userId: string, since: Date): Promise<boolean> {
+/** Has this account yet to answer the window about dreams? */
+export async function awaitsDreamIntro(userId: string): Promise<boolean> {
   const { data, error } = await supabase.auth.admin.getUserById(userId);
   if (error) throw new Error(error.message);
-  return new Date(data.user.created_at) < since && !clean((data.user.user_metadata as OnboardingMetadata | undefined)?.dream_intro_answered_at);
+  return !clean((data.user.user_metadata as OnboardingMetadata | undefined)?.dream_intro_answered_at);
 }
 
 /**
