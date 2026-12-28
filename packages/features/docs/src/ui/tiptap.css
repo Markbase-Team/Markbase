@@ -489,13 +489,15 @@ a[href^="agent:"] {
   text-decoration: underline dotted var(--muted-foreground);
   text-underline-offset: 3px;
 }
-.ProseMirror .doc-change-ins {
+/* A link reads as a title, which stands beside its hidden source: marked as added when the source is. */
+.ProseMirror .doc-change-ins,
+.ProseMirror .wikilink:has(+ .wikilink-source.doc-change-ins) {
   color: #166534;
   background-color: #dcfce7;
   border-radius: 3px;
   padding: 0 1px;
 }
-.dark .ProseMirror .doc-change-ins {
+.dark .ProseMirror :is(.doc-change-ins, .wikilink:has(+ .wikilink-source.doc-change-ins)) {
   color: #86efac;
   background-color: rgba(34, 197, 94, 0.2);
 }

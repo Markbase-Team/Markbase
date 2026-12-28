@@ -2,7 +2,7 @@ import { createContext } from "react";
 import { Extension } from "@tiptap/core";
 import { wikiLinksIn, type WikiLinkHit } from "@markbase/shared/docs/doc-links";
 import { intentFromClick, type OpenIntent } from "@markbase/shared/docs/workspace-tabs";
-import { Plugin, PluginKey } from "@tiptap/pm/state";
+import { Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
 import type { EditorState } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import type { Node as PMNode } from "@tiptap/pm/model";
@@ -76,6 +76,12 @@ export const WikiLink = Extension.create<WikiLinkOptions>({
   addProseMirrorPlugins() {
     // Read the latest callbacks each time (DocEditor points them at refs).
     const getOptions = () => this.options;
+    /** Whether a link is drawn as its title now, its source hidden. */
+    const isTitle = (state: EditorState, h: Hit) =>
+      !(state.selection.from <= h.to && state.selection.to >= h.from) && !beingTyped(state, h.from, h.to) && getOptions().titleOf(h.target) !== null;
+    // Where the titles were when the mouse went down: the press moves the
+    // caret, and a link it lands in shows its source before the click arrives.
+    let titlesAtDown = new Set<number>();
     return [
       new Plugin<Hit[]>({
         key: wikiKey,
@@ -110,13 +116,15 @@ export const WikiLink = Extension.create<WikiLinkOptions>({
           },
           handleDOMEvents: {
             // The caret would go to the link, which then shows its source before the click arrives.
-            mousedown: (_view, event) => {
+            mousedown: (view, event) => {
+              titlesAtDown = new Set(wikiKey.getState(view.state)!.filter((h) => isTitle(view.state, h)).map((h) => h.from));
               if (titleUnder(event)) event.preventDefault();
               return false;
             },
             click: (_view, event) => {
               const title = titleUnder(event);
               if (!title) return false;
+              titlesAtDown = new Set();
               event.preventDefault();
               getOptions().onNavigate(title.dataset.wikiTarget!, intentFromClick(event));
               return true;
@@ -124,7 +132,16 @@ export const WikiLink = Extension.create<WikiLinkOptions>({
           },
           handleClick(view, pos, event) {
             const hit = wikiKey.getState(view.state)!.find((h) => pos >= h.from && pos < h.to);
+            const wasTitle = !!hit && titlesAtDown.has(hit.from);
+            titlesAtDown = new Set();
             if (!hit) return false;
+            // A click on a title is the title's own (above). This one was beside
+            // it: before it, or past the end of a line that ends in it.
+            if (wasTitle) {
+              if (pos === hit.from && event.clientX <= view.coordsAtPos(pos, -1).left) return false;
+              view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, hit.to)));
+              return true;
+            }
             event.preventDefault();
             getOptions().onNavigate(hit.target, intentFromClick(event));
             return true;

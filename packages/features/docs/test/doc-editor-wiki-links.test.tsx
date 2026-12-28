@@ -61,6 +61,22 @@ describe("DocEditor with [[wiki links]]", () => {
     expect(click(2)).toBeFalsy();
     page.editor.commands.setTextSelection(1);
     expect(words()[0]).toBe("Pricing and billing");
+    // A click beside a title is not one on it. Past it, the caret goes after the hidden source; before it, it stays there.
+    page.editor.view.coordsAtPos = () => ({ left: 50, right: 50, top: 0, bottom: 10 });
+    const beside = (pos: number, clientX: number) => {
+      page.editor.commands.setTextSelection(1);
+      fireEvent.mouseDown(page.querySelector("p")!);
+      return page.editor.view.someProp("handleClick", (f) => f(page.editor.view, pos, new MouseEvent("click", { clientX })));
+    };
+    const from = at + 1;
+    const to = from + "[[birchwood-pricing]]".length;
+    for (const pos of [from, to - 1]) {
+      beside(pos, 200);
+      expect(page.editor.state.selection.from).toBe(to);
+    }
+    expect(beside(from, 48)).toBeFalsy();
+    expect(open).toHaveBeenCalledTimes(3);
+    page.editor.commands.setTextSelection(1);
     expect(page.editor.state.doc.textContent).toContain("See [[birchwood-pricing]], [[birchwood-pricing|the prices]]");
   });
 });
