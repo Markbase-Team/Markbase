@@ -8,8 +8,8 @@ import { ConnectAgents } from "@markbase/ui/connect-agents";
 import { DocsBody } from "@/components/docs/docs-body";
 import { DocsOutline } from "@/components/docs/docs-outline";
 import { DocsQuestions } from "@/components/docs/docs-questions";
-import { docsApiMarkdown, docsMarkdownDocument, docsPageData, docsUpdated } from "@/lib/docs-cite";
-import { API_SECTION, DOCS_MOVED, docsOutline, docsPage, docsPages, docsDescription } from "@/lib/docs-nav";
+import { docsMarkdownDocument, docsPageData, docsUpdated } from "@/lib/docs-cite";
+import { DOCS_MOVED, docsOutline, docsPage, docsPages, docsDescription } from "@/lib/docs-nav";
 import { pageMetadata } from "@/lib/seo";
 import { SITE_PROSE } from "@/lib/site-prose";
 
@@ -55,7 +55,7 @@ export default async function DocsPageView({ params }: { params: Promise<{ slug:
         {/* What search engines and AI answers read about the page: a dated
             TechArticle by Markbase, and where it sits under /docs. */}
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(docsPageData(found)) }} />
-        <DocsBody markdown={docsMarkdownDocument(found)} api={page.section === API_SECTION ? docsApiMarkdown() : undefined} section={page.section} updated={docsUpdated(slug)} markdownHref={`/docs/${slug}.md`}>
+        <DocsBody markdown={docsMarkdownDocument(found)} section={page.section} updated={docsUpdated(slug)}>
           {markdown.split(CONNECT_AGENTS).map((part, i) => (
             <Fragment key={i}>
               {i > 0 && (

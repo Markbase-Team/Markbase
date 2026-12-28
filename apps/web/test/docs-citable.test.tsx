@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { DOCS_UPDATED } from "@/generated/docs-pages";
 import { BLOG_POSTS } from "@/lib/blog";
 import { DocsBody } from "@/components/docs/docs-body";
-import { docsApiMarkdown, docsDateLabel, docsMarkdownDocument, docsPageData, docsUpdated, docsUrl } from "@/lib/docs-cite";
+import { docsDateLabel, docsMarkdownDocument, docsPageData, docsUpdated, docsUrl } from "@/lib/docs-cite";
 import { docsPage, docsPages } from "@/lib/docs-nav";
 import { SITE_DEFINITION } from "@/lib/seo";
 
@@ -67,13 +67,12 @@ describe("structured data", () => {
     expect(docsMarkdownDocument(found)).toContain(`Markbase docs: https://markbase.so/docs/not-dated. ${SITE_DEFINITION}`);
   });
 
-  it("is on the page, with the date and the markdown link", async () => {
+  it("is on the page, with the date", async () => {
     const { default: DocsPageView } = await import("@/app/docs/[slug]/page");
     const html = renderToStaticMarkup(await DocsPageView({ params: Promise.resolve({ slug: SLUG }) }));
     const [article] = graph(html);
     expect(article["@type"]).toBe("TechArticle");
     expect(html).toContain(`<time dateTime="${docsUpdated(SLUG)}">${docsDateLabel(docsUpdated(SLUG)!)}</time>`);
-    expect(html).toContain(`href="/docs/${SLUG}.md"`);
   });
 
   it("advertises the markdown twin in the page's metadata", async () => {
@@ -121,17 +120,9 @@ describe("copying the docs for an agent", () => {
     expect(text).not.toContain("](/docs/");
   });
 
-  it("puts the API's guide and its calls in one text", () => {
-    const text = docsApiMarkdown();
-    expect(text).toContain("# Use the API");
-    expect(text).toContain("`POST /docs/:id/edits`");
-    expect(text).not.toContain("# Vaults\n\nA vault is a set");
-  });
-
-  it("offers a page to copy, and the whole API on the API's pages", () => {
-    const html = (api?: string) => renderToStaticMarkup(<DocsBody markdown="# A" api={api} section="API" updated={null} markdownHref="/docs/a.md">x</DocsBody>);
-    expect(html()).toContain("Copy for agents");
-    expect(html()).not.toContain("Copy all API docs");
-    expect(html("# A and B")).toContain("Copy all API docs");
+  it("offers one button, which copies the page", () => {
+    const html = renderToStaticMarkup(<DocsBody markdown="# A" section="API" updated={null}>x</DocsBody>);
+    expect(html.match(/<button/g)).toHaveLength(1);
+    expect(html).toContain("Copy for agents");
   });
 });

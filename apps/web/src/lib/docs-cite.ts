@@ -1,5 +1,5 @@
 import { DOCS_UPDATED } from "@/generated/docs-pages";
-import { API_SECTION, docsDescription, docsPage, docsPages } from "@/lib/docs-nav";
+import { docsDescription, type docsPage } from "@/lib/docs-nav";
 import { SITE_DEFINITION } from "@/lib/seo";
 
 // What makes a docs page citable: its address, when it last changed, the
@@ -75,13 +75,4 @@ export function docsMarkdownDocument(found: Found): string {
   const source = `Markbase docs: ${docsUrl(found.page.slug)}${updated ? `, updated ${updated}` : ""}.`;
   const markdown = found.markdown.trim().replace(/\]\(\/docs\/([a-z0-9-]+)/g, (_, slug: string) => `](${docsUrl(slug)}.md`);
   return `${markdown}\n\n---\n\n_${source} ${SITE_DEFINITION}_\n`;
-}
-
-/** The API's pages, the guide and the reference, as one text for an agent. */
-export function docsApiMarkdown(): string {
-  return docsPages()
-    .filter((p) => p.section === API_SECTION)
-    .flatMap((p) => docsPage(p.slug) ?? [])
-    .map(docsMarkdownDocument)
-    .join("\n");
 }
