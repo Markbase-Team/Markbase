@@ -42,6 +42,19 @@ export function offerLine({ left, total, ends_at, unused }: DreamCredit, now?: D
   return unused ? `${amount} for ${DAYS_LEFT}.` : `${amount} until ${endsWhen(ends_at, now)}.`;
 }
 
+/** The price of a first dream, in the windows that offer one. */
+export function CreditOffer({ credit, note }: { credit: DreamCredit; /** One more line, about this place. */ note?: string }) {
+  return (
+    <div className="space-y-0.5 text-center text-sm" data-testid="dream-offer">
+      <p className="font-medium">{offerLine(credit)} No card needed.</p>
+      <p className="text-muted-foreground">
+        {ONLY_DREAMS_COST}
+        {note && ` ${note}`}
+      </p>
+    </div>
+  );
+}
+
 const endsSoon = (endsAt: string, now: Date) => new Date(endsAt).getTime() - now.getTime() < 2 * DAY_MS;
 
 /** Is it open, and nearly gone or over? */
