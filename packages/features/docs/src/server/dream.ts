@@ -333,17 +333,17 @@ export async function checkDream(vaultId: string): Promise<DreamStatus> {
   const run = await runOf(vaultId, dream.run_id);
   if (run?.status === "queued" || run?.status === "running") {
     await noteCost(run.id, run.cost);
-    return statusOf(dream, run.progress);
+    return statusOf(dream, run);
   }
-  if (!(await saveRun(dream, dream.run_id, run))) return statusOf(dream, run?.progress);
+  if (!(await saveRun(dream, dream.run_id, run))) return statusOf(dream, run);
   // Markdream lets go of what is left on its own after a while.
   if (run) await markdream.drop(vaultId, run.id).catch((e) => logFailure(`checkDream: the result of run ${run.id} is left over`, e, "upstream"));
   return statusOf((await dreamOf(vaultId))!);
 }
 
 /** What the app is told of a dream that has run. */
-const statusOf = (dream: DreamRow, progress: MarkdreamRun["progress"] = null): DreamStatus =>
-  dream.run_id ? { state: "running", startedAt: dream.started_at, progress } : { state: "idle", finishedAt: dream.finished_at, error: dream.error };
+const statusOf = (dream: DreamRow, run: MarkdreamRun | null = null): DreamStatus =>
+  dream.run_id ? { state: "running", startedAt: dream.started_at, waiting: run?.status === "queued", progress: run?.progress ?? null } : { state: "idle", finishedAt: dream.finished_at, error: dream.error };
 
 /**
  * Save what a run that its owner did found. False when there is more to do:

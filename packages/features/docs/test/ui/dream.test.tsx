@@ -187,6 +187,7 @@ describe("the Dream window", () => {
     expect(dreamLine(ended())).toMatch(/up to date/);
     expect(dreamLine({ ...ended(), status: "stopped" })).toBe("The last run was stopped.");
     expect(dreamLine({ ...running(0, 0), progress: null })).toBe("Getting ready");
+    expect(dreamLine({ ...running(0, 0), waiting: true })).toMatch(/^Waiting in line\./);
     expect(dreamLine(running(3, 3))).toBe("Tidying the dream files");
   });
 });
