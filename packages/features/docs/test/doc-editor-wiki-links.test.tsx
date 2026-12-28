@@ -62,6 +62,7 @@ describe("DocEditor with [[wiki links]]", () => {
     page.editor.commands.setTextSelection(1);
     expect(words()[0]).toBe("Pricing and billing");
     // A click beside a title is not one on it. Past it, the caret goes after the hidden source; before it, it stays there.
+    page.editor.view.posAtCoords = () => null; // jsdom has no layout
     page.editor.view.coordsAtPos = () => ({ left: 50, right: 50, top: 0, bottom: 10 });
     const beside = (pos: number, clientX: number) => {
       page.editor.commands.setTextSelection(1);
