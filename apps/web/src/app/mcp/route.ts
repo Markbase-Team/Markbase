@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { agentTools } from "@markbase/shared/docs/agent-tools";
 import { EMBED_TOOLS, appApp } from "@markbase/shared/docs/apps/app-app";
+import { SETTLE_CONFLICT_TOOL, changesApp } from "@markbase/shared/docs/apps/changes-app";
 import { docApp } from "@markbase/shared/docs/apps/doc-app";
 import { startApp } from "@markbase/shared/docs/apps/start-app";
 import { CONTEXT_REQUEST_HEADER } from "@markbase/shared/analytics/user-analytics";
@@ -187,14 +188,16 @@ export async function POST(req: Request) {
     ],
     // The embed experiment (docs/embed-proof.md) adds the real app, full page,
     // as a card and its two tools — only while it is switched on.
-    tools: () => (embed ? [...agentTools(), ...EMBED_TOOLS] : agentTools()),
+    // The change card's own tool is listed for the card only.
+    tools: () => [...agentTools(), SETTLE_CONFLICT_TOOL, ...(embed ? EMBED_TOOLS : [])],
     instructions: instructionsWith(overview),
-    // In an app that shows cards (Claude), a document and the "where to
-    // begin" answer are drawn in the conversation. Everywhere else the same
-    // tools answer with the same text.
+    // In an app that shows cards (Claude), a document, the changes made to
+    // one and the "where to begin" answer are drawn in the conversation.
+    // Everywhere else the same tools answer with the same text.
     apps: [
       docApp(docUrlPrefix, embed ? new URL(documentsUrl).origin : undefined, cardHost),
       startApp({ docUrlPrefix, documentsUrl }),
+      changesApp(docUrlPrefix),
       ...(embed ? [appApp(new URL(documentsUrl).origin, cardHost)] : []),
     ],
     prompts: MCP_PROMPTS,

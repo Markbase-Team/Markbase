@@ -211,3 +211,18 @@ describe("the embed's tools", () => {
     expect(await toolNames(null)).not.toContain("me_openApp");
   });
 });
+
+describe("POST /mcp, the change card", () => {
+  it("lists docs_showChanges with its card, and settling a conflict for the card alone", async () => {
+    const res = await route.POST(post({ jsonrpc: "2.0", id: 1, method: "tools/list" }));
+    const tools: { name: string; _meta?: object }[] = (await res.json()).result.tools;
+    const meta = (name: string) => tools.find((t) => t.name === name)?._meta;
+    expect(meta("docs_showChanges")).toMatchObject({ ui: { resourceUri: "ui://markbase/changes" } });
+    expect(meta("docs_settleConflict")).toEqual({ ui: { visibility: ["app"] } });
+    // The card presses these too, and agents keep them.
+    for (const name of ["docs_acceptRevisions", "docs_rejectRevisions"]) {
+      expect(tools.map((t) => t.name)).toContain(name);
+      expect(meta(name)).toBeUndefined();
+    }
+  });
+});

@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 import { agentTools } from "../../src/docs/agent-tools";
 import { EMBED_TOOLS, appApp } from "../../src/docs/apps/app-app";
 import { EMBED_READY_MESSAGE } from "../../src/embed-cookies";
+import { CHANGES_APP_URI, SETTLE_CONFLICT_TOOL, SHOW_CHANGES_TOOL, changesApp, changesAppHtml } from "../../src/docs/apps/changes-app";
 import { DOC_APP_TOOLS, DOC_APP_URI, docApp, docAppHtml } from "../../src/docs/apps/doc-app";
 import { VIEW_LIB_JS, scriptJson } from "../../src/docs/apps/page";
 import { START_APP_URI, startApp, startAppHtml } from "../../src/docs/apps/start-app";
 import { GET_STARTED_TOOL, MCP_INSTRUCTIONS, MCP_PROMPTS, startSuggestions } from "../../src/docs/onboarding";
+import { toolRequest } from "../../src/endpoint-tools";
 import { answerMcp, type JsonObject, type McpHost } from "../../src/mcp-http";
 
 // The cards an agent's app shows in the conversation. Two things are under
@@ -109,6 +111,7 @@ describe("each card's page", () => {
       docUrlPrefix: "https://markbase.so/dashboard/documents/",
       documentsUrl: "https://markbase.so/dashboard/documents",
     }),
+    changes: changesAppHtml("https://markbase.so/open?doc="),
   };
 
   it.each(Object.entries(pages))("%s is self-contained: nothing is loaded from anywhere", (_name, html) => {
@@ -151,7 +154,7 @@ describe("the cards and the tools they show", () => {
   const tools = agentTools().map((t) => t.name);
 
   it("point at tools that exist", () => {
-    for (const tool of [...DOC_APP_TOOLS, GET_STARTED_TOOL]) expect(tools).toContain(tool);
+    for (const tool of [...DOC_APP_TOOLS, GET_STARTED_TOOL, SHOW_CHANGES_TOOL, "docs_acceptRevisions", "docs_rejectRevisions"]) expect(tools).toContain(tool);
   });
 
   it("are named and addressed as the host will ask for them", () => {
@@ -162,6 +165,32 @@ describe("the cards and the tools they show", () => {
     expect(start.uri).toBe(START_APP_URI);
     expect(start.tools).toEqual(["docs_getStarted"]);
     expect(new Set([doc.uri, start.uri]).size).toBe(2);
+  });
+});
+
+describe("the change card", () => {
+  const app = changesApp("https://markbase.so/open?doc=");
+
+  it("draws docs_showChanges, and keeps settling a conflict out of the model's tools", () => {
+    expect(app.uri).toBe(CHANGES_APP_URI);
+    expect(app.tools).toEqual([SHOW_CHANGES_TOOL]);
+    expect(app.cardOnlyTools).toEqual(["docs_settleConflict"]);
+    expect(agentTools().map((t) => t.name)).not.toContain("docs_settleConflict");
+  });
+
+  it("names the conflict apart from the document, whose id the path takes", () => {
+    expect(toolRequest(SETTLE_CONFLICT_TOOL, { id: "d1", conflict: "f1", keep: "this" })).toEqual({
+      method: "POST",
+      path: "/docs/d1/conflicts",
+      body: JSON.stringify({ conflict: "f1", keep: "this" }),
+    });
+  });
+
+  it("is asked for once, after the last edit, wherever the agent reads about editing", () => {
+    const describe = (name: string) => agentTools().find((t) => t.name === name)?.description ?? "";
+    expect(describe("docs_editDoc")).toContain("call `docs_showChanges` once");
+    expect(describe(SHOW_CHANGES_TOOL)).toMatch(/Not after each edit/);
+    expect(MCP_INSTRUCTIONS).toContain("call docs_showChanges once");
   });
 });
 
