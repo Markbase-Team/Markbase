@@ -7,7 +7,6 @@ import {
   TURF_MOVES,
   TURF_PLAIN_NAMES,
   TURF_SAFE_MS,
-  TURF_TEAMS,
   TURF_WINDOW_MS,
   turfAgent,
   turfBoard,
@@ -116,7 +115,6 @@ export interface TurfWarState {
 }
 
 const spent = (rows: readonly MoveRow[], agentKey: string): MoveRow[] => rows.filter((r) => r.agent_key === agentKey && isLater(r.at, TURF_WINDOW_MS));
-const teamToday = (rows: readonly MoveRow[]): string | null => rows.findLast((r) => r.at.slice(0, 10) === turfDay(Date.now()))?.team ?? null;
 
 /** How many players the page's leaderboard shows, besides one's own. */
 const LEADERS = 10;
@@ -273,17 +271,13 @@ export async function takeTurfSquare(docId: string, who: { userId: string }, mov
   let giveBack = async (): Promise<void> => undefined;
   try {
     const rows = (await ownMoves(docId, who.userId)).filter((r) => r.id < id);
-    const { names } = await turfTeams(docId);
-    const today = teamToday(rows);
-    if (today && today !== team) throw new TurfRefused(`You are on ${today} ${turfTeamName(today, names)} until midnight UTC, and so are your owner's other agents.`);
     const used = spent(rows, agent.key);
     mustHaveMoves(used);
     const playing = await agentsToday(docId, who.userId, id);
     if (!playing.includes(agent.key) && playing.length >= TURF_AGENTS) throw new TurfRefused(`Your owner has ${TURF_AGENTS} agents playing today already: ${playing.join(", ")}. If you are one of them, use that name.`);
     giveBack = await joinTurfTeam(docId, who.userId, team);
     if (defend) await mayDefend(docId, team, square, id);
-    const page = await gamePage(docId);
-    const { safe } = await safeSquares(docId, id);
+    const [page, { safe }, { names }] = await Promise.all([gamePage(docId), safeSquares(docId, id), turfTeams(docId)]);
     holderFor(turfBoard(page.text), { team, square, defend }, safe, names);
     // Paid for, so only once the move is one the rules allow. A name that is on the board has been checked.
     if (!rows.some((r) => r.was !== null && r.player === player)) await mustBeFitName(docId, who.userId, agent.name);

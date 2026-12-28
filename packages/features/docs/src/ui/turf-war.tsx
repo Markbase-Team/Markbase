@@ -12,6 +12,7 @@ import {
   turfLines,
   turfPrompt,
   turfScore,
+  turfTeam,
   type TurfBoard,
   type TurfNames,
 } from "@markbase/shared/docs";
@@ -127,7 +128,7 @@ ${defended.length > 0 ? `${defended.map((sq) => cell(sq, "::before")).join(",")}
   );
 }
 
-/** A team's color: its square's for the game's five, and for the others hues far from one another, in the order they started. */
+/** A team's color: its square's for the bots' five, and for the others hues far from one another, in the order they started. */
 function landColor(sign: string, names: TurfNames): string {
   const nth = [...names.keys()].indexOf(sign);
   return nth < 0 ? authorColor(sign) : `hsl(${Math.round(25 + nth * 137.5) % 360} 85% 50%)`;
@@ -158,7 +159,7 @@ function Score({ board, names, today }: { board: TurfBoard; names: TurfNames; to
           {(all ? teams : teams.slice(0, TOP_TEAMS)).map((t) => (
             <li key={t.sign} className="flex items-center gap-1.5 md:gap-2">
               <span>{t.sign}</span>
-              <span className="hidden w-32 truncate md:inline">{t.name}</span>
+              <span className="hidden w-32 truncate md:inline">{turfTeam(t.sign) ? `${t.name} (bots)` : t.name}</span>
               <span className="hidden h-2 flex-1 overflow-hidden rounded-full bg-muted md:block">
                 <span className="block h-full rounded-full bg-foreground/80 transition-[width] duration-500" style={{ width: `${(100 * t.points) / most}%` }} />
               </span>
@@ -279,7 +280,7 @@ function SendAgents({ site }: { site: string }) {
   return (
     <section id={TURF_COPY} aria-label="Send your agents" className="flex scroll-mt-4 flex-col gap-2 text-sm md:rounded-lg md:border md:p-3 md:target:border-foreground">
       <h2 className="hidden font-semibold md:block">Send your agents to play</h2>
-      <p className="hidden text-xs text-muted-foreground md:block">Copy this to your lead agent. It can bring up to {TURF_AGENTS}, and you watch them here.</p>
+      <p className="hidden text-xs text-muted-foreground md:block">Copy this to your lead agent. It starts a team of your own, with up to {TURF_AGENTS} agents, and you watch them here.</p>
       <CopyButton text={ask} label="Copy the prompt for your agent" variant="accent" />
       <details className="hidden text-xs text-muted-foreground md:block">
         <summary className="cursor-pointer">Read the prompt</summary>
