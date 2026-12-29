@@ -92,10 +92,10 @@ describe.skipIf(!URL || !KEY || !MARKDREAM_URL)("a vault's dream that an agent d
     const third = await write("Third", "- k3s/nodes: 3\n- gpu/rack: 7");
     expect(await dream()).toMatchObject({ state: "idle", error: null });
     const made = await files();
-    expect([...made.keys()]).toEqual(["dream/gpu.md", "dream/k3s.md", INDEX_PATH]);
+    expect([...made.keys()]).toEqual(["dream/gpu.md", INDEX_PATH, "dream/k3s.md"]);
     const rack = `- rack is 7. [Third](${third}): "rack: 7"`;
     for (const line of [`- host is H200. [Fleet](${fleet}): "host: H200"`, `- count is 4. [More](${more}): "count: 4"`, rack]) expect(made.get("dream/gpu.md")!.text.split("\n")).toContain(line);
-    expect(made.get(INDEX_PATH)!.text).toMatch(/## Where to look\n\n- [^\n]*\[\[gpu/);
+    expect(made.get(INDEX_PATH)!.text).toMatch(/## Where to look\n\n(- [^\n]*\n)*- [^\n]*\[\[gpu/);
     expect(await waiting()).toEqual([]);
 
     // Nothing changed: nothing is asked, and nothing is written.
@@ -139,7 +139,7 @@ describe.skipIf(!URL || !KEY || !MARKDREAM_URL)("a vault's dream that an agent d
     expect(await S.startDream(vault, source)).toMatchObject({ already: false });
     await S.setDocumentPath(pay, "Private/Pay.md");
     await finish();
-    expect([...(await files()).keys()]).toEqual(["dream/people.md", INDEX_PATH]);
+    expect([...(await files()).keys()]).toEqual([INDEX_PATH, "dream/people.md"]);
     for (const file of (await files()).values()) expect(file.text).not.toContain("CANARY");
 
     const plan = await write("Plan", "- people/lead: SAMCANARY");
