@@ -22,6 +22,8 @@ interface Row {
   owner_id: string;
   path?: string | null;
   vault_id?: string | null;
+  is_dream?: boolean;
+  dream_page_id?: string | null;
 }
 
 const rows: Row[] = [];
@@ -52,6 +54,10 @@ function query(table: Row[]) {
       return q;
     },
     is: () => q,
+    in: (col: keyof Row, values: string[]) => {
+      found = found.filter((r) => values.includes(r[col] as string));
+      return q;
+    },
     order: (by?: string) => by === "id" ? Promise.resolve({ data: found, error: linksFail }) : Promise.resolve({ data: emptyGroup ? null : found.sort((a, b) => a.position - b.position), error: null }),
     maybeSingle: () => Promise.resolve({ data: found[0] ?? null, error: null }),
   };
@@ -173,6 +179,40 @@ describe("getPublishedTabs", () => {
     const { getPublishedTabs } = await import("../src/server/publish");
     rows.push(row({ published_at: null }));
     expect(await getPublishedTabs("launch-post-d1")).toBeNull();
+  });
+});
+
+describe("a page the dream wrote", () => {
+  const PLAN = "3f0c1111-2222-4333-8444-555566667777";
+  const PRICES = "3f0c1111-2222-4333-8444-555566668888";
+  const TEXT = `It costs $5. [Secret plan](${PLAN}): "Sam wanted $9" [Prices](${PRICES}): "It costs $5."\n\nSee also: [[hidden]], [[prices]]`;
+  const page = (over: Partial<Row> = {}) => row({ id: "page", title: "Pricing", path: "Dream/pricing.md", vault_id: "v1", is_dream: true, dream_page_id: "p1", public_slug: null, published_at: null, content: TEXT, ...over });
+  const plan = (over: Partial<Row> = {}) => row({ id: PLAN, title: "Secret plan", path: "Knowledge/plan.md", vault_id: "v1", tab_group_id: "g2", public_slug: null, published_at: null, ...over });
+
+  it("quotes and names nothing that is not published, and says what it draws on", async () => {
+    const { getPublishedTabs, publishDocument, publishedTabText, unpublishedSources } = await import("../src/server/publish");
+    const { getDocument } = await import("../src/server/documents");
+    rows.push(page(), plan(), row({ id: PRICES, title: "Prices", path: "Knowledge/prices.md", vault_id: "v1", tab_group_id: "g3", public_slug: "prices-1" }));
+    const sources = async (id: string) => unpublishedSources((await getDocument(id))!);
+    expect(await sources("page")).toEqual([expect.objectContaining({ id: PLAN, title: "Secret plan" })]);
+    expect(await sources(PLAN)).toEqual([]);
+
+    const { slug } = await publishDocument("page", OWNER);
+    const shown = (await getPublishedTabs(slug))!.tabs[0].content;
+    expect(shown.trim()).toBe("It costs $5. [Prices](/p/prices-1)\n\nSee also: [[prices]]");
+    expect((await publishedTabText("page"))?.markdown).toBe(shown);
+
+    // Once its source is published too, there is nothing to say.
+    Object.assign(rows.find((r) => r.id === PLAN)!, { public_slug: "plan-1", published_at: "2026-12-29T00:00:00Z" });
+    expect(await sources("page")).toEqual([]);
+  });
+
+  it("is not published when it is the owner's list of what needs them", async () => {
+    const { publishDocument, NotForReaders } = await import("../src/server/publish");
+    const { startPageId } = await import("../src/server/dream-start");
+    rows.push(page({ dream_page_id: startPageId("v1") }));
+    await expect(publishDocument("page", OWNER)).rejects.toThrow(NotForReaders);
+    expect(rows[0].published_at).toBeNull();
   });
 });
 

@@ -67,6 +67,12 @@ export async function dreamFiles(vaultId: string): Promise<Map<string, DocumentR
   }
 }
 
+/** Did the dream write this document? */
+export const isByDream = (doc: { is_dream?: boolean }): boolean => doc.is_dream === true;
+
+/** Is this document the file of that page of the dream? */
+export const isFileOf = (doc: Pick<DocumentRow, "dream_page_id">, pageId: string): boolean => doc.dream_page_id === pageId;
+
 type Placed = Pick<DocumentRow, "id" | "path" | "tab_group_id" | "position" | "created_at">;
 
 /** Where each document is, by its id. A second tab has no place of its own: it is where its document is. */

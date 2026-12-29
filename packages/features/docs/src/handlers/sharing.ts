@@ -3,6 +3,7 @@ import {
   createComment,
   createLink,
   dispatchMentions,
+  isByDream,
   listComments,
   listLinks,
   revokeLink,
@@ -110,6 +111,8 @@ export const resolveCommentEndpoint = endpoint({
   return json({ ok: true });
 });
 
+const DREAM_NOT_SHARED = "This page quotes your other documents, so it can\u2019t be shared by link. Publish it to web instead: its quotes are left out there.";
+
 const MODES: LinkMode[] = ["member", "guest"];
 const CAPS: Capability[] = ["editor", "commenter", "viewer"];
 
@@ -161,6 +164,9 @@ export const createLinkEndpoint = endpoint({
   if (mode === "guest" && capability === "editor") {
     return json({ error: "guest links can't grant edit access" }, 400);
   }
+
+  // Whoever opens a shared document gets all of its text, and a dream page quotes documents they may not open.
+  if (isByDream(auth.doc)) return json({ error: DREAM_NOT_SHARED }, 409);
 
   const link = await createLink({
     docId: id,
