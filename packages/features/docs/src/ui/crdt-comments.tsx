@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Check, MessageSquarePlus, Send, Trash2, Undo2 } from "lucide-react";
 import { cn } from "@markbase/ui/utils";
 import { useDocComments } from "./use-doc-comments";
-import type { CommentView } from "@markbase/shared/docs";
+import { quoteAsRead, type CommentView } from "@markbase/shared/docs";
 import type { EditorSelection } from "./doc-editor";
 
 // The document's comments (roadmap B1). Reads and writes the comments Y.Array in
@@ -26,6 +26,8 @@ export function CrdtComments({
 }) {
   const { threads, loading, add, reply, resolve, remove } = useDocComments(docId, true, user);
   const [body, setBody] = useState("");
+  // The selection the last try could not be placed on: the message goes with it.
+  const [failedOn, setFailedOn] = useState<EditorSelection | null>(null);
   const [showResolved, setShowResolved] = useState(false);
   const [replyTo, setReplyTo] = useState<string | null>(null);
   const [replyBody, setReplyBody] = useState("");
@@ -34,7 +36,12 @@ export function CrdtComments({
   const hasResolved = threads.some((t) => t.resolved);
 
   function submit() {
-    if (!selection || !add(selection.quote, body)) return;
+    if (!selection) return;
+    if (!add(selection.quote, body)) {
+      setFailedOn(selection);
+      return;
+    }
+    setFailedOn(null);
     setBody("");
   }
 
@@ -71,6 +78,11 @@ export function CrdtComments({
             rows={2}
             className="w-full resize-none rounded border bg-background px-2 py-1.5 text-xs outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-50"
           />
+          {failedOn !== null && failedOn === selection && (
+            <p role="alert" className="mt-1.5 text-destructive">
+              Couldn’t place the comment on this text. Select a shorter passage and try again.
+            </p>
+          )}
           <div className="mt-1.5 flex justify-end">
             <button
               type="button"
@@ -157,7 +169,7 @@ function Thread({
           )}
           title={thread.orphaned ? "The commented text was deleted" : "Jump to this text"}
         >
-          {thread.quote}
+          {quoteAsRead(thread.quote) || thread.quote}
         </button>
       )}
       <Body view={thread} />

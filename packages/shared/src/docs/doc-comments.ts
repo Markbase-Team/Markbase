@@ -13,7 +13,9 @@
 
 import * as Y from "yjs";
 import { createAnchor, resolveAnchor, isOrphaned, type CrdtAnchor } from "./anchor";
-import { resolveQuoteToRange } from "./anchors";
+import { Node } from "prosemirror-model";
+import { docSchema } from "./schema";
+import { shownRangeIn } from "./shown-quote";
 import type { DocJSON } from "./types";
 
 const COMMENTS_KEY = "comments";
@@ -261,9 +263,11 @@ export function commentHighlightRanges(
   docJson: DocJSON
 ): Array<{ from: number; to: number }> {
   const ranges: Array<{ from: number; to: number }> = [];
+  if (threads.length === 0) return ranges;
+  const doc = Node.fromJSON(docSchema, docJson);
   for (const t of threads) {
     if (t.resolved || t.orphaned || !t.quote) continue;
-    const anchor = resolveQuoteToRange(docJson, t.quote);
+    const anchor = shownRangeIn(doc, t.quote);
     if (anchor) ranges.push({ from: anchor.from, to: anchor.to });
   }
   return ranges;

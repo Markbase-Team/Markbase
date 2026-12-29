@@ -25,7 +25,7 @@ import {
   resolveComment,
   deleteComment,
   listCommentThreads,
-  offsetForQuote,
+  offsetForShownQuote,
   type CommentView,
 } from "@markbase/shared/docs";
 import { docCrdtPool } from "./doc-crdt-pool";
@@ -35,7 +35,7 @@ import { useLatest } from "@markbase/ui/latest-ref";
 export interface DocComments {
   threads: CommentView[];
   loading: boolean;
-  /** Comment on a selection. `quote` is the selected text; we anchor it in source. */
+  /** Comment on a selection. `quote` is the selected text; we anchor it in source. False when it could not be added. */
   add: (quote: string, body: string) => boolean;
   reply: (parentId: string, body: string) => void;
   resolve: (rootId: string, resolved: boolean) => void;
@@ -116,9 +116,9 @@ export function useDocComments(
       add: (quote: string, body: string): boolean => {
         const doc = docRef.current;
         if (!doc || !quote.trim() || !body.trim()) return false;
-        // The selection came from the EDITOR (ProseMirror positions); the anchor
-        // lives in the markdown SOURCE, so bridge by the quoted text.
-        const at = offsetForQuote(doc.getText("source").toString(), quote);
+        // The selection is the words as the page shows them; the anchor lives in
+        // the markdown SOURCE, where they can have marks and line breaks in them.
+        const at = offsetForShownQuote(doc.getText("source").toString(), quote);
         if (!at) return false; // the quote isn't in the source (stale selection)
         addComment(doc, {
           ...at,

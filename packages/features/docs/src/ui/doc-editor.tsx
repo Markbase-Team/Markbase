@@ -47,7 +47,7 @@ import {
   titleAbove,
   SelectAllShortcut,
   quoteAsRead,
-  resolveQuoteToRange,
+  shownRangeIn,
   isMediaFileType,
   commentHighlightRanges,
   type AgentHere,
@@ -566,7 +566,7 @@ export const DocEditor = forwardRef<
 
   // CRDT comments (roadmap B1): highlight the unresolved, non-orphaned threads'
   // current text. The threads already carry the live quote (resolved from the
-  // relative-position anchor), so resolveQuoteToRange maps it to editor positions
+  // relative-position anchor), so shownRangeIn maps it to editor positions
   // — no second coordinate system.
   useEffect(() => {
     if (!editor) return;
@@ -606,7 +606,7 @@ export const DocEditor = forwardRef<
       scrollToQuote: (quote: string, opts?: { caret?: boolean }) => {
         const ed = editorRef.current;
         if (!ed || !quote) return false;
-        const anchor = resolveQuoteToRange(ed.getJSON() as DocJSON, quote);
+        const anchor = shownRangeIn(ed.state.doc, quote);
         if (!anchor) return false;
         const { from, to } = anchor;
         // Not on a phone, where the caret brings up the keyboard over the passage.
