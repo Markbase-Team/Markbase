@@ -22,6 +22,7 @@ import type { MenuItemConstructorOptions } from "electron";
 import { startTicketWorkerHost, type TicketWorkerHost, type TicketWorkerStatus } from "./ticket-worker";
 import { reportClaudeRun } from "@markbase/local/runner";
 import { installTray } from "./tray";
+import { clearShipItJobAfterQuit } from "./shipit-job";
 import { startUpdater, updateMenuEntries, type Updater } from "./updater";
 import {
   checkVaultFolder as checkFolderWith,
@@ -4014,6 +4015,13 @@ app.on("before-quit", (e) => {
     new Promise<void>((resolve) => setTimeout(resolve, 3000)),
   ]);
   void bounded.then(() => app.quit());
+});
+
+// The quit is certain here: every window has closed and the daemons are done.
+// Only the packaged app has an updater, so only it can leave the job behind.
+app.on("will-quit", () => {
+  if (process.platform !== "darwin" || !app.isPackaged) return;
+  clearShipItJobAfterQuit((message) => logVault(`updater: couldn't clear its finished job: ${message}`));
 });
 
 // Clicking the dock icon with no windows open re-creates one. Registered at

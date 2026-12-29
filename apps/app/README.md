@@ -196,6 +196,11 @@ update (if it refuses, e.g. a signature mismatch, the reason is logged as
 `updater:` too). Squirrel's own log is
 `~/Library/Caches/com.markbase-jia.ticketing.ShipIt/ShipIt_stderr.log`.
 
+On macOS 27, also quit (⌘Q) with an update waiting: the Dock icon should clear
+within a few seconds. If it stays, labelled "Running in Background", the
+updater's finished job was not removed (`src/shipit-job.ts`);
+`launchctl list | grep ShipIt` shows whether it is still there.
+
 Use a copy outside `/Applications` with a throwaway `HOME` and
 `MARKBASE_USER_DATA` (as `scripts/sync-smoke.mjs` does) if the real app is
 running: the two share a bundle id. A relaunch after the update starts the
