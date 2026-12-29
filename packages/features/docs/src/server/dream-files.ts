@@ -207,6 +207,28 @@ export async function filesToRead(vaultId: string, docIds: readonly string[]): P
   );
 }
 
+/**
+ * Did any of these documents go away from the dream since `since`? One that a
+ * person deleted, when it was in Knowledge. One that was moved to Private or to
+ * another vault only when a page still says something from it: of any other,
+ * the dream may never have read a word.
+ */
+export async function wentAway(vaultId: string, docIds: readonly string[], since: string): Promise<boolean> {
+  if (docIds.length === 0) return false;
+  const { data, error } = await supabase.schema("docs").from("documents").select("id, path, tab_group_id, position, created_at, deleted_at, vault_id, is_dream").in("id", docIds);
+  if (error) throw error;
+  const rows = data as (Placed & { deleted_at: string | null; vault_id: string | null; is_dream: boolean })[];
+  const deleted = rows.filter((d) => !d.is_dream && d.vault_id === vaultId && d.deleted_at !== null);
+  const [places, kind] = await Promise.all([placesInDatabase(deleted), kindOf(vaultId)]);
+  // One that was made and deleted since is no change.
+  if (deleted.some((d) => Date.parse(d.created_at) < Date.parse(since) && inKnowledge(places.get(d.id)!.path, kind))) return true;
+  const settled = new Set([...deleted, ...rows.filter((d) => d.is_dream)].map((d) => d.id));
+  const elsewhere = docIds.filter((id) => !settled.has(id));
+  if (elsewhere.length === 0) return false;
+  const pages = [...(await dreamFiles(vaultId)).values()].filter((f) => f.deleted_at === null);
+  return pages.some((p) => elsewhere.some((id) => p.content.includes(`](${id})`)));
+}
+
 /** The dream's pages, trashed ones included, in order of their document's id, from `after` on. */
 export async function dreamPages(vaultId: string, after: string | null, limit: number): Promise<{ docId: string; pageId: string; title: string; path: string; content_head: string; updated_at: string; deleted: boolean }[]> {
   let query = supabase.schema("docs").from("documents").select("id, dream_page_id, title, path, content_head, updated_at, deleted_at").eq("vault_id", vaultId).eq("is_dream", true).not("dream_page_id", "is", null).order("id").limit(limit);

@@ -69,9 +69,10 @@ next dream does not wait for you to decide.
 
 ## Dream every night
 
-A vault can dream by itself at night, when something in it changed. A run you
-start here does not turn that on. This does, and needs a key with Owner
-access:
+A vault can dream by itself at night, but only when a document the dream reads
+was added, edited or deleted since the last run. On other nights nothing runs.
+A run you start here does not turn that on. This does, and needs a key with
+Owner access:
 
 ```bash
 curl -s -X PATCH "$MARKBASE/vaults/$VAULT/dream-settings" -H "$AUTH" \
