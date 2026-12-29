@@ -63,6 +63,10 @@ reject. Edits your key makes to an existing document are tracked changes too.
 Until one is accepted, the dream does not correct other documents from it, so
 [accept your own edits](/docs/api#change-a-document) first.
 
+What a dream changes on a page it wrote before is a tracked change as well. A
+change you reject does not come back until a document it rests on changes. The
+next dream does not wait for you to decide.
+
 ## Dream every night
 
 A vault can dream by itself at night, when something in it changed. A run you

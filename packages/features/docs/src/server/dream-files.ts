@@ -16,7 +16,8 @@ import { getVault } from "./vaults";
 // is in it.
 // What it may do depends on whose document it is:
 //
-// - Its own files: anything. A result names a page of the dream's, never a
+// - Its own files: anything. What it changes on one waits for a person to
+//   accept or reject, except on the vault's index. A result names a page of the dream's, never a
 //   document, and its file is looked up among the ones the dream made, so
 //   there is no way to name any other.
 // - A document a person or their agent made, in Knowledge: change a
