@@ -152,11 +152,16 @@ export interface SignupMetadata {
  * cookie's value in the account's metadata under the cookie's name, because its
  * confirmation link is often opened in another browser (a mail app's own, a
  * phone), which has no cookie or one of a different visit. So the account's
- * copy comes first, and the cookie answers for every other way in.
+ * copy comes first, and the cookie answers for every other way in. A cookie
+ * with a tag still beats a copy without one (shouldReplace): someone who opens
+ * a partner's link, downloads the Mac app and signs up in its window has the
+ * tag in their browser, where they open the confirmation, and not in the app.
  */
 export function sourceOfSignup(user: SignupMetadata, cookieValue: string | undefined): string | undefined {
   const kept = user.user_metadata?.[SIGNUP_SOURCE_COOKIE];
-  return parseSource(kept) ? kept : cookieValue;
+  const fromAccount = parseSource(kept);
+  const fromCookie = parseSource(cookieValue);
+  return fromAccount && !(fromCookie && shouldReplace(fromAccount, fromCookie)) ? kept : cookieValue;
 }
 
 /**

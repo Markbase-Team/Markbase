@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { PartnerId } from "@markbase/shared/partners";
 import type { AccountPlan } from "@markbase/shared/plans";
 import { planMonth } from "@markbase/shared/plans";
 import type { CreditRun } from "../src/server/dream-runs";
@@ -13,6 +14,8 @@ let flags: string[] = [];
 /** The most one run may spend. */
 let limit: number | null = null;
 let plan: AccountPlan | null = null;
+/** Who sent the account. */
+let partner: PartnerId | null = null;
 
 /** The account's vaults, by whether a dream could read something in each, and whether it has yet to be told of dreams. */
 let vaults: Record<string, boolean> = {};
@@ -34,6 +37,7 @@ function query() {
 }
 vi.mock("@markbase/server/supabase", () => ({ supabase: { schema: () => ({ from: query }) } }));
 vi.mock("@markbase/server/flags", () => ({ flagsFor: async () => flags }));
+vi.mock("@markbase/server/partners", () => ({ partnerFor: async () => ({ partner, requestAllowance: null }) }));
 vi.mock("../src/server/dream-limit", () => ({ runLimit: async () => limit }));
 vi.mock("@markbase/server/db/plans", () => ({ paidPlanOf: async () => plan }));
 vi.mock("../src/server/users", () => ({ awaitsDreamIntro: async () => untold }));
@@ -52,6 +56,7 @@ beforeEach(() => {
   flags = [];
   vaults = {};
   untold = true;
+  partner = null;
   plan = null;
   vi.stubEnv("MARKDREAM_CREDIT", "1");
   vi.stubEnv("MARKDREAM_RATE", "1");
@@ -87,6 +92,8 @@ describe("what is left of a credit", () => {
     expect(at("2028-01-01T00:00:00Z")).toMatchObject({ state: "open", unused: true, endsAt: new Date("2028-01-08T00:00:00Z") });
     // One that broke before it cost anything gave them nothing.
     expect(at("2028-01-01T00:00:00Z", { ...first, status: "failed", cost: null }, { ...first, status: "failed", cost: 0 }).unused).toBe(true);
+    // Nor did one that ended without an answer from the model.
+    expect(at("2028-01-01T00:00:00Z", { ...first, status: "completed", cost: 0 }).unused).toBe(true);
     expect(at("2028-01-01T00:00:00Z", { ...first, status: "failed", cost: 0.1 }).state).toBe("over");
   });
 });
@@ -96,6 +103,22 @@ it("tells its owner that the days have not begun, until a dream has", async () =
   expect(await creditOf("me")).toEqual({ state: "open", left: 25, total: 25, unused: true, ends_at: expect.any(String) });
   rows = [run({ cost: 1 })];
   expect(await creditOf("me")).toEqual({ state: "open", left: 24, total: 25, ends_at: new Date(Date.parse(rows[0].started_at) + 7 * DAY).toISOString() });
+});
+
+it("is more for an account that a partner sent, in what they see and what they may spend", async () => {
+  partner = "hirey";
+  vi.stubEnv("MARKDREAM_CREDIT", "25");
+  vi.stubEnv("MARKDREAM_RATE", "5");
+  expect(await creditOf("me")).toMatchObject({ left: 50, total: 50, unused: true });
+  expect(await mayRun("me")).toEqual({ from: "credit", most: 10, documents: null });
+  rows = [run({ cost: 6 })];
+  expect(await creditOf("me")).toMatchObject({ state: "open", left: 20, total: 50 });
+  rows = [run({ cost: 6, started_at: ago(8).toISOString() })];
+  expect((await creditOf("me"))?.state).toBe("over");
+  // Where nobody gets a credit, neither do they.
+  rows = [];
+  vi.stubEnv("MARKDREAM_CREDIT", "0");
+  expect(await mayRun("me")).toEqual({ refused: "credit_used" });
 });
 
 it("has no limit for a day unless there is one", async () => {

@@ -99,11 +99,11 @@ describe("the landing and sign-in banners", () => {
   it("show the perk, the landing's with a way to sign up", () => {
     window.history.replaceState(null, "", "/?utm_source=hirey");
     render(<PartnerLandingBanner />);
-    expect(screen.getByRole("note").textContent).toContain("For Hirey members: Get up to 5,000 free requests.");
+    expect(screen.getByRole("note").textContent).toContain("For Hirey members: Get up to 5,000 free requests, and an extra $25 for dreams.");
     expect(screen.getByRole("link", { name: "Sign up" }).getAttribute("href")).toBe("/signup?utm_source=hirey");
     cleanup();
     render(<PartnerAuthBanner />);
-    expect(screen.getByRole("note").textContent).toBe("For Hirey members: Get up to 5,000 free requests.");
+    expect(screen.getByRole("note").textContent).toBe("For Hirey members: Get up to 5,000 free requests, and an extra $25 for dreams.");
   });
 
   it("show nothing to a browser no partner sent", () => {

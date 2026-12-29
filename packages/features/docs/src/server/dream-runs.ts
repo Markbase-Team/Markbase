@@ -1,7 +1,9 @@
 import { supabase } from "@markbase/server/supabase";
 import { paidPlanOf } from "@markbase/server/db/plans";
 import { flagsFor } from "@markbase/server/flags";
+import { partnerFor } from "@markbase/server/partners";
 import { DREAM_CREDIT_DAYS, type DreamCredit, type DreamMonth, type DreamPageStatus, type DreamRunStatus, type DreamRunSummary, type DreamSpending } from "@markbase/shared/docs";
+import { PARTNERS } from "@markbase/shared/partners";
 import { planMonth } from "@markbase/shared/plans";
 import { dreamedAMonth } from "@markbase/shared/pricing";
 import { hasFilesToDream } from "./dream-files";
@@ -83,8 +85,8 @@ export interface CreditLeft {
  * to pay for.
  */
 export function creditLeft({ credit, rate }: Pick<DreamPrice, "credit" | "rate">, runs: readonly CreditRun[], now = new Date()): CreditLeft {
-  // One that failed and cost nothing gave them nothing.
-  const began = runs.filter((r) => r.status !== "failed" || r.cost).map((r) => Date.parse(r.started_at));
+  // One that failed, or ended because the model did not answer, and cost nothing gave them nothing.
+  const began = runs.filter((r) => r.status === "running" || (r.status === "failed" ? r.cost : r.cost !== 0)).map((r) => Date.parse(r.started_at));
   const endsAt = new Date(Math.min(now.getTime(), ...began) + DREAM_CREDIT_DAYS * DAY_MS);
   const left = Math.max(0, credit - runs.reduce((sum, r) => sum + (r.cost ?? 0) * rate, 0));
   const most = left / rate;
@@ -109,7 +111,15 @@ async function paidRuns(ownerId: string): Promise<PaidRun[]> {
   return data as PaidRun[];
 }
 
-const leftOf = (runs: readonly PaidRun[]) => creditLeft(dreamPrice(), runs.filter((r) => r.free));
+/** The credit this account gets once, in dollars: everyone's, and what the partner that sent them adds. An instance that gives none has nothing to add to. */
+async function creditFor(ownerId: string): Promise<number> {
+  const { credit } = dreamPrice();
+  if (credit === 0) return 0;
+  const { partner } = await partnerFor(ownerId);
+  return credit + (partner ? PARTNERS[partner].extraDreamCredit : 0);
+}
+
+const leftOf = (credit: number, runs: readonly PaidRun[]) => creditLeft({ credit, rate: dreamPrice().rate }, runs.filter((r) => r.free));
 
 /** What an account's plan has left of this month. Null for one with no plan that has dreams. A run counts for the month it began in. */
 async function monthOf(ownerId: string, runs: readonly PaidRun[]): Promise<DreamMonth | null> {
@@ -124,10 +134,10 @@ async function monthOf(ownerId: string, runs: readonly PaidRun[]): Promise<Dream
 /** What an account may still dream, as the app tells its owner. Both null for one that has no limit. With a plan, a credit is told of only while some of it can be spent. */
 export async function allowanceOf(ownerId: string): Promise<{ credit: DreamCredit | null; monthly: DreamMonth | null }> {
   if (await isUnlimited(ownerId)) return { credit: null, monthly: null };
-  const runs = await paidRuns(ownerId);
-  const { state, left, endsAt, unused } = leftOf(runs);
+  const [runs, total] = await Promise.all([paidRuns(ownerId), creditFor(ownerId)]);
+  const { state, left, endsAt, unused } = leftOf(total, runs);
   const monthly = await monthOf(ownerId, runs);
-  return { credit: monthly && state !== "open" ? null : { state, left, total: dreamPrice().credit, ends_at: endsAt.toISOString(), ...(unused && { unused }) }, monthly };
+  return { credit: monthly && state !== "open" ? null : { state, left, total, ends_at: endsAt.toISOString(), ...(unused && { unused }) }, monthly };
 }
 
 /** An account's credit and month, and what each of its dreams took from them, newest first. */
@@ -162,8 +172,8 @@ export type RunRefused = { refused: Exclude<RunRefusal, "other_run_going" | "mon
 /** May this account start a dream, and what may it spend? The month's documents go first, and then what is left of a credit. */
 export async function mayRun(ownerId: string): Promise<RunAllowed | RunRefused> {
   if (await isUnlimited(ownerId)) return { from: null, most: null, documents: null };
-  const runs = await paidRuns(ownerId);
-  const left = leftOf(runs);
+  const [runs, credit] = await Promise.all([paidRuns(ownerId), creditFor(ownerId)]);
+  const left = leftOf(credit, runs);
   const month = await monthOf(ownerId, runs);
   const onMonth = month !== null && month.left > 0;
   if (!onMonth && left.state !== "open") return month ? { refused: "month_used", until: month.renews_at } : { refused: left.state === "used" ? "credit_used" : "credit_over" };

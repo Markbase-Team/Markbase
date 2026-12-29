@@ -60,6 +60,12 @@ describe("recordPartnerSignup", () => {
     expect(inserted).toEqual([{ user_id: "u1", partner: "hirey" }]);
   });
 
+  it("marks one from the partner's link for one place as the partner's", async () => {
+    expect(await recordPartnerSignup(fresh, cookie("hirey_x"), NOW)).toBe("recorded");
+    expect(await recordPartnerSignup(fresh, cookie("hirey_communities"), NOW)).toBe("recorded");
+    expect(inserted.map((r) => (r as { partner: string }).partner)).toEqual(["hirey", "hirey"]);
+  });
+
   it("marks nobody without a partner's tag", async () => {
     expect(await recordPartnerSignup(fresh, cookie("reddit"), NOW)).toBe("no-partner");
     expect(await recordPartnerSignup(fresh, undefined, NOW)).toBe("no-partner");

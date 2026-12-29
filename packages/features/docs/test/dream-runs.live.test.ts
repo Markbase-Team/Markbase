@@ -230,6 +230,7 @@ describe.skipIf(!URL_ || !KEY)("a vault's runs, findings and pages (live)", () =
       expect((await dev.read(run)).body.findings).toEqual({ new: 2, resolved: 0 });
       const { id: next } = (await dev.start()).body;
       finish(next, {});
+      runs.get(next)!.cost = 0;
       runs.get(next)!.result = { pages: [], findings: [], failed: [], settled: ["f1", "unheard-of"], done: [dev.docs.A], endedBy: "limit" };
       expect((await dev.read(next)).body).toMatchObject({ status: "completed", ended_by: "limit", error: expect.any(String), findings: { new: 0, resolved: 1 } });
       expect((await dev.at(H.listFindingsEndpoint)).body.findings.map((f: { id: string }) => f.id)).toEqual(["f2"]);
@@ -665,7 +666,7 @@ describe.skipIf(!URL_ || !KEY)("a vault's runs, findings and pages (live)", () =
       expect(await runOfDream(dev.id)).toBeNull();
     }, 60_000);
 
-    it("does not dream again of what only it corrected, and does after a run that failed", async () => {
+    it("does not dream again of what only it corrected, and does after a run that failed or that the model left off", async () => {
       const dev = await dreamer();
       await edit(dev.docs.A, "two");
       const { data: last } = await table("dream_runs").select("id").eq("vault_id", dev.id).single().throwOnError();
@@ -678,6 +679,14 @@ describe.skipIf(!URL_ || !KEY)("a vault's runs, findings and pages (live)", () =
       const run = (await runOfDream(dev.id))!;
       Object.assign(runs.get(run)!, { status: "failed", error: "It broke.", cost: 0.01 });
       await dev.read(run);
+      await nextNight(dev.id);
+      await dreams();
+      const next = (await runOfDream(dev.id))!;
+      expect(next).not.toBeNull();
+      finish(next, {});
+      runs.get(next)!.cost = 0;
+      runs.get(next)!.result = { pages: [], findings: [], failed: [], settled: [], done: [], endedBy: "model" };
+      expect((await dev.read(next)).body).toMatchObject({ status: "completed", ended_by: "model" });
       await nextNight(dev.id);
       await dreams();
       expect(await runOfDream(dev.id)).not.toBeNull();

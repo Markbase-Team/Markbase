@@ -149,7 +149,7 @@ describe("saving a run", () => {
     answers[0] = ok({ ...DREAM, memory });
     const page = Array.from({ length: 1000 }, (_, i) => ({ doc_id: `x${i}`, page_id: null }));
     // That no month pays for the run, and the list of changes, in two parts. Then as for any run.
-    answers.push(ok([]), ok(page), ok([{ doc_id: "d1", page_id: null }, { doc_id: "f1", page_id: "p1" }, { doc_id: "f2", page_id: "p2" }]), ok({}), ok([]), ok({}), ok({}), ok({}), ok({}), ok({ ...DREAM, run_id: null, error: reason, finished_at: "t1" }));
+    answers.push(ok([]), ok(page), ok([{ doc_id: "d1", page_id: null }, { doc_id: "f1", page_id: "p1" }, { doc_id: "f2", page_id: "p2" }]), ok({}), ok([]), ok({}), ok({}), ok({}), ok({}), ...(endedBy === "model" ? [ok({})] : []), ok({ ...DREAM, run_id: null, error: reason, finished_at: "t1" }));
     expect(await checkDream("v")).toMatchObject({ state: "idle", error: reason });
     const [, , args] = calls.find(([name]) => name === "rpc")!;
     expect((args as { failed: string[] }).failed).toEqual([...page.map((c) => c.doc_id), "f2"]);
