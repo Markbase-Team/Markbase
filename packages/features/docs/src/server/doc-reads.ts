@@ -115,3 +115,36 @@ export async function lastReadBy(docId: string, keyId: string): Promise<number |
     return null;
   }
 }
+
+/** Documents asked about at a time: their ids are in the address of the request. */
+const ASKED = 100;
+/** Rows the database gives at a time. */
+const ROWS = 1000;
+
+/**
+ * On how many days since then agents opened each of these documents, for the
+ * ones they did. Days and not times: an agent at work on a document reads it
+ * again and again. A key that names no tool is the app reading for its own
+ * window, and does not count, as in the panel.
+ */
+export async function daysOpened(docIds: readonly string[], since: Date): Promise<Map<string, number>> {
+  const days = new Map<string, Set<string>>();
+  for (let i = 0; i < docIds.length; i += ASKED) {
+    for (let from = 0; ; from += ROWS) {
+      const { data, error } = await supabase
+        .from("user_analytics_events")
+        .select("doc_id, created_at")
+        .in("doc_id", docIds.slice(i, i + ASKED))
+        .eq("actor_kind", "agent")
+        .eq("outcome", "success")
+        .or("action.eq.hook.read,and(action.eq.docs_readDoc,or(provider.is.null,provider.neq.unknown))")
+        .gte("created_at", since.toISOString())
+        .order("id")
+        .range(from, from + ROWS - 1);
+      if (error) throw error;
+      for (const { doc_id, created_at } of data as { doc_id: string; created_at: string }[]) days.set(doc_id, (days.get(doc_id) ?? new Set()).add(created_at.slice(0, 10)));
+      if (data.length < ROWS) break;
+    }
+  }
+  return new Map([...days].map(([id, on]) => [id, on.size]));
+}

@@ -74,7 +74,7 @@ describe.skipIf(!URL || !KEY)("what a run of the dream reads (live)", () => {
     const other = await setup();
     await begin();
     await other.begin();
-    const paths: [string, object?][] = [["/changes"], ["/files"], ["/search", { query: "text" }], [`/files/${id}`], [`/files/${id}/history`]];
+    const paths: [string, object?][] = [["/changes"], ["/files"], ["/used"], ["/search", { query: "text" }], [`/files/${id}`], [`/files/${id}/history`]];
     for (const [path, body] of paths) {
       expect((await ask(path, body)).status).toBe(200);
       for (const key of ["", "x", `${vault.id}.wrong`, `${vault.id}.`, `${other.vault.id}.secre`]) expect((await ask(path, body, key)).status).toBe(401);
@@ -115,6 +115,29 @@ describe.skipIf(!URL || !KEY)("what a run of the dream reads (live)", () => {
     expect(all.files.map((f) => f.id).sort()).toEqual([top, deep, tab, page].sort());
     expect(all.folders).toEqual([]);
     expect(JSON.stringify(all)).not.toMatch(new RegExp(`CANARY|${hidden}`));
+  }, 60_000);
+
+  it("tells what agents opened on the most days, of what the run may read", async () => {
+    const { write, begin, ask } = await setup();
+    const [often, twice, once, app, secret] = await Promise.all([write("Often", "a"), write("Twice", "b"), write("Once", "c"), write("App", "d"), write("Secret", "CANARY", "Private")]);
+    const read = (doc_id: string, days: number[], more = {}) => days.map((ago) => ({ owner_id: owner, actor_kind: "agent", provider: "claude_code", channel: "mcp", action: "docs_readDoc", outcome: "success", doc_id, created_at: new Date(Date.now() - ago * 86_400_000).toISOString(), ...more }));
+    const { error } = await admin.from("user_analytics_events").insert([
+      ...read(often, [1, 2, 3]),
+      // Again and again on one day is one day, and the month before last does not count.
+      ...read(twice, [1, 1, 1, 1, 2, 40, 41]),
+      ...read(once, [1, 1]),
+      ...read(app, [1, 2, 3, 4], { provider: "unknown" }),
+      ...read(app, [1, 2, 3, 4], { outcome: "denied" }),
+      ...read(app, [1, 2, 3, 4], { actor_kind: "person", provider: null }),
+      ...read(secret, [1, 2, 3, 4]),
+    ]);
+    expect(error).toBeNull();
+    await begin();
+    const used = async () => (await ask<{ files: (DreamSourceEntry & { days: number })[] }>("/used")).body.files;
+    expect((await used()).map((f) => [f.id, f.kind, f.title, f.days])).toEqual([[often, "document", "Often", 3], [twice, "document", "Twice", 2]]);
+    const more = await admin.from("user_analytics_events").insert(read(once, [2, 3, 4, 5], { action: "hook.read", provider: null, channel: "hook" }));
+    expect(more.error).toBeNull();
+    expect((await used())[0]).toMatchObject({ id: once, days: 5 });
   }, 60_000);
 
   it("lists more than one answer holds, each file once", async () => {
