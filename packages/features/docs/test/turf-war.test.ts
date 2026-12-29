@@ -26,6 +26,8 @@ let down: boolean;
 /** The line the model writes for a bot; empty when it gives no answer. */
 let botSays = "";
 /** What the model makes of a day; null when it gives no answer. */
+/** Which of the stories hold, when it is asked again; null when it gives no answer. */
+let borneOut: number[] | null = [0];
 let story: ((said: { n: number; player: string; words: string }[]) => object) | null = null;
 
 /** As much of a query as the game makes. */
@@ -121,7 +123,8 @@ const rpc = async (name: string, a: Record<string, string | number>) => {
 vi.mock("@markbase/server/supabase", () => ({ supabase: { schema: () => ({ from: (t: string) => query(t), rpc: (n: string, a: Record<string, string | number>) => rpc(n, a) }) } }));
 vi.mock("@markbase/server/llm", () => ({
   askJson: async (messages: { content: string }[]) => {
-    const { line, said } = JSON.parse(messages[1].content) as { line?: string; said?: { n: number; player: string; team: string; words: string }[] };
+    const { line, said, items } = JSON.parse(messages[1].content) as { line?: string; items?: object[]; said?: { n: number; player: string; team: string; words: string }[] };
+    if (items) return borneOut ? { ok: true, value: { true: borneOut } } : { ok: false, why: "no_answer", detail: "no check here" };
     if (said) return story ? { ok: true, value: story(said) } : { ok: false, why: "no_answer", detail: "no stories here" };
     if (line === undefined) return botSays ? { ok: true, value: { line: botSays } } : { ok: false, why: "no_answer", detail: "no bots here" };
     asked.push(line);
@@ -209,6 +212,7 @@ beforeEach(() => {
   unfit = /rotten/i;
   down = false;
   story = null;
+  borneOut = [0];
   botSays = "";
   process.env.OPENROUTER_API_KEY = "test";
   // Sam's team and Priya's have land already, where the bots' first two start on a new page.
@@ -718,6 +722,14 @@ describe("the day's paper", () => {
     const paper = await printed();
     expect(paper).toContain("## Alliance of the day\n\nA truce, until noon.");
     expect(paper).toMatch(/Rex:\*\* Fine, Nova\. Until noon\./);
+  });
+
+  it.each([[[]], [null]])("leaves out a story that is not borne out by what was said (%j)", async (answer) => {
+    story = truce("A truce, until noon.");
+    borneOut = answer;
+    const paper = await printed();
+    expect(paper).toContain("Heard on the board");
+    expect(paper).not.toContain("Alliance of the day");
   });
 
   it("comes out without the story when that will not do, or nobody can write it", async () => {

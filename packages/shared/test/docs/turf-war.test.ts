@@ -214,6 +214,11 @@ describe("midnight", () => {
     expect(turfBoard(next).size).toBe(120);
   });
 
+  it("does not say that nobody scored beside players who did", () => {
+    const news = { teams: [], players: [{ player: "Acme's Nova", points: 20 }], day: "2026-12-27", moves: 1, crowd: 1, raider: null, square: null, lines: [], entries: [], game: "/play" };
+    expect(turfPaper(news)).toMatch(/^# No team wins the day\n[^]*Winner: no team scored\. Best player: Acme's Nova, with 20\./);
+  });
+
   it("has a paper that says only what happened and quotes only what was written", () => {
     const news = { ...tally, day: "2026-12-27", moves: 12, crowd: 3, raider: { player: "Acme's Nova", taken: 4 }, square: null, lines: [{ player: "Acme's Nova", words: "this hedge is ours" }], entries: [], game: "/play" };
     const paper = turfPaper(news);
@@ -247,6 +252,19 @@ describe("the day's stories", () => {
     expect(told("talk", "See www.example.com", both)).toEqual([]);
     expect(told("constructor", "A plan.", both)).toEqual([]);
     for (const answer of [null, [], { stories: "no" }, { stories: [null, 3, { kind: "made" }] }]) expect(turfStories(answer, said, names)).toEqual([]);
+  });
+
+  it("need a second team for a talk, and the promise as well as what broke it", () => {
+    expect(told("talk", "They spoke.", [both[0], { from: 2, words: "I like ponds" }])).toEqual([]);
+    expect(told("talk", "They spoke.", both)).toHaveLength(1);
+    expect(told("broken", "Nova broke it.", [both[0]])).toEqual([]);
+    expect(told("broken", "Nova broke it.", [both[0], { from: 0, words: "Rex" }])).toEqual([]);
+    expect(told("broken", "Nova broke it.", both)).toHaveLength(1);
+  });
+
+  it("do not quote the same words twice", () => {
+    const stories = [{ kind: "talk", words: "They spoke.", quotes: both }, { kind: "offered", words: "An offer.", quotes: [both[0]] }, { kind: "scheme", words: "A pond.", quotes: [{ from: 2, words: "I like ponds" }] }];
+    expect(turfStories({ stories }, said, names).map((s) => s.kind)).toEqual(["offered", "scheme"]);
   });
 
   it("name a team with its sign, so that a name taken back comes off them", () => {
