@@ -17,7 +17,8 @@ import {
   type HookEventsAnswer,
   type HookEventsBody,
 } from "@markbase/shared/analytics/hook-events";
-import { readDocCrdt, readDocWithArchive, recordHookEvent, recordedDocReads, searchDocuments } from "../server";
+import { isContextRequest, isSyncRequest } from "@markbase/shared/analytics/user-analytics";
+import { noteSearch, readDocCrdt, readDocWithArchive, recordHookEvent, recordedDocReads, searchDocuments } from "../server";
 import { nudgeChannel } from "@markbase/server/nudges";
 import type { NudgeChannel } from "@markbase/shared/sync-nudges";
 import { requireDocCapability } from "./actor";
@@ -52,6 +53,7 @@ export const searchDocsEndpoint = endpoint({
   },
 }, async (req, _params, a) => {
   const params = new URL(req.url).searchParams;
+  const caller = callerFromHeaders(req.headers);
   const shared = params.get("scope") === "shared";
   const hits = await searchDocuments(a.actor.userId, {
     query: params.get("q") ?? "",
@@ -59,6 +61,9 @@ export const searchDocsEndpoint = endpoint({
     vaultId: shared ? undefined : (params.get("vault") ?? undefined),
     shared,
   });
+  // An agent's own search, and not one the app or a sync makes with its key.
+  const isAgents = caller?.via === "api_key" && caller.key.provider !== "unknown" && !isContextRequest(req.headers) && !isSyncRequest(req.headers);
+  if (isAgents && !shared) await noteSearch(a.actor.userId, params.get("q") ?? "", params.get("vault"), hits.map((h) => h.vault_id));
   // A search looks in one place or the other: every hit is in a vault the
   // caller is in, or (shared) in somebody else's.
   const { userId } = a.actor;

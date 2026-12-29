@@ -186,6 +186,7 @@ export { checkDream, endDreamOf, isAutomatic, saveEndedDreams, saveOwnDream, set
 export { OwnRunError, readOwnRun } from "./own-run";
 export { startDueDreams } from "./auto-dream";
 export { writeStart } from "./dream-start";
+export { forgetOldSearches, noteSearch, searchesOf, SEARCHES_KEPT_DAYS } from "./agent-searches";
 export { ANSWER_LINES, ANSWERS_BETWEEN_DREAMS, saveAnswer, type SaveOutcome } from "./saved-answers";
 export { allowanceOf, hasDream, runOfVault, runsOf, spendingOf, dreamsOnFor, type DreamRunRow } from "./dream-runs";
 export { dreamSourceChanges, dreamSourceFiles, dreamSourceHistory, dreamSourcePages, dreamSourceUsed, isUuid, MOST_FOUND, readDreamSource, searchDreamSource } from "./dream-source";

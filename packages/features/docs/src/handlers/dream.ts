@@ -2,7 +2,7 @@ import { answerFailure, logFailure } from "@markbase/shared/failure";
 import type { Json } from "@markbase/shared/json";
 import { accountOf, type DocDream, type VaultDream } from "@markbase/shared/docs";
 import { instanceUrlOf } from "@markbase/server/instance-url";
-import { checkDream, docDreamOf, dreamsOnFor, dreamSourceChanges, dreamSourceFiles, dreamSourceHistory, dreamSourcePages, dreamSourceUsed, hasDream, isUuid, MOST_FOUND, OwnRunError, readDreamSource, readOwnRun, saveOwnDream, searchDreamSource, startDream, vaultOfReadKey } from "../server";
+import { checkDream, docDreamOf, dreamsOnFor, dreamSourceChanges, dreamSourceFiles, dreamSourceHistory, dreamSourcePages, dreamSourceUsed, hasDream, isUuid, MOST_FOUND, OwnRunError, readDreamSource, readOwnRun, saveOwnDream, searchDreamSource, searchesOf, startDream, vaultOfReadKey } from "../server";
 import { endpoint, selfCheckedEndpoint } from "./define";
 import { dreamSourceUrl, noDream, refusal } from "./dream-runs";
 import { json } from "./respond";
@@ -166,6 +166,22 @@ export const dreamUsedEndpoint = selfCheckedEndpoint({
   if (!vaultId) return noKey();
   // A run goes on without it: it only says what comes first.
   return json({ files: await dreamSourceUsed(vaultId).catch((e) => (logFailure("docs_dreamUsed", e), [])) });
+});
+
+// GET — what agents searched the vault for: the words people look for, and what no document answers.
+export const dreamSearchedEndpoint = selfCheckedEndpoint({
+  id: "docs_dreamSearched",
+  method: "GET",
+  path: "/dream/searched",
+  capability: null,
+  scope: "read",
+  summary: "What agents searched the vault for in the last 30 days",
+  humanOnly: true,
+  why: "For Markdream, with the key of its run: the words are kept for the vault's dream alone.",
+}, RUN_ONLY, async (req) => {
+  const vaultId = await vaultRead(req);
+  if (!vaultId) return noKey();
+  return json({ searches: await searchesOf(vaultId).catch((e) => (logFailure("docs_dreamSearched", e), [])) });
 });
 
 // POST — the files closest to some words. A body, so that no text of a document is in a URL.

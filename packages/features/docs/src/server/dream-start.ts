@@ -16,6 +16,8 @@ import { ownerDisplayName } from "./owner-name";
 const TITLE = "Start here";
 /** The heading the dream's own lines are under. Markdream looks for it, to go on from what it said. */
 const WHERE = "## Where to look";
+/** What agents searched the vault for in vain. */
+const MISSING = "## Asked for, and in no document";
 /** Entries in one part. A person reads the first ones and comes back. */
 const MOST = 12;
 /** Things in one file that are said as one: they are marked where they stand, and a person goes through them there. */
@@ -57,8 +59,8 @@ async function waits(finding: DreamFinding): Promise<boolean> {
   return readDocCrdt(row.id, row.content, (doc) => offsetForQuote(getMarkdown(doc), new_text!) !== null && offsetForQuote(acceptedMarkdown(doc, owner), new_text!) === null);
 }
 
-/** What the page says. `lines`: where to look for what. */
-export async function startText(vaultId: string, lines: readonly string[]): Promise<string> {
+/** What the page says. `lines`: where to look for what. `missing`: what agents searched for and no document says. */
+export async function startText(vaultId: string, lines: readonly string[], missing: readonly string[] = []): Promise<string> {
   const findings = await findingsOf(vaultId);
   const open = findings.filter((f) => f.state === "open");
   const isWhole = (f: DreamFinding) => f.targets[0]?.anchor === null;
@@ -69,24 +71,30 @@ export async function startText(vaultId: string, lines: readonly string[]): Prom
     ...part("## Files that are out of date", open.filter(isWhole).map((f) => `- ${linksTo(f.targets)}, replaced by ${linksTo(f.evidence)}. ${flat(f.reason)}`)),
     ...part("## Corrected, for you to accept or reject", inFiles(corrected)),
     ...part("## Out of date, for you to correct", inFiles(open.filter((f) => f.kind === "outdated" && !isWhole(f)))),
+    ...part(MISSING, missing.map((topic) => `- ${flat(topic)}`)),
     ...(lines.length > 0 ? [`${WHERE}\n\n${lines.join("\n")}`] : []),
   ].join("\n\n");
 }
 
-/** Write the page as things are now. With no `lines` it keeps the ones it has, and is not made when it is not there. */
-export async function writeStart(vaultId: string, lines?: readonly string[]): Promise<void> {
+/** Write the page as things are now. With no `lines` or no `missing` it keeps the ones it has, and with no `lines` it is not made when it is not there. */
+export async function writeStart(vaultId: string, lines?: readonly string[], missing?: readonly string[]): Promise<void> {
   const id = startPageId(vaultId);
   const file = await dreamFile(vaultId, id);
   if (file ? file.deleted_at !== null : !lines) return;
-  const text = await startText(vaultId, lines ?? linesUnder(await readDocCrdt(file!.id, file!.content, getMarkdown)));
+  const was = file ? await readDocCrdt(file.id, file.content, getMarkdown) : "";
+  const text = await startText(vaultId, lines ?? linesUnder(was, WHERE), missing ?? linesUnder(was, MISSING).map((l) => l.slice(2)));
   if (!text && !file) return;
   const saved = await saveDreamPage(vaultId, { id, title: TITLE, content: text || "Nothing needs you now.", path: START_PATH });
   // The next dream has nothing to read in it.
   if (saved.outcome !== "trashed") await forgetPage(vaultId, saved.docId);
 }
 
-function linesUnder(text: string): string[] {
+/** The bullets under a heading, up to the next one. */
+function linesUnder(text: string, heading: string): string[] {
   const all = linesOf(text);
-  const at = all.indexOf(WHERE);
-  return at === -1 ? [] : all.slice(at + 1).filter((l) => l.startsWith("- "));
+  const at = all.indexOf(heading);
+  if (at === -1) return [];
+  const rest = all.slice(at + 1);
+  const end = rest.findIndex((l) => l.startsWith("## "));
+  return rest.slice(0, end === -1 ? rest.length : end).filter((l) => l.startsWith("- "));
 }

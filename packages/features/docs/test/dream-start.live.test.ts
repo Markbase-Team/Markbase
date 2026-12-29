@@ -72,6 +72,12 @@ describe.skipIf(!URL || !KEY)("what a dream leaves a person with (live)", () => 
     const corrected = text.split("## Corrected, for you to accept or reject\n\n")[1].split("\n\n")[0];
     expect(corrected.split("\n")).toHaveLength(1);
     for (const link of [`[A old](${a})`, `[B](${b})`]) expect(corrected).toContain(link);
+    // What agents asked for in vain stands above where to look, until a run says otherwise.
+    await D.writeStart(vault.id, ["- Prices: [[prices]]"], ["How long backups are kept"]);
+    await D.writeStart(vault.id);
+    expect((await page())!.text.endsWith("## Asked for, and in no document\n\n- How long backups are kept\n\n## Where to look\n\n- Prices: [[prices]]")).toBe(true);
+    await D.writeStart(vault.id, undefined, []);
+    expect((await page())!.text).toBe(text);
     expect(text).toContain(`## Out of date, for you to correct\n\n- Mail is old. In [Mail](${mail}).`);
     expect(text.endsWith("## Where to look\n\n- Prices: [[prices]]")).toBe(true);
     expect((await F.livePages(vault.id))[0].docId).toBe((await page())!.id);

@@ -82,6 +82,7 @@ function resultOf(v: Json): MarkdreamAgentResult {
     done: list(r.done, "result.done", id),
     failed: list(r.failed, "result.failed", (f, where) => ({ id: id(object(f, where).id, `${where}.id`), error: text(object(f, where).error, `${where}.error`) })),
     ...(r.start === undefined ? {} : { start: list(r.start, "result.start", line) }),
+    ...(r.missing === undefined ? {} : { missing: list(r.missing, "result.missing", line) }),
     endedBy: r.endedBy === null || r.endedBy === undefined ? null : oneOf(r.endedBy, "result.endedBy", ["limit", "model"]),
   };
 }
