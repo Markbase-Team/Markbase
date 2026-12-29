@@ -22,7 +22,7 @@ import type { PageLinks } from "@markbase/shared/docs/html";
 import type { Actor } from "./auth";
 import { shownTo } from "./doc-images";
 import { isByDream, isFileOf } from "./dream-files";
-import { startPageId } from "./dream-start";
+import { indexPageId } from "./dream-index";
 import { withVersion } from "./version-archive";
 import { editDocCrdt, personOf, readDocCrdt, versionCredit } from "./doc-crdt";
 import { getDocument, type DocumentRow } from "./documents";
@@ -106,7 +106,7 @@ export async function publishDocument(
 ): Promise<{ slug: string; version: number }> {
   const doc = await getDocument(docId);
   if (!doc) throw new Error("Document not found");
-  if (isStartPage(doc)) throw new NotForReaders("Start here lists what needs you, so it can\u2019t be published.");
+  if (isIndexPage(doc)) throw new NotForReaders("This is the vault\u2019s index, for you and your agents, so it can\u2019t be published.");
 
   const pinned = await pinPublished(docId, doc.content, by, version);
   const { data: siblings } = await db()
@@ -240,7 +240,7 @@ async function publishedIn(vaultId: string): Promise<PageLinks> {
   };
 }
 
-const isStartPage = (doc: DocumentRow): boolean => !!doc.vault_id && isFileOf(doc, startPageId(doc.vault_id));
+const isIndexPage = (doc: DocumentRow): boolean => !!doc.vault_id && isFileOf(doc, indexPageId(doc.vault_id));
 
 /** A page the dream wrote, for whoever has only its public address: it quotes documents they may not open. */
 async function forReaders(markdown: string, vaultId: string) {

@@ -29,6 +29,7 @@ import { requireDocCapability } from "./actor";
 import { endpoint } from "./define";
 import { docLink } from "./doc-link";
 import { json } from "./respond";
+import { vaultNamed } from "./vault-named";
 
 // Properties, views and updates by view: the general tools doc types are
 // made of (design: "Doc types v2" in the Markbase vault). Nothing here is
@@ -142,7 +143,9 @@ export const saveViewEndpoint = endpoint({
   const parsed = parseViewSpec({ ...(body.spec && typeof body.spec === "object" ? body.spec : {}), name: body.name });
   if ("error" in parsed) return json({ error: parsed.error }, 400);
   if (typeof body.name !== "string" || !body.name) return json({ error: "name is required" }, 400);
-  const vaultId = typeof body.vault_id === "string" && body.vault_id ? body.vault_id : (await ensureDefaultVault(a.actor.userId)).id;
+  const vault = typeof body.vault_id === "string" && body.vault_id ? await vaultNamed(body.vault_id, a.actor.userId) : await ensureDefaultVault(a.actor.userId);
+  if ("error" in vault) return vault.error;
+  const vaultId = vault.id;
   if (!(await isInVault(vaultId, a.actor.userId))) return json({ error: "You're not in that vault." }, 403);
   const saved = await saveView({
     actor: a.actor,

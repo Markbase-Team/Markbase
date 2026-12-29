@@ -1452,8 +1452,8 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "scope": "read",
     "summary": "Read a vault's page: what its documents say about one subject, with sources",
     "skill": {
-      "whenToUse": "To answer from what a whole vault says about a subject, with a source to quote for each line.",
-      "input": "(nothing)",
+      "whenToUse": "To answer from what a whole vault says about a subject, with a source to quote for each line. Read the page `__index__` first: under \"Where to look\" it says which page or document holds what. What stands above that is for the person, so leave it unless they ask what needs them.",
+      "input": "(nothing): `__index__` as the page is the vault's index",
       "output": "{ page: { id, title, path, updated_at, url, content } }",
       "example": "curl -s -H \"$AUTH\" -H \"$CLIENT\" \"$BASE/vaults/$VAULT_ID/pages/$PAGE_ID\" | jq -r '.page.content'"
     }
@@ -1491,7 +1491,7 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     ],
     "summary": "Keep a good answer as one of a vault's pages, for the next person who asks",
     "skill": {
-      "whenToUse": "After you answered a question from two or more documents of a vault, when no page of it says the answer yet and someone is likely to ask again. Do it without asking, and tell the person in one line with the link. Not for what one document says by itself, for guesses, or for anything from a document outside Knowledge. When it answers similar_pages, read them, and add to the one it belongs on.",
+      "whenToUse": "After you answered a question from two or more documents of a vault, when no page of it says the answer yet and someone is likely to ask again. Do it without asking, and tell the person in one line with the link. Not for what one document says by itself, for guesses, or for anything from a document outside Knowledge. When it answers similar_pages, read them, and add to the one it belongs on. Also for a quick start page, when the person asks for one that others can read: the index is never published.",
       "input": "{ title, content, page?, separate? }",
       "output": "{ page: { id, url } }, or an error with a code; similar_pages comes with pages: [{ id, title, url }]",
       "example": "curl -s -X POST -H \"$AUTH\" -H \"$CLIENT\" -H 'content-type: application/json' \\\n  -d '{\"title\":\"Trial and refunds\",\"content\":\"- The trial is 14 days. [Pricing]('$DOC_ID'): \\\"a 14 day trial\\\"\\n- Refunds take 5 days. [Support]('$OTHER_ID'): \\\"refunded within 5 days\\\"\"}' \"$BASE/vaults/$VAULT_ID/pages\""

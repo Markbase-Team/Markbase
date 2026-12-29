@@ -556,6 +556,7 @@ export function DocView({
                     isDesktop={isDesktop}
                     publish={publish}
                     vaultId={vaultId}
+                    path={docPath}
                   />
                 </div>
               </div>

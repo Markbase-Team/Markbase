@@ -25,7 +25,7 @@ vi.mock("../src/server/saved-views", () => ({
 }));
 vi.mock("../src/server/vaults", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/server/vaults")>()),
-  isInVault: async (v: string) => v !== "someone_elses", roleInVault: async (v: { owner_id: string }, userId: string) => (v.owner_id === userId ? "owner" : null), listTeamVaultsOfOthers: async () => [], userOwnsVault: async (v: string) => v !== "someone_elses",
+  isInVault: async (v: string) => v !== "a0000000-0000-4000-8000-000000000001", roleInVault: async (v: { owner_id: string }, userId: string) => (v.owner_id === userId ? "owner" : null), listTeamVaultsOfOthers: async () => [], userOwnsVault: async (v: string) => v !== "someone_elses",
   ensureDefaultVault: async () => ({ id: "vault_default" }),
 }));
 vi.mock("../src/server/documents", async (importOriginal) => ({
@@ -97,7 +97,7 @@ describe("docs_saveView", () => {
   it("refuses a bad name, a bad spec, and someone else's vault", async () => {
     expect((await call(H.saveViewEndpoint, PERSON, { body: { name: "Bad Name", spec: {} } })).status).toBe(400);
     expect((await call(H.saveViewEndpoint, PERSON, { body: { name: "x", spec: { filter: { field: "a", op: "like" } } } })).status).toBe(400);
-    expect((await call(H.saveViewEndpoint, PERSON, { body: { name: "x", spec: {}, vault_id: "someone_elses" } })).status).toBe(403);
+    expect((await call(H.saveViewEndpoint, PERSON, { body: { name: "x", spec: {}, vault_id: "a0000000-0000-4000-8000-000000000001" } })).status).toBe(403);
     expect(saveView).not.toHaveBeenCalled();
   });
 });

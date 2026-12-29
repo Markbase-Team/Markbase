@@ -133,12 +133,12 @@ vi.mock("../src/server/documents", async (real) => ({
   ...(await real<object>()),
   getDocument: async (id: string) => {
     const kept = pages.get(id);
-    return { id, owner_id: "host", vault_id: "vault", content: kept ? getMarkdown(kept.y) : "", title: kept?.title ?? "Infinite Turf War", path: kept?.path ?? null, public_slug: kept?.slug ?? null, published_at: kept?.published ? "now" : null };
+    return { id, owner_id: "host", vault_id: "a0000000-0000-4000-8000-000000000001", content: kept ? getMarkdown(kept.y) : "", title: kept?.title ?? "Infinite Turf War", path: kept?.path ?? null, public_slug: kept?.slug ?? null, published_at: kept?.published ? "now" : null };
   },
   createDocument: async ({ title, path, content }: { title: string; path: string; content: string }) => {
     const id = `page${pages.size}`;
     pages.set(id, { title, path, y: createDoc(content), published: false });
-    return { id, title, path, content, owner_id: "host", vault_id: "vault" };
+    return { id, title, path, content, owner_id: "host", vault_id: "a0000000-0000-4000-8000-000000000001" };
   },
   renameDocument: async (id: string, title: string) => void (pages.get(id)!.title = title),
   setDocumentPath: async (id: string, path: string) => void (pages.get(id)!.path = path),
@@ -811,7 +811,7 @@ describe("the board", () => {
   });
 
   it("goes with its vault only when its owner says so, signed in", async () => {
-    expect((await deleteVaultEndpoint.handle(post(agentOf(owner), {}), { id: "vault" })).status).toBe(403);
+    expect((await deleteVaultEndpoint.handle(post(agentOf(owner), {}), { id: "a0000000-0000-4000-8000-000000000001" })).status).toBe(403);
   });
 });
 

@@ -250,7 +250,7 @@ describe("what a newly connected person is offered", () => {
     expect(MCP_INSTRUCTIONS).toContain("docs_searchDocs");
     // Something worth keeping: offer to save it, and save unasked only when asked.
     expect(MCP_INSTRUCTIONS).toMatch(/offer to save it as a Markbase document/);
-    expect(MCP_INSTRUCTIONS).toMatch(/save without asking only when they asked/);
+    expect(MCP_INSTRUCTIONS).toMatch(/do not save a document they did not ask for/);
     // And not everywhere: a conversation about something else is left alone.
     expect(MCP_INSTRUCTIONS).toMatch(/do not bring Markbase up/);
     // Text nobody accepted is asked about, not relied on.

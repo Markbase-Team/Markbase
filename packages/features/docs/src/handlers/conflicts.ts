@@ -1,6 +1,6 @@
 import { answerFailure, logFailure } from "@markbase/shared/failure";
 import { accountOf, type ConflictChoice, type DocConflict, type DocConflicts, type DocOutOfDate } from "@markbase/shared/docs";
-import { atLeast, conflictsOf, openConflict, replacementOf, settleConflict, writeStart, type ConflictOf } from "../server";
+import { atLeast, conflictsOf, openConflict, replacementOf, settleConflict, writeIndex, type ConflictOf } from "../server";
 import { requireDocCapability } from "./actor";
 import { endpoint, type AllowedOnDoc } from "./define";
 import { docLink } from "./doc-link";
@@ -104,7 +104,7 @@ export const settleConflictEndpoint = endpoint({
     if (!seen.choices.includes(body.keep)) return json({ error: "You can't make that change here. Open the other document instead." }, 403);
     if (!(await settleConflict(conflict, body.keep, auth.actor))) return moved;
     // The page that says what needs a person names it no more. The choice stands without it.
-    await writeStart(conflict.vaultId).catch((e) => logFailure("writing Start here after a choice", e));
+    await writeIndex(conflict.vaultId).catch((e) => logFailure("writing the index after a choice", e));
     return json({ ok: true });
   } catch (e) {
     return answerFailure("docs_settleConflict", e);

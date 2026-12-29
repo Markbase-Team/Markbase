@@ -1,12 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { configureSupabase } from "@markbase/server/supabase";
-import { acceptRevisions, getMarkdown, rejectRevisions, setMarkdown, START_PATH } from "@markbase/shared/docs";
+import { acceptRevisions, getMarkdown, rejectRevisions, setMarkdown, INDEX_PATH } from "@markbase/shared/docs";
 import type { Actor } from "../src/server/auth";
 import { newRunNotes } from "../src/server/dream-runs";
 import type { MarkdreamFinding, MarkdreamTarget } from "../src/server/markdream";
 
-// "Start here", and a document marked as out of date as a whole, against a
+// A vault's index, and a document marked as out of date as a whole, against a
 // real Supabase. Runs only when SUPABASE_URL and SUPABASE_KEY are set.
 
 const { SUPABASE_URL: URL, SUPABASE_KEY: KEY } = process.env;
@@ -16,7 +16,7 @@ describe.skipIf(!URL || !KEY)("what a dream leaves a person with (live)", () => 
   let admin: SupabaseClient;
   let S: typeof import("../src/server");
   let C: typeof import("../src/server/conflicts");
-  let D: typeof import("../src/server/dream-start");
+  let D: typeof import("../src/server/dream-index");
   let F: typeof import("../src/server/dream-files");
   let me: Extract<Actor, { userId: string }>;
   let owner: string;
@@ -24,7 +24,7 @@ describe.skipIf(!URL || !KEY)("what a dream leaves a person with (live)", () => 
   beforeAll(async () => {
     configureSupabase(URL!, KEY!);
     admin = createClient(URL!, KEY!, { auth: { persistSession: false } });
-    [S, C, D, F] = await Promise.all([import("../src/server"), import("../src/server/conflicts"), import("../src/server/dream-start"), import("../src/server/dream-files")]);
+    [S, C, D, F] = await Promise.all([import("../src/server"), import("../src/server/conflicts"), import("../src/server/dream-index"), import("../src/server/dream-files")]);
     const account = await admin.auth.admin.createUser({ email: `start-${run}@example.com`, password: `pw-${run}-Aa1!`, email_confirm: true });
     if (account.error) throw account.error;
     owner = account.data.user.id;
@@ -46,7 +46,7 @@ describe.skipIf(!URL || !KEY)("what a dream leaves a person with (live)", () => 
     const write = async (title: string, content: string) => (await S.createDocument({ title, content, owner_id: owner, by: me, vault_id: vault.id, path: `Knowledge/${title}.md` })).id;
     const apply = (findings: MarkdreamFinding[], settled: string[] = [], done: string[] = []) => C.applyFindings(vault.id, { findings, settled, done }, newRunNotes());
     const page = async () => {
-      const file = await F.dreamFile(vault.id, D.startPageId(vault.id));
+      const file = await F.dreamFile(vault.id, D.indexPageId(vault.id));
       return file && { ...file, text: await S.readDocCrdt(file.id, file.content, getMarkdown) };
     };
     return { vault, write, apply, page };
@@ -64,33 +64,33 @@ describe.skipIf(!URL || !KEY)("what a dream leaves a person with (live)", () => 
       finding("own", "outdated", "Mail is old.", [said(mail, "The key costs 5.")], [now]),
     ]);
     // Without a run that says where to look, there is no page yet.
-    await D.writeStart(vault.id);
+    await D.writeIndex(vault.id);
     expect(await page()).toBeNull();
-    await D.writeStart(vault.id, ["- Prices: [[prices]]"]);
+    await D.writeIndex(vault.id, ["- Prices: [[prices]]"]);
     const text = (await page())!.text;
     expect(text.startsWith(`## Only you can say\n\n- Nobody said whether the key is free. See [API](${api}), [Mail](${mail}).\n\n## Files that are out of date\n\n- [Plan](${plan}), replaced by [Hosting](${hosting}). Hosting moved to Y.\n\n`)).toBe(true);
     const corrected = text.split("## Corrected, for you to accept or reject\n\n")[1].split("\n\n")[0];
     expect(corrected.split("\n")).toHaveLength(1);
     for (const link of [`[A old](${a})`, `[B](${b})`]) expect(corrected).toContain(link);
     // What agents asked for in vain stands above where to look, until a run says otherwise.
-    await D.writeStart(vault.id, ["- Prices: [[prices]]"], ["How long backups are kept"]);
-    await D.writeStart(vault.id);
+    await D.writeIndex(vault.id, ["- Prices: [[prices]]"], ["How long backups are kept"]);
+    await D.writeIndex(vault.id);
     expect((await page())!.text.endsWith("## Asked for, and in no document\n\n- How long backups are kept\n\n## Where to look\n\n- Prices: [[prices]]")).toBe(true);
-    await D.writeStart(vault.id, undefined, []);
+    await D.writeIndex(vault.id, undefined, []);
     expect((await page())!.text).toBe(text);
     expect(text).toContain(`## Out of date, for you to correct\n\n- Mail is old. In [Mail](${mail}).`);
     expect(text.endsWith("## Where to look\n\n- Prices: [[prices]]")).toBe(true);
     expect((await F.livePages(vault.id))[0].docId).toBe((await page())!.id);
-    expect((await page())!.path).toBe(START_PATH);
+    expect((await page())!.path).toBe(INDEX_PATH);
 
     // One accepted, one rejected, one settled, one said to hold. Its own lines stay.
     await S.editDocCrdt(a, "", { actor: me }, (doc) => acceptRevisions(doc, "all", null));
     await S.editDocCrdt(b, "", { actor: me }, (doc) => rejectRevisions(doc, "all", null));
     for (const [doc, id] of [[api, "ask"], [plan, "whole"], [mail, "own"]]) expect(await C.settleConflict((await C.openConflict(doc, id))!, "both", me)).toBe(true);
-    await D.writeStart(vault.id);
+    await D.writeIndex(vault.id);
     expect((await page())!.text).toBe("## Where to look\n\n- Prices: [[prices]]");
     expect(await C.saidToHold(plan)).toBe(true);
-    await D.writeStart(vault.id, []);
+    await D.writeIndex(vault.id, []);
     expect((await page())!.text).toBe("Nothing needs you now.");
   }, 60_000);
 
@@ -99,11 +99,11 @@ describe.skipIf(!URL || !KEY)("what a dream leaves a person with (live)", () => 
     const [plan, note, now] = [await write("Plan", "One. Two. Three. Four."), await write("Note", "Four."), await write("Now", "New.")];
     const of = (id: string, doc: string, words: string, reason: string) => finding(id, "outdated", reason, [said(doc, words)], [said(now, "New.")]);
     await apply([of("1", plan, "One.", "One went."), of("2", plan, "Two.", "Two went."), of("4", plan, "Four.", "Four went."), of("5", note, "Four.", "Four went.")]);
-    await D.writeStart(vault.id, []);
+    await D.writeIndex(vault.id, []);
     // Two of its own are two entries.
     expect((await page())!.text.split("\n").filter((l) => l.startsWith("- "))).toHaveLength(3);
     await apply([of("3", plan, "Three.", "Three went.")]);
-    await D.writeStart(vault.id);
+    await D.writeIndex(vault.id);
     const entries = (await page())!.text.split("\n").filter((l) => l.startsWith("- "));
     expect(entries).toHaveLength(2);
     expect(entries.find((l) => l.startsWith(`- 3 things in [Plan](${plan}). The first: `))).toBeDefined();
@@ -112,12 +112,12 @@ describe.skipIf(!URL || !KEY)("what a dream leaves a person with (live)", () => 
 
   it("says how many more there are, is not made for nothing, and stays away once deleted", async () => {
     const { vault, write, apply, page } = await setup();
-    await D.writeStart(vault.id, []);
+    await D.writeIndex(vault.id, []);
     expect(await page()).toBeNull();
     const now = await write("Now", "New.");
     const old = await Promise.all(Array.from({ length: 14 }, (_, i) => write(`Old ${i}`, "Old.")));
     await apply(old.map((id, i) => finding(`w${i}`, "outdated", `Reason ${i}.`, [said(id, null)], [said(now, "New.")])));
-    await D.writeStart(vault.id, []);
+    await D.writeIndex(vault.id, []);
     const { text, id } = (await page())!;
     expect(text.split("\n").filter((l) => l.startsWith("- "))).toHaveLength(13);
     expect(text).toContain("- And 2 more.");
@@ -125,7 +125,7 @@ describe.skipIf(!URL || !KEY)("what a dream leaves a person with (live)", () => 
     const { data } = await admin.schema("docs").from("dream_changes").select("doc_id").eq("doc_id", id);
     expect(data).toEqual([]);
     await S.deleteDocumentGroup(id);
-    await D.writeStart(vault.id, ["- x"]);
+    await D.writeIndex(vault.id, ["- x"]);
     expect((await page())!.deleted_at).not.toBeNull();
   }, 60_000);
 

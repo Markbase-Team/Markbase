@@ -81,7 +81,7 @@ beforeEach(() => {
   createDocument.mockReset().mockImplementation(async (input) => ({ id: "doc_new", ...input }));
   reviveForFile.mockReset().mockResolvedValue(null);
   getVault.mockReset().mockImplementation(async (id: string) =>
-    id === "vault_a" ? { id: "vault_a", name: "Work", owner_id: "owner_1" } : null
+    id === "a0000000-0000-4000-8000-000000000001" ? { id: "a0000000-0000-4000-8000-000000000001", name: "Work", owner_id: "owner_1" } : null
   );
   ensureDefaultVault.mockReset().mockResolvedValue({ id: "vault_default", owner_id: "user_2" });
 });
@@ -89,7 +89,7 @@ beforeEach(() => {
 describe("POST /docs with someone else's vault_id", () => {
   it("is refused with 403, and nothing is created", async () => {
     const res = await docsHandler.POST(
-      post(OTHER_KEY, { title: "Notes", content: "# Notes\n", vault_id: "vault_a" })
+      post(OTHER_KEY, { title: "Notes", content: "# Notes\n", vault_id: "a0000000-0000-4000-8000-000000000001" })
     );
     expect(res.status).toBe(403);
     expect(createDocument).not.toHaveBeenCalled();
@@ -98,7 +98,7 @@ describe("POST /docs with someone else's vault_id", () => {
 
   it("is refused on the adopt path too — the one the daemon takes — before the trash is read", async () => {
     const res = await docsHandler.POST(
-      post(OTHER_KEY, { title: "Notes", content: "# Notes\n", path: "notes.md", vault_id: "vault_a", adopt: true })
+      post(OTHER_KEY, { title: "Notes", content: "# Notes\n", path: "notes.md", vault_id: "a0000000-0000-4000-8000-000000000001", adopt: true })
     );
     expect(res.status).toBe(403);
     expect(reviveForFile).not.toHaveBeenCalled();
@@ -106,7 +106,7 @@ describe("POST /docs with someone else's vault_id", () => {
   });
 
   it("answers the same for a vault that does not exist — a probe learns nothing", async () => {
-    const res = await docsHandler.POST(post(OTHER_KEY, { title: "x", vault_id: "vault_nope" }));
+    const res = await docsHandler.POST(post(OTHER_KEY, { title: "x", vault_id: "d0000000-0000-4000-8000-000000000001" }));
     expect(res.status).toBe(403);
     expect(createDocument).not.toHaveBeenCalled();
   });
@@ -115,11 +115,11 @@ describe("POST /docs with someone else's vault_id", () => {
 describe("POST /docs by the vault's owner", () => {
   it("creates the document in that vault", async () => {
     const res = await docsHandler.POST(
-      post(OWNER, { title: "Notes", content: "# Notes\n", vault_id: "vault_a" })
+      post(OWNER, { title: "Notes", content: "# Notes\n", vault_id: "a0000000-0000-4000-8000-000000000001" })
     );
     expect(res.status).toBe(201);
     expect(createDocument).toHaveBeenCalledTimes(1);
-    expect(createDocument.mock.calls[0][0]).toMatchObject({ owner_id: "owner_1", vault_id: "vault_a" });
+    expect(createDocument.mock.calls[0][0]).toMatchObject({ owner_id: "owner_1", vault_id: "a0000000-0000-4000-8000-000000000001" });
   });
 
   it("names the creator, so the first version is theirs", async () => {
@@ -160,16 +160,16 @@ describe("POST /docs by the vault's owner", () => {
   });
 
   it("still tries to revive a returning file on the adopt path", async () => {
-    reviveForFile.mockResolvedValue({ doc: { id: "doc_old", owner_id: "owner_1", vault_id: "vault_a" }, by: "content" });
+    reviveForFile.mockResolvedValue({ doc: { id: "doc_old", owner_id: "owner_1", vault_id: "a0000000-0000-4000-8000-000000000001" }, by: "content" });
     const res = await docsHandler.POST(
-      post(OWNER, { content: "# Notes\n", path: "notes.md", vault_id: "vault_a", adopt: true })
+      post(OWNER, { content: "# Notes\n", path: "notes.md", vault_id: "a0000000-0000-4000-8000-000000000001", adopt: true })
     );
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
-      doc: { id: "doc_old", owner_id: "owner_1", vault_id: "vault_a", url: "https://markbase.so/dashboard/documents/doc_old?vault=vault_a" },
+      doc: { id: "doc_old", owner_id: "owner_1", vault_id: "a0000000-0000-4000-8000-000000000001", url: "https://markbase.so/dashboard/documents/doc_old?vault=a0000000-0000-4000-8000-000000000001" },
       revived: "content",
     });
-    expect(reviveForFile).toHaveBeenCalledWith({ vaultId: "vault_a", ownerId: "owner_1", path: "notes.md", content: "# Notes\n" });
+    expect(reviveForFile).toHaveBeenCalledWith({ vaultId: "a0000000-0000-4000-8000-000000000001", ownerId: "owner_1", path: "notes.md", content: "# Notes\n" });
     expect(createDocument).not.toHaveBeenCalled();
   });
 
@@ -212,7 +212,7 @@ function adoptPost(caller: Caller, body: AdoptBody): Request {
 
 type CreatedBy = { kind: string; name: string; userId: string; agent?: { owner: string; tool: string | null } };
 const createdBy = (): CreatedBy => (createDocument.mock.calls[0][0] as { by: CreatedBy }).by;
-const FILE = { content: "# Notes\n", path: "notes.md", vault_id: "vault_a" };
+const FILE = { content: "# Notes\n", path: "notes.md", vault_id: "a0000000-0000-4000-8000-000000000001" };
 
 describe("POST /docs adopting a file, with who wrote it", () => {
   it("credits the agent its hook named, on the owner's behalf", async () => {

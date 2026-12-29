@@ -75,7 +75,7 @@ const assetsHandler = { GET: (r: Request) => listAssetsEndpoint.handle(r, {}) };
 const DOC = {
   id: "doc_1",
   owner_id: "owner_1",
-  vault_id: "vault_a",
+  vault_id: "a0000000-0000-4000-8000-000000000001",
   path: "notes/plan.md",
   content: "# Plan\n\n![d](img/diagram.png)\n![far](../shared/logo.png)\n![web](https://x/y.png)\n",
 };
@@ -109,7 +109,7 @@ beforeEach(() => {
   removeMember.mockReset().mockResolvedValue(true);
   listAssets.mockReset().mockResolvedValue([]);
   publishedTabText.mockReset().mockResolvedValue(null);
-  getVault.mockReset().mockResolvedValue({ id: "vault_a", owner_id: "owner_1" });
+  getVault.mockReset().mockResolvedValue({ id: "a0000000-0000-4000-8000-000000000001", owner_id: "owner_1" });
   listSharedDocumentsForUser.mockReset().mockResolvedValue([]);
   listDocumentsForUser.mockReset().mockResolvedValue([]);
 });
@@ -125,7 +125,7 @@ describe("GET /docs?scope=shared", () => {
     created_at: "2026-01-01",
     updated_at: "2026-01-02",
     path: "notes/plan.md",
-    vault_id: "vault_a",
+    vault_id: "a0000000-0000-4000-8000-000000000001",
     capability: "viewer",
     member_path: null,
     has_crdt: true,
@@ -147,7 +147,7 @@ describe("GET /docs?scope=shared", () => {
       member_path: null,
       owner_path: "notes/plan.md",
       has_crdt: true,
-      vault_id: "vault_a",
+      vault_id: "a0000000-0000-4000-8000-000000000001",
     });
     expect(listSharedDocumentsForUser).toHaveBeenCalledWith("user_2", false);
   });
@@ -163,7 +163,7 @@ describe("GET /docs?scope=shared", () => {
 
   it("leaves the owned list exactly as it was", async () => {
     listDocumentsForUser.mockResolvedValue([{ ...row, capability: undefined }]);
-    const res = await docsHandler.GET(req(OWNER, "/docs?vault=vault_a"));
+    const res = await docsHandler.GET(req(OWNER, "/docs?vault=a0000000-0000-4000-8000-000000000001"));
     const { docs } = (await res.json()) as { docs: Array<Record<string, string>> };
     expect(docs[0].path).toBe("notes/plan.md");
     expect(docs[0]).not.toHaveProperty("owner_name");
@@ -253,9 +253,9 @@ describe("DELETE /docs/:id/membership", () => {
 
 describe("GET /assets?doc=:id", () => {
   const vaultAssets = [
-    { id: "a1", vault_id: "vault_a", path: "notes/img/diagram.png", sha256: "s1", size_bytes: 1, content_type: "image/png", owner_id: "owner_1", created_at: "" },
-    { id: "a2", vault_id: "vault_a", path: "shared/logo.png", sha256: "s2", size_bytes: 1, content_type: "image/png", owner_id: "owner_1", created_at: "" },
-    { id: "a3", vault_id: "vault_a", path: "private/secret.png", sha256: "s3", size_bytes: 1, content_type: "image/png", owner_id: "owner_1", created_at: "" },
+    { id: "a1", vault_id: "a0000000-0000-4000-8000-000000000001", path: "notes/img/diagram.png", sha256: "s1", size_bytes: 1, content_type: "image/png", owner_id: "owner_1", created_at: "" },
+    { id: "a2", vault_id: "a0000000-0000-4000-8000-000000000001", path: "shared/logo.png", sha256: "s2", size_bytes: 1, content_type: "image/png", owner_id: "owner_1", created_at: "" },
+    { id: "a3", vault_id: "a0000000-0000-4000-8000-000000000001", path: "private/secret.png", sha256: "s3", size_bytes: 1, content_type: "image/png", owner_id: "owner_1", created_at: "" },
   ];
 
   it("gives a viewer the assets the document references, resolved against the owner's path, and no others", async () => {
@@ -265,8 +265,8 @@ describe("GET /assets?doc=:id", () => {
     expect(res.status).toBe(200);
     const { assets } = (await res.json()) as { assets: Array<{ path: string; url: string }> };
     expect(assets.map((a) => a.path).sort()).toEqual(["notes/img/diagram.png", "shared/logo.png"]);
-    expect(assets[0].url).toMatch(/^https:\/\/signed\/vault_a\//);
-    expect(listAssets).toHaveBeenCalledWith("vault_a");
+    expect(assets[0].url).toMatch(/^https:\/\/signed\/a0000000-0000-4000-8000-000000000001\//);
+    expect(listAssets).toHaveBeenCalledWith("a0000000-0000-4000-8000-000000000001");
   });
 
   it("hides the document — and so the vault's media — from a stranger", async () => {
@@ -277,18 +277,18 @@ describe("GET /assets?doc=:id", () => {
 
   it("lists the whole vault for its owner, with no targets, since no document is asked about", async () => {
     listAssets.mockResolvedValue(vaultAssets);
-    const res = await assetsHandler.GET(req(OWNER, "/assets?vault=vault_a"));
+    const res = await assetsHandler.GET(req(OWNER, "/assets?vault=a0000000-0000-4000-8000-000000000001"));
     const { assets } = (await res.json()) as { assets: Array<{ path: string; targets: string[] }> };
     expect(assets.map((a) => [a.path, a.targets])).toEqual(vaultAssets.map((a) => [a.path, []]));
   });
 
   it("refuses a stranger the vault list", async () => {
-    expect((await assetsHandler.GET(req(null, "/assets?vault=vault_a"))).status).toBe(401);
+    expect((await assetsHandler.GET(req(null, "/assets?vault=a0000000-0000-4000-8000-000000000001"))).status).toBe(401);
   });
 
   it("still refuses a member the whole vault", async () => {
     getMemberCapability.mockResolvedValue("editor");
-    const res = await assetsHandler.GET(req(MEMBER, "/assets?vault=vault_a"));
+    const res = await assetsHandler.GET(req(MEMBER, "/assets?vault=a0000000-0000-4000-8000-000000000001"));
     expect(res.status).toBe(404);
   });
 
@@ -305,9 +305,9 @@ describe("GET /assets?doc=:id", () => {
   });
 
   it("refuses vault and doc together, neither, and a path without a doc", async () => {
-    expect((await assetsHandler.GET(req(OWNER, "/assets?vault=vault_a&doc=doc_1"))).status).toBe(400);
+    expect((await assetsHandler.GET(req(OWNER, "/assets?vault=a0000000-0000-4000-8000-000000000001&doc=doc_1"))).status).toBe(400);
     expect((await assetsHandler.GET(req(OWNER, "/assets"))).status).toBe(400);
-    expect((await assetsHandler.GET(req(OWNER, "/assets?vault=vault_a&path=x.png"))).status).toBe(400);
+    expect((await assetsHandler.GET(req(OWNER, "/assets?vault=a0000000-0000-4000-8000-000000000001&path=x.png"))).status).toBe(400);
   });
 
   it("says which targets in the text name each file, so every reader's editor can show them", async () => {
@@ -336,14 +336,14 @@ describe("GET /assets?doc=:id", () => {
     listAssets.mockResolvedValue(vaultAssets);
     const one = await assetsHandler.GET(req(MEMBER, "/assets?doc=doc_1&path=img%2Fdiagram.png"));
     expect(one.status).toBe(302);
-    expect(one.headers.get("location")).toBe("https://signed/vault_a/s1");
+    expect(one.headers.get("location")).toBe("https://signed/a0000000-0000-4000-8000-000000000001/s1");
     expect(one.headers.get("cache-control")).toBe("private, max-age=300");
     const secret = await assetsHandler.GET(req(MEMBER, "/assets?doc=doc_1&path=..%2Fprivate%2Fsecret.png"));
     expect(secret.status).toBe(404);
   });
 
   it("shows a stranger the images a published page shows, and only those", async () => {
-    publishedTabText.mockResolvedValue({ markdown: "![d](img/diagram.png)", path: "notes/plan.md", vaultId: "vault_a", shown: null });
+    publishedTabText.mockResolvedValue({ markdown: "![d](img/diagram.png)", path: "notes/plan.md", vaultId: "a0000000-0000-4000-8000-000000000001", shown: null });
     listAssets.mockResolvedValue(vaultAssets);
     const list = await assetsHandler.GET(req(null, "/assets?doc=doc_1"));
     expect(((await list.json()) as { assets: Array<{ path: string }> }).assets.map((a) => a.path)).toEqual(["notes/img/diagram.png"]);

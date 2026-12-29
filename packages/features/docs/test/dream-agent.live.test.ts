@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { configureSupabase } from "@markbase/server/supabase";
-import { acceptedMarkdown, getMarkdown, setMarkdown, START_PATH } from "@markbase/shared/docs";
+import { acceptedMarkdown, getMarkdown, setMarkdown, INDEX_PATH } from "@markbase/shared/docs";
 import { serveSource } from "./source-server";
 import { limitRuns, unlimitedDreams } from "./unlimited-dreams";
 import type { Actor } from "../src/server/auth";
@@ -92,10 +92,10 @@ describe.skipIf(!URL || !KEY || !MARKDREAM_URL)("a vault's dream that an agent d
     const third = await write("Third", "- k3s/nodes: 3\n- gpu/rack: 7");
     expect(await dream()).toMatchObject({ state: "idle", error: null });
     const made = await files();
-    expect([...made.keys()]).toEqual(["dream/gpu.md", "dream/k3s.md", START_PATH]);
+    expect([...made.keys()]).toEqual(["dream/gpu.md", "dream/k3s.md", INDEX_PATH]);
     const rack = `- rack is 7. [Third](${third}): "rack: 7"`;
     for (const line of [`- host is H200. [Fleet](${fleet}): "host: H200"`, `- count is 4. [More](${more}): "count: 4"`, rack]) expect(made.get("dream/gpu.md")!.text.split("\n")).toContain(line);
-    expect(made.get(START_PATH)!.text).toMatch(/## Where to look\n\n- [^\n]*\[\[gpu/);
+    expect(made.get(INDEX_PATH)!.text).toMatch(/## Where to look\n\n- [^\n]*\[\[gpu/);
     expect(await waiting()).toEqual([]);
 
     // Nothing changed: nothing is asked, and nothing is written.
@@ -107,11 +107,11 @@ describe.skipIf(!URL || !KEY || !MARKDREAM_URL)("a vault's dream that an agent d
     expect(await dream()).toMatchObject({ error: null });
     const now = await files();
     // Nobody has accepted the edit, so the page says so. What one document says by itself is no page any more.
-    expect([...now.keys()]).toEqual(["dream/gpu.md", START_PATH]);
+    expect([...now.keys()]).toEqual(["dream/gpu.md", INDEX_PATH]);
     expect(now.get("dream/gpu.md")!.text).toContain(`- Not accepted yet: the line below.\n- host is B300. [Fleet](${fleet}): "host: B300"`);
     expect(now.get("dream/gpu.md")!.text).toContain(rack);
     expect(now.get("dream/gpu.md")!.text).not.toContain("count");
-    expect(now.get(START_PATH)!.text).toContain(`- k3s: [Third](${third})`);
+    expect(now.get(INDEX_PATH)!.text).toContain(`- k3s: [Third](${third})`);
     expect(now.get("dream/gpu.md")!.id).toBe(made.get("dream/gpu.md")!.id);
   }, 60_000);
 
@@ -126,8 +126,8 @@ describe.skipIf(!URL || !KEY || !MARKDREAM_URL)("a vault's dream that an agent d
     await write("More", "- k3s/nodes: 3\n- gpu/count: 4");
     expect(await dream()).toMatchObject({ error: null });
     const now = await files();
-    expect([...now.keys()]).toEqual(["dream/gpu.md", START_PATH]);
-    expect(now.get(START_PATH)!.text).not.toContain("k3s");
+    expect([...now.keys()]).toEqual(["dream/gpu.md", INDEX_PATH]);
+    expect(now.get(INDEX_PATH)!.text).not.toContain("k3s");
     expect(now.get("dream/gpu.md")!.text).toMatch(/^Ask Sam first\.\n[\s\S]*host is H200[\s\S]*count is 4/);
   }, 60_000);
 
@@ -139,7 +139,7 @@ describe.skipIf(!URL || !KEY || !MARKDREAM_URL)("a vault's dream that an agent d
     expect(await S.startDream(vault, source)).toMatchObject({ already: false });
     await S.setDocumentPath(pay, "Private/Pay.md");
     await finish();
-    expect([...(await files()).keys()]).toEqual(["dream/people.md", START_PATH]);
+    expect([...(await files()).keys()]).toEqual(["dream/people.md", INDEX_PATH]);
     for (const file of (await files()).values()) expect(file.text).not.toContain("CANARY");
 
     const plan = await write("Plan", "- people/lead: SAMCANARY");

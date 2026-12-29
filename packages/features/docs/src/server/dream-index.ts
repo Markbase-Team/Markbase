@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { acceptedMarkdown, getMarkdown, offsetForQuote, START_PATH, type DreamFinding, type DreamPassage } from "@markbase/shared/docs";
+import { acceptedMarkdown, getMarkdown, INDEX_NAME, INDEX_PATH, offsetForQuote, type DreamFinding, type DreamPassage } from "@markbase/shared/docs";
 import { linesOf } from "@markbase/shared/docs/markdown";
 import { findingsOf } from "./conflicts";
 import { readDocCrdt } from "./doc-crdt";
@@ -8,12 +8,13 @@ import { dreamFile, saveDreamPage } from "./dream-files";
 import { getDocument } from "./documents";
 import { ownerDisplayName } from "./owner-name";
 
-// "Start here": the one page of a dream that a person has to open. It says
-// what needs them, which files are out of date, what was corrected, and where
-// to look for what. Code writes it, from what the dream found and what became
-// of it since; only the last part is the dream's own (`start` in its result).
+// A vault's index, `__index__.md`: the one file that says where to look for
+// what. Agents read that part first. Above it stands what needs a person: what
+// only they can say, which files are out of date, what was corrected. Code
+// writes it, from what the dream found and what became of it since; only the
+// last part is the dream's own (`start` in its result). It is never published
+// or shared, so it may name any document of the vault.
 
-const TITLE = "Start here";
 /** The heading the dream's own lines are under. Markdream looks for it, to go on from what it said. */
 const WHERE = "## Where to look";
 /** What agents searched the vault for in vain. */
@@ -24,7 +25,7 @@ const MOST = 12;
 const MANY = 3;
 
 /** Its page id, the same on every run: a person who deletes it gets no other. */
-export function startPageId(vaultId: string): string {
+export function indexPageId(vaultId: string): string {
   const hex = createHash("sha256").update(`start:${vaultId}`).digest("hex");
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 }
@@ -60,7 +61,7 @@ async function waits(finding: DreamFinding): Promise<boolean> {
 }
 
 /** What the page says. `lines`: where to look for what. `missing`: what agents searched for and no document says. */
-export async function startText(vaultId: string, lines: readonly string[], missing: readonly string[] = []): Promise<string> {
+export async function indexText(vaultId: string, lines: readonly string[], missing: readonly string[] = []): Promise<string> {
   const findings = await findingsOf(vaultId);
   const open = findings.filter((f) => f.state === "open");
   const isWhole = (f: DreamFinding) => f.targets[0]?.anchor === null;
@@ -77,14 +78,14 @@ export async function startText(vaultId: string, lines: readonly string[], missi
 }
 
 /** Write the page as things are now. With no `lines` or no `missing` it keeps the ones it has, and with no `lines` it is not made when it is not there. */
-export async function writeStart(vaultId: string, lines?: readonly string[], missing?: readonly string[]): Promise<void> {
-  const id = startPageId(vaultId);
+export async function writeIndex(vaultId: string, lines?: readonly string[], missing?: readonly string[]): Promise<void> {
+  const id = indexPageId(vaultId);
   const file = await dreamFile(vaultId, id);
   if (file ? file.deleted_at !== null : !lines) return;
   const was = file ? await readDocCrdt(file.id, file.content, getMarkdown) : "";
-  const text = await startText(vaultId, lines ?? linesUnder(was, WHERE), missing ?? linesUnder(was, MISSING).map((l) => l.slice(2)));
+  const text = await indexText(vaultId, lines ?? linesUnder(was, WHERE), missing ?? linesUnder(was, MISSING).map((l) => l.slice(2)));
   if (!text && !file) return;
-  const saved = await saveDreamPage(vaultId, { id, title: TITLE, content: text || "Nothing needs you now.", path: START_PATH });
+  const saved = await saveDreamPage(vaultId, { id, title: INDEX_NAME, content: text || "Nothing needs you now.", path: INDEX_PATH });
   // The next dream has nothing to read in it.
   if (saved.outcome !== "trashed") await forgetPage(vaultId, saved.docId);
 }

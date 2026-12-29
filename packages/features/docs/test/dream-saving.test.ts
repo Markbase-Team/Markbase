@@ -24,8 +24,8 @@ let run: Partial<MarkdreamRun>;
 vi.mock("../src/server/markdream", () => ({ markdream: { run: async () => run, drop: async () => {} } }));
 const applyFindings = vi.fn(async () => true);
 vi.mock("../src/server/conflicts", () => ({ applyFindings: () => applyFindings(), retrySkippedConflicts: async () => Promise.reject(new Error("refused")) }));
-const writeStart = vi.fn(async () => {});
-vi.mock("../src/server/dream-start", () => ({ writeStart: () => writeStart() }));
+const writeIndex = vi.fn(async () => {});
+vi.mock("../src/server/dream-index", () => ({ writeIndex: () => writeIndex() }));
 const sendNudges = vi.fn(async () => 1);
 vi.mock("@markbase/server/nudges", () => ({ sendNudges: (...args: []) => sendNudges(...args) }));
 vi.mock("../src/server/vaults", () => ({ getVault: async () => ({ owner_id: "o" }) }));
@@ -158,7 +158,7 @@ describe("saving a run", () => {
   });
 
   it("is saved without its first page, when that cannot be written", async () => {
-    writeStart.mockRejectedValueOnce(new Error("refused"));
+    writeIndex.mockRejectedValueOnce(new Error("refused"));
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     answers.push(ok([]), ok({}), ok([]), ok({}), ok({}), ok({}), ok({}), ok({ ...DREAM, run_id: null, finished_at: "t1" }));
     expect(await checkDream("v")).toEqual({ state: "idle", finishedAt: "t1", error: null });

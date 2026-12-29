@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { DREAM_FOLDER, getMarkdown, setMarkdown, START_PATH } from "@markbase/shared/docs";
+import { DREAM_FOLDER, getMarkdown, setMarkdown, INDEX_PATH } from "@markbase/shared/docs";
 import { citationQuotesAt } from "@markbase/shared/docs/citations";
 import { linesOf } from "@markbase/shared/docs/markdown";
 import type { Actor } from "./auth";
@@ -93,7 +93,7 @@ export async function saveAnswer(vaultId: string, by: Actor, answer: SavedAnswer
   const added = linesOf(given.join("\n").trim()).map((l) => l.replace(LINK, (_, label: string, href: string) => `[${label}](${idOf(href)})`));
 
   const pages = await livePages(vaultId);
-  const live = pages.filter((p) => !p.moved && p.path !== START_PATH);
+  const live = pages.filter((p) => !p.moved && p.path !== INDEX_PATH);
   const target = answer.page === null ? null : live.find((p) => p.docId === answer.page);
   if (target === undefined) return { refused: "no_such_page" };
   const row = target && (await getDocument(target.docId));
@@ -129,7 +129,7 @@ export async function saveAnswer(vaultId: string, by: Actor, answer: SavedAnswer
   }
   // A run saves its pages before it ends, so what came after is not the dream's.
   const tidied = Date.parse((await runsOf(vaultId)).find((run) => run.status === "completed")?.ended_at ?? "1970-01-01");
-  if (files.filter((f) => !f.deleted_at && f.path !== START_PATH && Date.parse(f.created_at) > tidied).length >= ANSWERS_BETWEEN_DREAMS) return { refused: "too_many_answers" };
+  if (files.filter((f) => !f.deleted_at && f.path !== INDEX_PATH && Date.parse(f.created_at) > tidied).length >= ANSWERS_BETWEEN_DREAMS) return { refused: "too_many_answers" };
   await room();
   const made = await saveDreamPage(vaultId, { id, title, content: added.join("\n"), path, by });
   if (made.outcome === "trashed") return { refused: "deleted_by_person" };

@@ -1,6 +1,6 @@
 import { supabase } from "@markbase/server/supabase";
 import { logFailure } from "@markbase/shared/failure";
-import { FIRST_DOC_PATHS, START_PATH, acceptRevisions, applyAnchoredEdit, checkpoint, getMarkdown, inKnowledge, inPrivate, isPrivate, readReview, setMarkdown, setTracking, splitFrontmatter, threeWayMerge, versionCount, withFrontmatterOf, type AnchoredEdit, type VaultKind } from "@markbase/shared/docs";
+import { FIRST_DOC_PATHS, INDEX_PATH, acceptRevisions, applyAnchoredEdit, checkpoint, getMarkdown, inKnowledge, inPrivate, isPrivate, readReview, setMarkdown, setTracking, splitFrontmatter, threeWayMerge, versionCount, withFrontmatterOf, type AnchoredEdit, type VaultKind } from "@markbase/shared/docs";
 import { collapseToPrimary } from "@markbase/shared/docs/tab-group";
 import type { Actor } from "./auth";
 import { editDocCrdt, readDocCrdt } from "./doc-crdt";
@@ -224,8 +224,8 @@ export async function livePages(vaultId: string): Promise<(Omit<Awaited<ReturnTy
   return pages
     .filter((p) => !p.deleted)
     .map(({ docId, pageId, title, path, updated_at, content_head }) => ({ docId, pageId, title, path, updated_at, moved: isMovedPage(content_head ?? "") }))
-    // The one that says where to look comes first.
-    .sort((a, b) => Number(b.path === START_PATH) - Number(a.path === START_PATH) || a.path.localeCompare(b.path));
+    // The index says where to look, so it comes first.
+    .sort((a, b) => Number(b.path === INDEX_PATH) - Number(a.path === INDEX_PATH) || a.path.localeCompare(b.path));
 }
 
 /** The dream's file for a page, a trashed one included. */

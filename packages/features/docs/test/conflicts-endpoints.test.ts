@@ -10,10 +10,10 @@ const ROLES: { [key: string]: string | null } = {};
 const conflictsOf = vi.fn();
 const openConflict = vi.fn();
 const settleConflict = vi.fn();
-const writeStart = vi.fn();
+const writeIndex = vi.fn();
 
 vi.mock("../src/server/conflicts", () => ({ conflictsOf: (id: string) => conflictsOf(id), openConflict: (doc: string, id: string) => openConflict(doc, id), settleConflict: (...a: [object, string, object]) => settleConflict(...a) }));
-vi.mock("../src/server/dream-start", () => ({ writeStart: (vault: string) => writeStart(vault) }));
+vi.mock("../src/server/dream-index", () => ({ writeIndex: (vault: string) => writeIndex(vault) }));
 vi.mock("../src/server/documents", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/server/documents")>()),
   getDocument: async (id: string) => ({ ...ROW, id, tab_group_id: id, title: id === "doc_2" ? "Launch plan" : "Pricing" }),
@@ -47,7 +47,7 @@ beforeEach(() => {
   conflictsOf.mockReset().mockResolvedValue([conflict()]);
   openConflict.mockReset().mockResolvedValue(conflict());
   settleConflict.mockReset().mockResolvedValue(true);
-  writeStart.mockReset().mockResolvedValue(undefined);
+  writeIndex.mockReset().mockResolvedValue(undefined);
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
@@ -98,13 +98,13 @@ describe("a document's conflicts", () => {
 describe("saying which side stands", () => {
   it("settles it as the person", async () => {
     expect(await settle(OWNER, { id: "f1", keep: "this" })).toEqual({ status: 200, body: { ok: true } });
-    expect(writeStart).toHaveBeenCalledWith("vault_1");
+    expect(writeIndex).toHaveBeenCalledWith("vault_1");
     expect(openConflict).toHaveBeenCalledWith("doc_1", "f1");
     expect(settleConflict).toHaveBeenCalledWith(conflict(), "this", expect.objectContaining({ kind: "user", userId: "owner_1" }));
   });
 
   it("stands when the page that names it cannot be written", async () => {
-    writeStart.mockRejectedValue(new Error("x"));
+    writeIndex.mockRejectedValue(new Error("x"));
     expect((await settle(OWNER, { id: "f1", keep: "both" })).status).toBe(200);
   });
 
