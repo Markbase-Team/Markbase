@@ -190,3 +190,12 @@ describe("the sections of the tree", () => {
     expect(request.mock.calls.some(([path]) => path.endsWith("/runs"))).toBe(false);
   });
 });
+
+describe("the dream's logo", () => {
+  it("is on the files the dream wrote, and on no other", async () => {
+    docs = [...DOCS, { id: "d3", title: "gpu fleet", path: "dream/gpu-fleet.md", version: 1, updated_at: "2026-12-24T00:00:00Z" }];
+    await show();
+    const row = (await screen.findByText("gpu fleet")).closest("li")!;
+    expect(screen.getAllByTestId("dream-logo").map((logo) => logo.closest("li"))).toEqual([row]);
+  });
+});

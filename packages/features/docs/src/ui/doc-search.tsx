@@ -4,8 +4,8 @@ import { api } from "@markbase/shared/api-client";
 import { intentFromClick, type OpenIntent } from "@markbase/shared/docs/workspace-tabs";
 
 import { useEffect, useState } from "react";
-import { FileText } from "lucide-react";
 import type { DocSearchHit } from "@markbase/docs/server";
+import { DocIcon } from "./doc-icon";
 
 /**
  * Live results for the documentation-sidebar search. Debounced; searches title +
@@ -81,7 +81,7 @@ export function DocSearchResults({
             className="flex w-full flex-col gap-0.5 border-b px-3 py-2 text-left hover:bg-muted"
           >
             <span className="flex items-center gap-2">
-              <FileText className="size-3.5 shrink-0 text-muted-foreground" />
+              <DocIcon path={h.path} className="size-3.5" />
               <span className="min-w-0 flex-1 truncate text-sm font-medium">
                 {h.title || "Untitled"}
               </span>
