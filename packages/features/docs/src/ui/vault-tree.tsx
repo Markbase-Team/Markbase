@@ -10,7 +10,7 @@ import { cn } from "@markbase/ui/utils";
 import { LocalDate } from "./local-date";
 import { useActiveDocId, useIsActiveDoc } from "./active-doc";
 import { LinkedSection } from "./linked-files";
-import { DreamLogo } from "./doc-icon";
+import { DocIcon } from "./doc-icon";
 import {
   Bot,
   ChevronRight,
@@ -28,7 +28,7 @@ import {
 import { buildFolderTree, filePathIn, filesUnder, folderOf, moveFolder, renameFolder, type FolderNode, type Move } from "@markbase/shared/folders";
 import { nextPollDelay } from "@markbase/shared/poll-backoff";
 import { intentFromClick, type OpenIntent } from "@markbase/shared/docs/workspace-tabs";
-import { DREAM_FOLDER, inDreamFolder, inPrivate, intoKnowledge, intoPrivate, isPrivate, KNOWLEDGE, PRIVATE_FOLDER, START_PATH } from "@markbase/shared/docs/knowledge";
+import { DREAM_FOLDER, inDreamFolder, inPrivate, intoKnowledge, intoPrivate, isPrivate, KNOWLEDGE, PRIVATE_FOLDER, INDEX_PATH } from "@markbase/shared/docs/knowledge";
 import { isSharedScope, SHARED_SCOPE } from "./scope";
 import { useHasDream } from "./use-has-dream";
 import { useVaultKind } from "./use-vault-kind";
@@ -396,7 +396,7 @@ export function VaultTree({
       else byPath.set(p, [d]);
     }
     // The dream's page that says where to look is the first of its files.
-    const ps = [...byPath.keys()].sort((a, b) => Number(b === START_PATH) - Number(a === START_PATH) || byName.compare(a, b));
+    const ps = [...byPath.keys()].sort((a, b) => Number(b === INDEX_PATH) - Number(a === INDEX_PATH) || byName.compare(a, b));
     const tree = buildFolderTree(ps);
     const parts: { section: Section; node: FolderNode }[] = [];
     // The folders these are in are the sections, so what is in them goes under the heading.
@@ -650,7 +650,7 @@ export function VaultTree({
           )}
           style={{ paddingLeft: `${indent}px` }}
         >
-          {byDream && <DreamLogo className="size-4" />}
+          {byDream && <DocIcon path={p} className="size-4" />}
           {dense ? (
             // One line, so many fit. How it opens is a hover away.
             <span className={cn("min-w-0 flex-1 truncate", active ? "font-semibold" : "text-foreground/80")}>{doc.title || "Untitled"}</span>

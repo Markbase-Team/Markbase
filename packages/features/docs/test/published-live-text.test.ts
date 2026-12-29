@@ -209,8 +209,8 @@ describe("a page the dream wrote", () => {
 
   it("is not published when it is the owner's list of what needs them", async () => {
     const { publishDocument, NotForReaders } = await import("../src/server/publish");
-    const { startPageId } = await import("../src/server/dream-start");
-    rows.push(page({ dream_page_id: startPageId("v1") }));
+    const { indexPageId } = await import("../src/server/dream-index");
+    rows.push(page({ dream_page_id: indexPageId("v1") }));
     await expect(publishDocument("page", OWNER)).rejects.toThrow(NotForReaders);
     expect(rows[0].published_at).toBeNull();
   });

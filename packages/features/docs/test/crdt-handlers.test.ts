@@ -285,9 +285,9 @@ describe("GET /docs/crdt/changes", () => {
 
   it("lists for the caller's own account, scoped to the vault it names", async () => {
     listCrdtChanges.mockResolvedValue({ cursor: "c2", changes: [{ doc_id: "doc_1", version: 5 }] });
-    const res = await changes(DAEMON_KEY, "?since=c1&vault=v1");
+    const res = await changes(DAEMON_KEY, "?since=c1&vault=a0000000-0000-4000-8000-000000000001");
     expect(await res.json()).toEqual({ cursor: "c2", changes: [{ doc_id: "doc_1", version: 5 }] });
-    expect(listCrdtChanges).toHaveBeenCalledWith("owner_1", "c1", { vaultId: "v1" });
+    expect(listCrdtChanges).toHaveBeenCalledWith("owner_1", "c1", { vaultId: "a0000000-0000-4000-8000-000000000001" });
   });
 
   it("lists the documents shared with the caller for `scope=shared` — their Shared Vault", async () => {
@@ -302,7 +302,7 @@ describe("GET /docs/crdt/changes", () => {
 
   it("refuses a scope it does not know, and a vault together with scope=shared", async () => {
     expect((await changes(OWNER, "?since=c1&scope=mine")).status).toBe(400);
-    expect((await changes(OWNER, "?since=c1&scope=shared&vault=v1")).status).toBe(400);
+    expect((await changes(OWNER, "?since=c1&scope=shared&vault=a0000000-0000-4000-8000-000000000001")).status).toBe(400);
     expect(listCrdtChanges).not.toHaveBeenCalled();
   });
 

@@ -1,5 +1,6 @@
 import { isJsonObject, type Json } from "../json";
 import type { McpPrompt } from "../mcp-http";
+import { INDEX_NAME } from "./knowledge";
 
 // What a person who has just connected an agent is shown, as text.
 //
@@ -19,11 +20,12 @@ export const GET_STARTED_TOOL = "docs_getStarted";
 /** Told to the agent in `initialize`. Short: it is read on every connection. */
 export const MCP_INSTRUCTIONS = [
   "Markbase is the person's collaborative markdown workspace: documents live in vaults, and people and their agents edit the same documents.",
-  "Use it without waiting to be pointed at it. When the person refers to earlier work, a project, a plan or a decision, search their documents with docs_searchDocs before answering from memory or asking them to paste it. When the conversation produces something they will come back to (a plan, a spec, a PRD, meeting notes, a decision), offer to save it as a Markbase document; save without asking only when they asked for it. In a conversation that has nothing to do with their work, such as a quick question, do not bring Markbase up.",
-  `When the person has just connected Markbase, asks what it is or what they can do with it, or seems unsure where to begin, call ${GET_STARTED_TOOL} first and offer what it suggests.`,
-  "To write something for them, create a document with docs_createDoc (it goes to their default vault unless they name one). To change one, read it with docs_readDoc, then use docs_editDoc on the exact passage; after your last edit, call docs_showChanges once. Leave a comment with docs_addComment instead of editing when you are suggesting rather than changing. When a document you read has `unconfirmed` text, ask the person about it before relying on it.",
-  "To share a document, create a share link with docs_createLink (`member` for a signed-in person and their agent, `guest` for anyone with the link) and give the person the link. If it is refused because this connection was given less than Owner access, say they can share from Markbase with the Share button or raise the connection under API keys.",
-  "After creating or changing a document, tell the person its title and give them its link. Every document a tool returns carries that link as `url`: give it as it is, whenever you point the person at a document, and never make one up from an id. It opens for people who already have access; to let someone else in, create a share link.",
+  "Use it without waiting to be pointed at it. When the person refers to earlier work, a project, a plan or a decision, search their documents with docs_searchDocs before answering from memory or asking them to paste it. When the conversation produces something they will come back to (a plan, a spec, a PRD, meeting notes, a decision), offer to save it as a Markbase document; do not save a document they did not ask for. When a conversation has nothing to do with their work, do not bring Markbase up.",
+  `First read the vault's index, when it has one: docs_readPage with the vault's name and the page \`${INDEX_NAME}\`. "Where to look" says what is where; what is above it is for the person. After an answer drawn from two or more documents that no page has yet, keep it there with docs_savePage, without asking.`,
+  `When the person has just connected Markbase, asks what it does, or seems unsure where to begin, call ${GET_STARTED_TOOL} first and offer what it suggests.`,
+  "To write something for them, create a document with docs_createDoc (in their default vault unless they name one). To change one, read it with docs_readDoc, then use docs_editDoc on the exact passage; after your last edit, call docs_showChanges once. To suggest rather than change, comment with docs_addComment. When a document you read has `unconfirmed` text, ask the person about it before relying on it.",
+  "To share a document, give the person a link from docs_createLink (`member` for a signed-in person and their agent, `guest` for anyone). If it is refused for less than Owner access, they can use the Share button in Markbase or raise the connection under API keys.",
+  "After creating or changing a document, tell the person its title and link. Every document a tool returns carries its link as `url`: give it as it is, and never make one up from an id. It opens only for people who have access.",
 ].join(" ");
 
 /** What the overview is made from: the part of `docs_getStarted`'s answer it needs. */

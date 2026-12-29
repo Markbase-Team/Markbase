@@ -57,6 +57,7 @@ import { replacementFor } from "./conflicts";
 import { endpoint, type AllowedOnDoc } from "./define";
 import { docLink } from "./doc-link";
 import { json } from "./respond";
+import { vaultNamed } from "./vault-named";
 
 /**
  * The shared list, as the Shared Vault daemon and the "Shared with me" tree
@@ -202,6 +203,11 @@ export const createDocEndpoint = endpoint({
     // empty body is fine — creates a blank doc
   }
 
+  if (body.vault_id) {
+    const vault = await vaultNamed(body.vault_id, a.actor.userId);
+    if ("error" in vault) return vault.error;
+    body.vault_id = vault.id;
+  }
   // The vault the document goes into must be one the caller is in. Checked before
   // anything else — before the revive lookup, which reads that vault's trash,
   // and before the insert — because the row's owner_id comes from the caller

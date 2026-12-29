@@ -152,8 +152,8 @@ describe("isUntitled — may we name this automatically?", () => {
 describe("titleAbove", () => {
   it.each([
     ["Dreams are on.\n\n## Decisions\n", "Dream release", "Dream release"],
-    ["## Only you can say\n\n- A\n", "Start here", "Start here"],
-    ["", "Start here", "Start here"],
+    ["## Only you can say\n\n- A\n", "__index__", "__index__"],
+    ["", "__index__", "__index__"],
     ["# Dream release\n\nDreams are on.\n", "Dream release", null],
     ["# Another name\n", "Dream release", null],
     ["---\nstatus: draft\n---\n\n# Dream release\n", "Dream release", null],

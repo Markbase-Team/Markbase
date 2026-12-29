@@ -26,8 +26,12 @@ export const PRIVATE_FOLDER = "Private";
 /** Where the dream puts a new file of its own. A person may move it from there. */
 export const DREAM_FOLDER = "dream";
 
-/** The dream's page that says what needs a person, and where to look for what. */
-export const START_PATH = `${DREAM_FOLDER}/start-here.md`;
+/**
+ * What a vault's index is called: the one file the dream keeps for agents, who
+ * read it first. Not a page: it is never published or shared.
+ */
+export const INDEX_NAME = "__index__";
+export const INDEX_PATH = `${DREAM_FOLDER}/${INDEX_NAME}.md`;
 
 /** Is this path the dream's folder, or in it? */
 export function inDreamFolder(path: string): boolean {

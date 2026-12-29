@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Bot, ChevronDown, Download, Plug, Globe, MoreHorizontal, Share2 } from "lucide-react";
-import { docJsonToMarkdown, combineTabMarkdown, docFileSlug, getMarkdown } from "@markbase/shared/docs";
+import { docJsonToMarkdown, combineTabMarkdown, docFileSlug, getMarkdown, INDEX_PATH } from "@markbase/shared/docs";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -48,6 +48,7 @@ export function DocActionSet({
   isDesktop = false,
   publish: publishInitial = { published: false, url: null },
   vaultId = null,
+  path = null,
 }: {
   isOwner: boolean;
   docId: string;
@@ -63,6 +64,8 @@ export function DocActionSet({
   isDesktop?: boolean;
   /** The document's vault, in which it can be made private. Null: no button. */
   vaultId?: string | null;
+  /** Where it is in the vault: its index is neither shared nor published. */
+  path?: string | null;
 }) {
   // Keyed by document id by the caller (DocView), so a new document starts
   // from its own payload rather than the previous one's toggled state.
@@ -70,6 +73,7 @@ export function DocActionSet({
   const [publishOpen, setPublishOpen] = useState(false);
   const collect = useWholeDocMarkdown(tabDocs);
   const filename = docFileSlug(title);
+  const mayShow = isOwner && path !== INDEX_PATH;
   const hint = editable ? null : canComment ? "Review" : "Read-only";
   // Not inside an AI app's card (./embed-mode): a framed page cannot be relied
   // on to save a file (Chrome refuses it whatever the card's sandbox allows).
@@ -81,7 +85,7 @@ export function DocActionSet({
       <div className="flex items-center gap-1.5">
         {hint && <span className="mr-1 text-xs text-muted-foreground">{hint}</span>}
         {isOwner && vaultId && <KnowledgeButton docId={docId} vaultId={vaultId} />}
-        {(isOwner || showDownload) && (
+        {(mayShow || showDownload) && (
           // Not modal: a click elsewhere closes it and also does what it was
           // for. The tour goes from this open menu to the timeline's button.
           <DropdownMenu modal={false}>
@@ -96,13 +100,13 @@ export function DocActionSet({
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="min-w-44">
-              {isOwner && (
+              {mayShow && (
                 <DropdownMenuItem onSelect={onOpenShare}>
                   <Share2 className="size-4" />
                   Share
                 </DropdownMenuItem>
               )}
-              {isOwner && (
+              {mayShow && (
                 <DropdownMenuItem onSelect={() => setPublishOpen(true)}>
                   <Globe className="size-4" />
                   {publishLabel(publish.status)}
@@ -119,7 +123,7 @@ export function DocActionSet({
         )}
       </div>
 
-      {isOwner && (
+      {mayShow && (
         <PublishDialog open={publishOpen} onOpenChange={setPublishOpen} publish={publish} />
       )}
     </>

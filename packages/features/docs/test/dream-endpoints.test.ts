@@ -6,8 +6,8 @@ import { MarkdreamError } from "../src/server/markdream";
 // The dream over the API: a vault's owner starts one and asks how it goes.
 // And the folder it does not read: an agent's tool cannot take a document out.
 
-const VAULT = { id: "vault_1", name: "Work", owner_id: "owner_1" };
-const ROW = { id: "doc_1", title: "Diary", owner_id: "owner_1", tab_group_id: "doc_1", version: 1, content: "", vault_id: "vault_1" };
+const VAULT = { id: "a0000000-0000-4000-8000-000000000001", name: "Work", owner_id: "owner_1" };
+const ROW = { id: "doc_1", title: "Diary", owner_id: "owner_1", tab_group_id: "doc_1", version: 1, content: "", vault_id: "a0000000-0000-4000-8000-000000000001" };
 
 let configured = true;
 const startDream = vi.fn();
@@ -23,7 +23,7 @@ vi.mock("../src/server/markdream", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/server/markdream")>()),
   markdreamConfigured: () => configured,
 }));
-vi.mock("../src/server/dream", () => ({ isAutomatic: async () => true, setAutomatic: (id: string, zone: string | null) => setAutomatic(id, zone), startDream: (v: object, url: string) => startDream(v, url), checkDream: (id: string) => checkDream(id), startOwnDream: () => startOwnDream(), saveOwnDream: () => saveOwnDream(), vaultOfReadKey: async (key: string) => (key === "key_of_vault_1" ? "vault_1" : null) }));
+vi.mock("../src/server/dream", () => ({ isAutomatic: async () => true, setAutomatic: (id: string, zone: string | null) => setAutomatic(id, zone), startDream: (v: object, url: string) => startDream(v, url), checkDream: (id: string) => checkDream(id), startOwnDream: () => startOwnDream(), saveOwnDream: () => saveOwnDream(), vaultOfReadKey: async (key: string) => (key === "key_of_vault_1" ? "a0000000-0000-4000-8000-000000000001" : null) }));
 // Runs the vault had, when this instance can do none itself.
 let ran: DreamRunRow[] = [];
 vi.mock("../src/server/dream-runs", async (importOriginal) => ({
@@ -37,11 +37,11 @@ vi.mock("../src/server/dream-runs", async (importOriginal) => ({
 const setAutomatic = vi.fn();
 vi.mock("../src/server/dream-files", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/server/dream-files")>()),
-  docDreamOf: async () => ({ written: false, id: "doc_1", path: "Diary.md", kind: "personal", author: "owner_1", vault: "vault_1" }),
+  docDreamOf: async () => ({ written: false, id: "doc_1", path: "Diary.md", kind: "personal", author: "owner_1", vault: "a0000000-0000-4000-8000-000000000001" }),
 }));
 vi.mock("../src/server/vaults", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/server/vaults")>()),
-  getVault: async (id: string) => (id === "vault_1" ? VAULT : null),
+  getVault: async (id: string) => (id === "a0000000-0000-4000-8000-000000000001" ? VAULT : null),
   isInVault: async () => true, roleInVault: async (v: { owner_id: string }, userId: string) => (v.owner_id === userId ? "owner" : null), listTeamVaultsOfOthers: async () => [], userOwnsVault: async () => true,
   convertFolderToVault: () => convertFolderToVault(),
 }));
@@ -90,29 +90,29 @@ describe("the calls everyone runs a dream with", () => {
   const RUN = "6f1c2c1e-0d3a-4c55-9d53-0a3f6c1b2a10";
   it("starts one, or says why not", async () => {
     startDream.mockResolvedValue({ run: RUN, already: false });
-    expect(await call(startRunEndpoint, AGENT, "vault_1")).toEqual({ status: 202, body: { id: RUN, status: "running" } });
+    expect(await call(startRunEndpoint, AGENT, "a0000000-0000-4000-8000-000000000001")).toEqual({ status: 202, body: { id: RUN, status: "running" } });
     startDream.mockResolvedValue({ run: RUN, already: true });
-    expect(await call(startRunEndpoint, PERSON, "vault_1")).toMatchObject({ status: 409, body: { code: "already_running", run_id: RUN } });
+    expect(await call(startRunEndpoint, PERSON, "a0000000-0000-4000-8000-000000000001")).toMatchObject({ status: 409, body: { code: "already_running", run_id: RUN } });
     for (const [refused, status] of [["nothing_to_read", 409], ["nothing_new", 409], ["credit_used", 402], ["credit_over", 402], ["other_run_going", 409], ["too_many_today", 429]] as const) {
       startDream.mockResolvedValue({ refused });
-      expect(await call(startRunEndpoint, PERSON, "vault_1")).toEqual({ status, body: { code: refused, error: expect.any(String) } });
+      expect(await call(startRunEndpoint, PERSON, "a0000000-0000-4000-8000-000000000001")).toEqual({ status, body: { code: refused, error: expect.any(String) } });
     }
     startDream.mockRejectedValue(new MarkdreamError(500, "down", null));
-    expect((await call(startRunEndpoint, PERSON, "vault_1")).status).toBe(502);
+    expect((await call(startRunEndpoint, PERSON, "a0000000-0000-4000-8000-000000000001")).status).toBe(502);
   });
 
   it("says when there is none on this instance", async () => {
     configured = false;
-    expect((await call(startRunEndpoint, PERSON, "vault_1")).status).toBe(404);
-    expect(await call(listRunsEndpoint, PERSON, "vault_1")).toEqual({ status: 200, body: { available: false, starts: false, credit: null, monthly: null, automatic: null, runs: [] } });
+    expect((await call(startRunEndpoint, PERSON, "a0000000-0000-4000-8000-000000000001")).status).toBe(404);
+    expect(await call(listRunsEndpoint, PERSON, "a0000000-0000-4000-8000-000000000001")).toEqual({ status: 200, body: { available: false, starts: false, credit: null, monthly: null, automatic: null, runs: [] } });
   });
 
   it("tells the vault's owner what is left of their credit and month", async () => {
-    expect((await call(listRunsEndpoint, PERSON, "vault_1")).body).toMatchObject({ starts: true, credit: { state: "open", left: 0.5, total: 1, ends_at: "of owner_1" }, monthly: { left: 3, total: 200, renews_at: "of owner_1" } });
+    expect((await call(listRunsEndpoint, PERSON, "a0000000-0000-4000-8000-000000000001")).body).toMatchObject({ starts: true, credit: { state: "open", left: 0.5, total: 1, ends_at: "of owner_1" }, monthly: { left: 3, total: 200, renews_at: "of owner_1" } });
   });
 
   it("tells an account its credit, and nothing where there are no dreams", async () => {
-    const spending = { credit: null, monthly: null, introduce: ["vault_1"], dreams: [] };
+    const spending = { credit: null, monthly: null, introduce: ["a0000000-0000-4000-8000-000000000001"], dreams: [] };
     spendingOf.mockReset().mockResolvedValueOnce(spending).mockRejectedValueOnce(new Error("select dream_runs: timeout"));
     expect(await call(readSpendingEndpoint, PERSON, "")).toEqual({ status: 200, body: spending });
     expect(spendingOf).toHaveBeenCalledWith("owner_1");
@@ -131,12 +131,12 @@ describe("the calls everyone runs a dream with", () => {
   });
 
   it("dreams by itself where its owner says so, in the night of their time zone", async () => {
-    const set = (caller: Caller, body: object) => call(setDreamSettingsEndpoint, caller, "vault_1", JSON.stringify(body));
+    const set = (caller: Caller, body: object) => call(setDreamSettingsEndpoint, caller, "a0000000-0000-4000-8000-000000000001", JSON.stringify(body));
     setAutomatic.mockReset().mockImplementation(async (_id, zone) => zone !== "Mars/Base");
-    expect((await call(listRunsEndpoint, PERSON, "vault_1")).body.automatic).toBe(true);
+    expect((await call(listRunsEndpoint, PERSON, "a0000000-0000-4000-8000-000000000001")).body.automatic).toBe(true);
     expect(await set(PERSON, { automatic: true, time_zone: "Asia/Tokyo" })).toEqual({ status: 200, body: { automatic: true } });
     expect(await set(PERSON, { automatic: true })).toEqual({ status: 200, body: { automatic: true } });
-    expect(setAutomatic.mock.calls).toEqual([["vault_1", "Asia/Tokyo"], ["vault_1", "UTC"]]);
+    expect(setAutomatic.mock.calls).toEqual([["a0000000-0000-4000-8000-000000000001", "Asia/Tokyo"], ["a0000000-0000-4000-8000-000000000001", "UTC"]]);
     for (const wrong of [{}, { automatic: "yes" }, { automatic: true, time_zone: "Mars/Base" }, { automatic: true, time_zone: 5 }]) expect((await set(PERSON, wrong)).status).toBe(400);
     expect((await set(OTHER, { automatic: true })).status).toBe(403);
     // No dreams for this account (any more): it can only be turned off.
@@ -144,35 +144,35 @@ describe("the calls everyone runs a dream with", () => {
     setAutomatic.mockClear();
     expect((await set(PERSON, { automatic: true })).status).toBe(404);
     expect(await set(PERSON, { automatic: false })).toEqual({ status: 200, body: { automatic: false } });
-    expect(setAutomatic.mock.calls).toEqual([["vault_1", null]]);
+    expect(setAutomatic.mock.calls).toEqual([["a0000000-0000-4000-8000-000000000001", null]]);
   });
 
   it("shows the runs its owner did on their computer, where the instance can do none", async () => {
     configured = false;
-    ran = [{ id: RUN, vault_id: "vault_1", status: "completed", error: null, ended_by: null, started_at: "2026-12-27T10:00:00Z", ended_at: "2026-12-27T10:05:00Z", documents_read: 2, changed_documents: [], changed_pages: [], new_findings: [], resolved_findings: 0, failed_documents: [] }];
-    expect((await call(listRunsEndpoint, PERSON, "vault_1")).body).toMatchObject({ available: true, starts: false, runs: [{ id: RUN, status: "completed" }] });
-    expect((await call(vaultDreamEndpoint, PERSON, "vault_1")).body).toEqual({ available: true, state: "never" });
+    ran = [{ id: RUN, vault_id: "a0000000-0000-4000-8000-000000000001", status: "completed", error: null, ended_by: null, started_at: "2026-12-27T10:00:00Z", ended_at: "2026-12-27T10:05:00Z", documents_read: 2, changed_documents: [], changed_pages: [], new_findings: [], resolved_findings: 0, failed_documents: [] }];
+    expect((await call(listRunsEndpoint, PERSON, "a0000000-0000-4000-8000-000000000001")).body).toMatchObject({ available: true, starts: false, runs: [{ id: RUN, status: "completed" }] });
+    expect((await call(vaultDreamEndpoint, PERSON, "a0000000-0000-4000-8000-000000000001")).body).toEqual({ available: true, state: "never" });
     expect((await call(docDreamEndpoint, PERSON, "doc_1")).body.available).toBe(true);
-    expect((await call(startRunEndpoint, PERSON, "vault_1")).status).toBe(404);
+    expect((await call(startRunEndpoint, PERSON, "a0000000-0000-4000-8000-000000000001")).status).toBe(404);
   });
 
   it("is the vault's people's, and its owner's to start", async () => {
     for (const endpoint of [startRunEndpoint, startOwnRunEndpoint, stopRunEndpoint, listRunsEndpoint, readRunEndpoint, listFindingsEndpoint, listPagesEndpoint, readPageEndpoint]) {
-      expect((await call(endpoint, OTHER, "vault_1")).status, endpoint.def.id).toBe(403);
-      expect((await call(endpoint, PERSON, "vault_x")).status, endpoint.def.id).toBe(404);
+      expect((await call(endpoint, OTHER, "a0000000-0000-4000-8000-000000000001")).status, endpoint.def.id).toBe(403);
+      expect((await call(endpoint, PERSON, "c0000000-0000-4000-8000-000000000001")).status, endpoint.def.id).toBe(404);
     }
     expect(startDream).not.toHaveBeenCalled();
   });
 
   it("keeps the detail of a failure of an own run out of the answer", async () => {
     startOwnDream.mockRejectedValueOnce(new Error("relation docs.dreams"));
-    const started = await call(startOwnRunEndpoint, PERSON, "vault_1");
+    const started = await call(startOwnRunEndpoint, PERSON, "a0000000-0000-4000-8000-000000000001");
     expect(started.status).toBe(500);
     saveOwnDream.mockRejectedValueOnce(new Error("relation docs.dreams"));
     const handed = await dreamResultEndpoint.handle(new Request("https://markbase.so/api/v1/dream/result", { method: "POST", headers: { authorization: "Bearer key_of_vault_1" }, body: JSON.stringify({ run: RUN, error: "x" }) }), {});
     expect(handed.status).toBe(500);
     expect(JSON.stringify([started.body, await handed.json()])).not.toContain("relation");
-    expect((await call(startOwnRunEndpoint, { via: "api_key", ownerId: "owner_1", key: { id: "k", provider: "unknown", capability: "viewer" } }, "vault_1")).status).toBe(403);
+    expect((await call(startOwnRunEndpoint, { via: "api_key", ownerId: "owner_1", key: { id: "k", provider: "unknown", capability: "viewer" } }, "a0000000-0000-4000-8000-000000000001")).status).toBe(403);
   });
 
   it("saves a run when Markdream says it is over, and only for its key", async () => {
@@ -191,34 +191,34 @@ describe("the calls everyone runs a dream with", () => {
 
 describe("a vault's dream", () => {
   it("answers how it is going", async () => {
-    expect(await call(vaultDreamEndpoint, PERSON, "vault_1")).toEqual({ status: 200, body: { available: true, state: "never" } });
-    expect(checkDream).toHaveBeenCalledWith("vault_1");
+    expect(await call(vaultDreamEndpoint, PERSON, "a0000000-0000-4000-8000-000000000001")).toEqual({ status: 200, body: { available: true, state: "never" } });
+    expect(checkDream).toHaveBeenCalledWith("a0000000-0000-4000-8000-000000000001");
   });
 
   it("says when there is none on this instance, and starts nothing", async () => {
     configured = false;
-    expect(await call(vaultDreamEndpoint, PERSON, "vault_1")).toEqual({ status: 200, body: { available: false } });
-    expect((await call(startDreamEndpoint, PERSON, "vault_1")).status).toBe(404);
+    expect(await call(vaultDreamEndpoint, PERSON, "a0000000-0000-4000-8000-000000000001")).toEqual({ status: 200, body: { available: false } });
+    expect((await call(startDreamEndpoint, PERSON, "a0000000-0000-4000-8000-000000000001")).status).toBe(404);
     expect(startDream).not.toHaveBeenCalled();
   });
 
   it("starts for the vault's owner", async () => {
     const running = { state: "running", startedAt: "2026-12-24T00:00:00Z", progress: null };
     checkDream.mockResolvedValue(running);
-    expect(await call(startDreamEndpoint, PERSON, "vault_1")).toEqual({ status: 202, body: { available: true, ...running } });
+    expect(await call(startDreamEndpoint, PERSON, "a0000000-0000-4000-8000-000000000001")).toEqual({ status: 202, body: { available: true, ...running } });
     expect(startDream).toHaveBeenCalledWith(VAULT, expect.stringMatching(/^http.*\/api\/v1\/dream$/));
   });
 
   it("does not start for someone else", async () => {
-    expect((await call(startDreamEndpoint, OTHER, "vault_1")).status).toBe(403);
-    expect((await call(vaultDreamEndpoint, OTHER, "vault_1")).status).toBe(403);
-    expect((await call(vaultDreamEndpoint, PERSON, "vault_x")).status).toBe(404);
+    expect((await call(startDreamEndpoint, OTHER, "a0000000-0000-4000-8000-000000000001")).status).toBe(403);
+    expect((await call(vaultDreamEndpoint, OTHER, "a0000000-0000-4000-8000-000000000001")).status).toBe(403);
+    expect((await call(vaultDreamEndpoint, PERSON, "c0000000-0000-4000-8000-000000000001")).status).toBe(404);
     expect(startDream).not.toHaveBeenCalled();
   });
 
   it("says when there is nothing to read", async () => {
     startDream.mockResolvedValue({ refused: "nothing_to_read" });
-    const answer = await call(startDreamEndpoint, PERSON, "vault_1");
+    const answer = await call(startDreamEndpoint, PERSON, "a0000000-0000-4000-8000-000000000001");
     expect(answer.status).toBe(409);
     expect(answer.body.error).toMatch(/nothing in Knowledge/);
   });
@@ -226,8 +226,8 @@ describe("a vault's dream", () => {
   it("says a service did not answer when Markdream does not", async () => {
     startDream.mockRejectedValue(new MarkdreamError(500, "down", null));
     checkDream.mockRejectedValue(new MarkdreamError(500, "down", null));
-    expect((await call(startDreamEndpoint, PERSON, "vault_1")).status).toBe(502);
-    expect((await call(vaultDreamEndpoint, PERSON, "vault_1")).status).toBe(502);
+    expect((await call(startDreamEndpoint, PERSON, "a0000000-0000-4000-8000-000000000001")).status).toBe(502);
+    expect((await call(vaultDreamEndpoint, PERSON, "a0000000-0000-4000-8000-000000000001")).status).toBe(502);
   });
 });
 
@@ -250,14 +250,14 @@ describe("a document's part in the dream", () => {
     expect(await move(AGENT, "doc_2", "Private/b/a.md", MCP)).toBe(200);
     expect(await move(AGENT, "doc_1", "Private/Diary.md", MCP)).toBe(200);
     expect(await move(AGENT, "doc_1", "notes/Diary.md", MCP)).toBe(200);
-    for (const path of ["x.md", "Private/x.md"]) expect((await call(createDocEndpoint, AGENT, "", JSON.stringify({ title: "x", path, vault_id: "vault_1" }), MCP)).status).toBe(201);
+    for (const path of ["x.md", "Private/x.md"]) expect((await call(createDocEndpoint, AGENT, "", JSON.stringify({ title: "x", path, vault_id: "a0000000-0000-4000-8000-000000000001" }), MCP)).status).toBe(201);
     // The web app, and the Mac app and its sync on their key.
     expect(await move(PERSON, "doc_2", "a.md")).toBe(200);
     expect(await move(AGENT, "doc_2", "a.md")).toBe(200);
   });
 
   it("nor get there by making a folder a vault", async () => {
-    const convert = (folder: string, headers = {}) => call(convertFolderToVaultEndpoint, AGENT, "", JSON.stringify({ fromVaultId: "vault_1", folder, name: "New" }), headers).then((r) => r.status);
+    const convert = (folder: string, headers = {}) => call(convertFolderToVaultEndpoint, AGENT, "", JSON.stringify({ fromVaultId: "a0000000-0000-4000-8000-000000000001", folder, name: "New" }), headers).then((r) => r.status);
     expect(await convert("Private/work", MCP)).toBe(403);
     expect(convertFolderToVault).not.toHaveBeenCalled();
     expect(await convert("home", MCP)).toBe(201);

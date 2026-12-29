@@ -82,12 +82,12 @@ const OTHER: Caller = {
 function req(caller: Caller, method = "GET", body?: string): Request {
   const headers: Record<string, string> = { [CALLER_HEADER]: serializeCaller(caller) };
   if (body) headers["content-type"] = "application/json";
-  return new Request("https://markbase.so/api/v1/vaults/vault_a", { method, headers, body });
+  return new Request("https://markbase.so/api/v1/vaults/a0000000-0000-4000-8000-000000000001", { method, headers, body });
 }
 
 beforeEach(() => {
   getVault.mockReset().mockImplementation(async (id: string) =>
-    id === "vault_a" ? { id: "vault_a", name: "Work", owner_id: "owner_1" } : null
+    id === "a0000000-0000-4000-8000-000000000001" ? { id: "a0000000-0000-4000-8000-000000000001", name: "Work", owner_id: "owner_1" } : null
   );
   renameVault.mockReset().mockResolvedValue(undefined);
   deleteVault.mockReset().mockResolvedValue(undefined);
@@ -96,7 +96,7 @@ beforeEach(() => {
   seedWelcomeDoc.mockReset().mockResolvedValue(undefined);
   convertFolderToVault.mockReset().mockResolvedValue({ vault: { id: "vault_new" }, moved: 1 });
   hasAgentConnection.mockReset().mockResolvedValue(false);
-  userCanSeeVault.mockReset().mockImplementation(async (id: string, userId: string) => id === "vault_a" && userId === "owner_1");
+  userCanSeeVault.mockReset().mockImplementation(async (id: string, userId: string) => id === "a0000000-0000-4000-8000-000000000001" && userId === "owner_1");
   knownInVault.mockReset().mockResolvedValue({ paths: ["src/api/errors.ts"], services: ["api"] });
   githubRepositoryOf.mockReset().mockResolvedValue("acme/api");
 });
@@ -105,20 +105,20 @@ beforeEach(() => {
 // offers: its owner and anyone with a document in it may read it; a stranger
 // learns nothing.
 describe("GET /vaults/:id/known", () => {
-  const known = (caller: Caller, id = "vault_a") => vaultKnownEndpoint.handle(req(caller), { id });
+  const known = (caller: Caller, id = "a0000000-0000-4000-8000-000000000001") => vaultKnownEndpoint.handle(req(caller), { id });
 
   it("answers the repository, the paths and the services for someone who can see the vault", async () => {
     const res = await known(OWNER);
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ repository: "acme/api", paths: ["src/api/errors.ts"], services: ["api"] });
-    expect(userCanSeeVault).toHaveBeenCalledWith("vault_a", "owner_1");
-    expect(knownInVault).toHaveBeenCalledWith("vault_a");
-    expect(githubRepositoryOf).toHaveBeenCalledWith("vault_a");
+    expect(userCanSeeVault).toHaveBeenCalledWith("a0000000-0000-4000-8000-000000000001", "owner_1");
+    expect(knownInVault).toHaveBeenCalledWith("a0000000-0000-4000-8000-000000000001");
+    expect(githubRepositoryOf).toHaveBeenCalledWith("a0000000-0000-4000-8000-000000000001");
   });
 
   it("is 404 for a stranger and for a vault that isn't there, without reading anything", async () => {
     expect((await known(OTHER)).status).toBe(404);
-    expect((await known(OWNER, "vault_z")).status).toBe(404);
+    expect((await known(OWNER, "f0000000-0000-4000-8000-000000000001")).status).toBe(404);
     expect(knownInVault).not.toHaveBeenCalled();
   });
 });
@@ -156,7 +156,7 @@ describe("POST /vaults seeds the Welcome document", () => {
   });
 
   it("not into a second one", async () => {
-    listVaultsForUser.mockResolvedValue([{ id: "vault_a", name: "Work", owner_id: "owner_1" }]);
+    listVaultsForUser.mockResolvedValue([{ id: "a0000000-0000-4000-8000-000000000001", name: "Work", owner_id: "owner_1" }]);
     const res = await vaultsHandler.POST(postVault(OWNER, "Personal"));
     expect(res.status).toBe(201);
     expect(seedWelcomeDoc).not.toHaveBeenCalled();
@@ -197,7 +197,7 @@ describe("POST /vaults says whether an agent is already connected", () => {
   });
 
   it("is not asked for a second vault, where nothing is offered", async () => {
-    listVaultsForUser.mockResolvedValue([{ id: "vault_a", name: "Work", owner_id: "owner_1" }]);
+    listVaultsForUser.mockResolvedValue([{ id: "a0000000-0000-4000-8000-000000000001", name: "Work", owner_id: "owner_1" }]);
     const res = await vaultsHandler.POST(postVault(OWNER, "Personal"));
     expect(hasAgentConnection).not.toHaveBeenCalled();
     expect(await res.json()).toEqual({ vault: { id: "vault_new", name: "Personal", owner_id: "owner_1" } });
@@ -220,9 +220,9 @@ describe("ensureFirstVault", () => {
   });
 
   it("run again, changes nothing: the account keeps its vault and gets no second Welcome", async () => {
-    listVaultsForUser.mockResolvedValue([row("vault_a", "2026-11-01T00:00:00Z")]);
+    listVaultsForUser.mockResolvedValue([row("a0000000-0000-4000-8000-000000000001", "2026-11-01T00:00:00Z")]);
     const again = await ensureFirstVault("user_2");
-    expect(again).toEqual({ vault: row("vault_a", "2026-11-01T00:00:00Z"), created: false });
+    expect(again).toEqual({ vault: row("a0000000-0000-4000-8000-000000000001", "2026-11-01T00:00:00Z"), created: false });
     expect(createVault).not.toHaveBeenCalled();
     expect(seedWelcomeDoc).not.toHaveBeenCalled();
   });
@@ -235,65 +235,65 @@ describe("ensureFirstVault", () => {
 
   // Two approvals at the same moment both find no vault and both create one.
   it("removes its own vault when another call's is older, and seeds nothing into either", async () => {
-    const other = row("vault_other", "2026-11-22T19:13:03.100Z");
-    const mine = row("vault_mine", "2026-11-22T19:13:03.200Z");
+    const other = row("c0000000-0000-4000-8000-000000000001", "2026-11-22T19:13:03.100Z");
+    const mine = row("b0000000-0000-4000-8000-000000000001", "2026-11-22T19:13:03.200Z");
     createVault.mockResolvedValue(mine);
     listVaultsForUser.mockResolvedValueOnce([]).mockResolvedValueOnce([other, mine]);
     const made = await ensureFirstVault("user_2");
     expect(made).toEqual({ vault: other, created: false });
-    expect(deleteVault).toHaveBeenCalledWith("vault_mine", "user_2");
+    expect(deleteVault).toHaveBeenCalledWith("b0000000-0000-4000-8000-000000000001", "user_2");
     expect(seedWelcomeDoc).not.toHaveBeenCalled();
   });
 
   it("keeps its own vault when it is the older of the two", async () => {
-    const mine = row("vault_mine", "2026-11-22T19:13:03.100Z");
-    const other = row("vault_other", "2026-11-22T19:13:03.200Z");
+    const mine = row("b0000000-0000-4000-8000-000000000001", "2026-11-22T19:13:03.100Z");
+    const other = row("c0000000-0000-4000-8000-000000000001", "2026-11-22T19:13:03.200Z");
     createVault.mockResolvedValue(mine);
     listVaultsForUser.mockResolvedValueOnce([]).mockResolvedValueOnce([mine, other]);
     expect(await ensureFirstVault("user_2")).toEqual({ vault: mine, created: true });
     expect(deleteVault).not.toHaveBeenCalled();
-    expect(seedWelcomeDoc).toHaveBeenCalledWith("user_2", "vault_mine");
+    expect(seedWelcomeDoc).toHaveBeenCalledWith("user_2", "b0000000-0000-4000-8000-000000000001");
   });
 });
 
 describe("GET /vaults/:id", () => {
   it("answers the owner with the vault, owner_id included", async () => {
-    const res = await vaultHandler.GET(req(OWNER), "vault_a");
+    const res = await vaultHandler.GET(req(OWNER), "a0000000-0000-4000-8000-000000000001");
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ vault: { id: "vault_a", name: "Work", owner_id: "owner_1", role: "owner" } });
+    expect(await res.json()).toEqual({ vault: { id: "a0000000-0000-4000-8000-000000000001", name: "Work", owner_id: "owner_1", role: "owner" } });
   });
 
   it("is 403 for someone else's vault — it exists, it is not theirs", async () => {
-    const res = await vaultHandler.GET(req(OTHER), "vault_a");
+    const res = await vaultHandler.GET(req(OTHER), "a0000000-0000-4000-8000-000000000001");
     expect(res.status).toBe(403);
   });
 
   it("is 404 for a vault that does not exist, whoever asks", async () => {
-    expect((await vaultHandler.GET(req(OWNER), "vault_gone")).status).toBe(404);
-    expect((await vaultHandler.GET(req(OTHER), "vault_gone")).status).toBe(404);
+    expect((await vaultHandler.GET(req(OWNER), "e0000000-0000-4000-8000-000000000001")).status).toBe(404);
+    expect((await vaultHandler.GET(req(OTHER), "e0000000-0000-4000-8000-000000000001")).status).toBe(404);
   });
 });
 
 describe("PATCH and DELETE /vaults/:id", () => {
   it("refuse someone else's vault with 403 and change nothing", async () => {
-    const patched = await vaultHandler.PATCH(req(OTHER, "PATCH", JSON.stringify({ name: "Mine now" })), "vault_a");
+    const patched = await vaultHandler.PATCH(req(OTHER, "PATCH", JSON.stringify({ name: "Mine now" })), "a0000000-0000-4000-8000-000000000001");
     expect(patched.status).toBe(403);
     expect(renameVault).not.toHaveBeenCalled();
-    const deleted = await vaultHandler.DELETE(req(OTHER, "DELETE"), "vault_a");
+    const deleted = await vaultHandler.DELETE(req(OTHER, "DELETE"), "a0000000-0000-4000-8000-000000000001");
     expect(deleted.status).toBe(403);
     expect(deleteVault).not.toHaveBeenCalled();
   });
 
   it("answer 404 for a vault that is gone", async () => {
-    expect((await vaultHandler.PATCH(req(OWNER, "PATCH", JSON.stringify({ name: "x" })), "vault_gone")).status).toBe(404);
-    expect((await vaultHandler.DELETE(req(OWNER, "DELETE"), "vault_gone")).status).toBe(404);
+    expect((await vaultHandler.PATCH(req(OWNER, "PATCH", JSON.stringify({ name: "x" })), "e0000000-0000-4000-8000-000000000001")).status).toBe(404);
+    expect((await vaultHandler.DELETE(req(OWNER, "DELETE"), "e0000000-0000-4000-8000-000000000001")).status).toBe(404);
   });
 
   it("still work for the owner", async () => {
-    expect((await vaultHandler.PATCH(req(OWNER, "PATCH", JSON.stringify({ name: "Renamed" })), "vault_a")).status).toBe(200);
-    expect(renameVault).toHaveBeenCalledWith("vault_a", "Renamed");
-    expect((await vaultHandler.DELETE(req(OWNER, "DELETE"), "vault_a")).status).toBe(200);
-    expect(deleteVault).toHaveBeenCalledWith("vault_a", "owner_1");
+    expect((await vaultHandler.PATCH(req(OWNER, "PATCH", JSON.stringify({ name: "Renamed" })), "a0000000-0000-4000-8000-000000000001")).status).toBe(200);
+    expect(renameVault).toHaveBeenCalledWith("a0000000-0000-4000-8000-000000000001", "Renamed");
+    expect((await vaultHandler.DELETE(req(OWNER, "DELETE"), "a0000000-0000-4000-8000-000000000001")).status).toBe(200);
+    expect(deleteVault).toHaveBeenCalledWith("a0000000-0000-4000-8000-000000000001", "owner_1");
   });
 });
 
@@ -306,11 +306,11 @@ describe("a connection's access on the vault endpoints", () => {
     ownerId: "owner_1",
     key: { id: "key_1", provider: "claude_code", capability },
   });
-  const remove = (c: Caller) => vaultHandler.DELETE(req(c, "DELETE"), "vault_a");
-  const rename = (c: Caller) => vaultHandler.PATCH(req(c, "PATCH", JSON.stringify({ name: "Renamed" })), "vault_a");
+  const remove = (c: Caller) => vaultHandler.DELETE(req(c, "DELETE"), "a0000000-0000-4000-8000-000000000001");
+  const rename = (c: Caller) => vaultHandler.PATCH(req(c, "PATCH", JSON.stringify({ name: "Renamed" })), "a0000000-0000-4000-8000-000000000001");
   const create = (c: Caller) => vaultsHandler.POST(postVault(c, "New"));
   const convert = (c: Caller) =>
-    convertFolderToVaultEndpoint.handle(req(c, "POST", JSON.stringify({ fromVaultId: "vault_a", folder: "Notes", name: "Notes" })), {});
+    convertFolderToVaultEndpoint.handle(req(c, "POST", JSON.stringify({ fromVaultId: "a0000000-0000-4000-8000-000000000001", folder: "Notes", name: "Notes" })), {});
 
   it.each(["viewer", "commenter", "editor"] as const)("%s may not delete a vault", async (access) => {
     const res = await remove(key(access));
@@ -334,10 +334,10 @@ describe("a connection's access on the vault endpoints", () => {
 
   it.each(["owner", null] as const)("%s (full access) may delete", async (access) => {
     expect((await remove(key(access))).status).toBe(200);
-    expect(deleteVault).toHaveBeenCalledWith("vault_a", "owner_1");
+    expect(deleteVault).toHaveBeenCalledWith("a0000000-0000-4000-8000-000000000001", "owner_1");
   });
 
   it("viewer still reads a vault", async () => {
-    expect((await vaultHandler.GET(req(key("viewer")), "vault_a")).status).toBe(200);
+    expect((await vaultHandler.GET(req(key("viewer")), "a0000000-0000-4000-8000-000000000001")).status).toBe(200);
   });
 });

@@ -9,6 +9,7 @@ import { LIMIT_STATUS, LimitReached } from "@markbase/shared/limits";
 import { atLeast, type Capability, type DocAuth, type SignedInActor } from "../server";
 import { accountActor, requireDocCapability } from "./actor";
 import { json } from "./respond";
+import { withVaultId } from "./vault-named";
 
 // The documents feature's endpoints.
 //
@@ -89,6 +90,14 @@ function answeringLimits<C>(run: (req: Request, params: RouteParams, ctx: C) => 
   };
 }
 
+/** `run`, with a vault the caller gave by its name told to it by its id. */
+function givenVaultIds(path: string, run: (req: Request, params: RouteParams, caller: AccountCaller) => Promise<Response>): typeof run {
+  return async (req, params, caller) => {
+    const named = await withVaultId(path, { req, params }, caller.actor.userId);
+    return "error" in named ? named.error : run(named.req, named.params, caller);
+  };
+}
+
 /**
  * Define a documents endpoint. The access check comes from `def.capability`
  * and runs before `run`: a role on the document, or a signed-in caller.
@@ -113,7 +122,7 @@ export function endpoint(
     return docsEndpoints.define(
       def,
       accountWith(def.connectionAccess),
-      answeringLimits(run as (req: Request, params: RouteParams, caller: AccountCaller) => Promise<Response>)
+      answeringLimits(givenVaultIds(def.path, run as (req: Request, params: RouteParams, caller: AccountCaller) => Promise<Response>))
     );
   }
   if (!def.path.includes(":id")) {

@@ -23,7 +23,7 @@ vi.mock("@markbase/server/supabase", () => ({
   },
 }));
 
-const createDocument = vi.fn(async (d: { title?: string; content: string }) => ({ id: "d1", title: d.title ?? "Untitled", content: d.content, owner_id: "u1", vault_id: "v1", path: null }));
+const createDocument = vi.fn(async (d: { title?: string; content: string }) => ({ id: "d1", title: d.title ?? "Untitled", content: d.content, owner_id: "u1", vault_id: "a0000000-0000-4000-8000-000000000001", path: null }));
 const reviveForFile = vi.fn(async (): Promise<object | null> => null);
 vi.mock("../src/server/documents", async (original) => ({
   ...(await original<typeof import("../src/server/documents")>()),
@@ -47,7 +47,7 @@ const create = (body: object) =>
     new Request("https://markbase.so/api/v1/docs", {
       method: "POST",
       headers: { host: "markbase.so", [CALLER_HEADER]: serializeCaller({ via: "session", ownerId: "u1", email: null }) },
-      body: JSON.stringify({ vault_id: "v1", ...body }),
+      body: JSON.stringify({ vault_id: "a0000000-0000-4000-8000-000000000001", ...body }),
     }),
     {}
   );
@@ -88,24 +88,24 @@ describe("documents", () => {
 
   it("lets a file that was a document before come back to a full account", async () => {
     held!.documents = FREE_LIMITS.documents;
-    reviveForFile.mockResolvedValueOnce({ doc: { id: "old", owner_id: "u1", vault_id: "v1", path: "a.md" }, by: "path" });
+    reviveForFile.mockResolvedValueOnce({ doc: { id: "old", owner_id: "u1", vault_id: "a0000000-0000-4000-8000-000000000001", path: "a.md" }, by: "path" });
     expect((await create({ adopt: true, path: "a.md" })).status).toBe(200);
   });
 
   it("counts for the vault's owner, and tells a teammate so", async () => {
     held = { owner_id: "olga", documents: FREE_LIMITS.documents, bytes: 0 };
-    await expect(roomForDocument(HOSTED, "v1", "tim")).rejects.toThrow(/^This vault's owner has/);
+    await expect(roomForDocument(HOSTED, "a0000000-0000-4000-8000-000000000001", "tim")).rejects.toThrow(/^This vault's owner has/);
     lifted = ["tim"];
-    expect(await limitOf(roomForDocument(HOSTED, "v1", "tim"))).toBe("documents");
+    expect(await limitOf(roomForDocument(HOSTED, "a0000000-0000-4000-8000-000000000001", "tim"))).toBe("documents");
     lifted = ["olga"];
-    expect(await roomForDocument(HOSTED, "v1", "tim")).toBeNull();
+    expect(await roomForDocument(HOSTED, "a0000000-0000-4000-8000-000000000001", "tim")).toBeNull();
   });
 
   it("stops an account that is far past the limit, unless its limits are lifted", async () => {
     held!.documents = 390;
-    await expect(roomForDocument(HOSTED, "v1", "u1")).rejects.toThrow("You have 390 documents, and the limit is 200.");
+    await expect(roomForDocument(HOSTED, "a0000000-0000-4000-8000-000000000001", "u1")).rejects.toThrow("You have 390 documents, and the limit is 200.");
     lifted = ["u1"];
-    expect(await roomForDocument(HOSTED, "v1", "u1")).toBeNull();
+    expect(await roomForDocument(HOSTED, "a0000000-0000-4000-8000-000000000001", "u1")).toBeNull();
   });
 });
 
@@ -113,15 +113,15 @@ describe("images and files", () => {
   const file = (bytes: number) => ({ name: "clip.mp4", bytes });
 
   it("holds for one file and for all of them", async () => {
-    expect(await limitOf(roomForFile(HOSTED, "v1", "u1", file(10 * MB)))).toBe("fits");
-    expect(await limitOf(roomForFile(HOSTED, "v1", "u1", file(10 * MB + 1)))).toBe("file_size");
+    expect(await limitOf(roomForFile(HOSTED, "a0000000-0000-4000-8000-000000000001", "u1", file(10 * MB)))).toBe("fits");
+    expect(await limitOf(roomForFile(HOSTED, "a0000000-0000-4000-8000-000000000001", "u1", file(10 * MB + 1)))).toBe("file_size");
     held!.bytes = 495 * MB;
-    expect(await roomForFile(HOSTED, "v1", "u1", file(5 * MB))).toMatch(/^You have used 500 MB of 500 MB/);
-    expect(await limitOf(roomForFile(HOSTED, "v1", "u1", file(5 * MB + 1)))).toBe("storage");
+    expect(await roomForFile(HOSTED, "a0000000-0000-4000-8000-000000000001", "u1", file(5 * MB))).toMatch(/^You have used 500 MB of 500 MB/);
+    expect(await limitOf(roomForFile(HOSTED, "a0000000-0000-4000-8000-000000000001", "u1", file(5 * MB + 1)))).toBe("storage");
     // The file it takes the place of goes.
-    expect(await limitOf(roomForFile(HOSTED, "v1", "u1", file(6 * MB), 2 * MB))).toBe("fits");
+    expect(await limitOf(roomForFile(HOSTED, "a0000000-0000-4000-8000-000000000001", "u1", file(6 * MB), 2 * MB))).toBe("fits");
     lifted = ["u1"];
-    expect(await roomForFile(HOSTED, "v1", "u1", file(20 * MB))).toBeNull();
+    expect(await roomForFile(HOSTED, "a0000000-0000-4000-8000-000000000001", "u1", file(20 * MB))).toBeNull();
   });
 });
 
@@ -152,13 +152,13 @@ describe("nobody is stopped", () => {
   it("on an instance of their own, nor when the database cannot say", async () => {
     held!.documents = 1_000_000;
     vi.stubEnv("APP_URL", "https://notes.example.com");
-    expect(await roomForDocument(HOSTED, "v1", "u1", "x".repeat(200_000))).toBeNull();
-    expect(await roomForFile(HOSTED, "v1", "u1", { name: "a", bytes: 20 * MB })).toBeNull();
+    expect(await roomForDocument(HOSTED, "a0000000-0000-4000-8000-000000000001", "u1", "x".repeat(200_000))).toBeNull();
+    expect(await roomForFile(HOSTED, "a0000000-0000-4000-8000-000000000001", "u1", { name: "a", bytes: 20 * MB })).toBeNull();
     expect(asked).not.toHaveBeenCalled();
     vi.stubEnv("APP_URL", "https://markbase.so");
     down = true;
     const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
-    expect(await roomForDocument(HOSTED, "v1", "u1")).toBeNull();
+    expect(await roomForDocument(HOSTED, "a0000000-0000-4000-8000-000000000001", "u1")).toBeNull();
     quiet.mockRestore();
   });
 });

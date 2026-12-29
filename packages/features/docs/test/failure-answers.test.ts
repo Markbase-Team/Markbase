@@ -11,7 +11,7 @@ import { BUSY_ANSWER, UNEXPECTED_ANSWER } from "@markbase/shared/failure";
 
 const DOC = { id: "doc_1", owner_id: "owner_1", content: "# seed\n" };
 const DREAM_PAGE = { id: "page_1", owner_id: "owner_1", content: "# seed\n", is_dream: true };
-const VAULT = { id: "vault_a", name: "Work", owner_id: "owner_1" };
+const VAULT = { id: "a0000000-0000-4000-8000-000000000001", name: "Work", owner_id: "owner_1" };
 const seams = {
   editDocCrdt: vi.fn(),
   readDocCrdt: vi.fn(),
@@ -59,7 +59,7 @@ vi.mock("../src/server", async (importOriginal) => ({
   publishDocument: (id: string) => seams.publishDocument(id),
   deleteVault: (id: string, owner: string) => seams.deleteVault(id, owner),
   convertFolderToVault: (input: object) => seams.convertFolderToVault(input),
-  getVault: async (id: string) => (id === "vault_a" ? VAULT : null),
+  getVault: async (id: string) => (id === "a0000000-0000-4000-8000-000000000001" ? VAULT : null),
 }));
 
 await import("../src/handlers");
@@ -193,7 +193,7 @@ describe("a page the dream wrote", () => {
     error.mockRestore();
   });
 
-  it("says in its owner's words why Start here is not published", async () => {
+  it("says in its owner's words why the index is not published", async () => {
     const { NotForReaders } = await import("../src/server");
     seams.publishDocument.mockRejectedValueOnce(new NotForReaders("Not this one."));
     const res = await call("docs_publish", req("/docs/page_1/publish", { method: "POST" }), { id: "page_1" });
@@ -203,7 +203,7 @@ describe("a page the dream wrote", () => {
 });
 
 describe("docs_deleteVault", () => {
-  const del = () => call("docs_deleteVault", req("/vaults/vault_a", { method: "DELETE" }), { id: "vault_a" });
+  const del = () => call("docs_deleteVault", req("/vaults/a0000000-0000-4000-8000-000000000001", { method: "DELETE" }), { id: "a0000000-0000-4000-8000-000000000001" });
 
   it("a vault that is gone by the time it is deleted is a 404 in the store's words", async () => {
     seams.deleteVault.mockRejectedValueOnce(new Error("Vault not found"));
@@ -222,7 +222,7 @@ describe("docs_deleteVault", () => {
 });
 
 describe("docs_convertFolderToVault", () => {
-  const convert = () => call("docs_convertFolderToVault", req("/vaults/convert", { body: { fromVaultId: "vault_a", folder: "notes", name: "Notes" } }));
+  const convert = () => call("docs_convertFolderToVault", req("/vaults/convert", { body: { fromVaultId: "a0000000-0000-4000-8000-000000000001", folder: "notes", name: "Notes" } }));
 
   it("a vault that is not the caller's, or the root, is a 400 in the store's words", async () => {
     seams.convertFolderToVault.mockRejectedValueOnce(new Error("Vault not found"));

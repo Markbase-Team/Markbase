@@ -391,5 +391,5 @@ export {
 export type { TrashedDoc, VaultTrash } from "./trash";
 export { DREAM_CREDIT_DAYS } from "./dream";
 export type { ConflictChoice, DocConflict, DocConflicts, DocDream, DocOutOfDate, DreamFinding, DreamPageStatus, DreamPageSummary, DreamPassage, DreamRunDetail, DreamCredit, DreamMonth, DreamRuns, DreamRunStatus, DreamRunSummary, DreamSpending, DreamStatus, VaultDream } from "./dream";
-export { DREAM_FOLDER, inDreamFolder, inKnowledge, inPrivate, intoKnowledge, intoPrivate, isPrivate, KNOWLEDGE, knowledgeOnceVault, PRIVATE_FOLDER, START_PATH, type VaultKind } from "./knowledge";
+export { DREAM_FOLDER, inDreamFolder, inKnowledge, inPrivate, intoKnowledge, intoPrivate, isPrivate, KNOWLEDGE, knowledgeOnceVault, PRIVATE_FOLDER, INDEX_NAME, INDEX_PATH, type VaultKind } from "./knowledge";
 export { FIRST_DOC_PATHS, TOUR_DOC_PATH, TOUR_FAQ_TITLE, TOUR_LINK_LINE, TOUR_OUTDATED_LINE } from "./tour";

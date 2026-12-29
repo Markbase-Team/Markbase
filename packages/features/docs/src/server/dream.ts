@@ -11,7 +11,7 @@ import { applyFindings, dropConflictsFor, retrySkippedConflicts } from "./confli
 import { doneWithChanges, forgetOwnChanges, documentsOnList, hasChanges, keepChanges, leftOfChanges, takeAtMost, takeChanges } from "./dream-changes";
 import { deleteDreamPage, documentsToDream, dreamFiles, movedOutOfKnowledge, movedPage, saveDreamPage } from "./dream-files";
 import { memoryWithout } from "./dream-memory";
-import { writeStart } from "./dream-start";
+import { writeIndex } from "./dream-index";
 import { addToRun, endRun, isMonthly, isSecondRun, mayRun, newRunNotes, noteCost, noteDocuments, noteRun, type RunNotes, type RunRefused } from "./dream-runs";
 import { isUuid } from "./dream-source";
 import { listVaultPeople } from "./vault-team";
@@ -367,9 +367,9 @@ async function saveResult(dream: DreamRow, result: MarkdreamResult | MarkdreamAg
   await forgetOwnChanges(dream.vault_id, edited);
   // The findings and pages are saved, and stand without the page that sums them up.
   try {
-    await writeStart(dream.vault_id, agent && result.start ? await startWithout(dream.vault_id, result.start, leaveOut, rewritten) : undefined, agent ? result.missing : undefined);
+    await writeIndex(dream.vault_id, agent && result.start ? await startWithout(dream.vault_id, result.start, leaveOut, rewritten) : undefined, agent ? result.missing : undefined);
   } catch (e) {
-    logFailure("writing Start here", e);
+    logFailure("writing the index", e);
   }
   const memory = agent ? dream.memory : result.memory;
   return { memory: memory && memoryWithout(memory, leaveOut, rewritten, gone) };

@@ -48,6 +48,14 @@ curl -s "$MARKBASE/vaults/$VAULT/pages" -H "$AUTH" | jq
 Findings are where two documents disagree, with the exact passages. Pages
 gather what the vault says about each subject, with sources.
 
+One file of the dream's is special: `__index__.md`, the vault's index. Under
+"Where to look" it says which page or document holds what, so an agent reads it
+first. Above that it lists what needs you. It is never published or shared.
+
+```bash
+curl -s "$MARKBASE/vaults/$VAULT/pages/__index__" -H "$AUTH" | jq -r .page.content
+```
+
 ## What it changes in your documents
 
 A dream corrects outdated text as a tracked change, which you can accept or

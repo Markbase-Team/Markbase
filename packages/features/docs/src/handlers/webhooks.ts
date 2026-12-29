@@ -2,6 +2,7 @@ import { addDocEvents, createWebhook, getVault, getWebhook, isWebhookSource, lin
 import type { WebhookConnection } from "@markbase/shared/docs";
 import { endpoint, selfCheckedEndpoint } from "./define";
 import { json } from "./respond";
+import { vaultNamed } from "./vault-named";
 
 // Webhooks: where a tool tells Markbase what happened, so it lands on the
 // timeline of the documents it is about with the tool's own time. A vault's
@@ -70,8 +71,10 @@ export const createWebhookEndpoint = endpoint({
   if (!isWebhookSource(body.source)) return json({ error: `source is one of ${WEBHOOK_SOURCES.join(", ")}` }, 400);
   const repo = repositoryOf(body, body.source);
   if ("error" in repo) return json({ error: repo.error }, 400);
-  if (!(await userOwnsVault(body.vault_id, a.actor.userId))) return json({ error: "Not your vault" }, 404);
-  const { webhook, secret, created } = await createWebhook({ vaultId: body.vault_id, ownerId: a.actor.userId, source: body.source, repository: repo.repository });
+  const vault = await vaultNamed(body.vault_id, a.actor.userId);
+  if ("error" in vault) return vault.error;
+  if (!(await userOwnsVault(vault.id, a.actor.userId))) return json({ error: "Not your vault" }, 404);
+  const { webhook, secret, created } = await createWebhook({ vaultId: vault.id, ownerId: a.actor.userId, source: body.source, repository: repo.repository });
   return json({ ...shown(req, webhook), secret, created, how: WEBHOOK_ADAPTERS[body.source].howToAuthenticate }, created ? 201 : 200);
 });
 
