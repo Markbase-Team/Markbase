@@ -74,7 +74,7 @@ describe.skipIf(!URL || !KEY)("what a run of the dream reads (live)", () => {
     const other = await setup();
     await begin();
     await other.begin();
-    const paths: [string, object?][] = [["/changes"], ["/files"], ["/used"], ["/search", { query: "text" }], [`/files/${id}`], [`/files/${id}/history`]];
+    const paths: [string, object?][] = [["/changes"], ["/files"], ["/used"], ["/searched"], ["/search", { query: "text" }], [`/files/${id}`], [`/files/${id}/history`]];
     for (const [path, body] of paths) {
       expect((await ask(path, body)).status).toBe(200);
       for (const key of ["", "x", `${vault.id}.wrong`, `${vault.id}.`, `${other.vault.id}.secre`]) expect((await ask(path, body, key)).status).toBe(401);

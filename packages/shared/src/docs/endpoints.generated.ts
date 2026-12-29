@@ -1615,6 +1615,16 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "why": "For Markdream, with the key of its run; a person sees who read a document in its Analytics."
   },
   {
+    "id": "docs_dreamSearched",
+    "method": "GET",
+    "path": "/dream/searched",
+    "capability": null,
+    "scope": "read",
+    "summary": "What agents searched the vault for in the last 30 days",
+    "humanOnly": true,
+    "why": "For Markdream, with the key of its run: the words are kept for the vault's dream alone."
+  },
+  {
     "id": "docs_dreamSearch",
     "method": "POST",
     "path": "/dream/search",

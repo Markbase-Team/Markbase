@@ -1,7 +1,7 @@
-import { answerFailure } from "@markbase/shared/failure";
+import { answerFailure, logFailure } from "@markbase/shared/failure";
 import { secretsMatch } from "@markbase/server/secrets";
 import { dreamSourceUrl } from "@markbase/docs/handlers";
-import { saveEndedDreams, startDueDreams } from "@markbase/docs/server";
+import { forgetOldSearches, saveEndedDreams, startDueDreams } from "@markbase/docs/server";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -26,6 +26,8 @@ export async function GET(request: Request) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
   const now = Date.now();
+  // Also deletes what agents searched for once it was kept long enough. The next call tries again.
+  await forgetOldSearches().catch((e) => logFailure("cron dreams: old searches are not deleted yet", e));
   try {
     const ended = await saveEndedDreams(now + SAVE_MS);
     return Response.json({ ended, due: await startDueDreams(dreamSourceUrl(request), now + START_MS) });

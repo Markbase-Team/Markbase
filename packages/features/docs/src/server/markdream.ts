@@ -87,6 +87,8 @@ export interface MarkdreamAgentResult {
   endedBy: "limit" | "model" | null;
   /** Where to look for what: a line for each topic, with the page or the document it is in. Not given by a program from before there was one. */
   start?: string[];
+  /** What agents searched for and no document answers. Not given when the run did not look. */
+  missing?: string[];
 }
 
 export interface MarkdreamRun {

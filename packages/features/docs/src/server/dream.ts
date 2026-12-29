@@ -367,7 +367,7 @@ async function saveResult(dream: DreamRow, result: MarkdreamResult | MarkdreamAg
   await forgetOwnChanges(dream.vault_id, edited);
   // The findings and pages are saved, and stand without the page that sums them up.
   try {
-    await writeStart(dream.vault_id, agent && result.start ? await startWithout(dream.vault_id, result.start, leaveOut, rewritten) : undefined);
+    await writeStart(dream.vault_id, agent && result.start ? await startWithout(dream.vault_id, result.start, leaveOut, rewritten) : undefined, agent ? result.missing : undefined);
   } catch (e) {
     logFailure("writing Start here", e);
   }

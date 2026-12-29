@@ -9,7 +9,7 @@ export const metadata = pageMetadata({
 
 const CONTENT = `# Privacy Policy
 
-_Last updated: November 19, 2026_
+_Last updated: December 29, 2026_
 
 This Privacy Policy explains how Markbase ("the app", "we") at
 markbase.so handles your information. Markbase is a place for markdown
@@ -61,6 +61,10 @@ your Google account to help you triage email.
   handled under that provider's own privacy policy.
 - If you install Markbase's audit hooks, they record which agent read or wrote
   which file, for a document's Analytics panel.
+- When dreams are on for your account, we keep the words your agents search a
+  personal vault for, and whether anything was found, for 30 days. Only that
+  vault's dream uses them, to show what people look for and what your documents
+  do not answer. We do not keep them for team vaults.
 
 ## Service providers
 
