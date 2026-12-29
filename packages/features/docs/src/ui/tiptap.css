@@ -73,16 +73,22 @@
 
 /* Headings: a little heavier than the text, not much, and closer to what they
    introduce than to what came before. */
+.doc-title,
 .ProseMirror :is(h1, h2, h3, h4) {
   font-weight: 600;
   letter-spacing: -0.012em;
   line-height: 1.3;
 }
+.doc-title,
 .ProseMirror h1 {
   font-size: 1.75rem;
   letter-spacing: -0.022em;
   line-height: 1.2;
   margin: 0 0 0.75rem;
+}
+.doc-title {
+  color: var(--foreground);
+  overflow-wrap: break-word;
 }
 .ProseMirror h2 {
   font-size: 1.25rem;

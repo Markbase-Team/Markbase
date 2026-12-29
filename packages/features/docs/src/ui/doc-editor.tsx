@@ -13,7 +13,7 @@ import {
   useState,
   type ComponentProps,
 } from "react";
-import { EditorContent, useEditor, type Editor } from "@tiptap/react";
+import { EditorContent, useEditor, useEditorState, type Editor } from "@tiptap/react";
 import { BubbleMenu } from "@tiptap/react/menus";
 import { isTextSelection } from "@tiptap/core";
 import { DragHandle } from "@tiptap/extension-drag-handle-react";
@@ -43,6 +43,8 @@ import {
 } from "lucide-react";
 import {
   docExtensions,
+  markdownToDoc,
+  titleAbove,
   SelectAllShortcut,
   quoteAsRead,
   resolveQuoteToRange,
@@ -86,6 +88,7 @@ import type { InlineChangesView } from "./use-inline-changes";
 import { SlashCommand } from "./slash-command";
 import { MentionCommand } from "./mention-command";
 import { useAgentSessions } from "@markbase/ui/use-agent-sessions";
+import { DocTitle } from "./doc-title";
 import { PropertiesPanel } from "./properties-panel";
 import "./tiptap.css";
 import { useLatest } from "@markbase/ui/latest-ref";
@@ -228,6 +231,8 @@ export const DocEditor = forwardRef<
   DocEditorHandle,
   {
     docId: string;
+    /** What the document is called: shown above a text that does not open with a title of its own. */
+    title?: string;
     /** Which vault the doc lives in — media resolves against it (roadmap A6). */
     vaultId?: string | null;
     initialDoc: DocJSON;
@@ -269,6 +274,7 @@ export const DocEditor = forwardRef<
 >(function DocEditor(
   {
     docId,
+    title,
     vaultId,
     initialDoc,
     seedMarkdown,
@@ -737,6 +743,7 @@ export const DocEditor = forwardRef<
         </BubbleMenu>
       )}
       {editor && <PropertiesPanel key={docId} editor={editor} editable={editable} docId={docId} vaultId={vaultId} />}
+      {editor && title && <EditorTitle editor={editor} title={title} seedMarkdown={seedMarkdown} />}
       {editor && editable && (
         <DragHandle
           editor={editor}
@@ -758,6 +765,21 @@ export const DocEditor = forwardRef<
     </div>
   );
 });
+
+/** The title above the text, for as long as the text does not open with one. */
+function EditorTitle({ editor, title, seedMarkdown }: { editor: Editor; title: string; seedMarkdown: string }) {
+  // The editor is empty until the document is there: until then its saved text
+  // says, so that a title does not come and go above one that has its own.
+  const fromSeed = useMemo(() => titleAbove(markdownToDoc(seedMarkdown), title), [seedMarkdown, title]);
+  const shown = useEditorState({ editor, selector: ({ editor: ed }) => (ed.isEmpty ? fromSeed : titleAbove(ed.state.doc, title)) });
+  if (!shown) return null;
+  // The text's own top padding comes after: taken back, so that it follows as after an h1.
+  return (
+    <div className="-mb-2 pt-2 pr-4 pl-6">
+      <DocTitle title={shown} />
+    </div>
+  );
+}
 
 function TB({
   onClick,

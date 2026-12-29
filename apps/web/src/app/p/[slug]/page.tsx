@@ -5,9 +5,10 @@ import { notFound } from "next/navigation";
 import { Download } from "lucide-react";
 import { getPublishedTabs, getUserDisplay, publishedLinks } from "@markbase/docs/server";
 import { markdownToHtml, excerpt } from "@markbase/shared/docs/html";
-import { linkDocImages } from "@markbase/shared/docs";
+import { linkDocImages, markdownToDoc, titleAbove } from "@markbase/shared/docs";
 import { cn } from "@/lib/utils";
 import { SITE_HEADLINE } from "@/lib/seo";
+import { DocTitle } from "@markbase/docs/ui/doc-title";
 import { PublishedTabs } from "@markbase/docs/ui/published-tabs";
 // Reuse the editor's content styling so published pages look identical.
 import "@markbase/docs/ui/tiptap.css";
@@ -65,6 +66,7 @@ export default async function PublishedDocPage({
   const tabs = await Promise.all(data.tabs.map(async (t) => ({
     id: t.id,
     title: t.title,
+    heading: titleAbove(markdownToDoc(t.content), t.title),
     // Vault images point at the one route to a document's images, which signs
     // a URL when asked: cached HTML never holds an expiring link.
     html: markdownToHtml(linkDocImages(t.content, t.id), await publishedLinks(t)),
@@ -101,10 +103,13 @@ export default async function PublishedDocPage({
         {hasTabs ? (
           <PublishedTabs tabs={tabs} />
         ) : (
-          <article
-            className="ProseMirror prose prose-sm max-w-none dark:prose-invert"
-            dangerouslySetInnerHTML={{ __html: tabs[0].html }}
-          />
+          <>
+            {tabs[0].heading && <DocTitle title={tabs[0].heading} />}
+            <article
+              className="ProseMirror prose prose-sm max-w-none dark:prose-invert"
+              dangerouslySetInnerHTML={{ __html: tabs[0].html }}
+            />
+          </>
         )}
         {/* Draws any ```mermaid the server could only emit as source. Covers both
             branches above — tabs render into the same document. */}

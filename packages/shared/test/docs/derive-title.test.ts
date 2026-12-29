@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { deriveTitle, isUntitled, leadingH1, splitFrontmatter } from "../../src/docs/markdown";
+import { deriveTitle, isUntitled, leadingH1, markdownToDoc, splitFrontmatter, titleAbove } from "../../src/docs/markdown";
 
 // A document's title renames its FILE (path-follows-title), so getting this
 // wrong is destructive, not cosmetic. These cases are the ones that actually
@@ -146,5 +146,21 @@ describe("isUntitled — may we name this automatically?", () => {
     expect(isUntitled("TL;DR")).toBe(false);
     expect(isUntitled("Untitled Symphony")).toBe(false);
     expect(isUntitled("0")).toBe(false);
+  });
+});
+
+describe("titleAbove", () => {
+  it.each([
+    ["Dreams are on.\n\n## Decisions\n", "Dream release", "Dream release"],
+    ["## Only you can say\n\n- A\n", "Start here", "Start here"],
+    ["", "Start here", "Start here"],
+    ["# Dream release\n\nDreams are on.\n", "Dream release", null],
+    ["# Another name\n", "Dream release", null],
+    ["---\nstatus: draft\n---\n\n# Dream release\n", "Dream release", null],
+    ["---\ntitle: Prometheus Behind NAT\n---\n\nText.\n", "prometheus-behind-nat", "Prometheus Behind NAT"],
+    ["---\ntitle: 42\n---\n\nText.\n", "notes", "notes"],
+    ["Text.\n", "Untitled", null],
+  ])("of %j called %j is %j", (markdown, title, shown) => {
+    expect(titleAbove(markdownToDoc(markdown), title)).toBe(shown);
   });
 });
