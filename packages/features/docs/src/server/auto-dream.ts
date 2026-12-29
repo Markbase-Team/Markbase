@@ -2,12 +2,12 @@ import { supabase } from "@markbase/server/supabase";
 import { logFailure } from "@markbase/shared/failure";
 import { startDream } from "./dream";
 import { keepChanges } from "./dream-changes";
-import { filesToRead } from "./dream-files";
+import { filesToRead, wentAway } from "./dream-files";
 import { dreamsOnFor, runsOf } from "./dream-runs";
 import { getVault } from "./vaults";
 
 // "Keep this vault organized": a vault whose owner turned it on dreams by
-// itself, at night, when something it may read has changed. It is a dream like
+// itself, at night, when a person added, edited or deleted a document it reads. It is a dream like
 // any other: from the owner's month or credit, and one at a time. While neither
 // has anything left it waits, and goes on when the next month begins.
 
@@ -42,16 +42,19 @@ export async function startDueDreams(url: string, until: number): Promise<{ star
 const CHUNK = 50;
 
 /**
- * Did any of these change in a way a dream would read? Not one in Private, and
- * not one that only the last dream has changed since. A document that went away
- * waits for the next dream.
+ * Did a person add, edit or delete any of these, in what a dream reads? Not one
+ * in Private, not one that only the last dream has changed since, and not a
+ * page of the dream's own: what a person does to one of those is as they want
+ * it, and waits for the next dream.
  */
 async function isNews(vaultId: string, changed: readonly string[]): Promise<boolean> {
   const [last] = await runsOf(vaultId, 1);
   const corrected = new Set<string>(last?.changed_documents);
   for (let i = 0; i < changed.length; i += CHUNK) {
-    const files = await filesToRead(vaultId, changed.slice(i, i + CHUNK));
-    for (const [id, file] of files) if (!corrected.has(id) || !last?.ended_at || Date.parse(file.updated_at) > Date.parse(last.ended_at)) return true;
+    const ids = changed.slice(i, i + CHUNK);
+    const files = await filesToRead(vaultId, ids);
+    for (const [id, file] of files) if (file.pageId === null && (!corrected.has(id) || !last?.ended_at || Date.parse(file.updated_at) > Date.parse(last.ended_at))) return true;
+    if (last && (await wentAway(vaultId, ids.filter((id) => !files.has(id)), last.started_at))) return true;
   }
   return false;
 }

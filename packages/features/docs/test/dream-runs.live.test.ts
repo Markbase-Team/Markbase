@@ -1,4 +1,5 @@
 import { getMarkdown, revisionsOf, setMarkdown } from "@markbase/shared/docs";
+import { randomUUID } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -665,6 +666,55 @@ describe.skipIf(!URL_ || !KEY)("a vault's runs, findings and pages (live)", () =
       await dreams();
       expect(await runOfDream(dev.id)).toBeNull();
     }, 60_000);
+
+    it("starts when a document it reads was added or deleted, and not for what is no document of a person's", async () => {
+      const starts = async (dev: Awaited<ReturnType<typeof developer>>) => {
+        await dreams();
+        const run = await runOfDream(dev.id);
+        if (!run) return false;
+        finish(run, {});
+        runs.get(run)!.cost = 0.01;
+        await dev.read(run);
+        await nextNight(dev.id);
+        return true;
+      };
+      const dev = await dreamer();
+      const add = async (path: string) => {
+        const { data } = await table("documents").insert({ vault_id: dev.id, owner_id: dev.ownerId, title: path, content: "new", path }).select("id").single().throwOnError();
+        return data!.id as string;
+      };
+      const trash = (id: string) => table("documents").update({ deleted_at: new Date().toISOString() }).eq("id", id).throwOnError();
+
+      const added = await add("C.md");
+      expect(await starts(dev)).toBe(true);
+      expect(await starts(dev)).toBe(false);
+      // One that was made and deleted between two dreams was never there for them.
+      await trash(await add("Brief.md"));
+      expect(await starts(dev)).toBe(false);
+      await trash(added);
+      expect(await starts(dev)).toBe(true);
+      expect(await starts(dev)).toBe(false);
+      await trash(await add("Private/E.md"));
+      await table("documents").update({ created_at: new Date(0).toISOString() }).eq("vault_id", dev.id).eq("path", "Private/E.md").throwOnError();
+      expect(await starts(dev)).toBe(false);
+
+      // Its own page: written, changed by a person, deleted.
+      const page = randomUUID();
+      await S.saveDreamPage(dev.id, { id: page, title: "Topic", content: `It is one. [A](${dev.docs.A}): "one"`, path: "Dream/topic.md" });
+      expect(await starts(dev)).toBe(false);
+      await table("documents").update({ content: `By hand. [A](${dev.docs.A}): "one"` }).eq("dream_page_id", page).throwOnError();
+      expect(await starts(dev)).toBe(false);
+
+      // One that a page still quotes was made private, and one that nothing quotes was not read any more.
+      const quiet = await add("D.md");
+      expect(await starts(dev)).toBe(true);
+      await table("documents").update({ path: "Private/D.md" }).eq("id", quiet).throwOnError();
+      expect(await starts(dev)).toBe(false);
+      await table("documents").update({ path: "Private/A.md" }).eq("id", dev.docs.A).throwOnError();
+      expect(await starts(dev)).toBe(true);
+      await S.deleteDreamPage(dev.id, page);
+      expect(await starts(dev)).toBe(false);
+    }, 120_000);
 
     it("does not dream again of what only it corrected, and does after a run that failed or that the model left off", async () => {
       const dev = await dreamer();
