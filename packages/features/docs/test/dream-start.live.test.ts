@@ -88,6 +88,22 @@ describe.skipIf(!URL || !KEY)("what a dream leaves a person with (live)", () => 
     expect((await page())!.text).toBe("Nothing needs you now.");
   }, 60_000);
 
+  it("says many things in one file as one, and leaves those of several files alone", async () => {
+    const { vault, write, apply, page } = await setup();
+    const [plan, note, now] = [await write("Plan", "One. Two. Three. Four."), await write("Note", "Four."), await write("Now", "New.")];
+    const of = (id: string, doc: string, words: string, reason: string) => finding(id, "outdated", reason, [said(doc, words)], [said(now, "New.")]);
+    await apply([of("1", plan, "One.", "One went."), of("2", plan, "Two.", "Two went."), of("4", plan, "Four.", "Four went."), of("5", note, "Four.", "Four went.")]);
+    await D.writeStart(vault.id, []);
+    // Two of its own are two entries.
+    expect((await page())!.text.split("\n").filter((l) => l.startsWith("- "))).toHaveLength(3);
+    await apply([of("3", plan, "Three.", "Three went.")]);
+    await D.writeStart(vault.id);
+    const entries = (await page())!.text.split("\n").filter((l) => l.startsWith("- "));
+    expect(entries).toHaveLength(2);
+    expect(entries.find((l) => l.startsWith(`- 3 things in [Plan](${plan}). The first: `))).toBeDefined();
+    expect(entries.find((l) => l.startsWith("- Four went. In "))).toContain(`[Note](${note})`);
+  }, 60_000);
+
   it("says how many more there are, is not made for nothing, and stays away once deleted", async () => {
     const { vault, write, apply, page } = await setup();
     await D.writeStart(vault.id, []);
