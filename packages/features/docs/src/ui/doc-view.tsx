@@ -608,6 +608,8 @@ export function DocView({
                           else editorHandles.current.delete(t.id);
                         }}
                         docId={t.id}
+                        // Several tabs each have their label above.
+                        title={tabDocs.length > 1 ? undefined : t.title}
                         vaultId={vaultId}
                         initialDoc={t.doc_json}
                         seedMarkdown={t.seedMarkdown}
@@ -746,7 +748,7 @@ export function DocView({
   );
 }
 
-/** Which tab a section is, where several are stacked. A document of one tab has its own title. */
+/** Which tab a section is, where several are stacked. A document of one tab shows its title (DocTitle). */
 function TabLabel({ title }: { title: string }) {
   return <div className="mb-2 pl-6 text-xs font-medium text-muted-foreground">{title || "Untitled"}</div>;
 }

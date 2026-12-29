@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@markbase/ui/utils";
+import { DocTitle } from "./doc-title";
 
 // A published multi-tab doc, styled to match the editor (prose prose-sm +
 // tiptap.css): all tabs stacked in one scroll, with a sticky rail on the RIGHT
@@ -10,7 +11,8 @@ import { cn } from "@markbase/ui/utils";
 export function PublishedTabs({
   tabs,
 }: {
-  tabs: { id: string; title: string; html: string }[];
+  /** `heading`: the title to show above the text, when the text does not open with one. */
+  tabs: { id: string; title: string; heading: string | null; html: string }[];
 }) {
   const [active, setActive] = useState(0);
   const refs = useRef<(HTMLElement | null)[]>([]);
@@ -53,6 +55,7 @@ export function PublishedTabs({
               i > 0 && "mt-14 border-t border-border/60 pt-14"
             )}
           >
+            {t.heading && <DocTitle title={t.heading} />}
             <article
               className="ProseMirror prose prose-sm max-w-none dark:prose-invert"
               dangerouslySetInnerHTML={{ __html: t.html }}

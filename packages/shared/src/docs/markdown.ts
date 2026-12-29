@@ -700,6 +700,22 @@ export function isUntitled(title: string | null | undefined): boolean {
 }
 
 /**
+ * The title to show above a document's text, or null when the text opens with
+ * an h1 and so says it already. Many do not: the dream's pages, and files an
+ * agent or another app wrote. `title` is what the document is called; one the
+ * text declares in its front matter wins, as in deriveTitle.
+ */
+export function titleAbove(doc: Node, title: string): string | null {
+  const first = doc.firstChild;
+  const front = first?.type.name === "frontmatter" ? first : null;
+  const opening = front ? doc.maybeChild(1) : first;
+  if (opening?.type.name === "heading" && opening.attrs.level === 1) return null;
+  const declared = (front?.attrs.data as { title?: unknown } | null | undefined)?.title;
+  const shown = (typeof declared === "string" && declared.trim()) || title.trim();
+  return isUntitled(shown) ? null : shown;
+}
+
+/**
  * An h1 that opens the document, or null. The FIRST non-blank line has to be it:
  * once any other content has appeared, a later heading is a section of the body.
  */

@@ -44,6 +44,7 @@ export {
   deriveTitle,
   isUntitled,
   leadingH1,
+  titleAbove,
   retitleLeadingH1,
   splitFrontmatter,
   withFrontmatterOf,

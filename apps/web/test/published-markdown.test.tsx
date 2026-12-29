@@ -53,6 +53,14 @@ describe("the published page", () => {
   });
 });
 
+describe("the published page's title", () => {
+  it("shows above a text that does not open with it", async () => {
+    const { default: PublishedDocPage } = await import("@/app/p/[slug]/page");
+    const html = renderToStaticMarkup(await PublishedDocPage({ params: Promise.resolve({ slug: "linked" }) }));
+    expect(html.match(/<h1[^>]*>.*?<\/h1>/g)).toEqual(['<h1 class="doc-title">Launch</h1>']);
+  });
+});
+
 describe("the published page's footer", () => {
   it.each([
     ["Jessie", true],
