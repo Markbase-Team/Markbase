@@ -85,7 +85,7 @@ export async function writeIndex(vaultId: string, lines?: readonly string[], mis
   const was = file ? await readDocCrdt(file.id, file.content, getMarkdown) : "";
   const text = await indexText(vaultId, lines ?? linesUnder(was, WHERE), missing ?? linesUnder(was, MISSING).map((l) => l.slice(2)));
   if (!text && !file) return;
-  const saved = await saveDreamPage(vaultId, { id, title: INDEX_NAME, content: text || "Nothing needs you now.", path: INDEX_PATH });
+  const saved = await saveDreamPage(vaultId, { id, title: INDEX_NAME, content: text || "Nothing needs you now.", path: INDEX_PATH, untracked: true });
   // The next dream has nothing to read in it.
   if (saved.outcome !== "trashed") await forgetPage(vaultId, saved.docId);
 }

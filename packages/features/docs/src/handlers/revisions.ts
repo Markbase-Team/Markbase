@@ -1,6 +1,6 @@
 import { answerFailure } from "@markbase/shared/failure";
-import { acceptRevisions, getMarkdown, rejectRevisions, RevisionError, setTracking, textFingerprint } from "@markbase/shared/docs";
-import { editDocCrdt, personOf, readDocCrdt, revisionsAnswer } from "../server";
+import { acceptRevisions, getMarkdown, noteRejected, rejectRevisions, RevisionError, setTracking, textFingerprint } from "@markbase/shared/docs";
+import { asNoNews, editDocCrdt, isByDream, personOf, readDocCrdt, revisionsAnswer } from "../server";
 import { endpoint, type Endpoint } from "./define";
 import { json } from "./respond";
 
@@ -53,13 +53,17 @@ function reviewEndpoint(way: "accept" | "reject"): Endpoint {
     const base = body.base;
     const viewer = await personOf(auth.actor);
     try {
-      const { result } = await editDocCrdt(id, auth.doc.content, { actor: auth.actor }, (doc) => {
-        if (textFingerprint(getMarkdown(doc)) !== base) throw new StaleBase();
+      const settle = async () => (await editDocCrdt(id, auth.doc.content, { actor: auth.actor }, (doc) => {
+        const before = getMarkdown(doc);
+        if (textFingerprint(before) !== base) throw new StaleBase();
         if (accept) acceptRevisions(doc, which, viewer);
         else rejectRevisions(doc, which, viewer);
-        return revisionsAnswer(doc, viewer);
-      });
-      return json(result);
+        const after = getMarkdown(doc);
+        // The next dream does not write it again.
+        if (isByDream(auth.doc)) noteRejected(doc, before, after, new Date().toISOString());
+        return { before, after, answer: revisionsAnswer(doc, viewer) };
+      })).result;
+      return json((isByDream(auth.doc) ? await asNoNews(auth.doc, settle) : await settle()).answer);
     } catch (e) {
       if (e instanceof StaleBase) {
         const now = await readDocCrdt(id, auth.doc.content, (doc) => revisionsAnswer(doc, viewer));
