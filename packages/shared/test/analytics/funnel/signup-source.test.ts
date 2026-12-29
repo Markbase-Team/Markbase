@@ -49,6 +49,12 @@ describe("sourceOfSignup", () => {
     expect(sourceOfSignup(user, cookie)).toBe(kept);
   });
 
+  it("reads a tag in this browser when the account kept none: the link was opened here, and the sign-up was in the Mac app", () => {
+    const user = { user_metadata: { [SIGNUP_SOURCE_COOKIE]: serializeSource(source()) } };
+    expect(sourceOfSignup(user, serializeSource(source("hirey_x")))).toBe(serializeSource(source("hirey_x")));
+    expect(sourceOfSignup(user, undefined)).toBe(serializeSource(source()));
+  });
+
   it("reads the cookie when the account kept nothing, or nothing readable", () => {
     expect(sourceOfSignup({}, cookie)).toBe(cookie);
     expect(sourceOfSignup({ user_metadata: {} }, cookie)).toBe(cookie);

@@ -478,10 +478,10 @@ async function saveRun(dream: DreamRow, runId: string, run: EndedRun | null): Pr
       await addToRun(runId, notes);
     }
     if (!saved) return false;
-    // It did nothing with its list: to the next run, all of it is still new.
-    if (!run?.result) await keepChanges(vaultId);
     const failed = run?.result?.failed.length ?? 0;
     const endedBy = run?.result?.endedBy ?? null;
+    // It did nothing with its list, or the model stopped answering partway: what is left of it is still new, so a vault that dreams by itself goes on with it.
+    if (!run?.result || endedBy === "model") await keepChanges(vaultId);
     // A run with no result and no reason was over so long ago that Markdream let go of it.
     const reason = run?.error ?? (endedBy ? ENDED[endedBy] : failed ? `${failed} ${failed === 1 ? "document" : "documents"} could not be read. The next run tries again.` : run?.result ? null : "What the last run found was not saved in time. Run it again.");
     await endRun(runId, {

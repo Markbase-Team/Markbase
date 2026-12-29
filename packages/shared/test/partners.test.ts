@@ -5,7 +5,7 @@ import { formatRequestAllowance, isPartnerId, partnerOfUtm, PARTNERS } from "../
 
 describe("partners", () => {
   it("knows Hirey and its allowance", () => {
-    expect(PARTNERS.hirey).toEqual({ name: "Hirey", requestAllowance: 5000 });
+    expect(PARTNERS.hirey).toEqual({ name: "Hirey", requestAllowance: 5000, extraDreamCredit: 25 });
     expect(formatRequestAllowance("hirey")).toBe("5,000");
   });
 
@@ -20,6 +20,11 @@ describe("partners", () => {
   it("reads a utm_source in any case, and nothing else", () => {
     expect(partnerOfUtm("hirey")).toBe("hirey");
     expect(partnerOfUtm(" HiRey ")).toBe("hirey");
+    // Its links for one place each.
+    expect(partnerOfUtm("hirey_x")).toBe("hirey");
+    expect(partnerOfUtm("Hirey_communities")).toBe("hirey");
+    expect(partnerOfUtm("hireyx")).toBeNull();
+    expect(partnerOfUtm("x_hirey")).toBeNull();
     expect(partnerOfUtm("reddit")).toBeNull();
     expect(partnerOfUtm("")).toBeNull();
     expect(partnerOfUtm(null)).toBeNull();

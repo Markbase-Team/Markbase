@@ -9,7 +9,7 @@ import { formatRequestAllowance, PARTNERS, type PartnerId } from "@markbase/shar
 // an account the partner sent; only the action beside it differs.
 
 export function partnerPerk(partner: PartnerId): string {
-  return `Get up to ${formatRequestAllowance(partner)} free requests.`;
+  return `Get up to ${formatRequestAllowance(partner)} free requests, and an extra $${PARTNERS[partner].extraDreamCredit} for dreams.`;
 }
 
 export function PartnerBanner({

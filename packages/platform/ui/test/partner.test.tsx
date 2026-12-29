@@ -71,10 +71,10 @@ describe("usePartner", () => {
 
 describe("PartnerBanner", () => {
   it("names the partner and the perk", () => {
-    expect(partnerPerk("hirey")).toBe("Get up to 5,000 free requests.");
+    expect(partnerPerk("hirey")).toBe("Get up to 5,000 free requests, and an extra $25 for dreams.");
     render(<PartnerBanner partner="hirey" action={<a href="/signup">Sign up</a>} className="rounded-lg" />);
     const note = screen.getByRole("note");
-    expect(note.textContent).toBe("For Hirey members: Get up to 5,000 free requests.Sign up");
+    expect(note.textContent).toBe("For Hirey members: Get up to 5,000 free requests, and an extra $25 for dreams.Sign up");
     expect(note.className).toContain("rounded-lg");
     expect(screen.queryByLabelText("Dismiss")).toBeNull();
   });
