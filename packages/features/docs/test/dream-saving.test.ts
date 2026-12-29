@@ -30,7 +30,7 @@ const sendNudges = vi.fn(async () => 1);
 vi.mock("@markbase/server/nudges", () => ({ sendNudges: (...args: []) => sendNudges(...args) }));
 vi.mock("../src/server/vaults", () => ({ getVault: async () => ({ owner_id: "o" }) }));
 vi.mock("../src/server/vault-team", () => ({ listVaultPeople: async () => ["o", "m"] }));
-vi.mock("../src/server/dream-files", () => ({ dreamFiles: async () => new Map(), movedOutOfKnowledge: async () => [] }));
+vi.mock("../src/server/dream-files", () => ({ dreamFiles: async () => new Map(), movedOutOfKnowledge: async () => [], textsKept: async () => [] }));
 
 const { checkDream, startOwnDream, withoutDocuments } = await import("../src/server/dream");
 

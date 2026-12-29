@@ -269,7 +269,7 @@ export {
 } from "./media";
 export { chooseRevival, type RevivalCandidate, type Revival } from "./revive";
 export { pinnedText, pinnedVersion, pinVersion, pinText, publishedMarkdown, behindPublished } from "./publish-pin";
-export { readReview, type ReviewState } from "./review-state";
+export { acceptedTexts, mapAccepted, readReview, readReviewNote, writeReviewNote, type ReviewState } from "./review-state";
 export {
   pendingRevisions,
   acceptRevisions,
@@ -391,5 +391,6 @@ export {
 export type { TrashedDoc, VaultTrash } from "./trash";
 export { DREAM_CREDIT_DAYS } from "./dream";
 export type { ConflictChoice, DocConflict, DocConflicts, DocDream, DocOutOfDate, DreamFinding, DreamPageStatus, DreamPageSummary, DreamPassage, DreamRunDetail, DreamCredit, DreamMonth, DreamRuns, DreamRunStatus, DreamRunSummary, DreamSpending, DreamStatus, VaultDream } from "./dream";
+export { keepRejected, noteRejected, rejectedOn, sourcesOfChange, withoutRejected, type RejectedChange } from "./rejected";
 export { DREAM_FOLDER, inDreamFolder, inKnowledge, inPrivate, intoKnowledge, intoPrivate, isPrivate, KNOWLEDGE, knowledgeOnceVault, PRIVATE_FOLDER, INDEX_NAME, INDEX_PATH, type VaultKind } from "./knowledge";
 export { FIRST_DOC_PATHS, TOUR_DOC_PATH, TOUR_FAQ_TITLE, TOUR_LINK_LINE, TOUR_OUTDATED_LINE } from "./tour";

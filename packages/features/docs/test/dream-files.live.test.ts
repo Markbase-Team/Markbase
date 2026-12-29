@@ -137,19 +137,66 @@ describe.skipIf(!URL || !KEY)("dream files (live)", () => {
       expect(await (await call(H.readDocEndpoint, "GET", person(), id)).text()).toContain("Fact two.");
     });
 
-    it("asks nobody to accept what the dream writes on its own page, on one from before too", async () => {
-      const revisions = async (id: string) => ((await (await call(H.readDocEndpoint, "GET", person(), id)).json()) as { revisions: unknown[] }).revisions;
+    interface Read { doc: { content: string }; revisions: { was: string | null; now: string | null; by: { name: string }[] }[]; revisions_base: string }
+    const read = async (id: string) => (await (await call(H.readDocEndpoint, "GET", person(), id)).json()) as Read;
+    const reject = async (id: string) => void (await call(H.rejectRevisionsEndpoint, "POST", person(), id, { all: true, base: (await read(id)).revisions_base }));
+
+    it("asks a person to accept what it changes on a page, but not the page itself, and dreams on meanwhile", async () => {
       const id = await save(page("w-6"));
+      expect((await read(id)).revisions).toEqual([]);
       await save(page("w-6", "Fact two.\n"));
-      expect(await revisions(id)).toEqual([]);
-      // As pages were written before: the dream's edit waits to be accepted.
-      const { setMarkdown, setTracking } = await import("@markbase/shared/docs");
-      await S.editDocCrdt(id, "", { actor: { kind: "user", userId: owner, name: "Dream" } }, (doc) => setTracking(doc, true));
-      await S.editDocCrdt(id, "", { actor: { kind: "agent", userId: owner, name: "Dream" } }, (doc) => setMarkdown(doc, "Fact three.\n"));
-      expect(await revisions(id)).toHaveLength(1);
-      await save(page("w-6", "Fact four.\n"));
-      expect(await revisions(id)).toEqual([]);
-      expect((await row(id)).content).toBe("Fact four.\n");
+      await save(page("w-6", "Fact three.\n"));
+      // One set of marks, against what was accepted last.
+      expect((await read(id)).revisions).toMatchObject([{ was: "Fact one.", now: "Fact three.", by: [{ name: "Dream" }] }]);
+      await call(H.acceptRevisionsEndpoint, "POST", person(), id, { all: true, base: (await read(id)).revisions_base });
+      expect(await read(id)).toMatchObject({ doc: { content: "Fact three.\n" }, revisions: [] });
+    });
+
+    it("asks on a page from when nobody was asked, and not where a person turned it off since", async () => {
+      const { setTracking } = await import("@markbase/shared/docs");
+      const off = (id: string) => S.editDocCrdt(id, "", { actor: { kind: "user", userId: owner, name: "Ann" } }, (doc) => setTracking(doc, false));
+      const id = await save(page("w-7"));
+      await off(id);
+      await save(page("w-7", "Fact two.\n"));
+      expect((await read(id)).revisions).toMatchObject([{ was: "Fact one.", now: "Fact two." }]);
+      await off(id);
+      await save(page("w-7", "Fact two.\n\nFact four.\n"));
+      expect((await read(id)).revisions).toHaveLength(1);
+      // The index is nobody's to accept.
+      const index = await S.saveDreamPage(vault, { ...page("w-8"), untracked: true });
+      await S.saveDreamPage(vault, { ...page("w-8", "Fact two.\n"), untracked: true });
+      expect((await read((index as { docId: string }).docId)).revisions).toEqual([]);
+    });
+
+    it("does not write again what a person rejected, until a document it rests on changes", async () => {
+      const source = await create(person(), { title: "Prices", content: "It costs 12.\n" });
+      const [old, now, more] = ["- It costs 9.", `- It costs 12. [Prices](${source}): "costs 12"`, "- Seats are free."];
+      const text = (...lines: string[]) => `${lines.join("\n")}\n`;
+      const id = await save(page("w-9", text(old)));
+      await save(page("w-9", text(now)));
+      await reject(id);
+      expect((await read(id)).doc.content).toBe(text(old));
+      const again = `- It costs 12 now. [Prices](${source}): "costs 12"`;
+      await save(page("w-9", text(again, more)));
+      expect((await read(id)).doc.content).toBe(text(old, more));
+      await call(H.editDocEndpoint, "POST", person(), source, { quote: "It costs 12.", insert: "It costs 12, for good." });
+      await save(page("w-9", text(again, more)));
+      expect((await read(id)).doc.content).toBe(text(again, more));
+    });
+
+    it("keeps nothing of a document made private, in what was accepted or rejected either", async () => {
+      const { acceptedTexts, getMarkdown, rejectedOn } = await import("@markbase/shared/docs");
+      const [open, secret] = ["Open fact.", "Secret fact."];
+      const without = (t: string) => t.split("\n").filter((l) => !l.includes("Secret")).join("\n");
+      const id = await save(page("w-10", `- ${open}\n- ${secret}\n`));
+      await save(page("w-10", `- ${open}\n- ${secret}\n- Secret two.\n`));
+      await reject(id);
+      await save(page("w-10", `- ${open}\n`));
+      await S.saveDreamPage(vault, { ...page("w-10", `- ${open}\n`), clean: without });
+      const kept = await S.readDocCrdt(id, "", (doc) => [getMarkdown(doc), ...acceptedTexts(doc), JSON.stringify(rejectedOn(doc))].join("\n"));
+      expect(kept).toContain(open);
+      expect(kept).not.toContain("Secret");
+      expect((await read(id)).revisions).toEqual([]);
     });
 
     it("cannot change or delete a person's document, even with its id, title and path", async () => {

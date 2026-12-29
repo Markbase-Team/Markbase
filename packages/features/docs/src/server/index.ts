@@ -179,7 +179,7 @@ export { indexDocProperties } from "./properties";
 export { queryDocuments } from "./query-documents";
 export { findSavedView, listSavedViews, saveView, type SavedView, type SavedViewEntry } from "./saved-views";
 export { textAndChange } from "./doc-history";
-export { deleteDreamPage, docDreamOf, filesToRead, hiddenFromTeam, editAsDream, isByDream, livePages, saveDreamPage, type DreamEdit, type DreamPage, type SavedDreamPage } from "./dream-files";
+export { asNoNews, deleteDreamPage, docDreamOf, filesToRead, hiddenFromTeam, editAsDream, isByDream, livePages, saveDreamPage, type DreamEdit, type DreamPage, type SavedDreamPage } from "./dream-files";
 export { revisionsAnswer, unconfirmedOf, type RevisionsAnswer, type Unconfirmed } from "./revisions";
 export { restoreFromTrash, trashOf } from "./trash";
 export { checkDream, endDreamOf, isAutomatic, saveEndedDreams, saveOwnDream, setAutomatic, startDream, startOwnDream, stopDream, vaultOfReadKey, type StartRefused } from "./dream";

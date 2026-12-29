@@ -1,6 +1,6 @@
 import { supabase } from "@markbase/server/supabase";
 import { logFailure } from "@markbase/shared/failure";
-import { FIRST_DOC_PATHS, INDEX_PATH, acceptRevisions, applyAnchoredEdit, checkpoint, getMarkdown, inKnowledge, inPrivate, isPrivate, readReview, setMarkdown, setTracking, splitFrontmatter, threeWayMerge, versionCount, withFrontmatterOf, type AnchoredEdit, type VaultKind } from "@markbase/shared/docs";
+import { acceptedTexts, FIRST_DOC_PATHS, INDEX_PATH, applyAnchoredEdit, checkpoint, getMarkdown, inKnowledge, inPrivate, isPrivate, keepRejected, mapAccepted, readReview, readReviewNote, rejectedOn, setMarkdown, setTracking, sourcesOfChange, splitFrontmatter, threeWayMerge, versionCount, withFrontmatterOf, withoutRejected, writeReviewNote, type AnchoredEdit, type RejectedChange, type VaultKind } from "@markbase/shared/docs";
 import { collapseToPrimary } from "@markbase/shared/docs/tab-group";
 import type { Actor } from "./auth";
 import { editDocCrdt, readDocCrdt } from "./doc-crdt";
@@ -16,7 +16,8 @@ import { getVault } from "./vaults";
 // is in it.
 // What it may do depends on whose document it is:
 //
-// - Its own files: anything. A result names a page of the dream's, never a
+// - Its own files: anything. What it changes on one waits for a person to
+//   accept or reject, except on the vault's index. A result names a page of the dream's, never a
 //   document, and its file is looked up among the ones the dream made, so
 //   there is no way to name any other.
 // - A document a person or their agent made, in Knowledge: change a
@@ -44,6 +45,8 @@ export interface DreamPage {
    * `old`: the text is from before the run. Null when nothing else is left.
    */
   clean?: (text: string, old: boolean) => string | null;
+  /** Nobody is asked to accept what changes: the vault's index. */
+  untracked?: boolean;
 }
 
 /** Rows read at a time: they carry their text. */
@@ -246,7 +249,30 @@ export async function dreamFile(vaultId: string, pageId: string): Promise<(Docum
 export const movedPage = (slug: string) => `This page moved to [[${slug}]].`;
 export const isMovedPage = (text: string) => /^This page moved to \[\[[^\]]+\]\]\.$/.test(text.trim());
 
-/** Write a page to its file, made the first time. */
+/** From here on what the dream changes on this page is a revision. Pages were kept without for a while; one a person turned off since stays off. */
+function trackPage(doc: Parameters<typeof setTracking>[0]): void {
+  if (readReviewNote(doc, "tracked") !== null) return;
+  if (versionCount(doc) === 0) checkpoint(doc, {});
+  if (readReview(doc)?.tracking === false) setTracking(doc, true);
+  writeReviewNote(doc, "tracked", "yes");
+}
+
+/** Of what people rejected on a page, what still stands: nothing the change rests on has changed since. */
+async function stillRejected(rejected: readonly RejectedChange[]): Promise<RejectedChange[]> {
+  const sources = [...new Set(rejected.flatMap(sourcesOfChange))];
+  if (sources.length === 0) return [...rejected];
+  const { data, error } = await supabase.schema("docs").from("documents").select("id, updated_at").in("id", sources);
+  if (error) throw error;
+  const changed = new Map(data.map((d) => [d.id as string, Date.parse(d.updated_at)]));
+  return rejected.filter((r) => sourcesOfChange(r).every((id) => (changed.get(id) ?? 0) <= Date.parse(r.at)));
+}
+
+/** Everything a page's file keeps of what was on it: its text, what was accepted of it, and what was rejected. */
+export async function textsKept(file: Pick<DocumentRow, "id" | "content">): Promise<string[]> {
+  return readDocCrdt(file.id, file.content, (doc) => [getMarkdown(doc), ...acceptedTexts(doc), ...rejectedOn(doc).flatMap((r) => [r.was ?? "", r.now ?? ""])]);
+}
+
+/** Write a page to its file, made the first time. What changes on one that is there waits for a person to accept or reject. */
 export async function saveDreamPage(vaultId: string, page: DreamPage): Promise<SavedDreamPage> {
   const file = await dreamFile(vaultId, page.id);
   if (file?.deleted_at) return { outcome: "trashed" };
@@ -271,20 +297,23 @@ export async function saveDreamPage(vaultId: string, page: DreamPage): Promise<S
   if (renamed) await renameDocument(file.id, page.title);
   if (moved) await setDocumentPath(file.id, page.path);
   // Where a person and the dream changed the same lines, the person's stand: the next run is sent them.
+  const rejected = await stillRejected(await readDocCrdt(file.id, file.content, rejectedOn));
   const next = (now: string) => {
-    if (page.base === undefined) return page.content;
-    const merged = threeWayMerge(page.base, now, page.content);
-    const text = merged.conflict ? now : merged.text;
-    return page.clean ? (page.clean(text, merged.conflict) ?? page.content) : text;
+    const merged = page.base === undefined ? { conflict: false, text: page.content } : threeWayMerge(page.base, now, page.content);
+    const text = merged.conflict ? now : withoutRejected(now, merged.text, rejected);
+    return page.clean ? (page.clean(text, merged.conflict || text !== merged.text) ?? page.content) : text;
   };
-  const edited = await readDocCrdt(file.id, file.content, (doc) => next(getMarkdown(doc)) !== getMarkdown(doc));
+  const clean = (text: string) => page.clean?.(text, true) ?? "";
+  const hides = page.clean !== undefined && (await textsKept(file)).some((text) => clean(text) !== text);
+  const edited = hides || (await readDocCrdt(file.id, file.content, (doc) => next(getMarkdown(doc)) !== getMarkdown(doc)));
   if (edited) {
     await editDocCrdt(file.id, file.content, { actor: dream(file.owner_id) }, (doc) => {
       const text = next(getMarkdown(doc));
-      // The page is the dream's own, so nobody has to accept what it writes there. One from before this has edits that wait.
-      if (readReview(doc)?.tracking !== false) {
-        acceptRevisions(doc, "all", null);
-        setTracking(doc, false);
+      if (page.untracked) setTracking(doc, false);
+      else trackPage(doc);
+      if (hides) {
+        mapAccepted(doc, clean);
+        keepRejected(doc, rejectedOn(doc).filter((r) => [r.was, r.now].every((t) => t === null || clean(t) === t)));
       }
       setMarkdown(doc, text);
     });
@@ -319,13 +348,30 @@ class Refused extends Error {
   }
 }
 
+/** Make an edit the next run need not hear of: the document stays where it was on its list, unless a person changed it too. `edit` answers the text before and after. */
+export async function asNoNews<T extends { before: string; after: string }>(row: DocumentRow, edit: () => Promise<T>): Promise<T> {
+  const vaultId = row.vault_id;
+  const listed = vaultId && (await listedAt(vaultId, row.id));
+  const made = await edit();
+  if (!vaultId || !listed || made.before !== row.content) return made;
+  try {
+    await forgetOwnEdit(vaultId, row.id, listed, async () => {
+      const now = await getDocument(row.id);
+      return now?.content === made.after && now.title === row.title && now.path === row.path;
+    });
+  } catch (e) {
+    // The edit is made. At worst the next run reads the document once more.
+    logFailure("taking an edit off the dream's list", e);
+  }
+  return made;
+}
+
 /** Change a passage of a person's document. It takes effect at once and stays a revision until someone accepts or rejects it. `label` names the version in its history. The next run is not told of it, unless a person changed the document too. */
 export async function editAsDream(vaultId: string, docId: string, edit: AnchoredEdit, label?: string): Promise<DreamEdit> {
   const row = await getDocument(docId);
   if (!row || row.vault_id !== vaultId || row.is_dream || isTurfWar(docId) || !inKnowledge((await placesInDatabase([row])).get(docId)!.path, await kindOf(vaultId))) return "not_found";
-  const listed = await listedAt(vaultId, docId);
   try {
-    const { result: text } = await editDocCrdt(docId, row.content, { actor: dream(row.owner_id), ...(label && { label }) }, (doc) => {
+    await asNoNews(row, async () => (await editDocCrdt(docId, row.content, { actor: dream(row.owner_id), ...(label && { label }) }, (doc) => {
       // A document's first version is never a revision, so the text as it was must be one before the dream's.
       if (versionCount(doc) === 0) checkpoint(doc, {});
       if (readReview(doc)?.tracking === false) throw new Refused("not_tracked");
@@ -340,18 +386,7 @@ export async function editAsDream(vaultId: string, docId: string, edit: Anchored
       if (withFrontmatterOf(after, before) !== after) throw new Refused("not_tracked");
       if (!splitFrontmatter(after).body.trim()) throw new Refused("empties");
       return { before, after };
-    });
-    if (listed && text.before === row.content) {
-      try {
-        await forgetOwnEdit(vaultId, docId, listed, async () => {
-          const now = await getDocument(docId);
-          return now?.content === text.after && now.title === row.title && now.path === row.path;
-        });
-      } catch (e) {
-        // The correction is made. At worst the next run reads the document once more.
-        logFailure("taking the dream's own correction off its list", e);
-      }
-    }
+    })).result);
     await nudgeDocText(docId);
     return "edited";
   } catch (e) {

@@ -9,7 +9,7 @@ import { linesOf } from "@markbase/shared/docs/markdown";
 import { readDocCrdt } from "./doc-crdt";
 import { applyFindings, dropConflictsFor, retrySkippedConflicts } from "./conflicts";
 import { doneWithChanges, forgetOwnChanges, documentsOnList, hasChanges, keepChanges, leftOfChanges, takeAtMost, takeChanges } from "./dream-changes";
-import { deleteDreamPage, documentsToDream, dreamFiles, movedOutOfKnowledge, movedPage, saveDreamPage } from "./dream-files";
+import { deleteDreamPage, documentsToDream, dreamFiles, movedOutOfKnowledge, movedPage, saveDreamPage, textsKept } from "./dream-files";
 import { memoryWithout } from "./dream-memory";
 import { writeIndex } from "./dream-index";
 import { addToRun, endRun, isMonthly, isSecondRun, mayRun, newRunNotes, noteCost, noteDocuments, noteRun, type RunNotes, type RunRefused } from "./dream-runs";
@@ -317,8 +317,8 @@ async function savePages(vaultId: string, pages: readonly MarkdreamPage[], leave
   if (leaveOut.length > 0) {
     for (const [id, file] of files) {
       if (changed.has(id) || file.deleted_at) continue;
-      const text = await readDocCrdt(file.id, file.content, getMarkdown);
-      if (withoutDocuments(text, leaveOut, fresh) !== text) await save(id, file.title, file.path ?? posix.join(DREAM_FOLDER, `${file.title}.md`), text, text);
+      const [text, ...kept] = await textsKept(file);
+      if (withoutDocuments(text, leaveOut, fresh) !== text || kept.some((t) => withoutDocuments(t, leaveOut) !== t)) await save(id, file.title, file.path ?? posix.join(DREAM_FOLDER, `${file.title}.md`), text, text);
     }
   }
   return { rewritten, gone };
@@ -357,7 +357,7 @@ async function saveResult(dream: DreamRow, result: MarkdreamResult | MarkdreamAg
   // A run takes a while: a document it read may have been made private since. One
   // made private before it is not in its pages, but a person's edit may have kept its words.
   const agent = "done" in result;
-  const knew = agent ? citedIn([...result.pages.flatMap((p) => (p.status === "live" ? [p.text] : [])), ...[...(await dreamFiles(dream.vault_id)).values()].map((f) => f.content)]) : documentsIn(result.memory);
+  const knew = agent ? citedIn([...result.pages.flatMap((p) => (p.status === "live" ? [p.text] : [])), ...(await Promise.all([...(await dreamFiles(dream.vault_id)).values()].map(textsKept))).flat()]) : documentsIn(result.memory);
   const leaveOut = await madePrivate(dream.vault_id, [...knew, ...documentsIn(dream.memory)]);
   if (leaveOut.length > 0) await dropConflictsFor(dream.vault_id, leaveOut);
   const read = new Set(knew);

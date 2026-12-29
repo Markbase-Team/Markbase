@@ -3,7 +3,7 @@
 //   Y.Doc
 //   ├── "source"   : Y.Text   the markdown, every edit in it at once
 //   ├── "versions" : Y.Array  who wrote what, when
-//   └── "review"   : Y.Map    { accepted, since, tracking, "typist:<name>": { accepted, since } }
+//   └── "review"   : Y.Map    { accepted, since, tracking, "typist:<name>": { accepted, since }, "note:<key>" }
 //
 // An edit takes effect at once, like any edit. What makes it a revision is
 // that the text differs from `accepted`, block by block, until someone accepts
@@ -71,6 +71,19 @@ export function writeReview(doc: Y.Doc, patch: Partial<ReviewState>): void {
 
 function writeTypist(doc: Y.Doc, name: string, own: AcceptedText): void {
   reviewMap(doc).set(TYPIST + name, own);
+}
+
+/** Something else that has to travel with the review: what was rejected on a page of the dream's (rejected.ts). */
+export const readReviewNote = (doc: Y.Doc, key: string): string | null => {
+  const note = reviewMap(doc).get(`note:${key}`);
+  return typeof note === "string" ? note : null;
+};
+export const writeReviewNote = (doc: Y.Doc, key: string, note: string): void => void reviewMap(doc).set(`note:${key}`, note);
+
+/** Every accepted text: the shared one, and each person's own. */
+export function acceptedTexts(doc: Y.Doc): string[] {
+  const review = readReview(doc);
+  return review ? [review.accepted, ...[...readTypists(doc).values()].map((own) => own.accepted)] : [];
 }
 
 /** Change every accepted text the same way: the shared one, and each person's own. */
