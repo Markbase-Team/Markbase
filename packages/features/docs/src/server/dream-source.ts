@@ -3,6 +3,7 @@ import { supabase } from "@markbase/server/supabase";
 import { acceptedMarkdown, archiveRanges, getMarkdown, inDreamFolder, inKnowledge, versionCount, versionText, type DocEvent } from "@markbase/shared/docs";
 import { linesOf } from "@markbase/shared/docs/markdown";
 import { readDocWithArchive } from "./doc-crdt";
+import { daysOpened } from "./doc-reads";
 import { takenChanges } from "./dream-changes";
 import { conflictsOf, saidToHold } from "./conflicts";
 import { dreamFile, dreamPages, filesToRead, isMovedPage, movedOutOfKnowledge, stillInKnowledge } from "./dream-files";
@@ -67,6 +68,9 @@ const PAGE = 200;
 /** Most files a search answers with. */
 export const MOST_FOUND = 50;
 const OPENS = 300;
+/** How far back it counts what agents opened, and how many of them a run is told. */
+const USED_DAYS = 30;
+const MOST_USED = 10;
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 export const isUuid = (text: string) => UUID.test(text);
 
@@ -136,6 +140,23 @@ export async function searchDreamSource(vaultId: string, text: string, kind: "do
     found.push(...(await entriesOf(vaultId, ids)).values());
     if (found.length >= limit || ids.length < PAGE) return found.slice(0, limit);
   }
+}
+
+/** The documents agents opened on the most days of the last month, the most used first: what a reader most likely comes for. */
+export async function dreamSourceUsed(vaultId: string): Promise<(DreamSourceEntry & { days: number })[]> {
+  const files = new Map<string, DreamSourceEntry>();
+  for (let after: string | null = null; ; ) {
+    const part = await dreamSourceFiles(vaultId, null, after);
+    for (const file of part.files) if (file.kind === "document") files.set(file.id, file);
+    if (part.next === null) break;
+    after = part.next;
+  }
+  const days = await daysOpened([...files.keys()], new Date(Date.now() - USED_DAYS * 86_400_000));
+  return [...days]
+    .filter(([, n]) => n > 1)
+    .sort(([a, m], [b, n]) => n - m || a.localeCompare(b))
+    .slice(0, MOST_USED)
+    .map(([id, n]) => ({ ...files.get(id)!, days: n }));
 }
 
 /** Why a file cannot be read: a person deleted it, or it is not for the run any more. */

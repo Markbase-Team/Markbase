@@ -1,8 +1,8 @@
-import { answerFailure } from "@markbase/shared/failure";
+import { answerFailure, logFailure } from "@markbase/shared/failure";
 import type { Json } from "@markbase/shared/json";
 import { accountOf, type DocDream, type VaultDream } from "@markbase/shared/docs";
 import { instanceUrlOf } from "@markbase/server/instance-url";
-import { checkDream, docDreamOf, dreamsOnFor, dreamSourceChanges, dreamSourceFiles, dreamSourceHistory, dreamSourcePages, hasDream, isUuid, MOST_FOUND, OwnRunError, readDreamSource, readOwnRun, saveOwnDream, searchDreamSource, startDream, vaultOfReadKey } from "../server";
+import { checkDream, docDreamOf, dreamsOnFor, dreamSourceChanges, dreamSourceFiles, dreamSourceHistory, dreamSourcePages, dreamSourceUsed, hasDream, isUuid, MOST_FOUND, OwnRunError, readDreamSource, readOwnRun, saveOwnDream, searchDreamSource, startDream, vaultOfReadKey } from "../server";
 import { endpoint, selfCheckedEndpoint } from "./define";
 import { dreamSourceUrl, noDream, refusal } from "./dream-runs";
 import { json } from "./respond";
@@ -149,6 +149,23 @@ export const dreamFilesEndpoint = selfCheckedEndpoint({
   const after = query.get("after");
   if (after !== null && !isUuid(after)) return badCursor();
   return json(await dreamSourceFiles(vaultId, query.get("folder"), after));
+});
+
+// GET — what agents open most: which topics matter to whoever reads the pages.
+export const dreamUsedEndpoint = selfCheckedEndpoint({
+  id: "docs_dreamUsed",
+  method: "GET",
+  path: "/dream/used",
+  capability: null,
+  scope: "read",
+  summary: "The documents agents opened on the most days of the last month",
+  humanOnly: true,
+  why: "For Markdream, with the key of its run; a person sees who read a document in its Analytics.",
+}, RUN_ONLY, async (req) => {
+  const vaultId = await vaultRead(req);
+  if (!vaultId) return noKey();
+  // A run goes on without it: it only says what comes first.
+  return json({ files: await dreamSourceUsed(vaultId).catch((e) => (logFailure("docs_dreamUsed", e), [])) });
 });
 
 // POST — the files closest to some words. A body, so that no text of a document is in a URL.
