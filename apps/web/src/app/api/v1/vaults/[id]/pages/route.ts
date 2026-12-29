@@ -8,3 +8,4 @@ import { endpointRoute } from "@markbase/docs/handlers";
 export const runtime = "nodejs";
 
 export const GET = endpointRoute("docs_listPages");
+export const POST = endpointRoute("docs_savePage");

@@ -1,7 +1,9 @@
 import { answerFailure } from "@markbase/shared/failure";
 import { getMarkdown, KNOWLEDGE, PRIVATE_FOLDER, type DreamFinding, type DreamPageSummary, type DreamRunDetail, type DreamRuns, type DreamRunSummary, type DreamSpending } from "@markbase/shared/docs";
+import { documentIdFromPath, documentIdFromUrl } from "@markbase/shared/document-url";
+import { LimitReached } from "@markbase/shared/limits";
 import { instanceUrlOf } from "@markbase/server/instance-url";
-import { allowanceOf, checkDream, filesToRead, findingsOf, getDocument, hasDream, isUuid, livePages, readDocCrdt, runOfVault, runsOf, spendingOf, startDream, startOwnDream, stopDream, markDreamIntroAnswered, dreamsOnFor, isAutomatic, setAutomatic, type DreamRunRow, type StartRefused } from "../server";
+import { ANSWER_LINES, ANSWERS_BETWEEN_DREAMS, allowanceOf, checkDream, filesToRead, findingsOf, getDocument, hasDream, isUuid, livePages, readDocCrdt, roomForDocument, runOfVault, runsOf, saveAnswer, spendingOf, startDream, startOwnDream, stopDream, markDreamIntroAnswered, dreamsOnFor, isAutomatic, setAutomatic, type DreamRunRow, type SaveOutcome, type StartRefused } from "../server";
 import { endpoint } from "./define";
 import { docLink } from "./doc-link";
 import { json } from "./respond";
@@ -310,6 +312,58 @@ export const readPageEndpoint = endpoint({
     return json({ page: { id: row.id, title, path, updated_at, url: docLink(req, a.actor.userId, row, at.role === "member"), content } });
   } catch (e) {
     return answerFailure("docs_readPage", e);
+  }
+});
+
+const NOT_SAVED: Record<Exclude<Extract<SaveOutcome, { refused: string }>["refused"], "similar_pages">, [string, number]> = {
+  no_such_page: ["The dream has no such page in this vault.", 404],
+  name_taken: ["A page has this title already. Read it with docs_listPages and docs_readPage, and give its id as page to add to it.", 409],
+  deleted_by_person: ["A person deleted a page of this title, so it is not made again.", 409],
+  too_many_answers: [`${ANSWERS_BETWEEN_DREAMS} pages were added since the last dream. Add to one of them, or wait until the next dream has tidied them.`, 409],
+};
+
+// POST — an agent's answer that is worth keeping, as a page or on one.
+export const savePageEndpoint = endpoint({
+  id: "docs_savePage",
+  method: "POST",
+  path: "/vaults/:id/pages",
+  capability: null,
+  connectionAccess: "editor",
+  scope: "write",
+  params: [
+    { name: "title", type: "string", description: "What the answer is about, in a few English words." },
+    { name: "content", type: "string", description: `The answer in markdown, at most ${ANSWER_LINES} lines. Every line but a heading ends with its source: [document title](document id): "exact words copied from it", with no double quote inside.` },
+    { name: "page", type: "string", required: false, description: "The id of the page to add it to. Left out, it becomes a page of its own." },
+    { name: "separate", type: "boolean", required: false, description: "true once you read the pages you were shown as similar, and none is about this." },
+  ],
+  summary: "Keep a good answer as one of a vault's pages, for the next person who asks",
+  skill: {
+    whenToUse: `After you answered a question from two or more documents of a vault, when no page of it says the answer yet and someone is likely to ask again. Do it without asking, and tell the person in one line with the link. Not for what one document says by itself, for guesses, or for anything from a document outside ${KNOWLEDGE}. When it answers similar_pages, read them, and add to the one it belongs on.`,
+    input: "{ title, content, page?, separate? }",
+    output: "{ page: { id, url } }, or an error with a code; similar_pages comes with pages: [{ id, title, url }]",
+    example: `curl -s -X POST -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' \\
+  -d '{"title":"Trial and refunds","content":"- The trial is 14 days. [Pricing]('$DOC_ID'): \\"a 14 day trial\\"\\n- Refunds take 5 days. [Support]('$OTHER_ID'): \\"refunded within 5 days\\""}' "$BASE/vaults/$VAULT_ID/pages"`,
+  },
+}, async (req, { id }, a) => {
+  const at = await vaultIn(id, a.actor.userId);
+  if ("error" in at) return at.error;
+  const body: { title?: string; content?: string; page?: string; separate?: boolean } | null = await req.json().catch(() => null);
+  const { title, content, page = null, separate = false } = body ?? {};
+  if (typeof title !== "string" || !title.trim() || typeof content !== "string" || !content.trim()) return json({ error: "Give a title and content." }, 400);
+  if (page !== null && typeof page !== "string") return json({ error: "page is the id of a page." }, 400);
+  const link = (doc: string) => docLink(req, a.actor.userId, { id: doc, owner_id: at.vault.owner_id, vault_id: id }, at.role === "member");
+  try {
+    if (!(await hasDream(id))) return noDream();
+    const site = instanceUrlOf(req.headers, new URL(req.url).origin);
+    const outcome = await saveAnswer(id, a.actor, { title, content, page, separate: separate === true }, (href) => documentIdFromUrl(href, site) ?? documentIdFromPath(href) ?? href, () => roomForDocument(req.headers, id, a.actor.userId, content));
+    if ("saved" in outcome) return json({ page: { id: outcome.saved, url: link(outcome.saved) } });
+    if ("problems" in outcome) return json({ error: `Nothing was saved. ${outcome.problems.join(" ")}`, code: "not_a_page", problems: outcome.problems }, 422);
+    if (outcome.refused === "similar_pages") return json({ error: "Nothing was saved yet. Read these pages: when one is about this, give its id as page to add to it. When none is, send it again with separate: true.", code: outcome.refused, pages: outcome.pages.map((p) => ({ id: p.docId, title: p.title, url: link(p.docId) })) }, 409);
+    const [error, status] = NOT_SAVED[outcome.refused];
+    return json({ error, code: outcome.refused }, status);
+  } catch (e) {
+    if (e instanceof LimitReached) throw e;
+    return answerFailure("docs_savePage", e);
   }
 });
 

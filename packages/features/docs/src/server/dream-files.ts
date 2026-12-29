@@ -35,6 +35,8 @@ export interface DreamPage {
   content: string;
   /** Where the file goes in the vault. */
   path: string;
+  /** Who made it, when it was not the dream: an agent that saved an answer. */
+  by?: Actor;
   /** The file's text the dream worked from. Given one, what a person changed since is kept. */
   base?: string;
   /**
@@ -250,7 +252,7 @@ export async function saveDreamPage(vaultId: string, page: DreamPage): Promise<S
       title: page.title,
       content: page.content,
       owner_id: vault.owner_id,
-      by: dream(vault.owner_id),
+      by: page.by ?? dream(vault.owner_id),
       path: page.path,
       vault_id: vaultId,
       dream_page_id: page.id,

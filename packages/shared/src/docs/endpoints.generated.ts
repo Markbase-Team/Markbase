@@ -1459,6 +1459,45 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     }
   },
   {
+    "id": "docs_savePage",
+    "method": "POST",
+    "path": "/vaults/:id/pages",
+    "capability": null,
+    "connectionAccess": "editor",
+    "scope": "write",
+    "params": [
+      {
+        "name": "title",
+        "type": "string",
+        "description": "What the answer is about, in a few English words."
+      },
+      {
+        "name": "content",
+        "type": "string",
+        "description": "The answer in markdown, at most 40 lines. Every line but a heading ends with its source: [document title](document id): \"exact words copied from it\", with no double quote inside."
+      },
+      {
+        "name": "page",
+        "type": "string",
+        "required": false,
+        "description": "The id of the page to add it to. Left out, it becomes a page of its own."
+      },
+      {
+        "name": "separate",
+        "type": "boolean",
+        "required": false,
+        "description": "true once you read the pages you were shown as similar, and none is about this."
+      }
+    ],
+    "summary": "Keep a good answer as one of a vault's pages, for the next person who asks",
+    "skill": {
+      "whenToUse": "After you answered a question from two or more documents of a vault, when no page of it says the answer yet and someone is likely to ask again. Do it without asking, and tell the person in one line with the link. Not for what one document says by itself, for guesses, or for anything from a document outside Knowledge. When it answers similar_pages, read them, and add to the one it belongs on.",
+      "input": "{ title, content, page?, separate? }",
+      "output": "{ page: { id, url } }, or an error with a code; similar_pages comes with pages: [{ id, title, url }]",
+      "example": "curl -s -X POST -H \"$AUTH\" -H \"$CLIENT\" -H 'content-type: application/json' \\\n  -d '{\"title\":\"Trial and refunds\",\"content\":\"- The trial is 14 days. [Pricing]('$DOC_ID'): \\\"a 14 day trial\\\"\\n- Refunds take 5 days. [Support]('$OTHER_ID'): \\\"refunded within 5 days\\\"\"}' \"$BASE/vaults/$VAULT_ID/pages\""
+    }
+  },
+  {
     "id": "docs_readDreamSpending",
     "method": "GET",
     "path": "/me/dream-credit",
