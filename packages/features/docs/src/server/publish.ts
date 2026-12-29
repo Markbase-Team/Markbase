@@ -3,6 +3,7 @@ import {
   behindPublished,
   acceptedMarkdown,
   checkpoint,
+  getMarkdown,
   recordEdits,
   unrecordedEdits,
   archivedCount,
@@ -16,14 +17,18 @@ import {
   type VersionMeta,
 } from "@markbase/shared/docs";
 import { docResolver, wikiRefsIn, type LinkableDoc } from "@markbase/shared/docs/doc-links";
+import { dreamForReaders } from "@markbase/shared/docs/dream-reader";
 import type { PageLinks } from "@markbase/shared/docs/html";
 import type { Actor } from "./auth";
 import { shownTo } from "./doc-images";
+import { isByDream, isFileOf } from "./dream-files";
+import { startPageId } from "./dream-start";
 import { withVersion } from "./version-archive";
 import { editDocCrdt, personOf, readDocCrdt, versionCredit } from "./doc-crdt";
 import { getDocument, type DocumentRow } from "./documents";
 
 const db = () => supabase.schema("docs");
+const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 function slugify(s: string): string {
   const base = s
@@ -44,6 +49,9 @@ function slugify(s: string): string {
 export function publicSlug(title: string, docId: string): string {
   return `${slugify(title)}-${docId.slice(0, 8)}`;
 }
+
+/** A document that is not for readers outside. The message is for its owner. */
+export class NotForReaders extends Error {}
 
 /** The label a version gets when publishing records it. */
 const PUBLISHED_LABEL = "Published";
@@ -98,6 +106,7 @@ export async function publishDocument(
 ): Promise<{ slug: string; version: number }> {
   const doc = await getDocument(docId);
   if (!doc) throw new Error("Document not found");
+  if (isStartPage(doc)) throw new NotForReaders("Start here lists what needs you, so it can\u2019t be published.");
 
   const pinned = await pinPublished(docId, doc.content, by, version);
   const { data: siblings } = await db()
@@ -183,12 +192,19 @@ function liveMarkdown(docId: string, rowContent: string | null): Promise<string>
   return readDocCrdt(docId, rowContent ?? "", publishedMarkdown);
 }
 
+/** The same, without what only the vault's own people may read of a page the dream wrote. */
+async function shownMarkdown(d: TabRow): Promise<string> {
+  const text = await liveMarkdown(d.id, d.content);
+  return isByDream(d) && d.vault_id ? (await forReaders(text, d.vault_id)).text : text;
+}
+
 interface TabRow {
   id: string;
   title: string;
   content: string | null;
   path?: string | null;
   vault_id?: string | null;
+  is_dream?: boolean;
 }
 
 /** One tab of a published document, with where it sits so its images resolve. */
@@ -203,11 +219,15 @@ export interface PublishedTab {
 
 /** Where the `[[wiki links]]` of a published tab lead: to pages of its vault that are published too. A stranger learns nothing of the others. */
 export async function publishedLinks(tab: Pick<PublishedTab, "content" | "vaultId">): Promise<PageLinks> {
-  if (!tab.vaultId || wikiRefsIn(tab.content).length === 0) return () => null;
+  return tab.vaultId && wikiRefsIn(tab.content).length > 0 ? publishedIn(tab.vaultId) : () => null;
+}
+
+/** Where the published documents of a vault are read, by any name a link may have for them. */
+async function publishedIn(vaultId: string): Promise<PageLinks> {
   const { data, error } = await db()
     .from("documents")
     .select("id, title, path, public_slug")
-    .eq("vault_id", tab.vaultId)
+    .eq("vault_id", vaultId)
     .not("published_at", "is", null)
     .not("public_slug", "is", null)
     .is("deleted_at", null)
@@ -218,6 +238,24 @@ export async function publishedLinks(tab: Pick<PublishedTab, "content" | "vaultI
     const page = resolve(target);
     return page && { title: page.title, href: `/p/${encodeURIComponent(page.public_slug)}` };
   };
+}
+
+const isStartPage = (doc: DocumentRow): boolean => !!doc.vault_id && isFileOf(doc, startPageId(doc.vault_id));
+
+/** A page the dream wrote, for whoever has only its public address: it quotes documents they may not open. */
+async function forReaders(markdown: string, vaultId: string) {
+  const published = await publishedIn(vaultId);
+  return dreamForReaders(markdown, (target) => published(target)?.href ?? null);
+}
+
+/** The documents a dream page rests on that are not published: what it says of them, whoever reads the page will know. */
+export async function unpublishedSources(doc: DocumentRow): Promise<{ id: string; title: string }[]> {
+  if (!isByDream(doc) || !doc.vault_id) return [];
+  const { unpublished } = await forReaders(await readDocCrdt(doc.id, doc.content ?? "", getMarkdown), doc.vault_id);
+  if (unpublished.length === 0) return [];
+  const { data, error } = await db().from("documents").select("id, title").eq("vault_id", doc.vault_id).is("deleted_at", null).in("id", unpublished.filter((id) => UUID.test(id))).order("title");
+  if (error) throw error;
+  return data as { id: string; title: string }[];
 }
 
 // A published doc plus all tabs in its group (ordered left→right), so the public
@@ -232,18 +270,18 @@ export async function getPublishedTabs(slug: string): Promise<{
   if (!doc) return null;
   const { data } = await db()
     .from("documents")
-    .select("id, title, content, position, path, vault_id")
+    .select("id, title, content, position, path, vault_id, is_dream")
     .eq("tab_group_id", doc.tab_group_id)
     .order("position", { ascending: true });
   const rows = (data ?? []) as TabRow[];
   const sources: TabRow[] = rows.length
     ? rows
-    : [{ id: doc.id, title: doc.title, content: doc.content, path: doc.path, vault_id: doc.vault_id }];
+    : [doc];
   const tabs = await Promise.all(
     sources.map(async (d) => ({
       id: d.id,
       title: d.title,
-      content: await liveMarkdown(d.id, d.content),
+      content: await shownMarkdown(d),
       path: d.path ?? null,
       vaultId: d.vault_id ?? null,
     }))

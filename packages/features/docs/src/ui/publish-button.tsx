@@ -51,6 +51,8 @@ export interface PublishStatus {
   behind?: boolean;
   /** Every version, oldest first. Absent until the status has been fetched. */
   versions?: PublishVersion[];
+  /** Documents that are not published, which this page of the dream rests on. */
+  unpublished_sources?: { id: string; title: string }[];
 }
 
 /** Publish state and the things that change it. Owner-only. */
@@ -209,6 +211,31 @@ function VersionPicker({ publish }: { publish: PublishControl }) {
   );
 }
 
+/** How many documents are named. The page itself lists them all, line by line. */
+const SOURCES_NAMED = 5;
+
+/** Said before a page of the dream is published: its quotes stay private, but what it says from them does not. */
+export function UnpublishedSources({ sources }: { sources: readonly { id: string; title: string }[] }) {
+  if (sources.length === 0) return null;
+  const more = sources.length - SOURCES_NAMED;
+  return (
+    <div className="rounded-lg border bg-muted px-3 py-2.5 text-xs leading-relaxed text-muted-foreground">
+      <p className="text-foreground">
+        This page draws on {sources.length === 1 ? "a document that isn’t" : `${sources.length} documents that aren’t`} published.
+      </p>
+      <p>Readers won’t see names or quotes, but they will read what the page says. Check it first.</p>
+      <ul className="mt-1.5 list-disc pl-4">
+        {sources.slice(0, SOURCES_NAMED).map((s) => (
+          <li key={s.id} className="truncate">
+            {s.title || "Untitled"}
+          </li>
+        ))}
+      </ul>
+      {more > 0 && <p>and {more} more</p>}
+    </div>
+  );
+}
+
 /** Publish, choose the version that is public, copy the URL, unpublish. */
 export function PublishDialog({
   open,
@@ -233,6 +260,8 @@ export function PublishDialog({
           <DialogTitle>Publish to web</DialogTitle>
           <DialogDescription>Turn this doc into a public page anyone, and any agent, can read.</DialogDescription>
         </DialogHeader>
+
+        <UnpublishedSources sources={status.unpublished_sources ?? []} />
 
         {status.published && status.url ? (
           <div className="flex min-w-0 flex-col gap-3">

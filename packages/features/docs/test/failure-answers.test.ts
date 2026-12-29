@@ -10,6 +10,7 @@ import { BUSY_ANSWER, UNEXPECTED_ANSWER } from "@markbase/shared/failure";
 // faked at the seams the handlers call it through.
 
 const DOC = { id: "doc_1", owner_id: "owner_1", content: "# seed\n" };
+const DREAM_PAGE = { id: "page_1", owner_id: "owner_1", content: "# seed\n", is_dream: true };
 const VAULT = { id: "vault_a", name: "Work", owner_id: "owner_1" };
 const seams = {
   editDocCrdt: vi.fn(),
@@ -25,7 +26,7 @@ const seams = {
 // answer for all of its own.
 vi.mock("../src/server/documents", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/server/documents")>()),
-  getDocument: async (id: string) => (id === "doc_1" ? DOC : null),
+  getDocument: async (id: string) => [DOC, DREAM_PAGE].find((d) => d.id === id) ?? null,
   mirrorDocContent: async () => undefined,
 }));
 vi.mock("../src/server/links", async (importOriginal) => ({
@@ -181,6 +182,22 @@ describe("docs_publish", () => {
     const res = await publish();
     expect([res.status, await res.json()]).toEqual([500, SERVER]);
     expect(error).toHaveBeenCalledWith(`[docs_publish] ${DOWN.message}`, DOWN);
+    error.mockRestore();
+  });
+});
+
+describe("a page the dream wrote", () => {
+  it("gets no share link, which would show its quotes of other documents", async () => {
+    const res = await call("docs_createLink", req("/docs/page_1/links", { body: { mode: "guest", capability: "viewer" } }), { id: "page_1" });
+    expect([res.status, await res.json()]).toEqual([409, { error: expect.stringContaining("Publish it to web instead") }]);
+    error.mockRestore();
+  });
+
+  it("says in its owner's words why Start here is not published", async () => {
+    const { NotForReaders } = await import("../src/server");
+    seams.publishDocument.mockRejectedValueOnce(new NotForReaders("Not this one."));
+    const res = await call("docs_publish", req("/docs/page_1/publish", { method: "POST" }), { id: "page_1" });
+    expect([res.status, await res.json()]).toEqual([409, { error: "Not this one." }]);
     error.mockRestore();
   });
 });

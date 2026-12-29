@@ -4,11 +4,13 @@ import {
   deleteDocument,
   getDocument,
   listTabs,
+  NotForReaders,
   publishDocument,
   publishVersions,
   reorderTabs,
   roomForDocument,
   unpublishDocument,
+  unpublishedSources,
 } from "../server";
 import { endpoint } from "./define";
 import { json } from "./respond";
@@ -108,7 +110,7 @@ const publicUrl = (req: Request, slug: string): string =>
 async function publishAnswer(req: Request, id: string): Promise<Response> {
   const doc = await getDocument(id);
   const published = Boolean(doc?.published_at);
-  const versions = await publishVersions(id, doc?.content ?? null);
+  const [versions, unpublished] = await Promise.all([publishVersions(id, doc?.content ?? null), doc ? unpublishedSources(doc) : []]);
   return json({
     published,
     url: published && doc?.public_slug ? publicUrl(req, doc.public_slug) : null,
@@ -116,6 +118,8 @@ async function publishAnswer(req: Request, id: string): Promise<Response> {
     version: published ? versions.version : null,
     behind: published && versions.behind,
     versions: versions.versions,
+    // A page the dream wrote rests on documents its readers may not open.
+    ...(unpublished.length > 0 && { unpublished_sources: unpublished }),
   });
 }
 
@@ -159,6 +163,7 @@ export const publishEndpoint = endpoint({
   try {
     await publishDocument(id, auth.actor, body.version);
   } catch (e) {
+    if (e instanceof NotForReaders) return json({ error: e.message }, 409);
     // A document that is gone, or a version that does not exist, is the
     // caller's to know; anything else is the server's.
     return answerFailure("docs_publish", e, { expected: { matching: /not found|^No version/i, status: 400 } });
