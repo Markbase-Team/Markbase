@@ -923,12 +923,14 @@ describe("one definition for every shared helper", () => {
  *
  * What is not a Tailwind class in a component may still write it: the
  * Electron app's own pages and icon (apps/app), the published-page template
- * (its HTML has no theme), the script that draws the social image, and a
+ * (its HTML has no theme), the script that draws the social image, the
+ * route that draws the pictures of /boss (no theme there either), and a
  * board's stored default colour (data).
  */
 const LIME_ALLOWED = [
   "apps/app/",
   "apps/web/scripts/og-image.ts",
+  "apps/web/src/app/boss/image/route.tsx",
   "packages/shared/src/docs/apps/page.ts",
   "packages/features/attention/src/server/attention.ts",
   "packages/features/attention/src/ui/attention-view.tsx",
