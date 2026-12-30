@@ -61,6 +61,7 @@ export {
 } from "./asset-upload";
 export { applySteps } from "./steps";
 export { quoteAsRead, quoteRangeIn, resolveQuoteToRange, docText, caretText, posToCaretOffset, caretOffsetToPos } from "./anchors";
+export { offsetForShownQuote, shownRangeIn } from "./shown-quote";
 export { mapPositionThroughEdit, mapSelectionThroughEdit } from "./selection";
 export {
   anchoredEditToSteps,
