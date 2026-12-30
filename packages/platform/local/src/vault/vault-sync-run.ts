@@ -997,6 +997,8 @@ export async function startVaultSync(opts: VaultSyncOptions): Promise<() => Prom
   // no telling a new file from an existing document, so that case still needs the
   // cloud.
   let startedOffline = false;
+  // What the last run left, read before this one writes its own: see retireGone.
+  const leftBehind = !shared && opts.vaultId ? readVaultIndex(dir) : null;
   let docs: DocSummary[];
   try {
     docs = await fetchDocs(true);
@@ -1379,10 +1381,37 @@ export async function startVaultSync(opts: VaultSyncOptions): Promise<() => Prom
     }
   };
 
+  /**
+   * Retire the files of documents that went away while nothing was watching.
+   *
+   * A running daemon sees a document leave the list and moves its file to
+   * .trash. One that was not running finds a file no document claims, which
+   * looks just like a new one: it was adopted, and the server brought the
+   * deleted document back. The last run's index tells them apart.
+   *
+   * Only a file nobody touched since: the same file (its inode) with the text
+   * both sides last agreed on. One that was edited, or that left and came back
+   * (a git branch switch), is somebody's work and is adopted as before.
+   */
+  const retireGone = (): void => {
+    if (!leftBehind || leftBehind.vaultId !== opts.vaultId) return;
+    const listed = new Set(lastDocs.map((d) => d.id));
+    for (const e of leftBehind.docs) {
+      if (listed.has(e.id) || manager.has(e.file) || manager.claimedBy(e.file) !== null) continue;
+      if (ignore.ignores(e.file) || foreignVault(e.file)) continue;
+      const text = fs.read(e.file);
+      if (text === null || text !== baseStore.load(e.id)) continue;
+      if (e.ino !== undefined && e.ino !== inodeOf(e.file)) continue;
+      fs.trash(e.file);
+      log(`${e.file} left this vault while nothing was watching — moved to .trash`);
+    }
+  };
+
   // Adopt any pre-existing local files that aren't documents yet (the watcher
   // ignores files already present at startup, so do this once up front) — but
   // never swallow a vault that's sitting inside ours.
   const adoptUntracked = async (report: boolean): Promise<void> => {
+    retireGone();
     const toSweep = listMarkdown(dir, ignore);
     let swept = 0;
     for (const path of toSweep) {

@@ -233,6 +233,7 @@ export const createDocEndpoint = endpoint({
       path: body.path,
       content: body.content ?? "",
     });
+    if (revived === "dream") return json({ error: "The dream removed this page. Its file is only on this computer now." }, 410);
     if (revived) return json({ doc: { ...(viaMcp(req) ? forAgent(revived.doc) : revived.doc), url: docLink(req, a.actor.userId, revived.doc) }, revived: revived.by }, 200);
   }
 

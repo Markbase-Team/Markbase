@@ -464,31 +464,6 @@ export async function deleteDocument(id: string): Promise<void> {
   if (error) throw error;
 }
 
-/**
- * Recently trashed documents in a vault — the candidates a returning file could
- * be. Ordered newest first, and capped, because this runs when a file appears
- * and a file appearing must stay cheap.
- */
-export async function listTrashedInVault(
-  vaultId: string,
-  /** Whose: nobody may bring back what someone else wrote. */
-  ownerId: string,
-  since: Date,
-  limit = 40
-): Promise<Array<{ id: string; path: string | null; deleted_at: string }>> {
-  const { data, error } = await db()
-    .from("documents")
-    .select("id,path,deleted_at")
-    .eq("vault_id", vaultId)
-    .eq("owner_id", ownerId)
-    .not("deleted_at", "is", null)
-    .gte("deleted_at", since.toISOString())
-    .order("deleted_at", { ascending: false })
-    .limit(limit);
-  if (error) throw error;
-  return (data ?? []) as Array<{ id: string; path: string | null; deleted_at: string }>;
-}
-
 /** Bring a trashed document back. */
 export async function restoreDocument(id: string): Promise<void> {
   const { error } = await db()

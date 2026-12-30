@@ -159,6 +159,15 @@ describe("POST /docs by the vault's owner", () => {
     expect((await res.json()).doc).toHaveProperty("content_head");
   });
 
+  it("makes no document of a file whose page the dream removed", async () => {
+    reviveForFile.mockResolvedValue("dream");
+    const res = await docsHandler.POST(
+      post(OWNER, { content: "# Page\n", path: "dream/page.md", vault_id: "a0000000-0000-4000-8000-000000000001", adopt: true })
+    );
+    expect(res.status).toBe(410);
+    expect(createDocument).not.toHaveBeenCalled();
+  });
+
   it("still tries to revive a returning file on the adopt path", async () => {
     reviveForFile.mockResolvedValue({ doc: { id: "doc_old", owner_id: "owner_1", vault_id: "a0000000-0000-4000-8000-000000000001" }, by: "content" });
     const res = await docsHandler.POST(

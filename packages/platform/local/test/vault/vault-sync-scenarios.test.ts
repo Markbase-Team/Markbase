@@ -824,6 +824,75 @@ const waitMs = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, m
 // Listing a vault's media used to sign a download URL for every asset on every
 // pass — the same 40 images ~450 times an hour each on 2026-09-13. The list is
 // for diffing; a URL is only needed for a file the folder is missing.
+// On 2026-12-30 five pages a dream had taken away came back when the app was
+// opened: their files were still here, and were adopted as new.
+describe("scenario 4b — a document deleted in the cloud while nothing was watching", () => {
+  async function stoppedWith(...paths: string[]) {
+    const v = await vault();
+    for (const p of ["Kept.md", ...paths]) v.cloud.createViaApi(p, `# ${p}\n`);
+    await v.start();
+    await waitFor(() => paths.every((p) => v.read(p) !== null));
+    await stops.pop()?.();
+    return v;
+  }
+
+  it("leaves the folder at the next start, for .trash, and does not come back", async () => {
+    const v = await stoppedWith("Doomed.md");
+    v.cloud.deleteInCloud("Doomed.md");
+    await v.start();
+    await settle();
+    expect(v.read("Doomed.md")).toBeNull();
+    expect(readFileSync(join(v.dir, ".trash", "Doomed.md"), "utf8")).toContain("Doomed");
+    expect(v.read("Kept.md")).toContain("Kept");
+    expect(v.cloud.adoptCalls).toEqual([]);
+  });
+
+  it("does the same after a start without the cloud, once it answers", async () => {
+    const v = await stoppedWith("Doomed.md");
+    v.cloud.deleteInCloud("Doomed.md");
+    const list = v.cloud.list;
+    let offline = true;
+    v.cloud.list = async (c) => {
+      if (offline) throw new Error("network is down");
+      return list(c);
+    };
+    await v.start();
+    await settle();
+    expect(v.read("Doomed.md")).toContain("Doomed");
+    offline = false;
+    await waitFor(() => v.read("Doomed.md") === null);
+    await settle();
+    expect(v.cloud.adoptCalls).toEqual([]);
+  });
+
+  it("keeps a file that was edited meanwhile, one that is new, and one made again at the same place", async () => {
+    const v = await stoppedWith("Edited.md", "Again.md");
+    v.cloud.deleteInCloud("Edited.md");
+    v.cloud.deleteInCloud("Again.md");
+    writeFileSync(join(v.dir, "Edited.md"), "# Edited.md\n\nMore of mine.\n");
+    writeFileSync(join(v.dir, "New.md"), "# New\n");
+    // Another file with the same text, as a git branch switch leaves it.
+    writeFileSync(join(v.dir, "tmp"), readFileSync(join(v.dir, "Again.md")));
+    renameSync(join(v.dir, "tmp"), join(v.dir, "Again.md"));
+    await v.start();
+    await settle();
+    expect(v.cloud.adopted.sort()).toEqual(["Again.md", "Edited.md", "New.md"]);
+  });
+
+  it("leaves alone a file the vault's rules now ignore, and a place another document has taken", async () => {
+    const v = await stoppedWith("Ignored.md", "Taken.md");
+    v.cloud.deleteInCloud("Ignored.md");
+    v.cloud.deleteInCloud("Taken.md");
+    v.cloud.createViaApi("Taken.md", "# Taken.md\n");
+    writeFileSync(join(v.dir, ".markbaseignore"), "Ignored.md\n");
+    await v.start();
+    await settle();
+    expect(v.read("Ignored.md")).toContain("Ignored");
+    expect(v.read("Taken.md")).toContain("Taken");
+    expect(v.cloud.adoptCalls).toEqual([]);
+  });
+});
+
 describe("scenario 7b — media is listed cheaply", () => {
   it("lists without signed URLs, and revalidates instead of refetching", async () => {
     const v = await vault();
