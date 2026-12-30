@@ -15,6 +15,9 @@ const md = MarkdownIt({ html: false, linkify: true, typographer: true })
   .use(wikiEmbedPlugin)
   .use(markbaseRules);
 
+/** Text, safe to put in HTML or in a quoted attribute. */
+export const escapeHtml: (text: string) => string = md.utils.escapeHtml;
+
 // A ```mermaid fence becomes a placeholder carrying its source, for the client to
 // draw. It cannot be drawn here: mermaid measures text to lay a diagram out, so
 // it needs a DOM, and a server component has none. Emitting the source in a
@@ -25,7 +28,7 @@ md.renderer.rules.fence = (tokens, idx, options, env, self) => {
   const token = tokens[idx];
   if ((token.info ?? "").trim().toLowerCase() === "mermaid") {
     // Escaped: this is published content, and it lands in innerHTML.
-    return `<pre class="mermaid-source">${md.utils.escapeHtml(token.content)}</pre>\n`;
+    return `<pre class="mermaid-source">${escapeHtml(token.content)}</pre>\n`;
   }
   return fence
     ? fence(tokens, idx, options, env, self)
@@ -44,7 +47,7 @@ md.renderer.rules.image = (tokens, idx, options, env, self) => {
   if (!isVideoSrc(src)) {
     return image(tokens, idx, options, env, self);
   }
-  const esc = md.utils.escapeHtml;
+  const esc = escapeHtml;
   const attrs = videoPlayerAttrs({ src, alt: token.content, title: token.attrGet("title") })
     .map(([name, value]) => (value === true ? name : `${name}="${esc(value)}"`))
     .join(" ");
@@ -118,7 +121,7 @@ md.renderer.rules.task_box = (tokens, idx) =>
 // Obsidian's `![[diagram.png|300]]`: a picture (or a player) at its size.
 md.renderer.rules[WIKI_EMBED_TOKEN] = (tokens, idx) => {
   const token = tokens[idx];
-  const esc = md.utils.escapeHtml;
+  const esc = escapeHtml;
   const src = token.attrGet("src") as string;
   const width = Number(token.attrGet("width")) || null;
   const height = Number(token.attrGet("height")) || null;

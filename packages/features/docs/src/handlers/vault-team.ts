@@ -1,6 +1,7 @@
 import { isJsonObject, type Json, type JsonObject } from "@markbase/shared/json";
 import { inviteUrl } from "@markbase/shared/document-url";
 import { instanceUrlOf } from "@markbase/server/instance-url";
+import { isRefusedEmail } from "@markbase/server/signup-domains";
 import {
   acceptVaultInvite,
   checkDream,
@@ -8,6 +9,7 @@ import {
   inviteAddress,
   inviteToVault,
   listVaultInvites,
+  mailInvite,
   makePersonalVault,
   makeTeamVault,
   removeFromVault,
@@ -67,7 +69,8 @@ export const vaultPeopleEndpoint = endpoint({
 
 // POST { email, share? } — invite someone. The first invite makes a personal
 // vault a team's, so it must say what to share: [{ id, path }], with the path
-// each had when the owner chose. Nothing else becomes readable.
+// each had when the owner chose. Nothing else becomes readable. `emailed` says
+// whether the invite was mailed to them; when not, its link is the owner's to send.
 export const inviteToVaultEndpoint = endpoint({
   id: "docs_inviteToVault",
   method: "POST",
@@ -88,6 +91,7 @@ export const inviteToVaultEndpoint = endpoint({
   const body = await bodyOf(req);
   const email = typeof body.email === "string" ? inviteAddress(body.email) : "";
   if (!/^[^\s@]+@[^\s@]+$/.test(email)) return json({ error: "That is not an email address." }, 400);
+  if (await isRefusedEmail(email)) return json({ error: "Temporary email addresses cannot be invited. Use their regular one." }, 400);
   const people = await describeVaultPeople(own.vault);
   if (people.some((p) => p.email && inviteAddress(p.email) === email)) return json({ error: "They are in this vault already." }, 409);
 
@@ -98,7 +102,9 @@ export const inviteToVaultEndpoint = endpoint({
     if (await hasDream(id)) await checkDream(id);
     if (!(await makeTeamVault(own.vault, choices))) return json({ error: "The dream is running. Invite them when it has finished." }, 409);
   }
-  return json({ invite: linkTo(req, await inviteToVault(id, email, a.actor.userId)) }, 201);
+  const made = await inviteToVault(id, email, a.actor.userId);
+  const invite = linkTo(req, made);
+  return json({ invite, emailed: await mailInvite(made, own.vault.name, a.actor.userId, invite.url) }, 201);
 });
 
 // DELETE — take an invite back: its link stops working.

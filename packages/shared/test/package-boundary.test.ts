@@ -870,6 +870,16 @@ const ONE_DEFINITION: { what: string; home: string; copy: RegExp }[] = [
     home: "packages/features/docs/src/server/search-vault.ts",
     copy: /["'`]search_vault["'`]/,
   },
+  {
+    what: "sending an email",
+    home: "packages/platform/server/src/mail.ts",
+    copy: /api\.sendgrid\.com|SENDGRID_API_KEY|\bMAIL_FROM\b/,
+  },
+  {
+    what: "whether an address is a temporary one",
+    home: "packages/platform/server/src/signup-domains.ts",
+    copy: /["'`]refuse_disposable_signup["'`]/,
+  },
 ];
 
 function dependsOnShared(dir: string): boolean {
@@ -923,7 +933,7 @@ describe("one definition for every shared helper", () => {
  *
  * What is not a Tailwind class in a component may still write it: the
  * Electron app's own pages and icon (apps/app), the published-page template
- * (its HTML has no theme), the script that draws the social image, and a
+ * and the invite email (their HTML has no theme), the script that draws the social image, and a
  * board's stored default colour (data).
  */
 const LIME_ALLOWED = [
@@ -932,6 +942,7 @@ const LIME_ALLOWED = [
   "packages/shared/src/docs/apps/page.ts",
   "packages/features/attention/src/server/attention.ts",
   "packages/features/attention/src/ui/attention-view.tsx",
+  "packages/features/docs/src/server/vault-invite-mail.ts",
 ];
 
 describe("the brand's lime has one definition", () => {
