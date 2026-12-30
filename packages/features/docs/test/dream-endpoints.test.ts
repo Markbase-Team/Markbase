@@ -16,6 +16,8 @@ const startOwnDream = vi.fn();
 const spendingOf = vi.fn();
 const markDreamIntroAnswered = vi.fn();
 const saveOwnDream = vi.fn();
+const draftTemplate = vi.fn<(userId: string, name: string, words: string) => Promise<object>>();
+vi.mock("../src/server/template-draft", () => ({ DRAFT_WORDS: 2000, draftTemplate: (userId: string, name: string, words: string) => draftTemplate(userId, name, words) }));
 const setDocumentPath = vi.fn(async () => {});
 const convertFolderToVault = vi.fn(async () => ({ vault: VAULT, moved: 1 }));
 
@@ -64,6 +66,7 @@ vi.mock("@markbase/server/db/agent-sessions", async (importOriginal) => ({
 const { vaultDreamEndpoint, startDreamEndpoint, docDreamEndpoint, dreamDoneEndpoint, dreamResultEndpoint } = await import("../src/handlers/dream");
 const { answerIntroEndpoint, listFindingsEndpoint, listPagesEndpoint, listRunsEndpoint, readPageEndpoint, readRunEndpoint, readSpendingEndpoint, startOwnRunEndpoint, startRunEndpoint, stopRunEndpoint, setDreamSettingsEndpoint } = await import("../src/handlers/dream-runs");
 const { createDocEndpoint, renameDocEndpoint } = await import("../src/handlers/documents");
+const { draftTemplateEndpoint } = await import("../src/handlers/template-draft");
 const { convertFolderToVaultEndpoint } = await import("../src/handlers/vaults");
 
 const PERSON: Caller = { via: "session", ownerId: "owner_1", email: "o@example.com" };
@@ -99,6 +102,19 @@ describe("the calls everyone runs a dream with", () => {
     }
     startDream.mockRejectedValue(new MarkdreamError(500, "down", null));
     expect((await call(startRunEndpoint, PERSON, "a0000000-0000-4000-8000-000000000001")).status).toBe(502);
+  });
+
+  it("drafts a template from a description, for whoever is in the vault", async () => {
+    const draft = (body: object, caller = PERSON) => call(draftTemplateEndpoint, caller, VAULT.id, JSON.stringify(body));
+    draftTemplate.mockReset().mockResolvedValueOnce({ content: "## Who" }).mockResolvedValueOnce({ refused: "too_many_today" }).mockResolvedValueOnce({ refused: "no_answer" }).mockRejectedValueOnce(new Error("select: timeout"));
+    const asked = { name: " Customers ", words: "Who we talked to." };
+    expect(await draft(asked)).toEqual({ status: 200, body: { content: "## Who" } });
+    expect(draftTemplate).toHaveBeenCalledWith("owner_1", "Customers", "Who we talked to.");
+    expect([(await draft(asked)).status, (await draft(asked)).status, (await draft(asked)).status]).toEqual([429, 502, 500]);
+    expect([(await draft({ name: "A" })).status, (await draft({ ...asked, words: "a".repeat(2001) })).status, (await draft(asked, OTHER)).status]).toEqual([400, 400, 403]);
+    configured = false;
+    expect((await draft(asked)).status).toBe(404);
+    expect(draftTemplate).toHaveBeenCalledTimes(4);
   });
 
   it("says when there is none on this instance", async () => {

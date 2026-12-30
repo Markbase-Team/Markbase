@@ -1778,6 +1778,31 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "why": "For the markdream command, with the key of its run."
   },
   {
+    "id": "docs_draftTemplate",
+    "method": "POST",
+    "path": "/vaults/:id/template-drafts",
+    "capability": null,
+    "connectionAccess": "editor",
+    "scope": "write",
+    "params": [
+      {
+        "name": "name",
+        "type": "string",
+        "required": true,
+        "description": "What the file is called."
+      },
+      {
+        "name": "words",
+        "type": "string",
+        "required": true,
+        "description": "What it should keep, in plain words, at most 2000 characters."
+      }
+    ],
+    "summary": "Draft a template for a vault's dream from a description",
+    "humanOnly": true,
+    "why": "It asks a model on the instance's account. An agent writes a template itself, as an ordinary file."
+  },
+  {
     "id": "docs_showChanges",
     "method": "GET",
     "path": "/docs/changes",

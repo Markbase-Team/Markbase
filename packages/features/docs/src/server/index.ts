@@ -189,6 +189,7 @@ export { checkDream, endDreamOf, isAutomatic, saveEndedDreams, saveOwnDream, set
 export { OwnRunError, readOwnRun } from "./own-run";
 export { startDueDreams } from "./auto-dream";
 export { writeIndex } from "./dream-index";
+export { DRAFT_WORDS, draftTemplate, type TemplateDraft } from "./template-draft";
 export { dreamTemplates, type DreamTemplate } from "./dream-templates";
 export { forgetOldSearches, noteSearch, searchesOf, SEARCHES_KEPT_DAYS } from "./agent-searches";
 export { ANSWER_LINES, ANSWERS_BETWEEN_DREAMS, saveAnswer, type SaveOutcome } from "./saved-answers";

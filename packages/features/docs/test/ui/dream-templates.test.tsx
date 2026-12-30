@@ -69,6 +69,24 @@ describe("the templates a dream fills files in from", () => {
     expect(onOpened).toHaveBeenCalledTimes(1);
   });
 
+  it("writes one from a description, and makes no file when that fails", async () => {
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: "New template" }));
+    fireEvent.change(screen.getByLabelText("Name of the new template"), { target: { value: "Customers" } });
+    fireEvent.change(screen.getByLabelText("What it should keep"), { target: { value: "Who we talked to." } });
+    const create = async () => (fireEvent.click(screen.getByRole("button", { name: "Create" })), await settle(), await settle());
+    json.mockRejectedValueOnce(new Error("You used today's drafts."));
+    await create();
+    expect(screen.getByText("You used today's drafts.")).toBeTruthy();
+    expect([json.mock.calls.length, openDoc.mock.calls.length]).toEqual([1, 0]);
+    json.mockResolvedValueOnce({ content: "## Who" });
+    await create();
+    expect(json.mock.calls[1]![0]).toBe("/api/v1/vaults/v1/template-drafts");
+    expect(JSON.parse(json.mock.calls[1]![1]!.body as string)).toEqual({ name: "Customers", words: "Who we talked to." });
+    expect(made().at(-1)).toMatchObject({ title: "Customers", content: "## Who" });
+    expect(openDoc).toHaveBeenCalledWith("new", "Customers");
+  });
+
   it("says what went wrong", async () => {
     json.mockRejectedValueOnce(new Error("Your account is full."));
     await open();

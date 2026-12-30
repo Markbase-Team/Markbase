@@ -14,6 +14,7 @@ export * from "./views";
 export * from "./webhooks";
 export * from "./revisions";
 export * from "./dream";
+export { draftTemplateEndpoint } from "./template-draft";
 export { answerIntroEndpoint, listFindingsEndpoint, listPagesEndpoint, listRunsEndpoint, readPageEndpoint, readRunEndpoint, readSpendingEndpoint, savePageEndpoint, startOwnRunEndpoint, startRunEndpoint, stopRunEndpoint, dreamSourceUrl, setDreamSettingsEndpoint } from "./dream-runs";
 export { conflictsEndpoint, settleConflictEndpoint } from "./conflicts";
 export * from "./changes";

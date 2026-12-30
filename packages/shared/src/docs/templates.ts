@@ -61,7 +61,8 @@ export interface ReadyMade {
   content: string;
 }
 
-const laidOut = (readers: "team" | "outside", about: string, sections: readonly (readonly [heading: string, asks: string])[], lines?: number) =>
+/** A template's text: who reads the file, what it is for, and its headings with what belongs under each. */
+export const laidOut = (readers: "team" | "outside", about: string, sections: readonly (readonly [heading: string, asks: string])[], lines?: number): string =>
   [`---\nreaders: ${readers}\n${lines ? `lines: ${lines}\n` : ""}---`, `> ${about}`, ...sections.map(([heading, asks]) => `## ${heading}\n\n> ${asks}`)].join("\n\n") + "\n";
 
 export const READY_MADE: readonly ReadyMade[] = [

@@ -83,8 +83,9 @@ Leave out `readers: team` when people outside your team will read the file: it
 then leaves out what only your team can use. Agents are sent to these files
 first.
 
-In the app, press New template in the Dream window: it opens a file with an
-example to write over. Decisions made is ready to add, and keeps each decision
+In the app, press New template in the Dream window. Say what the file should
+keep and Markbase writes the template for you to check, or leave that empty for
+an example to write over. Decisions made is ready to add, and keeps each decision
 with its date and its reason.
 
 Folders in `dream/Template` are kept, so one can hold templates of a kind: a

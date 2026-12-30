@@ -6,6 +6,7 @@ import { api } from "@markbase/shared/api-client";
 import { isFilledIn, NEW_TEMPLATE, READY_MADE, TEMPLATE_FOLDER } from "@markbase/shared/docs";
 import { Button } from "@markbase/ui/button";
 import { Input } from "@markbase/ui/input";
+import { Textarea } from "@markbase/ui/textarea";
 import { refreshDocList } from "./doc-list-fetch";
 import { OpenDoc } from "./open-doc";
 
@@ -22,6 +23,8 @@ export function DreamTemplates({ vaultId, onFiles, onOpened }: { vaultId: string
   const [paths, setPaths] = useState<string[] | null>(null);
   /** The name being typed for a new one. */
   const [name, setName] = useState<string | null>(null);
+  /** What it should keep, in the person's words: a model writes the template from them. */
+  const [words, setWords] = useState("");
   const [adding, setAdding] = useState<string | null>(null);
   const [added, setAdded] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -45,10 +48,11 @@ export function DreamTemplates({ vaultId, onFiles, onOpened }: { vaultId: string
   const offered = READY_MADE.filter((r) => !paths.includes(placeOf(r.title)));
 
   /** Make the file. Its id, or null when that failed, and then the window says why. */
-  async function make(title: string, content: string): Promise<string | null> {
+  async function make(title: string, contentOf: () => string | Promise<string>): Promise<string | null> {
     setAdding(title);
     setError(null);
     try {
+      const content = await contentOf();
       const { doc } = await api.json<{ doc: { id: string } }>("/api/v1/docs", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ title, content, vault_id: vaultId, path: placeOf(title) }) });
       onFiles();
       return doc.id;
@@ -61,17 +65,19 @@ export function DreamTemplates({ vaultId, onFiles, onOpened }: { vaultId: string
   }
 
   async function add(title: string, content: string) {
-    if (!(await make(title, content))) return;
+    if (!(await make(title, () => content))) return;
     setAdded(title);
     await load().catch(() => {});
   }
+
+  const draft = async (title: string) => (await api.json<{ content: string }>(`/api/v1/vaults/${encodeURIComponent(vaultId)}/template-drafts`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: title, words }) })).content;
 
   async function create(e: FormEvent) {
     e.preventDefault();
     const title = name!.trim();
     if (!title || adding) return;
     if (paths!.some((p) => p.toLowerCase() === placeOf(title).toLowerCase())) return setError("There is a template with this name already.");
-    const id = await make(title, NEW_TEMPLATE);
+    const id = await make(title, words.trim() ? () => draft(title) : () => NEW_TEMPLATE);
     if (!id) return;
     openDoc(id, title);
     onOpened();
@@ -92,12 +98,15 @@ export function DreamTemplates({ vaultId, onFiles, onOpened }: { vaultId: string
         )}
       </div>
       {name !== null && (
-        <form onSubmit={(e) => void create(e)} className="flex gap-2">
+        <form onSubmit={(e) => void create(e)} className="space-y-2">
           <Input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="What the file is called" aria-label="Name of the new template" />
-          <Button type="submit" variant="outline" disabled={!name.trim() || adding !== null}>
-            {adding !== null && <Loader2 className="animate-spin" />}
-            Create
-          </Button>
+          <Textarea value={words} onChange={(e) => setWords(e.target.value)} maxLength={2000} rows={3} placeholder="What should it keep? For example: every customer we talked to, what they asked for and when. Leave empty to write it yourself." aria-label="What it should keep" />
+          <div className="flex justify-end">
+            <Button type="submit" variant="outline" disabled={!name.trim() || adding !== null}>
+              {adding !== null && <Loader2 className="animate-spin" />}
+              {adding !== null && words.trim() ? "Writing" : "Create"}
+            </Button>
+          </div>
         </form>
       )}
       {offered.map(({ title, about, content }) => (
