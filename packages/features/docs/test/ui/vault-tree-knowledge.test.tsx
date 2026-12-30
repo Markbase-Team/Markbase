@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import "./setup";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { PromptProvider } from "@markbase/ui/prompt-dialog";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { DocMeta } from "../../src/ui/vault-tree";
@@ -123,6 +123,17 @@ describe("the sections of the tree", () => {
     expect(fireEvent.dragOver(dreamSection)).toBe(false);
     fireEvent.drop(dreamSection);
     await waitFor(() => expect(patches()).toEqual([["/api/v1/docs/d3", '{"path":"dream/gpu-fleet.md"}']]));
+    await act(async () => {});
+  });
+
+  it("take a person's file among the dream's templates, and show those as a person's", async () => {
+    docs = [...DOCS, { id: "d3", title: "Decisions made", path: "dream/Template/Decisions made.md", version: 1, updated_at: "2026-12-24T00:00:00Z" }];
+    await show();
+    const row = (await screen.findByText("Decisions made")).closest("li")!;
+    expect(within(row).queryByTestId("dream-logo")).toBeNull();
+    fireEvent.dragStart(screen.getByText("Fleet").closest("li")!);
+    fireEvent.drop(screen.getByText("Template").closest("div")!);
+    await waitFor(() => expect(patches()).toEqual([["/api/v1/docs/d1", '{"path":"dream/Template/Fleet.md"}']]));
     await act(async () => {});
   });
 

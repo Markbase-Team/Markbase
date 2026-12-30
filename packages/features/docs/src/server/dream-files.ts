@@ -1,6 +1,6 @@
 import { supabase } from "@markbase/server/supabase";
 import { logFailure } from "@markbase/shared/failure";
-import { acceptedTexts, FIRST_DOC_PATHS, INDEX_PATH, applyAnchoredEdit, checkpoint, getMarkdown, inKnowledge, inPrivate, isPrivate, keepRejected, mapAccepted, readReview, readReviewNote, rejectedOn, setMarkdown, setTracking, sourcesOfChange, splitFrontmatter, threeWayMerge, versionCount, withFrontmatterOf, withoutRejected, writeReviewNote, type AnchoredEdit, type RejectedChange, type VaultKind } from "@markbase/shared/docs";
+import { acceptedTexts, FIRST_DOC_PATHS, INDEX_PATH, applyAnchoredEdit, checkpoint, getMarkdown, isFilledIn, inPrivate, isPrivate, keepRejected, mapAccepted, inKnowledge, readReview, readReviewNote, rejectedOn, setMarkdown, setTracking, sourcesOfChange, splitFrontmatter, TEMPLATE_FOLDER, threeWayMerge, versionCount, withFrontmatterOf, withoutRejected, writeReviewNote, type AnchoredEdit, type RejectedChange, type VaultKind } from "@markbase/shared/docs";
 import { collapseToPrimary } from "@markbase/shared/docs/tab-group";
 import type { Actor } from "./auth";
 import { editDocCrdt, readDocCrdt } from "./doc-crdt";
@@ -119,6 +119,21 @@ export async function documentsToDream(vaultId: string): Promise<DocumentRow[]> 
   const unplaced = found.filter((row) => places.get(row.id)!.path === null);
   if (unplaced.length > 0) for (const [id, place] of await placesInDatabase(unplaced)) places.set(id, place);
   return found.filter((row) => inKnowledge(places.get(row.id)!.path, kind));
+}
+
+/** The files people laid out for the dream to fill in, in order of their path. dream-templates.ts does the rest. */
+export async function templateRows(vaultId: string): Promise<(Pick<DocumentRow, "id" | "title" | "content"> & { path: string })[]> {
+  const { data, error } = await supabase.schema("docs").from("documents").select("id, title, path, content").eq("vault_id", vaultId).eq("is_dream", false).is("deleted_at", null).like("path", `${TEMPLATE_FOLDER}/%`).order("path");
+  if (error) throw error;
+  return data.filter((d) => isFilledIn(d.path));
+}
+
+/** Of these places in a vault, the ones where a person has a document of their own. */
+export async function placesTaken(vaultId: string, paths: readonly string[]): Promise<Set<string>> {
+  if (paths.length === 0) return new Set();
+  const { data, error } = await supabase.schema("docs").from("documents").select("path").eq("vault_id", vaultId).eq("is_dream", false).is("deleted_at", null).in("path", paths);
+  if (error) throw error;
+  return new Set(data.map((d) => d.path as string));
 }
 
 /** The documents of one person's that were deleted from a vault, newest first. */
