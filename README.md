@@ -10,6 +10,8 @@
   <img src="apps/web/public/welcome-doc.gif" alt="Markbase: a markdown doc shared with people and AI agents, with Claude and Codex editing it live, a passage marked as conflicting with another doc, and an agent's comment beside the text" width="900">
 </p>
 
+<p align="center"><em>On markbase.so, Markbase can go through your docs overnight whenever something has changed. It corrects what's out of date, and you accept or reject each correction.</em></p>
+
 Automate your institutional knowledge. Markbase keeps your team's docs up to
 date, written by the people and AI agents doing the work. The documents are
 plain .md files in a folder that syncs to the cloud, edited by people in the
