@@ -8,6 +8,7 @@ import { inKnowledge, KNOWLEDGE, type VaultKind } from "@markbase/shared/docs";
 import { Avatar } from "@markbase/ui/avatar";
 import { Button } from "@markbase/ui/button";
 import { copyText } from "@markbase/ui/clipboard";
+import { CopyButton } from "@markbase/ui/copy-button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@markbase/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@markbase/ui/dropdown-menu";
 import { Input } from "@markbase/ui/input";
@@ -93,7 +94,7 @@ export function VaultPeopleDialog({
       if (emailed) toast.success(`Invite emailed to ${to}`);
       else {
         const copied = await copyText(invite.url, { failed: null });
-        toast.success(copied ? "Invite link copied. Send it to them." : "Invite made. Copy its link and send it to them.");
+        toast.success(copied ? "Invite link copied. Send it to them." : "Invite made. Copy the link below and send it to them.");
       }
       setEmail("");
       setFirst(null);
@@ -197,14 +198,18 @@ export function VaultPeopleDialog({
                 )}
               </Row>
             ))}
-            {people.invites.map((i) => (
-              <Row key={i.id} name={i.email}>
-                <RowMenu label={`Invite for ${i.email}`} text={new Date(i.expires_at) < new Date() ? "Expired" : "Invited"} disabled={busy}>
-                  <DropdownMenuItem onSelect={() => void copyText(i.url, { copied: "Invite link copied" })}>Copy invite link</DropdownMenuItem>
-                  <DropdownMenuItem variant="destructive" onSelect={() => takeBack(i.id)}>Cancel invite</DropdownMenuItem>
-                </RowMenu>
-              </Row>
-            ))}
+            {people.invites.map((i) => {
+              // One that has run out lets nobody in: inviting them again makes a new link.
+              const expired = new Date(i.expires_at) < new Date();
+              return (
+                <Row key={i.id} name={i.email} under={expired ? null : i.url}>
+                  {!expired && <CopyButton text={i.url} label={`Copy the invite link for ${i.email}`} iconOnly />}
+                  <RowMenu label={`Invite for ${i.email}`} text={expired ? "Expired" : "Invited"} disabled={busy}>
+                    <DropdownMenuItem variant="destructive" onSelect={() => takeBack(i.id)}>Cancel invite</DropdownMenuItem>
+                  </RowMenu>
+                </Row>
+              );
+            })}
           </ul>
         )}
         {open && (

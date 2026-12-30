@@ -10,7 +10,7 @@ import type { VaultMeta } from "../../src/ui/new-vault-modal";
 const URL_ = "https://markbase.so/v/tok";
 let emailed = true;
 const request = vi.fn(async () => ({ ok: true, json: async () => ({ invite: { url: URL_ }, emailed }) }));
-const people = { kind: "team", role: "owner", me: "olga", people: [{ id: "olga", name: "Olga", email: "olga@example.com", role: "owner" }], invites: [] };
+const people = { kind: "team", role: "owner", me: "olga", people: [{ id: "olga", name: "Olga", email: "olga@example.com", role: "owner" }], invites: [] as { id: string; email: string; expires_at: string; url: string }[] };
 vi.mock("@markbase/shared/api-client", () => ({ api: { request: () => request(), json: async () => people } }));
 const success = vi.fn();
 vi.mock("sonner", () => ({ toast: { success: (m: string) => success(m), error: vi.fn() } }));
@@ -28,6 +28,7 @@ async function invite() {
 
 beforeEach(() => {
   emailed = true;
+  people.invites = [];
   success.mockReset();
   writeText.mockReset().mockResolvedValue();
   Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
@@ -51,6 +52,35 @@ describe("inviting someone to a vault", () => {
     emailed = false;
     writeText.mockRejectedValue(new Error("denied"));
     await invite();
-    expect(success).toHaveBeenCalledWith("Invite made. Copy its link and send it to them.");
+    expect(success).toHaveBeenCalledWith("Invite made. Copy the link below and send it to them.");
+  });
+});
+
+describe("an invite nobody has taken up", () => {
+  const show = async (expires_at: string) => {
+    people.invites = [{ id: "i1", email: "tim@example.com", expires_at, url: URL_ }];
+    render(<VaultPeopleDialog vault={{ id: "v1", name: "Work" } as VaultMeta} onClose={() => {}} onChanged={() => {}} onLeft={() => {}} />);
+    await screen.findByText("tim@example.com");
+  };
+
+  it("shows its link, with a button that copies it", async () => {
+    await show("2999-01-01T00:00:00Z");
+    expect(screen.getByText(URL_)).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Copy the invite link for tim@example.com" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(URL_));
+  });
+
+  it("shows no link once it has run out", async () => {
+    await show("2020-01-01T00:00:00Z");
+    expect(screen.getByText("Expired")).not.toBeNull();
+    expect(screen.queryByText(URL_)).toBeNull();
+    expect(screen.queryByRole("button", { name: /Copy the invite link/ })).toBeNull();
+  });
+
+  it("can be cancelled", async () => {
+    await show("2999-01-01T00:00:00Z");
+    fireEvent.keyDown(screen.getByRole("button", { name: "Invite for tim@example.com" }), { key: "Enter" });
+    fireEvent.click(await screen.findByText("Cancel invite"));
+    await waitFor(() => expect(request).toHaveBeenCalled());
   });
 });
