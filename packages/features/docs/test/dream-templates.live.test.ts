@@ -168,7 +168,7 @@ describe.skipIf(!URL || !KEY)("files the dream fills in (live)", () => {
     await S.setDocumentPath(other, "Private/Other.md");
     await dream(() => ({}));
     expect([(await at("dream/Pricing.md"))?.id, await text(id)]).toEqual([id, ""]);
-    expect((await S.filledLines(vault.id)).ids).toEqual([]);
+    expect((await (await import("../src/server/dream-templates")).filledLines(vault.id)).ids).toEqual([]);
   }, 60_000);
 
   it("leaves alone a file a person deleted, a place that is theirs, and a template that went away", async () => {
