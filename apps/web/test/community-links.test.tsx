@@ -26,7 +26,7 @@ vi.mock("@/components/auth-form", () => ({ AuthForm: () => <form /> }));
 vi.mock("@/components/instance-switcher", () => ({ InstanceSwitcher: () => null }));
 vi.mock("@/app/join/join-form", () => ({ JoinForm: () => <form /> }));
 
-const { COMMUNITY_LINKS } = await import("@/lib/community");
+const { COMMUNITY_LINKS } = await import("@markbase/shared/community");
 const { default: DownloadPage } = await import("@/app/download/page");
 const { StartDownload } = await import("@/app/download/start-download");
 const { default: LoginPage } = await import("@/app/login/page");

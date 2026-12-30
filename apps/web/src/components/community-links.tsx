@@ -1,5 +1,5 @@
 import { ArrowRight } from "lucide-react";
-import { COMMUNITY_LINKS, type CommunityId } from "@/lib/community";
+import { COMMUNITY_LINKS, type CommunityId } from "@markbase/shared/community";
 
 // The community links in three sizes: cards for a page about them (/download),
 // one quiet row under the sign-in form, and bare icons in the site's footer. They open in a new tab, so the

@@ -88,7 +88,7 @@ describe("mailInvite", () => {
 describe("inviteMail", () => {
   it("keeps names people chose from being markup, extra lines or an essay", () => {
     const { subject, html } = inviteMail("<b>Eve</b>\r\nBcc: x@y.z", "W".repeat(200), INVITE.email, `${URL_}?a="b"`);
-    expect(html).toContain("&lt;b&gt;Eve&lt;/b&gt; Bcc");
+    expect(html).toContain("<b>&lt;b&gt;Eve&lt;/b&gt; Bcc: x@y.z</b> invited you");
     expect(html).not.toContain("<b>Eve");
     expect(html).toContain('href="https://markbase.so/v/tok?a=&quot;b&quot;"');
     expect(subject).not.toMatch(/[\r\n]/);
