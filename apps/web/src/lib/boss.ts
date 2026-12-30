@@ -194,6 +194,12 @@ export const bossImage = (result: BossResult, shape: "card" | "post") => `${boss
 const choices = (list: Record<string, string>) =>
   Object.entries(list).map(([key, words]) => `${key} (${words})`).join(", ");
 
+/** An address without its scheme, as people read and type it. */
+const plain = (site: string) => site.replace(/^https?:\/\//, "");
+
+/** The one line that does the same as the prompt, for an AI that can open a web page. */
+export const shortBossPrompt = (site: string) => `Read ${plain(site)}/boss/prompt and tell me what kind of AI boss I am.`;
+
 /** What a person pastes into their own AI. Its last step is the link to their badge. */
 export function bossPrompt(site: string): string {
   return `What kind of AI boss am I?
@@ -223,7 +229,7 @@ Reply with:
 - One tip for working better with you
 - The link to my badge, using only the words before "=" and "(" above. Add each achievement you counted as a plain number, and drop the rest:
 ${site}/boss?type=TYPE&why=SIGN,SIGN&best=BEST&worst=WORST&sessions=N&agents=N&prs=N&commits=N&written=N&skills=N
-- Last line, exactly: ${POWERED_BY} · ${site.replace(/^https?:\/\//, "")}/boss
+- Last line, exactly: ${POWERED_BY} · ${plain(site)}/boss
 
 Tease how I work, never who I am. Leave out names, employers, health, money and anything private. My examples stay in this chat. Put nothing else in the link.`;
 }

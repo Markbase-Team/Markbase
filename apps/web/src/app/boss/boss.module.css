@@ -35,7 +35,11 @@
 .foot{border-top:2px dashed #2b102755;padding-top:12px;font-weight:600}
 .main .foot p{margin:0}
 .powered{display:inline-flex;align-items:center;gap:8px;min-height:44px;font-weight:800}
-.actions{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:30px}
+.first{margin-top:30px}
+.steps{margin:0 0 6px;padding-left:22px;list-style:decimal;display:grid;gap:6px}
+.main .line{background:var(--paper);border-radius:12px;padding:10px 14px;font-weight:600;overflow-wrap:anywhere}
+.actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center;margin-top:18px}
+.actions span{flex-basis:100%;font-weight:600}
 .main .note{font-size:15px;margin:10px 0 0}
 .yours{background:var(--primary);border-radius:22px;padding:20px}
 .links{display:flex;flex-wrap:wrap;align-items:center;gap:4px 18px;margin-top:8px}

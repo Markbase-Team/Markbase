@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BEST_HABITS, BOSS_TYPES, WORST_HABITS, ACHIEVEMENTS, BOSS_SIGNS, bossReasons, bossImage, bossJoke, bossNumbers, bossPath, bossPrompt, readBoss } from "@/lib/boss";
+import { BEST_HABITS, BOSS_TYPES, WORST_HABITS, ACHIEVEMENTS, BOSS_SIGNS, bossReasons, bossImage, bossJoke, bossNumbers, bossPath, bossPrompt, readBoss, shortBossPrompt } from "@/lib/boss";
 
 const params = (path: string) => Object.fromEntries(new URL(path, "https://markbase.so").searchParams);
 
@@ -41,6 +41,10 @@ it("gives the reasons of its own type, three at most", () => {
   expect(readBoss({ type: "mixed", why: Object.keys(BOSS_SIGNS.mixed).join(",") })!.why).toHaveLength(3);
   for (const signs of Object.values(BOSS_SIGNS))
     for (const key of Object.keys(signs)) expect(bossPrompt("https://markbase.so")).toContain(`${key} (`);
+});
+
+it("the short line sends an AI to the prompt", () => {
+  expect(shortBossPrompt("https://markbase.so")).toBe("Read markbase.so/boss/prompt and tell me what kind of AI boss I am.");
 });
 
 it("shows only the achievements that were counted, and none as zero", () => {
