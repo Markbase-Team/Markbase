@@ -29,7 +29,7 @@ export function resetDreamIntroForTests(): void {
 }
 
 /** To a new account, which has just been shown an agent at work on one document. */
-const AFTER_THE_TOUR = "An agent works on one document at a time. Dream does it for your whole vault: it fixes what’s out of date and shows you where notes disagree.";
+const AFTER_THE_TOUR = "An agent works on one document at a time. Dream does it for your whole vault: it links your notes and fixes what\u2019s out of date.";
 
 export function DreamIntro({ ready, step = false, onStepDone, vaults, focusedVaultId, onFocus, onFiles }: { /** Nothing else is being asked of them, and what is open is their own. */ ready: boolean; /** It is one of a new account's first steps, which goes on when this is over or there is nothing to tell. */ step?: boolean; onStepDone?: () => void; vaults: VaultMeta[]; focusedVaultId: string | null; onFocus: (vaultId: string) => void; onFiles: () => void }) {
   const [offer, setOffer] = useState<{ credit: DreamCredit; choices: VaultMeta[] } | null>(null);

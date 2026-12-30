@@ -106,6 +106,7 @@ export const API_SECTIONS: readonly { title: string; calls: Readonly<Record<stri
       docs_listFindings: "List where documents disagree",
       docs_listPages: "List the dream's pages",
       docs_readPage: "Read one of its pages",
+      docs_savePage: "Save an answer as a page",
       docs_setDreamSettings: "Turn nightly dreams on or off",
     },
   },

@@ -286,7 +286,7 @@ describe.skipIf(!URL_ || !KEY)("a vault's runs, findings and pages (live)", () =
       expect(first).toMatchObject({ title: "__index__" });
       const text = await S.readDocCrdt(first.docId, "", getMarkdown);
       expect(text).toContain(`Riga or Oslo. See [B](${dev.docs.B}), [C](${dev.docs.C}).`);
-      expect(text).toMatch(/^## Where to look\n\n- Offices: \[\[offices\]\]\n\n## Only you can say\n/);
+      expect(text).toMatch(/## Where to look\n\n- Offices: \[\[offices\]\]$/);
       // An agent asks for it by its name.
       expect((await dev.at(H.readPageEndpoint, { page: "__index__" })).body.page).toMatchObject({ id: first.docId, content: text });
     } finally {

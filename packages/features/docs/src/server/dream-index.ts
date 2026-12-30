@@ -10,11 +10,10 @@ import { getDocument } from "./documents";
 import { ownerDisplayName } from "./owner-name";
 
 // A vault's index, `__index__.md`: the one file that says where to look for
-// what. Under it stands what needs a person: what only they can say, and which
-// files are out of date or were corrected. What is wrong is marked in the
-// files themselves, so here a file is named once, with how much waits in it. Code
+// what. Agents read that part first. Above it stands what needs a person: what
+// only they can say, which files are out of date, what was corrected. Code
 // writes it, from what the dream found and what became of it since; only the
-// first part is the dream's own (`start` in its result). It is never published
+// last part is the dream's own (`start` in its result). It is never published
 // or shared, so it may name any document of the vault.
 
 /** The heading the dream's own lines are under. Markdream looks for it, to go on from what it said. */
@@ -25,6 +24,8 @@ const FIRST = /^- (.*, read|Read) this first: /;
 const MISSING = "## Asked for, and in no document";
 /** Entries in one part. A person reads the first ones and comes back. */
 const MOST = 12;
+/** Things in one file that are said as one: they are marked where they stand, and a person goes through them there. */
+const MANY = 3;
 
 /** Its page id, the same on every run: a person who deletes it gets no other. */
 export function indexPageId(vaultId: string): string {
@@ -45,11 +46,12 @@ function byReason(findings: readonly DreamFinding[], places: (f: DreamFinding) =
   return [...found].map(([reason, all]) => ({ reason, links: linksTo(all) }));
 }
 
-/** The files these are in, each with how many there are: they are marked where they stand, and a person goes through them there. The fullest first. */
-function inFiles(findings: readonly DreamFinding[], what: string): string[] {
-  const files = new Map<string, number>();
-  for (const f of findings) for (const link of new Set(f.targets.map(linkTo))) files.set(link, (files.get(link) ?? 0) + 1);
-  return [...files].sort(([, a], [, b]) => b - a).map(([link, n]) => `- ${link}: ${n} ${n === 1 ? what : `${what}s`}`);
+/** The entries of what is wrong in files: each reason with its files, and a file with many reasons of its own said once. */
+function inFiles(findings: readonly DreamFinding[]): string[] {
+  const all = byReason(findings, (f) => f.targets);
+  const ofLinks = new Map<string, string[]>();
+  for (const { reason, links } of all) ofLinks.set(links, [...(ofLinks.get(links) ?? []), reason]);
+  return [...ofLinks].flatMap(([links, reasons]) => (reasons.length < MANY ? reasons.map((r) => `- ${r} In ${links}.`) : [`- ${reasons.length} things in ${links}. The first: ${reasons[0]}`]));
 }
 
 /** Does the dream's correction still wait for a person? One that was accepted, rejected or written over does not. */
@@ -78,12 +80,12 @@ export async function indexText(vaultId: string, lines: readonly string[], missi
   const corrected: DreamFinding[] = [];
   for (const f of findings) if (f.state === "changed" && (await waits(f))) corrected.push(f);
   return [
-    ...(lines.length > 0 ? [`${WHERE}\n\n${marked(lines, open.filter((f) => f.kind === "outdated")).join("\n")}`] : []),
     ...part("## Only you can say", byReason(open.filter((f) => f.kind === "conflict"), (f) => [...f.targets, ...f.evidence]).map(({ reason, links }) => `- ${reason} See ${links}.`)),
-    ...part("## Files that are out of date", open.filter(isWhole).map((f) => `- ${linksTo(f.targets)}, replaced by ${linksTo(f.evidence)}`)),
-    ...part("## Corrected, for you to accept or reject", inFiles(corrected, "correction")),
-    ...part("## Out of date, for you to correct", inFiles(open.filter((f) => f.kind === "outdated" && !isWhole(f)), "place")),
+    ...part("## Files that are out of date", open.filter(isWhole).map((f) => `- ${linksTo(f.targets)}, replaced by ${linksTo(f.evidence)}. ${flat(f.reason)}`)),
+    ...part("## Corrected, for you to accept or reject", inFiles(corrected)),
+    ...part("## Out of date, for you to correct", inFiles(open.filter((f) => f.kind === "outdated" && !isWhole(f)))),
     ...part(MISSING, missing.map((topic) => `- ${flat(topic)}`)),
+    ...(lines.length > 0 ? [`${WHERE}\n\n${marked(lines, open.filter((f) => f.kind === "outdated")).join("\n")}`] : []),
   ].join("\n\n");
 }
 

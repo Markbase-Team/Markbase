@@ -68,16 +68,18 @@ describe.skipIf(!URL || !KEY)("what a dream leaves a person with (live)", () => 
     expect(await page()).toBeNull();
     await D.writeIndex(vault.id, ["- Prices: [[prices]]"]);
     const text = (await page())!.text;
-    expect(text.startsWith(`## Where to look\n\n- Prices: [[prices]]\n\n## Only you can say\n\n- Nobody said whether the key is free. See [API](${api}), [Mail](${mail}).\n\n## Files that are out of date\n\n- [Plan](${plan}), replaced by [Hosting](${hosting})\n\n`)).toBe(true);
+    expect(text.startsWith(`## Only you can say\n\n- Nobody said whether the key is free. See [API](${api}), [Mail](${mail}).\n\n## Files that are out of date\n\n- [Plan](${plan}), replaced by [Hosting](${hosting}). Hosting moved to Y.\n\n`)).toBe(true);
     const corrected = text.split("## Corrected, for you to accept or reject\n\n")[1].split("\n\n")[0];
-    expect(corrected.split("\n").sort()).toEqual([`- [A old](${a}): 1 correction`, `- [B](${b}): 1 correction`]);
-    // What agents asked for in vain stays, until a run says otherwise.
+    expect(corrected.split("\n")).toHaveLength(1);
+    for (const link of [`[A old](${a})`, `[B](${b})`]) expect(corrected).toContain(link);
+    // What agents asked for in vain stands above where to look, until a run says otherwise.
     await D.writeIndex(vault.id, ["- Prices: [[prices]]"], ["How long backups are kept"]);
     await D.writeIndex(vault.id);
-    expect((await page())!.text.endsWith("## Asked for, and in no document\n\n- How long backups are kept")).toBe(true);
+    expect((await page())!.text.endsWith("## Asked for, and in no document\n\n- How long backups are kept\n\n## Where to look\n\n- Prices: [[prices]]")).toBe(true);
     await D.writeIndex(vault.id, undefined, []);
     expect((await page())!.text).toBe(text);
-    expect(text).toContain(`## Out of date, for you to correct\n\n- [Mail](${mail}): 1 place`);
+    expect(text).toContain(`## Out of date, for you to correct\n\n- Mail is old. In [Mail](${mail}).`);
+    expect(text.endsWith("## Where to look\n\n- Prices: [[prices]]")).toBe(true);
     expect((await F.livePages(vault.id))[0].docId).toBe((await page())!.id);
     expect((await page())!.path).toBe(INDEX_PATH);
 
@@ -104,21 +106,28 @@ describe.skipIf(!URL || !KEY)("what a dream leaves a person with (live)", () => 
     const line = `- Hosting: [Now](${now}), [Plan](${plan}), and by mail [Mail](${mail}), [[prices]]`;
     const marked = `- Hosting: [Now](${now}), [Plan](${plan}) (out of date), and by mail [Mail](${mail}) (partly out of date), [[prices]]`;
     await D.writeIndex(vault.id, [line]);
-    expect((await page())!.text.split("\n")[2]).toBe(marked);
+    expect((await page())!.text.endsWith(marked)).toBe(true);
     await D.writeIndex(vault.id);
-    expect((await page())!.text.split("\n")[2]).toBe(marked);
+    expect((await page())!.text.endsWith(marked)).toBe(true);
     for (const [doc, id] of [[plan, "whole"], [mail, "part"]]) expect(await C.settleConflict((await C.openConflict(doc, id))!, "both", me)).toBe(true);
     await D.writeIndex(vault.id);
-    expect((await page())!.text).toBe(`## Where to look\n\n${line}\n\n## Corrected, for you to accept or reject\n\n- [Now](${now}): 1 correction`);
+    expect((await page())!.text.endsWith(line)).toBe(true);
   }, 60_000);
 
-  it("names a file once, with how much is out of date in it, the fullest first", async () => {
+  it("says many things in one file as one, and leaves those of several files alone", async () => {
     const { vault, write, apply, page } = await setup();
-    const [plan, note, now] = [await write("Plan", "One. Two."), await write("Note", "Two."), await write("Now", "New.")];
-    const of = (id: string, doc: string, words: string) => finding(id, "outdated", `${words} went.`, [said(doc, words)], [said(now, "New.")]);
-    await apply([of("5", note, "Two."), of("1", plan, "One."), of("2", plan, "Two.")]);
+    const [plan, note, now] = [await write("Plan", "One. Two. Three. Four."), await write("Note", "Four."), await write("Now", "New.")];
+    const of = (id: string, doc: string, words: string, reason: string) => finding(id, "outdated", reason, [said(doc, words)], [said(now, "New.")]);
+    await apply([of("1", plan, "One.", "One went."), of("2", plan, "Two.", "Two went."), of("4", plan, "Four.", "Four went."), of("5", note, "Four.", "Four went.")]);
     await D.writeIndex(vault.id, []);
-    expect((await page())!.text).toBe(`## Out of date, for you to correct\n\n- [Plan](${plan}): 2 places\n- [Note](${note}): 1 place`);
+    // Two of its own are two entries.
+    expect((await page())!.text.split("\n").filter((l) => l.startsWith("- "))).toHaveLength(3);
+    await apply([of("3", plan, "Three.", "Three went.")]);
+    await D.writeIndex(vault.id);
+    const entries = (await page())!.text.split("\n").filter((l) => l.startsWith("- "));
+    expect(entries).toHaveLength(2);
+    expect(entries.find((l) => l.startsWith(`- 3 things in [Plan](${plan}). The first: `))).toBeDefined();
+    expect(entries.find((l) => l.startsWith("- Four went. In "))).toContain(`[Note](${note})`);
   }, 60_000);
 
   it("says how many more there are, is not made for nothing, and stays away once deleted", async () => {

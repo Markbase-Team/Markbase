@@ -17,7 +17,7 @@ vi.mock("sonner", () => ({ toast: { error: (m: string) => failed(m) } }));
 const docFetch = vi.fn<(path: string, init?: RequestInit) => Promise<Response>>();
 vi.mock("../../src/ui/doc-client", () => ({ useDocFetch: () => docFetch }));
 
-const { didLine, DreamDialog, dreamLine } = await import("../../src/ui/dream-dialog");
+const { DreamDialog, dreamLine } = await import("../../src/ui/dream-dialog");
 const { KnowledgeButton } = await import("../../src/ui/knowledge-button");
 const { fetchDocList, invalidateDocLists } = await import("../../src/ui/doc-list-fetch");
 
@@ -86,7 +86,7 @@ describe("the Dream window", () => {
     const at = (stage: "dream" | "lint" | "check", done: number) => dreamLine({ ...running(0, 3), progress: { stage, done, total: 3 } });
     expect(at("check", 1)).toBe("Compared 1 of 3 changed documents");
     expect(at("check", 3)).toBe("Saving what it found");
-    expect(at("lint", 1)).toBe("Writing the index");
+    expect(at("lint", 1)).toBe("Tidying the dream files");
   });
 
   it("asks again after a failed ask, and says why a start failed", async () => {
@@ -215,11 +215,6 @@ describe("the Dream window", () => {
     expect(onFiles).toHaveBeenCalled();
   });
 
-  it("says nothing of pages when a run wrote none", () => {
-    const did = (read: number, found: number) => didLine({ ...ended(), documents_read: read, pages_changed: 0, findings: { new: found, resolved: 0 } } as Run);
-    expect([did(3, 1), did(3, 0), did(0, 0)]).toEqual(["Read 3 documents and found 1 passage to check.", "Read 3 documents.", null]);
-  });
-
   it("says what the last dream did, and offers to do it overnight", async () => {
     json.mockResolvedValueOnce({ ...list({ ...ended(), documents_read: 1, pages_changed: 4, findings: { new: 2, resolved: 0 } } as Run), automatic: false });
     await open();
@@ -318,7 +313,7 @@ describe("the Dream window", () => {
     expect(dreamLine({ ...ended(), status: "stopped" })).toBe("The last run was stopped.");
     expect(dreamLine({ ...running(0, 0), progress: null })).toBe("Getting ready");
     expect(dreamLine({ ...running(0, 0), waiting: true })).toMatch(/^Waiting in line\./);
-    expect(dreamLine(running(3, 3))).toBe("Writing the index");
+    expect(dreamLine(running(3, 3))).toBe("Tidying the dream files");
   });
 });
 

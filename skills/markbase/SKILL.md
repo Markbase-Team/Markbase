@@ -136,6 +136,7 @@ Each endpoint lists the **minimum role** it needs. Roles are ranked `owner > edi
 | `GET    $BASE/vaults/:id/findings` | signed-in | List a vault's findings: where its dream saw two documents disagree |
 | `GET    $BASE/vaults/:id/pages` | signed-in | List a vault's pages: what its dream keeps about each subject |
 | `GET    $BASE/vaults/:id/pages/:page` | signed-in | Read a vault's page: what its documents say about one subject, with sources |
+| `POST   $BASE/vaults/:id/pages` | editor | Keep a good answer as one of a vault's pages, for the next person who asks |
 | `GET    $BASE/docs/changes` | signed-in | Show the person what you changed, to accept or reject |
 | `GET    $BASE/vaults/:id/trash` | owner | Your documents in a vault's trash, newest first |
 | `POST   $BASE/docs/:id/untrash` | owner | Take a deleted document out of the trash |
@@ -457,12 +458,24 @@ curl -s -H "$AUTH" -H "$CLIENT" "$BASE/vaults/$VAULT_ID/pages" | jq '.pages[].ti
 ### Read a vault's page: what its documents say about one subject, with sources
 `GET /vaults/:id/pages/:page` · role: **signed-in** · scope: read
 
-- **When:** To answer from what a whole vault says about a subject, with a source to quote for each line. Read the page `__index__` first: under "Where to look" it says which document holds what. The rest is for the person, so leave it unless they ask what needs them.
+- **When:** To answer from what a whole vault says about a subject, with a source to quote for each line. Read the page `__index__` first: under "Where to look" it says which page or document holds what. What stands above that is for the person, so leave it unless they ask what needs them.
 - **Input:** `(nothing): `__index__` as the page is the vault's index`
 - **Output:** { page: { id, title, path, updated_at, url, content } }
 
 ```bash
 curl -s -H "$AUTH" -H "$CLIENT" "$BASE/vaults/$VAULT_ID/pages/$PAGE_ID" | jq -r '.page.content'
+```
+
+### Keep a good answer as one of a vault's pages, for the next person who asks
+`POST /vaults/:id/pages` · role: **editor** · scope: write
+
+- **When:** After you answered a question from two or more documents of a vault, when no page of it says the answer yet and someone is likely to ask again. Do it without asking, and tell the person in one line with the link. Not for what one document says by itself, for guesses, or for anything from a document outside Knowledge. When it answers similar_pages, read them, and add to the one it belongs on. Also for a quick start page, when the person asks for one that others can read: the index is never published.
+- **Input:** `{ title, content, page?, separate? }`
+- **Output:** { page: { id, url } }, or an error with a code; similar_pages comes with pages: [{ id, title, url }]
+
+```bash
+curl -s -X POST -H "$AUTH" -H "$CLIENT" -H 'content-type: application/json' \
+  -d '{"title":"Trial and refunds","content":"- The trial is 14 days. [Pricing]('$DOC_ID'): \"a 14 day trial\"\n- Refunds take 5 days. [Support]('$OTHER_ID'): \"refunded within 5 days\""}' "$BASE/vaults/$VAULT_ID/pages"
 ```
 
 ### Show the person what you changed, to accept or reject
