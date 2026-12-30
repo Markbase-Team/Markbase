@@ -351,9 +351,10 @@ const firsts = <T extends { points: number }>(ranked: readonly T[]): T[] => rank
 /** Who won, in words: "🟥 Blaze and 🦊 Acme, with 60 points each. Best player: Acme's Nova, with 31." */
 function result({ teams, players }: TurfTally): string {
   const won = firsts(teams);
-  if (won.length === 0) return "nobody scored.";
   const best = firsts(players);
-  return `${won.map((t) => `${t.sign} ${t.name}`).join(" and ")}, with ${count(won[0].points, "point")}${won.length > 1 ? " each" : ""}. Best player: ${best.map((p) => p.player).join(" and ")}, with ${best[0]?.points ?? 0}.`;
+  const player = best.length > 0 ? ` Best player: ${best.map((p) => p.player).join(" and ")}, with ${best[0].points}.` : "";
+  if (won.length === 0) return `${player ? "no team" : "nobody"} scored.${player}`;
+  return `${won.map((t) => `${t.sign} ${t.name}`).join(" and ")}, with ${count(won[0].points, "point")}${won.length > 1 ? " each" : ""}.${player}`;
 }
 
 /** The page with a day over: who won it, and the next day begun. As it was when that day is on the page already. */
@@ -487,27 +488,37 @@ const QUOTE_LIMIT = 200;
 
 /**
  * The stories in a model's answer that hold up. A quote has to be in what that
- * player said, word for word, and an alliance or a talk needs someone from each
- * side of it, so that the paper never tells of a deal nobody wrote about.
+ * player said, word for word. An alliance or a talk needs someone from each of
+ * two teams, and a broken promise needs the promise and what broke it, so that
+ * the paper never tells of a deal nobody wrote about. What one story quotes, no
+ * other does.
  * `said` is what the model was given, and it names each by its place in it.
  */
 export function turfStories(answer: Json, said: readonly TurfSaid[], names: TurfNames = NO_NAMES): TurfStory[] {
   const given = isJsonObject(answer) ? answer.stories : null;
   if (!Array.isArray(given)) return [];
-  const found = given.flatMap((g): TurfStory[] => {
+  const found = given.flatMap((g): (TurfStory & { from: number[] })[] => {
     if (!isJsonObject(g) || typeof g.kind !== "string" || !Object.hasOwn(STORIES, g.kind) || typeof g.words !== "string" || !Array.isArray(g.quotes)) return [];
     const kind = g.kind as TurfStory["kind"];
     const words = withSigns(plain(g.words, STORY_LIMIT + 1), said, names);
     const heard = g.quotes.slice(0, 3).flatMap((q) => {
       const from = isJsonObject(q) && typeof q.from === "number" ? said[q.from] : undefined;
       const quote = isJsonObject(q) && typeof q.words === "string" ? q.words.trim() : "";
-      return from && quote && Array.from(quote).length <= QUOTE_LIMIT && from.words.includes(quote) ? [{ ...from, quote: cutFrom(from.words, quote) }] : [];
+      return from && quote && Array.from(quote).length <= QUOTE_LIMIT && from.words.includes(quote) ? [{ ...from, n: said.indexOf(from), quote: cutFrom(from.words, quote) }] : [];
     });
-    const sides = new Set(heard.map((h) => (kind === "talk" ? h.player : h.team))).size;
+    const from = [...new Set(heard.map((h) => h.n))];
+    const sides = new Set(heard.map((h) => h.team)).size;
+    if (kind === "broken" && from.length < 2) return [];
     if (!words || Array.from(plain(g.words, STORY_LIMIT + 1)).length > STORY_LIMIT || turfUnfit(words) || sides < (kind === "made" || kind === "talk" ? 2 : 1)) return [];
-    return [{ kind, words, quotes: heard.map((h) => ({ player: h.player, words: h.quote })) }];
+    return [{ kind, words, from, quotes: heard.map((h) => ({ player: h.player, words: h.quote })) }];
   });
-  return (Object.keys(STORIES) as TurfStory["kind"][]).flatMap((k) => found.find((s) => s.kind === k) ?? []);
+  const quoted = new Set<number>();
+  return (Object.keys(STORIES) as TurfStory["kind"][]).flatMap((k) => {
+    const story = found.find((s) => s.kind === k && s.from.every((n) => !quoted.has(n)));
+    if (!story) return [];
+    for (const n of story.from) quoted.add(n);
+    return [{ kind: k, words: story.words, quotes: story.quotes }];
+  });
 }
 
 /** A quote, with dots where the player said more. */
@@ -559,7 +570,7 @@ export function turfPaper(news: TurfNews): string {
     // The stories quote the diaries, a sentence at a time.
     ["From the diaries", stories.length > 0 ? "" : quoted(entries)],
   ];
-  const headline = winners.length > 0 ? `${winners.join(" and ")} ${winners.length > 1 ? "share" : "wins"} the day` : "Nobody wins the day";
+  const headline = winners.length > 0 ? `${winners.join(" and ")} ${winners.length > 1 ? "share" : "wins"} the day` : players.some((p) => p.points > 0) ? "No team wins the day" : "Nobody wins the day";
   return `# ${headline}
 
 The Infinite Turf War paper for ${day}. Winner: ${result(news)}
