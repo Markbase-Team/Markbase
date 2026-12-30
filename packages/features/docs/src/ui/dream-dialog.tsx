@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { FilePenLine, FileText, GitCompareArrows, Loader2, MoonStar } from "lucide-react";
+import { FilePenLine, ListTree, GitCompareArrows, Loader2, MoonStar } from "lucide-react";
 import { api } from "@markbase/shared/api-client";
 import { FIRST_DOC_PATHS, inKnowledge, isPrivate, KNOWLEDGE, PRIVATE_FOLDER, type DreamRunDetail, type DreamRuns, type DreamRunSummary, type VaultKind } from "@markbase/shared/docs";
 import { Button } from "@markbase/ui/button";
@@ -56,7 +56,7 @@ export function dreamLine(run: LastRun | null): string {
   const p = run.progress;
   if (!p) return "Getting ready";
   if (p.stage === "check") return p.done < p.total ? `Compared ${p.done} of ${p.total} changed documents` : "Saving what it found";
-  return p.stage === "dream" && p.done < p.total ? `Read ${p.done} of ${p.total} changed documents` : "Tidying the dream files";
+  return p.stage === "dream" && p.done < p.total ? `Read ${p.done} of ${p.total} changed documents` : "Writing the index";
 }
 
 const count = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
@@ -65,13 +65,15 @@ const count = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString(
 export function didLine({ documents_read: read = 0, pages_changed: pages = 0, findings }: LastRun): string | null {
   if (!read && !pages) return null;
   const found = findings?.new ?? 0;
-  return `Read ${count(read, "document")}, wrote ${count(pages, "page")}${found ? ` and found ${count(found, "passage")} to check` : ""}.`;
+  // An older run wrote pages. One that keeps an index alone changes none.
+  const did = [`Read ${count(read, "document")}`, ...(pages ? [`wrote ${count(pages, "page")}`] : []), ...(found ? [`found ${count(found, "passage")} to check`] : [])];
+  return `${did.length > 1 ? `${did.slice(0, -1).join(", ")} and ${did.at(-1)}` : did[0]}.`;
 }
 
 const WHAT_IT_DOES = [
-  { icon: FileText, title: "Writes clear, linked pages", text: "They\u2019re under Dream in the sidebar. Your own files stay put." },
   { icon: FilePenLine, title: "Fixes what\u2019s out of date", text: "You accept or reject each change in your document." },
   { icon: GitCompareArrows, title: "Shows you where notes disagree", text: "You choose which one stands." },
+  { icon: ListTree, title: "Keeps one index", text: "It\u2019s under Dream in the sidebar, and tells your agents which file to open." },
 ];
 
 /** Where only what an account arrives with could be read. */
@@ -234,7 +236,7 @@ export function DreamDialog({ vault, vaults, onVault, onClose, onFiles }: { vaul
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="gap-5" data-testid="dream-dialog">
         {offers ? (
-          <DreamHero>Dream turns the scattered notes in {vault.name} into clear, linked pages.</DreamHero>
+          <DreamHero>Dream fixes what\u2019s out of date in {vault.name}, and keeps an index so agents open the right file.</DreamHero>
         ) : (
           <DialogHeader className="border-b-0 pb-0">
             <DialogTitle className="flex items-center gap-2.5 text-lg">

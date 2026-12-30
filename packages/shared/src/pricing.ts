@@ -92,7 +92,7 @@ export function plansWithDreams(credit: number): PricingPlan[] {
       price: 15,
       summary: "For docs that stay up to date",
       adds: PLATFORM_PLAN.name,
-      includes: [`${DREAMED_A_MONTH.pro} dreamed docs a month`, "Clear pages with sources", "Out-of-date facts marked"],
+      includes: [`${DREAMED_A_MONTH.pro} dreamed docs a month`, "An index your agents read first", "Out-of-date facts marked"],
     },
     {
       name: "Team",

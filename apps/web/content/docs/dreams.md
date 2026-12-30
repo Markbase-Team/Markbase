@@ -1,8 +1,8 @@
 # Dreams from the API
 
-A dream reads the documents in a vault, corrects text that is out of date, and
-keeps pages about what is in it. Your documents stay in your Markbase vault: a
-dream reads them there and writes its pages back.
+A dream reads the documents in a vault, corrects text that is out of date, marks
+where documents disagree, and keeps one index of what is where. Your documents
+stay in your Markbase vault: a dream reads and corrects them there.
 
 [Get a key](/docs/api#get-a-key) first, and put your documents in a vault. The
 key needs Editor or Owner access, and the vault has to be your own. The
@@ -42,15 +42,12 @@ To stop a run, send `DELETE` to the same address.
 
 ```bash
 curl -s "$MARKBASE/vaults/$VAULT/findings" -H "$AUTH" | jq
-curl -s "$MARKBASE/vaults/$VAULT/pages" -H "$AUTH" | jq
 ```
 
-Findings are where two documents disagree, with the exact passages. Pages
-gather what the vault says about each subject, with sources.
+Findings are where two documents disagree, with the exact passages.
 
-One file of the dream's is special: `__index__.md`, the vault's index. Under
-"Where to look" it says which page or document holds what, so an agent reads it
-first. Above that it lists what needs you. It is never published or shared.
+The dream keeps one file of its own: `__index__.md`, the vault's index. Under
+"Where to look" it says which document holds what, so an agent reads it first. Above that it lists what needs you. It is never published or shared.
 
 ```bash
 curl -s "$MARKBASE/vaults/$VAULT/pages/__index__" -H "$AUTH" | jq -r .page.content
@@ -62,10 +59,6 @@ A dream corrects outdated text as a tracked change, which you can accept or
 reject. Edits your key makes to an existing document are tracked changes too.
 Until one is accepted, the dream does not correct other documents from it, so
 [accept your own edits](/docs/api#change-a-document) first.
-
-What a dream changes on a page it wrote before is a tracked change as well. A
-change you reject does not come back until a document it rests on changes. The
-next dream does not wait for you to decide.
 
 ## Dream every night
 
