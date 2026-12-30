@@ -36,7 +36,7 @@ export default async function DownloadPage() {
         {phone ? (
           <>
             <p className="mt-4 text-zinc-600">You can use Markbase in your browser on this phone.</p>
-            <Link href="/login" className={`${SITE_PRIMARY_BTN} mt-6`}>
+            <Link href="/signup" className={`${SITE_PRIMARY_BTN} mt-6`}>
               Get started
             </Link>
           </>

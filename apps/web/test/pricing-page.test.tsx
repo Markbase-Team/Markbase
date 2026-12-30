@@ -39,9 +39,9 @@ describe("the pricing page", () => {
     for (const item of ["Unlimited documents", "Unlimited images and files", "Files up to 25 MB each"]) expect(html).toContain(item);
   });
 
-  it("starts the free plan at sign-in, and asks for the paid one by email", async () => {
+  it("starts the free plan at sign-up, and asks for the paid one by email", async () => {
     const html = await pricingHtml();
-    expect(html).toMatch(/href="\/login"[^>]*>Get started/);
+    expect(html).toMatch(/href="\/signup"[^>]*>Get started/);
     expect(html).toMatch(/href="mailto:hello@markbase\.so\?subject=Markbase%20Platform%20plan"[^>]*>Contact us/);
   });
 

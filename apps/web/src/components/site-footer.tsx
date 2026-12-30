@@ -19,7 +19,7 @@ const PRODUCT: [string, string][] = [
   ["Releases", "/releases"],
   ["Blog", "/blog"],
   ["Mac app", DOWNLOAD_PAGE],
-  ["Get started", "/login"],
+  ["Get started", "/signup"],
 ];
 
 const COMPANY: [string, string][] = [

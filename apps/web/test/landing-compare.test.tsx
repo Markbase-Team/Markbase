@@ -84,6 +84,6 @@ describe("the site footer", () => {
     expect(footer(html).startsWith(shared)).toBe(true);
     expect(shared).toContain('id="stay-in-touch"');
     expect(shared).toMatch(/<a class="[^"]*" href="\/download">Mac app<\/a>/);
-    expect(shared).toContain('href="/login">Get started<');
+    expect(shared).toContain('href="/signup">Get started<');
   });
 });
