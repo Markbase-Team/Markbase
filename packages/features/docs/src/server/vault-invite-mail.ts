@@ -1,6 +1,7 @@
+import { brandMail } from "@markbase/server/brand-mail";
 import { mailIsOn, sendMail } from "@markbase/server/mail";
 import { supabase } from "@markbase/server/supabase";
-import { escapeHtml } from "@markbase/shared/docs/html";
+import { escapeHtml } from "@markbase/shared/escape-html";
 import { logFailure } from "@markbase/shared/failure";
 import { ownerDisplayName } from "./owner-name";
 import type { VaultInvite } from "./vault-team";
@@ -22,21 +23,19 @@ const oneLine = (name: string): string => {
 /** What the email says. Both names are people's own words: escaped, and cut short. */
 export function inviteMail(inviter: string, vault: string, email: string, url: string): { subject: string; text: string; html: string } {
   const [who, what] = [oneLine(inviter), oneLine(vault)];
-  const how = `Sign in as ${email} to open it. The link works for 14 days.`;
-  const ignore = "Not expecting this? You can ignore this email.";
-  const p = "margin:0 0 20px;font-size:16px;line-height:1.5";
+  const how = `Sign in as ${email} to open it.`;
+  const note = "The link works for 14 days. Not expecting this? You can ignore this email.";
   return {
     subject: `${who} invited you to ${what} on Markbase`,
-    text: `${who} invited you to the vault ${what} on Markbase.\n\nOpen the vault: ${url}\n\n${how}\n\n${ignore}\n`,
-    html: `<!doctype html>
-<html lang="en"><body style="margin:0;padding:40px 24px;background:#ffffff;color:#18181b;font-family:-apple-system,'Segoe UI',Helvetica,Arial,sans-serif">
-<div style="max-width:480px;margin:0 auto">
-<p style="${p};font-weight:700">Markbase</p>
-<p style="${p}"><strong>${escapeHtml(who)}</strong> invited you to the vault <strong>${escapeHtml(what)}</strong>.</p>
-<p style="${p}"><a href="${escapeHtml(url)}" style="display:inline-block;padding:12px 20px;border-radius:8px;background:#e5ff6e;color:#18181b;font-weight:600;text-decoration:none">Open the vault</a></p>
-<p style="${p}">${escapeHtml(how)}</p>
-<p style="margin:0;font-size:13px;color:#71717a">${ignore}</p>
-</div></body></html>`,
+    text: `${who} invited you to the vault ${what} on Markbase. ${how}\n\nOpen the vault: ${url}\n\n${note}\n`,
+    html: brandMail({
+      preview: `${who} invited you to a vault. ${how}`,
+      title: `You're invited to ${what}`,
+      bodyHtml: `<b>${escapeHtml(who)}</b> invited you to this vault on Markbase. ${escapeHtml(how)}`,
+      button: { label: "Open the vault", url },
+      note,
+      reason: `You're getting this because ${who} invited this address to a vault.`,
+    }),
   };
 }
 

@@ -1,6 +1,7 @@
 import MarkdownIt from "markdown-it";
 import markdownItMark from "markdown-it-mark";
 import type Token from "markdown-it/lib/token.mjs";
+import { escapeHtml } from "../escape-html";
 import { wikiLinksIn } from "./doc-links";
 import { isVideoSrc, videoPlayerAttrs } from "./media";
 import { citationQuotesAt, citationTitle, isCitationTarget } from "./citations";
@@ -14,9 +15,6 @@ const md = MarkdownIt({ html: false, linkify: true, typographer: true })
   .use(markdownItMark)
   .use(wikiEmbedPlugin)
   .use(markbaseRules);
-
-/** Text, safe to put in HTML or in a quoted attribute. */
-export const escapeHtml: (text: string) => string = md.utils.escapeHtml;
 
 // A ```mermaid fence becomes a placeholder carrying its source, for the client to
 // draw. It cannot be drawn here: mermaid measures text to lay a diagram out, so

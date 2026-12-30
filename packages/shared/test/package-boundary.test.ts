@@ -933,7 +933,7 @@ describe("one definition for every shared helper", () => {
  *
  * What is not a Tailwind class in a component may still write it: the
  * Electron app's own pages and icon (apps/app), the published-page template
- * and the invite email (their HTML has no theme), the script that draws the social image, and a
+ * and our emails (their HTML has no theme), the script that draws the social image, and a
  * board's stored default colour (data).
  */
 const LIME_ALLOWED = [
@@ -942,7 +942,7 @@ const LIME_ALLOWED = [
   "packages/shared/src/docs/apps/page.ts",
   "packages/features/attention/src/server/attention.ts",
   "packages/features/attention/src/ui/attention-view.tsx",
-  "packages/features/docs/src/server/vault-invite-mail.ts",
+  "packages/platform/server/src/brand-mail.ts",
 ];
 
 describe("the brand's lime has one definition", () => {

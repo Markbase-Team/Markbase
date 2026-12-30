@@ -15,6 +15,7 @@
     "./api-keys": "./src/api-keys.ts",
     "./api-usage": "./src/api-usage.ts",
     "./nudges": "./src/nudges.ts",
+    "./brand-mail": "./src/brand-mail.ts",
     "./caller": "./src/caller.ts",
     "./db/*": "./src/db/*.ts",
     "./features": "./src/features.ts",
