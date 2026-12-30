@@ -76,21 +76,21 @@ describe.skipIf(!URL || !KEY)("files the dream fills in (live)", () => {
   it("makes the file beside the template, leads agents there first, and leaves later changes for a person", async () => {
     const { vault, write, edit, text, at, waiting, dream } = await setup();
     const facts = await write("Facts.md", "Team costs 20.");
-    const template = await write("Wiki/_template/Pricing.md", LAID_OUT);
-    await write("Wiki/_template/{customer}.md", "## Who");
-    await write("Private/_template/Mine.md", "## Me");
+    const template = await write("dream/Template/Pricing.md", LAID_OUT);
+    await write("dream/Template/{customer}.md", "## Who");
+    await write("Private/Template/Mine.md", "## Me");
     const first = await dream((templates) => {
-      expect(templates).toEqual([{ id: template, title: "Pricing", text: LAID_OUT, path: "Wiki/Pricing.md", changed: true, page: expect.any(String), filled: null }]);
+      expect(templates).toEqual([{ id: template, title: "Pricing", text: LAID_OUT, path: "dream/Pricing.md", changed: true, page: expect.any(String), filled: null }]);
       return { filled: [{ template, text: body(cite(facts, "Team costs 20.")) }], start: [`- Prices: [Facts](${facts})`] };
     });
     // A template says no fact, so the run is not told of it as a document.
     expect(first.changed).toEqual([facts]);
-    const file = (await at("Wiki/Pricing.md"))!;
+    const file = (await at("dream/Pricing.md"))!;
     expect(file.is_dream).toBe(true);
     expect(await text(file.id)).toBe(body(cite(facts, "Team costs 20.")));
     expect(await text(template)).toBe(LAID_OUT);
     const index = (await at(INDEX_PATH))!.id;
-    expect(await text(index)).toContain(`## Where to look\n\n- Wiki, read this first: [Pricing](${file.id})\n- Prices: [Facts](${facts})`);
+    expect(await text(index)).toContain(`## Where to look\n\n- Read this first: [Pricing](${file.id})\n- Prices: [Facts](${facts})`);
     expect((await S.runOfVault(vault.id, first.run))!.changed_pages).toEqual([{ id: first.templates[0].page, status: "live" }]);
     expect(await waiting()).toEqual([]);
 
@@ -104,7 +104,7 @@ describe.skipIf(!URL || !KEY)("files the dream fills in (live)", () => {
     expect(second.changed).toEqual([facts]);
     expect(await text(file.id)).toBe(body(cite(facts, "Team costs 25.")));
     expect(await S.readDocCrdt(file.id, "", (doc) => acceptedMarkdown(doc, "Person"))).toContain("Team costs 20.");
-    expect((await text(index)).match(/read this first/g)).toHaveLength(1);
+    expect((await text(index)).match(/read this first/gi)).toHaveLength(1);
 
     // The template changed: the next run is told. What it did not come to waits for the one after.
     await edit(template, `${LAID_OUT}\n\n## More`);
@@ -114,55 +114,75 @@ describe.skipIf(!URL || !KEY)("files the dream fills in (live)", () => {
     expect(await waiting()).toEqual([]);
   }, 60_000);
 
-  it("keeps the folders inside _template, with several templates in each", async () => {
+  it("keeps the folders among the templates, with several in each", async () => {
     const { vault, write, text, at, dream } = await setup();
     const facts = await write("Facts.md", "Run deploy.");
-    const paths = ["_template/Runbooks/Deploy.md", "_template/Runbooks/Overview.md", "Wiki/_template/Runbooks/Overview.md"];
+    const places = ["Runbooks/Deploy.md", "Runbooks/Overview.md", "Overview.md"];
     const ids: string[] = [];
-    for (const path of paths) ids.push(await write(path, LAID_OUT));
+    for (const place of places) ids.push(await write(`dream/Template/${place}`, LAID_OUT));
     await dream((templates) => {
-      expect(templates.map((t) => t.path).sort()).toEqual(["Runbooks/Deploy.md", "Runbooks/Overview.md", "Wiki/Runbooks/Overview.md"]);
+      expect(templates.map((t) => t.path).sort()).toEqual(places.map((p) => `dream/${p}`).sort());
       return { filled: templates.map((t) => ({ template: t.id, text: body(cite(facts, "Run deploy."), t.path) })) };
     });
-    const made = await Promise.all(["Runbooks/Deploy.md", "Runbooks/Overview.md", "Wiki/Runbooks/Overview.md"].map(at));
-    for (const [i, file] of made.entries()) expect(await text(file!.id)).toContain(["Runbooks/Deploy.md", "Runbooks/Overview.md", "Wiki/Runbooks/Overview.md"][i]);
+    const made = await Promise.all(places.map((p) => at(`dream/${p}`)));
+    for (const [i, file] of made.entries()) expect(await text(file!.id)).toContain(`dream/${places[i]}`);
     for (const id of ids) expect(await text(id)).toBe(LAID_OUT);
     const index = await text((await at(INDEX_PATH))!.id);
-    expect(index).toMatch(/- Runbooks, read this first: \[(Deploy|Overview)\]\([^)]+\), \[(Deploy|Overview)\]/);
-    expect(index).toContain(`- Wiki/Runbooks, read this first: [Overview](${made[2]!.id})`);
+    expect(index).toContain(`- Runbooks, read this first: [Deploy](${made[0]!.id}), [Overview](${made[1]!.id})`);
+    expect(index).toContain(`- Read this first: [Overview](${made[2]!.id})`);
     expect((await S.livePages(vault.id)).length).toBe(4);
+  }, 60_000);
+
+  it("are everyone's in a team's vault, and private again when a vault becomes one", async () => {
+    const { vault, write, at } = await setup();
+    await write("dream/Template/Mine.md", LAID_OUT);
+    const { error } = await db().rpc("make_team_vault", { vault: vault.id, owner, share: [] });
+    if (error) throw error;
+    expect((await at("Private/Template/Mine.md"))?.is_dream).toBe(false);
+    const theirs = await write("dream/Template/Ours.md", LAID_OUT);
+    const mate = await admin.auth.admin.createUser({ email: `mate-${stamp}@example.com`, password: `pw-${stamp}-Aa1!`, email_confirm: true });
+    if (mate.error) throw mate.error;
+    try {
+      const joined = await db().from("vault_members").insert({ vault_id: vault.id, user_id: mate.data.user.id });
+      if (joined.error) throw joined.error;
+      expect(await S.getDocAccess(theirs, mate.data.user.id)).toBeTruthy();
+      expect(await S.getDocAccess((await at("Private/Template/Mine.md"))!.id, mate.data.user.id)).toBeNull();
+      expect((await S.dreamTemplates(vault.id)).map((t) => t.path)).toEqual(["dream/Ours.md"]);
+    } finally {
+      await admin.auth.admin.deleteUser(mate.data.user.id);
+    }
   }, 60_000);
 
   it("takes out what a document said that was made private, and keeps the file", async () => {
     const { write, text, at, dream } = await setup();
     const [facts, other] = [await write("Facts.md", "Team costs 20."), await write("Other.md", "Trial is 14 days.")];
-    const template = await write("Wiki/_template/Pricing.md", LAID_OUT);
+    const template = await write("dream/Template/Pricing.md", LAID_OUT);
     await dream(() => ({ filled: [{ template, text: body(cite(facts, "Team costs 20."), cite(other, "Trial is 14 days.")) }] }));
-    const { id } = (await at("Wiki/Pricing.md"))!;
+    const { id } = (await at("dream/Pricing.md"))!;
     await S.setDocumentPath(facts, "Private/Facts.md");
     await dream(() => ({}));
     expect(await text(id)).toBe(body("Nothing found yet.", cite(other, "Trial is 14 days.")));
     // Even when nothing is left at all.
     await S.setDocumentPath(other, "Private/Other.md");
     await dream(() => ({}));
-    expect([(await at("Wiki/Pricing.md"))?.id, await text(id)]).toEqual([id, body("Nothing found yet.")]);
+    expect([(await at("dream/Pricing.md"))?.id, await text(id)]).toEqual([id, body("Nothing found yet.")]);
   }, 60_000);
 
   it("leaves alone a file a person deleted, a place that is theirs, and a template that went away", async () => {
     const { write, at, dream } = await setup();
     await write("Facts.md", "Team costs 20.");
-    const mine = await write("Wiki/Taken.md", "Mine.");
-    await write("Wiki/_template/Taken.md", LAID_OUT);
-    const template = await write("Wiki/_template/Pricing.md", LAID_OUT);
-    const going = await write("Wiki/_template/Going.md", LAID_OUT);
+    const mine = await write("dream/Taken.md", "Mine.");
+    await write("dream/Template/Taken.md", LAID_OUT);
+    const template = await write("dream/Template/Pricing.md", LAID_OUT);
+    const going = await write("dream/Template/Going.md", LAID_OUT);
     await dream(async (templates) => {
-      expect(templates.map((t) => t.path)).toEqual(["Wiki/Going.md", "Wiki/Pricing.md"]);
+      expect(templates.map((t) => t.path)).toEqual(["dream/Going.md", "dream/Pricing.md"]);
       await S.deleteDocument(going);
       return { filled: [{ template, text: body("") }, { template: going, text: body("") }] };
     });
-    expect([await at("Wiki/Going.md"), (await at("Wiki/Taken.md"))?.id]).toEqual([null, mine]);
-    await S.deleteDocument((await at("Wiki/Pricing.md"))!.id);
+    expect([await at("dream/Going.md"), (await at("dream/Taken.md"))?.id]).toEqual([null, mine]);
+    await S.deleteDocument((await at("dream/Pricing.md"))!.id);
     expect((await dream(() => ({}))).templates).toEqual([]);
-    expect(await at("Wiki/Pricing.md")).toBeNull();
+    expect(await at("dream/Pricing.md")).toBeNull();
   }, 60_000);
 });

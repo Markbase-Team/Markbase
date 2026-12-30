@@ -1,22 +1,24 @@
 import { describe, expect, it } from "vitest";
 import { dreamForReaders } from "../src/docs/dream-reader";
-import { filledFolder, filledPath, filledWithout, folderLabel, isFilledIn, isTemplate, READY_MADE, readByDream } from "../src/docs";
+import { filledFolder, filledPath, filledWithout, isFilledIn, inKnowledge, isPrivate, isTemplate, READY_MADE } from "../src/docs";
 import { splitFrontmatter } from "../src/docs/markdown";
 
 // Files people lay out for the dream to fill in (templates.ts).
 
 describe("where a template is", () => {
-  it("is in a _template folder, and its file goes in the folder around it", () => {
-    expect([isTemplate("Wiki/_template/A.md"), isTemplate("_template/sub/A.md"), isTemplate("Wiki/my_template/A.md"), isTemplate("Wiki/_template.md"), isTemplate(null)]).toEqual([true, true, false, false, false]);
-    expect([filledPath("Wiki/_template/sub/A.md"), filledPath("_template/A.md")]).toEqual(["Wiki/sub/A.md", "A.md"]);
-    expect([filledFolder("Team/Wiki/_template/A.md"), filledFolder("_template/A.md"), filledFolder("_template/Runbooks/Deploy.md"), filledFolder("Wiki/_template/Runbooks/A.md")]).toEqual(["Team/Wiki", "", "Runbooks", "Wiki/Runbooks"]);
-    expect(["Knowledge/Wiki/Runbooks", "Wiki", "", "Knowledge"].map(folderLabel)).toEqual(["Wiki/Runbooks", "Wiki", "This vault", "Knowledge"]);
+  it("is in the dream's Template folder, and its file goes at the same place outside it", () => {
+    expect(["dream/Template/A.md", "dream/Template/Runbooks/A.md", "Template/A.md", "Wiki/dream/Template/A.md", "dream/Template.md", "dream/template/A.md", null].map(isTemplate)).toEqual([true, true, false, false, false, false, false]);
+    expect(["dream/Template/A.md", "dream/Template/Runbooks/A.md"].map(filledPath)).toEqual(["dream/A.md", "dream/Runbooks/A.md"]);
+    expect(["dream/Template/A.md", "dream/Template/Runbooks/Old/A.md"].map(filledFolder)).toEqual(["", "Runbooks/Old"]);
   });
 
-  it("is filled in only where the dream may read, and is no document to it", () => {
-    expect([isFilledIn("Wiki/_template/A.md", "personal"), isFilledIn("Private/_template/A.md", "personal"), isFilledIn("Wiki/_template/A.md", "team"), isFilledIn("Knowledge/Wiki/_template/A.md", "team")]).toEqual([true, false, false, true]);
-    expect([isFilledIn("Wiki/_template/{customer}.md", "personal"), isFilledIn("Wiki/A.md", "personal"), isFilledIn(null, "personal")]).toEqual([false, false, false]);
-    expect([readByDream("Wiki/_template/A.md", "personal"), readByDream("Wiki/A.md", "personal"), readByDream("Private/A.md", "personal")]).toEqual([false, true, false]);
+  it("is filled in but for a name in braces, and never over the index", () => {
+    expect(["dream/Template/A.md", "dream/Template/{customer}.md", "dream/Template/__index__.md", "dream/A.md", null].map(isFilledIn)).toEqual([true, false, false, false, false]);
+  });
+
+  it("is no document to the dream, and the team's in a team's vault", () => {
+    expect([inKnowledge("dream/Template/A.md", "personal"), inKnowledge("dream/Template/A.md", "team")]).toEqual([false, false]);
+    expect([isPrivate("dream/Template/A.md", "personal"), isPrivate("dream/Template/A.md", "team"), isPrivate("dream/A.md", "team")]).toEqual([false, false, true]);
   });
 });
 
@@ -36,12 +38,10 @@ describe("a filled file without some documents", () => {
   });
 });
 
-it("has folders to start from, each file with headings and what belongs under them", () => {
-  for (const { files } of READY_MADE) {
-    for (const { title, content } of files) {
-      const { frontmatter, body } = splitFrontmatter(content);
-      expect(["team", "outside"], title).toContain(frontmatter?.readers);
-      expect(body.trim()).toMatch(/^> [^\n]+\n(\n## [^\n]+\n\n> [^\n]+\n?)+$/);
-    }
+it("has templates to start from, with headings and what belongs under them", () => {
+  for (const { title, content } of READY_MADE) {
+    const { frontmatter, body } = splitFrontmatter(content);
+    expect(["team", "outside"], title).toContain(frontmatter?.readers);
+    expect(body.trim()).toMatch(/^> [^\n]+\n(\n## [^\n]+\n\n> [^\n]+\n?)+$/);
   }
 });

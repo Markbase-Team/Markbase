@@ -1,36 +1,26 @@
 import { linesOf } from "./markdown";
-import { inKnowledge, KNOWLEDGE, type VaultKind } from "./knowledge";
+import { DREAM_FOLDER, INDEX_PATH, isTemplate } from "./knowledge";
 
 // Files that people lay out and the dream fills in.
 //
-// A template is an ordinary markdown file in a folder called `_template`: its
-// headings are the structure, and what stands under a heading says what belongs
-// there. The dream writes a file of its own from it, in the folder around
-// `_template`, and never touches the template. Where a file is is the whole
-// answer, as for Knowledge: there is no list of templates to disagree with.
-// What a template says is no fact, so the dream does not read one as a document.
+// A template is an ordinary markdown file in `dream/Template`: its headings are
+// the structure, and what stands under a heading says what belongs there. The
+// dream writes a file of its own from it, at the same place in its folder, and
+// never touches the template. Where a file is is the whole answer, as for
+// Knowledge: there is no list of templates to disagree with. What a template
+// says is no fact, so it is not in Knowledge, and the dream does not read one
+// as a document.
 
-export const TEMPLATE_FOLDER = "_template";
+export const TEMPLATE_FOLDER = `${DREAM_FOLDER}/Template`;
 
-const IN_TEMPLATES = /(^|\/)_template\//;
+/** Where the file goes that is filled in from a template. Folders are kept: `dream/Template/Runbooks/Deploy.md` is filled in as `dream/Runbooks/Deploy.md`. */
+export const filledPath = (template: string): string => `${DREAM_FOLDER}${template.slice(TEMPLATE_FOLDER.length)}`;
 
-/** Is this file one that says how another is laid out? */
-export const isTemplate = (path: string | null | undefined): boolean => IN_TEMPLATES.test(path ?? "");
+/** Does the dream fill in a file from the one at this path? A name in braces, `{customer}.md`, is for one file for each, which it cannot do yet. */
+export const isFilledIn = (path: string | null | undefined): boolean => isTemplate(path) && !/[{}]/.test(path!) && filledPath(path!) !== INDEX_PATH;
 
-/** Does the dream read a person's document at this path, as one that says something? */
-export const readByDream = (path: string | null | undefined, kind: VaultKind): boolean => inKnowledge(path, kind) && !isTemplate(path);
-
-/** Does the dream fill in a file from the one at this path? In a team's vault only from one the team can see. A name in braces, `{customer}.md`, is for one file for each, which it cannot do yet. */
-export const isFilledIn = (path: string | null | undefined, kind: VaultKind): boolean => isTemplate(path) && inKnowledge(path, kind) && !/[{}]/.test(path!);
-
-/** Where the file goes that is filled in from a template. */
-export const filledPath = (template: string): string => template.replace(IN_TEMPLATES, "$1");
-
-/** The folder the file goes in that is filled in from a template, or "" for the vault's root. Folders inside `_template` are kept: `_template/Runbooks/Deploy.md` goes in `Runbooks`. */
-export const filledFolder = (template: string): string => filledPath(template).split("/").slice(0, -1).join("/");
-
-/** Such a folder as a person is told of it. That it is in Knowledge goes without saying. */
-export const folderLabel = (folder: string): string => (folder.startsWith(`${KNOWLEDGE}/`) ? folder.slice(KNOWLEDGE.length + 1) : folder) || "This vault";
+/** The folder in the dream's that a template's file goes in, or "" for the dream's own. */
+export const filledFolder = (template: string): string => template.split("/").slice(2, -1).join("/");
 
 /** What a section says when no document says anything for it. Markdream writes these words: change both together. */
 const NOTHING_FOUND = ["Nothing found yet.", "还没有找到相关内容。"];
@@ -67,12 +57,12 @@ export function filledWithout(text: string, docIds: readonly string[]): string {
   return out.join("\n").replace(/\n{3,}/g, "\n\n").trim();
 }
 
-/** Folders to start from. */
+/** A template to start from. */
 export interface ReadyMade {
-  name: string;
-  /** Who reads it, for whoever chooses. */
+  title: string;
+  /** What it keeps, for whoever chooses. */
   about: string;
-  files: { title: string; content: string }[];
+  content: string;
 }
 
 const laidOut = (readers: "team" | "outside", about: string, sections: readonly (readonly [heading: string, asks: string])[], lines?: number) =>
@@ -80,21 +70,16 @@ const laidOut = (readers: "team" | "outside", about: string, sections: readonly 
 
 export const READY_MADE: readonly ReadyMade[] = [
   {
-    name: "Decisions",
+    title: "Decisions made",
     about: "Each decision, when it was made, and why.",
-    files: [
-      {
-        title: "Decisions made",
-        content: laidOut(
-          "team",
-          "Every decision the team made, so nobody has to ask again.",
-          [
-            ["Decisions", "One line each, the newest first: the date it was made, the decision in one sentence, then Why: and the reason. Write \"date not found\" or \"reason not found\" where no document gives one. Only what was decided, no proposal and no open question."],
-            ["History", "Decisions that a later one replaced, in the same form, with what replaced each one and when."],
-          ],
-          100,
-        ),
-      },
-    ],
+    content: laidOut(
+      "team",
+      "Every decision the team made, so nobody has to ask again.",
+      [
+        ["Decisions", "One line each, the newest first: the date it was made, the decision in one sentence, then Why: and the reason. Write \"date not found\" or \"reason not found\" where no document gives one. Only what was decided, no proposal and no open question."],
+        ["History", "Decisions that a later one replaced, in the same form, with what replaced each one and when."],
+      ],
+      100,
+    ),
   },
 ];

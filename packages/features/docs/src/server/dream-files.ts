@@ -1,6 +1,6 @@
 import { supabase } from "@markbase/server/supabase";
 import { logFailure } from "@markbase/shared/failure";
-import { acceptedTexts, FIRST_DOC_PATHS, INDEX_PATH, applyAnchoredEdit, checkpoint, getMarkdown, isFilledIn, inPrivate, isPrivate, keepRejected, mapAccepted, readByDream, readReview, readReviewNote, rejectedOn, setMarkdown, setTracking, sourcesOfChange, splitFrontmatter, threeWayMerge, versionCount, withFrontmatterOf, withoutRejected, writeReviewNote, type AnchoredEdit, type RejectedChange, type VaultKind } from "@markbase/shared/docs";
+import { acceptedTexts, FIRST_DOC_PATHS, INDEX_PATH, applyAnchoredEdit, checkpoint, getMarkdown, isFilledIn, inPrivate, isPrivate, keepRejected, mapAccepted, inKnowledge, readReview, readReviewNote, rejectedOn, setMarkdown, setTracking, sourcesOfChange, splitFrontmatter, TEMPLATE_FOLDER, threeWayMerge, versionCount, withFrontmatterOf, withoutRejected, writeReviewNote, type AnchoredEdit, type RejectedChange, type VaultKind } from "@markbase/shared/docs";
 import { collapseToPrimary } from "@markbase/shared/docs/tab-group";
 import type { Actor } from "./auth";
 import { editDocCrdt, readDocCrdt } from "./doc-crdt";
@@ -118,15 +118,14 @@ export async function documentsToDream(vaultId: string): Promise<DocumentRow[]> 
   const places = placesOf(found);
   const unplaced = found.filter((row) => places.get(row.id)!.path === null);
   if (unplaced.length > 0) for (const [id, place] of await placesInDatabase(unplaced)) places.set(id, place);
-  return found.filter((row) => readByDream(places.get(row.id)!.path, kind));
+  return found.filter((row) => inKnowledge(places.get(row.id)!.path, kind));
 }
 
 /** The files people laid out for the dream to fill in, in order of their path. dream-templates.ts does the rest. */
 export async function templateRows(vaultId: string): Promise<(Pick<DocumentRow, "id" | "title" | "content"> & { path: string })[]> {
-  const { data, error } = await supabase.schema("docs").from("documents").select("id, title, path, content").eq("vault_id", vaultId).eq("is_dream", false).is("deleted_at", null).like("path", "%\\_template/%").order("path");
+  const { data, error } = await supabase.schema("docs").from("documents").select("id, title, path, content").eq("vault_id", vaultId).eq("is_dream", false).is("deleted_at", null).like("path", `${TEMPLATE_FOLDER}/%`).order("path");
   if (error) throw error;
-  const kind = await kindOf(vaultId);
-  return data.filter((d) => isFilledIn(d.path, kind));
+  return data.filter((d) => isFilledIn(d.path));
 }
 
 /** Of these places in a vault, the ones where a person has a document of their own. */
@@ -189,7 +188,7 @@ export async function movedOutOfKnowledge(vaultId: string, docIds: string[]): Pr
   if (error) throw error;
   const rows = data as (Placed & { vault_id: string | null })[];
   const [places, kind] = await Promise.all([placesInDatabase(rows), kindOf(vaultId)]);
-  return rows.filter((d) => d.vault_id !== vaultId || !readByDream(places.get(d.id)!.path, kind)).map((d) => d.id);
+  return rows.filter((d) => d.vault_id !== vaultId || !inKnowledge(places.get(d.id)!.path, kind)).map((d) => d.id);
 }
 
 /** Of these documents, the ones the vault's dream reads now, with where each is. */
@@ -198,7 +197,7 @@ export async function stillInKnowledge(vaultId: string, docIds: string[]): Promi
   if (error) throw error;
   if (data.length === 0) return new Map();
   const [places, kind] = await Promise.all([placesInDatabase(data as Placed[]), kindOf(vaultId)]);
-  const read = data.filter((d) => readByDream(places.get(d.id)!.path, kind));
+  const read = data.filter((d) => inKnowledge(places.get(d.id)!.path, kind));
   return new Map(read.map((d) => [d.id as string, places.get(d.id)!.path ?? pathFollowingTitle(null, d.title)]));
 }
 
@@ -252,7 +251,7 @@ export async function wentAway(vaultId: string, docIds: readonly string[], since
   const deleted = rows.filter((d) => !d.is_dream && d.vault_id === vaultId && d.deleted_at !== null);
   const [places, kind] = await Promise.all([placesInDatabase(deleted), kindOf(vaultId)]);
   // One that was made and deleted since is no change.
-  if (deleted.some((d) => Date.parse(d.created_at) < Date.parse(since) && readByDream(places.get(d.id)!.path, kind))) return true;
+  if (deleted.some((d) => Date.parse(d.created_at) < Date.parse(since) && inKnowledge(places.get(d.id)!.path, kind))) return true;
   const settled = new Set([...deleted, ...rows.filter((d) => d.is_dream)].map((d) => d.id));
   const elsewhere = docIds.filter((id) => !settled.has(id));
   if (elsewhere.length === 0) return false;
@@ -422,7 +421,7 @@ export async function asNoNews<T extends { before: string; after: string }>(row:
 /** Change a passage of a person's document. It takes effect at once and stays a revision until someone accepts or rejects it. `label` names the version in its history. The next run is not told of it, unless a person changed the document too. */
 export async function editAsDream(vaultId: string, docId: string, edit: AnchoredEdit, label?: string): Promise<DreamEdit> {
   const row = await getDocument(docId);
-  if (!row || row.vault_id !== vaultId || row.is_dream || isTurfWar(docId) || !readByDream((await placesInDatabase([row])).get(docId)!.path, await kindOf(vaultId))) return "not_found";
+  if (!row || row.vault_id !== vaultId || row.is_dream || isTurfWar(docId) || !inKnowledge((await placesInDatabase([row])).get(docId)!.path, await kindOf(vaultId))) return "not_found";
   try {
     await asNoNews(row, async () => (await editDocCrdt(docId, row.content, { actor: dream(row.owner_id), ...(label && { label }) }, (doc) => {
       // A document's first version is never a revision, so the text as it was must be one before the dream's.

@@ -55,9 +55,9 @@ curl -s "$MARKBASE/vaults/$VAULT/pages/__index__" -H "$AUTH" | jq -r .page.conte
 
 ## Files it fills in
 
-You decide which other files there are. Put a file in a `_template` folder with
+You decide which other files there are. Put a file in `dream/Template` with
 the headings you want, and under each a quoted line that says what belongs
-there. In a team's vault it has to be in the Knowledge folder:
+there. In a team's vault everyone can open and edit it:
 
 ```markdown
 ---
@@ -73,20 +73,19 @@ readers: team
 > How long it is, and what happens after it.
 ```
 
-A dream fills `Internal wiki/_template/Pricing.md` in as
-`Internal wiki/Pricing.md`, one short line a fact, each with its source. It
-never changes the template. A section no document says anything about reads
-"Nothing found yet." until one does. Later dreams change only what your
-documents changed, as tracked changes. Change the template, and the next dream
-looks at every section again.
+A dream fills `dream/Template/Pricing.md` in as `dream/Pricing.md`, one short
+line a fact, each with its source. It never changes the template. A section no
+document says anything about reads "Nothing found yet." until one does. Later
+dreams change only what your documents changed, as tracked changes. Change the
+template, and the next dream looks at every section again.
 
 Leave out `readers: team` when people outside your team will read the file: it
 then leaves out what only your team can use. Agents are sent to these files
-first. In the app, the Dream window has one to start from: Decisions, which keeps
-each decision with its date and its reason.
+first. In the app, the Dream window has one to start from: Decisions made, which
+keeps each decision with its date and its reason.
 
-Folders inside `_template` are kept, so one can hold templates of a kind: a dream
-fills `_template/Runbooks/Deploy.md` in as `Runbooks/Deploy.md`.
+Folders in `dream/Template` are kept, so one can hold templates of a kind: a
+dream fills `dream/Template/Runbooks/Deploy.md` in as `dream/Runbooks/Deploy.md`.
 
 A section has at most 12 lines. For a file that lists things, set another number
 at the top, such as `lines: 60`, up to 100. What was replaced goes under a

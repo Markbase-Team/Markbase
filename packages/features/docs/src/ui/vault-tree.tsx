@@ -28,7 +28,7 @@ import {
 import { buildFolderTree, filePathIn, filesUnder, folderOf, moveFolder, renameFolder, type FolderNode, type Move } from "@markbase/shared/folders";
 import { nextPollDelay } from "@markbase/shared/poll-backoff";
 import { intentFromClick, type OpenIntent } from "@markbase/shared/docs/workspace-tabs";
-import { DREAM_FOLDER, inDreamFolder, inPrivate, intoKnowledge, intoPrivate, isPrivate, KNOWLEDGE, PRIVATE_FOLDER, INDEX_PATH } from "@markbase/shared/docs/knowledge";
+import { DREAM_FOLDER, inDreamFolder, inPrivate, intoKnowledge, intoPrivate, isPrivate, isTemplate, KNOWLEDGE, PRIVATE_FOLDER, INDEX_PATH } from "@markbase/shared/docs/knowledge";
 import { isSharedScope, SHARED_SCOPE } from "./scope";
 import { useHasDream } from "./use-has-dream";
 import { useVaultKind } from "./use-vault-kind";
@@ -173,9 +173,9 @@ const SHARED: Section = { ...READ, icon: Users, about: "Everyone in this vault c
 const MINE: Section = { ...PERSONAL, about: "Only you can open these", empty: "New files go here" };
 const SECTION_PATHS = [DREAM.path, READ.path, PERSONAL.path];
 
-/** Only the dream writes in its section, so all that can be dropped there is what is in it already. */
+/** Only the dream writes in its section, so all that can be dropped there is what is in it already. Its templates are people's. */
 function takesDrop(target: string, dragged: string): boolean {
-  return !inDreamFolder(target) || inDreamFolder(dragged);
+  return !inDreamFolder(target) || isTemplate(`${target}/`) || inDreamFolder(dragged);
 }
 
 /** A sidebar row's rename and delete: no room taken from the name until the row is under the pointer or the keyboard is on it. */
@@ -607,7 +607,7 @@ export function VaultTree({
     // Only a file the dream wrote has an icon, its logo: one on every row said nothing.
     // In the sidebar any other title starts where the icons of the folders beside it
     // do, so it never reads as inside one of them.
-    const byDream = inDreamFolder(p);
+    const byDream = inDreamFolder(p) && !isTemplate(p);
     const indent = dense ? ROW_INSET : 40 + depth * 20;
     return (
       <IfActive key={doc.id} docId={doc.id}>

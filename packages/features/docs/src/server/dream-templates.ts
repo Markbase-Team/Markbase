@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { filledFolder, filledPath, filledWithout, folderLabel, getMarkdown } from "@markbase/shared/docs";
+import { filledFolder, filledPath, filledWithout, getMarkdown } from "@markbase/shared/docs";
 import { readDocCrdt } from "./doc-crdt";
 import { takenOf } from "./dream-changes";
 import { dreamFiles, placesTaken, saveDreamPage, templateRows } from "./dream-files";
@@ -93,8 +93,8 @@ export async function filledLines(vaultId: string): Promise<{ lines: string[]; i
     const file = files.get(filledPageId(t.id));
     if (!file || file.deleted_at) continue;
     ids.push(file.id);
-    const folder = folderLabel(filledFolder(t.path));
+    const folder = filledFolder(t.path);
     folders.set(folder, [...(folders.get(folder) ?? []), `[${file.title.replace(/[[\]]/g, "").replace(/\s+/g, " ").trim() || "Untitled"}](${file.id})`]);
   }
-  return { lines: [...folders].map(([folder, links]) => `- ${folder}, read this first: ${links.join(", ")}`), ids };
+  return { lines: [...folders].map(([folder, links]) => `- ${folder ? `${folder}, read` : "Read"} this first: ${links.join(", ")}`), ids };
 }

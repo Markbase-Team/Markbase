@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { supabase } from "@markbase/server/supabase";
-import { acceptedMarkdown, archiveRanges, getMarkdown, inDreamFolder, readByDream, versionCount, versionText, type DocEvent } from "@markbase/shared/docs";
+import { acceptedMarkdown, archiveRanges, getMarkdown, inDreamFolder, inKnowledge, isTemplate, versionCount, versionText, type DocEvent } from "@markbase/shared/docs";
 import { linesOf } from "@markbase/shared/docs/markdown";
 import { readDocWithArchive } from "./doc-crdt";
 import { daysOpened } from "./doc-reads";
@@ -126,7 +126,7 @@ export async function dreamSourceFiles(vaultId: string, folder: string | null, a
 async function foldersIn(vaultId: string, inside: string): Promise<string[]> {
   const [vault, { data, error }] = await Promise.all([getVault(vaultId), db().rpc("vault_folders", { vault: vaultId, folder: inside })]);
   if (error) throw error;
-  return (data as string[]).filter((name) => inDreamFolder(`${inside}${name}`) || readByDream(`${inside}${name}/file.md`, vault?.kind ?? "team"));
+  return (data as string[]).filter((name) => (inDreamFolder(`${inside}${name}`) && !isTemplate(`${inside}${name}/`)) || inKnowledge(`${inside}${name}/file.md`, vault?.kind ?? "team"));
 }
 
 /** The files closest to some words, closest first. */

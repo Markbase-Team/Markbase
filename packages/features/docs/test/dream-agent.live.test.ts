@@ -56,7 +56,7 @@ describe.skipIf(!URL || !KEY || !MARKDREAM_URL)("a vault's dream that an agent d
 
   async function setup() {
     const vault: VaultRow = await S.createVault({ name: `Agent ${run}`, owner_id: owner });
-    const write = async (title: string, content: string) => (await S.createDocument({ title: title.split("/").at(-1)!, content, owner_id: owner, by: me, vault_id: vault.id, path: `Knowledge/${title}.md` })).id;
+    const write = async (title: string, content: string) => (await S.createDocument({ title: title.split("/").at(-1)!, content, owner_id: owner, by: me, vault_id: vault.id, path: `${title.startsWith("dream/") ? "" : "Knowledge/"}${title}.md` })).id;
     const edit = (id: string, next: string) => S.editDocCrdt(id, "", { actor: me }, (doc) => setMarkdown(doc, next));
     const text = (id: string) => S.readDocCrdt(id, "", getMarkdown);
     const finish = async () => {
@@ -95,14 +95,14 @@ describe.skipIf(!URL || !KEY || !MARKDREAM_URL)("a vault's dream that an agent d
     expect([...(await files()).keys()]).toEqual([INDEX_PATH]);
 
     // A template alone is a reason to dream, though it says nothing itself.
-    await write("Wiki/_template/Machines", "---\nreaders: team\n---\n\n## gpu\n\n> The fleet.\n\n## k3s\n\n## disks");
+    await write("dream/Template/Machines", "---\nreaders: team\n---\n\n## gpu\n\n> The fleet.\n\n## k3s\n\n## disks");
     expect(await dream()).toMatchObject({ error: null });
     const made = await files();
-    expect([...made.keys()].sort()).toEqual(["Knowledge/Wiki/Machines.md", INDEX_PATH].sort());
-    const page = made.get("Knowledge/Wiki/Machines.md")!;
+    expect([...made.keys()].sort()).toEqual(["dream/Machines.md", INDEX_PATH].sort());
+    const page = made.get("dream/Machines.md")!;
     expect(page.text).toMatch(/^## gpu\n\n[\s\S]+\n\n## k3s\n\n[\s\S]+\n\n## disks\n\nNothing found yet\.$/);
     for (const line of [cite("Fleet", fleet, "host", "H200"), cite("More", more, "count", "4"), cite("Fleet", fleet, "bind", "public")]) expect(page.text.split("\n")).toContain(line);
-    expect(made.get(INDEX_PATH)!.text).toContain(`## Where to look\n\n- Wiki, read this first: [Machines](${page.id})`);
+    expect(made.get(INDEX_PATH)!.text).toContain(`## Where to look\n\n- Read this first: [Machines](${page.id})`);
     expect(await waiting()).toEqual([]);
 
     // Nothing changed: nothing is asked, and nothing is written.
@@ -112,7 +112,7 @@ describe.skipIf(!URL || !KEY || !MARKDREAM_URL)("a vault's dream that an agent d
     await edit(fleet, "- gpu/host: B300");
     await S.deleteDocument(more);
     expect(await dream()).toMatchObject({ error: null });
-    const now = (await files()).get("Knowledge/Wiki/Machines.md")!;
+    const now = (await files()).get("dream/Machines.md")!;
     expect(now.id).toBe(page.id);
     // Nobody has accepted the edit, so the file says so.
     expect(now.text).toContain(`- Not accepted yet: the line below.\n${cite("Fleet", fleet, "host", "B300")}`);
@@ -123,11 +123,11 @@ describe.skipIf(!URL || !KEY || !MARKDREAM_URL)("a vault's dream that an agent d
 
   it("keeps a list of every decision, however many there are", async () => {
     const { write, dream, files } = await setup();
-    const [made] = READY_MADE.find((r) => r.name === "Decisions")!.files;
-    await write(`Decisions/_template/${made.title}`, made.content);
+    const [made] = READY_MADE;
+    await write(`dream/Template/${made.title}`, made.content);
     await write("Notes", Array.from({ length: 20 }, (_, i) => `- Decisions/choice ${i}: ${i}`).join("\n"));
     expect(await dream()).toMatchObject({ error: null });
-    const { text } = (await files()).get("Knowledge/Decisions/Decisions made.md")!;
+    const { text } = (await files()).get("dream/Decisions made.md")!;
     expect(text.match(/^- choice \d+ is \d+\. \[Notes\]/gm)).toHaveLength(20);
     expect(text).toMatch(/^## Decisions\n[^]*\n## History\n\nNothing found yet\.$/);
   }, 60_000);
@@ -135,23 +135,23 @@ describe.skipIf(!URL || !KEY || !MARKDREAM_URL)("a vault's dream that an agent d
   it("does not make a file again that a person deleted, and keeps what they wrote in another", async () => {
     const { write, edit, dream, files } = await setup();
     await write("Fleet", "- gpu/host: H200\n- k3s/bind: public");
-    await write("Wiki/_template/Gpu", "## gpu");
-    await write("Wiki/_template/K3s", "## k3s");
+    await write("dream/Template/Gpu", "## gpu");
+    await write("dream/Template/K3s", "## k3s");
     await dream();
     const made = await files();
-    await S.deleteDocument(made.get("Knowledge/Wiki/K3s.md")!.id);
-    const gpu = made.get("Knowledge/Wiki/Gpu.md")!;
+    await S.deleteDocument(made.get("dream/K3s.md")!.id);
+    const gpu = made.get("dream/Gpu.md")!;
     await edit(gpu.id, gpu.text.replace("## gpu\n\n", "## gpu\n\nAsk Sam first.\n\n"));
     await write("More", "- k3s/nodes: 3\n- gpu/count: 4");
     expect(await dream()).toMatchObject({ error: null });
     const now = await files();
-    expect([...now.keys()].sort()).toEqual(["Knowledge/Wiki/Gpu.md", INDEX_PATH].sort());
-    expect(now.get("Knowledge/Wiki/Gpu.md")!.text).toMatch(/^## gpu\n\nAsk Sam first\.\n(- (host is H200|count is 4)\. [^\n]+\n?){2}$/);
+    expect([...now.keys()].sort()).toEqual(["dream/Gpu.md", INDEX_PATH].sort());
+    expect(now.get("dream/Gpu.md")!.text).toMatch(/^## gpu\n\nAsk Sam first\.\n(- (host is H200|count is 4)\. [^\n]+\n?){2}$/);
   }, 60_000);
 
   it("takes out of a file what a document said that was made private, before a run or during it", async () => {
     const { vault, write, dream, finish, files, waiting } = await setup();
-    await write("Wiki/_template/People", "## people");
+    await write("dream/Template/People", "## people");
     const pay = await write("Pay", "- people/pay: CANARY");
     const office = await write("Keep", "- people/office: Riga");
     expect(await S.startDream(vault, source)).toMatchObject({ already: false });
@@ -161,7 +161,7 @@ describe.skipIf(!URL || !KEY || !MARKDREAM_URL)("a vault's dream that an agent d
 
     const plan = await write("Plan", "- people/lead: SAMCANARY");
     await dream();
-    const people = async () => (await files()).get("Knowledge/Wiki/People.md")!.text;
+    const people = async () => (await files()).get("dream/People.md")!.text;
     expect(await people()).toContain("SAMCANARY");
     await S.setDocumentPath(plan, "Private/Plan.md");
     await dream();
@@ -190,7 +190,7 @@ describe.skipIf(!URL || !KEY || !MARKDREAM_URL)("a vault's dream that an agent d
 
   it("stops at its spending limit, and the next run goes on with what is left", async () => {
     const { write, dream, files, waiting } = await setup();
-    const template = await write("Wiki/_template/List", "## list");
+    const template = await write("dream/Template/List", "## list");
     for (let i = 0; i < 5; i++) await write(`Doc ${i}`, `- list/key-${i}: ${i}`);
     // Enough to read the documents, not to fill in the file.
     await limitRuns(admin, 0.35);
@@ -201,7 +201,7 @@ describe.skipIf(!URL || !KEY || !MARKDREAM_URL)("a vault's dream that an agent d
       await limitRuns(admin, 5);
     }
     expect(await dream()).toMatchObject({ error: null });
-    expect((await files()).get("Knowledge/Wiki/List.md")!.text.split("\n")).toHaveLength(7);
+    expect((await files()).get("dream/List.md")!.text.split("\n")).toHaveLength(7);
     expect(await waiting()).toEqual([]);
   }, 60_000);
 });

@@ -20,7 +20,7 @@ import { ownerDisplayName } from "./owner-name";
 /** The heading the dream's own lines are under. Markdream looks for it, to go on from what it said. */
 const WHERE = "## Where to look";
 /** A line that leads to the files of one folder that people laid out. */
-const FIRST = /^- .*?, read this first: /;
+const FIRST = /^- (.*, read|Read) this first: /;
 /** What agents searched the vault for in vain. */
 const MISSING = "## Asked for, and in no document";
 /** Entries in one part. A person reads the first ones and comes back. */

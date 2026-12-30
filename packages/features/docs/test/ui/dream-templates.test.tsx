@@ -2,23 +2,22 @@
 import "./setup";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { VaultKind } from "@markbase/shared/docs";
 
-// The folders a dream fills in, inside its window.
+// The templates a dream fills files in from, inside its window.
 
 const json = vi.fn<(path: string, init?: RequestInit) => Promise<object>>();
 const request = vi.fn<(path: string) => Promise<Response>>();
 vi.mock("@markbase/shared/api-client", () => ({ api: { json: (path: string, init?: RequestInit) => json(path, init), request: (path: string) => request(path) } }));
 
-const { DreamFolders } = await import("../../src/ui/dream-folders");
+const { DreamTemplates } = await import("../../src/ui/dream-templates");
 const { invalidateDocLists } = await import("../../src/ui/doc-list-fetch");
 
-describe("the folders a dream fills in", () => {
+describe("the templates a dream fills files in from", () => {
   const onFiles = vi.fn();
   let paths: (string | null)[];
   const settle = () => act(async () => void (await new Promise((r) => setTimeout(r, 0))));
-  const open = async (kind: VaultKind = "personal") => {
-    render(<DreamFolders vaultId="v1" kind={kind} onFiles={onFiles} />);
+  const open = async () => {
+    render(<DreamTemplates vaultId="v1" onFiles={onFiles} />);
     await settle();
   };
   const made = () => json.mock.calls.map(([, init]) => JSON.parse(init!.body as string) as { path: string; vault_id: string; title: string; content: string });
@@ -38,23 +37,23 @@ describe("the folders a dream fills in", () => {
     fireEvent.click(screen.getByRole("button", { name: /Decisions/ }));
     await settle();
     await settle();
-    expect(made().map((d) => d.path)).toEqual(["Decisions/_template/Decisions made.md"]);
+    expect(made().map((d) => d.path)).toEqual(["dream/Template/Decisions made.md"]);
     expect(made()[0]).toMatchObject({ vault_id: "v1", title: "Decisions made" });
-    expect(screen.getByRole("status").textContent).toMatch(/^Added Decisions\. The next dream fills it in\./);
-    expect(screen.getByText("Decisions")).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toMatch(/^Added Decisions made\. The next dream fills it in\./);
+    expect(screen.getByText("Decisions made")).toBeTruthy();
     expect(onFiles).toHaveBeenCalledTimes(1);
     // It is not offered twice.
     expect(screen.queryByRole("button", { name: "Add" })).toBeNull();
   });
 
-  it("puts it where a team can see it, and says what went wrong", async () => {
+  it("says what went wrong", async () => {
     json.mockRejectedValueOnce(new Error("Your account is full."));
-    await open("team");
+    await open();
     fireEvent.click(screen.getByRole("button", { name: "Add" }));
     fireEvent.click(screen.getByRole("button", { name: /Decisions/ }));
     await settle();
     await settle();
-    expect(made()[0].path).toBe("Knowledge/Decisions/_template/Decisions made.md");
+    expect(made()[0].path).toBe("dream/Template/Decisions made.md");
     expect(screen.getByText("Your account is full.")).toBeTruthy();
     expect(screen.queryByRole("status")).toBeNull();
   });
@@ -62,6 +61,6 @@ describe("the folders a dream fills in", () => {
   it("offers nothing while it does not know what is there", async () => {
     request.mockRejectedValue(new Error("offline"));
     await open();
-    expect(screen.queryByTestId("dream-folders")).toBeNull();
+    expect(screen.queryByTestId("dream-templates")).toBeNull();
   });
 });
