@@ -22,10 +22,19 @@
 .nums div{display:flex;flex-direction:column-reverse;justify-content:flex-end}
 .nums dt{font-size:14px;line-height:1.2}
 .nums dd{margin:0;font-size:32px;font-weight:800;line-height:1.1}
+.reasons{margin:0 0 16px}
+.reasons h3{font-size:14px;line-height:1.2;font-weight:400;margin:0 0 6px}
+.reasons ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.reasons li{background:var(--primary);border-radius:10px;padding:7px 12px;font-size:17px;font-weight:600;line-height:1.25}
+.about{background:var(--paper);border-radius:22px;padding:20px}
+.about h3{font-size:17px;font-weight:800;margin:0}
+.main .about p:last-child{margin:0}
 .habits{display:grid;gap:10px;margin:0 0 14px}
 .habits dt{font-size:14px;line-height:1.2}
 .habits dd{margin:0;font-size:18px;font-weight:600;line-height:1.25}
-.main .foot{border-top:2px dashed #2b102755;padding-top:12px;margin:0;font-weight:600}
+.foot{border-top:2px dashed #2b102755;padding-top:12px;font-weight:600}
+.main .foot p{margin:0}
+.powered{display:inline-flex;align-items:center;gap:8px;min-height:44px;font-weight:800}
 .actions{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:30px}
 .main .note{font-size:15px;margin:10px 0 0}
 .yours{background:var(--primary);border-radius:22px;padding:20px}
@@ -36,6 +45,6 @@
 .main footer a{font-weight:600;text-decoration:underline}
 @media(min-width:820px){
 .main{grid-template-columns:minmax(0,1fr) minmax(0,420px);align-items:start;column-gap:48px}
-.badge{grid-column:2;grid-row:1/4}
+.badge{grid-column:2;grid-row:1/5}
 }
 @media (prefers-reduced-motion:reduce){.card{animation:none}}

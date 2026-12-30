@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ImageResponse } from "next/og";
 import { bossArt } from "@/lib/boss-art";
-import { BEST_HABITS, BOSS_TYPES, WORST_HABITS, bossJoke, bossNumbers, readBoss } from "@/lib/boss";
+import { BEST_HABITS, BOSS_TYPES, POWERED_BY, WORST_HABITS, bossJoke, bossNumbers, bossReasons, readBoss } from "@/lib/boss";
 
 // The badge a link describes, as a picture with its own numbers on it: 1200×630
 // for the preview X and LinkedIn show, 1080×1350 (shape=post) to save and post.
@@ -20,10 +20,11 @@ export async function GET(request: Request) {
   const result = readBoss(params);
   if (!result) return new Response("No such badge", { status: 404 });
   const post = params.shape === "post";
-  const [regular, bold] = await Promise.all([font(400), font(800)]);
+  const [regular, bold, logo] = await Promise.all([font(400), font(800), readFile(join(process.cwd(), "public/markbase-logo.png"))]);
 
   const boss = BOSS_TYPES[result.type];
   const numbers = bossNumbers(result).slice(0, post ? 6 : 4);
+  const reasons = bossReasons(result);
   const habits = [
     result.best && { label: "Best habit", words: BEST_HABITS[result.best] },
     result.worst && { label: "Worst habit", words: WORST_HABITS[result.worst] },
@@ -33,7 +34,7 @@ export async function GET(request: Request) {
   ).toString("base64")}`;
 
   const text = (
-    <div style={{ display: "flex", flexDirection: "column", justifyContent: "center", flex: 1, padding: post ? "30px 48px 40px" : "28px 40px" }}>
+    <div style={{ display: "flex", flexDirection: "column", justifyContent: "center", flex: 1, padding: post ? "24px 48px 28px" : "28px 40px" }}>
       <div style={{ fontSize: post ? 84 : 60, fontWeight: 800, lineHeight: 1.02 }}>{boss.name}</div>
       <div style={{ fontSize: post ? 38 : 29, lineHeight: 1.25, marginTop: 12 }}>{bossJoke(result)}</div>
       {numbers.length > 0 && (
@@ -46,7 +47,15 @@ export async function GET(request: Request) {
           ))}
         </div>
       )}
-      {post && habits.length > 0 && (
+      {post && reasons.length > 0 && (
+        <div style={{ display: "flex", flexDirection: "column", marginTop: 8 }}>
+          <div style={{ fontSize: 28 }}>What gave it away</div>
+          {reasons.map((r) => (
+            <div key={r.key} style={{ display: "flex", fontSize: 32, fontWeight: 800, marginTop: 4 }}>{`• ${r.words}`}</div>
+          ))}
+        </div>
+      )}
+      {post && reasons.length === 0 && habits.length > 0 && (
         <div style={{ display: "flex", flexDirection: "column", marginTop: 8 }}>
           {habits.map((h) => (
             <div key={h.label} style={{ display: "flex", fontSize: 32, marginTop: 6 }}>
@@ -59,6 +68,12 @@ export async function GET(request: Request) {
       <div style={{ display: "flex", marginTop: post ? 26 : 16 }}>
         <div style={{ background: LIME, borderRadius: 18, padding: "10px 20px", fontWeight: 800, fontSize: post ? 36 : 28 }}>What kind of AI boss are you?</div>
       </div>
+      <div style={{ display: "flex", alignItems: "center", marginTop: post ? 18 : 12, fontSize: post ? 32 : 25 }}>
+        {/* eslint-disable-next-line @next/next/no-img-element -- drawn into the picture, not onto a page */}
+        <img src={`data:image/png;base64,${logo.toString("base64")}`} alt="" width={post ? 42 : 32} height={post ? 42 : 32} />
+        <div style={{ marginLeft: 12, fontWeight: 800 }}>{POWERED_BY}</div>
+        <div style={{ marginLeft: 12 }}>markbase.so/boss</div>
+      </div>
     </div>
   );
 
@@ -68,9 +83,9 @@ export async function GET(request: Request) {
         {post && <div style={{ position: "absolute", top: 0, left: 512, width: 56, height: 80, background: LIME, borderLeft: `4px solid ${INK}`, borderRight: `4px solid ${INK}` }} />}
         <div style={{ display: "flex", flexDirection: post ? "column" : "row", width: post ? 940 : 1110, height: post ? 1200 : 540, marginTop: post ? 50 : 0, background: PAPER, borderRadius: 44, overflow: "hidden", boxShadow: "0 18px 0 #c95687" }}>
           {post && <div style={{ display: "flex", justifyContent: "center", padding: "22px 0" }}><div style={{ width: 170, height: 28, borderRadius: 14, background: PINK }} /></div>}
-          <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "center", background: boss.color, width: post ? 940 : 510, height: post ? 460 : 540, flexShrink: 0 }}>
+          <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "center", background: boss.color, width: post ? 940 : 510, height: post ? 370 : 540, flexShrink: 0 }}>
             {/* eslint-disable-next-line @next/next/no-img-element -- drawn into the picture, not onto a page */}
-            <img src={art} alt="" width={post ? 800 : 510} height={post ? 460 : 293} />
+            <img src={art} alt="" width={post ? 643 : 510} height={post ? 370 : 293} />
           </div>
           {text}
         </div>

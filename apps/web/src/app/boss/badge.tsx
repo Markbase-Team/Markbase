@@ -1,11 +1,13 @@
+import Link from "next/link";
 import { bossArt } from "@/lib/boss-art";
-import { BEST_HABITS, BOSS_TYPES, WORST_HABITS, bossJoke, bossNumbers, type BossResult } from "@/lib/boss";
+import { BEST_HABITS, BOSS_TYPES, POWERED_BY, WORST_HABITS, bossJoke, bossNumbers, bossReasons, type BossResult } from "@/lib/boss";
 import styles from "./boss.module.css";
 
 /** The staff badge: the boss, the line about them, and what the link says of how they work. */
 export function BossBadge({ result }: { result: BossResult }) {
   const boss = BOSS_TYPES[result.type];
   const numbers = bossNumbers(result);
+  const reasons = bossReasons(result);
   return (
     <>
       <div className={styles.strap} />
@@ -33,13 +35,26 @@ export function BossBadge({ result }: { result: BossResult }) {
               ))}
             </dl>
           )}
+          {reasons.length > 0 && (
+            <div className={styles.reasons}>
+              <h3>What gave it away</h3>
+              <ul>{reasons.map(({ key, words }) => <li key={key}>{words}</li>)}</ul>
+            </div>
+          )}
           {(result.best || result.worst) && (
             <dl className={styles.habits}>
               {result.best && <div><dt>Best habit</dt><dd>{BEST_HABITS[result.best]}</dd></div>}
               {result.worst && <div><dt>Worst habit</dt><dd>{WORST_HABITS[result.worst]}</dd></div>}
             </dl>
           )}
-          <p className={styles.foot}>What kind of AI boss are you?</p>
+          <div className={styles.foot}>
+            <p>What kind of AI boss are you?</p>
+            <Link href="/" className={styles.powered}>
+              {/* eslint-disable-next-line @next/next/no-img-element -- a small static logo */}
+              <img src="/markbase-logo.png" alt="" width={22} height={22} />
+              {POWERED_BY}
+            </Link>
+          </div>
         </div>
       </div>
     </>

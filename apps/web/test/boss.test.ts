@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BEST_HABITS, BOSS_TYPES, WORST_HABITS, ACHIEVEMENTS, bossImage, bossJoke, bossNumbers, bossPath, bossPrompt, readBoss } from "@/lib/boss";
+import { BEST_HABITS, BOSS_TYPES, WORST_HABITS, ACHIEVEMENTS, BOSS_SIGNS, bossReasons, bossImage, bossJoke, bossNumbers, bossPath, bossPrompt, readBoss } from "@/lib/boss";
 
 const params = (path: string) => Object.fromEntries(new URL(path, "https://markbase.so").searchParams);
 
@@ -31,6 +31,16 @@ it("the prompt offers every choice the link understands, and this site's address
   for (const key of [...Object.keys(BEST_HABITS), ...Object.keys(WORST_HABITS)]) expect(prompt).toContain(`${key} (`);
   for (const key of Object.keys(ACHIEVEMENTS)) expect(prompt).toContain(`&${key}=N`);
   expect(prompt).toContain("https://docs.example.com/boss?type=");
+  expect(prompt).toContain("Powered by Markbase · docs.example.com/boss");
+});
+
+it("gives the reasons of its own type, three at most", () => {
+  const result = readBoss({ type: "mixed", why: "docs-disagree,step-by-step,<b>hi</b>,docs-disagree,constructor" })!;
+  expect(bossReasons(result)).toEqual([{ key: "docs-disagree", words: "Has documents that disagree" }]);
+  expect(bossPath(result)).toBe("/boss?type=mixed&why=docs-disagree");
+  expect(readBoss({ type: "mixed", why: Object.keys(BOSS_SIGNS.mixed).join(",") })!.why).toHaveLength(3);
+  for (const signs of Object.values(BOSS_SIGNS))
+    for (const key of Object.keys(signs)) expect(bossPrompt("https://markbase.so")).toContain(`${key} (`);
 });
 
 it("shows only the achievements that were counted, and none as zero", () => {
