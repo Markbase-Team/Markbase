@@ -1,7 +1,7 @@
 import { chooseRevival, getMarkdown, restore } from "@markbase/shared/docs";
 import { loadCrdtSnapshot } from "./crdt-store";
+import { removedDreamPage, trashedDocuments } from "./dream-files";
 import {
-  listTrashedInVault,
   restoreDocument,
   setDocumentPath,
   getDocument,
@@ -28,20 +28,31 @@ import {
 /** How far back a returning file may reach. Past this, it is a new document. */
 const WINDOW_DAYS = 30;
 
+/** How many of the newest trashed documents may be looked at. */
+const CANDIDATES = 40;
+
 export interface Revived {
   doc: DocumentRow;
   /** How it was recognised, for the log the daemon writes. */
   by: "content" | "path";
 }
 
+/**
+ * The document a returning file was, or null for a new one. "dream" when it is
+ * a page the dream took away: a computer that was off then still has the file,
+ * and nobody is asking for the page back. It must not become a document of the
+ * person's either.
+ */
 export async function reviveForFile(input: {
   vaultId: string;
   ownerId: string;
   path: string;
   content: string;
-}): Promise<Revived | null> {
+}): Promise<Revived | "dream" | null> {
   const since = new Date(Date.now() - WINDOW_DAYS * 24 * 60 * 60 * 1000);
-  const candidates = await listTrashedInVault(input.vaultId, input.ownerId, since);
+  if (await removedDreamPage(input.vaultId, input.path, since)) return "dream";
+  const trashed = await trashedDocuments(input.vaultId, input.ownerId, CANDIDATES);
+  const candidates = trashed.filter((d) => new Date(d.deleted_at) >= since);
 
   const chosen = await chooseRevival(input, candidates, async (id) => {
     const snap = await loadCrdtSnapshot(id).catch(() => null);

@@ -116,4 +116,21 @@ describe.skipIf(!URL || !KEY)("a vault's trash (live)", () => {
     expect(await S.getDocument(doc)).toBeNull();
     expect((await restore(doc, agent("owner"))).status).toBe(200);
   }, 60_000);
+
+  it("knows a file that comes back, and never brings back a page the dream removed", async () => {
+    const { vault, write, remove } = await setup();
+    const back = (path: string, content: string) => S.reviveForFile({ vaultId: vault.id, ownerId: owner, path, content });
+    const plan = await write("Plan");
+    await remove(plan);
+    const page = { id: `r-${run}`, title: "Dreamt", content: "What it says", path: "dream/Dreamt.md" };
+    await S.saveDreamPage(vault.id, page);
+    expect(await S.deleteDreamPage(vault.id, page.id)).toBe(true);
+
+    // The text on a computer that was off may be older than the page was.
+    expect(await back("dream/Dreamt.md", "What it said before")).toBe("dream");
+    // A copy somewhere else is a document of the person's own.
+    expect(await back("Copy.md", "What it says")).toBeNull();
+    expect(await back("Plan.md", "Plan text")).toMatchObject({ by: "content", doc: { id: plan, deleted_at: null } });
+    expect(await back("Plan.md", "Plan text")).toBeNull();
+  });
 });

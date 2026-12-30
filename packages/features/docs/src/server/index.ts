@@ -24,7 +24,6 @@ export {
   mirrorDocContent,
   deleteDocument,
   restoreDocument,
-  listTrashedInVault,
   getTrashedDocument,
   deleteDocumentGroup,
   listTabs,

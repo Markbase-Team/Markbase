@@ -138,6 +138,21 @@ export async function trashedDocuments(vaultId: string, ownerId: string, limit: 
   return data;
 }
 
+/** Did the dream take a page away from this place in the vault since then? */
+export async function removedDreamPage(vaultId: string, path: string, since: Date): Promise<boolean> {
+  const { data, error } = await supabase
+    .schema("docs")
+    .from("documents")
+    .select("id")
+    .eq("vault_id", vaultId)
+    .eq("path", path)
+    .eq("is_dream", true)
+    .gte("deleted_at", since.toISOString())
+    .limit(1);
+  if (error) throw error;
+  return data.length > 0;
+}
+
 /** Whether the dream wrote a document, and where it is in whose vault, which says whether the dream reads it. */
 export async function docDreamOf(docId: string): Promise<{ written: boolean; id: string; path: string; kind: VaultKind; author: string; vault: string | null }> {
   const { data, error } = await supabase.schema("docs").from("documents").select("*").eq("id", docId).single();
