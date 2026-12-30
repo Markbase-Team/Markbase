@@ -94,6 +94,26 @@ describe.skipIf(!URL || !KEY)("what a dream leaves a person with (live)", () => 
     expect((await page())!.text).toBe("Nothing needs you now.");
   }, 60_000);
 
+  it("says where it leads to a document that is out of date, for as long as it is", async () => {
+    const { vault, write, apply, page } = await setup();
+    const [plan, mail, now] = [await write("Plan", "Host on X."), await write("Mail", "The key costs 5. Seats: 5."), await write("Now", "We host on Y. Desks: 5.")];
+    await apply([
+      finding("whole", "outdated", "Hosting moved.", [said(plan, null)], [said(now, "We host on Y.")]),
+      finding("part", "outdated", "Mail is old.", [said(mail, "The key costs 5.")], [said(now, "We host on Y.")]),
+      // The correction is in the text already.
+      finding("put right", "outdated", "Seats went up.", [said(now, "Desks: 5.", "Desks: 6.")], [said(mail, "Seats: 5.")]),
+    ]);
+    const line = `- Hosting: [Now](${now}), [Plan](${plan}), and by mail [Mail](${mail}), [[prices]]`;
+    const marked = `- Hosting: [Now](${now}), [Plan](${plan}) (out of date), and by mail [Mail](${mail}) (partly out of date), [[prices]]`;
+    await D.writeIndex(vault.id, [line]);
+    expect((await page())!.text.endsWith(marked)).toBe(true);
+    await D.writeIndex(vault.id);
+    expect((await page())!.text.endsWith(marked)).toBe(true);
+    for (const [doc, id] of [[plan, "whole"], [mail, "part"]]) expect(await C.settleConflict((await C.openConflict(doc, id))!, "both", me)).toBe(true);
+    await D.writeIndex(vault.id);
+    expect((await page())!.text.endsWith(line)).toBe(true);
+  }, 60_000);
+
   it("says many things in one file as one, and leaves those of several files alone", async () => {
     const { vault, write, apply, page } = await setup();
     const [plan, note, now] = [await write("Plan", "One. Two. Three. Four."), await write("Note", "Four."), await write("Now", "New.")];
