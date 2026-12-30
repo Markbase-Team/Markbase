@@ -29,12 +29,12 @@ export function inviteMail(inviter: string, vault: string, email: string, url: s
     subject: `${who} invited you to ${what} on Markbase`,
     text: `${who} invited you to the vault ${what} on Markbase. ${how}\n\nOpen the vault: ${url}\n\n${note}\n`,
     html: brandMail({
-      preview: `${who} invited you to a vault. ${how}`,
+      preview: `${who} invited you to the vault ${what}. ${how}`,
       title: `You're invited to ${what}`,
-      bodyHtml: `<b>${escapeHtml(who)}</b> invited you to this vault on Markbase. ${escapeHtml(how)}`,
+      bodyHtml: `<b>${escapeHtml(who)}</b> invited you to the vault <b>${escapeHtml(what)}</b> on Markbase. ${escapeHtml(how)}`,
       button: { label: "Open the vault", url },
       note,
-      reason: `You're getting this because ${who} invited this address to a vault.`,
+      reason: `You're getting this because ${who} invited this address to the vault ${what}.`,
     }),
   };
 }

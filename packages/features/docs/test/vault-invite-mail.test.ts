@@ -86,6 +86,16 @@ describe("mailInvite", () => {
 });
 
 describe("inviteMail", () => {
+  it("names the vault wherever it speaks of it", () => {
+    const { subject, text, html } = inviteMail("Olga", "R&D plans", INVITE.email, URL_);
+    expect(subject).toContain("R&D plans");
+    expect(text).toContain("the vault R&D plans on Markbase");
+    expect(html).toContain("You're invited to R&amp;D plans</h1>");
+    expect(html).toContain("<b>Olga</b> invited you to the vault <b>R&amp;D plans</b> on Markbase.");
+    expect(html).toContain("Olga invited you to the vault R&amp;D plans. Sign in");
+    expect(html).toContain("Olga invited this address to the vault R&amp;D plans.");
+  });
+
   it("keeps names people chose from being markup, extra lines or an essay", () => {
     const { subject, html } = inviteMail("<b>Eve</b>\r\nBcc: x@y.z", "W".repeat(200), INVITE.email, `${URL_}?a="b"`);
     expect(html).toContain("<b>&lt;b&gt;Eve&lt;/b&gt; Bcc: x@y.z</b> invited you");
