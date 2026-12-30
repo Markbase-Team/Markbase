@@ -4,12 +4,13 @@ import { supabase } from "@markbase/server/supabase";
 import { sendNudges } from "@markbase/server/nudges";
 import { secretsMatch } from "@markbase/server/secrets";
 import { logFailure } from "@markbase/shared/failure";
-import { DREAM_FOLDER, getMarkdown, type DreamStatus } from "@markbase/shared/docs";
+import { DREAM_FOLDER, filledWithout, getMarkdown, type DreamStatus } from "@markbase/shared/docs";
 import { linesOf } from "@markbase/shared/docs/markdown";
 import { readDocCrdt } from "./doc-crdt";
 import { applyFindings, dropConflictsFor, retrySkippedConflicts } from "./conflicts";
-import { doneWithChanges, forgetOwnChanges, documentsOnList, hasChanges, keepChanges, leftOfChanges, takeAtMost, takeChanges } from "./dream-changes";
+import { doneWithChanges, forgetOwnChanges, documentsOnList, hasChanges, keepChanges, leaveForNext, leftOfChanges, takeAtMost, takeChanges } from "./dream-changes";
 import { deleteDreamPage, documentsToDream, dreamFiles, movedOutOfKnowledge, movedPage, saveDreamPage, textsKept } from "./dream-files";
+import { filledPages, saveFilled } from "./dream-templates";
 import { memoryWithout } from "./dream-memory";
 import { writeIndex } from "./dream-index";
 import { addToRun, endRun, isMonthly, isSecondRun, mayRun, newRunNotes, noteCost, noteDocuments, noteRun, type RunNotes, type RunRefused } from "./dream-runs";
@@ -285,9 +286,12 @@ export function withoutDocuments(body: string, docIds: readonly string[], fresh:
  */
 async function savePages(vaultId: string, pages: readonly MarkdreamPage[], leaveOut: readonly string[], fresh: ReadonlySet<string>): Promise<{ rewritten: string[]; gone: string[] }> {
   const files = await dreamFiles(vaultId);
+  const filled = leaveOut.length > 0 ? await filledPages(vaultId) : new Set<string>();
+  /** A file with a shape of its own keeps it. */
+  const without = (id: string, text: string, kept: ReadonlySet<string> | undefined) => (filled.has(id) ? filledWithout(text, leaveOut) : withoutDocuments(text, leaveOut, kept));
   const [rewritten, gone]: [string[], string[]] = [[], []];
   const save = async (id: string, title: string, path: string, text: string, base: string | undefined) => {
-    const content = withoutDocuments(text, leaveOut, fresh);
+    const content = without(id, text, fresh);
     if (content === null) {
       gone.push(id);
       await deleteDreamPage(vaultId, id);
@@ -301,7 +305,7 @@ async function savePages(vaultId: string, pages: readonly MarkdreamPage[], leave
       path,
       ...(base === undefined ? {} : { base }),
       // A person who edited the page during the run may have kept lines the run took out.
-      clean: (now, old) => withoutDocuments(now, leaveOut, old ? undefined : fresh),
+      clean: (now, old) => without(id, now, old ? undefined : fresh),
     });
   };
   for (const page of pages) {
@@ -318,7 +322,7 @@ async function savePages(vaultId: string, pages: readonly MarkdreamPage[], leave
     for (const [id, file] of files) {
       if (changed.has(id) || file.deleted_at) continue;
       const [text, ...kept] = await textsKept(file);
-      if (withoutDocuments(text, leaveOut, fresh) !== text || kept.some((t) => withoutDocuments(t, leaveOut) !== t)) await save(id, file.title, file.path ?? posix.join(DREAM_FOLDER, `${file.title}.md`), text, text);
+      if (without(id, text, fresh) !== text || kept.some((t) => without(id, t, undefined) !== t)) await save(id, file.title, file.path ?? posix.join(DREAM_FOLDER, `${file.title}.md`), text, text);
     }
   }
   return { rewritten, gone };
@@ -357,13 +361,18 @@ async function saveResult(dream: DreamRow, result: MarkdreamResult | MarkdreamAg
   // A run takes a while: a document it read may have been made private since. One
   // made private before it is not in its pages, but a person's edit may have kept its words.
   const agent = "done" in result;
-  const knew = agent ? citedIn([...result.pages.flatMap((p) => (p.status === "live" ? [p.text] : [])), ...(await Promise.all([...(await dreamFiles(dream.vault_id)).values()].map(textsKept))).flat()]) : documentsIn(result.memory);
+  const knew = agent ? citedIn([...result.pages.flatMap((p) => (p.status === "live" ? [p.text] : [])), ...(result.filled ?? []).map((f) => f.text), ...(await Promise.all([...(await dreamFiles(dream.vault_id)).values()].map(textsKept))).flat()]) : documentsIn(result.memory);
   const leaveOut = await madePrivate(dream.vault_id, [...knew, ...documentsIn(dream.memory)]);
   if (leaveOut.length > 0) await dropConflictsFor(dream.vault_id, leaveOut);
   const read = new Set(knew);
   const left = agent ? await leftOfChanges(dream.vault_id, new Set(result.done)) : result.failed.map((f) => f.id).filter(isUuid);
   const edited = await doneWithChanges(dream.vault_id, left);
   const { rewritten, gone } = await savePages(dream.vault_id, result.pages, leaveOut, new Set(agent || leaveOut.some((id) => read.has(id)) ? [] : result.memory.dream.marks));
+  if (agent) {
+    const filled = await saveFilled(dream.vault_id, result, leaveOut);
+    await leaveForNext(dream.vault_id, filled.left);
+    notes.filled = filled.pages;
+  }
   await forgetOwnChanges(dream.vault_id, edited);
   // The findings and pages are saved, and stand without the page that sums them up.
   try {
@@ -490,7 +499,7 @@ async function saveRun(dream: DreamRow, runId: string, run: EndedRun | null): Pr
       ended_by: endedBy,
       documents_read: run?.counts?.read ?? 0,
       cost: run?.cost ?? undefined,
-      changed_pages: (run?.result?.pages ?? []).map(({ id, status }) => ({ id, status })),
+      changed_pages: [...(run?.result?.pages ?? []).map(({ id, status }) => ({ id, status })), ...(notes.filled ?? []).map((id) => ({ id, status: "live" as const }))],
       failed_documents: run?.result?.failed ?? [],
     });
     const { error } = await db().from("dreams").update({ run_id: null, read_key: null, memory: saved.memory, error: reason, finished_at: new Date().toISOString() }).eq("vault_id", vaultId).eq("run_id", runId);

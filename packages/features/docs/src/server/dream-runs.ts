@@ -48,6 +48,8 @@ export interface RunNotes {
   documents: Set<string>;
   findings: Set<string>;
   resolved: number;
+  /** Page ids of the files it filled in. The run's end says so, with its other pages. */
+  filled?: string[];
 }
 
 export const newRunNotes = (): RunNotes => ({ documents: new Set(), findings: new Set(), resolved: 0 });

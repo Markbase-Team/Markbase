@@ -3,13 +3,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FilePenLine, ListTree, GitCompareArrows, Loader2, MoonStar } from "lucide-react";
 import { api } from "@markbase/shared/api-client";
-import { FIRST_DOC_PATHS, inKnowledge, isPrivate, KNOWLEDGE, PRIVATE_FOLDER, type DreamRunDetail, type DreamRuns, type DreamRunSummary, type VaultKind } from "@markbase/shared/docs";
+import { FIRST_DOC_PATHS, isPrivate, KNOWLEDGE, PRIVATE_FOLDER, readByDream, type DreamRunDetail, type DreamRuns, type DreamRunSummary, type VaultKind } from "@markbase/shared/docs";
 import { Button } from "@markbase/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@markbase/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@markbase/ui/select";
 import { Switch } from "@markbase/ui/switch";
 import { RelativeTime } from "@markbase/ui/relative-time";
 import { AllowanceCard, Bar, CreditOffer, isSpent, onMonth, type Allowance } from "./dream-credit";
+import { DreamFolders } from "./dream-folders";
 import { DreamHero } from "./dream-hero";
 import { refreshDocList } from "./doc-list-fetch";
 import type { VaultMeta } from "./new-vault-modal";
@@ -96,7 +97,7 @@ function FirstDream({ vaultId, kind, most, onNothing }: { vaultId: string; kind:
         if (!live) return;
         const all = (list.docs ?? []).map((d) => d.path);
         setPaths(all);
-        tell.current(!all.some((p) => inKnowledge(p, kind) && !(p && FIRST_DOC_PATHS.includes(p))));
+        tell.current(!all.some((p) => readByDream(p, kind) && !(p && FIRST_DOC_PATHS.includes(p))));
       })
       // Without the numbers, the words still say which files.
       .catch(() => {});
@@ -104,7 +105,7 @@ function FirstDream({ vaultId, kind, most, onNothing }: { vaultId: string; kind:
       live = false;
     };
   }, [vaultId, kind]);
-  const reads = paths?.filter((p) => inKnowledge(p, kind)).length;
+  const reads = paths?.filter((p) => readByDream(p, kind)).length;
   const leaves = paths?.filter((p) => isPrivate(p, kind)).length;
   return (
     <div className="space-y-4">
@@ -299,6 +300,7 @@ export function DreamDialog({ vault, vaults, onVault, onClose, onFiles }: { vaul
                 <Switch checked={first ? keep : dream.automatic} onCheckedChange={(on) => (first ? setKeep(on) : void setAutomatic(on))} aria-label="Keep this vault organized" />
               </label>
             )}
+            {runsHere && dream && !running && <DreamFolders key={vault.id} vaultId={vault.id} kind={kind} onFiles={onFiles} />}
             {!runsHere ? (
               <p className="text-sm text-muted-foreground">
                 {dream?.starts === false ? "The vault\u2019s owner runs it with the markdream command on their computer." : "Only the vault\u2019s owner can start a dream here. It uses their credit or plan, never yours."}

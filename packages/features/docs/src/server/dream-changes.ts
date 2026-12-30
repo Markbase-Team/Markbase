@@ -103,6 +103,21 @@ export async function doneWithChanges(vaultId: string, failed: readonly string[]
   return data.map((row) => row.doc_id as string);
 }
 
+/** Put files on the next run's list that this one did not come to. They are not news, so a vault that dreams by itself does not start for them alone. */
+export async function leaveForNext(vaultId: string, docIds: readonly string[]): Promise<void> {
+  if (docIds.length === 0) return;
+  const { error } = await db().from(TABLE).upsert(docIds.map((doc_id) => ({ vault_id: vaultId, doc_id, seq: 0, taken: 0 })), { onConflict: "vault_id,doc_id", ignoreDuplicates: true });
+  if (error) throw error;
+}
+
+/** Of these files, the ones on the run's list. */
+export async function takenOf(vaultId: string, docIds: readonly string[]): Promise<Set<string>> {
+  if (docIds.length === 0) return new Set();
+  const { data, error } = await db().from(TABLE).select("doc_id").eq("vault_id", vaultId).not("taken", "is", null).in("doc_id", docIds);
+  if (error) throw error;
+  return new Set(data.map((r) => r.doc_id as string));
+}
+
 /** A document's place on the list, before the dream corrects it. Null: a person changed it since the run began, so it stays for the next run whatever the dream does. */
 export interface ListedAt {
   seq: number | null;

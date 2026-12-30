@@ -81,10 +81,17 @@ function resultOf(v: Json): MarkdreamAgentResult {
     settled: list(r.settled, "result.settled", text),
     done: list(r.done, "result.done", id),
     failed: list(r.failed, "result.failed", (f, where) => ({ id: id(object(f, where).id, `${where}.id`), error: text(object(f, where).error, `${where}.error`) })),
+    ...(r.filled === undefined ? {} : { filled: list(r.filled, "result.filled", filledFile) }),
+    ...(r.templates === undefined ? {} : { templates: list(r.templates, "result.templates", id) }),
     ...(r.start === undefined ? {} : { start: list(r.start, "result.start", line) }),
     ...(r.missing === undefined ? {} : { missing: list(r.missing, "result.missing", line) }),
     endedBy: r.endedBy === null || r.endedBy === undefined ? null : oneOf(r.endedBy, "result.endedBy", ["limit", "model"]),
   };
+}
+
+function filledFile(v: Json, where: string): NonNullable<MarkdreamAgentResult["filled"]>[number] {
+  const f = object(v, where);
+  return { template: id(f.template, `${where}.template`), text: text(f.text, `${where}.text`), ...(f.base === undefined ? {} : { base: text(f.base, `${where}.base`) }) };
 }
 
 /** A line of where to look for what. */
