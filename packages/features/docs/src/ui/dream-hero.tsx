@@ -9,7 +9,7 @@ import { cn } from "@markbase/ui/utils";
 // want one, and the one that starts it, which opens in its place.
 
 /** Why anyone would want one, wherever it is offered. */
-export const DREAM_OFFER = "Dream fixes what\u2019s out of date in your notes, and keeps an index so agents open the right one.";
+export const DREAM_OFFER = "Dream fixes what’s out of date in your notes, and keeps an index so agents open the right one.";
 export const DREAM_PROMISE = ["Write it down.", "Forget about it."] as const;
 
 const LINES = ["w-9", "w-6", "w-8"];

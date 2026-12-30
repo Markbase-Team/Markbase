@@ -72,7 +72,7 @@ export function didLine({ documents_read: read = 0, pages_changed: pages = 0, fi
 }
 
 const WHAT_IT_DOES = [
-  { icon: FilePenLine, title: "Fixes what\u2019s out of date", text: "You accept or reject each change in your document." },
+  { icon: FilePenLine, title: "Fixes what’s out of date", text: "You accept or reject each change in your document." },
   { icon: GitCompareArrows, title: "Shows you where notes disagree", text: "You choose which one stands." },
   { icon: ListTree, title: "Keeps one index", text: "It\u2019s under Dream in the sidebar, and tells your agents which file to open." },
 ];
@@ -237,7 +237,7 @@ export function DreamDialog({ vault, vaults, onVault, onClose, onFiles }: { vaul
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="gap-5" data-testid="dream-dialog">
         {offers ? (
-          <DreamHero>Dream fixes what\u2019s out of date in {vault.name}, and keeps an index so agents open the right file.</DreamHero>
+          <DreamHero>Dream fixes what’s out of date in {vault.name}, and keeps an index so agents open the right file.</DreamHero>
         ) : (
           <DialogHeader className="border-b-0 pb-0">
             <DialogTitle className="flex items-center gap-2.5 text-lg">

@@ -53,6 +53,38 @@ The dream keeps one file of its own: `__index__.md`, the vault's index. Under
 curl -s "$MARKBASE/vaults/$VAULT/pages/__index__" -H "$AUTH" | jq -r .page.content
 ```
 
+## Files it fills in
+
+You decide which other files there are. Put a file in a `_template` folder with
+the headings you want, and under each a quoted line that says what belongs
+there. In a team's vault the folder has to be in `Knowledge`:
+
+```markdown
+---
+readers: team
+---
+
+## Plans
+
+> Each plan with its price and limits.
+
+## Trial
+
+> How long it is, and what happens after it.
+```
+
+A dream fills `Internal wiki/_template/Pricing.md` in as
+`Internal wiki/Pricing.md`, one short line a fact, each with its source. It
+never changes the template. A section no document says anything about reads
+"Nothing found yet." until one does. Later dreams change only what your
+documents changed, as tracked changes. Change the template, and the next dream
+looks at every section again.
+
+Leave out `readers: team` when people outside your team will read the file: it
+then leaves out what only your team can use. Agents are sent to these files
+first. In the app, the Dream window has two folders to start from: an internal
+wiki and external docs.
+
 ## What it changes in your documents
 
 A dream corrects outdated text as a tracked change, which you can accept or
