@@ -77,6 +77,10 @@ export function KnowledgeButton({ docId, vaultId }: { docId: string; vaultId: st
     const to = read ? intoPrivate(path, kind) : intoKnowledge(path, kind);
     try {
       const res = await docFetch(`/api/v1/docs/${id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ path: to }) });
+      if (res.status === 403) {
+        toast.error(((await res.json()) as { error: string }).error);
+        return;
+      }
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       setAnswer({ available: true, written: false, id, path: to, kind, mine });
       invalidateDocLists();

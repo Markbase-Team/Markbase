@@ -3,8 +3,9 @@ import { getMarkdown, INDEX_NAME, INDEX_PATH, KNOWLEDGE, PRIVATE_FOLDER, type Dr
 import { documentIdFromPath, documentIdFromUrl } from "@markbase/shared/document-url";
 import { LimitReached } from "@markbase/shared/limits";
 import { instanceUrlOf } from "@markbase/server/instance-url";
-import { ANSWER_LINES, ANSWERS_BETWEEN_DREAMS, allowanceOf, checkDream, filesToRead, findingsOf, getDocument, hasDream, isUuid, livePages, readDocCrdt, roomForDocument, runOfVault, runsOf, saveAnswer, spendingOf, startDream, startOwnDream, stopDream, markDreamIntroAnswered, dreamsOnFor, isAutomatic, setAutomatic, type DreamRunRow, type SaveOutcome, type StartRefused } from "../server";
+import { ANSWER_LINES, ANSWERS_BETWEEN_DREAMS, allowanceOf, checkDream, filesToRead, findingsOf, getDocument, hasDream, isUuid, livePages, mayShareIn, readDocCrdt, roomForDocument, runOfVault, runsOf, saveAnswer, spendingOf, startDream, startOwnDream, stopDream, markDreamIntroAnswered, dreamsOnFor, isAutomatic, setAutomatic, type DreamRunRow, type SaveOutcome, type StartRefused } from "../server";
 import { endpoint } from "./define";
+import { EDITORS_SHARE } from "./documents";
 import { docLink } from "./doc-link";
 import { json } from "./respond";
 import { ownVault, vaultIn } from "./vaults";
@@ -349,6 +350,7 @@ export const savePageEndpoint = endpoint({
   if ("error" in at) return at.error;
   const body: { title?: string; content?: string; page?: string; separate?: boolean } | null = await req.json().catch(() => null);
   const { title, content, page = null, separate = false } = body ?? {};
+  if (!(await mayShareIn(at.vault, a.actor.userId))) return json({ error: EDITORS_SHARE }, 403);
   if (typeof title !== "string" || !title.trim() || typeof content !== "string" || !content.trim()) return json({ error: "Give a title and content." }, 400);
   if (page !== null && typeof page !== "string") return json({ error: "page is the id of a page." }, 400);
   const link = (doc: string) => docLink(req, a.actor.userId, { id: doc, owner_id: at.vault.owner_id, vault_id: id }, at.role === "member");

@@ -19,12 +19,14 @@ import {
   assetsForPerson,
   getVault,
   isInVault,
+  mayPlace,
   roomForFile,
   roleInVault,
   type AssetRow,
 } from "../server";
 import { accountActor, requireDocCapability } from "./actor";
 import { endpoint, selfCheckedEndpoint } from "./define";
+import { EDITORS_SHARE } from "./documents";
 import { json, empty } from "./respond";
 
 // Media in a vault (roadmap A6).
@@ -226,6 +228,7 @@ export const uploadAssetEndpoint = endpoint({
 
   const place = await pathFor(req, vaultId, a.actor.userId, form.get("path"), form.get("doc_id"), file.name);
   if (place === null) return json({ error: TAKEN }, 409);
+  if (!(await mayPlace(vaultId, place.path, a.actor.userId))) return json({ error: EDITORS_SHARE }, 403);
   const notice = await roomForFile(req.headers, vaultId, a.actor.userId, { name: file.name, bytes: file.size }, place.replaces);
 
   const bytes = new Uint8Array(await file.arrayBuffer());
@@ -309,6 +312,7 @@ export const finishAssetUploadEndpoint = endpoint({
 
   const place = await pathFor(req, vaultId, a.actor.userId, body.path, body.doc_id, name);
   if (place === null) return json({ error: TAKEN }, 409);
+  if (!(await mayPlace(vaultId, place.path, a.actor.userId))) return json({ error: EDITORS_SHARE }, 403);
   let notice = null as string | null;
   const asset = await finishAssetUpload({
     vaultId,

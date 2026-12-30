@@ -1,5 +1,5 @@
 import { supabase } from "@markbase/server/supabase";
-import type { VaultKind } from "@markbase/shared/docs";
+import { inKnowledge, type VaultAccess, type VaultKind } from "@markbase/shared/docs";
 import { rebaseToVaultRoot, filesUnder, normalizePath } from "@markbase/shared/folders";
 
 // Data layer for docs.vaults.
@@ -43,13 +43,36 @@ export async function getVault(id: string): Promise<VaultRow | null> {
   return (data as VaultRow | null) ?? null;
 }
 
-/** What `userId` is in this vault, or null when they are not in it. */
-export async function roleInVault(vault: VaultRow, userId: string): Promise<VaultRole | null> {
+/** What `userId` may do with what this vault shares, or null when they are not in it. */
+async function accessInVault(vault: VaultRow, userId: string): Promise<"owner" | VaultAccess | null> {
   if (vault.owner_id === userId) return "owner";
   if (vault.kind !== "team") return null;
-  const { data, error } = await db().from("vault_members").select("user_id").eq("vault_id", vault.id).eq("user_id", userId).maybeSingle();
+  const { data, error } = await db().from("vault_members").select("capability").eq("vault_id", vault.id).eq("user_id", userId).maybeSingle();
   if (error) throw error;
-  return data ? "member" : null;
+  return data ? (data.capability as VaultAccess) : null;
+}
+
+/** What `userId` is in this vault, or null when they are not in it. */
+export async function roleInVault(vault: VaultRow, userId: string): Promise<VaultRole | null> {
+  const access = await accessInVault(vault, userId);
+  return access === null || access === "owner" ? access : "member";
+}
+
+/** May `userId` add to what this vault shares? Its owner and its editors. */
+export async function mayShareIn(vault: VaultRow, userId: string): Promise<boolean> {
+  const access = await accessInVault(vault, userId);
+  return access === "owner" || access === "editor";
+}
+
+/**
+ * May `userId`, who is in this vault, put a file at this path? Anywhere that is
+ * theirs alone; where the team reads it, only an editor. The database refuses
+ * the same (docs.sharing_takes_an_editor), without saying why.
+ */
+export async function mayPlace(vaultId: string, path: string | null | undefined, userId: string): Promise<boolean> {
+  if (!inKnowledge(normalizePath(path ?? ""), "team")) return true;
+  const vault = await getVault(vaultId);
+  return vault?.kind !== "team" || (await mayShareIn(vault, userId));
 }
 
 /** The team vaults of other people that the user is in, oldest first. */
