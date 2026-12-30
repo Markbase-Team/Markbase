@@ -60,6 +60,15 @@ async function waits(finding: DreamFinding): Promise<boolean> {
   return readDocCrdt(row.id, row.content, (doc) => offsetForQuote(getMarkdown(doc), new_text!) !== null && offsetForQuote(acceptedMarkdown(doc, owner), new_text!) === null);
 }
 
+const MARK = / \((?:partly )?out of date\)(?=[,.;]|\s|$)/g;
+
+/** Where to look, saying of each document when all or a part of it is out of date and still reads so: whoever goes there reads no further up. The dream's own lines come back with what was said before, which is said anew. */
+function marked(lines: readonly string[], outdated: readonly DreamFinding[]): string[] {
+  const whole = new Set(outdated.flatMap((f) => f.targets.filter((t) => t.anchor === null).map((t) => t.id)));
+  const ids = new Set(outdated.flatMap((f) => f.targets.map((t) => t.id)));
+  return lines.map((line) => [...ids].reduce((l, id) => l.replaceAll(`](${id})`, `](${id}) (${whole.has(id) ? "" : "partly "}out of date)`), line.replace(MARK, "")));
+}
+
 /** What the page says. `lines`: where to look for what. `missing`: what agents searched for and no document says. */
 export async function indexText(vaultId: string, lines: readonly string[], missing: readonly string[] = []): Promise<string> {
   const findings = await findingsOf(vaultId);
@@ -73,7 +82,7 @@ export async function indexText(vaultId: string, lines: readonly string[], missi
     ...part("## Corrected, for you to accept or reject", inFiles(corrected)),
     ...part("## Out of date, for you to correct", inFiles(open.filter((f) => f.kind === "outdated" && !isWhole(f)))),
     ...part(MISSING, missing.map((topic) => `- ${flat(topic)}`)),
-    ...(lines.length > 0 ? [`${WHERE}\n\n${lines.join("\n")}`] : []),
+    ...(lines.length > 0 ? [`${WHERE}\n\n${marked(lines, open.filter((f) => f.kind === "outdated")).join("\n")}`] : []),
   ].join("\n\n");
 }
 
