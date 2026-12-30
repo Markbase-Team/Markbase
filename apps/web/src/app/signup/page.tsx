@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { DEFAULT_APP_URL } from "@markbase/shared/instance";
 import { AuthForm } from "@/components/auth-form";
 import { CommunityRow } from "@/components/community-links";
@@ -9,6 +10,7 @@ import { instanceUrl } from "@/lib/instance-url";
 import { instanceKnownEmpty, verifyInviteCodeForPage } from "@/lib/invite";
 import { safeNext } from "@/lib/routes";
 import { authProviders } from "@/lib/supabase/auth-providers";
+import { getCurrentUser } from "@/lib/supabase/server";
 import { JoinForm } from "@/app/join/join-form";
 
 // Creating an account.
@@ -40,6 +42,9 @@ export default async function SignupPage({
   const target = safeNext(next);
 
   if (url === DEFAULT_APP_URL) {
+    // The site's "Get started" buttons come here, signed in or not: someone
+    // with an account goes on to the app, as /login sends them.
+    if (await getCurrentUser()) redirect(target);
     return (
       <main className="flex flex-1 items-center justify-center px-4 py-12">
         <div className="w-full max-w-sm">
@@ -84,8 +89,9 @@ export default async function SignupPage({
           </>
         ) : (
           <p className="text-center text-sm text-muted-foreground">
-            This invite link is not valid any more. Ask a teammate for a new one — it is under
-            Settings in their Markbase.
+            {invite
+              ? "This invite link is not valid any more. Ask a teammate for a new one. It is under Settings in their Markbase."
+              : "Joining takes an invite link. Ask a teammate for one. It is under Settings in their Markbase."}
           </p>
         )}
         {!first && (

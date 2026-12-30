@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { ChevronRight } from "lucide-react";
 import { Markdown } from "@markbase/ui/markdown";
 import { BlogYouTubeEmbed } from "@/components/blog-youtube";
+import { SignupCard } from "@/components/signup-card";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import {
@@ -22,7 +23,7 @@ import { SITE_PROSE } from "@/lib/site-prose";
 // One blog post: a breadcrumb back to the list, the kind and date, the title, the
 // lead, then the body's sections — a bulleted list as titled paragraphs, a
 // numbered list as the dark steps block (the conventions are in @/lib/blog) —
-// and up to two other posts, then the site footer. Sections are set apart by space and
+// the sign-up card, and up to two other posts, then the site footer. Sections are set apart by space and
 // tint; there are no rules. Every block fills the page's column, so text, steps
 // and pictures start and end on the same two edges as the site header: no block
 // sets a width of its own. The text grows on a wide window to keep its lines readable.
@@ -206,6 +207,8 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
               </section>
             )
           )}
+
+          <SignupCard title={post.signup} />
 
           {more.length > 0 && (
             <section>

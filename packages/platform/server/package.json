@@ -24,6 +24,7 @@
     "./generated-files": "./src/generated-files.ts",
     "./limits": "./src/limits.ts",
     "./llm": "./src/llm/index.ts",
+    "./mail": "./src/mail.ts",
     "./mcp-oauth": "./src/mcp-oauth.ts",
     "./signup-domains": "./src/signup-domains.ts",
     "./skill-bundle": "./src/skill-bundle.ts",

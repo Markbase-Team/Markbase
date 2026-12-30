@@ -30,7 +30,7 @@ export function SiteHeader() {
           <Link href="/login" className="hidden text-sm font-medium text-zinc-600 transition hover:text-zinc-900 sm:inline">
             Sign in
           </Link>
-          <Link href="/login" className={SITE_PRIMARY_BTN}>
+          <Link href="/signup" className={SITE_PRIMARY_BTN}>
             Get started
           </Link>
         </nav>

@@ -42,6 +42,8 @@ export interface BlogPost {
   keywords?: string[];
   /** The person who wrote it, shown under the title and named in its structured data. Without one the post is Markbase's. */
   author?: BlogAuthor;
+  /** The sign-up card's headline at the end of the post, when the post's subject has a better one than the card's own. */
+  signup?: string;
 }
 
 /** A post's writer: a person, so readers and AI answers know who stands behind it. */
@@ -135,6 +137,7 @@ export const BLOG_POSTS: BlogPost[] = [
   },
   {
     slug: "shared-memory-for-ai-agents",
+    signup: "Give your agents one shared memory",
     kind: "Note",
     author: JESSIE,
     title: "Shared memory for AI agents: one memory for Claude, Codex and Cursor",
@@ -151,6 +154,7 @@ export const BLOG_POSTS: BlogPost[] = [
   },
   {
     slug: "claude-code-memory-across-sessions",
+    signup: "Give Claude Code a memory that lasts",
     kind: "Note",
     author: JESSIE,
     title: "Claude Code memory across sessions: what carries over and what to write down",
@@ -166,6 +170,7 @@ export const BLOG_POSTS: BlogPost[] = [
   },
   {
     slug: "claude-keeps-forgetting-context",
+    signup: "Give Claude a memory that lasts",
     kind: "Note",
     author: JESSIE,
     title: "Why Claude keeps forgetting context, and how to stop re-explaining",
@@ -215,6 +220,7 @@ export const BLOG_POSTS: BlogPost[] = [
   },
   {
     slug: "markbase-vs-notion",
+    signup: "Try Markbase beside Notion",
     kind: "Note",
     title: "Markbase vs Notion (2026): a folder of files or a workspace of blocks",
     date: "2026-12-07",

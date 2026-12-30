@@ -237,6 +237,16 @@ envelope endpoint, with no SDK in the app. Sentry mails the first occurrence
 of each new issue by default. Unset, nothing is sent and the log is all there
 is, as before.
 
+### Invites by email
+
+An invite to a vault is mailed to the person it is for when `SENDGRID_API_KEY`
+and `MAIL_FROM` are both set: a [SendGrid](https://sendgrid.com) API key with
+the Mail Send permission, and an address on a domain verified there. Set
+`APP_URL` too, so the link in the email is always your own address. One person
+can mail 20 invites a day, and one address gets 3. Past that, or without the
+two variables, the invite is still made and its link is copied for you to send.
+An address on the list of throwaway domains (below) cannot be invited at all.
+
 ### Scheduled jobs
 
 Vercel calls the routes listed under `crons` in `apps/web/vercel.json`. Nothing

@@ -41,7 +41,7 @@ function PlanCard({ plan }: { plan: PricingPlan }) {
       </ul>
       <div className="mt-auto flex flex-col">
         {plan.price === 0 ? (
-          <Link href="/login" className={buttonVariants({ variant: "accent", size: "xl" })}>
+          <Link href="/signup" className={buttonVariants({ variant: "accent", size: "xl" })}>
             Get started
           </Link>
         ) : (

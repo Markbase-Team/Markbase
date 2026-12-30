@@ -474,6 +474,11 @@ export function inlineTokens(line: string): Token[] {
   return md.parseInline(line, {})[0]?.children ?? [];
 }
 
+/** What an entity ("&amp;") reads as; itself when it is not one. */
+export function entityText(entity: string): string {
+  return md.utils.unescapeAll(entity);
+}
+
 // markdown-it (CommonMark) parses "- [ ] todo" as a normal bullet item with the
 // literal text "[ ] todo". Convert those items into interactive
 // taskList/taskItem nodes, stripping the "[ ] "/"[x] " prefix. A list that mixes
