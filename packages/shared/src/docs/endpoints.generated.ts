@@ -459,7 +459,8 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "id": "docs_listLinks",
     "method": "GET",
     "path": "/docs/:id/links",
-    "capability": "owner",
+    "capability": "editor",
+    "connectionAccess": "owner",
     "scope": "read",
     "summary": "List share links"
   },
@@ -467,7 +468,8 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "id": "docs_createLink",
     "method": "POST",
     "path": "/docs/:id/links",
-    "capability": "owner",
+    "capability": "editor",
+    "connectionAccess": "owner",
     "scope": "write",
     "params": [
       {
@@ -489,7 +491,8 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "id": "docs_deleteLink",
     "method": "DELETE",
     "path": "/docs/:id/links/:linkId",
-    "capability": "owner",
+    "capability": "editor",
+    "connectionAccess": "owner",
     "scope": "write",
     "summary": "Revoke a share link",
     "destructive": true

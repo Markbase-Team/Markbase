@@ -96,6 +96,7 @@ export function DocView({
   onAgentSelection,
   onPanelOverlayChange,
   onOpenShare,
+  provisional = false,
   isDesktop = false,
   chromeInHeader = false,
   publish = { published: false, url: null },
@@ -121,6 +122,8 @@ export function DocView({
   /** Open the Share dialog (owned by the workspace). Enables the doc's Share/Publish
    *  actions in the content's top-right when `chromeInHeader`. */
   onOpenShare?: () => void;
+  /** The role is not known yet (docs-store's seedLocalWorkspace): Share waits for it. */
+  provisional?: boolean;
   isDesktop?: boolean;
   /** The workspace hosts the panel tabs in its top strip, so this DocView drops the
    *  aside's tab bar and shows the doc actions (Share/Publish/…) over the content. */
@@ -547,6 +550,7 @@ export function DocView({
                   <DocActionSet
                     key={docId}
                     isOwner={capability === "owner"}
+                    canShare={!provisional}
                     docId={docId}
                     tabDocs={tabDocs}
                     title={tabDocs[0]?.title ?? ""}

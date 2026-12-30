@@ -49,7 +49,7 @@ describe("a defined endpoint", () => {
 
   it("that deletes needs owner, from a connection too, whether or not it names a document", () => {
     for (const e of definedEndpoints()) {
-      if (e.def.destructive) expect(e.def.capability ?? e.def.connectionAccess, e.def.id).toBe("owner");
+      if (e.def.destructive) expect(e.def.connectionAccess ?? e.def.capability, e.def.id).toBe("owner");
     }
   });
 });

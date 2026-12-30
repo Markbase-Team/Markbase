@@ -39,6 +39,7 @@ import { KnowledgeButton } from "./knowledge-button";
  */
 export function DocActionSet({
   isOwner,
+  canShare = isOwner,
   docId,
   tabDocs,
   title,
@@ -51,6 +52,9 @@ export function DocActionSet({
   path = null,
 }: {
   isOwner: boolean;
+  /** Offer Share. Anyone signed in with the document has it, and what the dialog
+   *  lets them do is by their role (ShareDialog). */
+  canShare?: boolean;
   docId: string;
   /** Publish state from the workspace payload. Only the owner's menu uses it. */
   publish?: { published: boolean; url: string | null };
@@ -73,7 +77,8 @@ export function DocActionSet({
   const [publishOpen, setPublishOpen] = useState(false);
   const collect = useWholeDocMarkdown(tabDocs);
   const filename = docFileSlug(title);
-  const mayShow = isOwner && path !== INDEX_PATH;
+  const showShare = canShare && path !== INDEX_PATH;
+  const showPublish = isOwner && path !== INDEX_PATH;
   const hint = editable ? null : canComment ? "Review" : "Read-only";
   // Not inside an AI app's card (./embed-mode): a framed page cannot be relied
   // on to save a file (Chrome refuses it whatever the card's sandbox allows).
@@ -85,7 +90,7 @@ export function DocActionSet({
       <div className="flex items-center gap-1.5">
         {hint && <span className="mr-1 text-xs text-muted-foreground">{hint}</span>}
         {isOwner && vaultId && <KnowledgeButton docId={docId} vaultId={vaultId} />}
-        {(mayShow || showDownload) && (
+        {(showShare || showPublish || showDownload) && (
           // Not modal: a click elsewhere closes it and also does what it was
           // for. The tour goes from this open menu to the timeline's button.
           <DropdownMenu modal={false}>
@@ -100,13 +105,13 @@ export function DocActionSet({
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="min-w-44">
-              {mayShow && (
+              {showShare && (
                 <DropdownMenuItem onSelect={onOpenShare}>
                   <Share2 className="size-4" />
                   Share
                 </DropdownMenuItem>
               )}
-              {mayShow && (
+              {showPublish && (
                 <DropdownMenuItem onSelect={() => setPublishOpen(true)}>
                   <Globe className="size-4" />
                   {publishLabel(publish.status)}
@@ -123,7 +128,7 @@ export function DocActionSet({
         )}
       </div>
 
-      {mayShow && (
+      {showPublish && (
         <PublishDialog open={publishOpen} onOpenChange={setPublishOpen} publish={publish} />
       )}
     </>
