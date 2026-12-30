@@ -710,6 +710,11 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
         "description": "Whose invite it is. The link lets nobody else in."
       },
       {
+        "name": "capability",
+        "type": "string",
+        "description": "What they may do with what the vault shares: editor (without this), commenter or viewer."
+      },
+      {
         "name": "share",
         "type": "json",
         "description": "For the first invite: the documents to share, [{ id, path }]."
@@ -745,6 +750,25 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
       }
     ],
     "summary": "Join a vault you were invited to",
+    "humanOnly": true,
+    "why": "It changes who can read a person's files."
+  },
+  {
+    "id": "docs_setMemberAccess",
+    "method": "PATCH",
+    "path": "/vaults/:id/people/:person",
+    "capability": null,
+    "connectionAccess": "owner",
+    "scope": "write",
+    "params": [
+      {
+        "name": "capability",
+        "type": "string",
+        "required": true,
+        "description": "editor, commenter or viewer."
+      }
+    ],
+    "summary": "Change what someone in a vault may do",
     "humanOnly": true,
     "why": "It changes who can read a person's files."
   },

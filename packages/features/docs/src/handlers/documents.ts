@@ -44,6 +44,7 @@ import {
   getVault,
   hiddenFromTeam,
   isInVault,
+  mayPlace,
   roomForDocument,
   teamDocs,
   type DocumentRow,
@@ -220,6 +221,7 @@ export const createDocEndpoint = endpoint({
   if (body.vault_id && !(await isInVault(body.vault_id, a.actor.userId))) {
     return json({ error: "You don't own that vault." }, 403);
   }
+  if (body.vault_id && !(await mayPlace(body.vault_id, body.path, a.actor.userId))) return json({ error: EDITORS_SHARE }, 403);
 
   // A file appearing in a vault is not always a new document. It can be one
   // that left and came back — a git branch switch is the ordinary case —
@@ -420,6 +422,8 @@ export const PERSON_MOVES = `Only a person can move a document out of ${PRIVATE_
 
 /** What a teammate is told who would take a document from the team. */
 const OWNER_FILES = "Only the document's owner can move it to another folder.";
+/** Someone who may not edit what a team's vault shares cannot add to it either. */
+export const EDITORS_SHARE = `You can't add to ${KNOWLEDGE} in this vault. Ask its owner for edit access.`;
 const AUTHOR_HIDES = `Only the person who wrote a document can move it out of Knowledge: nobody else could open it after that. Ask them, or make a copy.`;
 
 // PATCH — rename (editors+).
@@ -458,6 +462,7 @@ export const renameDocEndpoint = endpoint({
     if (accountOf(auth.actor) !== auth.doc.owner_id && !auth.team && folderOf(path ?? "") !== folderOf(auth.doc.path ?? "")) return json({ error: OWNER_FILES }, 403);
     if (viaMcp(req) && isPrivate(auth.doc.path, kind) && !isPrivate(path, kind)) return json({ error: PERSON_MOVES }, 403);
     if (kind === "team" && accountOf(auth.actor) !== auth.doc.owner_id && hiddenFromTeam(auth.doc, path) && !hiddenFromTeam(auth.doc, auth.doc.path)) return json({ error: AUTHOR_HIDES }, 403);
+    if (auth.doc.vault_id && isPrivate(auth.doc.path, kind) && !(await mayPlace(auth.doc.vault_id, path, auth.doc.owner_id))) return json({ error: EDITORS_SHARE }, 403);
   }
 
   if (hasTitle) {

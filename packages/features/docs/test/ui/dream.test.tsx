@@ -355,6 +355,16 @@ describe("a document's place in Private", () => {
     expect(await screen.findByText("Move to Knowledge")).toBeTruthy();
   });
 
+  it("says why someone who may not add to the team's files cannot", async () => {
+    docFetch.mockResolvedValueOnce(at("Private/Fleet.md"));
+    show();
+    await screen.findByText("Move to Knowledge");
+    docFetch.mockResolvedValueOnce(Response.json({ error: "Ask its owner for edit access." }, { status: 403 }));
+    fireEvent.click(screen.getByText("Move to Knowledge"));
+    await vi.waitFor(() => expect(failed).toHaveBeenCalledWith("Ask its owner for edit access."));
+    expect(screen.getByText("Move to Knowledge")).toBeTruthy();
+  });
+
   it("stays as it was when the move is not saved", async () => {
     docFetch.mockResolvedValueOnce(at("Fleet.md"));
     show();

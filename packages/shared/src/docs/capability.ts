@@ -5,3 +5,10 @@
 // compare capabilities are the docs feature's, in its server/auth.ts.
 
 export type Capability = "owner" | "editor" | "commenter" | "viewer";
+
+/** What a member of a team's vault may do with what it shares, the most first. */
+export const VAULT_ACCESS = ["editor", "commenter", "viewer"] as const;
+export type VaultAccess = (typeof VAULT_ACCESS)[number];
+
+export const isVaultAccess = (v: string | number | boolean | object | null | undefined): v is VaultAccess =>
+  VAULT_ACCESS.some((a) => a === v);

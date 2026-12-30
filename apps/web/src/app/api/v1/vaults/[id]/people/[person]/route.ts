@@ -7,4 +7,5 @@ import { endpointRoute } from "@markbase/docs/handlers";
 
 export const runtime = "nodejs";
 
+export const PATCH = endpointRoute("docs_setMemberAccess");
 export const DELETE = endpointRoute("docs_removeFromVault");

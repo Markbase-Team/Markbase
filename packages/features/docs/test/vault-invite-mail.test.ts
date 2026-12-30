@@ -16,7 +16,7 @@ const rpc = vi.fn((_name: string, _args: object) => ({
   },
 }));
 const inviteToVault = vi.fn(async (..._args: string[]) => INVITE);
-const INVITE = { id: "i1", email: "tim@example.com", token: "tok", created_at: "2026-12-30", expires_at: "2027-01-13" };
+const INVITE = { id: "i1", email: "tim@example.com", token: "tok", created_at: "2026-12-30", expires_at: "2027-01-13", capability: "editor" as const };
 vi.mock("@markbase/server/mail", () => ({ mailIsOn: () => on, sendMail: (m: Mail) => sendMail(m) }));
 vi.mock("@markbase/server/supabase", () => ({ supabase: { schema: () => ({ rpc }) } }));
 let refused = false;

@@ -13,6 +13,7 @@ export {
   bytesToBase64,
   base64ToBytes,
 } from "./crdt-supabase";
+export { VAULT_ACCESS, isVaultAccess, type VaultAccess } from "./capability";
 export {
   retryingDb,
   isTransientDbError,

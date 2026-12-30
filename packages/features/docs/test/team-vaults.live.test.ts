@@ -239,6 +239,39 @@ describe.skipIf(!URL || !KEY)("a team's vault (live)", () => {
     expect(titles(await documentsToDream(vault))).toEqual(["Plan", "Three pictures", "Tim shared", "With picture"]);
   });
 
+  it("lets a member do what their access says, by every way in", async () => {
+    const allow = (capability: string, as = person("olga")) => call(H.setMemberAccessEndpoint, as, { id: vault, person: ids.tim }, { capability });
+    const comment = () => call(H.addCommentEndpoint, person("tim"), { id: doc.Plan }, { quote: "zebra", body: "hm" });
+    const edit = (as = person) => call(H.editDocEndpoint, as("tim"), { id: doc.Plan }, { quote: "zebra", insert: "zebra" });
+    const picture = async () => {
+      const form = new FormData();
+      form.set("file", new File(["picture"], "p.png"));
+      form.set("vault_id", vault);
+      form.set("path", "Knowledge/assets/p.png");
+      return (await call(H.uploadAssetEndpoint, person("tim"), {}, form)).status;
+    };
+    expect((await allow("viewer", person("tim"))).status).toBe(403);
+    expect((await allow("owner")).status).toBe(400);
+    expect((await call(H.setMemberAccessEndpoint, person("olga"), { id: vault, person: ids.uma }, { capability: "viewer" })).status).toBe(404);
+
+    expect((await allow("viewer")).status).toBe(200);
+    expect((await call(H.readDocEndpoint, person("tim"), { id: doc.Plan })).body.capability).toBe("viewer");
+    expect([(await edit()).status, (await edit(agent)).status, (await comment()).status]).toEqual([403, 403, 403]);
+    expect((await call(H.createDocEndpoint, person("tim"), {}, { title: "Push", path: "Knowledge/Push.md", vault_id: vault })).status).toBe(403);
+    expect((await call(H.createDocEndpoint, agent("tim"), {}, { title: "Push", path: "/Knowledge//Push.md", vault_id: vault })).status).toBe(403);
+    expect((await move("tim", "Tim private", "Knowledge/Tim private.md")).status).toBe(403);
+    expect(await picture()).toBe(403);
+    // His own files in the vault are still his to write.
+    expect((await move("tim", "Tim private", "Private/Tim private.md")).status).toBe(200);
+
+    expect((await allow("commenter")).status).toBe(200);
+    expect([(await edit()).status, (await comment()).status]).toEqual([403, 201]);
+    expect((await call(H.vaultPeopleEndpoint, person("tim"), { id: vault })).body.people).toMatchObject([{ capability: "owner" }, { id: ids.tim, role: "member", capability: "commenter" }]);
+
+    expect((await allow("editor")).status).toBe(200);
+    expect((await edit()).status).toBe(200);
+  });
+
   it("is not opened up by someone one document was shared with", async () => {
     await admin.schema("docs").from("members").insert({ doc_id: doc.Diary, user_id: ids.uma, capability: "editor" }).throwOnError();
     expect((await move("uma", "Diary", "Knowledge/Diary.md")).status).toBe(403);
