@@ -2,7 +2,6 @@ import { documentIdFromPath } from "../document-url";
 import { citationQuotesAt, isCitationTarget } from "./citations";
 import { wikiLinksIn } from "./doc-links";
 import { linesOf } from "./markdown";
-import { saysNothingFound } from "./templates";
 
 // A page the dream wrote, as someone outside the vault may read it. For its
 // owner every line names its source and quotes it. A reader outside may open
@@ -39,12 +38,6 @@ export function dreamForReaders(markdown: string, publicPath: (target: string) =
     }
     if (waiting > 0 && line.trim()) {
       waiting--;
-      continue;
-    }
-    // What is still to be written is for its owner: a reader sees neither that nor its heading.
-    if (saysNothingFound(line)) {
-      while (kept.length > 0 && !kept.at(-1)!.trim()) kept.pop();
-      if (/^#{1,6}\s/.test(kept.at(-1) ?? "")) kept.pop();
       continue;
     }
     const next = withoutPages(withoutSources(line, publicPath, unpublished), publicPath);

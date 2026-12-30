@@ -9,13 +9,13 @@ import { cn } from "@markbase/ui/utils";
 // want one, and the one that starts it, which opens in its place.
 
 /** Why anyone would want one, wherever it is offered. */
-export const DREAM_OFFER = "Dream turns your scattered notes into clear, linked pages, and fixes what\u2019s out of date.";
+export const DREAM_OFFER = "Dream fixes what’s out of date in your notes, and keeps an index so agents open the right one.";
 export const DREAM_PROMISE = ["Write it down.", "Forget about it."] as const;
 
 const LINES = ["w-9", "w-6", "w-8"];
 
-/** Loose notes on one side, the pages they become on the other. */
-function NotesToPages() {
+/** Loose notes on one side, the index that leads to them on the other. */
+function NotesToIndex() {
   return (
     <div className="-mx-4 -mt-4 flex h-36 shrink-0 items-center justify-center gap-6 overflow-hidden bg-primary text-primary-foreground" aria-hidden>
       <div className="relative h-24 w-32">
@@ -43,7 +43,7 @@ function NotesToPages() {
 export function DreamHero({ children }: { /** What it does, in a sentence. */ children: ReactNode }) {
   return (
     <>
-      <NotesToPages />
+      <NotesToIndex />
       <div className="space-y-2 text-center">
         <DialogTitle className="text-2xl leading-tight font-semibold">
           {DREAM_PROMISE[0]}

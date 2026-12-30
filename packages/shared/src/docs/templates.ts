@@ -22,39 +22,35 @@ export const isFilledIn = (path: string | null | undefined): boolean => isTempla
 /** The folder in the dream's that a template's file goes in, or "" for the dream's own. */
 export const filledFolder = (template: string): string => template.split("/").slice(2, -1).join("/");
 
-/** What a section says when no document says anything for it. Markdream writes these words: change both together. */
-const NOTHING_FOUND = ["Nothing found yet.", "还没有找到相关内容。"];
-export const saysNothingFound = (line: string): boolean => NOTHING_FOUND.includes(line.trim());
+const levelOf = (line: string): number => /^(#{1,6})\s/.exec(line)?.[1]?.length ?? 0;
 
-const HEADING = /^#{1,6}\s/;
-
-/** A filled file without what these documents said. A section that loses all it had says that nothing was found, so the file keeps its shape. */
+/** A filled file without what these documents said. A section that loses all it had goes with its heading, as in a file the dream writes: "" when nothing is left. */
 export function filledWithout(text: string, docIds: readonly string[]): string {
   const cites = (line: string) => docIds.some((id) => line.includes(`](${id})`));
   const lines = linesOf(text);
   if (!lines.some(cites)) return text;
-  const nothing = /\p{Script=Han}/u.test(lines.filter((l) => HEADING.test(l)).join("")) ? NOTHING_FOUND[1] : NOTHING_FOUND[0];
-  const out: string[] = [];
-  let part: string[] = [];
-  const end = () => {
-    const left = part.filter((l) => !cites(l));
-    // The note above a line speaks of the line, and goes with it.
-    const said = left.filter((l) => !/^\s*(?:[-*]\s)?\s*Not accepted yet: /.test(l));
-    if (left.length === part.length) out.push(...part);
-    else if (said.some((l) => l.trim())) out.push(...said);
-    else out.push("", nothing, "");
-    part = [];
-  };
+  const parts: { level: number; heading: string[]; said: string[]; cut: boolean }[] = [{ level: 0, heading: [], said: [], cut: false }];
   for (const line of lines) {
-    if (!HEADING.test(line)) {
-      part.push(line);
-      continue;
-    }
-    end();
-    out.push(line);
+    const level = levelOf(line);
+    if (level > 0) parts.push({ level, heading: [line], said: [], cut: false });
+    else parts.at(-1)!.said.push(line);
   }
-  end();
-  return out.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  for (const part of parts) {
+    part.cut = part.said.some(cites);
+    // The note above a line speaks of the line, and goes with it.
+    if (part.cut) part.said = part.said.filter((l) => !cites(l) && !/^\s*(?:[-*]\s)?\s*Not accepted yet: /.test(l));
+  }
+  const left = parts.filter(({ level }, i) => {
+    if (level === 0) return true;
+    const next = parts.findIndex((p, j) => j > i && p.level <= level);
+    const under = parts.slice(i, next === -1 ? undefined : next);
+    return !under.some((p) => p.cut) || under.some((p) => p.said.some((l) => l.trim()));
+  });
+  return left
+    .flatMap((p) => [...p.heading, ...(p.cut && p.said.at(-1)?.trim() ? [...p.said, ""] : p.said)])
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
 }
 
 /** A template to start from. */
@@ -83,3 +79,12 @@ export const READY_MADE: readonly ReadyMade[] = [
     ),
   },
 ];
+
+/** What a new template says, as an example to write over. */
+export const NEW_TEMPLATE = laidOut("team", "Say in a sentence what this file is for. Dream fills it in once you change this example.", [
+  ["Your first heading", "Say what belongs here, in plain words. For example: every customer we talked to, with the date and what they asked for."],
+  ["Your second heading", "Add as many headings as you want, each with a line like this one."],
+]);
+
+/** Has nobody written in this template yet? There is nothing to fill in. */
+export const isUnwritten = (text: string): boolean => text.trim() === NEW_TEMPLATE.trim();

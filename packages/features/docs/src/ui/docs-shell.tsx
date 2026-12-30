@@ -43,6 +43,7 @@ import { DocsStoreProvider, loadDocWorkspace, loadedTitle, preloadDocWorkspaces 
 import { DocsWorkspace } from "./docs-workspace";
 import { DocsHeader } from "./docs-header";
 import { fetchDocList, refreshDocList, invalidateDocLists, peekDocList, subscribeDocLists } from "./doc-list-fetch";
+import { OpenDoc } from "./open-doc";
 import { LinkTitles } from "./wiki-link";
 import { cachedGet, invalidateUrl } from "@markbase/ui/app-cache";
 import { usePrompt } from "@markbase/ui/prompt-dialog";
@@ -995,6 +996,7 @@ export function DocsShell({
     <DocsRoutingProvider value={routing}>
     <AgentLauncherProvider>
     <DocsStoreProvider>
+    <OpenDoc.Provider value={openDoc}>
     <LinkTitles.Provider value={linkTitle}>
       <div className="flex h-svh w-full min-w-0">
         {/* The sidebar column: its header and its tree in ONE container, so
@@ -1082,6 +1084,7 @@ export function DocsShell({
         {!embed && <DreamIntro ready={settled && !sharedFocused} step={dreamStep} onStepDone={nextStep} vaults={vaults} focusedVaultId={focusedVaultId} onFocus={focus} onFiles={onFilesChanged} />}
       </div>
     </LinkTitles.Provider>
+    </OpenDoc.Provider>
     </DocsStoreProvider>
     </AgentLauncherProvider>
     </DocsRoutingProvider>

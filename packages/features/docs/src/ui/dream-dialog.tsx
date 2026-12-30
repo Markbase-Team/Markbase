@@ -1,15 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { FilePenLine, FileText, GitCompareArrows, Loader2, MoonStar } from "lucide-react";
+import { FilePenLine, ListTree, GitCompareArrows, Loader2, MoonStar } from "lucide-react";
 import { api } from "@markbase/shared/api-client";
-import { FIRST_DOC_PATHS, inKnowledge, isPrivate, KNOWLEDGE, PRIVATE_FOLDER, type DreamRunDetail, type DreamRuns, type DreamRunSummary, type VaultKind } from "@markbase/shared/docs";
+import { FIRST_DOC_PATHS, isPrivate, KNOWLEDGE, PRIVATE_FOLDER, inKnowledge, type DreamRunDetail, type DreamRuns, type DreamRunSummary, type VaultKind } from "@markbase/shared/docs";
 import { Button } from "@markbase/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@markbase/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@markbase/ui/select";
 import { Switch } from "@markbase/ui/switch";
 import { RelativeTime } from "@markbase/ui/relative-time";
 import { AllowanceCard, Bar, CreditOffer, isSpent, onMonth, type Allowance } from "./dream-credit";
+import { DreamTemplates } from "./dream-templates";
 import { DreamHero } from "./dream-hero";
 import { refreshDocList } from "./doc-list-fetch";
 import type { VaultMeta } from "./new-vault-modal";
@@ -56,7 +57,7 @@ export function dreamLine(run: LastRun | null): string {
   const p = run.progress;
   if (!p) return "Getting ready";
   if (p.stage === "check") return p.done < p.total ? `Compared ${p.done} of ${p.total} changed documents` : "Saving what it found";
-  return p.stage === "dream" && p.done < p.total ? `Read ${p.done} of ${p.total} changed documents` : "Tidying the dream files";
+  return p.stage === "dream" && p.done < p.total ? `Read ${p.done} of ${p.total} changed documents` : "Writing the index";
 }
 
 const count = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
@@ -65,13 +66,15 @@ const count = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString(
 export function didLine({ documents_read: read = 0, pages_changed: pages = 0, findings }: LastRun): string | null {
   if (!read && !pages) return null;
   const found = findings?.new ?? 0;
-  return `Read ${count(read, "document")}, wrote ${count(pages, "page")}${found ? ` and found ${count(found, "passage")} to check` : ""}.`;
+  // An older run wrote pages. One that keeps an index alone changes none.
+  const did = [`Read ${count(read, "document")}`, ...(pages ? [`wrote ${count(pages, "page")}`] : []), ...(found ? [`found ${count(found, "passage")} to check`] : [])];
+  return `${did.length > 1 ? `${did.slice(0, -1).join(", ")} and ${did.at(-1)}` : did[0]}.`;
 }
 
 const WHAT_IT_DOES = [
-  { icon: FileText, title: "Writes clear, linked pages", text: "They\u2019re under Dream in the sidebar. Your own files stay put." },
-  { icon: FilePenLine, title: "Fixes what\u2019s out of date", text: "You accept or reject each change in your document." },
+  { icon: FilePenLine, title: "Fixes what’s out of date", text: "You accept or reject each change in your document." },
   { icon: GitCompareArrows, title: "Shows you where notes disagree", text: "You choose which one stands." },
+  { icon: ListTree, title: "Keeps one index", text: "It\u2019s under Dream in the sidebar, and tells your agents which file to open." },
 ];
 
 /** Where only what an account arrives with could be read. */
@@ -234,7 +237,7 @@ export function DreamDialog({ vault, vaults, onVault, onClose, onFiles }: { vaul
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="gap-5" data-testid="dream-dialog">
         {offers ? (
-          <DreamHero>Dream turns the scattered notes in {vault.name} into clear, linked pages.</DreamHero>
+          <DreamHero>Dream fixes what’s out of date in {vault.name}, and keeps an index so agents open the right file.</DreamHero>
         ) : (
           <DialogHeader className="border-b-0 pb-0">
             <DialogTitle className="flex items-center gap-2.5 text-lg">
@@ -297,6 +300,7 @@ export function DreamDialog({ vault, vaults, onVault, onClose, onFiles }: { vaul
                 <Switch checked={first ? keep : dream.automatic} onCheckedChange={(on) => (first ? setKeep(on) : void setAutomatic(on))} aria-label="Keep this vault organized" />
               </label>
             )}
+            {runsHere && dream && !running && <DreamTemplates key={vault.id} vaultId={vault.id} onFiles={onFiles} onOpened={onClose} />}
             {!runsHere ? (
               <p className="text-sm text-muted-foreground">
                 {dream?.starts === false ? "The vault\u2019s owner runs it with the markdream command on their computer." : "Only the vault\u2019s owner can start a dream here. It uses their credit or plan, never yours."}

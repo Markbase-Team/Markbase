@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { configureSupabase } from "@markbase/server/supabase";
-import { acceptedMarkdown, getMarkdown, INDEX_PATH, setMarkdown } from "@markbase/shared/docs";
+import { acceptedMarkdown, getMarkdown, INDEX_PATH, NEW_TEMPLATE, setMarkdown } from "@markbase/shared/docs";
 import type { Actor } from "../src/server/auth";
 import type { MarkdreamAgentResult } from "../src/server/markdream";
 import type { DreamTemplate } from "../src/server";
@@ -71,7 +71,7 @@ describe.skipIf(!URL || !KEY)("files the dream fills in (live)", () => {
 
   const LAID_OUT = "---\nreaders: team\n---\n\n## Plans\n\n> Each with its price.\n\n## Trial";
   const cite = (id: string, quote: string) => `- ${quote} [Facts](${id}): "${quote}"`;
-  const body = (plans: string, trial = "Nothing found yet.") => `## Plans\n\n${plans}\n\n## Trial\n\n${trial}`;
+  const body = (plans: string, trial = "") => [plans && `## Plans\n\n${plans}`, trial && `## Trial\n\n${trial}`].filter(Boolean).join("\n\n");
 
   it("makes the file beside the template, leads agents there first, and leaves later changes for a person", async () => {
     const { vault, write, edit, text, at, waiting, dream } = await setup();
@@ -79,6 +79,8 @@ describe.skipIf(!URL || !KEY)("files the dream fills in (live)", () => {
     const template = await write("dream/Template/Pricing.md", LAID_OUT);
     await write("dream/Template/{customer}.md", "## Who");
     await write("Private/Template/Mine.md", "## Me");
+    // Nobody has written in this one yet.
+    await write("dream/Template/New.md", NEW_TEMPLATE);
     const first = await dream((templates) => {
       expect(templates).toEqual([{ id: template, title: "Pricing", text: LAID_OUT, path: "dream/Pricing.md", changed: true, page: expect.any(String), filled: null }]);
       return { filled: [{ template, text: body(cite(facts, "Team costs 20.")) }], start: [`- Prices: [Facts](${facts})`] };
@@ -154,18 +156,19 @@ describe.skipIf(!URL || !KEY)("files the dream fills in (live)", () => {
   }, 60_000);
 
   it("takes out what a document said that was made private, and keeps the file", async () => {
-    const { write, text, at, dream } = await setup();
+    const { vault, write, text, at, dream } = await setup();
     const [facts, other] = [await write("Facts.md", "Team costs 20."), await write("Other.md", "Trial is 14 days.")];
     const template = await write("dream/Template/Pricing.md", LAID_OUT);
     await dream(() => ({ filled: [{ template, text: body(cite(facts, "Team costs 20."), cite(other, "Trial is 14 days.")) }] }));
     const { id } = (await at("dream/Pricing.md"))!;
     await S.setDocumentPath(facts, "Private/Facts.md");
     await dream(() => ({}));
-    expect(await text(id)).toBe(body("Nothing found yet.", cite(other, "Trial is 14 days.")));
-    // Even when nothing is left at all.
+    expect(await text(id)).toBe(body("", cite(other, "Trial is 14 days.")));
+    // Even when nothing is left at all, but no index leads there then.
     await S.setDocumentPath(other, "Private/Other.md");
     await dream(() => ({}));
-    expect([(await at("dream/Pricing.md"))?.id, await text(id)]).toEqual([id, body("Nothing found yet.")]);
+    expect([(await at("dream/Pricing.md"))?.id, await text(id)]).toEqual([id, ""]);
+    expect((await S.filledLines(vault.id)).ids).toEqual([]);
   }, 60_000);
 
   it("leaves alone a file a person deleted, a place that is theirs, and a template that went away", async () => {
@@ -178,7 +181,7 @@ describe.skipIf(!URL || !KEY)("files the dream fills in (live)", () => {
     await dream(async (templates) => {
       expect(templates.map((t) => t.path)).toEqual(["dream/Going.md", "dream/Pricing.md"]);
       await S.deleteDocument(going);
-      return { filled: [{ template, text: body("") }, { template: going, text: body("") }] };
+      return { filled: [{ template, text: body("- Twenty.") }, { template: going, text: body("- Twenty.") }] };
     });
     expect([await at("dream/Going.md"), (await at("dream/Taken.md"))?.id]).toEqual([null, mine]);
     await S.deleteDocument((await at("dream/Pricing.md"))!.id);

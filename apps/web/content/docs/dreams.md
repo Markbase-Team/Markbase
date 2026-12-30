@@ -1,8 +1,8 @@
 # Dreams from the API
 
-A dream reads the documents in a vault, corrects text that is out of date, and
-keeps pages about what is in it. Your documents stay in your Markbase vault: a
-dream reads them there and writes its pages back.
+A dream reads the documents in a vault, corrects text that is out of date, marks
+where documents disagree, and keeps one index of what is where. Your documents
+stay in your Markbase vault: a dream reads and corrects them there.
 
 [Get a key](/docs/api#get-a-key) first, and put your documents in a vault. The
 key needs Editor or Owner access, and the vault has to be your own. The
@@ -42,19 +42,57 @@ To stop a run, send `DELETE` to the same address.
 
 ```bash
 curl -s "$MARKBASE/vaults/$VAULT/findings" -H "$AUTH" | jq
-curl -s "$MARKBASE/vaults/$VAULT/pages" -H "$AUTH" | jq
 ```
 
-Findings are where two documents disagree, with the exact passages. Pages
-gather what the vault says about each subject, with sources.
+Findings are where two documents disagree, with the exact passages.
 
-One file of the dream's is special: `__index__.md`, the vault's index. Under
-"Where to look" it says which page or document holds what, so an agent reads it
-first. Above that it lists what needs you. It is never published or shared.
+The dream keeps one file of its own: `__index__.md`, the vault's index. Under
+"Where to look" it says which document holds what, so an agent reads it first. Under that it lists what needs you. It is never published or shared.
 
 ```bash
 curl -s "$MARKBASE/vaults/$VAULT/pages/__index__" -H "$AUTH" | jq -r .page.content
 ```
+
+## Files it fills in
+
+You decide which other files there are. Put a file in `dream/Template` with
+the headings you want, and under each a quoted line that says what belongs
+there. In a team's vault everyone can open and edit it:
+
+```markdown
+---
+readers: team
+---
+
+## Plans
+
+> Each plan with its price and limits.
+
+## Trial
+
+> How long it is, and what happens after it.
+```
+
+A dream fills `dream/Template/Pricing.md` in as `dream/Pricing.md`, one short
+line a fact, each with its source. It never changes the template. A section no
+document says anything about is left out until one does. Later dreams change
+only what your documents changed, as tracked changes. Change the template, and
+the next dream looks at every section again.
+
+Leave out `readers: team` when people outside your team will read the file: it
+then leaves out what only your team can use. Agents are sent to these files
+first.
+
+In the app, press New template in the Dream window: it opens a file with an
+example to write over. Decisions made is ready to add, and keeps each decision
+with its date and its reason.
+
+Folders in `dream/Template` are kept, so one can hold templates of a kind: a
+dream fills `dream/Template/Runbooks/Deploy.md` in as `dream/Runbooks/Deploy.md`.
+
+A section has at most 12 lines. For a file that lists things, set another number
+at the top, such as `lines: 60`, up to 100. What was replaced goes under a
+heading called `History`, when the template has one.
 
 ## What it changes in your documents
 
@@ -62,10 +100,6 @@ A dream corrects outdated text as a tracked change, which you can accept or
 reject. Edits your key makes to an existing document are tracked changes too.
 Until one is accepted, the dream does not correct other documents from it, so
 [accept your own edits](/docs/api#change-a-document) first.
-
-What a dream changes on a page it wrote before is a tracked change as well. A
-change you reject does not come back until a document it rests on changes. The
-next dream does not wait for you to decide.
 
 ## Dream every night
 

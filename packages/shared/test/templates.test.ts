@@ -25,16 +25,17 @@ describe("where a template is", () => {
 describe("a filled file without some documents", () => {
   const line = (id: string) => `- Said. [D](${id}): "Said."`;
 
-  it("keeps its headings, and says where nothing is left", () => {
+  it("goes without a section that has nothing left, and keeps the others", () => {
     const text = `---\ntype: a\n---\n\n## One\n\n- Not accepted yet: the line below.\n${line("gone")}\n\n## Two\n\n${line("gone")}\n${line("here")}\n\n## Three\n\nMine.`;
-    expect(filledWithout(text, ["gone"])).toBe(`---\ntype: a\n---\n\n## One\n\nNothing found yet.\n\n## Two\n\n${line("here")}\n\n## Three\n\nMine.`);
+    expect(filledWithout(text, ["gone"])).toBe(`---\ntype: a\n---\n\n## Two\n\n${line("here")}\n\n## Three\n\nMine.`);
     expect(filledWithout(text, ["other"])).toBe(text);
-    expect(filledWithout(`## 套餐\n\n${line("gone")}`, ["gone"])).toBe("## 套餐\n\n还没有找到相关内容。");
+    expect(filledWithout(`## 套餐\n\n${line("gone")}`, ["gone"])).toBe("");
   });
 
-  it("shows a reader outside no section that is still to be written", () => {
-    const page = "Nothing found yet.\n\n## Plans\n\n- Free.\n\n## Billing\n\nNothing found yet.\n\n## Trial\n\n- 14 days.";
-    expect(dreamForReaders(page, () => null).text.replace(/\n{2,}/g, "\n\n").trim()).toBe("## Plans\n\n- Free.\n\n## Trial\n\n- 14 days.");
+  it("goes without a heading that has nothing under it any more", () => {
+    const nested = (theirs: string) => `# All\n\n## Questions\n\n### Ours\n\n${line("gone")}\n\n### Theirs\n\n${theirs}\n\n## Empty\n\n## Trial\n\n- 14 days.`;
+    expect(filledWithout(nested(line("here")), ["gone"])).toBe(`# All\n\n## Questions\n\n### Theirs\n\n${line("here")}\n\n## Empty\n\n## Trial\n\n- 14 days.`);
+    expect(filledWithout(nested(line("gone")), ["gone"])).toBe("# All\n\n## Empty\n\n## Trial\n\n- 14 days.");
   });
 });
 

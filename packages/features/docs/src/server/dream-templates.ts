@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { filledFolder, filledPath, filledWithout, getMarkdown } from "@markbase/shared/docs";
+import { filledFolder, filledPath, filledWithout, getMarkdown, splitFrontmatter } from "@markbase/shared/docs";
 import { readDocCrdt } from "./doc-crdt";
 import { takenOf } from "./dream-changes";
 import { dreamFiles, placesTaken, saveDreamPage, templateRows } from "./dream-files";
@@ -59,6 +59,8 @@ export async function dreamTemplates(vaultId: string): Promise<DreamTemplate[]> 
   return templates;
 }
 
+const isBlank = (text: string): boolean => !splitFrontmatter(text).body.trim();
+
 /** Save the files a run filled in, without what the documents in `leaveOut` said. Says which pages changed, and which templates the run did not come to. */
 export async function saveFilled(vaultId: string, { filled = [], templates }: Pick<MarkdreamAgentResult, "filled" | "templates">, leaveOut: readonly string[]): Promise<{ pages: string[]; left: string[] }> {
   // A program that knows nothing of templates leaves none behind.
@@ -70,6 +72,7 @@ export async function saveFilled(vaultId: string, { filled = [], templates }: Pi
     // It was deleted or moved during the run.
     if (!t) continue;
     const clean = (now: string) => filledWithout(now, leaveOut);
+    if (base === undefined && isBlank(clean(text))) continue;
     await saveDreamPage(vaultId, { id: t.page, title: t.title, content: clean(text), path: t.path, ...(base === undefined ? {} : { base }), clean });
     pages.push(t.page);
   }
@@ -91,7 +94,7 @@ export async function filledLines(vaultId: string): Promise<{ lines: string[]; i
   const ids: string[] = [];
   for (const t of rows) {
     const file = files.get(filledPageId(t.id));
-    if (!file || file.deleted_at) continue;
+    if (!file || file.deleted_at || isBlank(await readDocCrdt(file.id, file.content, getMarkdown))) continue;
     ids.push(file.id);
     const folder = filledFolder(t.path);
     folders.set(folder, [...(folders.get(folder) ?? []), `[${file.title.replace(/[[\]]/g, "").replace(/\s+/g, " ").trim() || "Untitled"}](${file.id})`]);

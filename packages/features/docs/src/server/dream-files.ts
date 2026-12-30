@@ -1,6 +1,6 @@
 import { supabase } from "@markbase/server/supabase";
 import { logFailure } from "@markbase/shared/failure";
-import { acceptedTexts, FIRST_DOC_PATHS, INDEX_PATH, applyAnchoredEdit, checkpoint, getMarkdown, isFilledIn, inPrivate, isPrivate, keepRejected, mapAccepted, inKnowledge, readReview, readReviewNote, rejectedOn, setMarkdown, setTracking, sourcesOfChange, splitFrontmatter, TEMPLATE_FOLDER, threeWayMerge, versionCount, withFrontmatterOf, withoutRejected, writeReviewNote, type AnchoredEdit, type RejectedChange, type VaultKind } from "@markbase/shared/docs";
+import { acceptedTexts, FIRST_DOC_PATHS, INDEX_PATH, applyAnchoredEdit, checkpoint, getMarkdown, isFilledIn, isUnwritten, inPrivate, isPrivate, keepRejected, mapAccepted, inKnowledge, readReview, readReviewNote, rejectedOn, setMarkdown, setTracking, sourcesOfChange, splitFrontmatter, TEMPLATE_FOLDER, threeWayMerge, versionCount, withFrontmatterOf, withoutRejected, writeReviewNote, type AnchoredEdit, type RejectedChange, type VaultKind } from "@markbase/shared/docs";
 import { collapseToPrimary } from "@markbase/shared/docs/tab-group";
 import type { Actor } from "./auth";
 import { editDocCrdt, readDocCrdt } from "./doc-crdt";
@@ -125,7 +125,7 @@ export async function documentsToDream(vaultId: string): Promise<DocumentRow[]> 
 export async function templateRows(vaultId: string): Promise<(Pick<DocumentRow, "id" | "title" | "content"> & { path: string })[]> {
   const { data, error } = await supabase.schema("docs").from("documents").select("id, title, path, content").eq("vault_id", vaultId).eq("is_dream", false).is("deleted_at", null).like("path", `${TEMPLATE_FOLDER}/%`).order("path");
   if (error) throw error;
-  return data.filter((d) => isFilledIn(d.path));
+  return data.filter((d) => isFilledIn(d.path) && !isUnwritten(d.content));
 }
 
 /** Of these places in a vault, the ones where a person has a document of their own. */
