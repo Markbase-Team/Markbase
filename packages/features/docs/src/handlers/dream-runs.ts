@@ -295,7 +295,7 @@ export const readPageEndpoint = endpoint({
   scope: "read",
   summary: "Read a vault's page: what its documents say about one subject, with sources",
   skill: {
-    whenToUse: "To answer from what a whole vault says about a subject, with a source to quote for each line. Read the page `__index__` first: under \"Where to look\" it says which document holds what. What stands above that is for the person, so leave it unless they ask what needs them.",
+    whenToUse: "To answer from what a whole vault says about a subject, with a source to quote for each line. Read the page `__index__` first: under \"Where to look\" it says which document holds what. The rest is for the person, so leave it unless they ask what needs them.",
     input: "(nothing): `__index__` as the page is the vault's index",
     output: "{ page: { id, title, path, updated_at, url, content } }",
     example: `curl -s -H "$AUTH" -H "$CLIENT" "$BASE/vaults/$VAULT_ID/pages/$PAGE_ID" | jq -r '.page.content'`,

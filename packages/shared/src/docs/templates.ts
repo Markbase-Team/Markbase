@@ -72,8 +72,8 @@ export interface ReadyMade {
   files: { title: string; content: string }[];
 }
 
-const laidOut = (readers: "team" | "outside", about: string, sections: readonly (readonly [heading: string, asks: string])[]) =>
-  [`---\nreaders: ${readers}\n---`, `> ${about}`, ...sections.map(([heading, asks]) => `## ${heading}\n\n> ${asks}`)].join("\n\n") + "\n";
+const laidOut = (readers: "team" | "outside", about: string, sections: readonly (readonly [heading: string, asks: string])[], lines?: number) =>
+  [`---\nreaders: ${readers}\n${lines ? `lines: ${lines}\n` : ""}---`, `> ${about}`, ...sections.map(([heading, asks]) => `## ${heading}\n\n> ${asks}`)].join("\n\n") + "\n";
 
 export const READY_MADE: readonly ReadyMade[] = [
   {
@@ -89,20 +89,30 @@ export const READY_MADE: readonly ReadyMade[] = [
         ]),
       },
       {
-        title: "Decisions",
-        content: laidOut("team", "The decisions that are in force, and why.", [
-          ["Product", "What we chose to build or not to build, with the reason."],
-          ["Engineering", "Choices of technology and architecture, with the reason."],
-          ["Business", "Pricing, partners and hiring."],
-        ]),
-      },
-      {
         title: "How we work",
         content: laidOut("team", "The rules and steps people follow every week.", [
           ["Shipping", "How a change goes live, step by step."],
           ["Meetings", "Which there are, when, and what each is for."],
           ["Tools", "What we use for what."],
         ]),
+      },
+    ],
+  },
+  {
+    name: "Decisions",
+    about: "Each decision, when it was made, and why.",
+    files: [
+      {
+        title: "Decisions made",
+        content: laidOut(
+          "team",
+          "Every decision the team made, so nobody has to ask again.",
+          [
+            ["Decisions", "One line each, the newest first: the date it was made, the decision in one sentence, then Why: and the reason. Write \"date not found\" or \"reason not found\" where no document gives one. Only what was decided, no proposal and no open question."],
+            ["History", "Decisions that a later one replaced, in the same form, with what replaced each one and when."],
+          ],
+          60,
+        ),
       },
     ],
   },

@@ -82,6 +82,8 @@ export interface MarkdreamAgentResult {
   settled: string[];
   /** Of the files that changed, the ones it is through with, by document or page id. */
   done: string[];
+  /** How many of them are documents that changed. Not given by a program from before it was counted. */
+  read?: number;
   failed: { id: string; error: string }[];
   /** Files filled in from people's templates, by the template's id. Not given by a program from before there were any. */
   filled?: { template: string; text: string; /** What it said when the run read it. Left out for a new one. */ base?: string }[];

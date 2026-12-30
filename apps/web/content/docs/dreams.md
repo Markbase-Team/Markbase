@@ -47,7 +47,7 @@ curl -s "$MARKBASE/vaults/$VAULT/findings" -H "$AUTH" | jq
 Findings are where two documents disagree, with the exact passages.
 
 The dream keeps one file of its own: `__index__.md`, the vault's index. Under
-"Where to look" it says which document holds what, so an agent reads it first. Above that it lists what needs you. It is never published or shared.
+"Where to look" it says which document holds what, so an agent reads it first. Under that it lists what needs you. It is never published or shared.
 
 ```bash
 curl -s "$MARKBASE/vaults/$VAULT/pages/__index__" -H "$AUTH" | jq -r .page.content
@@ -57,7 +57,7 @@ curl -s "$MARKBASE/vaults/$VAULT/pages/__index__" -H "$AUTH" | jq -r .page.conte
 
 You decide which other files there are. Put a file in a `_template` folder with
 the headings you want, and under each a quoted line that says what belongs
-there. In a team's vault the folder has to be in `Knowledge`:
+there. In a team's vault it has to be in the Knowledge folder:
 
 ```markdown
 ---
@@ -82,8 +82,12 @@ looks at every section again.
 
 Leave out `readers: team` when people outside your team will read the file: it
 then leaves out what only your team can use. Agents are sent to these files
-first. In the app, the Dream window has two folders to start from: an internal
-wiki and external docs.
+first. In the app, the Dream window has three folders to start from: an internal
+wiki, decisions, and external docs.
+
+A section has at most 12 lines. For a file that lists things, set another number
+at the top, such as `lines: 60`. What was replaced goes under a heading called
+`History`, when the template has one.
 
 ## What it changes in your documents
 

@@ -457,7 +457,7 @@ curl -s -H "$AUTH" -H "$CLIENT" "$BASE/vaults/$VAULT_ID/pages" | jq '.pages[].ti
 ### Read a vault's page: what its documents say about one subject, with sources
 `GET /vaults/:id/pages/:page` · role: **signed-in** · scope: read
 
-- **When:** To answer from what a whole vault says about a subject, with a source to quote for each line. Read the page `__index__` first: under "Where to look" it says which document holds what. What stands above that is for the person, so leave it unless they ask what needs them.
+- **When:** To answer from what a whole vault says about a subject, with a source to quote for each line. Read the page `__index__` first: under "Where to look" it says which document holds what. The rest is for the person, so leave it unless they ask what needs them.
 - **Input:** `(nothing): `__index__` as the page is the vault's index`
 - **Output:** { page: { id, title, path, updated_at, url, content } }
 

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { configureSupabase } from "@markbase/server/supabase";
-import { acceptedMarkdown, getMarkdown, setMarkdown, INDEX_PATH } from "@markbase/shared/docs";
+import { acceptedMarkdown, getMarkdown, setMarkdown, INDEX_PATH, READY_MADE } from "@markbase/shared/docs";
 import { serveSource } from "./source-server";
 import { limitRuns, unlimitedDreams } from "./unlimited-dreams";
 import type { Actor } from "../src/server/auth";
@@ -119,6 +119,17 @@ describe.skipIf(!URL || !KEY || !MARKDREAM_URL)("a vault's dream that an agent d
     expect(now.text).not.toMatch(/count|bind|H200/);
     expect(now.text).toContain("## k3s\n\nNothing found yet.");
     expect(await S.readDocCrdt(now.id, "", (doc) => acceptedMarkdown(doc, null))).toContain("host is H200");
+  }, 60_000);
+
+  it("keeps a list of every decision, however many there are", async () => {
+    const { write, dream, files } = await setup();
+    const [made] = READY_MADE.find((r) => r.name === "Decisions")!.files;
+    await write(`Decisions/_template/${made.title}`, made.content);
+    await write("Notes", Array.from({ length: 20 }, (_, i) => `- Decisions/choice ${i}: ${i}`).join("\n"));
+    expect(await dream()).toMatchObject({ error: null });
+    const { text } = (await files()).get("Knowledge/Decisions/Decisions made.md")!;
+    expect(text.match(/^- choice \d+ is \d+\. \[Notes\]/gm)).toHaveLength(20);
+    expect(text).toMatch(/^## Decisions\n[^]*\n## History\n\nNothing found yet\.$/);
   }, 60_000);
 
   it("does not make a file again that a person deleted, and keeps what they wrote in another", async () => {

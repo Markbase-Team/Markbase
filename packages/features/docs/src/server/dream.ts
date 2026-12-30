@@ -459,7 +459,7 @@ export async function saveOwnDream(vaultId: string, runId: string, ended: OwnRun
   const dream = await dreamOf(vaultId);
   if (!dream || dream.run_id !== runId || !isOwn(dream)) return null;
   const { result, error, cost } = ended;
-  return saveRun(dream, runId, { result, error, cost, counts: result && { read: result.done.length } });
+  return saveRun(dream, runId, { result, error, cost, counts: result && { read: result.read ?? result.done.length } });
 }
 
 /** What the owner's own run ended with. No result: `error` says why, for a person. */

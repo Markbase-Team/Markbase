@@ -38,7 +38,7 @@ describe("the folders a dream fills in", () => {
     fireEvent.click(screen.getByRole("button", { name: /Internal wiki/ }));
     await settle();
     await settle();
-    expect(made().map((d) => d.path)).toEqual(["Internal wiki/_template/Overview.md", "Internal wiki/_template/Decisions.md", "Internal wiki/_template/How we work.md"]);
+    expect(made().map((d) => d.path)).toEqual(["Internal wiki/_template/Overview.md", "Internal wiki/_template/How we work.md"]);
     expect(made()[0]).toMatchObject({ vault_id: "v1", title: "Overview" });
     expect(screen.getByRole("status").textContent).toMatch(/^Added Internal wiki\. The next dream fills it in\./);
     expect(screen.getByText("Internal wiki")).toBeTruthy();

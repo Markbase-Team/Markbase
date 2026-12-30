@@ -81,6 +81,7 @@ function resultOf(v: Json): MarkdreamAgentResult {
     settled: list(r.settled, "result.settled", text),
     done: list(r.done, "result.done", id),
     failed: list(r.failed, "result.failed", (f, where) => ({ id: id(object(f, where).id, `${where}.id`), error: text(object(f, where).error, `${where}.error`) })),
+    ...(typeof r.read === "number" && Number.isInteger(r.read) && r.read >= 0 && { read: r.read }),
     ...(r.filled === undefined ? {} : { filled: list(r.filled, "result.filled", filledFile) }),
     ...(r.templates === undefined ? {} : { templates: list(r.templates, "result.templates", id) }),
     ...(r.start === undefined ? {} : { start: list(r.start, "result.start", line) }),
