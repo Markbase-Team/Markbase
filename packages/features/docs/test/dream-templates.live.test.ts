@@ -114,6 +114,25 @@ describe.skipIf(!URL || !KEY)("files the dream fills in (live)", () => {
     expect(await waiting()).toEqual([]);
   }, 60_000);
 
+  it("keeps the folders inside _template, with several templates in each", async () => {
+    const { vault, write, text, at, dream } = await setup();
+    const facts = await write("Facts.md", "Run deploy.");
+    const paths = ["_template/Runbooks/Deploy.md", "_template/Runbooks/Overview.md", "Wiki/_template/Runbooks/Overview.md"];
+    const ids: string[] = [];
+    for (const path of paths) ids.push(await write(path, LAID_OUT));
+    await dream((templates) => {
+      expect(templates.map((t) => t.path).sort()).toEqual(["Runbooks/Deploy.md", "Runbooks/Overview.md", "Wiki/Runbooks/Overview.md"]);
+      return { filled: templates.map((t) => ({ template: t.id, text: body(cite(facts, "Run deploy."), t.path) })) };
+    });
+    const made = await Promise.all(["Runbooks/Deploy.md", "Runbooks/Overview.md", "Wiki/Runbooks/Overview.md"].map(at));
+    for (const [i, file] of made.entries()) expect(await text(file!.id)).toContain(["Runbooks/Deploy.md", "Runbooks/Overview.md", "Wiki/Runbooks/Overview.md"][i]);
+    for (const id of ids) expect(await text(id)).toBe(LAID_OUT);
+    const index = await text((await at(INDEX_PATH))!.id);
+    expect(index).toMatch(/- Runbooks, read this first: \[(Deploy|Overview)\]\([^)]+\), \[(Deploy|Overview)\]/);
+    expect(index).toContain(`- Wiki/Runbooks, read this first: [Overview](${made[2]!.id})`);
+    expect((await S.livePages(vault.id)).length).toBe(4);
+  }, 60_000);
+
   it("takes out what a document said that was made private, and keeps the file", async () => {
     const { write, text, at, dream } = await setup();
     const [facts, other] = [await write("Facts.md", "Team costs 20."), await write("Other.md", "Trial is 14 days.")];

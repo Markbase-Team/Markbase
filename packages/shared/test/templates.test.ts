@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { dreamForReaders } from "../src/docs/dream-reader";
-import { filledFolder, filledPath, filledWithout, isFilledIn, isTemplate, READY_MADE, readByDream } from "../src/docs";
+import { filledFolder, filledPath, filledWithout, folderLabel, isFilledIn, isTemplate, READY_MADE, readByDream } from "../src/docs";
 import { splitFrontmatter } from "../src/docs/markdown";
 
 // Files people lay out for the dream to fill in (templates.ts).
@@ -9,7 +9,8 @@ describe("where a template is", () => {
   it("is in a _template folder, and its file goes in the folder around it", () => {
     expect([isTemplate("Wiki/_template/A.md"), isTemplate("_template/sub/A.md"), isTemplate("Wiki/my_template/A.md"), isTemplate("Wiki/_template.md"), isTemplate(null)]).toEqual([true, true, false, false, false]);
     expect([filledPath("Wiki/_template/sub/A.md"), filledPath("_template/A.md")]).toEqual(["Wiki/sub/A.md", "A.md"]);
-    expect([filledFolder("Team/Wiki/_template/A.md"), filledFolder("_template/A.md"), filledFolder("A.md")]).toEqual(["Team/Wiki", "", ""]);
+    expect([filledFolder("Team/Wiki/_template/A.md"), filledFolder("_template/A.md"), filledFolder("_template/Runbooks/Deploy.md"), filledFolder("Wiki/_template/Runbooks/A.md")]).toEqual(["Team/Wiki", "", "Runbooks", "Wiki/Runbooks"]);
+    expect(["Knowledge/Wiki/Runbooks", "Wiki", "", "Knowledge"].map(folderLabel)).toEqual(["Wiki/Runbooks", "Wiki", "This vault", "Knowledge"]);
   });
 
   it("is filled in only where the dream may read, and is no document to it", () => {

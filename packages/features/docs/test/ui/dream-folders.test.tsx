@@ -35,27 +35,26 @@ describe("the folders a dream fills in", () => {
     await open();
     expect(screen.getByText(/You write the headings/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Add" }));
-    fireEvent.click(screen.getByRole("button", { name: /Internal wiki/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Decisions/ }));
     await settle();
     await settle();
-    expect(made().map((d) => d.path)).toEqual(["Internal wiki/_template/Overview.md", "Internal wiki/_template/How we work.md"]);
-    expect(made()[0]).toMatchObject({ vault_id: "v1", title: "Overview" });
-    expect(screen.getByRole("status").textContent).toMatch(/^Added Internal wiki\. The next dream fills it in\./);
-    expect(screen.getByText("Internal wiki")).toBeTruthy();
+    expect(made().map((d) => d.path)).toEqual(["Decisions/_template/Decisions made.md"]);
+    expect(made()[0]).toMatchObject({ vault_id: "v1", title: "Decisions made" });
+    expect(screen.getByRole("status").textContent).toMatch(/^Added Decisions\. The next dream fills it in\./);
+    expect(screen.getByText("Decisions")).toBeTruthy();
     expect(onFiles).toHaveBeenCalledTimes(1);
     // It is not offered twice.
-    fireEvent.click(screen.getByRole("button", { name: "Add" }));
-    expect(screen.queryByRole("button", { name: /Internal wiki/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Add" })).toBeNull();
   });
 
   it("puts it where a team can see it, and says what went wrong", async () => {
-    json.mockImplementationOnce(async (_, init) => (paths.push((JSON.parse(init!.body as string) as { path: string }).path), {})).mockRejectedValueOnce(new Error("Your account is full."));
+    json.mockRejectedValueOnce(new Error("Your account is full."));
     await open("team");
     fireEvent.click(screen.getByRole("button", { name: "Add" }));
-    fireEvent.click(screen.getByRole("button", { name: /External docs/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Decisions/ }));
     await settle();
     await settle();
-    expect(made()[0].path).toBe("Knowledge/External docs/_template/Getting started.md");
+    expect(made()[0].path).toBe("Knowledge/Decisions/_template/Decisions made.md");
     expect(screen.getByText("Your account is full.")).toBeTruthy();
     expect(screen.queryByRole("status")).toBeNull();
   });

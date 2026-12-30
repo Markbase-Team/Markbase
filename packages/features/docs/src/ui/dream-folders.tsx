@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FolderPlus, Loader2 } from "lucide-react";
 import { api } from "@markbase/shared/api-client";
-import { filledFolder, isFilledIn, KNOWLEDGE, READY_MADE, TEMPLATE_FOLDER, type ReadyMade, type VaultKind } from "@markbase/shared/docs";
+import { filledFolder, folderLabel, isFilledIn, KNOWLEDGE, READY_MADE, TEMPLATE_FOLDER, type ReadyMade, type VaultKind } from "@markbase/shared/docs";
 import { Button } from "@markbase/ui/button";
 import { refreshDocList } from "./doc-list-fetch";
 
@@ -64,7 +64,7 @@ export function DreamFolders({ vaultId, kind, onFiles }: { vaultId: string; kind
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
           <p className="font-medium">Folders it fills in</p>
-          <p className="text-muted-foreground">{folders.length > 0 ? folders.map((f) => f.split("/").at(-1) || "This vault").join(", ") : "You write the headings. A dream writes what goes under them, with sources."}</p>
+          <p className="text-muted-foreground">{folders.length > 0 ? folders.map(folderLabel).join(", ") : "You write the headings. A dream writes what goes under them, with sources."}</p>
         </div>
         {!choosing && offered.length > 0 && (
           <Button variant="outline" size="sm" onClick={() => setChoosing(true)}>

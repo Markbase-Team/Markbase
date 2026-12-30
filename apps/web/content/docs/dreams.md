@@ -82,12 +82,15 @@ looks at every section again.
 
 Leave out `readers: team` when people outside your team will read the file: it
 then leaves out what only your team can use. Agents are sent to these files
-first. In the app, the Dream window has three folders to start from: an internal
-wiki, decisions, and external docs.
+first. In the app, the Dream window has one to start from: Decisions, which keeps
+each decision with its date and its reason.
+
+Folders inside `_template` are kept, so one can hold templates of a kind: a dream
+fills `_template/Runbooks/Deploy.md` in as `Runbooks/Deploy.md`.
 
 A section has at most 12 lines. For a file that lists things, set another number
-at the top, such as `lines: 60`. What was replaced goes under a heading called
-`History`, when the template has one.
+at the top, such as `lines: 60`, up to 100. What was replaced goes under a
+heading called `History`, when the template has one.
 
 ## What it changes in your documents
 

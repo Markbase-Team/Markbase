@@ -20,7 +20,7 @@ import { ownerDisplayName } from "./owner-name";
 /** The heading the dream's own lines are under. Markdream looks for it, to go on from what it said. */
 const WHERE = "## Where to look";
 /** A line that leads to the files of one folder that people laid out. */
-const FIRST = /^- [^\n:]*, read this first: /;
+const FIRST = /^- .*?, read this first: /;
 /** What agents searched the vault for in vain. */
 const MISSING = "## Asked for, and in no document";
 /** Entries in one part. A person reads the first ones and comes back. */
@@ -91,9 +91,10 @@ export async function indexText(vaultId: string, lines: readonly string[], missi
 export async function writeIndex(vaultId: string, lines?: readonly string[], missing?: readonly string[]): Promise<void> {
   const id = indexPageId(vaultId);
   const file = await dreamFile(vaultId, id);
-  if (file ? file.deleted_at !== null : !lines) return;
-  const was = file ? await readDocCrdt(file.id, file.content, getMarkdown) : "";
+  if (file?.deleted_at) return;
   const { lines: first, ids } = await filledLines(vaultId);
+  if (!file && !lines && first.length === 0) return;
+  const was = file ? await readDocCrdt(file.id, file.content, getMarkdown) : "";
   // Its own lines about filled files are written anew.
   const where = (lines ?? linesUnder(was, WHERE)).filter((line) => !FIRST.test(line) && !ids.some((id) => line.includes(`](${id})`)));
   const text = await indexText(vaultId, [...first, ...where], missing ?? linesUnder(was, MISSING).map((l) => l.slice(2)));
