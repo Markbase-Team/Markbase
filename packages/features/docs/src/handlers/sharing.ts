@@ -120,12 +120,17 @@ const CAPS: Capability[] = ["editor", "commenter", "viewer"];
 const shareUrl = (req: Request, token: string): string =>
   `${new URL(req.url).origin}/d/${token}`;
 
-// GET — the doc's active share links (owner only).
+// Whoever may edit a document may share it, as in Google Docs. A key is held to
+// more: one its owner gave Editor is for writing, and sharing takes Owner.
+
+// GET — the doc's active share links (editor+). A link's token is its access,
+// so someone who may only read or comment is not shown the ones that let edit.
 export const listLinksEndpoint = endpoint({
   id: "docs_listLinks",
   method: "GET",
   path: "/docs/:id/links",
-  capability: "owner",
+  capability: "editor",
+  connectionAccess: "owner",
   scope: "read",
   summary: "List share links",
 }, async (req, { id }) => {
@@ -135,12 +140,13 @@ export const listLinksEndpoint = endpoint({
   });
 });
 
-// POST { mode, capability } — mint a share link (owner).
+// POST { mode, capability } — mint a share link (editor+).
 export const createLinkEndpoint = endpoint({
   id: "docs_createLink",
   method: "POST",
   path: "/docs/:id/links",
-  capability: "owner",
+  capability: "editor",
+  connectionAccess: "owner",
   scope: "write",
   params: [
     { name: "mode", type: "string", required: true, description: "'guest' or 'member'." },
@@ -177,12 +183,13 @@ export const createLinkEndpoint = endpoint({
   return json({ link: { ...link, url: shareUrl(req, link.token) } }, 201);
 });
 
-// DELETE — revoke a share link (owner only).
+// DELETE — revoke a share link, whoever made it (editor+).
 export const deleteLinkEndpoint = endpoint({
   id: "docs_deleteLink",
   method: "DELETE",
   path: "/docs/:id/links/:linkId",
-  capability: "owner",
+  capability: "editor",
+  connectionAccess: "owner",
   scope: "write",
   summary: "Revoke a share link",
   destructive: true,

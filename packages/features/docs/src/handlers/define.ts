@@ -6,7 +6,7 @@ import {
 } from "@markbase/shared/endpoint";
 import type { DocEndpoint } from "@markbase/shared/docs/endpoints";
 import { LIMIT_STATUS, LimitReached } from "@markbase/shared/limits";
-import { atLeast, type Capability, type DocAuth, type SignedInActor } from "../server";
+import { atLeast, type Actor, type Capability, type DocAuth, type SignedInActor } from "../server";
 import { accountActor, requireDocCapability } from "./actor";
 import { json } from "./respond";
 import { withVaultId } from "./vault-named";
@@ -19,6 +19,8 @@ import { withVaultId } from "./vault-named";
 //
 //   - `capability` is a role: the caller must hold it on the document the
 //     path's `:id` names, and the code is handed who they are and the document.
+//     `connectionAccess` asks more of an API key than the role asks of a person
+//     (an editor may share a document; a key held to Editor may not).
 //   - `capability` is null: the caller must be signed in, and the code is
 //     handed their user id. `connectionAccess` adds the least access an API
 //     key must have been given: with no document, nothing else applies its
@@ -41,7 +43,7 @@ export interface AccountCaller {
 }
 
 /** An endpoint about one document: `capability` is what the caller must hold on it. */
-export type DocEndpointDef = DocEndpoint & { capability: Capability; connectionAccess?: undefined };
+export type DocEndpointDef = DocEndpoint & { capability: Capability };
 /** An endpoint about the account: a signed-in caller, whose connection has `connectionAccess` when that is set. */
 export type AccountEndpointDef = DocEndpoint & { capability: null };
 
@@ -56,11 +58,21 @@ export interface OwnRules {
   need: Capability;
 }
 
-/** The caller holds at least `need` on the document `:id` names. */
-function roleOnDoc(need: Capability, rules?: OwnRules): Access<AllowedOnDoc> {
+/** The refusal of a connection given less than `need`, or null when it was given enough (a person always was). */
+function refusedConnection(actor: Actor, need: Capability | undefined): Response | null {
+  const given = actor.capabilityCap;
+  if (!need || !given || atLeast(given, need)) return null;
+  const error = `This connection has ${given} access, and this needs ${need}. Its access can be changed under API keys in Markbase.`;
+  return json({ error }, 403);
+}
+
+/** The caller holds at least `need` on the document `:id` names and, when it is a connection, was given at least `connection`. */
+function roleOnDoc(need: Capability, connection: Capability | undefined, rules?: OwnRules): Access<AllowedOnDoc> {
   return async (req, params) => {
     const auth = await requireDocCapability(req, params.id, rules?.has(params.id) ? rules.need : need);
-    return auth.ok ? { ok: true, ctx: auth } : { ok: false, response: json({ error: auth.error }, auth.status) };
+    if (!auth.ok) return { ok: false, response: json({ error: auth.error }, auth.status) };
+    const refused = refusedConnection(auth.actor, connection);
+    return refused ? { ok: false, response: refused } : { ok: true, ctx: auth };
   };
 }
 
@@ -69,12 +81,8 @@ function accountWith(need: Capability | undefined): Access<AccountCaller> {
   return async (req) => {
     const a = await accountActor(req);
     if ("error" in a) return { ok: false, response: a.error };
-    const given = a.actor.capabilityCap;
-    if (need && given && !atLeast(given, need)) {
-      const error = `This connection has ${given} access, and this needs ${need}. Its access can be changed under API keys in Markbase.`;
-      return { ok: false, response: json({ error }, 403) };
-    }
-    return { ok: true, ctx: a };
+    const refused = refusedConnection(a.actor, need);
+    return refused ? { ok: false, response: refused } : { ok: true, ctx: a };
   };
 }
 
@@ -130,7 +138,7 @@ export function endpoint(
   }
   return docsEndpoints.define(
     def,
-    roleOnDoc(def.capability, rules),
+    roleOnDoc(def.capability, def.connectionAccess, rules),
     answeringLimits(run as (req: Request, params: RouteParams, auth: AllowedOnDoc) => Promise<Response>)
   );
 }
