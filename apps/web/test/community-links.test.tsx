@@ -103,7 +103,7 @@ describe("the landing's nav", () => {
   it("offers Get started at a phone's width and the download from there up", async () => {
     render(await MarkbaseLanding());
     const nav = document.querySelector('nav[aria-label="Primary"]')!;
-    expect(nav.querySelector('a[href="/login"]')!.className).toContain("md:hidden");
+    expect(nav.querySelector('a[href="/signup"]')!.className).toContain("md:hidden");
     expect(nav.querySelector('a[href="/download"]')!.className).toMatch(/hidden.*md:inline-flex/);
   });
 });

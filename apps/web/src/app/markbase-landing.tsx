@@ -248,7 +248,7 @@ export async function MarkbaseLanding() {
               {/* The two ways in, side by side: the web app, and the desktop app
                   that turns a vault into a folder on your Mac. */}
               <div className="flex flex-wrap items-center gap-3">
-                <Link href="/login" className={ghostBtn}>
+                <Link href="/signup" className={ghostBtn}>
                   Get started <ArrowRight className="size-4" />
                 </Link>
                 <DownloadButton href={DOWNLOAD_PAGE} version={version} />
@@ -544,7 +544,7 @@ export async function MarkbaseLanding() {
               Your first {FREE_LIMITS.documents} documents are free. Works with the agent you already use.
             </p>
             <div className="mt-1 flex flex-wrap justify-center gap-3">
-              <Link href="/login" className={ghostBtn}>
+              <Link href="/signup" className={ghostBtn}>
                 Get started <ArrowRight className="size-4" />
               </Link>
               <DownloadButton href={DOWNLOAD_PAGE} version={version} />
@@ -596,7 +596,7 @@ function LandingNav() {
         </div>
         {/* The app is for Mac only, so a phone's width gets the web app instead. */}
         <Link
-          href="/login"
+          href="/signup"
           className="inline-flex h-9 items-center justify-center rounded-full bg-zinc-900 px-4 text-sm font-semibold text-white transition hover:bg-zinc-800 md:hidden"
         >
           Get started
