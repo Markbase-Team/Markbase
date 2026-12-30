@@ -4,9 +4,9 @@ import { beforeEach, expect, it, vi } from "vitest";
 // it, and that a bad download leaves the database's list alone.
 
 const rpc = vi.fn();
-vi.mock("../src/supabase", () => ({ supabase: { rpc: (name: string, args: { domains: string[] }) => rpc(name, args) } }));
+vi.mock("../src/supabase", () => ({ supabase: { rpc: (name: string, args: object) => rpc(name, args) } }));
 
-const { DOMAIN_LIST_URL, parseDomainList, refreshSignupDomains } = await import("../src/signup-domains");
+const { DOMAIN_LIST_URL, isRefusedEmail, parseDomainList, refreshSignupDomains } = await import("../src/signup-domains");
 
 const many = Array.from({ length: 5_000 }, (_, i) => `throwaway${i}.test`);
 const download = vi.fn();
@@ -42,4 +42,17 @@ it("leaves the database alone when the download fails", async () => {
 it("says so when the database refuses", async () => {
   rpc.mockResolvedValue({ data: null, error: { message: "no such function" } });
   await expect(refreshSignupDomains()).rejects.toThrow("signup_domains: no such function");
+});
+
+it("asks the database's list about an address", async () => {
+  rpc.mockResolvedValue({ data: { error: { http_code: 403 } }, error: null });
+  expect(await isRefusedEmail("a@mailinator.com")).toBe(true);
+  expect(rpc).toHaveBeenCalledWith("refuse_disposable_signup", { event: { user: { email: "a@mailinator.com" } } });
+  rpc.mockResolvedValue({ data: {}, error: null });
+  expect(await isRefusedEmail("a@gmail.com")).toBe(false);
+});
+
+it("does not take silence for a yes", async () => {
+  rpc.mockResolvedValue({ data: null, error: { message: "no database" } });
+  await expect(isRefusedEmail("a@gmail.com")).rejects.toThrow("signup_domains: no database");
 });

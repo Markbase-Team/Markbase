@@ -1,9 +1,11 @@
+import { isJsonObject, type Json } from "@markbase/shared/json";
 import { fetchWithTimeout } from "@markbase/shared/timeout-fetch";
 import { supabase } from "./supabase";
 
 // The public list of throwaway email domains, copied into public.signup_domains.
 // The database does the refusing (refuse_disposable_signup, which Supabase Auth
-// asks before it creates a user); this only keeps its list current.
+// asks before it creates a user); this keeps its list current, and asks it about
+// an address we are about to write to.
 
 /** Kept by the community, CC0: https://github.com/disposable-email-domains/disposable-email-domains */
 export const DOMAIN_LIST_URL =
@@ -40,4 +42,11 @@ export async function refreshSignupDomains(): Promise<number> {
   const { data, error } = await supabase.rpc("replace_listed_signup_domains", { domains });
   if (error) throw new Error(`signup_domains: ${error.message}`);
   return Number(data);
+}
+
+/** Is this address one we take no account from, and so send nothing to? Throws when the database does not say. */
+export async function isRefusedEmail(email: string): Promise<boolean> {
+  const { data, error } = await supabase.rpc("refuse_disposable_signup", { event: { user: { email } } });
+  if (error) throw new Error(`signup_domains: ${error.message}`);
+  return isJsonObject(data as Json) && "error" in data;
 }

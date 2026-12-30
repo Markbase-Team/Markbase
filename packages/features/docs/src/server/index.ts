@@ -66,6 +66,7 @@ export {
   type VaultInvite,
   type VaultPerson,
 } from "./vault-team";
+export { mailInvite } from "./vault-invite-mail";
 export { assetsForDocument, docAssetsForTeam, assetsForPerson } from "./vault-team-images";
 export { playWelcomeEdit, seedWelcomeDoc } from "./welcome";
 export { createVaultForAccount, ensureFirstVault, DEFAULT_VAULT_NAME } from "./first-vault";

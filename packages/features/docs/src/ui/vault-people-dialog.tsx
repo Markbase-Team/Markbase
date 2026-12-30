@@ -89,9 +89,12 @@ export function VaultPeopleDialog({
   const invite = (to: string, share?: Doc[]) =>
     run(async () => {
       const res = await send(`${url}/invites`, "POST", { email: to, ...(share && { share: share.map(({ id, path }) => ({ id, path })) }) });
-      const { invite } = (await res.json()) as { invite: { url: string } };
-      const copied = await copyText(invite.url, { failed: null });
-      toast.success(copied ? "Invite link copied. Send it to them." : "Invite made. Copy its link and send it to them.");
+      const { invite, emailed } = (await res.json()) as { invite: { url: string }; emailed: boolean };
+      if (emailed) toast.success(`Invite emailed to ${to}`);
+      else {
+        const copied = await copyText(invite.url, { failed: null });
+        toast.success(copied ? "Invite link copied. Send it to them." : "Invite made. Copy its link and send it to them.");
+      }
       setEmail("");
       setFirst(null);
       if (share) onChanged();
