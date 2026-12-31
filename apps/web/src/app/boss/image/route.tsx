@@ -36,21 +36,23 @@ export async function GET(request: Request) {
     `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="460" viewBox="0 0 400 230">${bossArt(result.type)}</svg>`,
   ).toString("base64")}`;
 
+  // The question is what makes someone stop: a lime band across the whole badge,
+  // larger than anything else on it.
   const question = (
-    <div style={{ display: "flex", justifyContent: post ? "center" : "flex-start" }}>
-      <div style={{ background: LIME, borderRadius: 18, padding: post ? "12px 30px" : "8px 20px", fontWeight: 800, fontSize: post ? 54 : 34 }}>What kind of AI boss are you?</div>
+    <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", flexShrink: 0, background: LIME, width: "100%", height: post ? 296 : 134, paddingBottom: post ? 12 : 0, fontWeight: 800, fontSize: post ? 108 : 74, lineHeight: 1 }}>
+      {post && <div style={{ width: 170, height: 28, borderRadius: 14, background: PINK, marginBottom: 14 }} />}
+      {post ? ["What kind of", "AI boss are you?"].map((line) => <div key={line}>{line}</div>) : "What kind of AI boss are you?"}
     </div>
   );
   const portrait = (
-    <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "space-between", background: boss.color, width: post ? 940 : 510, height: post ? 480 : 540, flexShrink: 0, paddingTop: post ? 24 : 56 }}>
-      <div style={{ fontSize: post ? 88 : 54, fontWeight: 800, lineHeight: 1.05 }}>{boss.name}</div>
+    <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "space-between", background: boss.color, width: post ? 940 : 510, height: post ? 392 : 406, flexShrink: 0, paddingTop: post ? 16 : 26 }}>
+      <div style={{ fontSize: post ? 72 : 52, fontWeight: 800, lineHeight: 1.05 }}>{boss.name}</div>
       {/* eslint-disable-next-line @next/next/no-img-element -- drawn into the picture, not onto a page */}
-      <img src={art} alt="" width={post ? 609 : 510} height={post ? 350 : 293} />
+      <img src={art} alt="" width={post ? 508 : 510} height={post ? 292 : 293} />
     </div>
   );
   const text = (
-    <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", flex: 1, padding: post ? "30px 48px 34px" : "36px 40px 32px" }}>
-      {!post && question}
+    <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", flex: 1, padding: post ? "24px 48px 30px" : "26px 40px 24px" }}>
       <div style={{ display: "flex", flexDirection: "column" }}>
         {[{ who: "Me", says: talk.me }, { who: "My AI", says: talk.ai }].map((line) => (
           <div key={line.who} style={{ display: "flex", alignItems: long ? "flex-start" : "baseline", marginTop: long ? 8 : 4 }}>
@@ -87,11 +89,12 @@ export async function GET(request: Request) {
       // the badge stands between them, with room under it for a link sticker.
       <div style={{ width: "100%", height: "100%", display: "flex", alignItems: story ? "flex-start" : "center", justifyContent: "center", paddingTop: story ? 268 : 0, background: PINK, color: INK, fontFamily: "Gabarito", position: "relative" }}>
         {post && <div style={{ position: "absolute", top: 0, left: 512, width: 56, height: story ? 250 : 80, background: LIME, borderLeft: `4px solid ${INK}`, borderRight: `4px solid ${INK}` }} />}
-        <div style={{ display: "flex", flexDirection: post ? "column" : "row", width: post ? 940 : 1110, height: post ? 1200 : 540, marginTop: story ? 0 : post ? 50 : 0, background: PAPER, borderRadius: 44, overflow: "hidden", boxShadow: "0 18px 0 #c95687" }}>
-          {post && <div style={{ display: "flex", justifyContent: "center", padding: "22px 0 18px" }}><div style={{ width: 170, height: 28, borderRadius: 14, background: PINK }} /></div>}
-          {post && <div style={{ display: "flex", justifyContent: "center", paddingBottom: 22 }}>{question}</div>}
-          {portrait}
-          {text}
+        <div style={{ display: "flex", flexDirection: "column", width: post ? 940 : 1110, height: post ? 1200 : 540, marginTop: story ? 0 : post ? 50 : 0, background: PAPER, borderRadius: 44, overflow: "hidden", boxShadow: "0 18px 0 #c95687" }}>
+          {question}
+          <div style={{ display: "flex", flexDirection: post ? "column" : "row", flex: 1 }}>
+            {portrait}
+            {text}
+          </div>
         </div>
       </div>
     ),
