@@ -11,7 +11,7 @@ import { fakeSignIn, withPorts } from "./fakes";
 
 const track = vi.fn();
 vi.mock("../../src/funnels", () => ({ docsFunnel: { track: (...a: [string, string, object?]) => track(...a) } }));
-const { FirstAsk, FirstDraft } = await import("../../src/ui/first-ask");
+const { FirstAsk, FirstChangeInView, FirstDraft } = await import("../../src/ui/first-ask");
 const { AgentChatDock } = await import("../../src/ui/agent-chat-dock");
 const { askForDocument, dropFirstDocument, firstDocumentOpened } = await import("../../src/ui/first-document");
 
@@ -129,4 +129,37 @@ it("waits for a new vault's folder, and gives the words back when it cannot be s
   await waitFor(() => expect(start).toHaveBeenCalledTimes(2), { timeout: 3000 });
   expect(await screen.findByRole("button", { name: "Sign in to Claude" })).toBeTruthy();
   expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("Plan a launch");
+});
+
+it("brings the first change into view, once, and only when it is off the screen", async () => {
+  const scrolled = vi.fn();
+  const mark = (top: number) => {
+    const el = document.createElement("p");
+    el.className = "doc-change";
+    el.getClientRects = () => [{}] as unknown as DOMRectList;
+    el.getBoundingClientRect = () => ({ top, bottom: top + 20 }) as DOMRect;
+    el.scrollIntoView = () => scrolled(top);
+    return el;
+  };
+  const page = document.body.appendChild(document.createElement("div"));
+  page.className = "ProseMirror";
+  const frames = () => act(async () => void (await new Promise((done) => setTimeout(done, 60))));
+
+  const first = render(<FirstChangeInView />);
+  await frames();
+  expect(scrolled).not.toHaveBeenCalled();
+  page.append(mark(5000));
+  await frames();
+  page.prepend(mark(9000));
+  await frames();
+  expect(scrolled.mock.calls).toEqual([[5000]]);
+  first.unmount();
+
+  page.replaceChildren();
+  scrolled.mockReset();
+  render(<FirstChangeInView />);
+  page.append(mark(100));
+  await frames();
+  expect(scrolled).not.toHaveBeenCalled();
+  page.remove();
 });

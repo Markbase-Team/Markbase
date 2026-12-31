@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronRight, Lock } from "lucide-react";
+import { Check, ChevronRight, Lock } from "lucide-react";
 import { MAC_DOWNLOAD_URL } from "@markbase/shared/downloads";
 import { AgentLogo } from "@markbase/ui/agent-logo";
 import { Badge } from "@markbase/ui/badge";
@@ -9,7 +9,7 @@ import { Button } from "@markbase/ui/button";
 import { ComingSoonBadge } from "@markbase/ui/coming-soon";
 import { ConnectAgents } from "@markbase/ui/connect-agents";
 import { docsFunnel } from "../funnels";
-import { ClaudeSignIn, ROW_CARD } from "./claude-sign-in";
+import { ClaudeSignIn, ROW_CARD, useClaudeSignedIn } from "./claude-sign-in";
 import { useDocsPorts } from "./ports";
 import { useSiteOrigin } from "./site-origin";
 
@@ -28,8 +28,9 @@ const heading = (title: string, body: string, badge?: React.ReactNode) => (
   </>
 );
 
-/** An agent that runs on this Mac. `soon`: shown, but there is no sign-in for it yet. */
-function LocalAgent({ id, name, locked, soon, onSignIn }: { id: string; name: string; locked: boolean; soon?: boolean; onSignIn: () => void }) {
+/** An agent that runs on this Mac. `soon`: shown, but there is no sign-in for it yet. `ready`: signed in, with nothing left to do. */
+function LocalAgent({ id, name, locked, soon, ready, onSignIn }: { id: string; name: string; locked: boolean; soon?: boolean; ready?: boolean; onSignIn: () => void }) {
+  const end = "size-4 shrink-0 text-muted-foreground";
   return (
     <button type="button" disabled={locked || soon} onClick={onSignIn} className={ROW_CARD}>
       <span className="grid size-9 shrink-0 place-items-center rounded-lg border bg-background">
@@ -37,9 +38,9 @@ function LocalAgent({ id, name, locked, soon, onSignIn }: { id: string; name: st
       </span>
       <span className="min-w-0 flex-1">
         <span className="block text-[15px] font-semibold">{name}</span>
-        <span className="block text-xs text-muted-foreground">Sign in</span>
+        <span className="block text-xs text-muted-foreground">{ready ? "Signed in" : "Sign in"}</span>
       </span>
-      {soon ? <ComingSoonBadge /> : locked ? <Lock className="size-4 shrink-0 text-muted-foreground" /> : <ChevronRight className="size-4 shrink-0 text-muted-foreground" />}
+      {soon ? <ComingSoonBadge /> : locked ? <Lock className={end} /> : ready ? <Check className={end} /> : <ChevronRight className={end} />}
     </button>
   );
 }
@@ -58,6 +59,7 @@ export function ConnectStep({
 }) {
   const origin = useSiteOrigin();
   const { links, agent } = useDocsPorts();
+  const { signedIn: ready } = useClaudeSignedIn(agent);
   // Continue comes once an agent is pressed. The page cannot see the agent
   // connect (that happens in the agent's own app), so pressing one is the step.
   const [picked, setPicked] = useState(false);
@@ -112,7 +114,7 @@ export function ConnectStep({
             )
           )}
           <div className="grid gap-3">
-            <LocalAgent id="claude" name="Claude" locked={locked} onSignIn={() => void signIn()} />
+            <LocalAgent id="claude" name="Claude" locked={locked} ready={ready === true} onSignIn={() => void signIn()} />
             <LocalAgent id="codex" name="Codex" locked={locked} soon={!locked} onSignIn={() => {}} />
           </div>
           {locked && (
