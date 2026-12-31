@@ -20,6 +20,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@markbase/ui/dropdown-menu";
+import { MenuButtonRoom } from "@markbase/ui/app-rail";
 import { cn } from "@markbase/ui/utils";
 
 /** One tab as the strip draws it. */
@@ -143,6 +144,8 @@ export function OpenDocTabs({
         {isDesktop && sidebarCollapsed && (
           <div className="w-[var(--traffic-light-inset,76px)] shrink-0" aria-hidden />
         )}
+        {/* And on a phone, for the menu button, for the same reason. */}
+        {sidebarCollapsed && <MenuButtonRoom />}
         {/* The way back to the file tree once the sidebar is collapsed — the
             sidebar's own header, and its collapse toggle, go with the column. */}
         {sidebarCollapsed && onExpandSidebar && (

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 // The dashboard's frame on the website: the rail is always an icon rail,
 // held closed so neither hovering nor ⌘/Ctrl+B opens it, and every icon,
@@ -66,5 +66,40 @@ describe("the dashboard's rail", () => {
       fireEvent.focus(row);
     });
     expect((await screen.findByRole("tooltip")).textContent).toContain("ada@example.com");
+  });
+});
+
+describe("the main sidebar on a phone", () => {
+  const width = window.innerWidth;
+  beforeEach(() => {
+    window.innerWidth = 390;
+  });
+  afterEach(() => {
+    window.innerWidth = width;
+  });
+
+  it("is not on the page until its button is pressed, and then names every entry", async () => {
+    render(await DashboardLayout({ children: <p>page</p> }));
+    expect(screen.queryByRole("link", { name: "Documents" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
+    expect(screen.getByRole("link", { name: "Documents" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Connections" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /ada@example.com/ })).toBeTruthy();
+  });
+
+  it("closes once you go somewhere", async () => {
+    render(await DashboardLayout({ children: <p>page</p> }));
+    fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
+    fireEvent.click(screen.getByRole("link", { name: "Connections" }));
+    await waitFor(() => expect(screen.queryByRole("link", { name: "Connections" })).toBeNull());
+  });
+
+  it("closes behind Settings, which stays open", async () => {
+    render(await DashboardLayout({ children: <p>page</p> }));
+    fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
+    fireEvent.keyDown(screen.getByRole("button", { name: /ada@example.com/ }), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Settings" }));
+    expect(await screen.findByRole("dialog", { name: "Settings" })).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole("link", { name: "Documents", hidden: true })).toBeNull());
   });
 });

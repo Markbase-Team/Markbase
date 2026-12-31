@@ -9,6 +9,7 @@ import {
   CodeXml,
   FileText,
   FolderKanban,
+  Menu,
   NotebookPen,
   Plug,
   Sparkles,
@@ -25,6 +26,7 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
+  useSidebar,
 } from "./sidebar";
 import type { SidebarSlotMap, SidebarSlotProps } from "./sidebar-slot";
 import { isDesktopApp } from "@markbase/shared/host";
@@ -47,6 +49,17 @@ import { cn } from "./utils";
 
 /** The logo, served by the website from its public folder and by the desktop app from its renderer build (vite.config.mts). */
 const LOGO = "/markbase-logo.png";
+
+/**
+ * Room for the menu button that opens the main sidebar on a phone. The button
+ * is fixed in the window's top left corner (AppRail draws it), over whichever
+ * bar a page has there, so every such bar starts with this. How wide it is, is
+ * the shell's to say, with --menu-button-inset: a shell with no button, or a
+ * card with no rail, says nothing and it takes no room.
+ */
+export function MenuButtonRoom() {
+  return <div className="w-[var(--menu-button-inset,0px)] shrink-0 md:hidden" aria-hidden />;
+}
 
 /** One entry, as a feature's manifest declares it. */
 export type RailEntry = SidebarSlotProps["entry"];
@@ -88,7 +101,7 @@ export function AppRail({
   slots?: SidebarSlotMap;
   /** The footer row — the signed-in user, in whatever form this shell has. */
   footer?: ReactNode;
-  /** Rendered inside the sidebar after everything else: dialogs the footer opens. */
+  /** Rendered beside the sidebar: dialogs the footer opens. They outlive the phone's drawer, which closes. */
   children?: ReactNode;
 }) {
   const { Link } = useNavigation();
@@ -97,11 +110,13 @@ export function AppRail({
   // does not expand on hover; each icon names itself in a tooltip instead
   // (SidebarMenuButton's `tooltip`, shown while the rail is collapsed). The
   // shells hold it closed (`open={false}` on SidebarProvider), so neither the
-  // edge nor ⌘/Ctrl+B opens it. Below the md breakpoint it is still that
-  // rail (`mobile="rail"`), not a drawer: a window made narrow used to lose
-  // its main navigation outright.
+  // edge nor ⌘/Ctrl+B opens it. On the website, below the md breakpoint, it
+  // leaves the page to the document: a menu button in the top left corner
+  // opens it as a drawer, with every entry named. The desktop app keeps the
+  // rail at every width; its window's buttons sit in that corner.
   // An entry that names a feature flag waits for it: hidden until the flags
   // come back, and for good for someone the flag is off for.
+  const { isMobile, openMobile, setOpenMobile } = useSidebar();
   const flags: readonly string[] = useFlags();
   const shown = entries.filter((e) => !e.flag || flags.includes(e.flag));
 
@@ -112,17 +127,33 @@ export function AppRail({
           across the top. The shell that owns the rail caps it; a feature's
           header beside it is that feature's own width and never reaches over.
           On desktop the macOS traffic lights sit on this square, so it is also
-          part of the window's drag region. Shown at every width, like the rail. */}
+          part of the window's drag region. Shown where the rail is. */}
       <div
         aria-hidden
         className={cn(
-          "fixed top-0 left-0 z-10 block h-[var(--app-header-h,0px)] w-(--sidebar-width-icon) border-b bg-sidebar",
-          isDesktop ? "[-webkit-app-region:drag]" : "pointer-events-none"
+          "fixed top-0 left-0 z-10 h-[var(--app-header-h,0px)] w-(--sidebar-width-icon) border-b bg-sidebar",
+          isDesktop ? "block [-webkit-app-region:drag]" : "pointer-events-none hidden md:block"
         )}
       />
+      {/* Above a page's header (z-30), below its dialogs. */}
+      {!isDesktop && (
+        <button
+          type="button"
+          aria-label="Open menu"
+          aria-haspopup="dialog"
+          aria-expanded={openMobile}
+          onClick={() => setOpenMobile(true)}
+          className="fixed top-0 left-0 z-40 flex h-[var(--app-header-h,2.75rem)] w-11 items-center justify-center text-muted-foreground transition hover:text-foreground md:hidden"
+        >
+          <span className="relative">
+            <Menu className="size-5" strokeWidth={1.5} />
+            {isMobile && shown.some((e) => e.alert === "no-agents") && <NoAgentsDot className="-top-0.5 -right-1" />}
+          </span>
+        </button>
+      )}
       <Sidebar
         collapsible="icon"
-        mobile="rail"
+        mobile={isDesktop ? "rail" : "sheet"}
         // Lighten + un-bold every nav label (top items, project sub-items,
         // footer) — they darken to full colour on hover.
         className="[&_[data-sidebar=menu-button]]:font-normal [&_[data-sidebar=menu-button]]:text-muted-foreground [&_[data-sidebar=menu-sub-button]]:font-normal [&_[data-sidebar=menu-sub-button]]:text-muted-foreground"
@@ -130,11 +161,18 @@ export function AppRail({
         {/* The logo tops the rail, which starts below the full-width header row
             (its fixed top is offset by --app-header-h), so on the desktop it is
             clear of the traffic lights. No active-item highlight, by choice. */}
-        <div className="flex shrink-0 justify-center pt-2">
+        <div className="flex shrink-0 justify-center pt-2 in-data-[mobile=true]:justify-start in-data-[mobile=true]:px-3">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={LOGO} alt="Markbase" width={28} height={28} draggable={false} className="size-7" />
         </div>
-        <SidebarContent className="flex-none">
+        <SidebarContent
+          className="flex-none"
+          // In the drawer, going somewhere closes it, to show where you went.
+          // Any link counts, a feature's own section included.
+          onClick={(e) => {
+            if ((e.target as Element).closest("a")) setOpenMobile(false);
+          }}
+        >
           <SidebarGroup>
             <SidebarGroupContent>
               <SidebarMenu>
@@ -169,7 +207,7 @@ export function AppRail({
                         <Link href={entry.href} className="relative">
                           {Icon ? <Icon /> : null}
                           <span>{entry.title}</span>
-                          {entry.alert === "no-agents" && <NoAgentsDot />}
+                          {entry.alert === "no-agents" && <NoAgentsDot className="top-1.5 left-6 in-data-[mobile=true]:top-1 in-data-[mobile=true]:left-5" />}
                         </Link>
                       </SidebarMenuButton>
                     </SidebarMenuItem>
@@ -186,9 +224,8 @@ export function AppRail({
           <div className="flex-1" />
           {footer && <SidebarFooter className="border-t">{footer}</SidebarFooter>}
         </div>
-
-        {children}
       </Sidebar>
+      {children}
     </>
   );
 }
@@ -198,14 +235,14 @@ export function AppRail({
  * Nothing until the answer comes: a dot that flashes up and goes is worse than
  * one that arrives a moment late.
  */
-function NoAgentsDot() {
+function NoAgentsDot({ className }: { className: string }) {
   const agents = useConnectedAgents();
   if (!agents || agents.length > 0) return null;
   return (
     <span
       role="img"
       aria-label="No agent connected"
-      className="absolute top-1.5 left-6 size-2 rounded-full bg-red-500 ring-2 ring-sidebar"
+      className={cn("absolute size-2 rounded-full bg-red-500 ring-2 ring-sidebar", className)}
     />
   );
 }

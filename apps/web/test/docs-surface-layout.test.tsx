@@ -24,13 +24,13 @@ function surface(embed: boolean): string[] {
 }
 
 describe("where the documents surface sits", () => {
-  it("is fixed beside the rail", () => {
-    expect(surface(false)).toEqual(expect.arrayContaining(["fixed", "inset-y-0", "right-0", "left-(--sidebar-width-icon)"]));
+  it("is fixed beside the rail, and the whole width of a phone", () => {
+    expect(surface(false)).toEqual(expect.arrayContaining(["fixed", "inset-y-0", "right-0", "left-0", "md:left-(--sidebar-width-icon)"]));
   });
 
   it("starts at the window's edge inside a card, where there is no rail", () => {
     const classes = surface(true);
     expect(classes).toEqual(expect.arrayContaining(["fixed", "left-0"]));
-    expect(classes).not.toContain("left-(--sidebar-width-icon)");
+    expect(classes).not.toContain("md:left-(--sidebar-width-icon)");
   });
 });

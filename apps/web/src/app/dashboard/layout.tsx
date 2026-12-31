@@ -49,18 +49,19 @@ export default async function AdminDashboardLayout({
       {/* Always an icon rail: held closed, so nothing expands it, and each
           icon names itself in a tooltip on hover (AppRail). `--app-header-h`
           offsets the rail's fixed top so it begins below the full-width
-          AppHeader. */}
+          AppHeader. On a phone the rail is a drawer, and
+          `--menu-button-inset` keeps room for the button that opens it at the
+          start of each page's top bar (MenuButtonRoom); in a card there is
+          no button. */}
       <SidebarProvider
         open={false}
-        style={{ "--app-header-h": "2.75rem" } as React.CSSProperties}
+        style={{ "--app-header-h": "2.75rem", ...(!embed && { "--menu-button-inset": "2.25rem" }) } as React.CSSProperties}
       >
         {/* Inside a card's frame (lib/embed-mode) the app is the documents
             surface alone: no rail, no account menu, no settings. */}
         {!embed && <AppSidebar email={email} instanceUrl={url} featureEntries={features} />}
-        {/* One layout at every width: the rail beside it shrinks to icons on a
-            small screen (AppRail's `mobile="rail"`) and nothing else changes.
-            A mobile-only shell used to swap in a back-arrow header and a
-            launcher menu here, from when the rail was hidden on phones. */}
+        {/* One layout at every width: on a phone the rail beside it becomes a
+            drawer behind a menu button (AppRail) and nothing else changes. */}
         <SidebarInset className="min-w-0">{children}</SidebarInset>
         {/* An account a partner sent sees its perk, until it dismisses it.
             It floats: the pages below fill the window exactly. */}

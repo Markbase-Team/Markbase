@@ -1,6 +1,7 @@
 "use client";
 
 import { FilePlus, FolderPlus, PanelLeftClose, Search } from "lucide-react";
+import { MenuButtonRoom } from "@markbase/ui/app-rail";
 import { cn } from "@markbase/ui/utils";
 
 // The header row of the documentation sidebar: the icon-only create actions,
@@ -75,6 +76,8 @@ export function DocsHeader({
           when the shell's own rail (and its cap) is there first — see the
           desktop app's dashboard page, which sets --traffic-light-inset. */}
       {isDesktop && <div className="w-[var(--traffic-light-inset,76px)] shrink-0" aria-hidden />}
+
+      <MenuButtonRoom />
 
       {!bare && (
         <>

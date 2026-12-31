@@ -81,6 +81,15 @@ describe("OnboardingTour", () => {
     expect(startOfTour("u1")).toBe(0);
   }, 15_000);
 
+  it("waits under a dialog, or a phone's menu, that covers the page", async () => {
+    render(tour());
+    await at("link", "Your agent added a missing link");
+    page.insertAdjacentHTML("beforeend", '<div data-slot="sheet-overlay"></div>');
+    await waitFor(() => expect(screen.queryByText("Your agent added a missing link")).toBeNull());
+    $("[data-slot=sheet-overlay]").remove();
+    await screen.findByText("Your agent added a missing link");
+  });
+
   it("has the agent make its edit while they watch, then points at it", async () => {
     const link = [...page.querySelectorAll(".doc-change")].find((c) => c.textContent?.includes(TOUR_LINK_LINE))!;
     const line = document.createElement("p");

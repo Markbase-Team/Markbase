@@ -180,8 +180,8 @@ function Sidebar({
    * sidebar leaves the layout and becomes an off-canvas drawer, so nothing of
    * it shows until something opens it. "rail": the same markup as on desktop
    * at every width — paired with `collapsible="icon"` the sidebar simply shrinks
-   * to its icon rail and stays. For an app's main navigation, which must never
-   * be gone, not merely small.
+   * to its icon rail and stays. For a window whose main navigation has no
+   * other way in; with "sheet", something must open it (AppRail's menu button).
    */
   mobile?: "sheet" | "rail"
 }) {
