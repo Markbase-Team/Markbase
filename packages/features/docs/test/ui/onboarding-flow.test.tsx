@@ -132,6 +132,10 @@ describe("planOnboarding", () => {
     expect(planOnboarding({ noVaults: true, connectSeen: true, machine: null, mountChoices: 0, opener: "skip" })).toEqual(["create"]);
   });
 
+  it("asks a new account on the website what they are working on, once its vault is there, where Markbase has an agent of its own", () => {
+    expect(planOnboarding({ noVaults: true, connectSeen: false, machine: null, mountChoices: 0, opener: "skip", agentHere: true })).toEqual(["vault", "ask"]);
+  });
+
   it("puts opening markdown files after the vault and before the tour, whenever the Mac has something to say about it", () => {
     const mac = { mountedCount: 1, offered: true };
     expect(planOnboarding({ noVaults: true, connectSeen: false, machine: mac, mountChoices: 0, opener: "ask" })).toEqual(["create", "opener", "tour", "dream", "agents", "connect"]);

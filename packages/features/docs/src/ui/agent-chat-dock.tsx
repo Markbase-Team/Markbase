@@ -27,6 +27,7 @@ import { Button } from "@markbase/ui/button";
 import { MAC_DOWNLOAD_URL } from "@markbase/shared/downloads";
 import { isDesktopApp } from "@markbase/shared/host";
 import { ClaudeSignInDialog, useClaudeSignedIn } from "./claude-sign-in";
+import { HostedClosed, useHostedAllowance } from "./hosted-agent";
 import { useDocsPorts } from "./ports";
 import { FIRST_DOCUMENT_BRIEF, firstDocumentAnswered, firstDocumentChunk, takeFirstAsk, useFirstDocument } from "./first-document";
 import { FirstChanges, OtherAgents } from "./first-ask";
@@ -44,6 +45,8 @@ import { FirstChanges, OtherAgents } from "./first-ask";
 /** A new vault's folder can still be on its way when the first ask is sent: how long to wait for it. */
 const MOUNT_WAIT_MS = 30_000;
 const MOUNT_RETRY_MS = 500;
+/** A conversation with Markbase's own agent is shown again to someone who comes back within this long. */
+const RESUME_WITHIN_MS = 24 * 60 * 60_000;
 
 let turnSeq = 0;
 // Not `t1`: a transcript read back numbers its turns that way, and goes on here.
@@ -199,14 +202,17 @@ export function AgentChatDock({
   const runningRef = useRef(false);
   // The run answering the first screen's ask, which the canvas follows (./first-document).
   const firstRunRef = useRef(false);
-  const endFirstRun = useCallback(() => {
+  const endFirstRun = useCallback((failed?: string) => {
     if (!firstRunRef.current) return;
     firstRunRef.current = false;
-    firstDocumentAnswered();
+    firstDocumentAnswered(failed);
   }, []);
-  // Null in a browser: the panel then says the chat needs the desktop app.
+  /** What to send again, when it failed. The first screen's ask is tried again on the canvas. */
+  const [again, setAgain] = useState<{ message: string; first: boolean } | null>(null);
+  // Null where there is no agent: the panel then says the chat needs the desktop app.
   const { agent, links } = useDocsPorts();
   // Signed out, there is nobody to send to: the panel offers the sign-in instead.
+  const allowance = useHostedAllowance(agent, vaultId);
   const { signedIn, lost } = useClaudeSignedIn(agent);
   const [signingIn, setSigningIn] = useState(false);
   const signedOut = signedIn === false;
@@ -232,8 +238,8 @@ export function AgentChatDock({
   useEffect(() => {
     if (!agent) return;
     const offChunk = agent.chat.onChunk(sessionId, (chunk) => {
-      if (chunk.type === "usage") {
-        setUsage(chunk.usage);
+      if (chunk.type === "usage" || chunk.type === "session") {
+        if (chunk.type === "usage") setUsage(chunk.usage);
         if (chunk.sessionId) {
           providerSessionRef.current = chunk.sessionId;
           // First provider id becomes our stable record id (Claudian-style split).
@@ -246,10 +252,11 @@ export function AgentChatDock({
     });
     const offEnd = agent.chat.onEnd(sessionId, (result) => {
       runningRef.current = false;
-      endFirstRun();
+      const failed = result.ok ? undefined : (result.error ?? "The agent run failed.");
+      endFirstRun(failed);
       setRunning(false);
-      if (!result.ok) {
-        setFatal(result.error ?? "The agent run failed.");
+      if (failed !== undefined) {
+        setFatal(failed);
         return;
       }
       // Persist the session index (metadata only — the SDK owns the transcript).
@@ -311,9 +318,20 @@ export function AgentChatDock({
   useEffect(() => {
     if (!agent) return;
     let dropped = false;
+    let looked = false;
+    // Markbase's own goes on while the page is closed: they come back to what it said.
+    const resumeHosted = async (): Promise<void> => {
+      if (!agent.hosted || looked) return;
+      looked = true;
+      const [last] = await agent.sessions.list(vaultId).catch(() => []);
+      if (dropped || !last || Date.now() - Date.parse(last.updatedAt) > RESUME_WITHIN_MS) return;
+      // They have begun something since.
+      if (getCurrentSession(vaultId) || runningRef.current || providerSessionRef.current) return;
+      setCurrentSession(vaultId, { recordId: last.id, providerSessionId: last.sessionId, createdAt: last.createdAt, firstPrompt: last.title });
+    };
     const adopt = async (): Promise<void> => {
       const held = getCurrentSession(vaultId);
-      if (!held) return;
+      if (!held) return void (await resumeHosted());
       // Already showing it. Turn-by-turn growth arrives over the chunk stream;
       // reloading here would fight it.
       if (held.providerSessionId === providerSessionRef.current) return;
@@ -347,6 +365,7 @@ export function AgentChatDock({
   const sendMessage = useCallback(async (message: string, first = false) => {
     if (!message || !agent) return;
     setFatal(null);
+    setAgain({ message, first });
     // Attach the highlighted text (if any) as context for the agent, and consume
     // it so its chip clears. The transcript bubble shows just the typed message.
     const sel = activeSelection;
@@ -369,6 +388,7 @@ export function AgentChatDock({
     const start = () =>
       agent.chat.start(sessionId, {
         prompt,
+        message,
         vaultId,
         docId,
         docPath,
@@ -385,20 +405,17 @@ export function AgentChatDock({
     if (!res.ok) {
       runningRef.current = false;
       setRunning(false);
-      endFirstRun();
       if (res.error === "claude-not-connected") {
         // It was never sent: back into the box, for once they are signed in.
+        endFirstRun();
         setTurns((prev) => prev.slice(0, -2));
         giveBack.current(message);
         signInLost.current();
         return;
       }
-      if (first) giveBack.current(message);
-      setFatal(
-        res.error === "vault-not-mounted"
-          ? "This vault isn't mounted on this machine."
-          : res.error ?? "Couldn't start the agent."
-      );
+      const failed = res.error === "vault-not-mounted" ? "This vault isn't mounted on this machine." : (res.error ?? "Couldn't start the agent.");
+      endFirstRun(failed);
+      setFatal(failed);
     }
   }, [agent, sessionId, vaultId, docId, docPath, activeSelection, signInLost, endFirstRun]);
 
@@ -501,6 +518,8 @@ export function AgentChatDock({
   const desktopReady = agent !== null;
   // The first document is written and open: what to do next with it.
   const firstDone = useFirstDocument((d) => d?.vaultId === vaultId && d.docId !== null && d.answered) && !running && !fatal;
+  /** There is no next request to Markbase's own agent. */
+  const closed = running ? null : (allowance?.closed ?? null);
   const asks = firstDone ? turns.filter((t) => t.role === "user").length : 0;
 
   const unqueue = (id: string) => setQueue((q) => q.filter((m) => m.id !== id));
@@ -540,6 +559,11 @@ export function AgentChatDock({
         <header className={cn("flex shrink-0 items-center gap-2 px-4 py-2", isDesktop && "[-webkit-app-region:drag]")}>
           <ClaudeMark className="size-4 text-[#d97757]" />
           <span className="truncate font-medium">{agentName}</span>
+          {allowance && !allowance.closed && (
+            <span className="ml-auto text-xs whitespace-nowrap text-muted-foreground tabular-nums" title="Free requests to Markbase's Claude">
+              {allowance.limit - allowance.used} of {allowance.limit} left
+            </span>
+          )}
           {usage && (
             <span className="ml-auto text-[11px] text-muted-foreground tabular-nums" title="How much of what it can keep in mind this conversation has used">
               {usage.percentage}% ctx
@@ -569,9 +593,14 @@ export function AgentChatDock({
               </Button>
             </div>
           )}
-          {fatal && <FailureNotice text={fatal} />}
-          {asks === 1 && <FirstChanges onPick={(change) => void sendMessage(change)} />}
-          {asks > 1 && <OtherAgents />}
+          {fatal && !closed && <FailureNotice text={fatal} />}
+          {fatal && !closed && !signedOut && !running && again && !again.first && (
+            <Button type="button" variant="outline" size="sm" className="self-start" onClick={() => void sendMessage(again.message)}>
+              Try again
+            </Button>
+          )}
+          {asks === 1 && !closed && <FirstChanges onPick={(change) => void sendMessage(change)} />}
+          {asks > 1 && !closed && <OtherAgents allowance={allowance} />}
           {agent && signedOut && (
             <div className="flex flex-col items-center gap-3">
               {turns.length > 0 && <p className="text-center text-muted-foreground">Claude is signed out. Sign in to go on.</p>}
@@ -584,6 +613,7 @@ export function AgentChatDock({
         </AgentThread>
 
         <div className="shrink-0 px-3 pb-3">
+          {closed ? <HostedClosed closed={closed} /> : (
           <AgentComposer
             placeholder={
               !desktopReady
@@ -638,6 +668,7 @@ export function AgentChatDock({
               </>
             }
           />
+          )}
         </div>
       </div>
     </AssistantRuntimeProvider>

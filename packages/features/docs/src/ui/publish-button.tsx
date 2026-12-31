@@ -1,5 +1,6 @@
 "use client";
 
+import { isLocalDocId } from "./local-file-crdt";
 import { api } from "@markbase/shared/api-client";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -91,8 +92,9 @@ export function usePublish(docId: string, initial: PublishStatus): PublishContro
   }, [url]);
 
   useEffect(() => {
-    void refresh();
-  }, [refresh]);
+    // One still being written is not on the server to ask about.
+    if (!isLocalDocId(docId)) void refresh();
+  }, [docId, refresh]);
 
   useEffect(() => {
     if (!status.published) return;

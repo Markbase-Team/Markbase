@@ -48,6 +48,10 @@ const NOT_KEPT: ReadonlySet<string> = new Set([
   // The text it changes is often another document's, so settling nudges for itself (nudgeDocText).
   "docs_settleConflict",
   "docs_startDream",
+  // What the hosted agent does to a document nudges for itself (hosted-tools.ts).
+  "docs_askClaude",
+  "docs_stopClaude",
+  "docs_claudeTool",
   "docs_showWork",
   // The bots' small moves on one public page; a sync that keeps a copy of it finds them on its poll.
   "docs_watchTurfWar",

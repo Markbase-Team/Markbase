@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { useSearchParams } from "next/navigation";
 import { documentIdFromPath, documentPath } from "@markbase/shared/document-url";
 import { EMBED_READY_MESSAGE } from "@markbase/shared/embed-cookies";
 import { cn } from "@markbase/ui/utils";
-import { DocsShell, EmbedModeProvider, browserDocsPorts, type DocsRouting } from "@markbase/docs/ui";
+import { DocsShell, EmbedModeProvider, browserDocsPorts, hostedAgentPort, type DocsRouting } from "@markbase/docs/ui";
 
 /**
  * Where this shell puts documents, bound to the docs surface.
@@ -31,12 +31,15 @@ export function DocsSurface({
   userId,
   userName,
   embed,
+  hostedAgent,
   children,
 }: {
   userId: string | null;
   userName: string;
   /** Inside a card's frame (lib/embed-mode): the documents surface without the rest of the app. */
   embed: boolean;
+  /** Markbase has an agent of its own to offer them (server/hosted-agent.ts). */
+  hostedAgent: boolean;
   children: React.ReactNode;
 }) {
   const asked = useSearchParams().get("embed") === "1";
@@ -47,10 +50,13 @@ export function DocsSurface({
     if (!(embed || asked) || window.parent === window) return;
     window.parent.postMessage({ type: EMBED_READY_MESSAGE }, "*");
   }, [embed, asked]);
+  // In a card the person is in their agent already.
+  const withAgent = hostedAgent && !embed && !asked;
+  const ports = useMemo(() => (withAgent ? { ...browserDocsPorts, agent: hostedAgentPort() } : browserDocsPorts), [withAgent]);
   return (
     <EmbedModeProvider embed={embed || asked}>
       {/* A browser: links open in a new tab, and there are no local vaults, no
-          agent, no snapshots served from disk. The desktop shell supplies all
+          agent on this machine, no snapshots served from disk. The desktop shell supplies all
           of those from its bridge. */}
       {/* Fixed, like the rail beside it. Pulled past its edge with a trackpad,
           Chrome on a Mac slides the page's contents and leaves what is fixed
@@ -59,7 +65,7 @@ export function DocsSurface({
           the browser's two-finger swipe back. On a phone the rail is a drawer
           (AppRail), and the documents have the whole width. */}
       <div className={cn("fixed inset-y-0 right-0", embed ? "left-0" : "left-0 md:left-(--sidebar-width-icon)")}>
-        <DocsShell userId={userId} userName={userName} routing={routing} ports={browserDocsPorts}>
+        <DocsShell userId={userId} userName={userName} routing={routing} ports={ports}>
           {children}
         </DocsShell>
       </div>

@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, type ReactNode } from "react";
+import { HOSTED_AGENT_NAME, type HostedAllowance } from "@markbase/shared/docs";
 import type { ChatSessionMeta, ChatTurn, StreamChunk } from "@markbase/agent";
 
 // What the documents surface needs from the machine it is running on.
@@ -214,7 +215,8 @@ export interface VaultsPort {
 export interface AgentChatPort {
   start(
     sessionId: string,
-    params: { prompt: string; vaultId: string; docId?: string; docPath?: string; resume?: string }
+    /** `message` is what they typed; `prompt` has what goes with it too. */
+    params: { prompt: string; message: string; vaultId: string; docId?: string; docPath?: string; resume?: string }
   ): Promise<Outcome>;
   cancel(sessionId: string): void;
   /** The panel is closing for good — end the process holding its conversation. */
@@ -256,11 +258,22 @@ export interface AgentSignInPort {
   onEvent(cb: (event: AgentSignInEvent) => void): () => void;
 }
 
+/** What an account has left of Markbase's own agent, as the server last said. */
+export interface HostedAgentPort {
+  current(): HostedAllowance | null;
+  onChange(cb: () => void): () => void;
+  read(vaultId: string): Promise<void>;
+}
+
 /**
- * A coding agent on this machine. Null in a browser: the Claude tab then says
- * the chat needs the desktop app, and the external agents are not offered.
+ * An agent that can chat beside the documents: Claude on this machine, or
+ * Markbase's own on the website (hosted-agent-port.ts). Null where there is
+ * neither: the Claude tab then says the chat needs the desktop app. For what
+ * only one on this machine can do, ask for `localAgent(agent)`.
  */
 export interface AgentPort {
+  /** Set when it is Markbase's own, which answers a few requests for each account. */
+  hosted?: HostedAgentPort;
   /** Whether Claude is signed in, and signing in to it. */
   signIn: AgentSignInPort;
   /** Open an external agent app (Codex, Cursor, …) in the vault's folder. */
@@ -268,6 +281,12 @@ export interface AgentPort {
   chat: AgentChatPort;
   sessions: AgentSessionsPort;
 }
+
+/** The agent on this machine, which has a sign-in and opens other apps; null for Markbase's own. */
+export const localAgent = (agent: AgentPort | null): AgentPort | null => (agent?.hosted ? null : agent);
+
+/** What the panel is called. */
+export const agentTitle = (agent: AgentPort | null): string => (agent?.hosted ? HOSTED_AGENT_NAME : "Claude Code");
 
 /**
  * A host menu that claims the tab keys (⌘T, ⌘W, ⌘⇧T, ⌘⌥←/→, ⌃Tab, ⌃⇧Tab)

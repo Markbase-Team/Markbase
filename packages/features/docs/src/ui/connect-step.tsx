@@ -10,7 +10,7 @@ import { ComingSoonBadge } from "@markbase/ui/coming-soon";
 import { ConnectAgents } from "@markbase/ui/connect-agents";
 import { docsFunnel } from "../funnels";
 import { ClaudeSignIn, ROW_CARD, useClaudeSignedIn } from "./claude-sign-in";
-import { useDocsPorts } from "./ports";
+import { localAgent, useDocsPorts } from "./ports";
 import { useSiteOrigin } from "./site-origin";
 
 // The two ways to connect an agent, side by side: with MCP, from the agent app
@@ -58,7 +58,8 @@ export function ConnectStep({
   onDone: () => void;
 }) {
   const origin = useSiteOrigin();
-  const { links, agent } = useDocsPorts();
+  const { links, agent: any } = useDocsPorts();
+  const agent = localAgent(any);
   const { signedIn: ready } = useClaudeSignedIn(agent);
   // Continue comes once an agent is pressed. The page cannot see the agent
   // connect (that happens in the agent's own app), so pressing one is the step.

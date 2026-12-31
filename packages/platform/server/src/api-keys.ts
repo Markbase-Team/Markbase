@@ -154,6 +154,13 @@ export function isAppKeyName(name: string): boolean {
   return [DESKTOP_KEY_NAME, CLI_KEY_NAME, MARKDREAM_KEY_NAME].some((app) => name.startsWith(appKeyName(app, "")));
 }
 
+/** Is this key, by its row's id, the one the desktop app signed in with: is it the person who is calling, and not an agent of theirs? */
+export async function isDesktopKey(id: string): Promise<boolean> {
+  const { data, error } = await supabase.from("api_keys").select("name").eq("id", id).maybeSingle();
+  if (error) throw error;
+  return typeof data?.name === "string" && data.name.startsWith(appKeyName(DESKTOP_KEY_NAME, ""));
+}
+
 /**
  * The keys an account's owner works with: made by hand, or an agent's. The
  * ones the apps sign in with are left out, and so is one its client never
