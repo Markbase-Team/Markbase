@@ -20,7 +20,7 @@ const SAMPLE: BossResult = { type: "mixed", why: ["new-direction", "ask-dont-ask
 export function bossMetadata(result: BossResult | null): Metadata {
   const type = result?.type ?? SAMPLE.type;
   const title = result ? `I'm ${BOSS_TYPES[type].name}. ${QUESTION}` : QUESTION;
-  const description = result ? bossTalk(type) : "Copy one prompt into your AI. It tells you what you are like to work for.";
+  const description = result ? `Me: “${bossTalk(result).me}” My AI: “${bossTalk(result).ai}”` : "Copy one prompt into your AI. It tells you what you are like to work for.";
   const image = { url: bossImage(result ?? SAMPLE, "card"), width: 1200, height: 630, alt: `A staff badge that says ${BOSS_TYPES[type].name}` };
   const base = pageMetadata({ path: "/boss", title, description });
   return {
@@ -38,7 +38,8 @@ export async function BossView({ shared }: { shared: BossResult | null }) {
   const details = BOSS_DETAILS[result.type];
   const link = `${site}${bossPath(result)}`;
   const brag = bossNumbers(result).slice(0, SHOWN_IN_PICTURE).map((n) => `${n.value} ${n.label}`).join(", ");
-  const post = `I'm ${boss.name}.${brag ? ` ${brag}.` : ""} ${QUESTION} Copy the prompt, paste it into your AI, get your own:`;
+  const said = result.quotes ? ` Me: “${result.quotes.me}” My AI: “${result.quotes.ai}”` : brag ? ` ${brag}.` : "";
+  const post = `I'm ${boss.name}.${said} ${QUESTION} Copy the prompt, paste it into your AI, get your own:`;
   const prompt = bossPrompt(site);
   const openAi = (ai: (typeof CHAT_AIS)[number]) => (
     <CopyAndOpen key={ai.name} text={prompt} href={ai.href} className={`${styles.button} ${styles.small}`}>{ai.name}</CopyAndOpen>
@@ -101,7 +102,7 @@ export async function BossView({ shared }: { shared: BossResult | null }) {
             <summary>Read the prompt first</summary>
             <pre className={styles.prompt}>{prompt}</pre>
           </details>
-          <p className={styles.note}>Anyone with your link can see your badge. The link holds your type, reasons and numbers. The examples behind them stay in your chat.</p>
+          <p className={styles.note}>Anyone with your link can see your badge. The link holds your type, two quotes, reasons and numbers. Everything else stays in your chat.</p>
         </section>
 
         <section className={styles.about}>

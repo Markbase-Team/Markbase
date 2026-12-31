@@ -6,7 +6,8 @@ import { BossView, bossMetadata } from "../view";
 type Props = { params: Promise<{ code: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  return bossMetadata(badgeOfCode((await params).code));
+  // People's own words are on it: it is for whoever has the link, not for search.
+  return { ...bossMetadata(badgeOfCode((await params).code)), robots: { index: false } };
 }
 
 /** A badge at its own short link. A link that was cut short or mistyped leads to the page that makes one. */

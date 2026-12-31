@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ImageResponse } from "next/og";
 import { bossArt } from "@/lib/boss-art";
-import { BOSS_TYPES, SHOWN_IN_PICTURE, bossNumbers, readBoss } from "@/lib/boss";
+import { BOSS_TYPES, SHOWN_IN_PICTURE, bossNumbers, bossTalk, readBoss } from "@/lib/boss";
 import { instanceUrl } from "@/lib/instance-url";
 
 // The badge a link describes, as a picture with its own numbers on it: 1200×630
@@ -29,6 +29,9 @@ export async function GET(request: Request) {
 
   const boss = BOSS_TYPES[result.type];
   const numbers = bossNumbers(result).slice(0, SHOWN_IN_PICTURE);
+  const talk = bossTalk(result);
+  // Quotes of a line each stand large; longer ones have to share the room.
+  const long = Math.max(...[talk.me, talk.ai].map((words) => Buffer.byteLength(words))) > 30;
   const art = `data:image/svg+xml;base64,${Buffer.from(
     `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="460" viewBox="0 0 400 230">${bossArt(result.type)}</svg>`,
   ).toString("base64")}`;
@@ -49,10 +52,10 @@ export async function GET(request: Request) {
     <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", flex: 1, padding: post ? "30px 48px 34px" : "36px 40px 32px" }}>
       {!post && question}
       <div style={{ display: "flex", flexDirection: "column" }}>
-        {[{ who: "Me", says: boss.me }, { who: "My AI", says: boss.ai }].map((line) => (
-          <div key={line.who} style={{ display: "flex", alignItems: "baseline", marginTop: 4 }}>
+        {[{ who: "Me", says: talk.me }, { who: "My AI", says: talk.ai }].map((line) => (
+          <div key={line.who} style={{ display: "flex", alignItems: long ? "flex-start" : "baseline", marginTop: long ? 8 : 4 }}>
             <div style={{ width: post ? 130 : 86, fontSize: post ? 34 : 24 }}>{line.who}</div>
-            <div style={{ fontSize: post ? 46 : 31, fontWeight: 800, lineHeight: 1.2, flex: 1 }}>{`“${line.says}”`}</div>
+            <div style={{ fontSize: long ? (post ? 40 : 26) : post ? 46 : 31, fontWeight: 800, lineHeight: 1.2, flex: 1 }}>{`“${line.says}”`}</div>
           </div>
         ))}
       </div>

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { bossArt } from "@/lib/boss-art";
-import { BOSS_TYPES, bossNumbers, bossReasons, type BossResult } from "@/lib/boss";
+import { BOSS_TYPES, bossNumbers, bossReasons, bossTalk, type BossResult } from "@/lib/boss";
 import styles from "./boss.module.css";
 
 /** The staff badge: the boss, the line about them, and what the link says of how they work. */
@@ -8,6 +8,7 @@ export function BossBadge({ result }: { result: BossResult }) {
   const boss = BOSS_TYPES[result.type];
   const numbers = bossNumbers(result);
   const reasons = bossReasons(result);
+  const talk = bossTalk(result);
   return (
     <>
       <div className={styles.strap} />
@@ -26,8 +27,8 @@ export function BossBadge({ result }: { result: BossResult }) {
         </div>
         <div className={styles.text}>
           <dl className={styles.talk}>
-            <div><dt>Me</dt><dd>“{boss.me}”</dd></div>
-            <div><dt>My AI</dt><dd>“{boss.ai}”</dd></div>
+            <div><dt>Me</dt><dd>“{talk.me}”</dd></div>
+            <div><dt>My AI</dt><dd>“{talk.ai}”</dd></div>
           </dl>
           {reasons.length > 0 && (
             <div className={styles.reasons}>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BOSS_TYPES, ACHIEVEMENTS, BOSS_SIGNS, bossReasons, bossImage, bossNumbers, bossLongPath, bossPrompt, readBoss, shortBossPrompt } from "@/lib/boss";
+import { BOSS_TYPES, ACHIEVEMENTS, BOSS_SIGNS, bossReasons, bossImage, bossNumbers, bossLongPath, bossPrompt, bossTalk, quoteOf, readBoss, shortBossPrompt } from "@/lib/boss";
 import { badgeOfCode, bossCode, bossPath } from "@/lib/boss-code";
 import { CHAT_AIS, CODING_AGENTS } from "@/lib/boss-agents";
 
@@ -79,5 +79,36 @@ describe("the short link Markbase makes", () => {
     const code = bossCode(full);
     for (const bad of ["", "prompt", "image", "x", code.slice(0, -2), `${code}AA`, "_".repeat(20), "A".repeat(200), "<script>"])
       expect(badgeOfCode(bad)).toBeNull();
+  });
+});
+
+describe("the two quotes", () => {
+  const said = { type: "vibes", me: "improve", ai: "我交了三段，才知道她要的是一段。" };
+
+  it("shows what they really said, in any language, through both links", () => {
+    const result = readBoss(said)!;
+    expect(bossTalk(result)).toEqual({ me: said.me, ai: said.ai });
+    expect(readBoss(params(bossLongPath(result)))).toEqual(result);
+    expect(badgeOfCode(bossCode(result))).toEqual(result);
+    expect(readBoss(params("/boss?type=vibes&me=make+it+pop&ai=make+what+pop?"))!.quotes).toEqual({ me: "make it pop", ai: "make what pop?" });
+  });
+
+  it("falls back to the type's own lines unless there are two", () => {
+    expect(readBoss({ type: "vibes", me: "improve" })!.quotes).toBeUndefined();
+    expect(bossTalk(readBoss({ type: "vibes", me: "improve" })!).me).toBe(BOSS_TYPES.vibes.me);
+  });
+
+  it("refuses what is not fit for everyone, in a link or a code", () => {
+    for (const bad of ["", "  ", "see evil.com", "mail ann@example.com", "you shit", "call 415 555 0134", 7, ["a"]]) expect(quoteOf(bad)).toBeUndefined();
+    expect(badgeOfCode(bossCode({ type: "vibes", quotes: { me: "see evil.com", ai: "ok" }, counts: {} }))).toBeNull();
+  });
+
+  it("cuts a long one between words, and leaves a cut one alone", () => {
+    const cut = quoteOf("“please make this much better and also shorter and also longer than it was before”")!;
+    expect(cut).toMatch(/^please make this .*\w…$/);
+    expect(cut.length).toBeLessThanOrEqual(64);
+    expect(quoteOf(cut)).toBe(cut);
+    const chinese = quoteOf("改".repeat(60))!;
+    expect(quoteOf(chinese)).toBe(chinese);
   });
 });

@@ -1,8 +1,11 @@
+import { turfUnfit } from "@markbase/shared/docs";
+
 // "What kind of AI boss are you?": a badge people get from their own AI and
 // share. The whole result is in the link (their AI writes /boss?type=mixed&…,
-// and the page turns it into a short one: boss-code.ts), so there is no account and nothing is stored. Every part of the link is one
-// of the choices below or a number: a link can never put words of its own on
-// this site, or carry something private into a post.
+// and the page turns it into a short one: boss-code.ts), so there
+// is no account and nothing is stored. Everything in it is one of the choices
+// below or a number, but for the two quotes: those are people's own words on
+// this site, so `quoteOf` keeps them short and refuses what is not fit to show.
 
 /** Who made it, as an AI's answer says it in text. Badges and pictures say it too, with the logo before the name. */
 const POWERED_BY = "Powered by Markbase";
@@ -17,8 +20,6 @@ export const BOSS_TYPES = {
 } as const;
 export type BossType = keyof typeof BOSS_TYPES;
 
-/** The joke of a type in one line of text: what the boss says, and what their AI answers. */
-export const bossTalk = (type: BossType) => `Me: “${BOSS_TYPES[type].me}” My AI: “${BOSS_TYPES[type].ai}”`;
 
 /**
  * What gives each type away: the reasons a badge shows. Their AI picks the
@@ -125,6 +126,8 @@ export type BossResult = {
   type: BossType;
   /** Up to three of the type's own signs. */
   why?: readonly string[];
+  /** What they really said to their AI, and what it answers. Without it the badge has its type's own two lines. */
+  quotes?: { me: string; ai: string };
   counts: Partial<Record<Count, number>>;
 };
 
@@ -132,6 +135,25 @@ export type BossParams = Record<string, string | string[] | undefined>;
 
 const oneOf = <T extends object>(choices: T, value: unknown): keyof T | undefined =>
   typeof value === "string" && Object.hasOwn(choices, value) ? (value as keyof T) : undefined;
+
+/** Room for a quote, in Latin letters: a Chinese one is as wide as two. */
+const QUOTE_ROOM = 64;
+const roomOf = (char: string) => (/[\u1100-\uffdc]|[\u{1f000}-\u{3ffff}]/u.test(char) ? 2 : 1);
+
+/** Someone's words as a badge shows them, or undefined when there are none or they are not fit for everyone to read. */
+export function quoteOf(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const words = value.slice(0, 400).normalize("NFC").replace(/[\p{C}\s]+/gu, " ").trim().replace(/^["“”'‘’「」]+|["“”'‘’「」]+$/gu, "").trim();
+  // A long number is a phone, an account or a card.
+  if (!words || turfUnfit(words) || /\d[\d\s().-]{5,}\d/.test(words)) return undefined;
+  let room = QUOTE_ROOM;
+  const kept = Array.from(words);
+  const cut = kept.findIndex((char) => (room -= roomOf(char)) < 0);
+  return cut < 0 ? words : `${kept.slice(0, cut - 1).join("").replace(/\s+\S*$/, "").trimEnd()}…`;
+}
+
+/** The two lines on a badge: the person's own, or else their type's. */
+export const bossTalk = ({ type, quotes }: BossResult) => quotes ?? { me: BOSS_TYPES[type].me, ai: BOSS_TYPES[type].ai };
 
 /** The badge a link describes, or null when it names no boss. Anything else unknown is left out. */
 export function readBoss(params: BossParams): BossResult | null {
@@ -144,7 +166,9 @@ export function readBoss(params: BossParams): BossResult | null {
   }
   const signs = typeof params.why === "string" ? [...new Set(params.why.split(","))] : [];
   const why = signs.filter((sign) => oneOf(BOSS_SIGNS[type], sign)).slice(0, 3);
-  return { type, ...(why.length ? { why } : {}), counts };
+  const me = quoteOf(params.me);
+  const ai = quoteOf(params.ai);
+  return { type, ...(why.length ? { why } : {}), ...(me && ai ? { quotes: { me, ai } } : {}), counts };
 }
 
 /** The reasons on this badge, in words. */
@@ -154,6 +178,10 @@ export const bossReasons = ({ type, why = [] }: BossResult) =>
 /** The long form of a badge's link, which an AI can write. Opening it leads to the short one (boss-code.ts). */
 export function bossLongPath(result: BossResult): string {
   const query = new URLSearchParams({ type: result.type });
+  if (result.quotes) {
+    query.set("me", result.quotes.me);
+    query.set("ai", result.quotes.ai);
+  }
   if (result.why?.length) query.set("why", result.why.join(","));
   for (const key of COUNT_KEYS) if (result.counts[key] !== undefined) query.set(key, String(result.counts[key]));
   // A comma is fine in a query, and a link people read is better without %2C.
@@ -188,6 +216,11 @@ If you can't see enough, don't guess. Ask me these three questions, one at a tim
 Pick the one type that fits best. Then pick two or three of its signs, only ones you have really seen:
 ${(Object.keys(BOSS_TYPES) as BossType[]).map((key) => `- ${key} = ${BOSS_TYPES[key].name}: ${BOSS_TYPES[key].means}. Signs: ${choices(BOSS_SIGNS[key])}`).join("\n")}
 
+Then pick our two quotes. They are the best part of my badge:
+- me = something I really said to you that shows my type, word for word, 10 words at most
+- ai = your funny answer to it, 10 words at most
+Everyone will see both, so choose words with no names, no links and nothing private. If you can't see my real words, leave both out. Never make up a quote.
+
 Then count my achievements. Use only numbers you can really count, from logs, session history, git, files or connected tools. Never estimate. Leave out any you can't count, and say what period they cover:
 ${Object.entries(ACHIEVEMENTS).map(([key, words]) => `- ${key} = ${words}`).join("\n")}
 Here sessions are our chats, agents are the ones I ran, and written is documents we wrote.
@@ -195,13 +228,13 @@ Here sessions are our chats, agents are the ones I ran, and written is documents
 Reply with:
 - My type, as a big title
 - My achievements, as a short list with the numbers big and bold
-- One funny line, from you, about working for me
+- Our two quotes, as "Me:" and "My AI:"
 - Why I am this type: each sign you picked, with a real example of something I did or wrote. If you have no example, drop that sign. Write each sign in words, in my language: the codes, such as make-it-better, are only for the link
 - What this type is good at, and the runner-up type I nearly was
 - One tip for working better with you
-- "Get your badge link from Markbase:" and then the link below, filled in. Opening it sends my result to Markbase, which makes my own short link to share. Use only the words before "=" and "(" above. Add each achievement you counted as a plain number, and drop the rest:
-${site}/boss?type=TYPE&why=SIGN,SIGN&sessions=N&agents=N&prs=N&commits=N&written=N&skills=N
+- "Get your badge link from Markbase:" and then the link below, filled in. Opening it sends my result to Markbase, which makes my own short link to share. Use only the words before "=" and "(" above. In the quotes, write + for each space and leave out quotation marks, &, # and %. Add each achievement you counted as a plain number, and drop what you don't have:
+${site}/boss?type=TYPE&me=MY+WORDS&ai=YOUR+ANSWER&why=SIGN,SIGN&sessions=N&agents=N&prs=N&commits=N&written=N&skills=N
 - Last line, exactly: ${POWERED_BY} · ${plain(site)}/boss
 
-Tease how I work, never who I am. Leave out names, employers, health, money and anything private. My examples stay in this chat. Put nothing else in the link.`;
+Tease how I work, never who I am. Leave out names, employers, health, money and anything private. My examples stay in this chat: only the two quotes go in the link. Put nothing else in the link.`;
 }

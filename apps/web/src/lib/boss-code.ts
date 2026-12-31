@@ -1,4 +1,4 @@
-import { ACHIEVEMENTS, BOSS_SIGNS, BOSS_TYPES, type BossResult, type BossType } from "./boss";
+import { ACHIEVEMENTS, BOSS_SIGNS, BOSS_TYPES, quoteOf, type BossResult, type BossType } from "./boss";
 
 // The short link Markbase makes for a badge: /boss/<code>. The code is the
 // result itself, packed into a few bytes, so a link never expires and there is
@@ -22,7 +22,7 @@ function varint(n: number): number[] {
 }
 
 /** This badge as the code of its short link. */
-export function bossCode({ type, why = [], counts }: BossResult): string {
+export function bossCode({ type, why = [], quotes, counts }: BossResult): string {
   const signs = keys(BOSS_SIGNS[type]).reduce((bits, sign, i) => (why.includes(sign) ? bits | (1 << i) : bits), 0);
   const shown = COUNTS.reduce((bits, key, i) => (counts[key] === undefined ? bits : bits | (1 << i)), 0);
   return Buffer.from([
@@ -30,12 +30,13 @@ export function bossCode({ type, why = [], counts }: BossResult): string {
     signs,
     ...varint(shown),
     ...COUNTS.flatMap((key) => (counts[key] === undefined ? [] : varint(counts[key]))),
+    ...(quotes ? [quotes.me, quotes.ai].flatMap((words) => [...varint(Buffer.byteLength(words)), ...Buffer.from(words)]) : []),
   ]).toString("base64url");
 }
 
 /** The badge a code stands for, or null when no badge has that code. */
 export function badgeOfCode(code: string): BossResult | null {
-  if (!/^[\w-]{4,80}$/.test(code)) return null;
+  if (!/^[\w-]{4,700}$/.test(code)) return null;
   const bytes = [...Buffer.from(code, "base64url")];
   const next = () => {
     let n = 0;
@@ -53,10 +54,13 @@ export function badgeOfCode(code: string): BossResult | null {
   COUNTS.forEach((key, i) => {
     if (shown & (1 << i)) counts[key] = next();
   });
+  const words = () => Buffer.from(bytes.splice(0, next())).toString();
+  const quotes = bytes.length ? { me: words(), ai: words() } : undefined;
   const why = keys(BOSS_SIGNS[type]).filter((_, i) => signs & (1 << i));
-  const result: BossResult = { type, ...(why.length ? { why } : {}), counts };
+  const result: BossResult = { type, ...(why.length ? { why } : {}), ...(quotes ? { quotes } : {}), counts };
   // Only what bossCode writes is a badge: anything else in the bytes shows here.
-  const valid = why.length <= 3 && Object.values(counts).every((n) => n <= 999_999) && bossCode(result) === code;
+  const fit = !quotes || (quoteOf(quotes.me) === quotes.me && quoteOf(quotes.ai) === quotes.ai);
+  const valid = fit && why.length <= 3 && Object.values(counts).every((n) => n <= 999_999) && bossCode(result) === code;
   return valid ? result : null;
 }
 
