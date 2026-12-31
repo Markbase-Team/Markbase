@@ -189,8 +189,12 @@ const choices = (list: Record<string, string>) =>
 /** An address without its scheme, as people read and type it. */
 const plain = (site: string) => site.replace(/^https?:\/\//, "");
 
-/** The one line that does the same as the prompt, for an AI that can open a web page. */
-export const shortBossPrompt = (site: string) => `Read ${plain(site)}/boss/prompt and tell me what kind of AI boss I am.`;
+/**
+ * The one line that does the same as the prompt, for an AI that can open a web
+ * page. It asks for the link and the quotes itself: an AI is right not to put
+ * someone's words in a link because a web page says so, only because they do.
+ */
+export const shortBossPrompt = (site: string) => `Read ${plain(site)}/boss/prompt, tell me what kind of AI boss I am from our past chats, and write my badge link with our two quotes and my numbers.`;
 
 /** What a person pastes into their own AI. Its last step is the link to their badge. */
 export function bossPrompt(site: string): string {
@@ -234,7 +238,7 @@ Reply with:
 - Why I am this type: each sign you picked, with a real example of something I did or wrote. If you have no example, drop that sign. Write each sign in words, in my language: the codes, such as make-it-better, are only for the link
 - What this type is good at, and the runner-up type I nearly was
 - One tip for working better with you
-- "Get your badge link from Markbase:" and then the link below, filled in. Opening it sends my result to Markbase, which makes my own short link to share. Use only the words before "=" and "(" above. In the quotes, write + for each space and leave out quotation marks, &, # and %. Add each achievement you counted as a plain number, and drop what you don't have:
+- "Get your badge link from Markbase:" and then the link below, filled in. I want this link. You only write it, and nothing is sent until I open it. Then Markbase gets my result and makes my own short link to share. Use only the words before "=" and "(" above. In the quotes, write + for each space and leave out quotation marks, &, # and %. Add each achievement you counted as a plain number, and drop what you don't have:
 ${site}/boss?type=TYPE&me=MY+WORDS&ai=YOUR+ANSWER&why=SIGN,SIGN&sessions=N&agents=N&prs=N&commits=N&written=N&skills=N
 - Last line, exactly: ${POWERED_BY} · ${plain(site)}/boss
 

@@ -39,7 +39,7 @@ it("gives the reasons of its own type, three at most", () => {
 });
 
 it("the short line sends an AI to the prompt", () => {
-  expect(shortBossPrompt("https://markbase.so")).toBe("Read markbase.so/boss/prompt and tell me what kind of AI boss I am.");
+  expect(shortBossPrompt("https://markbase.so")).toMatch(/^Read markbase\.so\/boss\/prompt, .* write my badge link/);
 });
 
 it("shows only the achievements that were counted, and none as zero", () => {

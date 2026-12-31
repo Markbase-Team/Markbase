@@ -31,7 +31,7 @@ export async function GET(request: Request) {
   const numbers = bossNumbers(result).slice(0, SHOWN_IN_PICTURE);
   const talk = bossTalk(result);
   // Quotes of a line each stand large; longer ones have to share the room.
-  const long = Math.max(...[talk.me, talk.ai].map((words) => Buffer.byteLength(words))) > 28;
+  const long = Math.max(...[talk.me, talk.ai].map((words) => Buffer.byteLength(words))) > (post ? 30 : 26);
   const art = `data:image/svg+xml;base64,${Buffer.from(
     `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="460" viewBox="0 0 400 230">${bossArt(result.type)}</svg>`,
   ).toString("base64")}`;
@@ -70,7 +70,7 @@ export async function GET(request: Request) {
         </div>
       )}
       <div style={{ display: "flex", flexDirection: "column" }}>
-        <div style={{ fontSize: post ? 28 : 17.5, whiteSpace: "nowrap" }}>{`Tell your AI to read ${host}/boss/prompt and share the result`}</div>
+        <div style={{ fontSize: post ? 26 : 16, whiteSpace: "nowrap" }}>{`Tell your AI: “Read ${host}/boss/prompt and make my badge link”`}</div>
         <div style={{ display: "flex", alignItems: "center", marginTop: post ? 14 : 10, fontSize: post ? 22 : 15 }}>
           <div style={{ marginRight: 7 }}>Powered by</div>
           {/* eslint-disable-next-line @next/next/no-img-element -- drawn into the picture, not onto a page */}
