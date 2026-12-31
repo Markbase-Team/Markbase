@@ -107,6 +107,9 @@ export const ACHIEVEMENTS = {
 } as const;
 export const SHOWN_IN_PICTURE = 3;
 
+/** What the badge asks whoever sees it. */
+export const QUESTION = "What kind of AI boss are you?";
+
 type Count = keyof typeof ACHIEVEMENTS;
 const COUNT_KEYS = Object.keys(ACHIEVEMENTS) as Count[];
 
@@ -252,5 +255,5 @@ Tease how I work, never who I am. Leave out names, employers, health, money and 
 export function bossPost(result: BossResult, link: string): string {
   const numbers = bossNumbers(result).slice(0, SHOWN_IN_PICTURE).map((n) => `${n.value} ${n.label}`).join(", ");
   const said = result.quotes ? `Me: “${result.quotes.me}”\nMy AI: “${result.quotes.ai}”` : numbers;
-  return [`I'm ${BOSS_TYPES[result.type].name}.`, said, `What kind of AI boss are you? Get yours:\n${link}`].filter(Boolean).join("\n\n");
+  return [`I'm ${BOSS_TYPES[result.type].name}.`, said, `${QUESTION} Get yours:\n${link}`].filter(Boolean).join("\n\n");
 }

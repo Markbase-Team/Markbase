@@ -54,6 +54,30 @@
 .yours summary{font-weight:600;min-height:44px;padding:10px 0;cursor:pointer}
 .prompt{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--paper);border-radius:14px;padding:14px;font:inherit;font-size:15px}
 .main footer a{font-weight:600;text-decoration:underline}
+/* A shared link: the badge fills the first screen, but for the top of one button. */
+.shared{max-width:520px;margin:auto;padding:0 14px 40px;display:grid;gap:20px;grid-template-columns:minmax(0,1fr)}
+.shared p{margin:0 0 12px}
+.shared h2{font-size:24px;line-height:1.15;margin:0 0 10px;font-weight:800}
+.shared .actions{margin:0}
+.shared .line{background:var(--paper);border-radius:12px;padding:10px 14px;font-weight:600;overflow-wrap:anywhere;text-align:center}
+.shared footer a{font-weight:600;text-decoration:underline}
+.screen{min-height:min(calc(100svh - 62px),940px);display:flex;flex-direction:column;padding-bottom:14px}
+.screen .strap{height:30px;margin-top:0;flex-shrink:0}
+.screen .card{flex:1;display:flex;flex-direction:column}
+.band{background:var(--primary);text-align:center;padding:10px 10px 16px}
+.band .slot{margin:0 auto 10px}
+.band h1{font-size:clamp(36px,11.6vw,58px);line-height:.98;margin:0;font-weight:800;text-wrap:balance}
+.screen .portrait{flex:1;min-height:190px;display:flex;flex-direction:column;padding-top:14px}
+.shared .name{font-size:clamp(30px,8.6vw,42px);line-height:1.05;margin:0 12px 6px}
+.screen .face{flex:1;height:0;min-height:0}
+.screen .foot{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.address{font-size:15px;font-weight:800}
+.screen .text{padding:16px 20px 6px}
+.screen .talk{margin-bottom:14px}
+.screen .nums{margin-bottom:4px}
+.screen .nums dd{font-size:38px}
+.seen{list-style:none;margin:6px 0 14px;padding:0;display:grid;gap:6px}
+.seen li{background:var(--primary);border-radius:10px;padding:7px 12px;font-weight:600;line-height:1.25}
 @media(min-width:820px){
 .main{grid-template-columns:minmax(0,1fr) minmax(0,420px);align-items:start;column-gap:48px}
 .badge{grid-column:2;grid-row:1/6}

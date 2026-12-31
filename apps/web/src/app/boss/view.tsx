@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
 import Link from "next/link";
-import { BOSS_DETAILS, BOSS_TYPES, bossImage, bossPost, bossPrompt, bossTalk, shortBossPrompt, type BossResult } from "@/lib/boss";
+import { BOSS_DETAILS, BOSS_TYPES, QUESTION, bossImage, bossPost, bossPrompt, bossReasons, bossTalk, shortBossPrompt, type BossResult } from "@/lib/boss";
 import { CHAT_AIS, CODING_AGENTS } from "@/lib/boss-agents";
 import { bossPath } from "@/lib/boss-code";
 import { instanceUrl } from "@/lib/instance-url";
@@ -12,7 +12,6 @@ import { Copy, CopyAndOpen } from "./copy";
 
 const gabarito = localFont({ src: "../fonts/gabarito-latin-wght.woff2", weight: "400 900" });
 
-const QUESTION = "What kind of AI boss are you?";
 const SAMPLE: BossResult = { type: "changer", why: ["last-change", "new-direction"], counts: { sessions: 412, agents: 7, written: 58 } };
 
 // A shared badge previews as its own boss. The canonical address is always
@@ -41,6 +40,85 @@ export async function BossView({ shared }: { shared: BossResult | null }) {
   const openAi = (ai: (typeof CHAT_AIS)[number]) => (
     <CopyAndOpen key={ai.name} text={prompt} href={ai.href} className={`${styles.button} ${styles.small}`}>{ai.name}</CopyAndOpen>
   );
+  const yours = (
+    <section className={styles.yours}>
+      <h2>How to get your own link</h2>
+      <ol className={styles.steps}>
+        <li>Copy the prompt.</li>
+        <li>Paste it into the AI or agent you use most.</li>
+        <li>It answers with your result and a link. Open the link.</li>
+        <li>Markbase shows your badge and gives you your own short link. Share that.</li>
+      </ol>
+      <h3>Works with any AI or agent</h3>
+      <p>If you can type to it, it works. Tap yours and the prompt is copied for you.</p>
+      <div className={styles.ais}>
+        {CHAT_AIS.map(openAi)}
+        {CODING_AGENTS.map((agent) => (
+          <Copy key={agent} text={prompt} className={`${styles.button} ${styles.small}`}>{agent}</Copy>
+        ))}
+        <Copy text={prompt} className={`${styles.button} ${styles.small} ${styles.any}`}>Any other AI or agent</Copy>
+      </div>
+      <details>
+        <summary>A shorter way</summary>
+        <p>If your AI can open web pages, this line is enough:</p>
+        <p className={styles.line}>{shortBossPrompt(site)}</p>
+        <Copy text={shortBossPrompt(site)} className={styles.button}>Copy the short line</Copy>
+      </details>
+      <details>
+        <summary>Read the prompt first</summary>
+        <pre className={styles.prompt}>{prompt}</pre>
+      </details>
+      <p className={styles.note}>Anyone with your link can see your badge. The link holds your type, two quotes, reasons and numbers. Everything else stays in your chat.</p>
+    </section>
+  );
+  const about = (
+    <section className={styles.about}>
+      <h2>What makes a {boss.name.replace("The ", "")}?</h2>
+      <p>{details.about}</p>
+      {shared && bossReasons(shared).length > 0 && (
+        <>
+          <h3>Seen in this one</h3>
+          <ul className={styles.seen}>{bossReasons(shared).map(({ key, words }) => <li key={key}>{words}</li>)}</ul>
+        </>
+      )}
+      <h3>What they’re good at</h3>
+      <p>{details.strength}</p>
+      <h3>What to try next</h3>
+      <p>{details.tryThis}</p>
+    </section>
+  );
+  const footer = (
+    <footer>
+      <p><Link href="/">Markbase</Link>: {SITE_HEADLINE}.</p>
+    </footer>
+  );
+
+  // Someone's own link opens on the badge alone, as tall as the screen, so that
+  // one screenshot holds all of it. Everything there is to read comes after.
+  if (shared) {
+    return (
+      <div className={`${styles.page} ${gabarito.className}`}>
+        <main className={styles.shared}>
+          <section className={styles.screen} aria-label="Badge"><BossBadge result={shared} screen={`${site.replace(/^https?:\/\//, "")}/boss`} /></section>
+          <Copy text={prompt} className={`${styles.button} ${styles.go}`}>Get yours: copy the prompt</Copy>
+          <section className={styles.actions} aria-label="Share this badge">
+            <span>Is this you? Markbase made this link for your badge:</span>
+            <p className={styles.line}>{link.replace(/^https?:\/\//, "")}</p>
+            <Copy text={link} className={styles.button}>Copy my link</Copy>
+            <a className={styles.button} target="_blank" rel="noopener noreferrer" href={`https://x.com/intent/post?${new URLSearchParams({ text: bossPost(result, link) })}`}>Post on X</a>
+            <a className={styles.button} target="_blank" rel="noopener noreferrer" href={`https://www.linkedin.com/sharing/share-offsite/?${new URLSearchParams({ url: link })}`}>LinkedIn</a>
+            <a className={styles.button} href={bossImage(result, "post")} download={`${boss.name}.png`}>Save picture</a>
+            <a className={styles.button} href={bossImage(result, "story")} download={`${boss.name} Story.png`}>Save for Story</a>
+            <span className={styles.hint}>In a Story, add your link as a sticker under the badge.</span>
+          </section>
+          {yours}
+          {about}
+          {footer}
+        </main>
+      </div>
+    );
+  }
+
   return (
     <div className={`${styles.page} ${gabarito.className}`}>
       <main className={styles.main}>
@@ -56,55 +134,14 @@ export async function BossView({ shared }: { shared: BossResult | null }) {
           <h1>{QUESTION}</h1>
         </header>
 
-        <section className={styles.badge} aria-label={shared ? "Badge" : "Sample badge"}>
+        <section className={styles.badge} aria-label="Sample badge">
           <BossBadge result={result} />
-          <Copy text={prompt} className={`${styles.button} ${styles.go} ${styles.first}`}>{shared ? "Get yours: copy the prompt" : "Copy the prompt"}</Copy>
+          <Copy text={prompt} className={`${styles.button} ${styles.go} ${styles.first}`}>Copy the prompt</Copy>
           <p className={styles.note}>Paste it into any AI or agent. You get your own badge and link.</p>
-          {shared ? (
-            <div className={styles.actions}>
-              <span>Is this you? Markbase made this link for your badge:</span>
-              <p className={styles.line}>{link.replace(/^https?:\/\//, "")}</p>
-              <Copy text={link} className={styles.button}>Copy my link</Copy>
-              <a className={styles.button} target="_blank" rel="noopener noreferrer" href={`https://x.com/intent/post?${new URLSearchParams({ text: bossPost(result, link) })}`}>Post on X</a>
-              <a className={styles.button} target="_blank" rel="noopener noreferrer" href={`https://www.linkedin.com/sharing/share-offsite/?${new URLSearchParams({ url: link })}`}>LinkedIn</a>
-              <a className={styles.button} href={bossImage(result, "post")} download={`${boss.name}.png`}>Save picture</a>
-              <a className={styles.button} href={bossImage(result, "story")} download={`${boss.name} Story.png`}>Save for Story</a>
-              <span className={styles.hint}>In a Story, add your link as a sticker under the badge.</span>
-            </div>
-          ) : (
-            <p className={styles.note}>This one is a sample. Yours comes from your AI.</p>
-          )}
+          <p className={styles.note}>This one is a sample. Yours comes from your AI.</p>
         </section>
 
-        <section className={styles.yours}>
-          <h2>How to get your own link</h2>
-          <ol className={styles.steps}>
-            <li>Copy the prompt.</li>
-            <li>Paste it into the AI or agent you use most.</li>
-            <li>It answers with your result and a link. Open the link.</li>
-            <li>Markbase shows your badge and gives you your own short link. Share that.</li>
-          </ol>
-          <h3>Works with any AI or agent</h3>
-          <p>If you can type to it, it works. Tap yours and the prompt is copied for you.</p>
-          <div className={styles.ais}>
-            {CHAT_AIS.map(openAi)}
-            {CODING_AGENTS.map((agent) => (
-              <Copy key={agent} text={prompt} className={`${styles.button} ${styles.small}`}>{agent}</Copy>
-            ))}
-            <Copy text={prompt} className={`${styles.button} ${styles.small} ${styles.any}`}>Any other AI or agent</Copy>
-          </div>
-          <details>
-            <summary>A shorter way</summary>
-            <p>If your AI can open web pages, this line is enough:</p>
-            <p className={styles.line}>{shortBossPrompt(site)}</p>
-            <Copy text={shortBossPrompt(site)} className={styles.button}>Copy the short line</Copy>
-          </details>
-          <details>
-            <summary>Read the prompt first</summary>
-            <pre className={styles.prompt}>{prompt}</pre>
-          </details>
-          <p className={styles.note}>Anyone with your link can see your badge. The link holds your type, two quotes, reasons and numbers. Everything else stays in your chat.</p>
-        </section>
+        {yours}
 
         <section className={styles.about}>
           <h2>Anyone can get a badge</h2>
@@ -116,18 +153,9 @@ export async function BossView({ shared }: { shared: BossResult | null }) {
           <p>It adds up what you got done together, and your badge shows the numbers.</p>
         </section>
 
-        <section className={styles.about}>
-          <h2>What makes a {boss.name.replace("The ", "")}?</h2>
-          <p>{details.about}</p>
-          <h3>What they’re good at</h3>
-          <p>{details.strength}</p>
-          <h3>What to try next</h3>
-          <p>{details.tryThis}</p>
-        </section>
+        {about}
 
-        <footer>
-          <p><Link href="/">Markbase</Link>: {SITE_HEADLINE}.</p>
-        </footer>
+        {footer}
       </main>
     </div>
   );
