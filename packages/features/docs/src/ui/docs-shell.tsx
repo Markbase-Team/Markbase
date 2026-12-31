@@ -35,6 +35,8 @@ import { FOCUS_KEY, VAULTS_URL } from "./vault-focus";
 import { isSpecialTab, specialTitle } from "./special-tabs";
 import { useOnboardingFlow } from "./onboarding-flow";
 import { DreamIntro } from "./dream-intro";
+import { documentOfFile, dropFirstDocument, fileTitle, firstDocumentOpened, useFirstDocument } from "./first-document";
+import { docsFunnel } from "../funnels";
 import { TOUR_DOC_PATH } from "@markbase/shared/docs/tour";
 import { playTourEdit } from "./tour-edit";
 import { docCrdtPool } from "./doc-crdt-pool";
@@ -61,6 +63,9 @@ const STALE_PROGRESS_MS = 20_000;
 
 /** Don't re-ask the server for the doc list more often than this on focus. */
 const FOCUS_REFRESH_MS = 60_000;
+/** How often to ask whether the file an agent just wrote is a document yet, and for how long. The host says so too. */
+const FIRST_DOC_POLL_MS = 1_500;
+const FIRST_DOC_WAIT_MS = 45_000;
 /** Let the doc you opened render before warming the other open tabs. */
 const PRELOAD_DELAY_MS = 1_500;
 /** The tabs (workspaces, each with its own history) — per device and per vault. */
@@ -882,7 +887,7 @@ export function DocsShell({
   const tourDoc = tourReady ? ((!sharedFocused && vaultDocs.find((d) => d.path === TOUR_DOC_PATH)) || null) : undefined;
   const openTourDoc = useCallback((doc: { id: string; title: string }) => openDoc(doc.id, doc.title), [openDoc]);
   const playLiveEdit = useCallback((docId: string) => playTourEdit(docId, docCrdtPool(ports)), [ports]);
-  const { dialogs: onboardingDialogs, onCreatedVault, settingUp, settled, dreamStep, nextStep } = useOnboardingFlow({
+  const { dialogs: onboardingDialogs, onCreatedVault, settingUp, settled, dreamStep, nextStep, askStep, endAsk } = useOnboardingFlow({
     vaultsPort: ports.vaults,
     defaultOpenerPort: ports.defaultOpener,
     vaults,
@@ -890,6 +895,7 @@ export function DocsShell({
     sharedExists,
     embed,
     isDesktop,
+    agentHere: ports.agent !== null,
     addCreatedVault,
     userId,
     tourDoc,
@@ -897,6 +903,57 @@ export function DocsShell({
     onTourDoc: !!tourDoc && activeId === tourDoc.id,
     playTourEdit: playLiveEdit,
   });
+
+  // The first screen is the blank canvas of a tab of its own, over nothing that
+  // was open. It is answered by the first document they open, too.
+  const askShown = useRef(false);
+  useEffect(() => {
+    if (!askStep || !tourReady || sharedFocused) return;
+    const shows = activeDocId(tabsRef.current);
+    if (!askShown.current) {
+      askShown.current = true;
+      if (shows) newTab();
+    } else if (shows && !isSpecialTab(shows)) endAsk();
+  }, [askStep, tourReady, sharedFocused, activeId, newTab, endAsk]);
+  const firstAsk = useMemo(
+    () =>
+      askStep && tourReady && !sharedFocused
+        ? {
+            onAsked: endAsk,
+            onEmptyPage: () => {
+              endAsk();
+              newDoc();
+            },
+          }
+        : null,
+    [askStep, tourReady, sharedFocused, endAsk, newDoc]
+  );
+
+  // The first document an agent writes opens by itself, once its file has become
+  // a document here. Not over one they have opened meanwhile.
+  const firstFile = useFirstDocument((d) => (d !== null && d.vaultId === focusedVaultId && d.step === "saving" && d.docId === null ? d.path : null));
+  useEffect(() => {
+    if (!firstFile) return;
+    if (activeId) return dropFirstDocument();
+    const doc = documentOfFile(vaultDocs, firstFile);
+    if (!doc) return;
+    firstDocumentOpened(doc.id);
+    openDoc(doc.id, doc.title);
+    docsFunnel.track("first_document.open", isDesktop ? "desktop" : "web");
+  }, [firstFile, activeId, vaultDocs, openDoc, isDesktop]);
+  useEffect(() => {
+    if (!firstFile || !focusedVaultId) return;
+    const url = docListUrl(focusedVaultId);
+    const poll = setInterval(() => void refreshDocList(url).catch(() => {}), FIRST_DOC_POLL_MS);
+    const giveUp = setTimeout(() => {
+      dropFirstDocument();
+      toast(`${fileTitle(firstFile)} is saved in your vault's folder. It shows in the sidebar once it has synced.`);
+    }, FIRST_DOC_WAIT_MS);
+    return () => {
+      clearInterval(poll);
+      clearTimeout(giveUp);
+    };
+  }, [firstFile, focusedVaultId]);
 
   const onDeletedVault = useCallback(
     (id: string) => {
@@ -1085,6 +1142,7 @@ export function DocsShell({
           userId={userId}
           userName={userName}
           onOpenWikiLink={openWikiLink}
+          firstAsk={firstAsk}
         />
 
         <NewVaultModal

@@ -29,6 +29,7 @@ import { ApiCrdtTransport, type CrdtRequest } from "@markbase/shared/docs/crdt-a
 import { createSupabaseBrowserClient } from "@markbase/shared/browser";
 import { api } from "@markbase/shared/api-client";
 import { desktopTransport } from "./ipc-crdt";
+import { isDraftDocId, onDraftActivity, openDraft } from "./first-draft-doc";
 import { isLocalDocId, LocalFileSession } from "./local-file-crdt";
 import type { CrdtPort, DocsPorts, LocalFilePort } from "./ports";
 
@@ -123,6 +124,15 @@ class DocCrdtPool {
   /** Bring every document someone has open up to date. An idle one waits until it is opened again. */
   private catchUpInUse(): void {
     for (const slot of this.slots.values()) if (slot.refCount > 0) void slot.entry?.session.catchUp();
+  }
+
+  /**
+   * Fetch an edit the server has just made to an open document, for whoever
+   * asked for it: where edits come by polling (the desktop, a guest) it would
+   * otherwise show seconds later.
+   */
+  async editMade(docId: string): Promise<void> {
+    await this.slots.get(docId)?.entry?.session.catchUp({ live: true });
   }
 
   /**
@@ -233,6 +243,7 @@ class DocCrdtPool {
    * surface shows the error.
    */
   private open(docId: string, initialMarkdown: string): Promise<{ doc: Y.Doc; session: DocSession }> {
+    if (isDraftDocId(docId)) return Promise.resolve(openDraft(docId));
     if (isLocalDocId(docId)) {
       if (!this.localFile) {
         return Promise.reject(new Error("This window has no file to save to."));
@@ -312,6 +323,7 @@ class DocCrdtPool {
 
   /** Hear what agents are doing in an open document. On the desktop and for a guest, whose edits come by polling, nothing is heard. */
   onActivity(docId: string, heard: (activity: AgentActivity) => void): () => void {
+    if (isDraftDocId(docId)) return onDraftActivity(docId, heard);
     if (isLocalDocId(docId)) return () => {};
     return this.transport.pubsub.onActivity?.(docId, heard) ?? (() => {});
   }

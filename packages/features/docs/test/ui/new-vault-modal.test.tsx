@@ -78,13 +78,13 @@ describe("NewVaultForm in a browser", () => {
 
   it("starts a first vault named, offers the download, and creates it with a toast", async () => {
     const { onCreated, onDone } = form();
-    expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("First Vault");
+    expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("My Vault");
     expect(screen.getByText("Cancel")).toBeTruthy();
     expect(screen.getByText(/Download for Mac/)).toBeTruthy();
     request.mockResolvedValueOnce(created());
     fireEvent.click(screen.getByText("Create vault"));
     await waitFor(() => expect(onDone).toHaveBeenCalled());
-    expect(request).toHaveBeenCalledWith("/api/v1/vaults", expect.objectContaining({ method: "POST", body: JSON.stringify({ name: "First Vault" }) }));
+    expect(request).toHaveBeenCalledWith("/api/v1/vaults", expect.objectContaining({ method: "POST", body: JSON.stringify({ name: "My Vault" }) }));
     expect(onCreated).toHaveBeenCalledWith({ id: "v1", name: "Work" });
     const [title, opts] = toastSuccess.mock.calls[0];
     expect(title).toBe('"Work" is ready');
@@ -151,7 +151,7 @@ describe("NewVaultForm on desktop", () => {
     const vaults = fakeVaultsPort();
     const onDone = vi.fn();
     render(withPorts({ vaults }, <NewVaultForm isFirstVault onCreated={() => {}} onDone={onDone} onCancel={() => {}} />));
-    expect(screen.getByText("~/Markbase/First Vault")).toBeTruthy();
+    expect(screen.getByText("~/Markbase/My Vault")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "" } });
     expect(screen.getByText("~/Markbase/<name>")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Work" } });

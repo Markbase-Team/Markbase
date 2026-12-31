@@ -363,6 +363,10 @@ export class VaultSync {
   private absorb(content: string): void {
     this.noteWriter(content);
     const r = this.vaultDoc.applyFileContent(content);
+    // An agent's write is whole when it lands. Recorded now, its marks carry
+    // its name from the start: until a version says who wrote it, the page can
+    // only say "Someone", and accepting it then kept it that way.
+    if (this.pendingWrites.at(-1)?.agent) this.recordVersion(Date.now());
     if (r.rejected === undefined) return;
     keepRejected(this.fs, this.path, r, this.onConflict);
     this.fs.write(this.path, this.vaultDoc.markdown());

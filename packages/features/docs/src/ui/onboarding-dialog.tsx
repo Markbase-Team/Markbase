@@ -32,6 +32,11 @@ import { MOUNT_VAULT_COPY, MountVaultForm } from "./mount-vault-form";
  *   6. "connect" — Connect an agent, shown once to each account (remembered per
  *      account: GET /api/v1/me/profile's connect_modal_seen).
  *
+ * Where an agent can run beside the documents (the Mac app), 3 to 6 are one
+ * step instead: "ask", the first screen (first-ask.tsx). They say what they are
+ * working on and watch the agent write it, which is what the tour told of. An
+ * agent signed in on this Mac needs no connecting, and the other steps wait.
+ *
  * docs-shell decides which steps a person needs and holds where they are, so
  * the modal survives the empty state turning into the full one when the first
  * vault lands. Every question is asked here, in the window: the desktop app
@@ -48,10 +53,10 @@ import { MOUNT_VAULT_COPY, MountVaultForm } from "./mount-vault-form";
  * funnel events, since neither leaves a row of its own: a person who copies a
  * command and never runs it ends with no key.
  */
-export type OnboardingStep = "vault" | "create" | "mount" | "tour" | "dream" | "agents" | "connect" | "opener";
+export type OnboardingStep = "vault" | "create" | "mount" | "tour" | "dream" | "agents" | "connect" | "opener" | "ask";
 
 /** The steps that are not in the modal: the page does them, or the person does them in the page. */
-const OUTSIDE: ReadonlySet<OnboardingStep> = new Set(["vault", "tour", "dream", "agents"]);
+const OUTSIDE: ReadonlySet<OnboardingStep> = new Set(["vault", "tour", "dream", "agents", "ask"]);
 
 export function OnboardingDialog({
   steps,

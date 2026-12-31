@@ -55,6 +55,8 @@ import { isDesktopApp } from "@markbase/shared/host";
 import { useStickToBottom } from "./stick-to-bottom";
 import { ClaudeSignInDialog, useClaudeSignedIn } from "./claude-sign-in";
 import { useDocsPorts } from "./ports";
+import { FIRST_DOCUMENT_BRIEF, firstDocumentAnswered, firstDocumentChunk, takeFirstAsk, useFirstDocument } from "./first-document";
+import { FirstChanges, OtherAgents } from "./first-ask";
 
 // The native agent chat, docked on the right of the workspace. On desktop it
 // drives the agent through the host's AgentPort (see ports.tsx) — the Agent SDK
@@ -71,6 +73,10 @@ type Block =
   | { kind: "notice"; text: string; level?: "info" | "warning" };
 
 type Turn = { id: string; role: "user" | "assistant"; blocks: Block[] };
+
+/** A new vault's folder can still be on its way when the first ask is sent: how long to wait for it. */
+const MOUNT_WAIT_MS = 30_000;
+const MOUNT_RETRY_MS = 500;
 
 let turnSeq = 0;
 const nextTurnId = () => `t${++turnSeq}`;
@@ -247,6 +253,13 @@ export function AgentChatDock({
   // `running` as a ref: the adopt effect awaits an IPC call and must read the
   // value as it is when the reply lands, not as it was when the effect ran.
   const runningRef = useRef(false);
+  // The run answering the first screen's ask, which the canvas follows (./first-document).
+  const firstRunRef = useRef(false);
+  const endFirstRun = useCallback(() => {
+    if (!firstRunRef.current) return;
+    firstRunRef.current = false;
+    firstDocumentAnswered();
+  }, []);
   // Null in a browser: the panel then says the chat needs the desktop app.
   const { agent, links } = useDocsPorts();
   // Signed out, there is nobody to send to: the panel offers the sign-in instead.
@@ -284,10 +297,12 @@ export function AgentChatDock({
         }
         return;
       }
+      if (firstRunRef.current) firstDocumentChunk(chunk);
       setTurns((prev) => applyChunk(prev, chunk));
     });
     const offEnd = agent.chat.onEnd(sessionId, (result) => {
       runningRef.current = false;
+      endFirstRun();
       setRunning(false);
       if (!result.ok) {
         setFatal(result.error ?? "The agent run failed.");
@@ -332,12 +347,14 @@ export function AgentChatDock({
     return () => {
       offChunk();
       offEnd();
+      runningRef.current = false;
+      endFirstRun();
       // The panel is going away, and its CLI is a process holding this
       // conversation open. Nothing else will notice it is unwanted.
       agent.chat.close(sessionId);
     };
     // Not `docId`: moving to another document is not the panel going away.
-  }, [agent, sessionId, vaultId, docIdRef]);
+  }, [agent, sessionId, vaultId, docIdRef, endFirstRun]);
 
   /**
    * Follow the vault's current conversation.
@@ -383,13 +400,14 @@ export function AgentChatDock({
    * Start a run for `message`. Split out from the composer so a QUEUED message
    * can be sent later without going back through the input box.
    */
-  const sendMessage = useCallback(async (message: string) => {
+  const sendMessage = useCallback(async (message: string, first = false) => {
     if (!message || !agent) return;
     setFatal(null);
     // Attach the highlighted text (if any) as context for the agent, and consume
     // it so its chip clears. The transcript bubble shows just the typed message.
     const sel = activeSelection;
-    const prompt = sel ? `${selectionContext(sel.quote, docPath)}\n\n${message}` : message;
+    const asked = sel ? `${selectionContext(sel.quote, docPath)}\n\n${message}` : message;
+    const prompt = first ? FIRST_DOCUMENT_BRIEF + asked : asked;
     if (sel) setDismissedQuote(sel.quote);
     // The first message seeds the record's title/preview/created time.
     if (!createdAtRef.current) {
@@ -404,17 +422,28 @@ export function AgentChatDock({
       { id: nextTurnId(), role: "assistant", blocks: [] },
     ]);
     runningRef.current = true;
+    firstRunRef.current = first;
     setRunning(true);
-    const res = await agent.chat.start(sessionId, {
-      prompt,
-      vaultId,
-      docId,
-      docPath,
-      resume: providerSessionRef.current ?? undefined,
-    });
+    const start = () =>
+      agent.chat.start(sessionId, {
+        prompt,
+        vaultId,
+        docId,
+        docPath,
+        resume: providerSessionRef.current ?? undefined,
+      });
+    let res = await start();
+    const giveUp = Date.now() + MOUNT_WAIT_MS;
+    while (first && !res.ok && res.error === "vault-not-mounted" && Date.now() < giveUp) {
+      await new Promise((again) => setTimeout(again, MOUNT_RETRY_MS));
+      // Stopped, or the panel is gone.
+      if (!runningRef.current) return;
+      res = await start();
+    }
     if (!res.ok) {
       runningRef.current = false;
       setRunning(false);
+      endFirstRun();
       if (res.error === "claude-not-connected") {
         // It was never sent: back into the box, for once they are signed in.
         setTurns((prev) => prev.slice(0, -2));
@@ -422,13 +451,26 @@ export function AgentChatDock({
         signInLost.current();
         return;
       }
+      if (first) setInput((typed) => typed || message);
       setFatal(
         res.error === "vault-not-mounted"
           ? "This vault isn't mounted on this machine."
           : res.error ?? "Couldn't start the agent."
       );
     }
-  }, [agent, sessionId, vaultId, docId, docPath, theme.workingWords, activeSelection, stick, signInLost]);
+  }, [agent, sessionId, vaultId, docId, docPath, theme.workingWords, activeSelection, stick, signInLost, endFirstRun]);
+
+  // What was asked on the first screen, sent from here. A moment later, so that
+  // a panel React mounts twice (in development) sends it once, from the one that stays.
+  const askWaiting = useFirstDocument((d) => d?.vaultId === vaultId && d.prompt !== null);
+  useEffect(() => {
+    if (!agent || !askWaiting) return;
+    const soon = setTimeout(() => {
+      const prompt = takeFirstAsk(vaultId);
+      if (prompt) void sendMessage(prompt, true);
+    }, 0);
+    return () => clearTimeout(soon);
+  }, [agent, askWaiting, vaultId, sendMessage]);
 
   /**
    * The composer's submit. While a run is in flight the message is QUEUED rather
@@ -464,11 +506,12 @@ export function AgentChatDock({
   const stop = useCallback(() => {
     agent?.chat.cancel(sessionId);
     runningRef.current = false;
+    endFirstRun();
     setRunning(false);
     // Stopping means stop. Anything typed ahead was queued behind a run the user
     // has just decided against, so sending it now would be the opposite of asked.
     setQueue([]);
-  }, [agent, sessionId]);
+  }, [agent, sessionId, endFirstRun]);
 
   // Refresh the history list (chats about THIS doc — the doc→sessions direction).
   const refreshSessions = useCallback(() => {
@@ -518,6 +561,9 @@ export function AgentChatDock({
   );
 
   const desktopReady = agent !== null;
+  // The first document is written and open: what to do next with it.
+  const firstDone = useFirstDocument((d) => d?.vaultId === vaultId && d.docId !== null && d.answered) && !running && !fatal;
+  const asks = firstDone ? turns.filter((t) => t.role === "user").length : 0;
   const Icon = theme.icon;
 
   return (
@@ -594,6 +640,8 @@ export function AgentChatDock({
             />
           ))}
           {fatal && <FailureNotice text={fatal} />}
+          {asks === 1 && <FirstChanges onPick={(change) => void sendMessage(change)} />}
+          {asks > 1 && <OtherAgents />}
           {agent && signedOut && (
             <div className="flex flex-col items-center gap-3 font-sans">
               {turns.length > 0 && <p className="text-center text-sm text-muted-foreground">Claude is signed out. Sign in to go on.</p>}

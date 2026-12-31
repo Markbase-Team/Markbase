@@ -26,6 +26,13 @@ import type { VaultMeta } from "./new-vault-modal";
 // last stop, since connecting an agent takes them out of Markbase. Inside an AI app's card (embed) none of it:
 // the person is in their agent already.
 //
+// Where an agent can chat here (the Mac app), all of that after the vault is one
+// step: "ask", the first screen (./first-ask), which ends when they ask, start an
+// empty page or open a document. The connect step then counts as seen: an agent
+// signed in on this Mac works at once, and the others are offered after its first
+// change. The "opener" question waits for the next launch, since it would come up
+// over the document being written.
+//
 // Where the person is lives here, for the life of the page, not in the shell's
 // state: the shell remounts (a route change, the empty state turning into the
 // full one, React's development double mount), and state held there would
@@ -45,6 +52,8 @@ let onboardingDecided = false;
 let connectSeenThisPage: boolean | null = null;
 /** This Mac has been told it was offered the "mount" step. */
 let mountOfferRecorded = false;
+/** The first screen came up on this page: nothing else is asked until a reload. */
+let askedHere = false;
 /** The first vault has been asked for. */
 let makingVault = false;
 const listeners = new Set<() => void>();
@@ -74,8 +83,10 @@ export function useInTour(): boolean {
 
 /** Show the connect step now, for whoever asked for it. Nothing when a step is showing already. */
 export function requestConnect(): void {
-  if (onboardingState) return;
-  setOnboarding({ steps: ["connect"], index: 0, afterFirstVault: false, opener: "skip" });
+  const up = onboardingState;
+  // The first screen is not in the way: it is there again afterwards.
+  if (up && up.steps[up.index] !== "ask") return;
+  setOnboarding({ steps: up ? ["connect", "ask"] : ["connect"], index: 0, afterFirstVault: false, opener: "skip" });
 }
 
 /** A fresh page, for tests: nothing decided, nothing seen, nothing open. */
@@ -85,6 +96,7 @@ export function resetOnboardingForTests(): void {
   connectSeenThisPage = null;
   mountOfferRecorded = false;
   makingVault = false;
+  askedHere = false;
   listeners.clear();
 }
 
@@ -97,14 +109,19 @@ export function planOnboarding(input: {
   mountChoices: number;
   /** Desktop only; "skip" in a browser. */
   opener: DefaultOpenerStatus;
+  /** An agent can chat beside the documents here. */
+  agentHere: boolean;
+  /** Only documents shared with them, and no vault of their own for an agent to write in. */
+  onlyShared: boolean;
 }): OnboardingStep[] {
+  const offerMount =
+    input.machine !== null && !input.machine.offered && input.machine.mountedCount === 0 && input.mountChoices > 0;
+  if (input.agentHere && !input.connectSeen && !input.onlyShared) return [...(input.noVaults ? (["create"] as const) : offerMount ? (["mount"] as const) : []), "ask"];
   const connect: OnboardingStep[] = input.connectSeen ? [] : ["tour", "dream", "agents", "connect"];
   const opener: OnboardingStep[] = input.opener === "skip" ? [] : ["opener"];
   // On the website there is nothing to ask about a first vault. One who has been
   // here before and has none deleted it, and is asked.
   if (input.noVaults) return [input.machine === null && !input.connectSeen ? "vault" : "create", ...opener, ...connect];
-  const offerMount =
-    input.machine !== null && !input.machine.offered && input.machine.mountedCount === 0 && input.mountChoices > 0;
   return [...(offerMount ? (["mount"] as const) : []), ...opener, ...connect];
 }
 
@@ -116,6 +133,7 @@ export function useOnboardingFlow({
   sharedExists,
   embed,
   isDesktop,
+  agentHere,
   addCreatedVault,
   userId,
   tourDoc,
@@ -130,6 +148,8 @@ export function useOnboardingFlow({
   sharedExists: boolean;
   embed: boolean;
   isDesktop: boolean;
+  /** An agent can chat beside the documents here (the agent port). */
+  agentHere: boolean;
   /** Put a vault made in the create step into the shell's list. */
   addCreatedVault: (vault: VaultMeta) => void;
   userId: string | null;
@@ -148,6 +168,9 @@ export function useOnboardingFlow({
   /** The step about dreams is up, for the shell to show; `nextStep` once it is over. */
   dreamStep: boolean;
   nextStep: () => void;
+  /** The first screen is up, for the workspace to show; `endAsk` once they have answered it. */
+  askStep: boolean;
+  endAsk: () => void;
   /** The onboarding modal and the menu's vault picker, for the shell to render. */
   dialogs: ReactNode;
   /** For the "New vault" dialog: a vault made there brings the connect step. */
@@ -233,31 +256,45 @@ export function useOnboardingFlow({
       machine: vaultsPort && machine ? { mountedCount: machine.mounted.size, offered: machine.offered } : null,
       mountChoices: mountChoices.length,
       opener: openerStatus,
+      agentHere,
+      onlyShared: vaults.length === 0 && sharedExists,
     });
     if (steps.length > 0) setOnboarding({ steps, index: 0, afterFirstVault: noVaults, opener: openerStatus });
     setSettled(true);
-  }, [embed, loadingVaults, connectSeen, machine, noVaults, mountChoices.length, vaultsPort, defaultOpenerPort, opener]);
+  }, [embed, loadingVaults, connectSeen, machine, noVaults, mountChoices.length, vaultsPort, defaultOpenerPort, opener, agentHere, vaults.length, sharedExists]);
+
+  const recordConnectSeen = useCallback(() => {
+    if (connectSeenThisPage === true) return;
+    connectSeenThisPage = true;
+    setConnectSeen(true);
+    void api.json("/api/v1/me/connect-modal", { method: "POST" }).catch(() => {});
+  }, []);
 
   // Recorded as each step comes up, not as it closes: seen is seen, however
   // it ends. The opener step is the exception, recorded by its answer
   // (OpenerStep): someone who quit the app in front of it has not said no.
   useEffect(() => {
-    if (step === "connect" && connectSeenThisPage !== true) {
-      connectSeenThisPage = true;
-      setConnectSeen(true);
-      void api.json("/api/v1/me/connect-modal", { method: "POST" }).catch(() => {});
-    }
+    if (step === "connect") recordConnectSeen();
+    if (step === "ask") askedHere = true;
     if (step === "mount" && !mountOfferRecorded && vaultsPort) {
       mountOfferRecorded = true;
       void vaultsPort.markFirstMountOffered().catch(() => {});
     }
-  }, [step, vaultsPort]);
+  }, [step, vaultsPort, recordConnectSeen]);
 
   const next = useCallback(() => {
     const o = onboardingState;
     if (!o) return;
     setOnboarding(o.index + 1 < o.steps.length ? { ...o, index: o.index + 1 } : null);
   }, []);
+
+  // Recorded as it ends, not as it comes up: someone who quit in front of it
+  // has not started yet, and gets it again.
+  const endAsk = useCallback(() => {
+    if (onboardingState?.steps[onboardingState.index] !== "ask") return;
+    recordConnectSeen();
+    next();
+  }, [next, recordConnectSeen]);
 
   // The vault a new account on the website gets. If it cannot be made, they are
   // asked to make it, where what went wrong can be said.
@@ -291,10 +328,10 @@ export function useOnboardingFlow({
     (vault: VaultMeta) => {
       addCreatedVault(vault);
       if (connectSeenThisPage === false && !embed && !onboardingState) {
-        setOnboarding({ steps: ["dream", "connect"], index: 0, afterFirstVault: true, opener: "skip" });
+        setOnboarding({ steps: agentHere ? ["ask"] : ["dream", "connect"], index: 0, afterFirstVault: true, opener: "skip" });
       }
     },
-    [addCreatedVault, embed]
+    [addCreatedVault, embed, agentHere]
   );
 
   // The app menu's "Mount a Vault…" (desktop): the vault picker, for the
@@ -342,5 +379,5 @@ export function useOnboardingFlow({
   );
 
   const settingUp = !embed && noVaults && vaultsPort === null && (step === "vault" || (!onboardingDecided && connectSeen === null));
-  return { dialogs, onCreatedVault, settingUp, settled: settled && onboarding === null, dreamStep: step === "dream", nextStep: next };
+  return { dialogs, onCreatedVault, settingUp, settled: settled && onboarding === null && !askedHere, dreamStep: step === "dream", nextStep: next, askStep: step === "ask", endAsk };
 }
