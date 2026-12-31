@@ -23,8 +23,11 @@ vi.mock("../../src/ui/onboarding-tour", () => ({
 vi.mock("../../src/funnels", () => ({ docsFunnel: { track: () => {} } }));
 vi.mock("../../src/ui/embed-mode", () => ({ useEmbedMode: () => false }));
 
-const { planOnboarding, requestConnect, resetOnboardingForTests, useOnboardingFlow } = await import("../../src/ui/onboarding-flow");
+const { planOnboarding: plan, requestConnect, resetOnboardingForTests, useOnboardingFlow } = await import("../../src/ui/onboarding-flow");
 const { SHARED_SCOPE } = await import("../../src/ui/scope");
+type PlanInput = Parameters<typeof plan>[0];
+/** Where no agent can chat, and the account has vaults of its own to work in, unless a test says so. */
+const planOnboarding = (input: Omit<PlanInput, "agentHere" | "onlyShared"> & Partial<PlanInput>) => plan({ agentHere: false, onlyShared: false, ...input });
 
 /** What asking for the first vault answers; null fails. */
 let firstVault: VaultMeta | null = null;
@@ -60,11 +63,12 @@ function Harness(props: {
   loadingVaults?: boolean;
   sharedExists?: boolean;
   embed?: boolean;
+  agentHere?: boolean;
   addCreatedVault?: (v: VaultMeta) => void;
   tourDoc?: { id: string; title: string } | null;
   openTourDoc?: (doc: { id: string }) => void;
 }) {
-  const { dialogs, onCreatedVault, settingUp, settled, dreamStep, nextStep } = useOnboardingFlow({
+  const { dialogs, onCreatedVault, settingUp, settled, dreamStep, nextStep, askStep, endAsk } = useOnboardingFlow({
     vaultsPort: props.vaultsPort,
     defaultOpenerPort: props.defaultOpenerPort ?? null,
     vaults: props.vaults,
@@ -72,6 +76,7 @@ function Harness(props: {
     sharedExists: props.sharedExists ?? false,
     embed: props.embed ?? false,
     isDesktop: props.vaultsPort !== null,
+    agentHere: props.agentHere ?? false,
     addCreatedVault: props.addCreatedVault ?? (() => {}),
     userId: "u1",
     // An account whose vault has no tour document in it, unless a test says so.
@@ -86,6 +91,7 @@ function Harness(props: {
       </button>
       {settingUp && <p>setting up</p>}
       {settled && <p>settled</p>}
+      {askStep && <button type="button" onClick={endAsk}>what are you working on</button>}
       <DreamStep up={dreamStep} onDone={nextStep} />
       {dialogs}
     </>
@@ -132,6 +138,18 @@ describe("planOnboarding", () => {
     expect(planOnboarding({ noVaults: false, connectSeen: true, machine: mac, mountChoices: 0, opener: "already" })).toEqual(["opener"]);
     expect(planOnboarding({ noVaults: false, connectSeen: false, machine: { mountedCount: 0, offered: false }, mountChoices: 1, opener: "ask" })).toEqual(["mount", "opener", "tour", "dream", "agents", "connect"]);
     expect(planOnboarding({ noVaults: false, connectSeen: true, machine: mac, mountChoices: 0, opener: "skip" })).toEqual([]);
+  });
+
+  it("asks what they are working on instead of all that, where an agent can chat", () => {
+    const mac = { mountedCount: 0, offered: false };
+    const base = { connectSeen: false, machine: mac, mountChoices: 0, opener: "ask" as const, agentHere: true };
+    expect(planOnboarding({ ...base, noVaults: true })).toEqual(["create", "ask"]);
+    expect(planOnboarding({ ...base, noVaults: false, mountChoices: 1 })).toEqual(["mount", "ask"]);
+    expect(planOnboarding({ ...base, noVaults: false, machine: { mountedCount: 1, offered: true } })).toEqual(["ask"]);
+    // They have been through it, on this device or another.
+    expect(planOnboarding({ ...base, noVaults: false, connectSeen: true, machine: { mountedCount: 1, offered: true } })).toEqual(["opener"]);
+    // No vault of theirs for an agent to write in.
+    expect(planOnboarding({ ...base, noVaults: false, onlyShared: true })).toEqual(["opener", "tour", "dream", "agents", "connect"]);
   });
 
   it("offers a mount only on a Mac never offered, with nothing here and something to put here", () => {
@@ -444,5 +462,33 @@ describe("useOnboardingFlow on a Mac", () => {
     await act(async () => request());
     expect(await screen.findByText("Keep your documents as files on this Mac")).toBeTruthy();
     expect(screen.getAllByRole("radio")).toHaveLength(2);
+  });
+});
+
+describe("the first screen", () => {
+  const mounted = () => fakeVaultsPort({ mounted: vi.fn(async () => [{ vaultId: "v1", dir: "/Users/me/Markbase/Work" }]), firstMountOffered: vi.fn(async () => true) });
+  const seen = () => json.mock.calls.filter(([path]) => path === "/api/v1/me/connect-modal").length;
+
+  it("counts as the connect step once it is answered, not before, and nothing else is asked on this page", async () => {
+    profile(false);
+    show({ vaultsPort: mounted(), defaultOpenerPort: fakeDefaultOpenerPort(), vaults: [work], agentHere: true });
+    const ask = await screen.findByText("what are you working on");
+    expect(seen()).toBe(0);
+    fireEvent.click(ask);
+    await waitFor(() => expect(seen()).toBe(1));
+    expect(screen.queryByText("what are you working on")).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    // A dream is not offered over the document being written.
+    expect(screen.queryByText("settled")).toBeNull();
+  });
+
+  it("lets someone connect an agent from it, and is there again afterwards", async () => {
+    profile(false);
+    show({ vaultsPort: mounted(), vaults: [work], agentHere: true });
+    await screen.findByText("what are you working on");
+    act(() => requestConnect());
+    await connectAnAgent();
+    expect(await screen.findByText("what are you working on")).toBeTruthy();
+    expect(seen()).toBe(1);
   });
 });

@@ -10,6 +10,8 @@ type ToolUseSnapshot = {
   name: string;
   input: Record<string, unknown>;
   partialJson: string;
+  /** How much of a half-written file the last report carried. */
+  reported: number;
 };
 
 type ToolUseFields = {
@@ -27,6 +29,16 @@ export interface TransformStreamState {
 }
 
 const MAIN_AGENT_STREAM = '__main__';
+
+/**
+ * The one input shown while it is still being written: a file's text (Write).
+ * The rest wait until they are whole, since half a path or half a command
+ * names something else.
+ */
+const SHOWN_UNFINISHED = 'content';
+/** A half-written file is reported again once it has grown this much, so a long one is not sent whole for every word. */
+const MIN_GROWTH = 24;
+const MIN_GROWTH_SHARE = 0.01;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value);
@@ -51,6 +63,14 @@ function findClosingTokenIndex(tokens: JsonToken[], value: string): number {
     }
   }
   return -1;
+}
+
+/** The string that starts here is the value of SHOWN_UNFINISHED, at the top level. */
+function isUnfinishedShown(tokens: JsonToken[]): boolean {
+  const key = tokens[tokens.length - 2];
+  const open = tokens.filter((t) => t.value === '{' && t.type === 'brace').length;
+  const closed = tokens.filter((t) => t.value === '}' && t.type === 'brace').length;
+  return tokens[tokens.length - 1]?.type === 'separator' && key?.type === 'string' && key.value === SHOWN_UNFINISHED && open - closed === 1;
 }
 
 function tokenizePartialJson(input: string): JsonToken[] {
@@ -119,8 +139,9 @@ function tokenizePartialJson(input: string): JsonToken[] {
       }
 
       index += 1;
-      if (!isDanglingString) {
-        tokens.push({ type: 'string', value });
+      if (!isDanglingString || isUnfinishedShown(tokens)) {
+        // Cut inside a \u escape, the text ends before it.
+        tokens.push({ type: 'string', value: isDanglingString ? value.replace(/\\u[0-9a-fA-F]{0,3}$/, '') : value });
       }
       continue;
     }
@@ -275,6 +296,7 @@ export function createTransformStreamState(): TransformStreamState {
         ...toolUse,
         input: { ...toolUse.input },
         partialJson: '',
+        reported: 0,
       });
     },
     applyInputJsonDelta(parentToolUseId, index, partialJson) {
@@ -293,6 +315,16 @@ export function createTransformStreamState(): TransformStreamState {
         ...snapshot.input,
         ...parsedInput,
       };
+
+      const text = snapshot.input[SHOWN_UNFINISHED];
+      if (typeof text === 'string') {
+        const grown = text.length - snapshot.reported;
+        const whole = snapshot.partialJson.trimEnd().endsWith('}');
+        if (!whole && grown < Math.max(MIN_GROWTH, text.length * MIN_GROWTH_SHARE)) {
+          return null;
+        }
+        snapshot.reported = text.length;
+      }
 
       return {
         id: snapshot.id,

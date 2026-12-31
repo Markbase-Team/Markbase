@@ -76,11 +76,13 @@ const BY_JESSIE = "# Note\n\nwritten by Claude\n\nand Jessie\n";
 const BY_CODEX = "# Note\n\nwritten by Claude\n\nand Jessie\n\nand Codex\n";
 
 describe("VaultSync agent credit", () => {
-  it("credits a version to the agent that wrote the file", async () => {
+  it("credits a version to the agent that wrote the file, as soon as it lands", async () => {
     const { vs, fs } = await open(creditFrom({ [BY_CLAUDE]: "claude" }));
     edit(vs, fs, BY_CLAUDE);
 
-    expect(vs.maybeCheckpoint(settled())).toBe(true);
+    // Not two quiet minutes later: whoever has the page open sees whose it is.
+    expect(listVersions(vs.doc)).toHaveLength(2);
+    expect(vs.maybeCheckpoint(settled())).toBe(false);
     const v = listVersions(vs.doc)[1];
     expect(v).toMatchObject({ author: "Jessie", agents: ["claude"] });
     expect(v.mixed).toBeUndefined();

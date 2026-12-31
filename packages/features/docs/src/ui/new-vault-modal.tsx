@@ -139,10 +139,10 @@ export function NewVaultForm({
   const { vaults } = useDocsPorts();
   const isDesktop = vaults !== null;
   // The first vault arrives named, so the folder row can show where it goes
-  // (~/Markbase/First Vault) and Create works at once; the text is selected on
+  // (~/Markbase/My Vault) and Create works at once; the text is selected on
   // focus, so typing replaces it. Later vaults start blank — a person with one
   // vault knows what the next one is for.
-  const FIRST_VAULT_NAME = "First Vault";
+  const FIRST_VAULT_NAME = "My Vault";
   const [name, setName] = useState(isFirstVault ? FIRST_VAULT_NAME : "");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);

@@ -21,7 +21,7 @@
 // scripts/changed-coverage.mjs with the unit-test reports. Three runs, each in
 // a throwaway HOME / MARKBASE_HOME / user-data folder, so the installed app,
 // ~/Markbase and the real settings are never touched:
-//   1. a new account on a new Mac: create a vault and connect in the window,
+//   1. a new account on a new Mac: create a vault, start with an empty page, connect,
 //      mount a second vault from the app menu, every external-link route,
 //      the tray menu, then quit;
 //   2. the same account on another new Mac: the "keep a vault as files" step;
@@ -230,14 +230,17 @@ try {
   let run = await launch(mac1, covDir, { failSweep: true });
   let app = await signIn(run, email, password);
   await waitDialog(app, "Create your first vault");
-  check((await app.evaluate(dialogText)).includes("Step 1 of 2"), "a new account starts at step 1 of 2");
   await app.evaluate(click("Create vault"));
-  await waitDialog(app, "Connect an agent");
-  check(readdirSync(join(mac1.home, "Markbase")).includes("First Vault"), "the first vault got ~/Markbase/First Vault");
-  check((await app.evaluate(dialogText)).includes(`${APP_URL}/mcp`) === false, "no MCP footer in onboarding");
-  await app.evaluate(`[...document.querySelectorAll("[role=dialog] button")].find((b) => b.innerText.startsWith("Cursor")).click()`);
+  await until("the first screen", () => app.evaluate(`document.body.innerText.includes("What are you working on?")`));
+  check(readdirSync(join(mac1.home, "Markbase")).includes("My Vault"), "the first vault got ~/Markbase/My Vault");
+  await app.evaluate(`[...document.querySelectorAll("button")].find((b) => b.innerText === "Start with an empty page").click()`);
+  await until("the empty page", () => app.evaluate(`!!document.querySelector(".ProseMirror")`));
+  await app.evaluate(`document.querySelector('a[href$="/dashboard/documents/connections"]').click()`);
+  await until("Connections", () => app.evaluate(`!!document.querySelector('[aria-label="Connect Cursor"]')`));
+  await app.evaluate(`document.querySelector('[aria-label="Connect Cursor"]').click()`);
+  await until("Cursor's steps", () => app.evaluate(`!!document.querySelector("[role=dialog]")`));
+  await app.evaluate(`[...document.querySelectorAll("[role=dialog] button, [role=dialog] a")].find((b) => /cursor/i.test(b.innerText)).click()`);
   await until("Cursor's link handed to macOS", () => run.main.evaluate(`globalThis.__e2e.opened.some((u) => u.startsWith("cursor://"))`));
-  await app.evaluate(click("Not now"));
 
   // The opener step: a development build has nothing to offer (it is not the
   // app macOS knows), and the record of the step's answer is this Mac's.
@@ -261,7 +264,7 @@ try {
   check((await app.evaluate(`fetch("markbase://app/nope.html").then((r) => r.status)`)) === 404, "a missing page is a 404");
 
   // The folder picker on its own: a folder another vault holds is refused, in words.
-  await run.main.evaluate(`globalThis.__e2e.picks.push(${JSON.stringify(join(mac1.home, "Markbase", "First Vault"))})`);
+  await run.main.evaluate(`globalThis.__e2e.picks.push(${JSON.stringify(join(mac1.home, "Markbase", "My Vault"))})`);
   const refused = await app.evaluate(`window.markbase.vaults.chooseFolder("Other", false)`);
   check(typeof refused?.refused === "string" && refused.refused.length > 0, "a taken folder is refused with a reason");
   await run.main.evaluate(`globalThis.__e2e.picks.push(${JSON.stringify(join(mac1.home, "Elsewhere"))})`);
@@ -278,7 +281,7 @@ try {
   await app.evaluate(`location.reload()`);
   app.close();
   app = await run.page("markbase://app/dashboard");
-  await until("the vault list", () => app.evaluate(`document.body.innerText.includes("First Vault")`));
+  await until("the vault list", () => app.evaluate(`document.body.innerText.includes("My Vault")`));
   await run.main.evaluate(`(() => {
     const { Menu } = process.mainModule.require("electron");
     const vaults = Menu.getApplicationMenu().items.find((i) => i.label === "Vaults");

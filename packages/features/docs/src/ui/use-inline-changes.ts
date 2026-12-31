@@ -16,6 +16,8 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { changesFor, type ChangeTouch, type InlineChanges, type Revision, type TimelineWithChanges } from "@markbase/shared/docs";
 import type { ChangeMarks, LoadHistory } from "./doc-inline-changes";
 import { useDocFetch } from "./doc-client";
+import { docCrdtPool } from "./doc-crdt-pool";
+import { useDocsPorts } from "./ports";
 import type { LiveRevisions } from "./use-live-revisions";
 
 const SHOWN_KEY = "markbase:changes-shown";
@@ -107,6 +109,7 @@ export function useInlineChanges(
   live: LiveRevisions | null = null,
 ): InlineChangesView {
   const docFetch = useDocFetch();
+  const ports = useDocsPorts();
   const [shown, setShownState] = useState(() => readStorage(SHOWN_KEY) !== "off");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -157,10 +160,11 @@ export function useInlineChanges(
         setError("Couldn't reach Markbase. Try again.");
       } finally {
         setBusy(false);
-        await refresh();
+        // The marks are worked out from the open document, so it is what must hear of it.
+        await Promise.all([docCrdtPool(ports).editMade(docId), refresh()]);
       }
     },
-    [docFetch, docId, refresh],
+    [docFetch, docId, ports, refresh],
   );
 
   const review = useCallback(
