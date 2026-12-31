@@ -20,3 +20,4 @@ export * from "./changes";
 export * from "./linked-docs";
 export * from "./trash";
 export { readTurfWarEndpoint, takeTurfNameEndpoint, watchTurfWarEndpoint } from "./turf-war";
+export { askClaudeEndpoint, claudeChatEndpoint, claudeEndpoint, claudeToolEndpoint, stopClaudeEndpoint } from "./hosted-agent";

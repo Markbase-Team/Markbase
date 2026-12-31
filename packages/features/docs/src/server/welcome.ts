@@ -1,5 +1,5 @@
-import { TOUR_DOC_PATH, TOUR_FAQ_TITLE, TOUR_LINK_LINE, TOUR_OUTDATED_LINE, editsAfter, getMarkdown, setMarkdown } from "@markbase/shared/docs";
-import type { Actor } from "./auth";
+import { HOSTED_AGENT_NAME, HOSTED_AGENT_OWNER, TOUR_DOC_PATH, TOUR_FAQ_TITLE, TOUR_LINK_LINE, TOUR_OUTDATED_LINE, editsAfter, getMarkdown, setMarkdown } from "@markbase/shared/docs";
+import type { Actor, SignedInActor } from "./auth";
 import { createComment } from "./comments";
 import { openConflictBetween } from "./conflicts";
 import { editDocCrdt, readDocCrdt } from "./doc-crdt";
@@ -11,8 +11,8 @@ import { showAgent } from "./show-agent";
  * account, the way any agent is "someone's agent".
  */
 const markbase = (userId: string): Actor => ({ kind: "agent", userId, name: "Markbase" });
-/** The agent whose edits and comment they arrive with, shown as "Markbase's Claude". */
-const markbaseClaude = (userId: string): Actor => ({ kind: "agent", userId, name: "Markbase's Claude", agent: { owner: "Markbase", tool: "claude" } });
+/** Markbase's own agent on an account: whose edits and comment they arrive with, and who the hosted agent works as (hosted-tools.ts). */
+export const markbaseClaude = (userId: string): SignedInActor => ({ kind: "agent", userId, name: HOSTED_AGENT_NAME, agent: { owner: HOSTED_AGENT_OWNER, tool: "claude" } });
 
 // The documents a new account's first vault arrives with: one that shows what
 // an agent does to a document, and a second for it to link to and disagree

@@ -225,6 +225,7 @@ export {
   type WholeEdit,
 } from "./live-writers";
 export * from "./turf-war";
+export * from "./hosted-agent";
 export {
   addAgentReads,
   mergeAgentReads,

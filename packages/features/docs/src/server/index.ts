@@ -199,3 +199,5 @@ export { dreamPrice, markdreamConfigured } from "./markdream";
 export { isTurfWar, turfWarDoc } from "./turf-war-page";
 export { takeBackTurf, takeTurfSquare, turfBotMove, turfWarFor, writeTurfEntry, type TurfMove, type TurfWarState } from "./turf-war";
 export { nameTurfOwner, TurfRefused, turfTeams } from "./turf-war-names";
+export { askHostedAgent, hasHostedAgent, hostedAllowance, hostedTranscript, hostedWorkerOf, listHostedChats, noteHostedChatDoc, stopHostedAgent, type HostedStart } from "./hosted-agent";
+export { hostedDoc, runHostedTool } from "./hosted-tools";

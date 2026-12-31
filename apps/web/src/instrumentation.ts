@@ -29,6 +29,10 @@ export async function register() {
   const { setFailureReporter } = await import("@markbase/shared/failure");
   const { sentryReporter } = await import("@/lib/sentry");
   setFailureReporter(sentryReporter(process.env.SENTRY_DSN));
+  // What goes on once its response has ended, such as an answer whose reader closed the page.
+  const { setAfterResponse } = await import("@markbase/server/after-response");
+  const { afterResponse } = await import("@/lib/after-response");
+  setAfterResponse(afterResponse);
   const url = process.env.APP_URL?.replace(/\/+$/, "") ?? `http://localhost:${process.env.PORT ?? 3000}`;
   if (url === DEFAULT_APP_URL) return;
   // Imported here, not at the top: the module brings in the Supabase client,
