@@ -45,7 +45,7 @@ import { useLiveRevisions } from "./use-live-revisions";
 import { useInlineChanges, type ReviewWay } from "./use-inline-changes";
 import { usePanelOverlay } from "./use-panel-overlay";
 import type { PanelTab } from "./panel-tabs";
-import { AgentChatDock } from "./agent-chat-dock";
+import { AgentPanel } from "./agent-panel";
 import { DocActionSet } from "./doc-action-set";
 import { LocalForkBanner } from "./local-fork-banner";
 import { invalidateDocLists } from "./doc-list-fetch";
@@ -708,12 +708,11 @@ export function DocView({
                 // overflow container; `-ml-4` negates the aside's padding so it
                 // fills the panel like its own section.
                 <div className="-ml-4 min-h-0 flex-1">
-                  <AgentChatDock
+                  <AgentPanel
                     embedded
                     vaultId={vaultId}
                     docId={docId}
                     docPath={docPath ?? undefined}
-                    agentId="claude-code"
                     agentName="Claude Code"
                     selection={panelSelection}
                     onOpenFile={onOpenWikiLink ? openAgentFile : undefined}

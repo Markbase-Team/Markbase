@@ -33,7 +33,7 @@ import { docCrdtPool } from "./doc-crdt-pool";
 import { useDocsPorts } from "./ports";
 import { DEFAULT_PANEL_WIDTH, savedPanelWidth, startPanelDrag } from "./panel-width";
 import { useClientValue } from "./client-value";
-import { AgentChatDock } from "./agent-chat-dock";
+import { AgentPanel } from "./agent-panel";
 import { FirstAsk, FirstChangeInView, FirstDraft } from "./first-ask";
 import { askForDocument, dropFirstDocument, fileTitle, useFirstDocument } from "./first-document";
 import { CONNECTIONS_TAB, DEVELOPER_TAB, specialTitle, WEBHOOKS_TAB } from "./special-tabs";
@@ -276,13 +276,12 @@ export function DocsWorkspace({
         aria-label="Resize panel"
         className="absolute inset-y-0 left-0 z-20 w-2 -translate-x-1/2 cursor-col-resize transition-colors hover:bg-foreground/15"
       />
-      <AgentChatDock
+      <AgentPanel
         key={agentVault}
         embedded
         vaultId={agentVault}
         docId={activeId ?? undefined}
         docPath={data?.path ?? undefined}
-        agentId="claude-code"
         agentName="Claude Code"
         selection={agentSel && agentSel.docId === activeId ? agentSel.sel : null}
         onOpenFile={onOpenWikiLink ? openAgentFile : undefined}
