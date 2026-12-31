@@ -87,6 +87,11 @@ describe("sendGaEvent", () => {
     expect(sent().body.events).toEqual([{ name: "ping", params: { engagement_time_msec: 1 } }]);
   });
 
+  it("names no account for a visitor without one", async () => {
+    await sendGaEvent(gaVisitor(jar({ _ga: "GA1.1.111.222" }), null), "ping");
+    expect(sent().body).toEqual({ client_id: "111.222", events: [{ name: "ping", params: { engagement_time_msec: 1 } }] });
+  });
+
   it("does nothing without GA_API_SECRET (the dev server, a self-hosted copy)", async () => {
     vi.stubEnv("GA_API_SECRET", "  ");
     await sendGaEvent({ clientId: "1.2", sessionId: null, userId: "u" }, "sign_up");
