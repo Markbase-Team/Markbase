@@ -67,15 +67,16 @@
 .band{background:var(--primary);text-align:center;padding:10px 10px 16px}
 .band .slot{margin:0 auto 10px}
 .band h1{font-size:clamp(36px,11.6vw,58px);line-height:.98;margin:0;font-weight:800;text-wrap:balance}
-.screen .portrait{flex:1;min-height:190px;display:flex;flex-direction:column;padding-top:14px}
+.screen .portrait{flex:1 0 150px;display:flex;flex-direction:column;padding-top:14px}
 .shared .name{font-size:clamp(30px,8.6vw,42px);line-height:1.05;margin:0 12px 6px}
-.screen .face{flex:1;height:0;min-height:0}
+.screen .face{flex:1 1 0px;height:0;min-height:0;contain:size}
 .screen .foot{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .address{font-size:15px;font-weight:800}
 .screen .text{padding:16px 20px 6px}
 .screen .talk{margin-bottom:14px}
 .screen .nums{margin-bottom:4px}
 .screen .nums dd{font-size:38px}
+@media(max-height:680px){.screen .talk dd{font-size:18px}.screen .nums dd{font-size:30px}.band h1{font-size:clamp(32px,10vw,58px)}.screen .talk{margin-bottom:8px}}
 .seen{list-style:none;margin:6px 0 14px;padding:0;display:grid;gap:6px}
 .seen li{background:var(--primary);border-radius:10px;padding:7px 12px;font-weight:600;line-height:1.25}
 @media(min-width:820px){
