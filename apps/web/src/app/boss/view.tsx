@@ -3,6 +3,7 @@ import localFont from "next/font/local";
 import Link from "next/link";
 import { BOSS_DETAILS, BOSS_TYPES, QUESTION, bossImage, bossPost, bossPrompt, bossRarity, bossReasons, bossTalk, shortBossPrompt, type BossResult } from "@/lib/boss";
 import { CHAT_AIS, CODING_AGENTS } from "@/lib/boss-agents";
+import { isMine } from "@/lib/boss-tracking";
 import { instanceUrl } from "@/lib/instance-url";
 import { SITE_HEADLINE, pageMetadata } from "@/lib/seo";
 import { BossBadge } from "./badge";
@@ -36,8 +37,11 @@ export async function BossView({ shared, path = "/boss" }: { shared: BossResult 
   const details = BOSS_DETAILS[result.type];
   const link = `${site}${path}`;
   const prompt = bossPrompt(site);
+  const mine = await isMine();
+  /** What a button is called in the reports, or nothing when this browser is not counted. */
+  const counts = (name: string) => (mine ? undefined : name);
   const openAi = (ai: (typeof CHAT_AIS)[number]) => (
-    <CopyAndOpen key={ai.name} text={prompt} href={ai.href} className={`${styles.button} ${styles.small}`}>{ai.name}</CopyAndOpen>
+    <CopyAndOpen key={ai.name} text={prompt} href={ai.href} counts={counts(ai.name)} className={`${styles.button} ${styles.small}`}>{ai.name}</CopyAndOpen>
   );
   const yours = (
     <section className={styles.yours}>
@@ -53,15 +57,15 @@ export async function BossView({ shared, path = "/boss" }: { shared: BossResult 
       <div className={styles.ais}>
         {CHAT_AIS.map(openAi)}
         {CODING_AGENTS.map((agent) => (
-          <Copy key={agent} text={prompt} className={`${styles.button} ${styles.small}`}>{agent}</Copy>
+          <Copy key={agent} text={prompt} counts={counts(agent)} className={`${styles.button} ${styles.small}`}>{agent}</Copy>
         ))}
-        <Copy text={prompt} className={`${styles.button} ${styles.small} ${styles.any}`}>Any other AI or agent</Copy>
+        <Copy text={prompt} counts={counts("any other")} className={`${styles.button} ${styles.small} ${styles.any}`}>Any other AI or agent</Copy>
       </div>
       <details>
         <summary>A shorter way</summary>
         <p>If your AI can open web pages, this line is enough:</p>
         <p className={styles.line}>{shortBossPrompt(site)}</p>
-        <Copy text={shortBossPrompt(site)} className={styles.button}>Copy the short line</Copy>
+        <Copy text={shortBossPrompt(site)} counts={counts("short line")} className={styles.button}>Copy the short line</Copy>
       </details>
       <details>
         <summary>Read the prompt first</summary>
@@ -91,6 +95,9 @@ export async function BossView({ shared, path = "/boss" }: { shared: BossResult 
   const footer = (
     <footer>
       <p><Link href="/">Markbase</Link>: {SITE_HEADLINE}.</p>
+      {/* Not a Link: Next would fetch the address ahead of a press, and that alone counts this browser again. */}
+      {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+      {mine && <p>Runs in this browser are not counted. <a href="/boss/mine?off=1">Count them</a></p>}
     </footer>
   );
 
@@ -101,7 +108,7 @@ export async function BossView({ shared, path = "/boss" }: { shared: BossResult 
       <div className={`${styles.page} ${gabarito.className}`}>
         <main className={styles.shared}>
           <section className={styles.screen} aria-label="Badge"><BossBadge result={shared} screen={`${site.replace(/^https?:\/\//, "")}/boss/prompt`} /></section>
-          <Copy text={prompt} className={`${styles.button} ${styles.go}`}>Get yours: copy the prompt</Copy>
+          <Copy text={prompt} counts={counts("shared badge")} className={`${styles.button} ${styles.go}`}>Get yours: copy the prompt</Copy>
           <section className={styles.actions} aria-label="Share this badge">
             <span>Is this you? Markbase made this link for your badge:</span>
             <p className={styles.line}>{link.replace(/^https?:\/\//, "")}</p>
@@ -130,14 +137,14 @@ export async function BossView({ shared, path = "/boss" }: { shared: BossResult 
               <img src="/markbase-logo.png" alt="" width={28} height={28} />
               Markbase
             </Link>
-            <Copy text={prompt} className={`${styles.button} ${styles.small}`}>Copy the prompt</Copy>
+            <Copy text={prompt} counts={counts("top bar")} className={`${styles.button} ${styles.small}`}>Copy the prompt</Copy>
           </div>
           <h1>{QUESTION}</h1>
         </header>
 
         <section className={styles.badge} aria-label="Sample badge">
           <BossBadge result={result} />
-          <Copy text={prompt} className={`${styles.button} ${styles.go} ${styles.first}`}>Copy the prompt</Copy>
+          <Copy text={prompt} counts={counts("sample badge")} className={`${styles.button} ${styles.go} ${styles.first}`}>Copy the prompt</Copy>
           <p className={styles.note}>Paste it into any AI or agent. You get your own badge and link.</p>
           <p className={styles.note}>This one is a sample. Yours comes from your AI.</p>
         </section>

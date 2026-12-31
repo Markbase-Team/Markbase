@@ -32,7 +32,8 @@ export interface CookieReader {
 export interface GaVisitor {
   clientId: string;
   sessionId: string | null;
-  userId: string;
+  /** Null for a visitor with no account. */
+  userId: string | null;
 }
 
 /** The visitor id in a `_ga` cookie (`GA1.1.<random>.<seconds>`), or null. */
@@ -55,8 +56,8 @@ function madeUpClientId(now: Date): string {
   return `${randomInt(1, 2 ** 31 - 1)}.${Math.floor(now.getTime() / 1000)}`;
 }
 
-/** The GA visitor behind a request, for the account `userId`. */
-export function gaVisitor(cookies: CookieReader, userId: string, now: Date = new Date()): GaVisitor {
+/** The GA visitor behind a request, for the account `userId`, or null when there is none. */
+export function gaVisitor(cookies: CookieReader, userId: string | null, now: Date = new Date()): GaVisitor {
   const stream = GA_MEASUREMENT_ID.replace(/^G-/, "");
   return {
     clientId: clientIdFromCookie(cookies.get("_ga")?.value) ?? madeUpClientId(now),
@@ -77,7 +78,7 @@ export async function sendGaEvent(visitor: GaVisitor, name: string, params: Reco
     await fetch(url, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ client_id: visitor.clientId, user_id: visitor.userId, events: [{ name, params: eventParams }] }),
+      body: JSON.stringify({ client_id: visitor.clientId, ...(visitor.userId ? { user_id: visitor.userId } : {}), events: [{ name, params: eventParams }] }),
       signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
     });
   } catch (error) {
