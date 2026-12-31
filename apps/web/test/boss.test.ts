@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BOSS_TYPES, ACHIEVEMENTS, BOSS_SIGNS, bossReasons, bossImage, bossNumbers, bossLongPath, bossPrompt, bossTalk, quoteOf, readBoss, shortBossPrompt } from "@/lib/boss";
+import { bossPost, BOSS_TYPES, ACHIEVEMENTS, BOSS_SIGNS, bossReasons, bossImage, bossNumbers, bossLongPath, bossPrompt, bossTalk, quoteOf, readBoss, shortBossPrompt } from "@/lib/boss";
 import { badgeOfCode, bossCode, bossPath } from "@/lib/boss-code";
 import { CHAT_AIS, CODING_AGENTS } from "@/lib/boss-agents";
 
@@ -111,4 +111,25 @@ describe("the two quotes", () => {
     const chinese = quoteOf("改".repeat(60))!;
     expect(quoteOf(chinese)).toBe(chinese);
   });
+});
+
+describe("the post that goes with a badge", () => {
+  const link = `https://markbase.so/boss/${"a".repeat(120)}`;
+  const quotes = { me: "What kind of AI boss am I?", ai: "I wrote eighteen drafts. She sent a quiz." };
+
+  it("gives each part a line, and the link its own", () => {
+    expect(bossPost({ type: "ghost", quotes, counts: {} }, link)).toBe(
+      `I'm The Ghost.\n\nMe: “${quotes.me}”\nMy AI: “${quotes.ai}”\n\nWhat kind of AI boss are you? Get yours:\n${link}`,
+    );
+  });
+
+  it("fits on X with the longest quotes, a link counting 23 there", () => {
+    const long = { me: "m".repeat(64), ai: "a".repeat(64) };
+    const post = bossPost({ type: "ghost", quotes: long, counts: {} }, link);
+    expect(post.length - link.length + 23).toBeLessThanOrEqual(280);
+  });
+});
+
+it("asks for a real total, since an AI often sees only its latest chats", () => {
+  expect(bossPrompt("https://markbase.so")).toContain("is not a total: leave that number out of the link");
 });

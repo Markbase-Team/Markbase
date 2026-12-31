@@ -1,24 +1,37 @@
 import Link from "next/link";
 import { bossArt } from "@/lib/boss-art";
-import { BOSS_TYPES, bossNumbers, bossReasons, bossTalk, type BossResult } from "@/lib/boss";
+import { BOSS_TYPES, QUESTION, SHOWN_IN_PICTURE, bossNumbers, bossReasons, bossTalk, type BossResult } from "@/lib/boss";
 import styles from "./boss.module.css";
 
-/** The staff badge: the boss, the line about them, and what the link says of how they work. */
-export function BossBadge({ result }: { result: BossResult }) {
+/**
+ * The staff badge: the boss, the line about them, and what the link says of how
+ * they work. With `screen`, the address to get one at, it is a card that fills a
+ * phone, made to be screenshotted: the question on top, and only what the
+ * pictures show.
+ */
+export function BossBadge({ result, screen }: { result: BossResult; screen?: string }) {
   const boss = BOSS_TYPES[result.type];
-  const numbers = bossNumbers(result);
-  const reasons = bossReasons(result);
+  const numbers = bossNumbers(result).slice(0, screen ? SHOWN_IN_PICTURE : undefined);
+  const reasons = screen ? [] : bossReasons(result);
   const talk = bossTalk(result);
   return (
     <>
       <div className={styles.strap} />
       <div className={styles.card}>
-        <div className={styles.slot} />
+        {screen ? (
+          <div className={styles.band}>
+            <div className={styles.slot} />
+            <h1>{QUESTION}</h1>
+          </div>
+        ) : (
+          <div className={styles.slot} />
+        )}
         <div className={styles.portrait} style={{ background: boss.color }}>
           <h2 className={styles.name}>{boss.name}</h2>
           <svg
             className={styles.face}
             viewBox="0 0 400 230"
+            preserveAspectRatio="xMidYMax meet"
             role="img"
             aria-label={`Cartoon portrait of ${boss.name}`}
             // Drawn from the fixed set in boss-art.ts, never from the link.
@@ -53,6 +66,7 @@ export function BossBadge({ result }: { result: BossResult }) {
               <img src="/markbase-logo.png" alt="" width={18} height={18} />
               <strong>Markbase</strong>
             </Link>
+            {screen && <span className={styles.address}>{screen}</span>}
           </div>
         </div>
       </div>
