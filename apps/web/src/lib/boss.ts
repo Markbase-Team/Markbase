@@ -227,7 +227,7 @@ If a line is only polite or only true, it isn't funny yet. In another language, 
 
 Everyone will see both, so choose words with no names, no links and nothing private. If you can't see my real words, leave both out. Never make up a quote.
 
-Then count my achievements. Use only numbers you can really count, from logs, session history, git, files or connected tools. Never estimate. Leave out any you can't count, and say what period they cover:
+Then count my achievements. Use only numbers you can really count, from logs, session history, git, files or connected tools. Never estimate. A list that stops at a limit, such as your last 20 or 100 chats, is not a total: leave that number out of the link, tell me "I can only see some of our chats. Tell me your real number and I'll add it", and use the number I give. Leave out any other you can't count, and say what period they cover:
 ${Object.entries(ACHIEVEMENTS).map(([key, words]) => `- ${key} = ${words}`).join("\n")}
 Here sessions are our chats, agents are the ones I ran, and written is documents we wrote.
 

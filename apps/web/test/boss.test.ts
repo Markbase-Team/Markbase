@@ -129,3 +129,7 @@ describe("the post that goes with a badge", () => {
     expect(post.length - link.length + 23).toBeLessThanOrEqual(280);
   });
 });
+
+it("asks for a real total, since an AI often sees only its latest chats", () => {
+  expect(bossPrompt("https://markbase.so")).toContain("is not a total: leave that number out of the link");
+});
