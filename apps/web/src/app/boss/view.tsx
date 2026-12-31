@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
 import Link from "next/link";
-import { BOSS_DETAILS, BOSS_TYPES, SHOWN_IN_PICTURE, bossImage, bossNumbers, bossPrompt, shortBossPrompt, type BossResult } from "@/lib/boss";
+import { BOSS_DETAILS, BOSS_TYPES, SHOWN_IN_PICTURE, bossImage, bossNumbers, bossPrompt, bossTalk, shortBossPrompt, type BossResult } from "@/lib/boss";
 import { CHAT_AIS, CODING_AGENTS } from "@/lib/boss-agents";
 import { bossPath } from "@/lib/boss-code";
 import { instanceUrl } from "@/lib/instance-url";
@@ -20,7 +20,7 @@ const SAMPLE: BossResult = { type: "mixed", why: ["new-direction", "ask-dont-ask
 export function bossMetadata(result: BossResult | null): Metadata {
   const type = result?.type ?? SAMPLE.type;
   const title = result ? `I'm ${BOSS_TYPES[type].name}. ${QUESTION}` : QUESTION;
-  const description = result ? BOSS_TYPES[type].joke : "Copy one prompt into your AI. It tells you what you are like to work for.";
+  const description = result ? bossTalk(type) : "Copy one prompt into your AI. It tells you what you are like to work for.";
   const image = { url: bossImage(result ?? SAMPLE, "card"), width: 1200, height: 630, alt: `A staff badge that says ${BOSS_TYPES[type].name}` };
   const base = pageMetadata({ path: "/boss", title, description });
   return {

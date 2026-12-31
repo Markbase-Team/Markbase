@@ -31,7 +31,7 @@ it("the prompt offers every choice the link understands, and this site's address
 
 it("gives the reasons of its own type, three at most", () => {
   const result = readBoss({ type: "mixed", why: "docs-disagree,step-by-step,<b>hi</b>,docs-disagree,constructor" })!;
-  expect(bossReasons(result)).toEqual([{ key: "docs-disagree", words: "Gives notes that say opposite things" }]);
+  expect(bossReasons(result)).toEqual([{ key: "docs-disagree", words: "My notes say opposite things" }]);
   expect(bossLongPath(result)).toBe("/boss?type=mixed&why=docs-disagree");
   expect(readBoss({ type: "mixed", why: Object.keys(BOSS_SIGNS.mixed).join(",") })!.why).toHaveLength(3);
   for (const signs of Object.values(BOSS_SIGNS))

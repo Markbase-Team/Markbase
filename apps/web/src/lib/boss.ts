@@ -8,14 +8,17 @@
 const POWERED_BY = "Powered by Markbase";
 
 export const BOSS_TYPES = {
-  micro: { name: "The Micromanager", color: "#ff7a5c", joke: "So many rules. Your AI asks permission to blink.", means: "rules for everything" },
-  mixed: { name: "The Mixed Signaler", color: "#ffd52e", joke: "Your AI does exactly what you say. That is the problem.", means: "asks for opposite things" },
-  vibes: { name: "The Vibes Boss", color: "#c4a2ff", joke: "“Make it good.” Your AI nodded. It has no idea.", means: '"just make it good"' },
-  old: { name: "The Time Traveler", color: "#7fd6d0", joke: "Your AI is working very hard, in the wrong year.", means: "still working from old information" },
-  ghost: { name: "The Ghost", color: "#b9c9ff", joke: "“Figure it out,” you said, and left the building.", means: "gives almost no instructions" },
-  dream: { name: "The Dream Boss", color: "#ffc36b", joke: "Clear, calm and up to date. Your AI told its friends about you.", means: "clear, consistent and up to date" },
+  micro: { name: "The Micromanager", color: "#ff7a5c", me: "Just one more rule.", ai: "That’s rule 48.", means: "rules for everything" },
+  mixed: { name: "The Mixed Signaler", color: "#ffd52e", me: "Keep it short. Add detail.", ai: "Which one?", means: "asks for opposite things" },
+  vibes: { name: "The Vibes Boss", color: "#c4a2ff", me: "Make it pop.", ai: "Make what pop?", means: '"just make it good"' },
+  old: { name: "The Time Traveler", color: "#7fd6d0", me: "Just follow the plan.", ai: "The one from 2023?", means: "still working from old information" },
+  ghost: { name: "The Ghost", color: "#b9c9ff", me: "Fix it.", ai: "Fix what? Hello?", means: "gives almost no instructions" },
+  dream: { name: "The Dream Boss", color: "#ffc36b", me: "Here’s the goal and why.", ai: "Best boss ever.", means: "clear, consistent and up to date" },
 } as const;
 export type BossType = keyof typeof BOSS_TYPES;
+
+/** The joke of a type in one line of text: what the boss says, and what their AI answers. */
+export const bossTalk = (type: BossType) => `Me: “${BOSS_TYPES[type].me}” My AI: “${BOSS_TYPES[type].ai}”`;
 
 /**
  * What gives each type away: the reasons a badge shows. Their AI picks the
@@ -24,40 +27,40 @@ export type BossType = keyof typeof BOSS_TYPES;
  */
 export const BOSS_SIGNS = {
   micro: {
-    "step-by-step": "Spells out every single step",
-    "always-never": "Loves the words “always” and “never”",
-    "small-fixes": "Sends back tiny corrections",
-    "checks-in": "Wants to approve everything",
+    "step-by-step": "I explain every tiny step",
+    "always-never": "I say “always” and “never” a lot",
+    "small-fixes": "I keep sending back tiny fixes",
+    "checks-in": "I have to approve everything",
   },
   mixed: {
-    "short-but-detailed": "Asks for short and detailed at once",
-    "new-direction": "Changes direction halfway through",
-    "docs-disagree": "Gives notes that say opposite things",
-    "ask-dont-ask": "Says “just do it”, then “ask me first”",
+    "short-but-detailed": "I ask for short and detailed at once",
+    "new-direction": "I change my mind halfway",
+    "docs-disagree": "My notes say opposite things",
+    "ask-dont-ask": "I say “just do it”, then “ask me first”",
   },
   vibes: {
-    "make-it-better": "Says “make it better”, not how",
-    "know-it-when": "Knows what they want when they see it",
-    "no-example": "Rarely shows an example",
-    "trusts-gut": "Decides by feel, and quickly",
+    "make-it-better": "I say “make it better” but not how",
+    "know-it-when": "I only know what I want when I see it",
+    "no-example": "I rarely show an example",
+    "trusts-gut": "I go with my gut",
   },
   old: {
-    "old-files": "Works from old files",
-    "past-plans": "Still mentions plans that changed",
-    "same-fix": "Fixes the same old fact again and again",
-    "never-tidies": "Never clears out old instructions",
+    "old-files": "I give my AI old files",
+    "past-plans": "I mention plans we already dropped",
+    "same-fix": "I correct the same old fact every time",
+    "never-tidies": "I never delete old instructions",
   },
   ghost: {
-    "one-liners": "Sends one line and disappears",
-    "no-context": "Leaves the AI to guess the context",
-    "no-feedback": "Never says if it was right",
-    "no-rules": "Has written down no instructions",
+    "one-liners": "I send one line and disappear",
+    "no-context": "I don’t explain the background",
+    "no-feedback": "I never say if the answer was good",
+    "no-rules": "I never wrote any instructions",
   },
   dream: {
-    "clear-ask": "Says exactly what done looks like",
-    "gives-why": "Explains the reason behind the task",
-    "useful-feedback": "Gives feedback the AI can use",
-    "keeps-current": "Keeps instructions up to date",
+    "clear-ask": "I say exactly what I want",
+    "gives-why": "I explain why it matters",
+    "useful-feedback": "I say what to fix, and how",
+    "keeps-current": "I keep my instructions up to date",
   },
 } as const satisfies Record<BossType, Record<string, string>>;
 

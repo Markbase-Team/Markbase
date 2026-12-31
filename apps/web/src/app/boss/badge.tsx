@@ -25,10 +25,13 @@ export function BossBadge({ result }: { result: BossResult }) {
           />
         </div>
         <div className={styles.text}>
-          <p className={styles.joke}>{boss.joke}</p>
+          <dl className={styles.talk}>
+            <div><dt>Me</dt><dd>“{boss.me}”</dd></div>
+            <div><dt>My AI</dt><dd>“{boss.ai}”</dd></div>
+          </dl>
           {reasons.length > 0 && (
             <div className={styles.reasons}>
-              <h3>What gave it away</h3>
+              <h3>Why I got this</h3>
               <ul>{reasons.map(({ key, words }) => <li key={key}>{words}</li>)}</ul>
             </div>
           )}
@@ -46,7 +49,7 @@ export function BossBadge({ result }: { result: BossResult }) {
             <Link href="/" className={styles.powered}>
               Powered by
               {/* eslint-disable-next-line @next/next/no-img-element -- a small static logo */}
-              <img src="/markbase-logo.png" alt="" width={22} height={22} />
+              <img src="/markbase-logo.png" alt="" width={18} height={18} />
               <strong>Markbase</strong>
             </Link>
           </div>

@@ -29,7 +29,7 @@ export async function GET(request: Request) {
 
   const boss = BOSS_TYPES[result.type];
   const numbers = bossNumbers(result).slice(0, SHOWN_IN_PICTURE);
-  const reasons = bossReasons(result).slice(0, 2);
+  const [reason] = bossReasons(result);
   const art = `data:image/svg+xml;base64,${Buffer.from(
     `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="460" viewBox="0 0 400 230">${bossArt(result.type)}</svg>`,
   ).toString("base64")}`;
@@ -49,14 +49,15 @@ export async function GET(request: Request) {
   const text = (
     <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", flex: 1, padding: post ? "30px 48px 34px" : "36px 40px 32px" }}>
       {!post && question}
-      <div style={{ fontSize: post ? 38 : 29, lineHeight: 1.25 }}>{boss.joke}</div>
-      {reasons.length > 0 && (
-        <div style={{ display: "flex", flexDirection: "column" }}>
-          {reasons.map((r) => (
-            <div key={r.key} style={{ display: "flex", fontSize: post ? 36 : 26, fontWeight: 800, marginTop: 4 }}>{`• ${r.words}`}</div>
-          ))}
-        </div>
-      )}
+      <div style={{ display: "flex", flexDirection: "column" }}>
+        {[{ who: "Me", says: boss.me }, { who: "My AI", says: boss.ai }].map((line) => (
+          <div key={line.who} style={{ display: "flex", alignItems: "baseline", marginTop: 4 }}>
+            <div style={{ width: post ? 130 : 86, fontSize: post ? 34 : 24 }}>{line.who}</div>
+            <div style={{ fontSize: post ? 46 : 31, fontWeight: 800, lineHeight: 1.2, flex: 1 }}>{`“${line.says}”`}</div>
+          </div>
+        ))}
+      </div>
+      {reason && <div style={{ fontSize: post ? 34 : 24, lineHeight: 1.25 }}>{`Why: ${reason.words}`}</div>}
       {numbers.length > 0 && (
         <div style={{ display: "flex" }}>
           {numbers.map((n) => (
@@ -69,11 +70,11 @@ export async function GET(request: Request) {
       )}
       <div style={{ display: "flex", flexDirection: "column" }}>
         <div style={{ fontSize: post ? 28 : 17.5, whiteSpace: "nowrap" }}>{`Tell your AI to read ${host}/boss/prompt and share the result`}</div>
-        <div style={{ display: "flex", alignItems: "center", marginTop: post ? 14 : 10, fontSize: post ? 30 : 21 }}>
-          <div style={{ marginRight: 10 }}>Powered by</div>
+        <div style={{ display: "flex", alignItems: "center", marginTop: post ? 14 : 10, fontSize: post ? 22 : 15 }}>
+          <div style={{ marginRight: 7 }}>Powered by</div>
           {/* eslint-disable-next-line @next/next/no-img-element -- drawn into the picture, not onto a page */}
-          <img src={`data:image/png;base64,${logo.toString("base64")}`} alt="" width={post ? 38 : 27} height={post ? 38 : 27} />
-          <div style={{ marginLeft: 10, fontWeight: 800 }}>Markbase</div>
+          <img src={`data:image/png;base64,${logo.toString("base64")}`} alt="" width={post ? 28 : 19} height={post ? 28 : 19} />
+          <div style={{ marginLeft: 7, fontWeight: 800 }}>Markbase</div>
         </div>
       </div>
     </div>
