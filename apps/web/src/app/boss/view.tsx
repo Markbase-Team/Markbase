@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
 import Link from "next/link";
-import { BOSS_DETAILS, BOSS_TYPES, QUESTION, bossImage, bossPost, bossPrompt, bossRarity, bossReasons, bossTalk, shortBossPrompt, type BossResult } from "@/lib/boss";
+import { ASK, BOSS_DETAILS, BOSS_TYPES, QUESTION, TITLE, bossImage, bossPost, bossPrompt, bossRarity, bossReasons, bossTalk, shortBossPrompt, type BossResult } from "@/lib/boss";
 import { CHAT_AIS, CODING_AGENTS } from "@/lib/boss-agents";
 import { instanceUrl } from "@/lib/instance-url";
 import { SITE_HEADLINE, pageMetadata } from "@/lib/seo";
@@ -17,7 +17,7 @@ const SAMPLE: BossResult = { type: "changer", why: ["last-change", "new-directio
 // /boss, so search engines keep one page and not one for each badge.
 export function bossMetadata(result: BossResult | null, path = "/boss"): Metadata {
   const type = result?.type ?? SAMPLE.type;
-  const title = result ? `I'm ${BOSS_TYPES[type].name} (${bossRarity(type).words}). ${QUESTION}` : QUESTION;
+  const title = result ? `I'm ${BOSS_TYPES[type].name} (${bossRarity(type).words}). ${TITLE}` : TITLE;
   const description = result ? `Me: “${bossTalk(result).me}” My AI: “${bossTalk(result).ai}”` : "Copy one prompt into your AI. It tells you what you are like to work for.";
   const image = { url: bossImage(result ?? SAMPLE, "card"), width: 1200, height: 630, alt: `A staff badge that says ${BOSS_TYPES[type].name}` };
   const base = pageMetadata({ path: "/boss", title, description });
@@ -132,7 +132,7 @@ export async function BossView({ shared, path = "/boss" }: { shared: BossResult 
             </Link>
             <Copy text={prompt} className={`${styles.button} ${styles.small}`}>Copy the prompt</Copy>
           </div>
-          <h1>{QUESTION}</h1>
+          <h1><span className={styles.ask}>{ASK} </span>{QUESTION}</h1>
         </header>
 
         <section className={styles.badge} aria-label="Sample badge">

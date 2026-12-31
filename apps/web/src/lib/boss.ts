@@ -192,6 +192,10 @@ export const SHOWN_IN_PICTURE = 3;
 
 /** What the badge asks whoever sees it. */
 export const QUESTION = "What kind of AI boss are you?";
+/** Stands above the question, smaller: who to put it to. */
+export const ASK = "Ask your Agent:";
+/** The game's title, where it is one line of text. */
+export const TITLE = `${ASK} ${QUESTION}`;
 
 /** The numbers this badge has, ready to show: its type's own come first. */
 export const bossNumbers = ({ type, counts }: BossResult) =>

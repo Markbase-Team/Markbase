@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { bossArt } from "@/lib/boss-art";
-import { BOSS_TYPES, QUESTION, SHOWN_IN_PICTURE, STAR, bossNumbers, bossRarity, bossReasons, bossTalk, type BossResult } from "@/lib/boss";
+import { ASK, BOSS_TYPES, QUESTION, SHOWN_IN_PICTURE, STAR, bossNumbers, bossRarity, bossReasons, bossTalk, type BossResult } from "@/lib/boss";
 import styles from "./boss.module.css";
 
 /**
@@ -22,7 +22,7 @@ export function BossBadge({ result, screen }: { result: BossResult; screen?: str
         {screen ? (
           <div className={styles.band}>
             <div className={styles.slot} />
-            <h1>{QUESTION}</h1>
+            <h1><span className={styles.ask}>{ASK} </span>{QUESTION}</h1>
           </div>
         ) : (
           <div className={styles.slot} />
