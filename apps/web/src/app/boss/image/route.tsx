@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ImageResponse } from "next/og";
 import { bossArt } from "@/lib/boss-art";
-import { BOSS_TYPES, SHOWN_IN_PICTURE, bossNumbers, bossTalk, readBoss } from "@/lib/boss";
+import { BOSS_TYPES, SHOWN_IN_PICTURE, STAR, bossNumbers, bossRarity, bossTalk, readBoss } from "@/lib/boss";
 import { instanceUrl } from "@/lib/instance-url";
 
 // The badge a link describes, as a picture with its own numbers on it: 1200×630
@@ -32,6 +32,7 @@ export async function GET(request: Request) {
   // A number on its own reads as one line, across the badge.
   const alone = numbers.length === 1;
   const talk = bossTalk(result);
+  const rarity = bossRarity(result.type);
   // Quotes of a line each stand large; longer ones have to share the room.
   const long = Math.max(...[talk.me, talk.ai].map((words) => Buffer.byteLength(words))) > (post ? 30 : 26);
   const art = `data:image/svg+xml;base64,${Buffer.from(
@@ -49,8 +50,14 @@ export async function GET(request: Request) {
   const portrait = (
     <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "space-between", background: boss.color, width: post ? 940 : 510, height: post ? 392 : 406, flexShrink: 0, paddingTop: post ? 16 : 26 }}>
       <div style={{ fontSize: post ? 72 : 52, fontWeight: 800, lineHeight: 1.05 }}>{boss.name}</div>
+      <div style={{ display: "flex", alignItems: "center", background: INK, color: "#fff", borderRadius: 99, padding: post ? "5px 22px" : "4px 17px", fontSize: post ? 30 : 23, fontWeight: 800 }}>
+        {Array.from({ length: rarity.stars }, (_, i) => (
+          <svg key={i} width={post ? 28 : 21} height={post ? 28 : 21} viewBox="0 0 20 20" style={{ marginRight: i + 1 === rarity.stars ? 9 : 3 }}><path d={STAR} fill={LIME} /></svg>
+        ))}
+        {rarity.words}
+      </div>
       {/* eslint-disable-next-line @next/next/no-img-element -- drawn into the picture, not onto a page */}
-      <img src={art} alt="" width={post ? 508 : 510} height={post ? 292 : 293} />
+      <img src={art} alt="" width={post ? 418 : 470} height={post ? 240 : 270} />
     </div>
   );
   const text = (

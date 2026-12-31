@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { bossArt } from "@/lib/boss-art";
-import { BOSS_TYPES, QUESTION, SHOWN_IN_PICTURE, bossNumbers, bossReasons, bossTalk, type BossResult } from "@/lib/boss";
+import { BOSS_TYPES, QUESTION, SHOWN_IN_PICTURE, STAR, bossNumbers, bossRarity, bossReasons, bossTalk, type BossResult } from "@/lib/boss";
 import styles from "./boss.module.css";
 
 /**
@@ -14,6 +14,7 @@ export function BossBadge({ result, screen }: { result: BossResult; screen?: str
   const numbers = bossNumbers(result).slice(0, screen ? SHOWN_IN_PICTURE : undefined);
   const reasons = screen ? [] : bossReasons(result);
   const talk = bossTalk(result);
+  const rarity = bossRarity(result.type);
   return (
     <>
       <div className={styles.strap} />
@@ -28,6 +29,10 @@ export function BossBadge({ result, screen }: { result: BossResult; screen?: str
         )}
         <div className={styles.portrait} style={{ background: boss.color }}>
           <h2 className={styles.name}>{boss.name}</h2>
+          <p className={styles.rarity}>
+            {Array.from({ length: rarity.stars }, (_, i) => <svg key={i} viewBox="0 0 20 20" aria-hidden="true"><path d={STAR} /></svg>)}
+            {rarity.words}
+          </p>
           <svg
             className={styles.face}
             viewBox="0 0 400 230"

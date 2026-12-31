@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
 import Link from "next/link";
-import { BOSS_DETAILS, BOSS_TYPES, QUESTION, bossImage, bossPost, bossPrompt, bossReasons, bossTalk, shortBossPrompt, type BossResult } from "@/lib/boss";
+import { BOSS_DETAILS, BOSS_TYPES, QUESTION, bossImage, bossPost, bossPrompt, bossRarity, bossReasons, bossTalk, shortBossPrompt, type BossResult } from "@/lib/boss";
 import { CHAT_AIS, CODING_AGENTS } from "@/lib/boss-agents";
 import { instanceUrl } from "@/lib/instance-url";
 import { SITE_HEADLINE, pageMetadata } from "@/lib/seo";
@@ -17,7 +17,7 @@ const SAMPLE: BossResult = { type: "changer", why: ["last-change", "new-directio
 // /boss, so search engines keep one page and not one for each badge.
 export function bossMetadata(result: BossResult | null, path = "/boss"): Metadata {
   const type = result?.type ?? SAMPLE.type;
-  const title = result ? `I'm ${BOSS_TYPES[type].name}. ${QUESTION}` : QUESTION;
+  const title = result ? `I'm ${BOSS_TYPES[type].name} (${bossRarity(type).words}). ${QUESTION}` : QUESTION;
   const description = result ? `Me: “${bossTalk(result).me}” My AI: “${bossTalk(result).ai}”` : "Copy one prompt into your AI. It tells you what you are like to work for.";
   const image = { url: bossImage(result ?? SAMPLE, "card"), width: 1200, height: 630, alt: `A staff badge that says ${BOSS_TYPES[type].name}` };
   const base = pageMetadata({ path: "/boss", title, description });
@@ -80,6 +80,8 @@ export async function BossView({ shared, path = "/boss" }: { shared: BossResult 
           <ul className={styles.seen}>{bossReasons(shared).map(({ key, words }) => <li key={key}>{words}</li>)}</ul>
         </>
       )}
+      <h3>How rare is it?</h3>
+      <p>{bossRarity(result.type).words}. The game sets these odds for now. They are not a count of players.</p>
       <h3>What they’re good at</h3>
       <p>{details.strength}</p>
       <h3>What to try next</h3>
