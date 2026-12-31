@@ -39,6 +39,7 @@
 .brand{display:inline-flex;align-items:center;gap:10px;min-height:44px;font-size:18px;font-weight:800}
 .bar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
 .small{font-size:15px;padding:8px 13px}
+.any{background:var(--ink);color:var(--paper)}
 .first{margin-top:30px}
 .actions .hint{font-size:15px;font-weight:400}
 .actions .line{flex-basis:100%;margin:0}

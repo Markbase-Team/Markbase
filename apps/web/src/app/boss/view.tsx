@@ -59,7 +59,7 @@ export async function BossView({ shared }: { shared: BossResult | null }) {
         <section className={styles.badge} aria-label={shared ? "Badge" : "Sample badge"}>
           <BossBadge result={result} />
           <Copy text={prompt} className={`${styles.button} ${styles.go} ${styles.first}`}>{shared ? "Get yours: copy the prompt" : "Copy the prompt"}</Copy>
-          <p className={styles.note}>Paste it into any AI: Claude, ChatGPT, Gemini, 豆包, Cursor. You get your own badge and link.</p>
+          <p className={styles.note}>Paste it into any AI or agent. You get your own badge and link.</p>
           {shared ? (
             <div className={styles.actions}>
               <span>Is this you? Markbase made this link for your badge:</span>
@@ -80,17 +80,21 @@ export async function BossView({ shared }: { shared: BossResult | null }) {
           <h2>How to get your own link</h2>
           <ol className={styles.steps}>
             <li>Copy the prompt.</li>
-            <li>Paste it into the AI you use most.</li>
+            <li>Paste it into the AI or agent you use most.</li>
             <li>It answers with your result and a link. Open the link.</li>
             <li>Markbase shows your badge and gives you your own short link. Share that.</li>
           </ol>
-          <h3>Tap your AI. The prompt is copied for you.</h3>
-          <div className={styles.ais}>{CHAT_AIS.slice(0, 4).map(openAi)}</div>
+          <h3>Works with any AI or agent</h3>
+          <p>If you can type to it, it works. Tap yours and the prompt is copied for you.</p>
+          <div className={styles.ais}>
+            {CHAT_AIS.map(openAi)}
+            {CODING_AGENTS.map((agent) => (
+              <Copy key={agent} text={prompt} className={`${styles.button} ${styles.small}`}>{agent}</Copy>
+            ))}
+            <Copy text={prompt} className={`${styles.button} ${styles.small} ${styles.any}`}>Any other AI or agent</Copy>
+          </div>
           <details>
-            <summary>More AIs and agents</summary>
-            <div className={styles.ais}>{CHAT_AIS.slice(4).map(openAi)}</div>
-            <p><strong>Agents:</strong> paste it into {CODING_AGENTS.join(", ")}, or any other. These can count the most.</p>
-            <p><strong>Not on the list?</strong> It’s plain text, so paste it into any AI you can chat with.</p>
+            <summary>A shorter way</summary>
             <p>If your AI can open web pages, this line is enough:</p>
             <p className={styles.line}>{shortBossPrompt(site)}</p>
             <Copy text={shortBossPrompt(site)} className={styles.button}>Copy the short line</Copy>
