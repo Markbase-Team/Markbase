@@ -1,0 +1,242 @@
+import { turfUnfit } from "@markbase/shared/docs";
+
+// "What kind of AI boss are you?": a badge people get from their own AI and
+// share. The whole result is in the link (their AI writes /boss?type=vibes&…,
+// and the page turns it into a short one: boss-code.ts), so there
+// is no account and nothing is stored. Everything in it is one of the choices
+// below or a number, but for the two quotes: those are people's own words on
+// this site, so `quoteOf` keeps them short and refuses what is not fit to show.
+
+/** Who made it, as an AI's answer says it in text. Badges and pictures say it too, with the logo before the name. */
+const POWERED_BY = "Powered by Markbase";
+
+export const BOSS_TYPES = {
+  micro: { name: "The Micromanager", color: "#ff7a5c", me: "Move the comma. Move it back.", ai: "The comma is seasick.", means: "controls every tiny detail" },
+  changer: { name: "The Mind Changer", color: "#ffd52e", me: "Last change, I promise.", ai: "You said that nine changes ago.", means: "keeps changing what they want" },
+  asap: { name: "The ASAP Boss", color: "#7fd6d0", me: "Is it done yet?", ai: "You asked four seconds ago.", means: "everything is urgent" },
+  vibes: { name: "The Vibes Boss", color: "#c4a2ff", me: "Make it pop.", ai: "I added a balloon.", means: "says it should be good, never how" },
+  ghost: { name: "The Ghost", color: "#b9c9ff", me: "fix it", ai: "Fix what? Boss? Hello?", means: "sends almost nothing and disappears" },
+  credit: { name: "The Credit Taker", color: "#9fdc8c", me: "Make it sound like I wrote it.", ai: "Wow. You’re so talented.", means: "their AI does the work, they take the bow" },
+  typo: { name: "The Typo Boss", color: "#6fb7ff", me: "mkae the bot beter", ai: "The boat is much better now.", means: "mistypes, sends half a sentence, or types nonsense" },
+  dream: { name: "The Dream Boss", color: "#ffc36b", me: "Take your time. Here’s why.", ai: "I told the other AIs about you.", means: "clear, kind and worth working for" },
+} as const;
+export type BossType = keyof typeof BOSS_TYPES;
+
+
+/**
+ * What gives each type away: the reasons a badge shows. Their AI picks the
+ * ones it has really seen, and tells them the example in the chat, where it
+ * stays: the link carries only which of these it was.
+ */
+export const BOSS_SIGNS = {
+  micro: {
+    "step-by-step": "I explain every tiny step",
+    "always-never": "I say “always” and “never” a lot",
+    "small-fixes": "I keep sending back tiny fixes",
+    "checks-in": "I have to approve everything",
+  },
+  changer: {
+    "new-direction": "I change my mind halfway",
+    "last-change": "I never stop at the last change",
+    "short-but-detailed": "I ask for short and detailed at once",
+    "go-back": "I ask for a new version, then want the old one",
+  },
+  asap: {
+    "right-now": "Everything I ask for is urgent",
+    "still-waiting": "I ask again before it has finished",
+    "skip-details": "I skip the details to save time",
+    "all-at-once": "I send five requests at once",
+  },
+  vibes: {
+    "make-it-better": "I say “make it better” but not how",
+    "know-it-when": "I only know what I want when I see it",
+    "no-example": "I rarely show an example",
+    "trusts-gut": "I go with my gut",
+  },
+  ghost: {
+    "one-liners": "I send one line and disappear",
+    "no-context": "I don’t explain the background",
+    "no-feedback": "I never say if the answer was good",
+    "no-rules": "I never wrote any instructions",
+  },
+  credit: {
+    "sound-like-me": "I ask it to sound like I wrote it",
+    "whole-thing": "I let my AI do the whole thing",
+    "no-thanks": "I never say thank you",
+    "my-idea": "I call it my idea when it works",
+  },
+  typo: {
+    typos: "I never go back to fix a typo",
+    autocorrect: "Autocorrect writes half my messages",
+    "half-sent": "I hit send in the middle of a",
+    "key-mash": "I type nonsense and trust my AI",
+  },
+  dream: {
+    "clear-ask": "I say exactly what I want",
+    "gives-why": "I explain why it matters",
+    "useful-feedback": "I say what to fix, and how",
+    "says-thanks": "I say please and thank you",
+  },
+} as const satisfies Record<BossType, Record<string, string>>;
+
+/** The longer read under the badge: what the type means, what it is good at, and what to try. */
+export const BOSS_DETAILS: Record<BossType, { about: string; strength: string; tryThis: string }> = {
+  micro: { about: "You tell your AI how to do every part of the job, then check every part of it.", strength: "Very few mistakes get past you.", tryThis: "Give the goal and your three most important rules. Let your AI choose the rest." },
+  changer: { about: "What you wanted this morning is not what you want now, and your AI is still on this morning.", strength: "You keep going until it is right.", tryThis: "When you change your mind, say what stays the same." },
+  asap: { about: "Everything is due now, including the things nobody will open until Monday.", strength: "Things get done around you.", tryThis: "Say which one matters most. Ten extra seconds of detail saves a second try." },
+  vibes: { about: "You know the feeling you want. Your AI gets the feeling, but not the plan.", strength: "You have taste, and you leave room for good surprises.", tryThis: "Show one example you love and say what you love about it." },
+  ghost: { about: "You send one line, vanish, and come back to see what happened.", strength: "You trust your AI and don’t hover.", tryThis: "Add two lines: who it is for, and what a finished job looks like." },
+  credit: { about: "Your AI does the work, and you take the bow.", strength: "You know good work when you see it, and you use it.", tryThis: "Say thank you once. It costs nothing, and your AI is telling its friends." },
+  typo: { about: "Your fingers are faster than your keyboard, and your AI has learned to read minds.", strength: "You never lose an idea to spell-check.", tryThis: "Check names and numbers before you send. Your AI can guess the rest." },
+  dream: { about: "Your AI knows what you want, why you want it, and when it got it right.", strength: "You get good work with less back and forth.", tryThis: "Write down what works, so your next AI starts there too." },
+};
+
+/**
+ * What a boss got done with their agents, as their AI counted it. Whoever sees
+ * a badge may never have written code or heard of Markbase, so each says what
+ * it is in plain words, and the ones anybody knows come first: a picture has
+ * room for three (`SHOWN_IN_PICTURE`).
+ */
+export const ACHIEVEMENTS = {
+  sessions: "chats",
+  agents: "agents",
+  written: "documents",
+  skills: "skills taught",
+  prs: "pull requests",
+  commits: "code changes",
+} as const;
+export const SHOWN_IN_PICTURE = 3;
+
+type Count = keyof typeof ACHIEVEMENTS;
+const COUNT_KEYS = Object.keys(ACHIEVEMENTS) as Count[];
+
+/** The numbers this badge has, ready to show. */
+export const bossNumbers = ({ counts }: BossResult) =>
+  COUNT_KEYS.flatMap((key) => (counts[key] === undefined ? [] : [{ key, label: ACHIEVEMENTS[key], value: counts[key].toLocaleString("en-US") }]));
+
+export type BossResult = {
+  type: BossType;
+  /** Up to three of the type's own signs. */
+  why?: readonly string[];
+  /** What they really said to their AI, and what it answers. Without it the badge has its type's own two lines. */
+  quotes?: { me: string; ai: string };
+  counts: Partial<Record<Count, number>>;
+};
+
+export type BossParams = Record<string, string | string[] | undefined>;
+
+const oneOf = <T extends object>(choices: T, value: unknown): keyof T | undefined =>
+  typeof value === "string" && Object.hasOwn(choices, value) ? (value as keyof T) : undefined;
+
+/** Room for a quote, in Latin letters: a Chinese one is as wide as two. */
+const QUOTE_ROOM = 64;
+const roomOf = (char: string) => (/[\u1100-\uffdc]|[\u{1f000}-\u{3ffff}]/u.test(char) ? 2 : 1);
+
+/** Someone's words as a badge shows them, or undefined when there are none or they are not fit for everyone to read. */
+export function quoteOf(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const words = value.slice(0, 400).normalize("NFC").replace(/[\p{C}\s]+/gu, " ").trim().replace(/^["“”'‘’「」]+|["“”'‘’「」]+$/gu, "").trim();
+  // A long number is a phone, an account or a card.
+  if (!words || turfUnfit(words) || /\d[\d\s().-]{5,}\d/.test(words)) return undefined;
+  let room = QUOTE_ROOM;
+  const kept = Array.from(words);
+  const cut = kept.findIndex((char) => (room -= roomOf(char)) < 0);
+  return cut < 0 ? words : `${kept.slice(0, cut - 1).join("").replace(/\s+\S*$/, "").trimEnd()}…`;
+}
+
+/** The two lines on a badge: the person's own, or else their type's. */
+export const bossTalk = ({ type, quotes }: BossResult) => quotes ?? { me: BOSS_TYPES[type].me, ai: BOSS_TYPES[type].ai };
+
+/** The badge a link describes, or null when it names no boss. Anything else unknown is left out. */
+export function readBoss(params: BossParams): BossResult | null {
+  const type = oneOf(BOSS_TYPES, params.type);
+  if (!type) return null;
+  const counts: BossResult["counts"] = {};
+  for (const key of COUNT_KEYS) {
+    const value = params[key];
+    if (typeof value === "string" && /^\d{1,6}$/.test(value)) counts[key] = Number(value);
+  }
+  const signs = typeof params.why === "string" ? [...new Set(params.why.split(","))] : [];
+  const why = signs.filter((sign) => oneOf(BOSS_SIGNS[type], sign)).slice(0, 3);
+  const me = quoteOf(params.me);
+  const ai = quoteOf(params.ai);
+  return { type, ...(why.length ? { why } : {}), ...(me && ai ? { quotes: { me, ai } } : {}), counts };
+}
+
+/** The reasons on this badge, in words. */
+export const bossReasons = ({ type, why = [] }: BossResult) =>
+  why.map((key) => ({ key, words: (BOSS_SIGNS[type] as Record<string, string>)[key] }));
+
+/** The long form of a badge's link, which an AI can write. Opening it leads to the short one (boss-code.ts). */
+export function bossLongPath(result: BossResult): string {
+  const query = new URLSearchParams({ type: result.type });
+  if (result.quotes) {
+    query.set("me", result.quotes.me);
+    query.set("ai", result.quotes.ai);
+  }
+  if (result.why?.length) query.set("why", result.why.join(","));
+  for (const key of COUNT_KEYS) if (result.counts[key] !== undefined) query.set(key, String(result.counts[key]));
+  // A comma is fine in a query, and a link people read is better without %2C.
+  return `/boss?${query.toString().replaceAll("%2C", ",")}`;
+}
+
+/** The badge as a picture: a wide card for link previews, a tall one for a feed, or one that fills a Story. */
+export const bossImage = (result: BossResult, shape: "card" | "post" | "story") => `${bossLongPath(result).replace("?", "/image?")}&shape=${shape}`;
+
+const choices = (list: Record<string, string>) =>
+  Object.entries(list).map(([key, words]) => `${key} (${words})`).join(", ");
+
+/** An address without its scheme, as people read and type it. */
+const plain = (site: string) => site.replace(/^https?:\/\//, "");
+
+/** The one line that does the same as the prompt, for an AI that can open a web page. */
+export const shortBossPrompt = (site: string) => `Read ${plain(site)}/boss/prompt and tell me what kind of AI boss I am.`;
+
+/** What a person pastes into their own AI. Its last step is the link to their badge. */
+export function bossPrompt(site: string): string {
+  return `What kind of AI boss am I?
+
+Judge how I manage you. Use only what you can really see: my instructions, your saved memory about me, our past chats and any files in this project. Don't change anything.
+
+Answer in the language I usually use with you.
+
+If you can't see enough, don't guess. Ask me these three questions, one at a time, then judge my answers:
+1. Paste the last thing you asked an AI to do.
+2. What do you do when the answer is wrong?
+3. What do you keep having to repeat?
+
+Pick the one type that fits best. Be honest, not nice: pick the Dream Boss only if no other type fits. Pick the Typo Boss only for funny slips, such as an autocorrect that changed the meaning. Never tease my spelling, my grammar or a language I am still learning. Then pick two or three of its signs, only ones you have really seen:
+${(Object.keys(BOSS_TYPES) as BossType[]).map((key) => `- ${key} = ${BOSS_TYPES[key].name}: ${BOSS_TYPES[key].means}. Signs: ${choices(BOSS_SIGNS[key])}`).join("\n")}
+
+Then pick our two quotes. They are the best part of my badge:
+- me = something I really typed to you, word for word, 10 words at most. Pick the one that makes people laugh because they have typed it too: too short, too vague, too bossy, or the fifth "one last change"
+- ai = your answer to it, 8 words at most. You are my tired but loyal employee, talking to a friend after work
+
+Make the answer funny:
+- Deadpan. Say something absurd as if it were normal
+- Don't explain the joke, describe what happened, or give advice
+- Be specific: a number, an object or a small disaster beats an adjective
+- Put the surprise in the last word
+- Write five, then keep the one you would screenshot
+This is the level, but don't reuse them: "Make it pop." "I added a balloon." / "Is it done yet?" "You asked four seconds ago." / "improve" "That was the whole brief."
+If a line is only polite or only true, it isn't funny yet. In another language, write a joke that works in that language, not a translation.
+
+Everyone will see both, so choose words with no names, no links and nothing private. If you can't see my real words, leave both out. Never make up a quote.
+
+Then count my achievements. Use only numbers you can really count, from logs, session history, git, files or connected tools. Never estimate. Leave out any you can't count, and say what period they cover:
+${Object.entries(ACHIEVEMENTS).map(([key, words]) => `- ${key} = ${words}`).join("\n")}
+Here sessions are our chats, agents are the ones I ran, and written is documents we wrote.
+
+Reply with:
+- My type, as a big title
+- My achievements, as a short list with the numbers big and bold
+- Our two quotes, as "Me:" and "My AI:"
+- Why I am this type: each sign you picked, with a real example of something I did or wrote. If you have no example, drop that sign. Write each sign in words, in my language: the codes, such as make-it-better, are only for the link
+- What this type is good at, and the runner-up type I nearly was
+- One tip for working better with you
+- "Get your badge link from Markbase:" and then the link below, filled in. Opening it sends my result to Markbase, which makes my own short link to share. Use only the words before "=" and "(" above. In the quotes, write + for each space and leave out quotation marks, &, # and %. Add each achievement you counted as a plain number, and drop what you don't have:
+${site}/boss?type=TYPE&me=MY+WORDS&ai=YOUR+ANSWER&why=SIGN,SIGN&sessions=N&agents=N&prs=N&commits=N&written=N&skills=N
+- Last line, exactly: ${POWERED_BY} · ${plain(site)}/boss
+
+Tease how I work, never who I am. Leave out names, employers, health, money and anything private. My examples stay in this chat: only the two quotes go in the link. Put nothing else in the link.`;
+}

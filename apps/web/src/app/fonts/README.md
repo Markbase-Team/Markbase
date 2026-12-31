@@ -17,3 +17,5 @@ where the web and the desktop app both load it from.
 | `manrope-latin-wght.woff2` | Manrope (variable) | 200 to 800 | `@fontsource-variable/manrope` |
 | `geist-latin-wght.woff2` | Geist (variable) | 100 to 900 | `@fontsource-variable/geist` |
 | `fragment-mono-latin-400.woff2` | Fragment Mono | 400 | `@fontsource/fragment-mono` |
+| `gabarito-latin-wght.woff2` | Gabarito (variable) | 400 to 900 | `@fontsource-variable/gabarito` 6.0.0, for the badges on `/boss` |
+| `gabarito-latin-400.ttf`, `gabarito-latin-800.ttf` | Gabarito | 400, 800 | `@fontsource/gabarito` 6.0.0, unpacked from woff2: `next/og` draws the `/boss` pictures and reads no woff2 |

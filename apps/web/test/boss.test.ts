@@ -1,0 +1,114 @@
+import { describe, expect, it } from "vitest";
+import { BOSS_TYPES, ACHIEVEMENTS, BOSS_SIGNS, bossReasons, bossImage, bossNumbers, bossLongPath, bossPrompt, bossTalk, quoteOf, readBoss, shortBossPrompt } from "@/lib/boss";
+import { badgeOfCode, bossCode, bossPath } from "@/lib/boss-code";
+import { CHAT_AIS, CODING_AGENTS } from "@/lib/boss-agents";
+
+const params = (path: string) => Object.fromEntries(new URL(path, "https://markbase.so").searchParams);
+
+describe("a badge's link", () => {
+  it("reads back what it was made from", () => {
+    const result = { type: "changer", counts: { sessions: 412, agents: 7, prs: 96, written: 58 } } as const;
+    expect(readBoss(params(bossLongPath(result)))).toEqual(result);
+  });
+
+  it("shows nothing it does not know", () => {
+    expect(readBoss({})).toBeNull();
+    expect(readBoss({ type: "<b>rude</b>" })).toBeNull();
+    expect(readBoss({ type: "constructor" })).toBeNull();
+    expect(readBoss({ type: ["changer", "asap"] })).toBeNull();
+    const result = readBoss({ type: "changer", sessions: "-1", agents: "9e9", clashes: "8", note: "hi" });
+    expect(result).toEqual({ type: "changer", counts: {} });
+  });
+});
+
+it("the prompt offers every choice the link understands, and this site's address", () => {
+  const prompt = bossPrompt("https://docs.example.com");
+  for (const key of Object.keys(BOSS_TYPES)) expect(prompt).toContain(`- ${key} = `);
+  for (const key of Object.keys(ACHIEVEMENTS)) expect(prompt).toContain(`&${key}=N`);
+  expect(prompt).toContain("https://docs.example.com/boss?type=");
+  expect(prompt).toContain("Powered by Markbase · docs.example.com/boss");
+});
+
+it("gives the reasons of its own type, three at most", () => {
+  const result = readBoss({ type: "changer", why: "last-change,step-by-step,<b>hi</b>,last-change,constructor" })!;
+  expect(bossReasons(result)).toEqual([{ key: "last-change", words: "I never stop at the last change" }]);
+  expect(bossLongPath(result)).toBe("/boss?type=changer&why=last-change");
+  expect(readBoss({ type: "changer", why: Object.keys(BOSS_SIGNS.changer).join(",") })!.why).toHaveLength(3);
+  for (const signs of Object.values(BOSS_SIGNS))
+    for (const key of Object.keys(signs)) expect(bossPrompt("https://markbase.so")).toContain(`${key} (`);
+});
+
+it("the short line sends an AI to the prompt", () => {
+  expect(shortBossPrompt("https://markbase.so")).toBe("Read markbase.so/boss/prompt and tell me what kind of AI boss I am.");
+});
+
+it("shows only the achievements that were counted, and none as zero", () => {
+  const result = readBoss({ type: "dream", sessions: "1240", prs: "96", agents: "about 5" })!;
+  expect(bossNumbers(result).map((n) => `${n.value} ${n.label}`)).toEqual(["1,240 chats", "96 pull requests"]);
+  expect(bossImage(result, "story")).toMatch(/&shape=story$/);
+  expect(bossImage(result, "post")).toBe("/boss/image?type=dream&sessions=1240&prs=96&shape=post");
+});
+
+it("names each AI once, and opens it over https", () => {
+  const names = [...CHAT_AIS.map((ai) => ai.name), ...CODING_AGENTS];
+  expect(new Set(names).size).toBe(names.length);
+  for (const { href } of CHAT_AIS) expect(new URL(href).protocol).toBe("https:");
+});
+
+describe("the short link Markbase makes", () => {
+  const full = {
+    type: "changer", why: ["new-direction", "last-change"],
+    counts: { sessions: 1412, agents: 7, prs: 96, commits: 830, written: 58, skills: 12 },
+  } as const;
+  const badges = [
+    full,
+    { type: "ghost", counts: {} },
+    { type: "dream", counts: { sessions: 0, commits: 999_999 } },
+  ] as const;
+
+  it.each(badges)("opens the same $type badge", (badge) => {
+    expect(badgeOfCode(bossCode(badge))).toEqual(badge);
+  });
+
+  it("keeps the links people have already shared", () => {
+    expect(bossCode(full)).toBe("AQM_hAsHOgxgvgY");
+    expect(bossPath({ type: "ghost", counts: {} })).toBe("/boss/BAAA");
+  });
+
+  it("opens nothing for a code it did not make", () => {
+    const code = bossCode(full);
+    for (const bad of ["", "prompt", "image", "x", code.slice(0, -2), `${code}AA`, "_".repeat(20), "A".repeat(200), "<script>"])
+      expect(badgeOfCode(bad)).toBeNull();
+  });
+});
+
+describe("the two quotes", () => {
+  const said = { type: "vibes", me: "improve", ai: "我交了三段，才知道她要的是一段。" };
+
+  it("shows what they really said, in any language, through both links", () => {
+    const result = readBoss(said)!;
+    expect(bossTalk(result)).toEqual({ me: said.me, ai: said.ai });
+    expect(readBoss(params(bossLongPath(result)))).toEqual(result);
+    expect(badgeOfCode(bossCode(result))).toEqual(result);
+    expect(readBoss(params("/boss?type=vibes&me=make+it+pop&ai=make+what+pop?"))!.quotes).toEqual({ me: "make it pop", ai: "make what pop?" });
+  });
+
+  it("falls back to the type's own lines unless there are two", () => {
+    expect(readBoss({ type: "vibes", me: "improve" })!.quotes).toBeUndefined();
+    expect(bossTalk(readBoss({ type: "vibes", me: "improve" })!).me).toBe(BOSS_TYPES.vibes.me);
+  });
+
+  it("refuses what is not fit for everyone, in a link or a code", () => {
+    for (const bad of ["", "  ", "see evil.com", "mail ann@example.com", "you shit", "call 415 555 0134", 7, ["a"]]) expect(quoteOf(bad)).toBeUndefined();
+    expect(badgeOfCode(bossCode({ type: "vibes", quotes: { me: "see evil.com", ai: "ok" }, counts: {} }))).toBeNull();
+  });
+
+  it("cuts a long one between words, and leaves a cut one alone", () => {
+    const cut = quoteOf("“please make this much better and also shorter and also longer than it was before”")!;
+    expect(cut).toMatch(/^please make this .*\w…$/);
+    expect(cut.length).toBeLessThanOrEqual(64);
+    expect(quoteOf(cut)).toBe(cut);
+    const chinese = quoteOf("改".repeat(60))!;
+    expect(quoteOf(chinese)).toBe(chinese);
+  });
+});
