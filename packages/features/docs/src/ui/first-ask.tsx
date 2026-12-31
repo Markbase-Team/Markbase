@@ -230,7 +230,7 @@ const CHANGES = ["Make it shorter", "Add the main risks", "Say what is still mis
 /** Under the agent's first answer: a change to ask for next. */
 export function FirstChanges({ onPick }: { onPick: (change: string) => void }) {
   return (
-    <div className="space-y-3 rounded-lg border bg-muted/40 p-3 font-sans" data-testid="first-changes">
+    <div className="space-y-3 rounded-lg border bg-muted/40 p-3" data-testid="first-changes">
       <div>
         <p className="text-sm font-semibold">Now ask for a change</p>
         <p className="text-xs text-muted-foreground">It is marked in the document, and you decide what stays.</p>
@@ -257,7 +257,7 @@ export function FirstChanges({ onPick }: { onPick: (change: string) => void }) {
 /** After that change: the other agents they use. Not in the way, and gone once answered. */
 export function OtherAgents() {
   return (
-    <div className="space-y-3 rounded-lg border bg-muted/40 p-3 font-sans" data-testid="other-agents">
+    <div className="space-y-3 rounded-lg border bg-muted/40 p-3" data-testid="other-agents">
       <div>
         <p className="text-sm font-semibold">Bring your other agents too</p>
         <p className="text-xs text-muted-foreground">Connect ChatGPT or Cursor, and they can read and write in this vault as well.</p>

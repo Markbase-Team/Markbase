@@ -17,6 +17,35 @@ Obsidian host removed.
 Full attribution and the MIT licence text:
 [`packages/platform/agent/NOTICE.md`](./packages/platform/agent/NOTICE.md).
 
+## assistant-ui — MIT
+
+`packages/features/docs/src/ui/agent-chat-thread.tsx` adapts the shadcn thread of
+[assistant-ui](https://github.com/assistant-ui/assistant-ui): its layout of
+messages, steps and message box, in Markbase's colours. The library itself is a
+dependency.
+
+> MIT License
+>
+> Copyright (c) 2026 AgentbaseAI Inc.
+>
+> Permission is hereby granted, free of charge, to any person obtaining a copy
+> of this software and associated documentation files (the "Software"), to deal
+> in the Software without restriction, including without limitation the rights
+> to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+> copies of the Software, and to permit persons to whom the Software is
+> furnished to do so, subject to the following conditions:
+>
+> The above copyright notice and this permission notice shall be included in all
+> copies or substantial portions of the Software.
+>
+> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+> IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+> FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+> AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+> LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+> OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+> SOFTWARE.
+
 ## CommonMark and GitHub Flavored Markdown specs — CC BY-SA 4.0
 
 `packages/shared/test/docs/fixtures/commonmark-0.31.2.json` holds the examples of

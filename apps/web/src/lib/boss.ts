@@ -107,6 +107,9 @@ export const ACHIEVEMENTS = {
 } as const;
 export const SHOWN_IN_PICTURE = 3;
 
+/** What the badge asks whoever sees it. */
+export const QUESTION = "What kind of AI boss are you?";
+
 type Count = keyof typeof ACHIEVEMENTS;
 const COUNT_KEYS = Object.keys(ACHIEVEMENTS) as Count[];
 
@@ -227,7 +230,7 @@ If a line is only polite or only true, it isn't funny yet. In another language, 
 
 Everyone will see both, so choose words with no names, no links and nothing private. If you can't see my real words, leave both out. Never make up a quote.
 
-Then count my achievements. Use only numbers you can really count, from logs, session history, git, files or connected tools. Never estimate. Leave out any you can't count, and say what period they cover:
+Then count my achievements. Use only numbers you can really count, from logs, session history, git, files or connected tools. Never estimate. A list that stops at a limit, such as your last 20 or 100 chats, is not a total: leave that number out of the link, tell me "I can only see some of our chats. Tell me your real number and I'll add it", and use the number I give. Leave out any other you can't count, and say what period they cover:
 ${Object.entries(ACHIEVEMENTS).map(([key, words]) => `- ${key} = ${words}`).join("\n")}
 Here sessions are our chats, agents are the ones I ran, and written is documents we wrote.
 
@@ -243,4 +246,14 @@ ${site}/boss?type=TYPE&me=MY+WORDS&ai=YOUR+ANSWER&why=SIGN,SIGN&sessions=N&agent
 - Last line, exactly: ${POWERED_BY} · ${plain(site)}/boss
 
 Tease how I work, never who I am. Leave out names, employers, health, money and anything private. My examples stay in this chat: only the two quotes go in the link. Put nothing else in the link.`;
+}
+
+/**
+ * What a person posts with their badge, each part on a line of its own. The
+ * link is in the text: handed to X apart, it is set right behind the last word.
+ */
+export function bossPost(result: BossResult, link: string): string {
+  const numbers = bossNumbers(result).slice(0, SHOWN_IN_PICTURE).map((n) => `${n.value} ${n.label}`).join(", ");
+  const said = result.quotes ? `Me: “${result.quotes.me}”\nMy AI: “${result.quotes.ai}”` : numbers;
+  return [`I'm ${BOSS_TYPES[result.type].name}.`, said, `${QUESTION} Get yours:\n${link}`].filter(Boolean).join("\n\n");
 }

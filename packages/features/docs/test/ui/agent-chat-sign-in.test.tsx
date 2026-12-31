@@ -34,7 +34,7 @@ function draw(loggedIn: boolean, start = vi.fn(async () => ({ ok: true }) as { o
   };
   const off = () => () => {};
   agent = { signIn, chat: { start, cancel() {}, close() {}, onChunk: off, onEnd: off }, sessions: {} } as unknown as AgentPort;
-  render(<AgentChatDock vaultId="v1" agentId="claude-code" agentName="Claude Code" />);
+  render(<AgentChatDock vaultId="v1" agentName="Claude Code" />);
   return { signIn, start, emit: (e: AgentSignInEvent) => act(() => heard.forEach((cb) => cb(e))) };
 }
 const box = () => screen.getByRole("textbox") as HTMLTextAreaElement;

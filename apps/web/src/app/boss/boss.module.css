@@ -3,7 +3,7 @@
    that asks for yours. */
 .page{--bg:#ff9ec4;--ink:#2b1027;--paper:#fffdf8;--hot:#e5264b;color-scheme:light;flex:1;background:var(--bg);color:var(--ink);font-size:17px;line-height:1.5;overflow-x:clip}
 .main{max-width:1080px;margin:auto;padding:16px max(16px,4vw) 40px;display:grid;gap:24px;grid-template-columns:minmax(0,1fr)}
-.main h1{font-size:clamp(28px,6vw,44px);line-height:1.05;margin:0;font-weight:800;text-wrap:balance}
+.main h1{font-size:clamp(40px,11vw,72px);line-height:1;margin:0;font-weight:800;text-wrap:balance;background:var(--primary);border-radius:22px;padding:18px 20px 22px}
 .main h2{font-size:24px;line-height:1.15;margin:0 0 10px;font-weight:800}
 .main p{margin:0 0 12px}
 .button{display:inline-flex;align-items:center;justify-content:center;font-weight:600;font-size:16px;line-height:1.2;min-height:44px;padding:10px 16px;border-radius:12px;border:2px solid var(--ink);background:var(--paper);color:var(--ink);cursor:pointer}
@@ -39,6 +39,7 @@
 .brand{display:inline-flex;align-items:center;gap:10px;min-height:44px;font-size:18px;font-weight:800}
 .bar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
 .small{font-size:15px;padding:8px 13px}
+.any{background:var(--ink);color:var(--paper)}
 .first{margin-top:30px}
 .actions .hint{font-size:15px;font-weight:400}
 .actions .line{flex-basis:100%;margin:0}
@@ -53,6 +54,31 @@
 .yours summary{font-weight:600;min-height:44px;padding:10px 0;cursor:pointer}
 .prompt{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--paper);border-radius:14px;padding:14px;font:inherit;font-size:15px}
 .main footer a{font-weight:600;text-decoration:underline}
+/* A shared link: the badge fills the first screen, but for the top of one button. */
+.shared{max-width:520px;margin:auto;padding:0 14px 40px;display:grid;gap:20px;grid-template-columns:minmax(0,1fr)}
+.shared p{margin:0 0 12px}
+.shared h2{font-size:24px;line-height:1.15;margin:0 0 10px;font-weight:800}
+.shared .actions{margin:0}
+.shared .line{background:var(--paper);border-radius:12px;padding:10px 14px;font-weight:600;overflow-wrap:anywhere;text-align:center}
+.shared footer a{font-weight:600;text-decoration:underline}
+.screen{min-height:min(calc(100svh - 62px),940px);display:flex;flex-direction:column;padding-bottom:14px}
+.screen .strap{height:30px;margin-top:0;flex-shrink:0}
+.screen .card{flex:1;display:flex;flex-direction:column}
+.band{background:var(--primary);text-align:center;padding:10px 10px 16px}
+.band .slot{margin:0 auto 10px}
+.band h1{font-size:clamp(36px,11.6vw,58px);line-height:.98;margin:0;font-weight:800;text-wrap:balance}
+.screen .portrait{flex:1 0 150px;display:flex;flex-direction:column;padding-top:14px}
+.shared .name{font-size:clamp(30px,8.6vw,42px);line-height:1.05;margin:0 12px 6px}
+.screen .face{flex:1 1 0px;height:0;min-height:0;contain:size}
+.screen .foot{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.address{font-size:15px;font-weight:800}
+.screen .text{padding:16px 20px 6px}
+.screen .talk{margin-bottom:14px}
+.screen .nums{margin-bottom:4px}
+.screen .nums dd{font-size:38px}
+@media(max-height:680px){.screen .talk dd{font-size:18px}.screen .nums dd{font-size:30px}.band h1{font-size:clamp(32px,10vw,58px)}.screen .talk{margin-bottom:8px}}
+.seen{list-style:none;margin:6px 0 14px;padding:0;display:grid;gap:6px}
+.seen li{background:var(--primary);border-radius:10px;padding:7px 12px;font-weight:600;line-height:1.25}
 @media(min-width:820px){
 .main{grid-template-columns:minmax(0,1fr) minmax(0,420px);align-items:start;column-gap:48px}
 .badge{grid-column:2;grid-row:1/6}

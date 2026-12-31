@@ -89,7 +89,7 @@ it("the panel sends it once, the canvas shows the text, and the next steps follo
       { agent },
       <>
         <FirstDraft userName="Ada" isDesktop />
-        <AgentChatDock vaultId="v1" agentId="claude-code" agentName="Claude Code" />
+        <AgentChatDock vaultId="v1" agentName="Claude Code" />
       </>
     )
   );
@@ -125,7 +125,7 @@ it("waits for a new vault's folder, and gives the words back when it cannot be s
   let tries = 0;
   const { agent, start } = agentPort(true, vi.fn<Start>(async () => (++tries < 2 ? { ok: false, error: "vault-not-mounted" } : { ok: false, error: "claude-not-connected" })));
   askForDocument("v1", "Plan a launch", "Ada");
-  render(withPorts({ agent }, <AgentChatDock vaultId="v1" agentId="claude-code" agentName="Claude Code" />));
+  render(withPorts({ agent }, <AgentChatDock vaultId="v1" agentName="Claude Code" />));
   await waitFor(() => expect(start).toHaveBeenCalledTimes(2), { timeout: 3000 });
   expect(await screen.findByRole("button", { name: "Sign in to Claude" })).toBeTruthy();
   expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("Plan a launch");
