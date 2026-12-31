@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ImageResponse } from "next/og";
 import { bossArt } from "@/lib/boss-art";
-import { BOSS_TYPES, SHOWN_IN_PICTURE, bossNumbers, bossReasons, readBoss } from "@/lib/boss";
+import { BOSS_TYPES, SHOWN_IN_PICTURE, bossNumbers, readBoss } from "@/lib/boss";
 import { instanceUrl } from "@/lib/instance-url";
 
 // The badge a link describes, as a picture with its own numbers on it: 1200×630
@@ -29,7 +29,6 @@ export async function GET(request: Request) {
 
   const boss = BOSS_TYPES[result.type];
   const numbers = bossNumbers(result).slice(0, SHOWN_IN_PICTURE);
-  const [reason] = bossReasons(result);
   const art = `data:image/svg+xml;base64,${Buffer.from(
     `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="460" viewBox="0 0 400 230">${bossArt(result.type)}</svg>`,
   ).toString("base64")}`;
@@ -57,7 +56,6 @@ export async function GET(request: Request) {
           </div>
         ))}
       </div>
-      {reason && <div style={{ fontSize: post ? 34 : 24, lineHeight: 1.25 }}>{`Why: ${reason.words}`}</div>}
       {numbers.length > 0 && (
         <div style={{ display: "flex" }}>
           {numbers.map((n) => (

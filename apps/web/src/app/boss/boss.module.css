@@ -33,7 +33,7 @@
 .about{background:var(--paper);border-radius:22px;padding:20px}
 .about h3{font-size:17px;font-weight:800;margin:0}
 .main .about p:last-child{margin:0}
-.foot{border-top:2px dashed #2b102755;padding-top:6px}
+.foot{padding-top:0}
 .powered{display:inline-flex;align-items:center;gap:6px;min-height:44px;font-size:14px}
 .powered strong{font-weight:800}
 .brand{display:inline-flex;align-items:center;gap:10px;min-height:44px;font-size:18px;font-weight:800}
