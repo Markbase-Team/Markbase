@@ -5,7 +5,7 @@ import { BOSS_DETAILS, BOSS_TYPES, SHOWN_IN_PICTURE, bossImage, bossNumbers, bos
 import { CHAT_AIS, CODING_AGENTS } from "@/lib/boss-agents";
 import { bossPath } from "@/lib/boss-code";
 import { instanceUrl } from "@/lib/instance-url";
-import { pageMetadata } from "@/lib/seo";
+import { SITE_HEADLINE, pageMetadata } from "@/lib/seo";
 import { BossBadge } from "./badge";
 import styles from "./boss.module.css";
 import { Copy, CopyAndOpen } from "./copy";
@@ -125,7 +125,7 @@ export async function BossView({ shared }: { shared: BossResult | null }) {
         </section>
 
         <footer>
-          <p><Link href="/">Markbase</Link> is where your notes stay right for you and your AI.</p>
+          <p><Link href="/">Markbase</Link>: {SITE_HEADLINE}.</p>
         </footer>
       </main>
     </div>
