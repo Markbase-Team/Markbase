@@ -1,0 +1,60 @@
+/* The badge's own look: pink, with a cartoon on an ID card. It is meant to
+   stand out in a feed, with the brand's lime (--primary) on the lanyard and the panel
+   that asks for yours. */
+.page{--bg:#ff9ec4;--ink:#2b1027;--paper:#fffdf8;--hot:#e5264b;color-scheme:light;flex:1;background:var(--bg);color:var(--ink);font-size:17px;line-height:1.5;overflow-x:clip}
+.main{max-width:1080px;margin:auto;padding:16px max(16px,4vw) 40px;display:grid;gap:24px;grid-template-columns:minmax(0,1fr)}
+.main h1{font-size:clamp(28px,6vw,44px);line-height:1.05;margin:0;font-weight:800;text-wrap:balance}
+.main h2{font-size:24px;line-height:1.15;margin:0 0 10px;font-weight:800}
+.main p{margin:0 0 12px}
+.button{display:inline-flex;align-items:center;justify-content:center;font-weight:600;font-size:16px;line-height:1.2;min-height:44px;padding:10px 16px;border-radius:12px;border:2px solid var(--ink);background:var(--paper);color:var(--ink);cursor:pointer}
+.go{background:var(--ink);color:#fff;font-size:19px;width:100%;min-height:54px}
+.page :is(a,button,summary):focus-visible{outline:3px solid var(--hot);outline-offset:3px}
+.badge{text-align:center}
+.strap{width:34px;height:46px;margin:-12px auto 0;background:var(--primary);border:2px solid var(--ink);border-width:0 2px}
+.card{background:var(--paper);border-radius:26px;overflow:hidden;box-shadow:0 12px 0 #c95687;text-align:left;animation:drop .5s cubic-bezier(.2,1.5,.5,1)}
+@keyframes drop{from{transform:translateY(-40px) rotate(-4deg)}}
+.slot{width:74px;height:14px;border-radius:9px;background:var(--bg);margin:14px auto}
+.face{display:block;width:100%;height:auto}
+.text{padding:18px 20px 20px}
+.portrait{padding-top:18px;text-align:center}
+.main .name{font-size:clamp(30px,8.5vw,40px);line-height:1.05;margin:0 12px}
+.talk{margin:0 0 18px;display:grid;gap:4px}
+.talk div{display:grid;grid-template-columns:62px minmax(0,1fr);align-items:baseline}
+.talk dt{font-size:15px}
+.talk dd{margin:0;font-size:22px;line-height:1.25;font-weight:800}
+.nums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 8px;margin:0 0 16px}
+.nums div{display:flex;flex-direction:column-reverse;justify-content:flex-end}
+.nums dt{font-size:14px;line-height:1.2}
+.nums dd{margin:0;font-size:32px;font-weight:800;line-height:1.1}
+.reasons{margin:0 0 16px}
+.reasons h3{font-size:14px;line-height:1.2;font-weight:400;margin:0 0 6px}
+.reasons ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.reasons li{background:var(--primary);border-radius:10px;padding:7px 12px;font-size:17px;font-weight:600;line-height:1.25}
+.about{background:var(--paper);border-radius:22px;padding:20px}
+.about h3{font-size:17px;font-weight:800;margin:0}
+.main .about p:last-child{margin:0}
+.foot{padding-top:0}
+.powered{display:inline-flex;align-items:center;gap:6px;min-height:44px;font-size:14px}
+.powered strong{font-weight:800}
+.brand{display:inline-flex;align-items:center;gap:10px;min-height:44px;font-size:18px;font-weight:800}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
+.small{font-size:15px;padding:8px 13px}
+.first{margin-top:30px}
+.actions .hint{font-size:15px;font-weight:400}
+.actions .line{flex-basis:100%;margin:0}
+.steps{margin:0 0 6px;padding-left:22px;list-style:decimal;display:grid;gap:6px}
+.main .line{background:var(--paper);border-radius:12px;padding:10px 14px;font-weight:600;overflow-wrap:anywhere}
+.actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center;margin-top:18px}
+.actions span{flex-basis:100%;font-weight:600}
+.main .note{font-size:15px;margin:10px 0 0}
+.yours{background:var(--primary);border-radius:22px;padding:20px}
+.ais{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}
+.yours h3{font-size:17px;font-weight:800;margin:14px 0 8px}
+.yours summary{font-weight:600;min-height:44px;padding:10px 0;cursor:pointer}
+.prompt{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--paper);border-radius:14px;padding:14px;font:inherit;font-size:15px}
+.main footer a{font-weight:600;text-decoration:underline}
+@media(min-width:820px){
+.main{grid-template-columns:minmax(0,1fr) minmax(0,420px);align-items:start;column-gap:48px}
+.badge{grid-column:2;grid-row:1/6}
+}
+@media (prefers-reduced-motion:reduce){.card{animation:none}}

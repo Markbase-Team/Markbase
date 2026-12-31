@@ -23,6 +23,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...docsPages().map((p) => ({ url: `${base}/docs/${p.slug}` })),
     { url: `${base}${PRICING_PAGE}` },
     { url: `${base}/releases` },
+    { url: `${base}/boss` },
     { url: `${base}/contact` },
     { url: `${base}/privacy-policy` },
     { url: `${base}/terms` },

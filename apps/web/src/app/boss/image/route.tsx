@@ -1,0 +1,108 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { ImageResponse } from "next/og";
+import { bossArt } from "@/lib/boss-art";
+import { BOSS_TYPES, SHOWN_IN_PICTURE, bossNumbers, bossTalk, readBoss } from "@/lib/boss";
+import { instanceUrl } from "@/lib/instance-url";
+
+// The badge a link describes, as a picture with its own numbers on it: 1200×630
+// for the preview X and LinkedIn show, 1080×1350 (shape=post) to save and post,
+// and 1080×1920 (shape=story) for an Instagram Story.
+// It takes the same parameters as /boss and draws nothing that page would not.
+
+const LIME = "#e5ff6e"; // The theme's --primary, which a picture cannot read.
+const PINK = "#ff9ec4";
+const INK = "#2b1027";
+const PAPER = "#fffdf8";
+
+const font = (weight: 400 | 800) => readFile(join(process.cwd(), `src/app/fonts/gabarito-latin-${weight}.ttf`));
+
+export async function GET(request: Request) {
+  // As people type it: this instance's own address, without the scheme.
+  const host = (await instanceUrl()).replace(/^https?:\/\//, "");
+  const params = Object.fromEntries(new URL(request.url).searchParams);
+  const result = readBoss(params);
+  if (!result) return new Response("No such badge", { status: 404 });
+  const story = params.shape === "story";
+  const post = story || params.shape === "post";
+  const [regular, bold, logo] = await Promise.all([font(400), font(800), readFile(join(process.cwd(), "public/markbase-logo.png"))]);
+
+  const boss = BOSS_TYPES[result.type];
+  const numbers = bossNumbers(result).slice(0, SHOWN_IN_PICTURE);
+  const talk = bossTalk(result);
+  // Quotes of a line each stand large; longer ones have to share the room.
+  const long = Math.max(...[talk.me, talk.ai].map((words) => Buffer.byteLength(words))) > (post ? 30 : 26);
+  const art = `data:image/svg+xml;base64,${Buffer.from(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="460" viewBox="0 0 400 230">${bossArt(result.type)}</svg>`,
+  ).toString("base64")}`;
+
+  const question = (
+    <div style={{ display: "flex", justifyContent: post ? "center" : "flex-start" }}>
+      <div style={{ background: LIME, borderRadius: 18, padding: post ? "12px 30px" : "8px 20px", fontWeight: 800, fontSize: post ? 54 : 34 }}>What kind of AI boss are you?</div>
+    </div>
+  );
+  const portrait = (
+    <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "space-between", background: boss.color, width: post ? 940 : 510, height: post ? 480 : 540, flexShrink: 0, paddingTop: post ? 24 : 56 }}>
+      <div style={{ fontSize: post ? 88 : 54, fontWeight: 800, lineHeight: 1.05 }}>{boss.name}</div>
+      {/* eslint-disable-next-line @next/next/no-img-element -- drawn into the picture, not onto a page */}
+      <img src={art} alt="" width={post ? 609 : 510} height={post ? 350 : 293} />
+    </div>
+  );
+  const text = (
+    <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", flex: 1, padding: post ? "30px 48px 34px" : "36px 40px 32px" }}>
+      {!post && question}
+      <div style={{ display: "flex", flexDirection: "column" }}>
+        {[{ who: "Me", says: talk.me }, { who: "My AI", says: talk.ai }].map((line) => (
+          <div key={line.who} style={{ display: "flex", alignItems: long ? "flex-start" : "baseline", marginTop: long ? 8 : 4 }}>
+            <div style={{ width: post ? 130 : 86, fontSize: post ? 34 : 24 }}>{line.who}</div>
+            <div style={{ fontSize: long ? (post ? 40 : 26) : post ? 46 : 31, fontWeight: 800, lineHeight: 1.2, flex: 1 }}>{`“${line.says}”`}</div>
+          </div>
+        ))}
+      </div>
+      {numbers.length > 0 && (
+        <div style={{ display: "flex" }}>
+          {numbers.map((n) => (
+            <div key={n.key} style={{ display: "flex", flexDirection: "column", width: post ? 260 : 165 }}>
+              <div style={{ fontSize: post ? 68 : 44, fontWeight: 800, lineHeight: 1 }}>{n.value}</div>
+              <div style={{ fontSize: post ? 30 : 22 }}>{n.label}</div>
+            </div>
+          ))}
+        </div>
+      )}
+      <div style={{ display: "flex", flexDirection: "column" }}>
+        <div style={{ fontSize: post ? 26 : 16, whiteSpace: "nowrap" }}>{`Tell your AI: “Read ${host}/boss/prompt and make my badge link”`}</div>
+        <div style={{ display: "flex", alignItems: "center", marginTop: post ? 14 : 10, fontSize: post ? 22 : 15 }}>
+          <div style={{ marginRight: 7 }}>Powered by</div>
+          {/* eslint-disable-next-line @next/next/no-img-element -- drawn into the picture, not onto a page */}
+          <img src={`data:image/png;base64,${logo.toString("base64")}`} alt="" width={post ? 28 : 19} height={post ? 28 : 19} />
+          <div style={{ marginLeft: 7, fontWeight: 800 }}>Markbase</div>
+        </div>
+      </div>
+    </div>
+  );
+
+  return new ImageResponse(
+    (
+      // A Story covers its top 250 and bottom 320 pixels with its own buttons, so
+      // the badge stands between them, with room under it for a link sticker.
+      <div style={{ width: "100%", height: "100%", display: "flex", alignItems: story ? "flex-start" : "center", justifyContent: "center", paddingTop: story ? 268 : 0, background: PINK, color: INK, fontFamily: "Gabarito", position: "relative" }}>
+        {post && <div style={{ position: "absolute", top: 0, left: 512, width: 56, height: story ? 250 : 80, background: LIME, borderLeft: `4px solid ${INK}`, borderRight: `4px solid ${INK}` }} />}
+        <div style={{ display: "flex", flexDirection: post ? "column" : "row", width: post ? 940 : 1110, height: post ? 1200 : 540, marginTop: story ? 0 : post ? 50 : 0, background: PAPER, borderRadius: 44, overflow: "hidden", boxShadow: "0 18px 0 #c95687" }}>
+          {post && <div style={{ display: "flex", justifyContent: "center", padding: "22px 0 18px" }}><div style={{ width: 170, height: 28, borderRadius: 14, background: PINK }} /></div>}
+          {post && <div style={{ display: "flex", justifyContent: "center", paddingBottom: 22 }}>{question}</div>}
+          {portrait}
+          {text}
+        </div>
+      </div>
+    ),
+    {
+      width: post ? 1080 : 1200,
+      height: story ? 1920 : post ? 1350 : 630,
+      fonts: [
+        { name: "Gabarito", data: regular, weight: 400 },
+        { name: "Gabarito", data: bold, weight: 800 },
+      ],
+      headers: { "Cache-Control": "public, max-age=86400, s-maxage=604800" },
+    },
+  );
+}

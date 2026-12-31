@@ -939,6 +939,7 @@ describe("one definition for every shared helper", () => {
 const LIME_ALLOWED = [
   "apps/app/",
   "apps/web/scripts/og-image.ts",
+  "apps/web/src/app/boss/image/route.tsx", // Draws pictures, which have no theme.
   "packages/shared/src/docs/apps/page.ts",
   "packages/features/attention/src/server/attention.ts",
   "packages/features/attention/src/ui/attention-view.tsx",
