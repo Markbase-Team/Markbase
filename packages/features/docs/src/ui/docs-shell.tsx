@@ -18,6 +18,7 @@ import {
   historyModeFor,
   initialTabs,
   popAction,
+  reachableDocIds,
   reduceTabs,
   restoreTabs,
   serializeTabs,
@@ -26,6 +27,7 @@ import {
   type OpenIntent,
 } from "@markbase/shared/docs/workspace-tabs";
 import { DocsSidebar } from "./docs-sidebar";
+import { isUntitled } from "@markbase/shared/docs";
 import { docResolver, type LinkableDoc } from "@markbase/shared/docs/doc-links";
 import { setActiveDoc } from "./active-doc";
 import { NewVaultModal, type VaultMeta } from "./new-vault-modal";
@@ -41,7 +43,7 @@ import { docCrdtPool } from "./doc-crdt-pool";
 import { useEmbedMode } from "./embed-mode";
 import { VaultEmptyState, VaultLoadError, VaultSettingUp } from "./vault-empty-state";
 import { SHARED_SCOPE, isSharedScope } from "./scope";
-import { DocsStoreProvider, loadDocWorkspace, loadedTitle, preloadDocWorkspaces } from "./docs-store";
+import { DocsStoreProvider, loadedTitle, preloadDocWorkspaces, subscribeLoadedDocs } from "./docs-store";
 import { DocsWorkspace } from "./docs-workspace";
 import { DocsHeader } from "./docs-header";
 import { fetchDocList, refreshDocList, invalidateDocLists, peekDocList, subscribeDocLists } from "./doc-list-fetch";
@@ -311,7 +313,21 @@ export function DocsShell({
     [commit]
   );
 
-  const titleOf = useCallback((id: string) => titlesRef.current.get(id) ?? specialTitle(id), []);
+  const titleOf = useCallback((id: string) => titlesRef.current.get(id) ?? loadedTitle(id) ?? specialTitle(id), []);
+
+  // Name the tabs from the vault's list, and from the documents themselves where
+  // the list has no name for them: one shared with you or in another vault is
+  // not in it, and one just named is still "Untitled" there until it is read again.
+  const retitleTabs = useCallback(() => {
+    const titles = new Map(titlesRef.current);
+    for (const id of reachableDocIds(tabsRef.current.tabs)) {
+      const loaded = loadedTitle(id);
+      if (loaded && isUntitled(titles.get(id))) titles.set(id, loaded);
+    }
+    const next = reduceTabs(tabsRef.current, { type: "retitle", titles });
+    if (next !== tabsRef.current) commit(next, "replace");
+  }, [commit]);
+  useEffect(() => subscribeLoadedDocs(retitleTabs), [retitleTabs]);
 
   // Browser Back/Forward move through the active tab's history. The entry the
   // browser lands on may belong to another tab (you switched after navigating),
@@ -465,6 +481,8 @@ export function DocsShell({
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setTabsVault(focusedVaultId);
     commit(state, "replace");
+    // A document loaded before this vault's tabs were read has told its title already.
+    retitleTabs();
     // Fetch the content of every tab's document now, rather than when its tab is
     // first clicked. They're all going to be read, and the cache holds them for
     // the life of the app — so this is the one time we pay for them.
@@ -478,7 +496,7 @@ export function DocsShell({
       .filter((id): id is string => !!id && id !== active && !isSpecialTab(id));
     const timer = setTimeout(() => preloadDocWorkspaces(others), PRELOAD_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [focusedVaultId, urlVault, commit]);
+  }, [focusedVaultId, urlVault, commit, retitleTabs]);
 
   // Navigations that didn't come through the tabs — a push() elsewhere on
   // the page (deleting a subtab hands you its sibling), a link into the surface.
@@ -566,8 +584,7 @@ export function DocsShell({
         if (vaultSigRef.current) setTreeVersion((v) => v + 1);
         vaultSigRef.current = sig;
         titlesRef.current = new Map(docs.map((x) => [x.id, x.title]));
-        const next = reduceTabs(tabsRef.current, { type: "retitle", titles: titlesRef.current });
-        if (next !== tabsRef.current) commit(next, "replace");
+        retitleTabs();
       }
     };
     // `refresh` means "the doc set may have changed underneath us" (a focus/
@@ -587,6 +604,10 @@ export function DocsShell({
     const offList = subscribeDocLists(() => {
       const list = peekDocList<{ docs?: WikiDoc[] }>(url);
       if (list) apply(list);
+      // Dropped, because a document was renamed, say: read it again, or the
+      // tree and the tabs keep the old name until the window is left and
+      // returned to. Readers that ask at the same time share the one request.
+      else if (vaultSigRef.current) load();
     });
     // Refresh when you come back to the window (Electron focus, or a browser tab
     // becoming visible again).
@@ -618,7 +639,7 @@ export function DocsShell({
       document.removeEventListener("visibilitychange", onVisible);
       offDocsChanged?.();
     };
-  }, [focusedVaultId, sharedFocused, commit, ports.vaults]);
+  }, [focusedVaultId, sharedFocused, retitleTabs, ports.vaults]);
 
   const focus = useCallback(
     (id: string) => {
@@ -659,17 +680,11 @@ export function DocsShell({
         toast(quote ? "The document this came from is not in this vault anymore." : `No document called "${target}" here.`);
         return;
       }
-      openDoc(id, hit?.title ?? loadedTitle(id) ?? titleOf(id), intent);
-      if (!hit && !isSpecialTab(id)) {
-        void loadDocWorkspace(id).then(() => {
-          const title = loadedTitle(id);
-          if (title) commit(reduceTabs(tabsRef.current, { type: "retitle", titles: new Map([[id, title]]) }), "replace");
-        });
-      }
+      openDoc(id, hit?.title ?? titleOf(id), intent);
       // A citation's quote: scroll to the passage and flash it once the document is open.
       if (quote) requestQuoteJump({ docId: id, quote });
     },
-    [resolveDoc, focusedVaultId, openDoc, idFromPath, titleOf, commit]
+    [resolveDoc, focusedVaultId, openDoc, idFromPath, titleOf]
   );
 
   // Stable, because the workspace and its memoised slots receive them.

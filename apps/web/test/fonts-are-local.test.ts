@@ -26,7 +26,7 @@ describe("fonts", () => {
     const loaded = sources(SRC).flatMap((f) =>
       [...readFileSync(f, "utf8").matchAll(/src: "(\.[^"]*\/fonts\/[^"]+)"/g)].map((m) => join(f, "..", m[1]))
     );
-    expect(loaded.length).toBe(4);
+    expect(loaded.length).toBe(5);
     for (const file of loaded) expect(statSync(file).size).toBeGreaterThan(10_000);
   });
 });

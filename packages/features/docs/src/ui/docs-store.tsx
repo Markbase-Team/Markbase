@@ -213,6 +213,24 @@ export function loadedTitle(docId: string): string | null {
   return entry?.status === "ready" ? (entry.data.tabDocs.find((t) => t.id === docId)?.title ?? null) : null;
 }
 
+/** A document was renamed: the loaded copy takes the new title, and whoever shows it is told. */
+export function setLoadedTitle(docId: string, title: string): void {
+  for (const [id, entry] of entries) {
+    if (entry.status !== "ready" || !entry.data.tabDocs.some((t) => t.id === docId && t.title !== title)) continue;
+    const tabDocs = entry.data.tabDocs.map((t) => (t.id === docId ? { ...t, title } : t));
+    entries.set(id, { ...entry, data: { ...entry.data, tabDocs } });
+  }
+  emit();
+}
+
+/** Subscribe to documents loading, and to their titles changing. */
+export function subscribeLoadedDocs(fn: () => void): () => void {
+  listeners.add(fn);
+  return () => {
+    listeners.delete(fn);
+  };
+}
+
 /**
  * Show a document from what this machine already holds, without waiting for the
  * server.
@@ -293,11 +311,7 @@ export function DocsStoreProvider({ children }: { children: React.ReactNode }) {
   // notification that it changed.
   const [version, bump] = useState(0);
   useEffect(() => {
-    const fn = () => bump((n) => n + 1);
-    listeners.add(fn);
-    return () => {
-      listeners.delete(fn);
-    };
+    return subscribeLoadedDocs(() => bump((n) => n + 1));
   }, []);
 
   const load = useCallback((docId: string) => loadDocWorkspace(docId), []);
