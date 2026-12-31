@@ -333,7 +333,8 @@ export function DocsWorkspace({
           <PanelTabBar
             panelTab={panelTab}
             panelOpen={panelOpen}
-            overlay={panelOverlay}
+            // The conversation is below on a phone, with or without a document to say so.
+            overlay={panelOverlay || (narrow && agentOpen)}
             onPanelTabChange={setPanelTab}
             onPanelOpenChange={setPanelOpen}
             agent={

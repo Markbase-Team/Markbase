@@ -52,6 +52,7 @@ import { cachedGet, invalidateUrl } from "@markbase/ui/app-cache";
 import { usePrompt } from "@markbase/ui/prompt-dialog";
 import { AgentLauncherProvider } from "./agent-launcher";
 import { isDesktopApp } from "@markbase/shared/host";
+import { Sheet, SheetContent, SheetTitle } from "@markbase/ui/sheet";
 import { useIsMobile } from "@markbase/ui/use-mobile";
 import { isEditableTarget } from "@markbase/ui/utils";
 import { toastNotice, toastRefusal } from "./limit-toast";
@@ -215,10 +216,9 @@ export function DocsShell({
   // answer once there is one.
   const storedSidebarOpen = useClientValue(() => readLocal(SIDEBAR_KEY) !== "0", true);
   const [toggled, setToggled] = useState<boolean | null>(null);
-  // On a narrow screen the list starts closed whatever this browser remembers:
-  // beside the app's icon rail a 16rem list leaves a phone-width window a
-  // document column a few characters wide. The header's toggle still opens
-  // it, and that choice holds for the session like any other.
+  // On a narrow screen the list starts closed whatever this browser remembers,
+  // and the header's toggle opens it over the document: beside it, a 16rem list
+  // leaves a document column a few characters wide. Opening a document closes it.
   const narrow = useIsMobile();
   const sidebarOpen = toggled ?? (narrow ? false : storedSidebarOpen);
   const setSidebarOpen = setToggled;
@@ -654,8 +654,9 @@ export function DocsShell({
   const openDoc = useCallback(
     (id: string, title: string, intent: OpenIntent = "current") => {
       act({ type: "open", docId: id, title, intent, newTabId: newTabId() });
+      if (narrow) setSidebarOpen(false);
     },
-    [act]
+    [act, narrow, setSidebarOpen]
   );
 
   // Follow a `[[wiki-link]]`: resolve the target name against the focused vault's
@@ -835,9 +836,10 @@ export function DocsShell({
   const setSidebar = useCallback(
     (open: boolean) => {
       setSidebarOpen(open);
-      writeLocal(SIDEBAR_KEY, open ? "1" : "0");
+      // Over the document it is only open for a moment: nothing to remember.
+      if (!narrow) writeLocal(SIDEBAR_KEY, open ? "1" : "0");
     },
-    [setSidebarOpen]
+    [setSidebarOpen, narrow]
   );
 
   // Stable, because OpenDocTabs receives it through the memoised workspace.
@@ -1056,6 +1058,44 @@ export function DocsShell({
     );
   }
 
+  const fileList = (
+    <>
+      <DocsHeader
+        isDesktop={isDesktop}
+        canCreate={!sharedFocused}
+        creating={creating}
+        searching={searching}
+        onToggleSearch={() => {
+          // Searching implies a sidebar to search in. Opening it as part
+          // of the same click beats a button that appears to do nothing.
+          setSidebar(true);
+          setSearching((on) => !on);
+        }}
+        onNewFolder={() => void newFolder()}
+        onNewDoc={newDoc}
+        onCollapse={() => setSidebar(false)}
+      />
+      <DocsSidebar
+        vaults={vaults}
+        focusedVaultId={focusedVaultId}
+        treeVersion={treeVersion}
+        loadingVaults={loadingVaults}
+        syncing={syncing}
+        searching={searching}
+        onExitSearch={exitSearch}
+        onFocus={focus}
+        onOpenDoc={openDoc}
+        onNewVault={openNewVault}
+        onRenamed={onRenamedVault}
+        onDeleted={onDeletedVault}
+        onUnmounted={onUnmountedVault}
+        onFilesChanged={onFilesChanged}
+        onTeamChanged={onTeamChanged}
+        notice={notice}
+      />
+    </>
+  );
+
   return (
     <DocsPortsProvider value={ports}>
     <DocsRoutingProvider value={routing}>
@@ -1069,43 +1109,22 @@ export function DocsShell({
             with nothing to its left. The top row is this header next to the
             workspace's tab strip, both h-11, aligned by construction. When the
             sidebar is collapsed the whole column goes, and the tab strip hosts
-            the expand affordance (and, on desktop, the traffic-light room). */}
-        {sidebarOpen && (
-          <div className="flex w-64 shrink-0 flex-col border-r bg-background">
-            <DocsHeader
-              isDesktop={isDesktop}
-              canCreate={!sharedFocused}
-              creating={creating}
-              searching={searching}
-              onToggleSearch={() => {
-                // Searching implies a sidebar to search in. Opening it as part
-                // of the same click beats a button that appears to do nothing.
-                setSidebar(true);
-                setSearching((on) => !on);
-              }}
-              onNewFolder={() => void newFolder()}
-              onNewDoc={newDoc}
-              onCollapse={() => setSidebar(false)}
-            />
-            <DocsSidebar
-              vaults={vaults}
-              focusedVaultId={focusedVaultId}
-              treeVersion={treeVersion}
-              loadingVaults={loadingVaults}
-              syncing={syncing}
-              searching={searching}
-              onExitSearch={exitSearch}
-              onFocus={focus}
-              onOpenDoc={openDoc}
-              onNewVault={openNewVault}
-              onRenamed={onRenamedVault}
-              onDeleted={onDeletedVault}
-              onUnmounted={onUnmountedVault}
-              onFilesChanged={onFilesChanged}
-              onTeamChanged={onTeamChanged}
-              notice={notice}
-            />
+            the expand affordance (and, on desktop, the traffic-light room).
+            Hidden by CSS on a phone too: the server renders the column open. */}
+        {sidebarOpen && !narrow && (
+          <div className="hidden w-64 shrink-0 flex-col border-r bg-background md:flex">
+            {fileList}
           </div>
+        )}
+
+        {/* On a phone it is a drawer over the document. */}
+        {narrow && (
+          <Sheet open={sidebarOpen} onOpenChange={setSidebar}>
+            <SheetContent side="left" showCloseButton={false} aria-describedby={undefined} className="gap-0 bg-background">
+              <SheetTitle className="sr-only">Documents</SheetTitle>
+              {fileList}
+            </SheetContent>
+          </Sheet>
         )}
 
         {/* The whole tab surface: tab strip, the active doc's actions in the same
@@ -1130,7 +1149,7 @@ export function DocsShell({
           onNewTab={newTab}
           onCloseActiveTab={closeActiveTab}
           pinnedActive={activeTab(tabs)?.pinned ?? false}
-          sidebarCollapsed={!sidebarOpen}
+          sidebarCollapsed={narrow || !sidebarOpen}
           onExpandSidebar={showSidebar}
           isDesktop={isDesktop}
           userId={userId}

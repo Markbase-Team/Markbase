@@ -50,8 +50,8 @@ const change = (line: string) => () => {
 const openChange = (line: string) => () => shown(".ProseMirror .doc-change", line)?.querySelector(".doc-change-chip[open] .doc-change-pop") ?? null;
 const accept = (line: string) => () => openChange(line)()?.querySelector(".doc-change-review-accept") ?? null;
 const conflict = () => shown("[data-testid=conflict]");
-/** Over the whole page: a dialog, or a phone's menu. No step is in one, so the pointer waits under it. */
-const covered = () => shown("[data-slot=dialog-overlay], [data-slot=sheet-overlay]") !== null;
+/** Under a dialog, or a drawer of a phone, that covers the page: the pointer waits. One in the drawer (the way back, in the file list) is not. */
+const covered = (el: Element | null) => !el?.closest("[role=dialog]") && shown("[data-slot=dialog-overlay], [data-slot=sheet-overlay]") !== null;
 const docMenu = () => shown("[role=menu]");
 /** A control of the top strip, by its label. */
 const strip = (label: string) => () => shown(`button[aria-label="${label}"]`);
@@ -246,7 +246,8 @@ export function OnboardingTour({
     const look = (now: number) => {
       if (over) return;
       if (elsewhere) {
-        const back = beganRef.current && !covered() ? rectOf(comeBack(docTitle).find()) : null;
+        const way = beganRef.current ? comeBack(docTitle).find() : null;
+        const back = covered(way) ? null : rectOf(way);
         setAt((prev) => (same(prev.target, back) && !prev.beside ? prev : { target: back, beside: null }));
         frame = requestAnimationFrame(look);
         return;
@@ -283,7 +284,7 @@ export function OnboardingTour({
         if (opener) return next(index - 1);
         if (waited > (beganRef.current ? MISSING_MS : FIRST_MISSING_MS)) return next(index + 1);
       }
-      const target = covered() ? null : rectOf(el);
+      const target = covered(el) ? null : rectOf(el);
       const beside = rectOf(step.beside?.() ?? null);
       setAt((prev) => (same(prev.target, target) && same(prev.beside, beside) ? prev : { target, beside }));
       frame = requestAnimationFrame(look);

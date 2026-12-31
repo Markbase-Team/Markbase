@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import "./setup";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { PromptProvider } from "@markbase/ui/prompt-dialog";
 import { invalidateCache } from "@markbase/ui/app-cache";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -16,8 +16,11 @@ import { LiveNavigation } from "./fakes";
 
 vi.mock("../../src/funnels", () => ({ docsFunnel: { track: () => {} } }));
 vi.mock("../../src/ui/docs-workspace", () => ({
-  DocsWorkspace: ({ activeId, special }: { activeId: string | null; special?: string | null }) => (
-    <p data-testid="showing">{special ?? activeId ?? "nothing"}</p>
+  DocsWorkspace: ({ activeId, special, onExpandSidebar }: { activeId: string | null; special?: string | null; onExpandSidebar: () => void }) => (
+    <>
+      <p data-testid="showing">{special ?? activeId ?? "nothing"}</p>
+      <button onClick={onExpandSidebar}>Show documents</button>
+    </>
   ),
 }));
 const stored = new Map<string, string>();
@@ -30,6 +33,7 @@ vi.mock("../../src/ui/local-store", async (real) => ({
   writeLocalJson: (k: string, v: Json) => storedJson.set(k, v),
 }));
 
+let docs: { id: string; title: string; path: string }[] = [];
 const { DocsShell } = await import("../../src/ui/docs-shell");
 
 beforeEach(() => {
@@ -45,7 +49,7 @@ beforeEach(() => {
           ? { vaults: [{ id: "v2", name: "Personal" }] }
           : url.pathname === "/api/v1/me/profile"
             ? { connect_modal_seen: true }
-            : { docs: [], tabs: [], items: [] };
+            : { docs: url.pathname === "/api/v1/docs" && url.searchParams.get("vault") ? docs : [], tabs: [], items: [] };
       return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
     })
   );
@@ -112,5 +116,29 @@ describe("the shell's notice", () => {
     expect(screen.queryByText("an update waits")).toBeNull();
     toggle();
     expect(screen.getByText("an update waits")).toBeTruthy();
+  });
+});
+
+describe("the file list on a phone", () => {
+  const width = window.innerWidth;
+  beforeEach(() => {
+    window.innerWidth = 390;
+    docs = [{ id: "d7", title: "Roadmap", path: "Roadmap.md" }];
+  });
+  afterEach(() => {
+    window.innerWidth = width;
+    docs = [];
+  });
+
+  it("opens over the document, and closes on the document picked in it", async () => {
+    render(shell("connections"));
+    await waitFor(() => expect(showing()).toBe("connections"));
+    expect(screen.queryByRole("dialog", { name: "Documents" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show documents" }));
+    expect(await screen.findByRole("dialog", { name: "Documents" })).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "Roadmap" }));
+    await waitFor(() => expect(showing()).toBe("d7"));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Documents" })).toBeNull());
+    expect(stored.has("mb:docsSidebarOpen")).toBe(false);
   });
 });
