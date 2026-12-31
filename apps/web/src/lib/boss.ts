@@ -29,6 +29,8 @@ export const RARITIES = ["Common", "Uncommon", "Rare", "Epic", "Legendary"] as c
  * How rare each type is, in percent, as in a card game. The game sets these:
  * nobody has counted yet, so nothing may call them a share of people or of
  * bosses, and the page says whose numbers they are. They add up to 100.
+ * Markbase gives them, when the badge is opened: the prompt has none, so that
+ * they are a surprise and cannot sway which type an AI picks.
  */
 const BOSS_RARITY: Record<BossType, { name: (typeof RARITIES)[number]; percent: number }> = {
   changer: { name: "Common", percent: 27 },
@@ -298,7 +300,7 @@ If you can't see enough, don't guess. Ask me these three questions, one at a tim
 3. What do you keep having to repeat?
 
 Pick the one type that fits best. Be honest, not nice: pick the Dream Boss only if no other type fits. Pick the Typo Boss only for funny slips, such as an autocorrect that changed the meaning. Never tease my spelling, my grammar or a language I am still learning. Then pick two or three of its signs, only ones you have really seen:
-${(Object.keys(BOSS_TYPES) as BossType[]).map((key) => `- ${key} = ${BOSS_TYPES[key].name} (${bossRarity(key).words}): ${BOSS_TYPES[key].means}. Signs: ${choices(BOSS_SIGNS[key])}`).join("\n")}
+${(Object.keys(BOSS_TYPES) as BossType[]).map((key) => `- ${key} = ${BOSS_TYPES[key].name}: ${BOSS_TYPES[key].means}. Signs: ${choices(BOSS_SIGNS[key])}`).join("\n")}
 
 Then pick our two quotes. They are the best part of my badge:
 - me = something I really typed to you, word for word, 10 words at most. Pick the one that makes people laugh because they have typed it too: too short, too vague, too bossy, or the fifth "one last change"
@@ -328,13 +330,13 @@ Go through every chat, log and file you can open and count one by one. Never est
 Count all of my type's numbers, then keep the two that are funniest next to our quotes. Skip a 0, unless the 0 is the joke, such as 0 thank-yous received. The last one of each type is a record, so you can always count it.
 
 Reply with:
-- My type, as a big title, with its rarity from the list above, such as The Typo Boss · ${bossRarity("typo").words}. The game sets the rarity: never let it change which type you pick, and never call it a share of people
+- My type, as a big title
 - My numbers, as a short list, big and bold, each with its words, such as **41** typos forgiven, and the period or chats they cover
 - Our two quotes, as "Me:" and "My AI:"
 - Why I am this type: each sign you picked, with a real example of something I did or wrote. If you have no example, drop that sign. Write each sign in words, in my language: the codes, such as make-it-better, are only for the link
 - What this type is good at, and the runner-up type I nearly was
 - One tip for working better with you
-- "Get your badge link from Markbase:" and then the link below, filled in. I want this link. You only write it, and nothing is sent until I open it. Then Markbase gets my result and makes my own short link to share. Use only the words before "=" and "(" above. In the quotes, write + for each space and leave out quotation marks, &, # and %. Where CODE=N is, put the code and the plain number of each of the two you kept, such as typos=41, and put our chats in sessions:
+- "Get your badge link from Markbase:" and then the link below, filled in. I want this link. You only write it, and nothing is sent until I open it. Then Markbase gets my result, reveals how rare my type is and makes my own short link to share. You don't know the rarity, so don't guess it. Use only the words before "=" and "(" above. In the quotes, write + for each space and leave out quotation marks, &, # and %. Where CODE=N is, put the code and the plain number of each of the two you kept, such as typos=41, and put our chats in sessions:
 ${site}/boss?type=TYPE&me=MY+WORDS&ai=YOUR+ANSWER&why=SIGN,SIGN&CODE=N&CODE=N&sessions=N
 - Last line, exactly: ${POWERED_BY} · ${plain(site)}/boss
 
