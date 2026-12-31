@@ -13,6 +13,7 @@ import { DocView, type TabDoc } from "./doc-view";
 import { dropFirstDocument, fileTitle, useFirstDocument } from "./first-document";
 import { draftDocId } from "./first-draft-doc";
 import { requestConnect } from "./onboarding-flow";
+import { shown } from "./onboarding-tour";
 import { useDocsPorts } from "./ports";
 
 // What a new account sees first where an agent can run (the Mac app): one
@@ -41,10 +42,10 @@ export function FirstAsk({ onAsk, onEmptyPage }: { onAsk: (prompt: string) => vo
   const box = useRef<HTMLTextAreaElement>(null);
   const prompt = text.trim();
 
-  const shown = useRef(false);
+  const counted = useRef(false);
   useEffect(() => {
-    if (shown.current) return;
-    shown.current = true;
+    if (counted.current) return;
+    counted.current = true;
     docsFunnel.track("first_ask.show", "desktop");
   }, []);
 
@@ -194,6 +195,33 @@ export function FirstDraft({ userName, isDesktop }: { userName: string; isDeskto
       </DocClientProvider>
     </div>
   );
+}
+
+/**
+ * The first change to that document, brought into view when it comes: it can
+ * be anywhere in it, and a page that stays at its top looks as if nothing
+ * happened. Once, and not when the change is on the screen already.
+ */
+export function FirstChangeInView() {
+  useEffect(() => {
+    let frame = 0;
+    const look = (): void => {
+      frame = 0;
+      const mark = shown(".ProseMirror .doc-change, .ProseMirror .doc-change-removed");
+      if (!mark) return;
+      changes.disconnect();
+      const { top, bottom } = mark.getBoundingClientRect();
+      if (top < 0 || bottom > window.innerHeight) mark.scrollIntoView({ behavior: "smooth", block: "center" });
+    };
+    // Many a second while the agent answers: one look at each frame is enough.
+    const changes = new MutationObserver(() => (frame ||= requestAnimationFrame(look)));
+    changes.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
+    return () => {
+      changes.disconnect();
+      cancelAnimationFrame(frame);
+    };
+  }, []);
+  return null;
 }
 
 /** Changes worth asking for in any first document: each one shows up marked, to accept or reject. */

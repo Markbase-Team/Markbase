@@ -35,7 +35,7 @@ export interface TourStep {
 }
 
 /** The first of these on the screen. Documents viewed before stay mounted, hidden. */
-function shown(selector: string, holds?: string): Element | null {
+export function shown(selector: string, holds?: string): Element | null {
   for (const el of document.querySelectorAll(selector)) {
     if (el.getClientRects().length > 0 && (holds === undefined || el.textContent?.includes(holds))) return el;
   }

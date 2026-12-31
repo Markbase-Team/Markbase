@@ -34,7 +34,7 @@ import { useDocsPorts } from "./ports";
 import { DEFAULT_PANEL_WIDTH, savedPanelWidth, startPanelDrag } from "./panel-width";
 import { useClientValue } from "./client-value";
 import { AgentPanel } from "./agent-panel";
-import { FirstAsk, FirstDraft } from "./first-ask";
+import { FirstAsk, FirstChangeInView, FirstDraft } from "./first-ask";
 import { askForDocument, dropFirstDocument, fileTitle, useFirstDocument } from "./first-document";
 import { CONNECTIONS_TAB, DEVELOPER_TAB, specialTitle, WEBHOOKS_TAB } from "./special-tabs";
 import { ConnectionsTab } from "./connections-tab";
@@ -398,6 +398,7 @@ export function DocsWorkspace({
               />
             </div>
               ))}
+              {activeId === draftedId && <FirstChangeInView />}
               {activeId === draftedId && !data && (
                 <div className="absolute inset-0 z-10 bg-background">
                   <FirstDraft userName={userName} isDesktop={isDesktop} />

@@ -150,6 +150,12 @@ describe("OnboardingDialog", () => {
     expect(track).toHaveBeenLastCalledWith("connect_modal.later", "web");
   });
 
+  it("on the Mac: a Claude that is signed in says so, and is not offered a sign-in", async () => {
+    dialog(["connect"], 0, { isDesktop: true, ports: { agent: { signIn: fakeSignIn(true) } as unknown as AgentPort } });
+    const claude = within(screen.getByTestId("local-agents")).getByRole("button", { name: /Claude/ });
+    await within(claude).findByText("Signed in");
+  });
+
   /** The Mac's connect step, at the sign-in's own page. */
   async function atSignIn() {
     const signIn = fakeSignIn();
