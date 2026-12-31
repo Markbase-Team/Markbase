@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bossPost, BOSS_TYPES, ACHIEVEMENTS, BOSS_COUNTS, BOSS_SIGNS, bossReasons, bossImage, bossNumbers, bossLongPath, bossPrompt, bossTalk, quoteOf, readBoss, shortBossPrompt } from "@/lib/boss";
+import { bossPost, BOSS_TYPES, ACHIEVEMENTS, BOSS_COUNTS, BOSS_SIGNS, bossReasons, bossImage, bossNumbers, bossLongPath, bossPrompt, bossRarity, bossTalk, RARITIES, type BossType, quoteOf, readBoss, shortBossPrompt } from "@/lib/boss";
 import { badgeOfCode, bossCode, bossPath } from "@/lib/boss-code";
 import { CHAT_AIS, CODING_AGENTS } from "@/lib/boss-agents";
 
@@ -99,6 +99,16 @@ describe("the short link Markbase makes", () => {
   });
 });
 
+it("gives every type a rarity, and never as a count of people", () => {
+  const types = Object.keys(BOSS_TYPES) as BossType[];
+  expect(new Set(types.map((type) => bossRarity(type).name))).toEqual(new Set(RARITIES));
+  expect(bossRarity("dream")).toMatchObject({ stars: 5, words: "Legendary · 0.1%" });
+  expect(types.reduce((sum, type) => sum + bossRarity(type).percent, 0)).toBeCloseTo(100);
+  const prompt = bossPrompt("https://markbase.so");
+  for (const type of types) expect(prompt).toContain(`${BOSS_TYPES[type].name} (${bossRarity(type).words}): `);
+  expect(prompt).toContain("never call it a share of people");
+});
+
 describe("the two quotes", () => {
   const said = { type: "vibes", me: "improve", ai: "我交了三段，才知道她要的是一段。" };
 
@@ -136,7 +146,7 @@ describe("the post that goes with a badge", () => {
 
   it("gives each part a line, and the link its own", () => {
     expect(bossPost({ type: "ghost", quotes, counts: {} }, link)).toBe(
-      `I'm The Ghost.\n\nMe: “${quotes.me}”\nMy AI: “${quotes.ai}”\n\nWhat kind of AI boss are you? Get yours:\n${link}`,
+      `I'm The Ghost (Uncommon · 14%).\n\nMe: “${quotes.me}”\nMy AI: “${quotes.ai}”\n\nWhat kind of AI boss are you? Get yours:\n${link}`,
     );
   });
 

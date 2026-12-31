@@ -18,6 +18,9 @@
 .text{padding:18px 20px 20px}
 .portrait{padding-top:18px;text-align:center}
 .main .name{font-size:clamp(30px,8.5vw,40px);line-height:1.05;margin:0 12px}
+.page .rarity{display:flex;align-items:center;gap:3px;width:fit-content;margin:8px auto 10px;padding:4px 13px;border-radius:99px;background:var(--ink);color:#fff;font-size:16px;font-weight:800;line-height:1.25}
+.rarity svg{width:15px;height:15px;fill:var(--primary)}
+.rarity svg:last-of-type{margin-right:4px}
 .talk{margin:0 0 18px;display:grid;gap:4px}
 .talk div{display:grid;grid-template-columns:62px minmax(0,1fr);align-items:baseline}
 .talk dt{font-size:15px}

@@ -22,6 +22,34 @@ export const BOSS_TYPES = {
 } as const;
 export type BossType = keyof typeof BOSS_TYPES;
 
+/** From the most ordinary up: a badge has as many stars as its place here. */
+export const RARITIES = ["Common", "Uncommon", "Rare", "Epic", "Legendary"] as const;
+
+/**
+ * How rare each type is, in percent, as in a card game. The game sets these:
+ * nobody has counted yet, so nothing may call them a share of people or of
+ * bosses, and the page says whose numbers they are. They add up to 100.
+ */
+const BOSS_RARITY: Record<BossType, { name: (typeof RARITIES)[number]; percent: number }> = {
+  changer: { name: "Common", percent: 27 },
+  vibes: { name: "Common", percent: 24 },
+  asap: { name: "Uncommon", percent: 18 },
+  ghost: { name: "Uncommon", percent: 14 },
+  micro: { name: "Rare", percent: 10 },
+  credit: { name: "Rare", percent: 5.8 },
+  typo: { name: "Epic", percent: 1.1 },
+  dream: { name: "Legendary", percent: 0.1 },
+};
+
+/** The rarity on a badge of this type: its stars, and in words ("Epic · 1.1%"). */
+export const bossRarity = (type: BossType) => {
+  const { name, percent } = BOSS_RARITY[type];
+  return { name, percent, stars: RARITIES.indexOf(name) + 1, words: `${name} · ${percent}%` };
+};
+
+/** One star of a rarity, drawn: the badge's font has none. Its viewBox is 0 0 20 20. */
+export const STAR = "M10 1l2.7 5.9 6.3.7-4.7 4.3 1.3 6.3L10 15l-5.6 3.2 1.3-6.3L1 7.6l6.3-.7z";
+
 
 /**
  * What gives each type away: the reasons a badge shows. Their AI picks the
@@ -270,7 +298,7 @@ If you can't see enough, don't guess. Ask me these three questions, one at a tim
 3. What do you keep having to repeat?
 
 Pick the one type that fits best. Be honest, not nice: pick the Dream Boss only if no other type fits. Pick the Typo Boss only for funny slips, such as an autocorrect that changed the meaning. Never tease my spelling, my grammar or a language I am still learning. Then pick two or three of its signs, only ones you have really seen:
-${(Object.keys(BOSS_TYPES) as BossType[]).map((key) => `- ${key} = ${BOSS_TYPES[key].name}: ${BOSS_TYPES[key].means}. Signs: ${choices(BOSS_SIGNS[key])}`).join("\n")}
+${(Object.keys(BOSS_TYPES) as BossType[]).map((key) => `- ${key} = ${BOSS_TYPES[key].name} (${bossRarity(key).words}): ${BOSS_TYPES[key].means}. Signs: ${choices(BOSS_SIGNS[key])}`).join("\n")}
 
 Then pick our two quotes. They are the best part of my badge:
 - me = something I really typed to you, word for word, 10 words at most. Pick the one that makes people laugh because they have typed it too: too short, too vague, too bossy, or the fifth "one last change"
@@ -300,7 +328,7 @@ Go through every chat, log and file you can open and count one by one. Never est
 Count all of my type's numbers, then keep the two that are funniest next to our quotes. Skip a 0, unless the 0 is the joke, such as 0 thank-yous received. The last one of each type is a record, so you can always count it.
 
 Reply with:
-- My type, as a big title
+- My type, as a big title, with its rarity from the list above, such as The Typo Boss · ${bossRarity("typo").words}. The game sets the rarity: never let it change which type you pick, and never call it a share of people
 - My numbers, as a short list, big and bold, each with its words, such as **41** typos forgiven, and the period or chats they cover
 - Our two quotes, as "Me:" and "My AI:"
 - Why I am this type: each sign you picked, with a real example of something I did or wrote. If you have no example, drop that sign. Write each sign in words, in my language: the codes, such as make-it-better, are only for the link
@@ -320,5 +348,5 @@ Tease how I work, never who I am. Leave out names, employers, health, money and 
 export function bossPost(result: BossResult, link: string): string {
   const numbers = bossNumbers(result).slice(0, SHOWN_IN_PICTURE).map((n) => `${n.value} ${n.label}`).join(", ");
   const said = result.quotes ? `Me: “${result.quotes.me}”\nMy AI: “${result.quotes.ai}”` : numbers;
-  return [`I'm ${BOSS_TYPES[result.type].name}.`, said, `${QUESTION} Get yours:\n${link}`].filter(Boolean).join("\n\n");
+  return [`I'm ${BOSS_TYPES[result.type].name} (${bossRarity(result.type).words}).`, said, `${QUESTION} Get yours:\n${link}`].filter(Boolean).join("\n\n");
 }
