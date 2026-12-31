@@ -10,7 +10,7 @@ import { DisplayNameField } from "@markbase/ui/display-name-field";
 import { JoinLinkField } from "@markbase/ui/join-link";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { AppRail } from "@markbase/ui/app-rail";
-import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@markbase/ui/sidebar";
+import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from "@markbase/ui/sidebar";
 import { FEATURE_SIDEBAR_SLOTS } from "@/generated/feature-slots";
 import {
   DropdownMenu,
@@ -50,6 +50,7 @@ export function AppSidebar({
 }) {
   const router = useRouter();
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const { setOpenMobile } = useSidebar();
   const initial = email.trim().charAt(0).toUpperCase() || "?";
 
   async function logout() {
@@ -89,6 +90,8 @@ export function AppSidebar({
                   onSelect={(e) => {
                     e.preventDefault();
                     setSettingsOpen(true);
+                    // On a phone this menu is in the drawer; Settings takes its place.
+                    setOpenMobile(false);
                   }}
                 >
                   <Settings className="size-4" />

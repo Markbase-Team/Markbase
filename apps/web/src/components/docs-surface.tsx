@@ -56,8 +56,9 @@ export function DocsSurface({
           Chrome on a Mac slides the page's contents and leaves what is fixed
           where it is, so the file list came away from the rail and left a blank
           column between them. Not `overscroll-behavior`: that also turns off
-          the browser's two-finger swipe back. */}
-      <div className={cn("fixed inset-y-0 right-0", embed ? "left-0" : "left-(--sidebar-width-icon)")}>
+          the browser's two-finger swipe back. On a phone the rail is a drawer
+          (AppRail), and the documents have the whole width. */}
+      <div className={cn("fixed inset-y-0 right-0", embed ? "left-0" : "left-0 md:left-(--sidebar-width-icon)")}>
         <DocsShell userId={userId} userName={userName} routing={routing} ports={browserDocsPorts}>
           {children}
         </DocsShell>
