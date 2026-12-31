@@ -1,6 +1,6 @@
 // "What kind of AI boss are you?": a badge people get from their own AI and
-// share. The whole result is in the link (/boss?type=mixed&best=…&worst=…),
-// so there is no account and nothing is stored. Every part of the link is one
+// share. The whole result is in the link (their AI writes /boss?type=mixed&…,
+// and the page turns it into a short one: boss-code.ts), so there is no account and nothing is stored. Every part of the link is one
 // of the choices below or a number: a link can never put words of its own on
 // this site, or carry something private into a post.
 
@@ -138,7 +138,7 @@ export const bossNumbers = ({ counts }: BossResult) =>
 export type BossResult = {
   type: BossType;
   /** Up to three of the type's own signs. */
-  why?: string[];
+  why?: readonly string[];
   best?: keyof typeof BEST_HABITS;
   worst?: keyof typeof WORST_HABITS;
   counts: Partial<Record<Count, number>>;
@@ -167,8 +167,8 @@ export function readBoss(params: BossParams): BossResult | null {
 export const bossReasons = ({ type, why = [] }: BossResult) =>
   why.map((key) => ({ key, words: (BOSS_SIGNS[type] as Record<string, string>)[key] }));
 
-/** The path that shows this badge again. */
-export function bossPath(result: BossResult): string {
+/** The long form of a badge's link, which an AI can write. Opening it leads to the short one (boss-code.ts). */
+export function bossLongPath(result: BossResult): string {
   const query = new URLSearchParams({ type: result.type });
   if (result.why?.length) query.set("why", result.why.join(","));
   if (result.best) query.set("best", result.best);
@@ -189,7 +189,7 @@ export function bossJoke({ type, counts }: BossResult): string {
 }
 
 /** The badge as a picture: a wide card for link previews, or a tall one to save and post. */
-export const bossImage = (result: BossResult, shape: "card" | "post") => `${bossPath(result).replace("?", "/image?")}&shape=${shape}`;
+export const bossImage = (result: BossResult, shape: "card" | "post") => `${bossLongPath(result).replace("?", "/image?")}&shape=${shape}`;
 
 const choices = (list: Record<string, string>) =>
   Object.entries(list).map(([key, words]) => `${key} (${words})`).join(", ");
@@ -205,6 +205,8 @@ export function bossPrompt(site: string): string {
   return `What kind of AI boss am I?
 
 Judge how I manage you. Use only what you can really see: my instructions, your saved memory about me, our past chats and any files in this project. Don't change anything.
+
+Answer in the language I usually use with you.
 
 If you can't see enough, don't guess. Ask me these three questions, one at a time, then judge my answers:
 1. Paste the last thing you asked an AI to do.
@@ -227,7 +229,7 @@ Reply with:
 - Why I am this type: each sign you picked, with a real example of something I did or wrote. If you have no example, drop that sign
 - What this type is good at, and the runner-up type I nearly was
 - One tip for working better with you
-- The link to my badge, using only the words before "=" and "(" above. Add each achievement you counted as a plain number, and drop the rest:
+- "Get your badge link from Markbase:" and then the link below, filled in. Opening it sends my result to Markbase, which makes my own short link to share. Use only the words before "=" and "(" above. Add each achievement you counted as a plain number, and drop the rest:
 ${site}/boss?type=TYPE&why=SIGN,SIGN&best=BEST&worst=WORST&sessions=N&agents=N&prs=N&commits=N&written=N&skills=N
 - Last line, exactly: ${POWERED_BY} · ${plain(site)}/boss
 
