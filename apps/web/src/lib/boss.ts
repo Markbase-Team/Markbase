@@ -244,3 +244,13 @@ ${site}/boss?type=TYPE&me=MY+WORDS&ai=YOUR+ANSWER&why=SIGN,SIGN&sessions=N&agent
 
 Tease how I work, never who I am. Leave out names, employers, health, money and anything private. My examples stay in this chat: only the two quotes go in the link. Put nothing else in the link.`;
 }
+
+/**
+ * What a person posts with their badge, each part on a line of its own. The
+ * link is in the text: handed to X apart, it is set right behind the last word.
+ */
+export function bossPost(result: BossResult, link: string): string {
+  const numbers = bossNumbers(result).slice(0, SHOWN_IN_PICTURE).map((n) => `${n.value} ${n.label}`).join(", ");
+  const said = result.quotes ? `Me: “${result.quotes.me}”\nMy AI: “${result.quotes.ai}”` : numbers;
+  return [`I'm ${BOSS_TYPES[result.type].name}.`, said, `What kind of AI boss are you? Get yours:\n${link}`].filter(Boolean).join("\n\n");
+}

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
 import Link from "next/link";
-import { BOSS_DETAILS, BOSS_TYPES, SHOWN_IN_PICTURE, bossImage, bossNumbers, bossPrompt, bossTalk, shortBossPrompt, type BossResult } from "@/lib/boss";
+import { BOSS_DETAILS, BOSS_TYPES, bossImage, bossPost, bossPrompt, bossTalk, shortBossPrompt, type BossResult } from "@/lib/boss";
 import { CHAT_AIS, CODING_AGENTS } from "@/lib/boss-agents";
 import { bossPath } from "@/lib/boss-code";
 import { instanceUrl } from "@/lib/instance-url";
@@ -37,9 +37,6 @@ export async function BossView({ shared }: { shared: BossResult | null }) {
   const boss = BOSS_TYPES[result.type];
   const details = BOSS_DETAILS[result.type];
   const link = `${site}${bossPath(result)}`;
-  const brag = bossNumbers(result).slice(0, SHOWN_IN_PICTURE).map((n) => `${n.value} ${n.label}`).join(", ");
-  const said = result.quotes ? ` Me: “${result.quotes.me}” My AI: “${result.quotes.ai}”` : brag ? ` ${brag}.` : "";
-  const post = `I'm ${boss.name}.${said} ${QUESTION} Copy the prompt, paste it into your AI, get your own:`;
   const prompt = bossPrompt(site);
   const openAi = (ai: (typeof CHAT_AIS)[number]) => (
     <CopyAndOpen key={ai.name} text={prompt} href={ai.href} className={`${styles.button} ${styles.small}`}>{ai.name}</CopyAndOpen>
@@ -68,7 +65,7 @@ export async function BossView({ shared }: { shared: BossResult | null }) {
               <span>Is this you? Markbase made this link for your badge:</span>
               <p className={styles.line}>{link.replace(/^https?:\/\//, "")}</p>
               <Copy text={link} className={styles.button}>Copy my link</Copy>
-              <a className={styles.button} target="_blank" rel="noopener noreferrer" href={`https://x.com/intent/post?${new URLSearchParams({ text: post, url: link })}`}>Post on X</a>
+              <a className={styles.button} target="_blank" rel="noopener noreferrer" href={`https://x.com/intent/post?${new URLSearchParams({ text: bossPost(result, link) })}`}>Post on X</a>
               <a className={styles.button} target="_blank" rel="noopener noreferrer" href={`https://www.linkedin.com/sharing/share-offsite/?${new URLSearchParams({ url: link })}`}>LinkedIn</a>
               <a className={styles.button} href={bossImage(result, "post")} download={`${boss.name}.png`}>Save picture</a>
               <a className={styles.button} href={bossImage(result, "story")} download={`${boss.name} Story.png`}>Save for Story</a>
