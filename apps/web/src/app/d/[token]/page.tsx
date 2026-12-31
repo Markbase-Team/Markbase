@@ -40,11 +40,11 @@ export default async function ShareLinkPage({
     // Not signed in yet — show an invite landing (doc title + who invited you)
     // with the sign-in UI. After auth, `next` returns here and grants access.
     if (!user) {
-      const [owner, providers] = await Promise.all([
-        getUserDisplay(doc.owner_id),
+      const [inviter, providers] = await Promise.all([
+        getUserDisplay(link.created_by ?? doc.owner_id),
         authProviders(),
       ]);
-      const ownerLabel = owner.name || owner.email || "Someone";
+      const inviterLabel = inviter.name || inviter.email || "Someone";
       const verb = CAP_VERB[link.capability] ?? "view";
       return (
         <main className="flex flex-1 items-center justify-center px-4 py-12">
@@ -52,7 +52,7 @@ export default async function ShareLinkPage({
             mode="login"
             next={`/d/${token}`}
             googleEnabled={providers.google}
-            title={`${ownerLabel} invited you to ${verb}`}
+            title={`${inviterLabel} invited you to ${verb}`}
             subtitle={
               <>
                 Sign in to open{" "}

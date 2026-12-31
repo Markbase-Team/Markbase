@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { supabase } from "@markbase/server/supabase";
-import { inKnowledge, intoKnowledge } from "@markbase/shared/docs";
+import { inKnowledge, intoKnowledge, type VaultAccess } from "@markbase/shared/docs";
 import { logFailure } from "@markbase/shared/failure";
 import { ownerDisplayName } from "./owner-name";
 import { getUserDisplay } from "./users";
@@ -20,9 +20,11 @@ export interface VaultInvite {
   token: string;
   created_at: string;
   expires_at: string;
+  /** What it lets the person do with what the vault shares. */
+  capability: VaultAccess;
 }
 
-const INVITE = "id, email, token, created_at, expires_at";
+const INVITE = "id, email, token, created_at, expires_at, capability";
 const INVITE_DAYS = 14;
 /** Document ids per query: they travel in the URL. */
 const IDS = 200;
@@ -34,9 +36,12 @@ export const inviteAddress = (email: string): string => email.trim().toLowerCase
 export async function listVaultPeople(vaultId: string): Promise<string[]> {
   const vault = await getVault(vaultId);
   if (vault?.kind !== "team") return [];
-  const { data, error } = await db().from("vault_members").select("user_id").eq("vault_id", vaultId).order("created_at");
-  if (error) throw error;
-  return [vault.owner_id, ...data.map((r) => r.user_id as string)];
+  return [vault.owner_id, ...(await membersOf(vaultId)).map((m) => m.user_id)];
+}
+
+async function membersOf(vaultId: string): Promise<{ user_id: string; capability: VaultAccess }[]> {
+  const { data } = await db().from("vault_members").select("user_id, capability").eq("vault_id", vaultId).order("created_at").throwOnError();
+  return data as { user_id: string; capability: VaultAccess }[];
 }
 
 export interface VaultPerson {
@@ -44,17 +49,24 @@ export interface VaultPerson {
   name: string;
   email: string | null;
   role: "owner" | "member";
+  capability: "owner" | VaultAccess;
 }
 
 /** The same, as their teammates see them. */
 export async function describeVaultPeople(vault: VaultRow): Promise<VaultPerson[]> {
-  const ids = vault.kind === "team" ? await listVaultPeople(vault.id) : [vault.owner_id];
+  const members = vault.kind === "team" ? await membersOf(vault.id) : [];
   return Promise.all(
-    ids.map(async (id): Promise<VaultPerson> => {
+    [{ user_id: vault.owner_id, capability: "owner" as const }, ...members].map(async ({ user_id: id, capability }): Promise<VaultPerson> => {
       const [name, { email }] = await Promise.all([ownerDisplayName(id), getUserDisplay(id)]);
-      return { id, name, email, role: id === vault.owner_id ? "owner" : "member" };
+      return { id, name, email, role: capability === "owner" ? "owner" : "member", capability };
     })
   );
+}
+
+/** Change what a member may do with what the vault shares. False when they are not a member. */
+export async function setMemberAccess(vaultId: string, userId: string, capability: VaultAccess): Promise<boolean> {
+  const { data } = await db().from("vault_members").update({ capability }).eq("vault_id", vaultId).eq("user_id", userId).select("user_id").throwOnError();
+  return data.length > 0;
 }
 
 /** The invites nobody has taken up, newest first, ones that have run out included. */
@@ -65,7 +77,7 @@ export async function listVaultInvites(vaultId: string): Promise<VaultInvite[]> 
 }
 
 /** Invite an address. One already waiting gets a new link and starts again: the old link stops working. */
-export async function inviteToVault(vaultId: string, email: string, invitedBy: string): Promise<VaultInvite> {
+export async function inviteToVault(vaultId: string, email: string, invitedBy: string, capability: VaultAccess): Promise<VaultInvite> {
   await db().from("vault_invites").delete().eq("vault_id", vaultId).eq("email", email).is("accepted_at", null).throwOnError();
   const { data } = await db()
     .from("vault_invites")
@@ -74,6 +86,7 @@ export async function inviteToVault(vaultId: string, email: string, invitedBy: s
       email,
       token: randomBytes(18).toString("base64url"),
       invited_by: invitedBy,
+      capability,
       expires_at: new Date(Date.now() + INVITE_DAYS * 24 * 60 * 60 * 1000).toISOString(),
     })
     .select(INVITE)

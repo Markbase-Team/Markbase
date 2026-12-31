@@ -459,7 +459,8 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "id": "docs_listLinks",
     "method": "GET",
     "path": "/docs/:id/links",
-    "capability": "owner",
+    "capability": "editor",
+    "connectionAccess": "owner",
     "scope": "read",
     "summary": "List share links"
   },
@@ -467,7 +468,8 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "id": "docs_createLink",
     "method": "POST",
     "path": "/docs/:id/links",
-    "capability": "owner",
+    "capability": "editor",
+    "connectionAccess": "owner",
     "scope": "write",
     "params": [
       {
@@ -489,7 +491,8 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "id": "docs_deleteLink",
     "method": "DELETE",
     "path": "/docs/:id/links/:linkId",
-    "capability": "owner",
+    "capability": "editor",
+    "connectionAccess": "owner",
     "scope": "write",
     "summary": "Revoke a share link",
     "destructive": true
@@ -710,6 +713,11 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
         "description": "Whose invite it is. The link lets nobody else in."
       },
       {
+        "name": "capability",
+        "type": "string",
+        "description": "What they may do with what the vault shares: editor (without this), commenter or viewer."
+      },
+      {
         "name": "share",
         "type": "json",
         "description": "For the first invite: the documents to share, [{ id, path }]."
@@ -745,6 +753,25 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
       }
     ],
     "summary": "Join a vault you were invited to",
+    "humanOnly": true,
+    "why": "It changes who can read a person's files."
+  },
+  {
+    "id": "docs_setMemberAccess",
+    "method": "PATCH",
+    "path": "/vaults/:id/people/:person",
+    "capability": null,
+    "connectionAccess": "owner",
+    "scope": "write",
+    "params": [
+      {
+        "name": "capability",
+        "type": "string",
+        "required": true,
+        "description": "editor, commenter or viewer."
+      }
+    ],
+    "summary": "Change what someone in a vault may do",
     "humanOnly": true,
     "why": "It changes who can read a person's files."
   },
@@ -1623,6 +1650,16 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "summary": "What agents searched the vault for in the last 30 days",
     "humanOnly": true,
     "why": "For Markdream, with the key of its run: the words are kept for the vault's dream alone."
+  },
+  {
+    "id": "docs_dreamTemplates",
+    "method": "GET",
+    "path": "/dream/templates",
+    "capability": null,
+    "scope": "read",
+    "summary": "The templates a run of the dream fills files in from",
+    "humanOnly": true,
+    "why": "For Markdream, with the key of its run; an agent reads a template as the document it is."
   },
   {
     "id": "docs_dreamSearch",

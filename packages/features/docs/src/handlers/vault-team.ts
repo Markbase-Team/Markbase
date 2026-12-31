@@ -1,3 +1,4 @@
+import { isVaultAccess } from "@markbase/shared/docs";
 import { isJsonObject, type Json, type JsonObject } from "@markbase/shared/json";
 import { inviteUrl } from "@markbase/shared/document-url";
 import { instanceUrlOf } from "@markbase/server/instance-url";
@@ -13,6 +14,7 @@ import {
   makePersonalVault,
   makeTeamVault,
   removeFromVault,
+  setMemberAccess,
   withdrawVaultInvite,
   hasDream,
   type SharedChoice,
@@ -26,6 +28,7 @@ import { ownVault, vaultIn } from "./vaults";
 // each of these changes who can read a person's files.
 
 const WHY = "It changes who can read a person's files.";
+const NO_SUCH_ACCESS = "capability is editor, commenter or viewer.";
 
 async function bodyOf(req: Request): Promise<JsonObject> {
   const body = (await req.json().catch(() => null)) as Json;
@@ -35,6 +38,7 @@ async function bodyOf(req: Request): Promise<JsonObject> {
 const linkTo = (req: Request, invite: VaultInvite) => ({
   id: invite.id,
   email: invite.email,
+  capability: invite.capability,
   expires_at: invite.expires_at,
   url: inviteUrl(instanceUrlOf(req.headers, new URL(req.url).origin), invite.token),
 });
@@ -67,7 +71,7 @@ export const vaultPeopleEndpoint = endpoint({
   return json({ kind: found.vault.kind, role: found.role, me: a.actor.userId, people, invites: invites.map((i) => linkTo(req, i)) });
 });
 
-// POST { email, share? } — invite someone. The first invite makes a personal
+// POST { email, capability?, share? } — invite someone. The first invite makes a personal
 // vault a team's, so it must say what to share: [{ id, path }], with the path
 // each had when the owner chose. Nothing else becomes readable. `emailed` says
 // whether the invite was mailed to them; when not, its link is the owner's to send.
@@ -80,6 +84,7 @@ export const inviteToVaultEndpoint = endpoint({
   scope: "write",
   params: [
     { name: "email", type: "string", required: true, description: "Whose invite it is. The link lets nobody else in." },
+    { name: "capability", type: "string", description: "What they may do with what the vault shares: editor (without this), commenter or viewer." },
     { name: "share", type: "json", description: "For the first invite: the documents to share, [{ id, path }]." },
   ],
   summary: "Invite someone to a vault",
@@ -92,6 +97,8 @@ export const inviteToVaultEndpoint = endpoint({
   const email = typeof body.email === "string" ? inviteAddress(body.email) : "";
   if (!/^[^\s@]+@[^\s@]+$/.test(email)) return json({ error: "That is not an email address." }, 400);
   if (await isRefusedEmail(email)) return json({ error: "Temporary email addresses cannot be invited. Use their regular one." }, 400);
+  const capability = body.capability === undefined ? "editor" : body.capability;
+  if (!isVaultAccess(capability)) return json({ error: NO_SUCH_ACCESS }, 400);
   const people = await describeVaultPeople(own.vault);
   if (people.some((p) => p.email && inviteAddress(p.email) === email)) return json({ error: "They are in this vault already." }, 409);
 
@@ -102,7 +109,7 @@ export const inviteToVaultEndpoint = endpoint({
     if (await hasDream(id)) await checkDream(id);
     if (!(await makeTeamVault(own.vault, choices))) return json({ error: "The dream is running. Invite them when it has finished." }, 409);
   }
-  const made = await inviteToVault(id, email, a.actor.userId);
+  const made = await inviteToVault(id, email, a.actor.userId, capability);
   const invite = linkTo(req, made);
   return json({ invite, emailed: await mailInvite(made, own.vault.name, a.actor.userId, invite.url) }, 201);
 });
@@ -140,6 +147,26 @@ export const acceptInviteEndpoint = endpoint({
   const { token } = await bodyOf(req);
   const vaultId = typeof token === "string" ? await acceptVaultInvite(token, a.actor.userId) : null;
   return vaultId ? json({ vault_id: vaultId }) : json({ error: "This invite has run out, or is for another email address." }, 404);
+});
+
+// PATCH { capability } — change what a member may do with what the vault shares.
+export const setMemberAccessEndpoint = endpoint({
+  id: "docs_setMemberAccess",
+  method: "PATCH",
+  path: "/vaults/:id/people/:person",
+  capability: null,
+  connectionAccess: "owner",
+  scope: "write",
+  params: [{ name: "capability", type: "string", required: true, description: "editor, commenter or viewer." }],
+  summary: "Change what someone in a vault may do",
+  humanOnly: true,
+  why: WHY,
+}, async (req, { id, person }, a) => {
+  const own = await ownVault(id, a.actor.userId);
+  if ("error" in own) return own.error;
+  const { capability } = await bodyOf(req);
+  if (!isVaultAccess(capability)) return json({ error: NO_SUCH_ACCESS }, 400);
+  return (await setMemberAccess(id, person, capability)) ? json({ ok: true }) : json({ error: "They are not a member of this vault." }, 404);
 });
 
 // DELETE — take someone out, or leave. The owner cannot leave their own vault.

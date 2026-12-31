@@ -5,6 +5,7 @@ import { findingsOf } from "./conflicts";
 import { readDocCrdt } from "./doc-crdt";
 import { forgetPage } from "./dream-changes";
 import { dreamFile, saveDreamPage } from "./dream-files";
+import { filledLines } from "./dream-templates";
 import { getDocument } from "./documents";
 import { ownerDisplayName } from "./owner-name";
 
@@ -17,6 +18,8 @@ import { ownerDisplayName } from "./owner-name";
 
 /** The heading the dream's own lines are under. Markdream looks for it, to go on from what it said. */
 const WHERE = "## Where to look";
+/** A line that leads to the files of one folder that people laid out. */
+const FIRST = /^- (.*, read|Read) this first: /;
 /** What agents searched the vault for in vain. */
 const MISSING = "## Asked for, and in no document";
 /** Entries in one part. A person reads the first ones and comes back. */
@@ -90,9 +93,13 @@ export async function indexText(vaultId: string, lines: readonly string[], missi
 export async function writeIndex(vaultId: string, lines?: readonly string[], missing?: readonly string[]): Promise<void> {
   const id = indexPageId(vaultId);
   const file = await dreamFile(vaultId, id);
-  if (file ? file.deleted_at !== null : !lines) return;
+  if (file?.deleted_at) return;
+  const { lines: first, ids } = await filledLines(vaultId);
+  if (!file && !lines && first.length === 0) return;
   const was = file ? await readDocCrdt(file.id, file.content, getMarkdown) : "";
-  const text = await indexText(vaultId, lines ?? linesUnder(was, WHERE), missing ?? linesUnder(was, MISSING).map((l) => l.slice(2)));
+  // Its own lines about filled files are written anew.
+  const where = (lines ?? linesUnder(was, WHERE)).filter((line) => !FIRST.test(line) && !ids.some((id) => line.includes(`](${id})`)));
+  const text = await indexText(vaultId, [...first, ...where], missing ?? linesUnder(was, MISSING).map((l) => l.slice(2)));
   if (!text && !file) return;
   const saved = await saveDreamPage(vaultId, { id, title: INDEX_NAME, content: text || "Nothing needs you now.", path: INDEX_PATH, untracked: true });
   // The next dream has nothing to read in it.

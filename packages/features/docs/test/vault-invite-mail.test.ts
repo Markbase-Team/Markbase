@@ -16,7 +16,7 @@ const rpc = vi.fn((_name: string, _args: object) => ({
   },
 }));
 const inviteToVault = vi.fn(async (..._args: string[]) => INVITE);
-const INVITE = { id: "i1", email: "tim@example.com", token: "tok", created_at: "2026-12-30", expires_at: "2027-01-13" };
+const INVITE = { id: "i1", email: "tim@example.com", token: "tok", created_at: "2026-12-30", expires_at: "2027-01-13", capability: "editor" as const };
 vi.mock("@markbase/server/mail", () => ({ mailIsOn: () => on, sendMail: (m: Mail) => sendMail(m) }));
 vi.mock("@markbase/server/supabase", () => ({ supabase: { schema: () => ({ rpc }) } }));
 let refused = false;
@@ -86,9 +86,19 @@ describe("mailInvite", () => {
 });
 
 describe("inviteMail", () => {
+  it("names the vault wherever it speaks of it", () => {
+    const { subject, text, html } = inviteMail("Olga", "R&D plans", INVITE.email, URL_);
+    expect(subject).toContain("R&D plans");
+    expect(text).toContain("the vault R&D plans on Markbase");
+    expect(html).toContain("You're invited to R&amp;D plans</h1>");
+    expect(html).toContain("<b>Olga</b> invited you to the vault <b>R&amp;D plans</b> on Markbase.");
+    expect(html).toContain("Olga invited you to the vault R&amp;D plans. Sign in");
+    expect(html).toContain("Olga invited this address to the vault R&amp;D plans.");
+  });
+
   it("keeps names people chose from being markup, extra lines or an essay", () => {
     const { subject, html } = inviteMail("<b>Eve</b>\r\nBcc: x@y.z", "W".repeat(200), INVITE.email, `${URL_}?a="b"`);
-    expect(html).toContain("&lt;b&gt;Eve&lt;/b&gt; Bcc");
+    expect(html).toContain("<b>&lt;b&gt;Eve&lt;/b&gt; Bcc: x@y.z</b> invited you");
     expect(html).not.toContain("<b>Eve");
     expect(html).toContain('href="https://markbase.so/v/tok?a=&quot;b&quot;"');
     expect(subject).not.toMatch(/[\r\n]/);

@@ -5,7 +5,8 @@ import type { Capability } from "./auth";
 // Shareable links. A `member` link requires sign-in and grants a doc_members
 // capability on first open (persistent, named collaborator). A `guest` link
 // opens the anonymous review surface with its capability (comment/suggest/view),
-// no account. The owner mints and revokes these.
+// no account. Whoever may edit
+// the document mints and revokes these.
 
 const db = () => supabase.schema("docs");
 
@@ -20,6 +21,9 @@ export interface LinkRow {
   created_at: string;
   revoked_at: string | null;
 }
+
+/** A link as whoever opens it needs it: also who made it, the person inviting them. */
+export type OpenedLink = LinkRow & { created_by: string | null };
 
 function generateToken(): string {
   return randomBytes(18).toString("base64url"); // ~24 URL-safe chars
@@ -58,15 +62,15 @@ export async function listLinks(docId: string): Promise<LinkRow[]> {
 }
 
 /** Resolve an active (non-revoked) link by its token. */
-export async function getLinkByToken(token: string): Promise<LinkRow | null> {
+export async function getLinkByToken(token: string): Promise<OpenedLink | null> {
   const { data, error } = await db()
     .from("links")
-    .select("id, doc_id, token, mode, capability, created_at, revoked_at")
+    .select("id, doc_id, token, mode, capability, created_at, revoked_at, created_by")
     .eq("token", token)
     .is("revoked_at", null)
     .maybeSingle();
   if (error) throw error;
-  return (data as LinkRow | null) ?? null;
+  return (data as OpenedLink | null) ?? null;
 }
 
 export async function revokeLink(id: string, docId: string): Promise<void> {

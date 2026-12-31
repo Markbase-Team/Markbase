@@ -38,6 +38,7 @@ select pg_temp.doc('Loose', null, 'a1');
 select pg_temp.doc('Filed', 'Knowledge/Filed.md', 'a1');
 select pg_temp.doc('Trashed', 'Knowledge/Trashed.md', 'a1', null, true);
 select pg_temp.doc('Moved', 'Private/Moved.md', 'a1');
+select pg_temp.doc('Layout', 'dream/Template/Runbooks/Layout.md', 'a1');
 select pg_temp.doc('Old page', 'dream/Old page.md', 'a1', 'p1');
 select pg_temp.doc('Old page moved', 'infra/Old page moved.md', 'a1', 'p2');
 insert into docs.dreams (vault_id, project_id) values ('00000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-0000000000c1');
@@ -68,6 +69,7 @@ select is(pg_temp.may('a2'), array['Plan editor'], 'a teammate can edit what was
 select is(pg_temp.may('a3'), '{}', 'someone who was not invited can open nothing');
 select is(pg_temp.at('Filed'), 'Private/Knowledge/Filed.md', 'what was under Knowledge and not chosen is moved out');
 select is(pg_temp.at('Trashed'), 'Private/Knowledge/Trashed.md', 'and so is one in the trash, which could be restored');
+select is(pg_temp.at('Layout'), 'Private/Template/Runbooks/Layout.md', 'a template is the team''s, so one that nobody chose to share is moved out');
 select is(pg_temp.at('Rates'), 'Company/Rates.md', 'the rest stays where it is, and private');
 select is(pg_temp.at('Old page') || ', ' || pg_temp.at('Old page moved'), 'Private/Old dream pages/Old page.md, Private/Old dream pages/infra/Old page moved.md',
   'the old dream pages are the owner''s own files');
@@ -75,6 +77,8 @@ select is((select count(*)::int from docs.documents where vault_id = '00000000-0
 select is((select count(*)::int from docs.dreams where vault_id = '00000000-0000-0000-0000-0000000000f1') + (select count(*)::int from docs.dream_texts where vault_id = '00000000-0000-0000-0000-0000000000f1'), 0, 'nothing the dream read is kept');
 select throws_ok($$ select docs.make_team_vault('00000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-0000000000a1', '[]') $$,
   'P0002', null, 'a team vault is not made one again');
+
+select ok(docs.shared_in_team('dream/Template/A.md', false) and not docs.shared_in_team('dream/A.md', false), 'a template is everyone''s in a team vault, no other file a person put in the dream''s folder');
 
 -- ---------------------------------------------------------------------------
 -- 3. Private is its author's alone, the vault's owner included.

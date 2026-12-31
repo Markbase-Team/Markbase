@@ -9,7 +9,8 @@ import { filePathIn, folderOf, normalizePath } from "../folders";
 // Knowledge wherever it is made, and a vault that was there before the dream
 // needs no file moved. In a team's vault Knowledge is only what is in the
 // Knowledge folder. Everything else is its author's alone, so nothing is shared
-// because nobody put it anywhere. docs.shared_in_team() is that rule in the
+// because nobody put it anywhere, except the templates in the dream's folder,
+// which the team writes together. docs.shared_in_team() is that rule in the
 // database, which is what enforces it. Where a document is is the whole answer: there is no flag
 // beside it to disagree with. Publishing to the web is something else: that
 // decides who can read a document, this what the dream learns from.
@@ -38,6 +39,12 @@ export function inDreamFolder(path: string): boolean {
   return `${normalizePath(path)}/`.startsWith(`${DREAM_FOLDER}/`);
 }
 
+/** In the dream's folder: files people lay out for it to fill in (templates.ts). */
+const TEMPLATES = `${DREAM_FOLDER}/Template/`;
+
+/** Is this file one that says how another is laid out? To the letter, as docs.shared_in_team() reads it. */
+export const isTemplate = (path: string | null | undefined): boolean => (path ?? "").startsWith(TEMPLATES);
+
 /** Is this path the Private folder, or in it? In any case: on a Mac "private" and "Private" are one folder. */
 export function inPrivate(path: string | null | undefined): boolean {
   return `${normalizePath(path ?? "")}/`.toLowerCase().startsWith(`${PRIVATE_FOLDER.toLowerCase()}/`);
@@ -57,7 +64,7 @@ export function inKnowledge(path: string | null | undefined, kind: VaultKind): b
 
 /** Is a person's document at this path kept from the dream and, in a team's vault, from the team? */
 export function isPrivate(path: string | null | undefined, kind: VaultKind): boolean {
-  return kind === "team" ? !inKnowledge(path, kind) : inPrivate(path);
+  return kind === "team" ? !inKnowledge(path, kind) && !isTemplate(path) : inPrivate(path);
 }
 
 /** A path without the folder that says which of the two it is in. */

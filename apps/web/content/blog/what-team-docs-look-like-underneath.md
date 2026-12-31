@@ -23,7 +23,7 @@ Agents raise the stakes twice. They write plans, specs and notes all day, so the
 
 Some companies hire for this. A knowledge manager keeps the internal wiki accurate, and a technical writer keeps the public docs in step with the product. Most teams have neither, so the upkeep falls to whoever notices, and that stops working when things move this fast.
 
-We are building Markbase to do that upkeep. We call it a dream, because it does for a team's documents what sleep is thought to do for a day: go back over what happened and keep what matters.
+Markbase does that upkeep. We call it a dream, because it does for a team's documents what sleep is thought to do for a day: go back over what happened and keep what matters.
 
 - **It reads what your team already writes.** Working docs and the notes your agents save go in as they are. There is no separate wiki to fill in.
 - **It writes short pages, with sources.** Each fact on a dream doc quotes the passage it came from, so you can check it.
@@ -35,9 +35,11 @@ Public docs get one more safeguard. A page you have published to the web stays a
 
 ## Where this stands today
 
-Dreams are running in our own tests and are not switched on in Markbase yet. We will say so here when they are.
+*Updated December 30, 2026: dreams are now on in Markbase. When we first published this post, they were still in testing.*
 
-The part underneath works now. Markbase keeps your team's docs as markdown files that people and agents edit together, with a history of who wrote each line. [Start a vault](https://markbase.so) with the docs you have, and they will be in place when dreams arrive.
+You can start a dream whenever you like, or let a vault dream overnight when something in it has changed. Every account gets a free credit to try it; [Pricing](/pricing) has the details.
+
+Underneath, Markbase keeps your team's docs as markdown files that people and agents edit together, with a history of who wrote each line. [Start a vault](https://markbase.so) with the docs you have, then start its first dream.
 
 ## Frequently asked questions
 
@@ -59,7 +61,7 @@ They can do much of the work: read what changed, find the pages it affects and p
 
 ### Does Markbase update docs automatically today?
 
-Not yet. Dreams, the part of Markbase that does this, are still in testing. Today people and agents edit the same markdown documents in Markbase, with version history and credit for every line.
+Yes, when a dream runs. It corrects text that a newer document has replaced, as a tracked change you can accept or reject. When two documents disagree and nothing says which is right, it marks both passages and a person picks. You start a dream yourself, or a vault can dream overnight.
 
 ### Is the graph real data?
 

@@ -39,6 +39,8 @@ data/
 
 # landing/marketing images are committed, and the README's logo
 !apps/web/public/*.png
+# and the ones our emails load
+!apps/web/public/email/*.png
 !docs/assets/*.png
 
 # electron-builder output — 190 MB of DMG per build

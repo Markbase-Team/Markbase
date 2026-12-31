@@ -27,6 +27,7 @@ vi.mock("../src/server/documents", () => ({
 vi.mock("../src/server/vaults", () => ({
   getVault: (id: string) => getVault(id),
   ensureDefaultVault: (u: string) => ensureDefaultVault(u),
+  mayPlace: async () => true,
   isInVault: async (id: string, userId: string) => {
     const v = (await getVault(id)) as { owner_id: string } | null;
     return v !== null && v.owner_id === userId;

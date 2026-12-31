@@ -62,6 +62,15 @@ describe("DocActionSet", () => {
     expect(items(await openMenu())).toEqual(["Download"]);
   });
 
+  it("gives whoever a document was shared with Share, and leaves Publish and Knowledge to its owner", async () => {
+    show({ isOwner: false, canShare: true });
+    expect(screen.queryByText(/^Knowledge/)).toBeNull();
+    fireEvent.click(within(await openMenu()).getByText("Share"));
+    expect(onOpenShare).toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    expect(items(await openMenu())).toEqual(["Share", "Download"]);
+  });
+
   it("has no menu when there is nothing to put in it, and no Knowledge button outside a vault", () => {
     show({ isOwner: false, editable: false, isDesktop: true });
     expect(screen.getByText("Review")).toBeTruthy();

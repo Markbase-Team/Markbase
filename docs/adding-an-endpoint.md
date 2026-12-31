@@ -56,7 +56,7 @@ What each part does:
 | `id` | The tool name, the skill heading's key and the `markbase api` command. Unique, `docs_` then a verb and a noun. |
 | `method`, `path` | The route. `:name` segments are path parameters and arrive in the second argument. |
 | `capability` | The access rule. `viewer`, `commenter`, `editor` or `owner` means "this role on the document `:id` names". `null` means account-level: any signed-in caller. |
-| `connectionAccess` | Account-level endpoints only. The least access an API key must have been given: `editor` to change something, `owner` to delete it. Left out, a view-only key may call it. |
+| `connectionAccess` | The least access an API key must have been given: `editor` to change something, `owner` to delete it. On an account-level endpoint, leaving it out lets a view-only key call it. On an endpoint about a document, set it only where a key needs more than a person does: an editor may share a document, a key held to Editor may not. |
 | `scope` | What an API key must be allowed to do. `read` for `GET`, `write` otherwise. |
 | `params` | Query parameters (`GET`, `DELETE`) or JSON body fields (`POST`, `PUT`, `PATCH`). They become the tool's input schema. |
 | `summary` | One line. It is the tool's description. |

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BookPlus, Lock, MoonStar } from "lucide-react";
 import { toast } from "sonner";
-import { inKnowledge, intoKnowledge, intoPrivate, KNOWLEDGE, PRIVATE_FOLDER, type DocDream } from "@markbase/shared/docs";
+import { inKnowledge, intoKnowledge, intoPrivate, isTemplate, KNOWLEDGE, PRIVATE_FOLDER, type DocDream } from "@markbase/shared/docs";
 import { Button } from "@markbase/ui/button";
 import { useDocFetch } from "./doc-client";
 import { invalidateDocLists, peekDocList, refreshDocList, subscribeDocLists } from "./doc-list-fetch";
@@ -64,6 +64,8 @@ export function KnowledgeButton({ docId, vaultId }: { docId: string; vaultId: st
   }
 
   const { id, path, kind, mine } = answer;
+  // It is in neither: the dream fills a file in from it.
+  if (isTemplate(path)) return null;
   const read = inKnowledge(path, kind);
   // Somebody else's document: nobody but them can take it from the team.
   if (!mine && read) return null;
@@ -77,6 +79,10 @@ export function KnowledgeButton({ docId, vaultId }: { docId: string; vaultId: st
     const to = read ? intoPrivate(path, kind) : intoKnowledge(path, kind);
     try {
       const res = await docFetch(`/api/v1/docs/${id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ path: to }) });
+      if (res.status === 403) {
+        toast.error(((await res.json()) as { error: string }).error);
+        return;
+      }
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       setAnswer({ available: true, written: false, id, path: to, kind, mine });
       invalidateDocLists();

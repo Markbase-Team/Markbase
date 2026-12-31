@@ -3,6 +3,7 @@ import { logFailure } from "@markbase/shared/failure";
 import { startDream } from "./dream";
 import { keepChanges } from "./dream-changes";
 import { filesToRead, wentAway } from "./dream-files";
+import { hasTemplate } from "./dream-templates";
 import { dreamsOnFor, runsOf } from "./dream-runs";
 import { getVault } from "./vaults";
 
@@ -54,6 +55,7 @@ async function isNews(vaultId: string, changed: readonly string[]): Promise<bool
     const ids = changed.slice(i, i + CHUNK);
     const files = await filesToRead(vaultId, ids);
     for (const [id, file] of files) if (file.pageId === null && (!corrected.has(id) || !last?.ended_at || Date.parse(file.updated_at) > Date.parse(last.ended_at))) return true;
+    if (await hasTemplate(vaultId, ids)) return true;
     if (last && (await wentAway(vaultId, ids.filter((id) => !files.has(id)), last.started_at))) return true;
   }
   return false;

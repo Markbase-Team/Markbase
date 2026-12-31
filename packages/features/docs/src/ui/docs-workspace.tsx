@@ -186,7 +186,6 @@ export function DocsWorkspace({
   const [lastCap, setLastCap] = useState<Capability | null>(null);
   if (data && data.capability !== lastCap) setLastCap(data.capability);
   const cap = data?.capability ?? lastCap;
-  const isOwner = cap === "owner";
 
   // ONE agent panel for the whole workspace, not one per document.
   //
@@ -342,8 +341,8 @@ export function DocsWorkspace({
         style={{ "--doc-panel-w": `${panelWidth}px` } as CSSProperties}
       >
         {tabStrip}
-        {activeId && isOwner && (
-          <ShareDialog docId={activeId} open={shareOpen} onOpenChange={setShareOpen} />
+        {activeId && cap && (
+          <ShareDialog docId={activeId} capability={cap} open={shareOpen} onOpenChange={setShareOpen} />
         )}
         <div className="flex min-h-0 flex-1">
           {activeId ? (
@@ -466,6 +465,7 @@ const DocViewSlot = memo(function DocViewSlot({
       docPath={entry.data.path}
       publish={entry.data.publish}
       capability={entry.data.capability}
+      provisional={entry.data.provisional}
       tabDocs={entry.data.tabDocs}
       userName={userName}
       userId={userId}

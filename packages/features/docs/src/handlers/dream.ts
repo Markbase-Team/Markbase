@@ -2,7 +2,7 @@ import { answerFailure, logFailure } from "@markbase/shared/failure";
 import type { Json } from "@markbase/shared/json";
 import { accountOf, type DocDream, type VaultDream } from "@markbase/shared/docs";
 import { instanceUrlOf } from "@markbase/server/instance-url";
-import { checkDream, docDreamOf, dreamsOnFor, dreamSourceChanges, dreamSourceFiles, dreamSourceHistory, dreamSourcePages, dreamSourceUsed, hasDream, isUuid, MOST_FOUND, OwnRunError, readDreamSource, readOwnRun, saveOwnDream, searchDreamSource, searchesOf, startDream, vaultOfReadKey } from "../server";
+import { checkDream, docDreamOf, dreamsOnFor, dreamSourceChanges, dreamSourceFiles, dreamSourceHistory, dreamSourcePages, dreamSourceUsed, dreamTemplates, hasDream, isUuid, MOST_FOUND, OwnRunError, readDreamSource, readOwnRun, saveOwnDream, searchDreamSource, searchesOf, startDream, vaultOfReadKey } from "../server";
 import { endpoint, selfCheckedEndpoint } from "./define";
 import { dreamSourceUrl, noDream, refusal } from "./dream-runs";
 import { json } from "./respond";
@@ -182,6 +182,22 @@ export const dreamSearchedEndpoint = selfCheckedEndpoint({
   const vaultId = await vaultRead(req);
   if (!vaultId) return noKey();
   return json({ searches: await searchesOf(vaultId).catch((e) => (logFailure("docs_dreamSearched", e), [])) });
+});
+
+// GET — the files that people laid out for the dream to fill in.
+export const dreamTemplatesEndpoint = selfCheckedEndpoint({
+  id: "docs_dreamTemplates",
+  method: "GET",
+  path: "/dream/templates",
+  capability: null,
+  scope: "read",
+  summary: "The templates a run of the dream fills files in from",
+  humanOnly: true,
+  why: "For Markdream, with the key of its run; an agent reads a template as the document it is.",
+}, RUN_ONLY, async (req) => {
+  const vaultId = await vaultRead(req);
+  if (!vaultId) return noKey();
+  return json({ templates: await dreamTemplates(vaultId) });
 });
 
 // POST — the files closest to some words. A body, so that no text of a document is in a URL.

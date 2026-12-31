@@ -13,6 +13,7 @@ export {
   bytesToBase64,
   base64ToBytes,
 } from "./crdt-supabase";
+export { VAULT_ACCESS, isVaultAccess, type VaultAccess } from "./capability";
 export {
   retryingDb,
   isTransientDbError,
@@ -393,5 +394,6 @@ export type { TrashedDoc, VaultTrash } from "./trash";
 export { DREAM_CREDIT_DAYS } from "./dream";
 export type { ConflictChoice, DocConflict, DocConflicts, DocDream, DocOutOfDate, DreamFinding, DreamPageStatus, DreamPageSummary, DreamPassage, DreamRunDetail, DreamCredit, DreamMonth, DreamRuns, DreamRunStatus, DreamRunSummary, DreamSpending, DreamStatus, VaultDream } from "./dream";
 export { keepRejected, noteRejected, rejectedOn, sourcesOfChange, withoutRejected, type RejectedChange } from "./rejected";
-export { DREAM_FOLDER, inDreamFolder, inKnowledge, inPrivate, intoKnowledge, intoPrivate, isPrivate, KNOWLEDGE, knowledgeOnceVault, PRIVATE_FOLDER, INDEX_NAME, INDEX_PATH, type VaultKind } from "./knowledge";
+export { filledFolder, filledPath, filledWithout, isFilledIn, READY_MADE, saysNothingFound, TEMPLATE_FOLDER, type ReadyMade } from "./templates";
+export { DREAM_FOLDER, inDreamFolder, inKnowledge, inPrivate, intoKnowledge, intoPrivate, isPrivate, isTemplate, KNOWLEDGE, knowledgeOnceVault, PRIVATE_FOLDER, INDEX_NAME, INDEX_PATH, type VaultKind } from "./knowledge";
 export { FIRST_DOC_PATHS, TOUR_DOC_PATH, TOUR_FAQ_TITLE, TOUR_LINK_LINE, TOUR_OUTDATED_LINE } from "./tour";

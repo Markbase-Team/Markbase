@@ -1,7 +1,7 @@
-import { REPO_URL } from "@markbase/shared/downloads";
+import { REPO_URL } from "./downloads";
 
 // Where people talk about Markbase and follow it: shown after a download
-// (/download), under the hosted sign-in and sign-up forms, and in the footer.
+// (/download), under the hosted sign-in and sign-up forms, in the footer, and at the end of our emails.
 
 export type CommunityId = "discord" | "github" | "x" | "reddit";
 

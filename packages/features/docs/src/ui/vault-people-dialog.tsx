@@ -4,13 +4,14 @@ import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from
 import { Check, ChevronDown, FileText, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@markbase/shared/api-client";
-import { inKnowledge, KNOWLEDGE, type VaultKind } from "@markbase/shared/docs";
+import { ACCESS_WORDS } from "@markbase/shared/account-keys";
+import { inKnowledge, KNOWLEDGE, VAULT_ACCESS, type VaultAccess, type VaultKind } from "@markbase/shared/docs";
 import { Avatar } from "@markbase/ui/avatar";
 import { Button } from "@markbase/ui/button";
 import { copyText } from "@markbase/ui/clipboard";
 import { CopyButton } from "@markbase/ui/copy-button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@markbase/ui/dialog";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@markbase/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@markbase/ui/dropdown-menu";
 import { Input } from "@markbase/ui/input";
 import { cn } from "@markbase/ui/utils";
 import { documentPath } from "@markbase/shared/document-url";
@@ -26,14 +27,17 @@ interface People {
   kind: VaultKind;
   role: "owner" | "member";
   me: string;
-  people: { id: string; name: string; email: string | null; role: "owner" | "member" }[];
-  invites: { id: string; email: string; expires_at: string; url: string }[];
+  people: { id: string; name: string; email: string | null; role: "owner" | "member"; capability: "owner" | VaultAccess }[];
+  invites: { id: string; email: string; expires_at: string; url: string; capability: VaultAccess }[];
 }
+
+/** What a waiting invite is for, at the right of its row. */
+const INVITED: Record<VaultAccess, string> = { editor: "Invited to edit", commenter: "Invited to comment", viewer: "Invited to view" };
 
 type Doc = { id: string; title: string; path: string | null };
 
 /** Send, and say what the server said when it refused. */
-async function send(path: string, method: "POST" | "DELETE", body?: object): Promise<Response> {
+async function send(path: string, method: "POST" | "PATCH" | "DELETE", body?: object): Promise<Response> {
   const res = await api.request(path, { method, ...(body && { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }) });
   if (res.ok) return res;
   const { error } = (await res.json().catch(() => ({}))) as { error?: string };
@@ -58,6 +62,8 @@ export function VaultPeopleDialog({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [email, setEmail] = useState("");
+  /** What the next invite lets a person do with what the vault shares. */
+  const [access, setAccess] = useState<VaultAccess>("editor");
   /** The address of a first invite, while its owner is asked what to share. */
   const [first, setFirst] = useState<string | null>(null);
 
@@ -89,7 +95,7 @@ export function VaultPeopleDialog({
 
   const invite = (to: string, share?: Doc[]) =>
     run(async () => {
-      const res = await send(`${url}/invites`, "POST", { email: to, ...(share && { share: share.map(({ id, path }) => ({ id, path })) }) });
+      const res = await send(`${url}/invites`, "POST", { email: to, capability: access, ...(share && { share: share.map(({ id, path }) => ({ id, path })) }) });
       const { invite, emailed } = (await res.json()) as { invite: { url: string }; emailed: boolean };
       if (emailed) toast.success(`Invite emailed to ${to}`);
       else {
@@ -139,6 +145,11 @@ export function VaultPeopleDialog({
           onClose();
         }),
     });
+  const allow = (id: string, capability: VaultAccess) =>
+    void run(async () => {
+      await send(`${url}/people/${id}`, "PATCH", { capability });
+      await load();
+    });
   const takeBack = (id: string) =>
     void run(async () => {
       await send(`${url}/invites/${id}`, "DELETE");
@@ -173,6 +184,9 @@ export function VaultPeopleDialog({
         {owner && (
           <form onSubmit={submit} className="flex gap-2">
             <Input type="email" required autoFocus value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email address" aria-label="Email address to invite" />
+            <RowMenu label="What they can do" text={ACCESS_WORDS[access]} disabled={busy}>
+              <AccessItems value={access} onChoose={setAccess} />
+            </RowMenu>
             <Button type="submit" variant="accent" className="px-3.5" disabled={busy || !email.trim()}>
               {busy && <Loader2 className="animate-spin" />}
               Invite
@@ -186,15 +200,17 @@ export function VaultPeopleDialog({
             {people.people.map((p) => (
               <Row key={p.id} name={p.name} you={p.id === people.me} under={p.email}>
                 {owner && p.role === "member" ? (
-                  <RowMenu label={`What ${p.name} can do`} text="Member" disabled={busy}>
+                  <RowMenu label={`What ${p.name} can do`} text={ACCESS_WORDS[p.capability]} disabled={busy}>
+                    <AccessItems value={p.capability} onChoose={(to) => allow(p.id, to)} />
+                    <DropdownMenuSeparator />
                     <DropdownMenuItem variant="destructive" onSelect={() => remove(p.id, p.name)}>Remove</DropdownMenuItem>
                   </RowMenu>
                 ) : p.role === "member" && p.id === people.me ? (
-                  <RowMenu label="Your place in this vault" text="Member" disabled={busy}>
+                  <RowMenu label="Your place in this vault" text={ACCESS_WORDS[p.capability]} disabled={busy}>
                     <DropdownMenuItem variant="destructive" onSelect={() => leave(p.id)}>Leave vault</DropdownMenuItem>
                   </RowMenu>
                 ) : (
-                  <span className="px-2 text-sm text-muted-foreground">{p.role === "owner" ? "Owner" : "Member"}</span>
+                  <span className="px-2 text-sm text-muted-foreground">{p.role === "owner" ? "Owner" : ACCESS_WORDS[p.capability]}</span>
                 )}
               </Row>
             ))}
@@ -204,7 +220,7 @@ export function VaultPeopleDialog({
               return (
                 <Row key={i.id} name={i.email} under={expired ? null : i.url}>
                   {!expired && <CopyButton text={i.url} label={`Copy the invite link for ${i.email}`} iconOnly />}
-                  <RowMenu label={`Invite for ${i.email}`} text={expired ? "Expired" : "Invited"} disabled={busy}>
+                  <RowMenu label={`Invite for ${i.email}`} text={expired ? "Expired" : INVITED[i.capability]} disabled={busy}>
                     <DropdownMenuItem variant="destructive" onSelect={() => takeBack(i.id)}>Cancel invite</DropdownMenuItem>
                   </RowMenu>
                 </Row>
@@ -264,6 +280,16 @@ function Row({ name, you, under, children }: { name: string; you?: boolean; unde
       {children}
     </li>
   );
+}
+
+/** The access a person can have, the one they have marked. */
+function AccessItems({ value, onChoose }: { value: "owner" | VaultAccess; onChoose: (access: VaultAccess) => void }) {
+  return VAULT_ACCESS.map((access) => (
+    <DropdownMenuItem key={access} onSelect={() => access !== value && onChoose(access)}>
+      {ACCESS_WORDS[access]}
+      {access === value && <Check className="ml-auto size-4" />}
+    </DropdownMenuItem>
+  ));
 }
 
 function RowMenu({ label, text, disabled, children }: { label: string; text: string; disabled: boolean; children: ReactNode }) {

@@ -5,20 +5,22 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // there, and the page answered 500 for every guest link while it passed
 // ProseMirror's own JSON, whose `attrs` have no prototype.
 
-const link = { id: "l1", doc_id: "d1", token: "tok", mode: "guest", capability: "viewer" };
+const link = { id: "l1", doc_id: "d1", token: "tok", mode: "guest", capability: "viewer", created_by: "u1" };
 const doc = { id: "d1", title: "Launch plan", version: 3, content: "# Launch plan\n", owner_id: "u1" };
 const getLinkByToken = vi.fn(async (_token: string): Promise<typeof link | null> => link);
+
+const getUserDisplay = vi.fn(async (id: string) => ({ name: `name-of(${id})`, email: null }));
 
 vi.mock("@markbase/docs/server", () => ({
   getLinkByToken: (token: string) => getLinkByToken(token),
   getDocument: async () => doc,
-  getUserDisplay: vi.fn(),
+  getUserDisplay: (id: string) => getUserDisplay(id),
   grantMember: vi.fn(),
 }));
 vi.mock("@markbase/docs/ui/guest-doc", () => ({ GuestDoc: () => null }));
 vi.mock("@/components/auth-form", () => ({ AuthForm: () => null }));
 vi.mock("@/lib/supabase/server", () => ({ getCurrentUser: vi.fn() }));
-vi.mock("@/lib/supabase/auth-providers", () => ({ authProviders: vi.fn() }));
+vi.mock("@/lib/supabase/auth-providers", () => ({ authProviders: async () => ({ google: true }) }));
 vi.mock("next/navigation", () => ({
   notFound: () => {
     throw new Error("not found");
@@ -61,5 +63,13 @@ describe("a guest share link", () => {
   it("is not found once the link is revoked", async () => {
     getLinkByToken.mockResolvedValue(null);
     await expect(open()).rejects.toThrow("not found");
+  });
+});
+
+describe("a member share link, signed out", () => {
+  it("says who made the link invited them, who may be an editor and not the owner", async () => {
+    getLinkByToken.mockResolvedValue({ ...link, mode: "member", capability: "editor", created_by: "editor_1" });
+    const { props } = await open();
+    expect(props.children.props.title).toBe("name-of(editor_1) invited you to edit");
   });
 });
