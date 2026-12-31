@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { readBoss, type BossParams } from "@/lib/boss";
-import { bossPath } from "@/lib/boss-code";
+import { shareBossPath } from "@/lib/boss-links";
 import { BossView, bossMetadata } from "./view";
 
 export const metadata: Metadata = bossMetadata(null);
@@ -10,6 +10,6 @@ export const metadata: Metadata = bossMetadata(null);
 // where Markbase makes the badge's own short link, and sends the person to it.
 export default async function BossPage({ searchParams }: { searchParams: Promise<BossParams> }) {
   const result = readBoss(await searchParams);
-  if (result) redirect(bossPath(result));
+  if (result) redirect(await shareBossPath(result));
   return <BossView shared={null} />;
 }

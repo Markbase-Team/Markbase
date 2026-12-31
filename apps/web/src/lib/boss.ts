@@ -1,9 +1,9 @@
 import { turfUnfit } from "@markbase/shared/docs";
 
 // "What kind of AI boss are you?": a badge people get from their own AI and
-// share. The whole result is in the link (their AI writes /boss?type=vibes&…,
-// and the page turns it into a short one: boss-code.ts), so there
-// is no account and nothing is stored. Everything in it is one of the choices
+// share. Their AI writes the whole result into a link, /boss?type=vibes&…, and
+// the page turns it into a short one (boss-links.ts), which is all that is
+// kept, with no account and no name. Everything in it is one of the choices
 // below or a number, but for the two quotes: those are people's own words on
 // this site, so `quoteOf` keeps them short and refuses what is not fit to show.
 
@@ -227,7 +227,7 @@ export function readBoss(params: BossParams): BossResult | null {
 export const bossReasons = ({ type, why = [] }: BossResult) =>
   why.map((key) => ({ key, words: (BOSS_SIGNS[type] as Record<string, string>)[key] }));
 
-/** The long form of a badge's link, which an AI can write. Opening it leads to the short one (boss-code.ts). */
+/** The long form of a badge's link, which an AI can write. Opening it leads to the short one (boss-links.ts). */
 export function bossLongPath(result: BossResult): string {
   const query = new URLSearchParams({ type: result.type });
   if (result.quotes) {
