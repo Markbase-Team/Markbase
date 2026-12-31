@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BEST_HABITS, BOSS_TYPES, WORST_HABITS, ACHIEVEMENTS, BOSS_SIGNS, bossReasons, bossImage, bossJoke, bossNumbers, bossLongPath, bossPrompt, readBoss, shortBossPrompt } from "@/lib/boss";
+import { BEST_HABITS, BOSS_TYPES, WORST_HABITS, ACHIEVEMENTS, BOSS_SIGNS, bossReasons, bossImage, bossNumbers, bossLongPath, bossPrompt, readBoss, shortBossPrompt } from "@/lib/boss";
 import { badgeOfCode, bossCode, bossPath } from "@/lib/boss-code";
 import { CHAT_AIS, CODING_AGENTS } from "@/lib/boss-agents";
 
@@ -7,7 +7,7 @@ const params = (path: string) => Object.fromEntries(new URL(path, "https://markb
 
 describe("a badge's link", () => {
   it("reads back what it was made from", () => {
-    const result = { type: "mixed", best: "goals", worst: "repeats", counts: { documents: 39, clashes: 8, outdated: 4, fixed: 8 } } as const;
+    const result = { type: "mixed", best: "goals", worst: "repeats", counts: { sessions: 412, agents: 7, prs: 96, written: 58 } } as const;
     expect(readBoss(params(bossLongPath(result)))).toEqual(result);
   });
 
@@ -16,14 +16,8 @@ describe("a badge's link", () => {
     expect(readBoss({ type: "<b>rude</b>" })).toBeNull();
     expect(readBoss({ type: "constructor" })).toBeNull();
     expect(readBoss({ type: ["mixed", "old"] })).toBeNull();
-    const result = readBoss({ type: "mixed", best: "my name is Ann", worst: "toString", clashes: "-1", outdated: "9e9", note: "hi" });
+    const result = readBoss({ type: "mixed", best: "my name is Ann", worst: "toString", sessions: "-1", agents: "9e9", clashes: "8", note: "hi" });
     expect(result).toEqual({ type: "mixed", best: undefined, worst: undefined, counts: {} });
-  });
-
-  it("puts the number in the joke when there is one", () => {
-    expect(bossJoke({ type: "mixed", counts: { clashes: 8 } })).toBe("8 arguments between your own documents. Your agent just nods.");
-    expect(bossJoke({ type: "mixed", counts: { clashes: 1 } })).toContain("1 argument between");
-    expect(bossJoke({ type: "mixed", counts: {} })).toBe(BOSS_TYPES.mixed.joke);
   });
 });
 
@@ -38,7 +32,7 @@ it("the prompt offers every choice the link understands, and this site's address
 
 it("gives the reasons of its own type, three at most", () => {
   const result = readBoss({ type: "mixed", why: "docs-disagree,step-by-step,<b>hi</b>,docs-disagree,constructor" })!;
-  expect(bossReasons(result)).toEqual([{ key: "docs-disagree", words: "Has documents that disagree" }]);
+  expect(bossReasons(result)).toEqual([{ key: "docs-disagree", words: "Gives notes that say opposite things" }]);
   expect(bossLongPath(result)).toBe("/boss?type=mixed&why=docs-disagree");
   expect(readBoss({ type: "mixed", why: Object.keys(BOSS_SIGNS.mixed).join(",") })!.why).toHaveLength(3);
   for (const signs of Object.values(BOSS_SIGNS))
@@ -51,7 +45,7 @@ it("the short line sends an AI to the prompt", () => {
 
 it("shows only the achievements that were counted, and none as zero", () => {
   const result = readBoss({ type: "dream", sessions: "1240", prs: "96", agents: "about 5" })!;
-  expect(bossNumbers(result).map((n) => `${n.value} ${n.label}`)).toEqual(["1,240 sessions opened", "96 PRs opened"]);
+  expect(bossNumbers(result).map((n) => `${n.value} ${n.label}`)).toEqual(["1,240 chats with AI", "96 pull requests"]);
   expect(bossImage(result, "post")).toBe("/boss/image?type=dream&sessions=1240&prs=96&shape=post");
 });
 
@@ -69,7 +63,7 @@ describe("the short link Markbase makes", () => {
   const badges = [
     full,
     { type: "ghost", best: undefined, worst: undefined, counts: {} },
-    { type: "dream", best: undefined, worst: "old-info", counts: { sessions: 0, fixed: 999_999 } },
+    { type: "dream", best: undefined, worst: "old-info", counts: { sessions: 0, commits: 999_999 } },
   ] as const;
 
   it.each(badges)("opens the same $type badge", (badge) => {
@@ -77,7 +71,7 @@ describe("the short link Markbase makes", () => {
   });
 
   it("keeps the links people have already shared", () => {
-    expect(bossCode(full)).toBe("AQYBAT-ECwdgvgY6DA");
+    expect(bossCode(full)).toBe("AQYBAT-ECwc6DGC-Bg");
     expect(bossPath({ type: "ghost", counts: {} })).toBe("/boss/BAAAAAA");
   });
 

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { bossArt } from "@/lib/boss-art";
-import { BEST_HABITS, BOSS_TYPES, WORST_HABITS, bossJoke, bossNumbers, bossReasons, type BossResult } from "@/lib/boss";
+import { BEST_HABITS, BOSS_TYPES, WORST_HABITS, bossNumbers, bossReasons, type BossResult } from "@/lib/boss";
 import styles from "./boss.module.css";
 
 /** The staff badge: the boss, the line about them, and what the link says of how they work. */
@@ -24,9 +24,17 @@ export function BossBadge({ result }: { result: BossResult }) {
         />
         <div className={styles.text}>
           <h2 className={styles.name}>{boss.name}</h2>
-          <p className={styles.joke}>{bossJoke(result)}</p>
+          <p className={styles.joke}>{boss.joke}</p>
+          {reasons.length > 0 && (
+            <div className={styles.reasons}>
+              <h3>What gave it away</h3>
+              <ul>{reasons.map(({ key, words }) => <li key={key}>{words}</li>)}</ul>
+            </div>
+          )}
           {numbers.length > 0 && (
-            <dl className={styles.nums} style={{ gridTemplateColumns: `repeat(${numbers.length === 4 ? 4 : 3}, minmax(0, 1fr))` }}>
+            <>
+            <p className={styles.label}>What we got done together</p>
+            <dl className={styles.nums} aria-label="Done together">
               {numbers.map(({ key, label, value }) => (
                 <div key={key}>
                   <dt>{label}</dt>
@@ -34,12 +42,7 @@ export function BossBadge({ result }: { result: BossResult }) {
                 </div>
               ))}
             </dl>
-          )}
-          {reasons.length > 0 && (
-            <div className={styles.reasons}>
-              <h3>What gave it away</h3>
-              <ul>{reasons.map(({ key, words }) => <li key={key}>{words}</li>)}</ul>
-            </div>
+            </>
           )}
           {(result.best || result.worst) && (
             <dl className={styles.habits}>

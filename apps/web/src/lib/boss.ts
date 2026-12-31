@@ -32,7 +32,7 @@ export const BOSS_SIGNS = {
   mixed: {
     "short-but-detailed": "Asks for short and detailed at once",
     "new-direction": "Changes direction halfway through",
-    "docs-disagree": "Has documents that disagree",
+    "docs-disagree": "Gives notes that say opposite things",
     "ask-dont-ask": "Says “just do it”, then “ask me first”",
   },
   vibes: {
@@ -113,27 +113,28 @@ export const WORST_HABITS = {
   "old-info": "Hands over old information",
 } as const;
 
-/** What a boss got done with their agents, as their AI counted it: the brag on the badge. */
+/**
+ * What a boss got done with their agents, as their AI counted it. Whoever sees
+ * a badge may never have written code or heard of Markbase, so each says what
+ * it is in plain words, and the ones anybody knows come first: a picture has
+ * room for three (`SHOWN_IN_PICTURE`).
+ */
 export const ACHIEVEMENTS = {
-  sessions: "sessions opened",
-  agents: "agents managed",
-  prs: "PRs opened",
-  commits: "commits made",
+  sessions: "chats with AI",
+  agents: "agents on the team",
   written: "documents written",
-  skills: "skills built",
+  skills: "skills taught",
+  prs: "pull requests",
+  commits: "code changes",
 } as const;
+export const SHOWN_IN_PICTURE = 3;
 
-/** What a badge made from a vault counts. */
-const VAULT_COUNTS = { documents: "documents", clashes: "clashes", outdated: "outdated", fixed: "fixed" } as const;
-
-/** Every number a badge can show, with its label, in the order they stand. */
-export const BOSS_COUNTS = { ...ACHIEVEMENTS, ...VAULT_COUNTS } as const;
-type Count = keyof typeof BOSS_COUNTS;
-const COUNT_KEYS = Object.keys(BOSS_COUNTS) as Count[];
+type Count = keyof typeof ACHIEVEMENTS;
+const COUNT_KEYS = Object.keys(ACHIEVEMENTS) as Count[];
 
 /** The numbers this badge has, ready to show. */
 export const bossNumbers = ({ counts }: BossResult) =>
-  COUNT_KEYS.flatMap((key) => (counts[key] === undefined ? [] : [{ key, label: BOSS_COUNTS[key], value: counts[key].toLocaleString("en-US") }]));
+  COUNT_KEYS.flatMap((key) => (counts[key] === undefined ? [] : [{ key, label: ACHIEVEMENTS[key], value: counts[key].toLocaleString("en-US") }]));
 
 export type BossResult = {
   type: BossType;
@@ -176,16 +177,6 @@ export function bossLongPath(result: BossResult): string {
   for (const key of COUNT_KEYS) if (result.counts[key] !== undefined) query.set(key, String(result.counts[key]));
   // A comma is fine in a query, and a link people read is better without %2C.
   return `/boss?${query.toString().replaceAll("%2C", ",")}`;
-}
-
-/** The line under the name: with the number in it, where the badge has one. */
-export function bossJoke({ type, counts }: BossResult): string {
-  const { clashes, outdated } = counts;
-  if (type === "mixed" && clashes)
-    return `${clashes} ${clashes === 1 ? "argument" : "arguments"} between your own documents. Your agent just nods.`;
-  if (type === "old" && outdated)
-    return `${outdated} old ${outdated === 1 ? "note" : "notes"} still giving orders. Your agent is working in the wrong year.`;
-  return BOSS_TYPES[type].joke;
 }
 
 /** The badge as a picture: a wide card for link previews, or a tall one to save and post. */

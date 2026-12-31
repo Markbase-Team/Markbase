@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
 import Link from "next/link";
-import { BOSS_DETAILS, BOSS_TYPES, bossImage, bossJoke, bossNumbers, bossPrompt, shortBossPrompt, type BossResult } from "@/lib/boss";
+import { BOSS_DETAILS, BOSS_TYPES, SHOWN_IN_PICTURE, bossImage, bossNumbers, bossPrompt, shortBossPrompt, type BossResult } from "@/lib/boss";
 import { CHAT_AIS, CODING_AGENTS } from "@/lib/boss-agents";
 import { bossPath } from "@/lib/boss-code";
 import { instanceUrl } from "@/lib/instance-url";
@@ -13,14 +13,14 @@ import { Copy, CopyAndOpen } from "./copy";
 const gabarito = localFont({ src: "../fonts/gabarito-latin-wght.woff2", weight: "400 900" });
 
 const QUESTION = "What kind of AI boss are you?";
-const SAMPLE: BossResult = { type: "mixed", why: ["new-direction", "ask-dont-ask"], best: "goals", worst: "changes-mind", counts: { sessions: 412, agents: 7, prs: 96, written: 58 } };
+const SAMPLE: BossResult = { type: "mixed", why: ["new-direction", "ask-dont-ask"], best: "goals", worst: "changes-mind", counts: { sessions: 412, agents: 7, written: 58 } };
 
 // A shared badge previews as its own boss. The canonical address is always
 // /boss, so search engines keep one page and not one for each badge.
 export function bossMetadata(result: BossResult | null): Metadata {
   const type = result?.type ?? SAMPLE.type;
   const title = result ? `I'm ${BOSS_TYPES[type].name}. ${QUESTION}` : QUESTION;
-  const description = result ? bossJoke(result) : "Copy one prompt into your AI. It tells you what you are like to work for.";
+  const description = result ? BOSS_TYPES[type].joke : "Copy one prompt into your AI. It tells you what you are like to work for.";
   const image = { url: bossImage(result ?? SAMPLE, "card"), width: 1200, height: 630, alt: `A staff badge that says ${BOSS_TYPES[type].name}` };
   const base = pageMetadata({ path: "/boss", title, description });
   return {
@@ -37,7 +37,7 @@ export async function BossView({ shared }: { shared: BossResult | null }) {
   const boss = BOSS_TYPES[result.type];
   const details = BOSS_DETAILS[result.type];
   const link = `${site}${bossPath(result)}`;
-  const brag = bossNumbers(result).slice(0, 4).map((n) => `${n.value} ${n.label}`).join(", ");
+  const brag = bossNumbers(result).slice(0, SHOWN_IN_PICTURE).map((n) => `${n.value} ${n.label}`).join(", ");
   const post = `I'm ${boss.name}.${brag ? ` ${brag}.` : ""} ${QUESTION} Copy the prompt, paste it into your AI, get your own:`;
   const prompt = bossPrompt(site);
   const openAi = (ai: (typeof CHAT_AIS)[number]) => (

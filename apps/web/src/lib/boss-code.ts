@@ -1,4 +1,4 @@
-import { BEST_HABITS, BOSS_COUNTS, BOSS_SIGNS, BOSS_TYPES, WORST_HABITS, type BossResult, type BossType } from "./boss";
+import { ACHIEVEMENTS, BEST_HABITS, BOSS_SIGNS, BOSS_TYPES, WORST_HABITS, type BossResult, type BossType } from "./boss";
 
 // The short link Markbase makes for a badge: /boss/<code>. The code is the
 // result itself, packed into a few bytes, so a link never expires and there is
@@ -14,7 +14,7 @@ const keys = <T extends object>(list: T) => Object.keys(list) as (keyof T & stri
 const TYPES = keys(BOSS_TYPES);
 const BEST = keys(BEST_HABITS);
 const WORST = keys(WORST_HABITS);
-const COUNTS = keys(BOSS_COUNTS);
+const COUNTS = keys(ACHIEVEMENTS);
 
 /** A number as bytes of seven bits, the lowest first. */
 function varint(n: number): number[] {
