@@ -27,6 +27,7 @@
     "coverage": "vitest run --coverage"
   },
   "dependencies": {
+    "@assistant-ui/react": "0.16.1",
     "@markbase/agent": "*",
     "@markbase/server": "*",
     "@markbase/shared": "*",
