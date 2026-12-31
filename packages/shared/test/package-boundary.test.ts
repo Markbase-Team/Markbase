@@ -1067,10 +1067,13 @@ describe("the quiet scrollbar has one definition", () => {
     expect(found.map((f) => f.slice(REPO.length + 1)).sort()).toEqual([]);
   });
 
-  it("and the sidebar's list and its search results wear it", () => {
+  it("and the sidebar's list, its search results, the document and the panels beside it wear it", () => {
     expect(readFileSync(join(REPO, "packages/platform/ui/src/theme.css"), "utf8")).toContain("@utility quiet-scrollbar");
-    for (const file of ["vault-tree.tsx", "doc-search.tsx"]) {
-      expect(readFileSync(join(FEATURES, "docs/src/ui", file), "utf8")).toContain("quiet-scrollbar");
+    for (const file of ["vault-tree.tsx", "doc-search.tsx", "doc-view.tsx", "doc-editor.tsx", "doc-timeline.tsx", "agent-chat-dock.tsx", "version-preview.tsx"]) {
+      const source = readFileSync(join(FEATURES, "docs/src/ui", file), "utf8");
+      expect(source, file).toContain("quiet-scrollbar");
+      // A pane that fills its column and scrolls is one of these; none may go back to the system's bar.
+      expect(source.match(/"(?:relative )?min-h-0[^"]*overflow-y-auto[^"]*"/g) ?? [], file).toEqual([]);
     }
   });
 });

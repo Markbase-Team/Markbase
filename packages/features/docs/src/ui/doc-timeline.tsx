@@ -200,7 +200,7 @@ export function DocTimeline({
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="doc-timeline">
       {tracking !== null && onTracking && <TrackingSwitch on={tracking} onChange={onTracking} className="mb-3 w-fit" />}
-      <div className="min-h-0 flex-1 overflow-y-auto pr-1">
+      <div className="quiet-scrollbar min-h-0 flex-1 overflow-y-auto pr-1">
         {hidden > 0 && (
           <button type="button" onClick={() => setAll(true)} className="pb-3 text-xs text-muted-foreground hover:text-foreground">
             Show {hidden} earlier {hidden === 1 ? "change" : "changes"}

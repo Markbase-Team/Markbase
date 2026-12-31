@@ -562,7 +562,7 @@ export function AgentChatDock({
         ref={scrollRef}
         // overflow-x-hidden: the section never scrolls sideways — wide code/tool
         // output scrolls inside its own block instead (prose-pre/overflow-x-auto).
-        className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 py-4"
+        className="quiet-scrollbar min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 py-4"
       >
         {/* The turns get their own element so its HEIGHT can be watched; the
             scroll container's own box never changes when content is added. */}
