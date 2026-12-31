@@ -47,6 +47,7 @@ import { AgentChatDock } from "./agent-chat-dock";
 import { DocActionSet } from "./doc-action-set";
 import { LocalForkBanner } from "./local-fork-banner";
 import { invalidateDocLists } from "./doc-list-fetch";
+import { setLoadedTitle } from "./docs-store";
 import { DEFAULT_PANEL_WIDTH, savedPanelWidth, startPanelDrag } from "./panel-width";
 import { useClientValue } from "./client-value";
 import { submitKeys } from "@markbase/ui/keys";
@@ -217,9 +218,13 @@ export function DocView({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ title: trimmed }),
         })
-          // The title (and the path that follows it) just changed — the cached
-          // document lists still carry the old one.
-          .then(() => invalidateDocLists())
+          .then((res) => {
+            if (!res.ok) return;
+            // The open tab takes the name now. The path followed it, and the
+            // cached document lists still carry the old one of both.
+            setLoadedTitle(tabId, trimmed);
+            invalidateDocLists();
+          })
           .catch(() => {});
       }, 1500);
     },
