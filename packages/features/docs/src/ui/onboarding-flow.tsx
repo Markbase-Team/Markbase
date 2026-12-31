@@ -26,7 +26,7 @@ import type { VaultMeta } from "./new-vault-modal";
 // last stop, since connecting an agent takes them out of Markbase. Inside an AI app's card (embed) none of it:
 // the person is in their agent already.
 //
-// Where an agent can chat here (the Mac app), all of that after the vault is one
+// Where an agent can chat here (the Mac app, or the website with Markbase's own), all of that after the vault is one
 // step: "ask", the first screen (./first-ask), which ends when they ask, start an
 // empty page or open a document. The connect step then counts as seen: an agent
 // signed in on this Mac works at once, and the others are offered after its first
@@ -116,7 +116,7 @@ export function planOnboarding(input: {
 }): OnboardingStep[] {
   const offerMount =
     input.machine !== null && !input.machine.offered && input.machine.mountedCount === 0 && input.mountChoices > 0;
-  if (input.agentHere && !input.connectSeen && !input.onlyShared) return [...(input.noVaults ? (["create"] as const) : offerMount ? (["mount"] as const) : []), "ask"];
+  if (input.agentHere && !input.connectSeen && !input.onlyShared) return [...(input.noVaults ? ([input.machine === null ? "vault" : "create"] as const) : offerMount ? (["mount"] as const) : []), "ask"];
   const connect: OnboardingStep[] = input.connectSeen ? [] : ["tour", "dream", "agents", "connect"];
   const opener: OnboardingStep[] = input.opener === "skip" ? [] : ["opener"];
   // On the website there is nothing to ask about a first vault. One who has been

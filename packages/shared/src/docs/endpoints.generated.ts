@@ -1867,5 +1867,85 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
       "output": "{ ok, url }",
       "example": "curl -s -X POST -H \"$AUTH\" -H \"$CLIENT\" \"$BASE/docs/$ID/untrash\""
     }
+  },
+  {
+    "id": "docs_claude",
+    "method": "GET",
+    "path": "/vaults/:id/claude",
+    "capability": null,
+    "scope": "read",
+    "params": [
+      {
+        "name": "doc",
+        "type": "string",
+        "description": "Only the conversations about this document."
+      }
+    ],
+    "summary": "What an account has of Markbase's Claude, and its conversations",
+    "humanOnly": true,
+    "why": "Markbase's own agent, in the panel of its page; an agent that calls the API is one already."
+  },
+  {
+    "id": "docs_askClaude",
+    "method": "POST",
+    "path": "/vaults/:id/claude",
+    "capability": null,
+    "scope": "write",
+    "params": [
+      {
+        "name": "message",
+        "type": "string",
+        "required": true,
+        "description": "What they typed."
+      },
+      {
+        "name": "prompt",
+        "type": "string",
+        "description": "What the agent is told, when more goes with it."
+      },
+      {
+        "name": "chat",
+        "type": "string",
+        "description": "The conversation to go on with."
+      },
+      {
+        "name": "doc",
+        "type": "string",
+        "description": "The document open on the page."
+      }
+    ],
+    "summary": "Ask Markbase's Claude",
+    "humanOnly": true,
+    "why": "Markbase's own agent, in the panel of its page; an agent that calls the API is one already."
+  },
+  {
+    "id": "docs_stopClaude",
+    "method": "POST",
+    "path": "/vaults/:id/claude/stop",
+    "capability": null,
+    "scope": "write",
+    "summary": "Stop what Markbase's Claude is doing",
+    "humanOnly": true,
+    "why": "Markbase's own agent, in the panel of its page; an agent that calls the API is one already."
+  },
+  {
+    "id": "docs_claudeChat",
+    "method": "GET",
+    "path": "/vaults/:id/claude/chats/:chat",
+    "capability": null,
+    "scope": "read",
+    "summary": "One conversation with Markbase's Claude",
+    "humanOnly": true,
+    "why": "Markbase's own agent, in the panel of its page; an agent that calls the API is one already."
+  },
+  {
+    "id": "docs_claudeTool",
+    "method": "POST",
+    "path": "/claude/tools",
+    "capability": null,
+    "scope": "write",
+    "summary": "Do what Markbase's Claude called for",
+    "humanOnly": true,
+    "why": "For the service its model runs in, with the key of one request; an agent has these calls under their own names."
   }
 ];

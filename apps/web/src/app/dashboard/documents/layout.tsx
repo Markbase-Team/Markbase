@@ -1,5 +1,5 @@
 import { getCurrentUser } from "@/lib/supabase/server";
-import { ownerDisplayName } from "@markbase/docs/server";
+import { hasHostedAgent, ownerDisplayName } from "@markbase/docs/server";
 import { DocsSurface } from "@/components/docs-surface";
 import { inEmbedFrame } from "@/lib/embed-mode";
 
@@ -41,7 +41,7 @@ export default async function DocumentsLayout({
   // which replicates to everyone the document is shared with.
   const userName = user ? await ownerDisplayName(user.id, user.email ?? null) : "";
   return (
-    <DocsSurface userId={user?.id ?? null} userName={userName} embed={await inEmbedFrame()}>
+    <DocsSurface userId={user?.id ?? null} userName={userName} embed={await inEmbedFrame()} hostedAgent={user !== null && hasHostedAgent()}>
       {children}
     </DocsSurface>
   );

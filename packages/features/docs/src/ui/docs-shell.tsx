@@ -918,15 +918,9 @@ export function DocsShell({
   const firstAsk = useMemo(
     () =>
       askStep && tourReady && !sharedFocused
-        ? {
-            onAsked: endAsk,
-            onEmptyPage: () => {
-              endAsk();
-              newDoc();
-            },
-          }
+        ? { onAsked: endAsk }
         : null,
-    [askStep, tourReady, sharedFocused, endAsk, newDoc]
+    [askStep, tourReady, sharedFocused, endAsk]
   );
 
   // The first document an agent writes opens by itself, once its file has become
@@ -947,13 +941,13 @@ export function DocsShell({
     const poll = setInterval(() => void refreshDocList(url).catch(() => {}), FIRST_DOC_POLL_MS);
     const giveUp = setTimeout(() => {
       dropFirstDocument();
-      toast(`${fileTitle(firstFile)} is saved in your vault's folder. It shows in the sidebar once it has synced.`);
+      toast(ports.vaults ? `${fileTitle(firstFile)} is saved in your vault's folder. It shows in the sidebar once it has synced.` : `${fileTitle(firstFile)} is saved. It shows in the sidebar in a moment.`);
     }, FIRST_DOC_WAIT_MS);
     return () => {
       clearInterval(poll);
       clearTimeout(giveUp);
     };
-  }, [firstFile, focusedVaultId]);
+  }, [firstFile, focusedVaultId, ports.vaults]);
 
   const onDeletedVault = useCallback(
     (id: string) => {
@@ -1143,6 +1137,7 @@ export function DocsShell({
           userName={userName}
           onOpenWikiLink={openWikiLink}
           firstAsk={firstAsk}
+          onEmptyPage={newDoc}
         />
 
         <NewVaultModal

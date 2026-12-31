@@ -151,6 +151,22 @@ function settings(): DreamPrice & { wrong: string[] } {
   return { credit, rate, daily, wrong };
 }
 
+/**
+ * What Markbase spends in a day on the agent it runs for accounts
+ * (hosted-agent.ts), over all of them, in dollars. Null: this instance has no
+ * such agent. There is none until someone has said what it may cost.
+ */
+export function hostedAgentDaily(): number | null {
+  const given = process.env.HOSTED_AGENT_DAILY_LIMIT?.trim();
+  if (!given || !process.env.MARKDREAM_URL || !process.env.MARKDREAM_API_KEY) return null;
+  const daily = Number(given);
+  if (daily > 0 && Number.isFinite(daily)) return daily;
+  if (toldDaily !== given) logFailure("the hosted agent is off", new Error("HOSTED_AGENT_DAILY_LIMIT is not valid: it is the dollars it may cost in a day, above 0"));
+  toldDaily = given;
+  return null;
+}
+
+let toldDaily = "";
 let told = "";
 
 /** Is a Markdream set up for this instance? Without one there is no dream, nor while a setting is missing or wrong: the log says which. */
@@ -174,11 +190,49 @@ export async function mostForRun(): Promise<number> {
   return Math.min(credit / rate, (await runLimit()) ?? Infinity);
 }
 
+/** What a chat with the hosted agent is started with. The service's README has the rest. */
+export interface MarkdreamChat {
+  system: string;
+  messages: { role: "user" | "assistant"; text: string }[];
+  tools: { name: string; description: string; input: JsonObject }[];
+  source: { url: string; key: string };
+  limit: number;
+  web: boolean;
+}
+
+/** What it answers, a JSON object on each line. */
+export type MarkdreamChatEvent =
+  | { type: "text"; text: string }
+  | { type: "tool"; id: string; name: string }
+  | { type: "tool-input"; id: string; delta: string }
+  | { type: "tool-call"; id: string; name: string; input: JsonObject }
+  | { type: "tool-result"; id: string; refused: boolean }
+  | { type: "cost"; cost: number }
+  | { type: "ping" }
+  | { type: "end"; end: "done" | "limit" | "steps" | "cut" | "declined"; cost: number }
+  | { type: "failed"; cost: number };
+
+/** Open a chat, and read what comes of it as it comes. It stops when `signal` says so: there is no deadline of its own. */
+export async function* markdreamChat(chat: MarkdreamChat, signal: AbortSignal): AsyncGenerator<MarkdreamChatEvent> {
+  const res = await fetch(`${serviceUrl()}/v1/chats`, { method: "POST", headers: serviceHeaders(), body: JSON.stringify(chat), signal });
+  if (!res.ok || !res.body) throw new MarkdreamError(res.status, `a chat was answered ${res.status}`, null);
+  const decoder = new TextDecoder();
+  let rest = "";
+  for await (const bytes of res.body as unknown as AsyncIterable<Uint8Array>) {
+    const lines = (rest + decoder.decode(bytes, { stream: true })).split("\n");
+    rest = lines.pop()!;
+    for (const line of lines) if (line) yield JSON.parse(line) as MarkdreamChatEvent;
+  }
+}
+
+const serviceUrl = () => process.env.MARKDREAM_URL!.replace(/\/$/, "");
+const serviceHeaders = () => ({ authorization: `Bearer ${process.env.MARKDREAM_API_KEY}`, "content-type": "application/json" });
+
 async function call<T>(method: string, vault: string, path: string, body?: object): Promise<T> {
   if (!markdreamConfigured()) throw new Error("Markdream is not set up");
-  const res = await fetchWithTimeout(`${process.env.MARKDREAM_URL!.replace(/\/$/, "")}/v1/vaults/${vault}/runs${path}`, {
+  const res = await fetchWithTimeout(`${serviceUrl()}/v1/vaults/${vault}/runs${path}`, {
     method,
-    headers: { authorization: `Bearer ${process.env.MARKDREAM_API_KEY}`, "content-type": "application/json" },
+    headers: serviceHeaders(),
     ...(body && { body: JSON.stringify(body) }),
     timeoutMs: TRANSFER_TIMEOUT_MS,
   });

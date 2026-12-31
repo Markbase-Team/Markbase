@@ -154,6 +154,8 @@ export type StreamChunk =
     }
   | { type: 'notice'; content: string; level?: 'info' | 'warning' }
   | { type: 'done' }
+  /** The conversation this is in, from an agent that does not report its usage. */
+  | { type: 'session'; sessionId: string }
   | { type: 'usage'; usage: UsageInfo; sessionId?: string | null }
   | { type: 'context_compacted' }
   | { type: 'subagent_tool_use'; subagentId: string; id: string; name: string; input: Record<string, unknown> }

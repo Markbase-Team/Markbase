@@ -861,6 +861,11 @@ const ONE_DEFINITION: { what: string; home: string; copy: RegExp }[] = [
     copy: /["'`]dream_runs["'`]/,
   },
   {
+    what: "what an account has used of Markbase's own agent",
+    home: "packages/features/docs/src/server/hosted-agent.ts",
+    copy: /["'`](?:hosted_requests|hosted_chats|hosted_standing|take_hosted_request)["'`]/,
+  },
+  {
     what: "what changed in a vault since its last dream",
     home: "packages/features/docs/src/server/dream-changes.ts",
     copy: /["'`](?:dream_changes|take_dream_changes|done_dream_changes)["'`]/,

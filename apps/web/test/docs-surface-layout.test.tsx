@@ -19,7 +19,7 @@ const { DocsSurface } = await import("../src/components/docs-surface");
 afterEach(() => cleanup());
 
 function surface(embed: boolean): string[] {
-  render(<DocsSurface userId="u1" userName="Ada" embed={embed}>documents</DocsSurface>);
+  render(<DocsSurface userId="u1" userName="Ada" embed={embed} hostedAgent={false}>documents</DocsSurface>);
   return [...screen.getByText("documents").classList];
 }
 
