@@ -196,7 +196,7 @@ Reply with:
 - My type, as a big title
 - My achievements, as a short list with the numbers big and bold
 - One funny line, from you, about working for me
-- Why I am this type: each sign you picked, with a real example of something I did or wrote. If you have no example, drop that sign
+- Why I am this type: each sign you picked, with a real example of something I did or wrote. If you have no example, drop that sign. Write each sign in words, in my language: the codes, such as make-it-better, are only for the link
 - What this type is good at, and the runner-up type I nearly was
 - One tip for working better with you
 - "Get your badge link from Markbase:" and then the link below, filled in. Opening it sends my result to Markbase, which makes my own short link to share. Use only the words before "=" and "(" above. Add each achievement you counted as a plain number, and drop the rest:
