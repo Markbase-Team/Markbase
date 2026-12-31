@@ -50,7 +50,7 @@ function request<T>(url: string): Promise<T> {
   if (pending) return pending;
   // `no-store`: we are the cache. Letting the browser's HTTP cache also hold
   // these responses would put a second, invisible copy behind our invalidation.
-  const req = api.request(url, { cache: "no-store" })
+  const req: Promise<T> = api.request(url, { cache: "no-store" })
     .then(async (r) => {
       // A failure is not a value. This cache is app-lifetime, so storing the body
       // of a 401 or a 500 poisons the URL until the page is reloaded: the document
@@ -63,12 +63,17 @@ function request<T>(url: string): Promise<T> {
       return (await r.json()) as T;
     })
     .then((value) => {
+      // Invalidated while this was on its way, so it may predate the change:
+      // whoever waited gets the newer answer, and this one is not kept.
+      if (inFlight.get(url) !== req) {
+        return (inFlight.get(url) as Promise<T> | undefined) ?? peekGet<T>(url) ?? value;
+      }
       cache.set(url, { value, at: Date.now() });
       emit();
       return value;
     })
     .finally(() => {
-      inFlight.delete(url);
+      if (inFlight.get(url) === req) inFlight.delete(url);
     });
   inFlight.set(url, req);
   return req;
@@ -102,14 +107,19 @@ export function refreshGet<T>(url: string, maxAgeMs = 0): Promise<T> {
  * Drop cached entries after WE changed the underlying data. With no argument it
  * empties the cache; with a `prefix` it drops just the URLs that start with it
  * (e.g. "/api/v1/docs?" for every document-list scope, leaving per-doc entries
- * such as ".../publish" alone).
+ * such as ".../publish" alone). A request still on its way is let go of too: its
+ * answer may predate the change.
  */
 export function invalidateCache(prefix?: string): void {
   if (!prefix) {
     cache.clear();
+    inFlight.clear();
   } else {
     for (const key of [...cache.keys()]) {
       if (key.startsWith(prefix)) cache.delete(key);
+    }
+    for (const key of [...inFlight.keys()]) {
+      if (key.startsWith(prefix)) inFlight.delete(key);
     }
   }
   emit();
@@ -117,6 +127,7 @@ export function invalidateCache(prefix?: string): void {
 
 /** Drop exactly one cached URL. */
 export function invalidateUrl(url: string): void {
+  inFlight.delete(url);
   if (cache.delete(url)) emit();
 }
 

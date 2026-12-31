@@ -594,7 +594,9 @@ class PathWriter {
      * membership row, never on the owner's document (whose path it would
      * otherwise move, in the owner's own folder).
      */
-    private readonly shared = false
+    private readonly shared = false,
+    /** A path landed: from now on the cloud's list says where the file is. */
+    private readonly onSaved: () => void = () => {}
   ) {}
 
   persist = (docId: string, newPath: string): void => {
@@ -629,6 +631,7 @@ class PathWriter {
     }
     if (ok) {
       this.unsaved.delete(docId);
+      this.onSaved();
       return;
     }
     held.tries += 1;
@@ -1105,7 +1108,7 @@ export async function startVaultSync(opts: VaultSyncOptions): Promise<() => Prom
     }
   };
   const inodeOf = (path: string): number | null => disk.inode(path);
-  const paths = new PathWriter(appUrl, apiKey, log, shared);
+  const paths = new PathWriter(appUrl, apiKey, log, shared, () => opts.onDocsChanged?.());
   // Before any file is resolved: a document renamed on disk while the daemon
   // was stopped must open at its NEW name, or the old one is written back from
   // the cloud and the new one adopted as a second document.
@@ -1615,8 +1618,8 @@ export async function startVaultSync(opts: VaultSyncOptions): Promise<() => Prom
         // Renamed AND edited in one go (an editor's save-as): the inode paired
         // it, so the new bytes still need to go up.
         if (manager.fileChanged(path)) log(`pushed ${path}`);
-        // A path change reshapes the tree just as much as a new file does.
-        opts.onDocsChanged?.();
+        // The host hears of it when the cloud has the new path (PathWriter): the
+        // list it reads is the cloud's, and until then that has the old one.
         return;
       }
     }

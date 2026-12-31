@@ -148,6 +148,8 @@ class FakeAppServer {
   refuseDeletes = false;
   /** Make PATCH fail, to test a rename the cloud cannot be told about. */
   refusePatches = false;
+  /** Hold PATCHes unanswered until this settles: a rename still on its way to the cloud. */
+  holdPatches: Promise<void> | null = null;
   /** Every GET of the media list: whether it wanted signed URLs, and the tag it sent. */
   readonly assetLists: Array<{ urls: boolean; ifNoneMatch?: string }> = [];
   /** How many of those were answered 304. */
@@ -294,7 +296,8 @@ class FakeAppServer {
       if (doc && req.method === "PATCH") {
         const chunks: Buffer[] = [];
         req.on("data", (c: Buffer) => chunks.push(c));
-        req.on("end", () => {
+        req.on("end", async () => {
+          await this.holdPatches;
           if (this.refusePatches) {
             res.writeHead(500).end();
             return;
@@ -1031,6 +1034,29 @@ describe("scenario 8 — the host is told when the document set changes", () => 
 
     expect(v.docsChanged()).toBeGreaterThan(afterAdopt);
     expect(v.cloud.docs.length).toBe(1); // moved, not adopted again
+  });
+
+  // The host reads the list from the cloud. Told while the renames were still on
+  // their way, it read the old folders and kept showing them.
+  it("reports a file moved on disk only once the cloud has its new path", async () => {
+    const v = await vault();
+    v.cloud.createViaApi("Plan.md", "# Plan\n");
+    await v.start();
+    await waitFor(() => v.read("Plan.md") !== null);
+    await settle();
+    const before = v.docsChanged();
+    let release = (): void => {};
+    v.app.holdPatches = new Promise((done) => (release = done));
+
+    renameSync(join(v.dir, "Plan.md"), join(v.dir, "Moved plan.md"));
+    v.watcher.emit("unlink", join(v.dir, "Plan.md"));
+    v.watcher.emit("add", join(v.dir, "Moved plan.md"));
+    await settle();
+    expect(v.docsChanged()).toBe(before);
+
+    release();
+    await waitFor(() => v.docsChanged() > before);
+    expect(v.cloud.docs.map((d) => d.path)).toEqual(["Moved plan.md"]);
   });
 
   it("stays quiet when nothing about the set changed", async () => {
