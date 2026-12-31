@@ -1,9 +1,9 @@
 import { BOSS_SIGNS, BOSS_TYPES, countKeys, quoteOf, type BossResult, type BossType } from "./boss";
 
-// The short link Markbase makes for a badge: /boss/<code>. The code is the
-// result itself, packed into a few bytes, so a link never expires and there is
-// nothing to store. A chat AI cannot do this packing (or call an API), so it
-// writes the long form, /boss?type=…, and the page answers with this one.
+// A badge packed into a few bytes: what Markbase keeps of one, and a link of
+// its own, /boss/<code>, that needs nothing kept. That was every shared link
+// until 2026-12-31, and is still the link of a badge without quotes. With them
+// it is long, so people share a shorter one: boss-links.ts.
 //
 // The order of the lists in boss.ts is part of every link people have shared:
 // add to the END of a list, and never remove or move an entry. A type's own
@@ -65,5 +65,5 @@ export function badgeOfCode(code: string): BossResult | null {
   return valid ? result : null;
 }
 
-/** Where this badge opens: the link Markbase gives its owner to share. */
+/** Where this badge opens with nothing kept. The link its owner shares is `shareBossPath`. */
 export const bossPath = (result: BossResult) => `/boss/${bossCode(result)}`;

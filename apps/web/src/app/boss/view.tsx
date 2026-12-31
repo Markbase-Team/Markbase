@@ -3,7 +3,6 @@ import localFont from "next/font/local";
 import Link from "next/link";
 import { BOSS_DETAILS, BOSS_TYPES, QUESTION, bossImage, bossPost, bossPrompt, bossReasons, bossTalk, shortBossPrompt, type BossResult } from "@/lib/boss";
 import { CHAT_AIS, CODING_AGENTS } from "@/lib/boss-agents";
-import { bossPath } from "@/lib/boss-code";
 import { instanceUrl } from "@/lib/instance-url";
 import { SITE_HEADLINE, pageMetadata } from "@/lib/seo";
 import { BossBadge } from "./badge";
@@ -16,7 +15,7 @@ const SAMPLE: BossResult = { type: "changer", why: ["last-change", "new-directio
 
 // A shared badge previews as its own boss. The canonical address is always
 // /boss, so search engines keep one page and not one for each badge.
-export function bossMetadata(result: BossResult | null): Metadata {
+export function bossMetadata(result: BossResult | null, path = "/boss"): Metadata {
   const type = result?.type ?? SAMPLE.type;
   const title = result ? `I'm ${BOSS_TYPES[type].name}. ${QUESTION}` : QUESTION;
   const description = result ? `Me: “${bossTalk(result).me}” My AI: “${bossTalk(result).ai}”` : "Copy one prompt into your AI. It tells you what you are like to work for.";
@@ -24,18 +23,18 @@ export function bossMetadata(result: BossResult | null): Metadata {
   const base = pageMetadata({ path: "/boss", title, description });
   return {
     ...base,
-    openGraph: { ...base.openGraph, ...(result ? { url: bossPath(result) } : {}), images: [image] },
+    openGraph: { ...base.openGraph, ...(result ? { url: path } : {}), images: [image] },
     twitter: { ...base.twitter, images: [image] },
   };
 }
 
-/** The page of one shared badge, or with a sample when there is none. */
-export async function BossView({ shared }: { shared: BossResult | null }) {
+/** The page of one shared badge at its own path, or with a sample when there is none. */
+export async function BossView({ shared, path = "/boss" }: { shared: BossResult | null; path?: string }) {
   const site = await instanceUrl();
   const result = shared ?? SAMPLE;
   const boss = BOSS_TYPES[result.type];
   const details = BOSS_DETAILS[result.type];
-  const link = `${site}${bossPath(result)}`;
+  const link = `${site}${path}`;
   const prompt = bossPrompt(site);
   const openAi = (ai: (typeof CHAT_AIS)[number]) => (
     <CopyAndOpen key={ai.name} text={prompt} href={ai.href} className={`${styles.button} ${styles.small}`}>{ai.name}</CopyAndOpen>
@@ -68,7 +67,7 @@ export async function BossView({ shared }: { shared: BossResult | null }) {
         <summary>Read the prompt first</summary>
         <pre className={styles.prompt}>{prompt}</pre>
       </details>
-      <p className={styles.note}>Anyone with your link can see your badge. The link holds your type, two quotes, reasons and numbers. Everything else stays in your chat.</p>
+      <p className={styles.note}>Anyone with your link can see your badge. When you open it, Markbase keeps your type, two quotes, reasons and numbers, so that your link can be short. It keeps no name, and everything else stays in your chat.</p>
     </section>
   );
   const about = (
@@ -99,7 +98,7 @@ export async function BossView({ shared }: { shared: BossResult | null }) {
     return (
       <div className={`${styles.page} ${gabarito.className}`}>
         <main className={styles.shared}>
-          <section className={styles.screen} aria-label="Badge"><BossBadge result={shared} screen={`${site.replace(/^https?:\/\//, "")}/boss`} /></section>
+          <section className={styles.screen} aria-label="Badge"><BossBadge result={shared} screen={`${site.replace(/^https?:\/\//, "")}/boss/prompt`} /></section>
           <Copy text={prompt} className={`${styles.button} ${styles.go}`}>Get yours: copy the prompt</Copy>
           <section className={styles.actions} aria-label="Share this badge">
             <span>Is this you? Markbase made this link for your badge:</span>

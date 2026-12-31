@@ -9,7 +9,7 @@ export const metadata = pageMetadata({
 
 const CONTENT = `# Privacy Policy
 
-_Last updated: December 29, 2026_
+_Last updated: December 31, 2026_
 
 This Privacy Policy explains how Markbase ("the app", "we") at
 markbase.so handles your information. Markbase is a place for markdown
@@ -24,6 +24,11 @@ your Google account to help you triage email.
 - **Content you create.** Documents and their version history, comments,
   vaults, images and files, share links, and other content you or your agents
   add, stored so you can access it.
+- **AI boss badges.** When you open the badge link your AI wrote for
+  markbase.so/boss, we store what is on the badge (your type, two quotes,
+  reasons and numbers) so that it has a short link. We store it without your
+  name or account, and anyone with the link can see it. To have one deleted,
+  send its link to the email below.
 - **Connected agents.** When you connect an agent, we create an API key for
   that connection and store its name, the access you chose for it, the name
   the agent reports for itself, and when it was created and last used. Each

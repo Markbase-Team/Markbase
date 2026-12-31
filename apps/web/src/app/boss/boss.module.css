@@ -26,6 +26,9 @@
 .nums div{display:flex;flex-direction:column-reverse;justify-content:flex-end}
 .nums dt{font-size:14px;line-height:1.2}
 .nums dd{margin:0;font-size:32px;font-weight:800;line-height:1.1}
+/* A number on its own reads as one line, across the badge. */
+.nums div:only-child{grid-column:1/-1;flex-direction:row-reverse;justify-content:flex-end;align-items:baseline;gap:10px}
+.nums div:only-child dt{font-size:22px;font-weight:600}
 .reasons{margin:0 0 16px}
 .reasons h3{font-size:14px;line-height:1.2;font-weight:400;margin:0 0 6px}
 .reasons ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
@@ -70,8 +73,9 @@
 .screen .portrait{flex:1 0 150px;display:flex;flex-direction:column;padding-top:14px}
 .shared .name{font-size:clamp(30px,8.6vw,42px);line-height:1.05;margin:0 12px 6px}
 .screen .face{flex:1 1 0px;height:0;min-height:0;contain:size}
-.screen .foot{display:flex;align-items:center;justify-content:space-between;gap:12px}
-.address{font-size:15px;font-weight:800}
+.screen .foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;column-gap:10px}
+.screen .powered{white-space:nowrap;font-size:13px}
+.address{font-size:clamp(13px,3.7vw,16px);font-weight:800;white-space:nowrap}
 .screen .text{padding:16px 20px 6px}
 .screen .talk{margin-bottom:14px}
 .screen .nums{margin-bottom:4px}

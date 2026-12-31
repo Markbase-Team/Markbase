@@ -29,6 +29,8 @@ export async function GET(request: Request) {
 
   const boss = BOSS_TYPES[result.type];
   const numbers = bossNumbers(result).slice(0, SHOWN_IN_PICTURE);
+  // A number on its own reads as one line, across the badge.
+  const alone = numbers.length === 1;
   const talk = bossTalk(result);
   // Quotes of a line each stand large; longer ones have to share the room.
   const long = Math.max(...[talk.me, talk.ai].map((words) => Buffer.byteLength(words))) > (post ? 30 : 26);
@@ -64,9 +66,9 @@ export async function GET(request: Request) {
       {numbers.length > 0 && (
         <div style={{ display: "flex" }}>
           {numbers.map((n) => (
-            <div key={n.key} style={{ display: "flex", flexDirection: "column", width: post ? 260 : 165, paddingRight: post ? 20 : 14 }}>
+            <div key={n.key} style={alone ? { display: "flex", alignItems: "baseline" } : { display: "flex", flexDirection: "column", width: post ? 260 : 165, paddingRight: post ? 20 : 14 }}>
               <div style={{ fontSize: post ? 68 : 44, fontWeight: 800, lineHeight: 1 }}>{n.value}</div>
-              <div style={{ fontSize: post ? 30 : 22 }}>{n.label}</div>
+              <div style={alone ? { fontSize: post ? 46 : 31, marginLeft: post ? 18 : 12 } : { fontSize: post ? 30 : 22 }}>{n.label}</div>
             </div>
           ))}
         </div>

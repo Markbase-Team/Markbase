@@ -147,6 +147,20 @@ describe("the post that goes with a badge", () => {
   });
 });
 
-it("asks for a real total, since an AI often sees only its latest chats", () => {
-  expect(bossPrompt("https://markbase.so")).toContain("is not a total: leave that number out of the link");
+it("asks for three numbers from whatever chats an AI can open, never a guess", () => {
+  const prompt = bossPrompt("https://markbase.so");
+  expect(prompt).toContain("always give me three");
+  expect(prompt).toContain("even if this is the only one");
+  expect(prompt).toContain("Never estimate");
+  for (const counts of Object.values(BOSS_COUNTS)) expect(Object.keys(counts)).toHaveLength(3);
+});
+
+it("asks for two quotes that a stranger gets without the chat", () => {
+  const prompt = bossPrompt("https://markbase.so");
+  expect(prompt).toContain("the joke has to work on them alone");
+  expect(prompt).toContain(`"${BOSS_TYPES.typo.me}" "${BOSS_TYPES.typo.ai}"`);
+});
+
+it("opens a badge that was made with one number", () => {
+  expect(badgeOfCode("BgBADg")).toEqual({ type: "typo", counts: { typos: 14 } });
 });
