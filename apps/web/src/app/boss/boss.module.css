@@ -16,9 +16,9 @@
 .slot{width:74px;height:14px;border-radius:9px;background:var(--bg);margin:14px auto}
 .face{display:block;width:100%;height:auto}
 .text{padding:18px 20px 20px}
-.main .name{font-size:clamp(30px,8vw,38px);line-height:1.05;margin:0 0 6px}
+.portrait{padding-top:18px;text-align:center}
+.main .name{font-size:clamp(30px,8.5vw,40px);line-height:1.05;margin:0 12px}
 .main .joke{font-size:20px;line-height:1.3;margin:0 0 16px}
-.main .label{font-size:14px;line-height:1.2;margin:0 0 6px}
 .nums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 8px;margin:0 0 16px}
 .nums div{display:flex;flex-direction:column-reverse;justify-content:flex-end}
 .nums dt{font-size:14px;line-height:1.2}
@@ -30,12 +30,9 @@
 .about{background:var(--paper);border-radius:22px;padding:20px}
 .about h3{font-size:17px;font-weight:800;margin:0}
 .main .about p:last-child{margin:0}
-.habits{display:grid;gap:10px;margin:0 0 14px}
-.habits dt{font-size:14px;line-height:1.2}
-.habits dd{margin:0;font-size:18px;font-weight:600;line-height:1.25}
-.foot{border-top:2px dashed #2b102755;padding-top:12px;font-weight:600}
-.main .foot p{margin:0}
-.powered{display:inline-flex;align-items:center;gap:8px;min-height:44px;font-weight:800}
+.foot{border-top:2px dashed #2b102755;padding-top:6px}
+.powered{display:inline-flex;align-items:center;gap:8px;min-height:44px}
+.powered strong{font-weight:800}
 .brand{display:inline-flex;align-items:center;gap:10px;min-height:44px;font-size:18px;font-weight:800}
 .bar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
 .small{font-size:15px;padding:8px 13px}

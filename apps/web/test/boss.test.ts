@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BEST_HABITS, BOSS_TYPES, WORST_HABITS, ACHIEVEMENTS, BOSS_SIGNS, bossReasons, bossImage, bossNumbers, bossLongPath, bossPrompt, readBoss, shortBossPrompt } from "@/lib/boss";
+import { BOSS_TYPES, ACHIEVEMENTS, BOSS_SIGNS, bossReasons, bossImage, bossNumbers, bossLongPath, bossPrompt, readBoss, shortBossPrompt } from "@/lib/boss";
 import { badgeOfCode, bossCode, bossPath } from "@/lib/boss-code";
 import { CHAT_AIS, CODING_AGENTS } from "@/lib/boss-agents";
 
@@ -7,7 +7,7 @@ const params = (path: string) => Object.fromEntries(new URL(path, "https://markb
 
 describe("a badge's link", () => {
   it("reads back what it was made from", () => {
-    const result = { type: "mixed", best: "goals", worst: "repeats", counts: { sessions: 412, agents: 7, prs: 96, written: 58 } } as const;
+    const result = { type: "mixed", counts: { sessions: 412, agents: 7, prs: 96, written: 58 } } as const;
     expect(readBoss(params(bossLongPath(result)))).toEqual(result);
   });
 
@@ -16,15 +16,14 @@ describe("a badge's link", () => {
     expect(readBoss({ type: "<b>rude</b>" })).toBeNull();
     expect(readBoss({ type: "constructor" })).toBeNull();
     expect(readBoss({ type: ["mixed", "old"] })).toBeNull();
-    const result = readBoss({ type: "mixed", best: "my name is Ann", worst: "toString", sessions: "-1", agents: "9e9", clashes: "8", note: "hi" });
-    expect(result).toEqual({ type: "mixed", best: undefined, worst: undefined, counts: {} });
+    const result = readBoss({ type: "mixed", sessions: "-1", agents: "9e9", clashes: "8", note: "hi" });
+    expect(result).toEqual({ type: "mixed", counts: {} });
   });
 });
 
 it("the prompt offers every choice the link understands, and this site's address", () => {
   const prompt = bossPrompt("https://docs.example.com");
   for (const key of Object.keys(BOSS_TYPES)) expect(prompt).toContain(`- ${key} = `);
-  for (const key of [...Object.keys(BEST_HABITS), ...Object.keys(WORST_HABITS)]) expect(prompt).toContain(`${key} (`);
   for (const key of Object.keys(ACHIEVEMENTS)) expect(prompt).toContain(`&${key}=N`);
   expect(prompt).toContain("https://docs.example.com/boss?type=");
   expect(prompt).toContain("Powered by Markbase · docs.example.com/boss");
@@ -45,7 +44,7 @@ it("the short line sends an AI to the prompt", () => {
 
 it("shows only the achievements that were counted, and none as zero", () => {
   const result = readBoss({ type: "dream", sessions: "1240", prs: "96", agents: "about 5" })!;
-  expect(bossNumbers(result).map((n) => `${n.value} ${n.label}`)).toEqual(["1,240 chats with AI", "96 pull requests"]);
+  expect(bossNumbers(result).map((n) => `${n.value} ${n.label}`)).toEqual(["1,240 chats", "96 pull requests"]);
   expect(bossImage(result, "post")).toBe("/boss/image?type=dream&sessions=1240&prs=96&shape=post");
 });
 
@@ -57,13 +56,13 @@ it("names each AI once, and opens it over https", () => {
 
 describe("the short link Markbase makes", () => {
   const full = {
-    type: "mixed", why: ["new-direction", "docs-disagree"], best: "goals", worst: "changes-mind",
+    type: "mixed", why: ["new-direction", "docs-disagree"],
     counts: { sessions: 1412, agents: 7, prs: 96, commits: 830, written: 58, skills: 12 },
   } as const;
   const badges = [
     full,
-    { type: "ghost", best: undefined, worst: undefined, counts: {} },
-    { type: "dream", best: undefined, worst: "old-info", counts: { sessions: 0, commits: 999_999 } },
+    { type: "ghost", counts: {} },
+    { type: "dream", counts: { sessions: 0, commits: 999_999 } },
   ] as const;
 
   it.each(badges)("opens the same $type badge", (badge) => {
@@ -71,8 +70,8 @@ describe("the short link Markbase makes", () => {
   });
 
   it("keeps the links people have already shared", () => {
-    expect(bossCode(full)).toBe("AQYBAT-ECwc6DGC-Bg");
-    expect(bossPath({ type: "ghost", counts: {} })).toBe("/boss/BAAAAAA");
+    expect(bossCode(full)).toBe("AQY_hAsHOgxgvgY");
+    expect(bossPath({ type: "ghost", counts: {} })).toBe("/boss/BAAA");
   });
 
   it("opens nothing for a code it did not make", () => {

@@ -13,7 +13,7 @@ import { Copy, CopyAndOpen } from "./copy";
 const gabarito = localFont({ src: "../fonts/gabarito-latin-wght.woff2", weight: "400 900" });
 
 const QUESTION = "What kind of AI boss are you?";
-const SAMPLE: BossResult = { type: "mixed", why: ["new-direction", "ask-dont-ask"], best: "goals", worst: "changes-mind", counts: { sessions: 412, agents: 7, written: 58 } };
+const SAMPLE: BossResult = { type: "mixed", why: ["new-direction", "ask-dont-ask"], counts: { sessions: 412, agents: 7, written: 58 } };
 
 // A shared badge previews as its own boss. The canonical address is always
 // /boss, so search engines keep one page and not one for each badge.
@@ -99,7 +99,7 @@ export async function BossView({ shared }: { shared: BossResult | null }) {
             <summary>Read the prompt first</summary>
             <pre className={styles.prompt}>{prompt}</pre>
           </details>
-          <p className={styles.note}>Anyone with your link can see your badge. The link holds your type, reasons, habits and numbers. The examples behind them stay in your chat.</p>
+          <p className={styles.note}>Anyone with your link can see your badge. The link holds your type, reasons and numbers. The examples behind them stay in your chat.</p>
         </section>
 
         <section className={styles.about}>

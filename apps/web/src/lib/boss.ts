@@ -95,24 +95,6 @@ export const BOSS_DETAILS: Record<BossType, { about: string; strength: string; t
   },
 };
 
-export const BEST_HABITS = {
-  goals: "Says what done looks like",
-  examples: "Shows an example",
-  context: "Explains the why",
-  feedback: "Says what went wrong",
-  trust: "Lets the AI get on with it",
-  polite: "Says please and thank you",
-} as const;
-
-export const WORST_HABITS = {
-  "changes-mind": "Changes the plan halfway",
-  repeats: "Repeats the same correction",
-  vague: "Says “make it better”",
-  "no-context": "Forgets to share the context",
-  rules: "Has a rule for everything",
-  "old-info": "Hands over old information",
-} as const;
-
 /**
  * What a boss got done with their agents, as their AI counted it. Whoever sees
  * a badge may never have written code or heard of Markbase, so each says what
@@ -120,9 +102,9 @@ export const WORST_HABITS = {
  * room for three (`SHOWN_IN_PICTURE`).
  */
 export const ACHIEVEMENTS = {
-  sessions: "chats with AI",
-  agents: "agents on the team",
-  written: "documents written",
+  sessions: "chats",
+  agents: "agents",
+  written: "documents",
   skills: "skills taught",
   prs: "pull requests",
   commits: "code changes",
@@ -140,8 +122,6 @@ export type BossResult = {
   type: BossType;
   /** Up to three of the type's own signs. */
   why?: readonly string[];
-  best?: keyof typeof BEST_HABITS;
-  worst?: keyof typeof WORST_HABITS;
   counts: Partial<Record<Count, number>>;
 };
 
@@ -161,7 +141,7 @@ export function readBoss(params: BossParams): BossResult | null {
   }
   const signs = typeof params.why === "string" ? [...new Set(params.why.split(","))] : [];
   const why = signs.filter((sign) => oneOf(BOSS_SIGNS[type], sign)).slice(0, 3);
-  return { type, ...(why.length ? { why } : {}), best: oneOf(BEST_HABITS, params.best), worst: oneOf(WORST_HABITS, params.worst), counts };
+  return { type, ...(why.length ? { why } : {}), counts };
 }
 
 /** The reasons on this badge, in words. */
@@ -172,8 +152,6 @@ export const bossReasons = ({ type, why = [] }: BossResult) =>
 export function bossLongPath(result: BossResult): string {
   const query = new URLSearchParams({ type: result.type });
   if (result.why?.length) query.set("why", result.why.join(","));
-  if (result.best) query.set("best", result.best);
-  if (result.worst) query.set("worst", result.worst);
   for (const key of COUNT_KEYS) if (result.counts[key] !== undefined) query.set(key, String(result.counts[key]));
   // A comma is fine in a query, and a link people read is better without %2C.
   return `/boss?${query.toString().replaceAll("%2C", ",")}`;
@@ -207,11 +185,9 @@ If you can't see enough, don't guess. Ask me these three questions, one at a tim
 Pick the one type that fits best. Then pick two or three of its signs, only ones you have really seen:
 ${(Object.keys(BOSS_TYPES) as BossType[]).map((key) => `- ${key} = ${BOSS_TYPES[key].name}: ${BOSS_TYPES[key].means}. Signs: ${choices(BOSS_SIGNS[key])}`).join("\n")}
 
-Then pick my best habit: ${choices(BEST_HABITS)}.
-And my worst habit: ${choices(WORST_HABITS)}.
-
 Then count my achievements. Use only numbers you can really count, from logs, session history, git, files or connected tools. Never estimate. Leave out any you can't count, and say what period they cover:
 ${Object.entries(ACHIEVEMENTS).map(([key, words]) => `- ${key} = ${words}`).join("\n")}
+Here sessions are our chats, agents are the ones I ran, and written is documents we wrote.
 
 Reply with:
 - My type, as a big title
@@ -221,7 +197,7 @@ Reply with:
 - What this type is good at, and the runner-up type I nearly was
 - One tip for working better with you
 - "Get your badge link from Markbase:" and then the link below, filled in. Opening it sends my result to Markbase, which makes my own short link to share. Use only the words before "=" and "(" above. Add each achievement you counted as a plain number, and drop the rest:
-${site}/boss?type=TYPE&why=SIGN,SIGN&best=BEST&worst=WORST&sessions=N&agents=N&prs=N&commits=N&written=N&skills=N
+${site}/boss?type=TYPE&why=SIGN,SIGN&sessions=N&agents=N&prs=N&commits=N&written=N&skills=N
 - Last line, exactly: ${POWERED_BY} · ${plain(site)}/boss
 
 Tease how I work, never who I am. Leave out names, employers, health, money and anything private. My examples stay in this chat. Put nothing else in the link.`;
