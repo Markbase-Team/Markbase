@@ -247,7 +247,18 @@ describe("what send() writes", () => {
     const it = input[Symbol.asyncIterator]();
     const one = (await it.next()).value as SessionInput;
     const two = (await it.next()).value as SessionInput;
-    expect([one.message.content[0].text, two.message.content[0].text]).toEqual(["first", "second"]);
+    expect([one, two].map((m) => m.message.content)).toEqual([[{ type: "text", text: "first" }], [{ type: "text", text: "second" }]]);
+  });
+
+  it("shows pictures and PDFs with the message", async () => {
+    const { input, session } = open();
+    session.send("Look", [{ mediaType: "image/png", data: "iVBORw0KGgo=" }, { mediaType: "application/pdf", data: "JVBERi0=" }]);
+    const { message } = (await input[Symbol.asyncIterator]().next()).value as SessionInput;
+    expect(message.content).toEqual([
+      { type: "text", text: "Look" },
+      { type: "image", source: { type: "base64", media_type: "image/png", data: "iVBORw0KGgo=" } },
+      { type: "document", source: { type: "base64", media_type: "application/pdf", data: "JVBERi0=" } },
+    ]);
   });
 });
 

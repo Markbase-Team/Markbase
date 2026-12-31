@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { AssistantRuntimeProvider, useExternalStoreRuntime, type AppendMessage } from "@assistant-ui/react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { AssistantRuntimeProvider, useExternalStoreRuntime, type AppendMessage, type ThreadComposerRuntime } from "@assistant-ui/react";
 import { Check, ChevronDown, Clock3, History, Loader2, SquarePen, TextSelect, X, type LucideIcon } from "lucide-react";
 import {
   DropdownMenu,
@@ -13,9 +13,11 @@ import {
 import type { ChatSessionMeta, ChatTurn as Turn, UsageInfo } from "@markbase/agent";
 import { CHAT_AGENTS, CHAT_AGENT_NAMES, type ChatAgent } from "@markbase/agent/core/agents";
 import { applyChunk } from "@markbase/agent/core/turns";
+import { toast } from "sonner";
 import { cn } from "@markbase/ui/utils";
 import { useLatest } from "@markbase/ui/latest-ref";
-import { AgentComposer, AgentThread, AnsweringAgent, FailureNotice, messageOf } from "./agent-chat-thread";
+import { AgentComposer, AgentThread, AnsweringAgent, composerButtonCls as iconBtnCls, FailureNotice, FileDrop, messageOf } from "./agent-chat-thread";
+import { fileAdapter, filesOf } from "./agent-files";
 import { chatAgentIcon } from "./agent-launcher";
 import { AgentNotReady } from "./agent-not-ready";
 import { chooseChatAgent, useAgentReadiness, useChatAgent } from "./chat-agent";
@@ -32,7 +34,7 @@ import { MAC_DOWNLOAD_URL } from "@markbase/shared/downloads";
 import { isDesktopApp } from "@markbase/shared/host";
 import { ClaudeSignInDialog, useClaudeSignedIn } from "./claude-sign-in";
 import { HostedClosed, useHostedAllowance } from "./hosted-agent";
-import { useDocsPorts } from "./ports";
+import { useDocsPorts, type AgentFile } from "./ports";
 import { FIRST_DOCUMENT_BRIEF, firstDocumentAnswered, firstDocumentChunk, takeFirstAsk, useFirstDocument } from "./first-document";
 import { FirstChanges, OtherAgents } from "./first-ask";
 
@@ -56,8 +58,16 @@ let turnSeq = 0;
 // Not `t1`: a transcript read back numbers its turns that way, and goes on here.
 const nextTurnId = () => `new-${++turnSeq}`;
 
-const iconBtnCls =
-  "grid size-7 place-items-center rounded-md text-muted-foreground transition hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-40";
+/** What a person sends: words, files, or both. */
+interface Message {
+  text: string;
+  files: AgentFile[];
+}
+
+const NO_FILES: AgentFile[] = [];
+
+/** What a message is called where only words fit: a title, a chip. */
+const titleOf = ({ text, files }: Message): string => text || files.map((f) => f.name).join(", ");
 
 /** A one-line preview of the selected text for the composer chip. */
 function selectionLabel(quote: string): string {
@@ -125,11 +135,11 @@ export function AgentChatDock({
     selection && selection.quote.trim() && selection.quote !== dismissedQuote ? selection : null;
   const [running, setRunning] = useState(false);
   // Messages typed while a run was in flight, sent in order as it frees up.
-  const [queue, setQueue] = useState<{ id: string; text: string }[]>([]);
+  const [queue, setQueue] = useState<(Message & { id: string })[]>([]);
   const [usage, setUsage] = useState<UsageInfo | null>(null);
   const [fatal, setFatal] = useState<string | null>(null);
-  /** Put words into the message box, unless something has been typed there since. */
-  const giveBack = useRef<(message: string) => void>(() => {});
+  /** Put a message back into the box, unless something has been written there since. */
+  const giveBack = useRef<(message: Message) => void>(() => {});
 
   // One IPC channel id for this dock's lifetime; the provider session id is
   // captured from `usage` chunks and passed as `resume` so each turn continues.
@@ -150,7 +160,7 @@ export function AgentChatDock({
     firstDocumentAnswered(failed);
   }, []);
   /** What to send again, when it failed. The first screen's ask is tried again on the canvas. */
-  const [again, setAgain] = useState<{ message: string; first: boolean } | null>(null);
+  const [again, setAgain] = useState<(Message & { first: boolean }) | null>(null);
   // Null where there is no agent: the panel then says the chat needs the desktop app.
   const { agent, links } = useDocsPorts();
   // Signed out, there is nobody to send to: the panel offers the sign-in instead.
@@ -321,10 +331,10 @@ export function AgentChatDock({
    * Start a run for `message`. Split out from the composer so a QUEUED message
    * can be sent later without going back through the input box.
    */
-  const sendMessage = useCallback(async (message: string, first = false) => {
-    if (!message || !agent) return;
+  const sendMessage = useCallback(async (message: string, first = false, files = NO_FILES) => {
+    if ((!message && files.length === 0) || !agent) return;
     setFatal(null);
-    setAgain({ message, first });
+    setAgain({ text: message, files, first });
     // Attach the highlighted text (if any) as context for the agent, and consume
     // it so its chip clears. The transcript bubble shows just the typed message.
     const sel = activeSelection;
@@ -334,11 +344,18 @@ export function AgentChatDock({
     // The first message seeds the record's title/preview/created time.
     if (!createdAtRef.current) {
       createdAtRef.current = new Date().toISOString();
-      firstPromptRef.current = message;
+      firstPromptRef.current = titleOf({ text: message, files });
     }
     setTurns((prev) => [
       ...prev,
-      { id: nextTurnId(), role: "user", blocks: [{ kind: "text", text: message }] },
+      {
+        id: nextTurnId(),
+        role: "user",
+        blocks: [
+          ...files.map((f) => ({ kind: "file" as const, name: f.name, file: f.kind, preview: f.preview })),
+          ...(message ? [{ kind: "text" as const, text: message }] : []),
+        ],
+      },
       { id: nextTurnId(), role: "assistant", blocks: [] },
     ]);
     runningRef.current = true;
@@ -355,6 +372,7 @@ export function AgentChatDock({
         docPath,
         resume: providerSessionRef.current ?? undefined,
         agent: chosen,
+        ...(files.length > 0 && { files }),
       });
     let res = await start();
     const giveUp = Date.now() + MOUNT_WAIT_MS;
@@ -371,7 +389,7 @@ export function AgentChatDock({
         // It was never sent: back into the box, for once they are signed in.
         endFirstRun();
         setTurns((prev) => prev.slice(0, -2));
-        giveBack.current(message);
+        giveBack.current({ text: message, files });
         if (res.error === "claude-not-connected") signInLost.current();
         else readinessLost.current();
         return;
@@ -403,9 +421,10 @@ export function AgentChatDock({
    */
   const submit = (sent: AppendMessage) => {
     const message = sent.content.flatMap((p) => (p.type === "text" ? [p.text] : [])).join("\n").trim();
-    if (!message) return;
-    if (running) setQueue((q) => [...q, { id: nextTurnId(), text: message }]);
-    else void sendMessage(message);
+    const files = filesOf(sent.attachments);
+    if (!message && files.length === 0) return;
+    if (running) setQueue((q) => [...q, { id: nextTurnId(), text: message, files }]);
+    else void sendMessage(message, false, files);
   };
 
   // Start a fresh conversation, forgetting the current thread's resume/record.
@@ -447,7 +466,7 @@ export function AgentChatDock({
     // asynchronous anyway.
     void (async () => {
       setQueue(rest);
-      await sendMessage(next.text);
+      await sendMessage(next.text, false, next.files);
     })();
   }, [running, nobody, queue, sendMessage]);
 
@@ -506,7 +525,25 @@ export function AgentChatDock({
   const asks = firstDone ? turns.filter((t) => t.role === "user").length : 0;
 
   const unqueue = (id: string) => setQueue((q) => q.filter((m) => m.id !== id));
+  const composerRef = useRef<ThreadComposerRuntime | null>(null);
+  const hosted = !!agent?.hosted;
+  const attachments = useMemo(
+    () =>
+      fileAdapter({
+        hosted,
+        held: () => composerRef.current?.getState().attachments ?? [],
+        refuse: (id, why) => {
+          toast.error(why);
+          const at = composerRef.current?.getState().attachments.findIndex((a) => a.id === id) ?? -1;
+          // Sent already, with this one still being read: the whole message comes back to the box.
+          if (at === -1) throw new Error(why);
+          void composerRef.current!.getAttachmentByIndex(at).remove();
+        },
+      }),
+    [hosted]
+  );
   const runtime = useExternalStoreRuntime<Turn>({
+    adapters: { attachments },
     messages: turns,
     convertMessage: messageOf,
     isRunning: running,
@@ -515,7 +552,7 @@ export function AgentChatDock({
     onCancel: async () => stop(),
     // A queue lets the box send during a run. Ours is one line of messages, in order.
     queue: {
-      items: queue.map((m) => ({ id: m.id, prompt: m.text, parts: [{ type: "text", text: m.text }] })),
+      items: queue.map((m) => ({ id: m.id, prompt: titleOf(m), parts: [{ type: "text", text: titleOf(m) }] })),
       steerItems: [],
       enqueue: submit,
       steer: submit,
@@ -525,16 +562,19 @@ export function AgentChatDock({
     },
   });
   useEffect(() => {
-    giveBack.current = (message) => {
-      const { composer } = runtime.thread;
-      if (!composer.getState().text) composer.setText(message);
+    const { composer } = runtime.thread;
+    composerRef.current = composer;
+    giveBack.current = ({ text, files }) => {
+      if (!composer.getState().isEmpty) return;
+      composer.setText(text);
+      for (const { file } of files) void composer.addAttachment(file);
     };
   }, [runtime]);
 
   return (
     <AssistantRuntimeProvider runtime={runtime}>
       <AnsweringAgent.Provider value={talkingTo}>
-      <div className={cn("flex h-full w-full min-w-0 flex-col bg-background text-sm", !embedded && "border-l")}>
+      <FileDrop disabled={closed !== null} className={cn("flex h-full w-full min-w-0 flex-col bg-background text-sm", !embedded && "border-l")}>
         {/* A drag region on desktop: the window has no title bar of its own, so
             double-click-to-zoom and drag-to-move only work where the page says
             they do — and this strip holds nothing you can click, only the agent's
@@ -585,7 +625,7 @@ export function AgentChatDock({
           )}
           {fatal && !closed && <FailureNotice text={fatal} />}
           {fatal && !closed && !nobody && !running && again && !again.first && (
-            <Button type="button" variant="outline" size="sm" className="self-start" onClick={() => void sendMessage(again.message)}>
+            <Button type="button" variant="outline" size="sm" className="self-start" onClick={() => void sendMessage(again.text, false, again.files)}>
               Try again
             </Button>
           )}
@@ -629,7 +669,7 @@ export function AgentChatDock({
                     into a queue you can't see is indistinguishable from one that was
                     dropped — and each stays removable until it goes. */}
                 {queue.map((m) => (
-                  <Chip key={m.id} icon={Clock3} text={m.text} remove={`Remove queued message ${m.text.slice(0, 40)}`} onRemove={() => unqueue(m.id)} dashed />
+                  <Chip key={m.id} icon={Clock3} text={titleOf(m)} remove={`Remove queued message ${titleOf(m).slice(0, 40)}`} onRemove={() => unqueue(m.id)} dashed />
                 ))}
               </>
             }
@@ -665,7 +705,7 @@ export function AgentChatDock({
           />
           )}
         </div>
-      </div>
+      </FileDrop>
       </AnsweringAgent.Provider>
     </AssistantRuntimeProvider>
   );

@@ -1,6 +1,7 @@
-import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
+import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from "electron";
 import type { StreamChunk, ChatSessionMeta, ChatTurn } from "@markbase/agent";
 import type {
+  AgentFile,
   AgentPort,
   AgentSignInEvent,
   AgentSignInPort,
@@ -20,6 +21,7 @@ import type {
   VaultsPort,
 } from "@markbase/docs/ui/ports";
 import type { DesktopApiRequest, DesktopApiResponse } from "./api-bridge";
+import type { ChatFile } from "./chat-files";
 import type { InstanceStatus } from "./instance";
 import type { McpInstallResult } from "@markbase/local/mcp-install";
 
@@ -410,6 +412,12 @@ const crdt: CrdtPort = {
   onRefresh: (docId, cb) => on(`crdt:refresh:${docId}`, cb),
 };
 
+/** A file as main takes it: its path, which only this side can ask for, or its bytes. */
+async function chatFile({ file, preview: _, ...rest }: AgentFile): Promise<ChatFile> {
+  const from = webUtils.getPathForFile(file);
+  return { ...rest, ...(from ? { from } : { bytes: new Uint8Array(await file.arrayBuffer()) }) };
+}
+
 const agent: AgentBridge = {
   signIn: claude,
   /**
@@ -422,8 +430,8 @@ const agent: AgentBridge = {
   // Native agent chat: start a turn in a vault, stream chunks back. The
   // chunk is a StreamChunk.
   chat: {
-    start: (sessionId, params): Promise<Outcome> =>
-      ipcRenderer.invoke("agent-chat:start", { sessionId, ...params }),
+    start: async (sessionId, { files, ...params }): Promise<Outcome> =>
+      ipcRenderer.invoke("agent-chat:start", { sessionId, ...params, ...(files && { files: await Promise.all(files.map(chatFile)) }) }),
     cancel: (sessionId) => ipcRenderer.send("agent-chat:cancel", { sessionId }),
     /** The panel is closing for good — end its CLI. */
     close: (sessionId) => ipcRenderer.send("agent-chat:close", { sessionId }),

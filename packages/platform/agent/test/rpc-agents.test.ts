@@ -1,6 +1,7 @@
 import { PassThrough } from "node:stream";
 import { createInterface } from "node:readline";
 import { describe, expect, it } from "vitest";
+import type { Look } from "../src/core/files";
 import type { AgentSession, SessionEvent } from "../src/core/session";
 import { asTyped } from "../src/core/turns";
 import { codexSessionOver, codexTurns } from "../src/providers/codex/codexSession";
@@ -52,6 +53,11 @@ const until = async (ok: () => boolean) => {
 
 const T = { threadId: "t1", turnId: "u1" };
 const codexDone = (status = "completed", error: Json | null = null) => ({ ...T, turn: { id: "u1", status, error } });
+
+const looks: Look[] = [
+  { mediaType: "image/png", data: "iVBORw0KGgo=", path: "/v/.chat/files/a/shown-1.png" },
+  { mediaType: "application/pdf", data: "JVBERi0=" },
+];
 
 describe("Codex", () => {
   const base: Record<string, Answer> = { "thread/start": () => ({ thread: { id: "t1" } }), "thread/resume": () => ({ thread: { id: "t1" } }) };
@@ -109,6 +115,14 @@ describe("Codex", () => {
     expect(chunks(await hear(session)).at(-1)).toEqual({ type: "error", content: "You are out of requests." });
     expect(s.said("thread/resume")[0].params).toMatchObject({ threadId: "t1", sandbox: "workspace-write" });
     expect(s.said("thread/start")).toEqual([]);
+  });
+
+  it("is given pictures by their path", async () => {
+    const s = standIn({ ...base, "turn/start": (_p, tell) => (setTimeout(() => tell("turn/completed", codexDone())), { turn: { id: "u1" } }) });
+    const session = codexSessionOver(s.rpc, { cwd: "/v" });
+    session.send("Look", looks);
+    await hear(session);
+    expect(s.said("turn/start")[0].params.input).toEqual([{ type: "text", text: "Look", text_elements: [] }, { type: "localImage", path: "/v/.chat/files/a/shown-1.png" }]);
   });
 
   it("a stop is no failure, and only what was sent after it is answered", async () => {
@@ -238,6 +252,17 @@ describe("Grok", () => {
     expect(s.said("(answer)")[0].params).toMatchObject({ id: 9, result: { outcome: { outcome: "selected", optionId: "n" } } });
     await session.interrupt();
     expect(chunks(await heard)).toEqual([{ type: "session", sessionId: "s1" }]);
+  });
+
+  it("is given pictures when it says that it takes them", async () => {
+    for (const image of [true, false]) {
+      const s = standIn({ ...base, initialize: () => ({ authMethods: [{ id: "cached_token" }], agentCapabilities: { promptCapabilities: { image } } }) });
+      const session = grokSessionOver(s.rpc, { cwd: "/v" });
+      session.send("Look", looks);
+      await hear(session);
+      const picture = { type: "image", mimeType: "image/png", data: "iVBORw0KGgo=" };
+      expect(s.said("session/prompt")[0].params.prompt).toEqual([{ type: "text", text: "Look" }, ...(image ? [picture] : [])]);
+    }
   });
 
   it("signed out, the run fails with that", async () => {

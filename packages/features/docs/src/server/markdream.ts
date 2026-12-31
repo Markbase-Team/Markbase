@@ -1,4 +1,5 @@
 import { logFailure } from "@markbase/shared/failure";
+import type { HostedFile } from "@markbase/shared/docs";
 import type { JsonObject } from "@markbase/shared/json";
 import { fetchWithTimeout, TRANSFER_TIMEOUT_MS } from "@markbase/shared/timeout-fetch";
 import { runLimit } from "./dream-limit";
@@ -193,7 +194,8 @@ export async function mostForRun(): Promise<number> {
 /** What a chat with the hosted agent is started with. The service's README has the rest. */
 export interface MarkdreamChat {
   system: string;
-  messages: { role: "user" | "assistant"; text: string }[];
+  /** `files` are what it is shown with a message: images and PDFs. */
+  messages: { role: "user" | "assistant"; text: string; files?: HostedFile[] }[];
   tools: { name: string; description: string; input: JsonObject }[];
   source: { url: string; key: string };
   limit: number;
@@ -209,7 +211,7 @@ export type MarkdreamChatEvent =
   | { type: "tool-result"; id: string; refused: boolean }
   | { type: "cost"; cost: number }
   | { type: "ping" }
-  | { type: "end"; end: "done" | "limit" | "steps" | "cut" | "declined"; cost: number }
+  | { type: "end"; end: "done" | "limit" | "steps" | "cut" | "declined" | "heavy"; cost: number }
   | { type: "failed"; cost: number };
 
 /** Open a chat, and read what comes of it as it comes. It stops when `signal` says so: there is no deadline of its own. */

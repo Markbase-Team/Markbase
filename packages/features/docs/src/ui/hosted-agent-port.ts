@@ -2,6 +2,7 @@ import type { ChatSessionMeta, ChatTurn, StreamChunk } from "@markbase/agent";
 import { createTransformStreamState } from "@markbase/agent/providers/claude/stream/toolInputStreamState";
 import { api, ApiError } from "@markbase/shared/api-client";
 import type { HostedAllowance, HostedEvent, HostedRefusal } from "@markbase/shared/docs";
+import { hostedFiles } from "./agent-files";
 import type { AgentPort, Outcome } from "./ports";
 
 // Markbase's Claude behind the port the Mac app's Claude Code has, so that the
@@ -129,15 +130,22 @@ export function hostedAgentPort(): AgentPort {
     },
     open: () => Promise.resolve({ ok: false, error: "This opens from the Mac app." }),
     chat: {
-      async start(sessionId, { prompt, message, vaultId, docId, resume }) {
+      async start(sessionId, { prompt, message, vaultId, docId, resume, files = [] }) {
         const chat = chatFor(sessionId);
         chat.run += 1;
         vaultOf.set(sessionId, vaultId);
         try {
+          const told = await hostedFiles(files, prompt);
           const res = await api.request(at(vaultId), {
             method: "POST",
             headers: { "content-type": "application/json" },
-            body: JSON.stringify({ message, prompt, chat: resume, doc: docId }),
+            body: JSON.stringify({
+              message,
+              prompt: told.prompt,
+              chat: resume,
+              doc: docId,
+              ...(files.length > 0 && { files: told.files, attached: files.map(({ name, kind }) => ({ name, kind })) }),
+            }),
           });
           if (!res.ok || !res.body) {
             const refusal = (await res.json().catch(() => ({}))) as Partial<HostedRefusal>;

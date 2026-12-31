@@ -2,6 +2,7 @@
 
 import { createContext, useContext, type ReactNode } from "react";
 import { HOSTED_AGENT_NAME, type HostedAllowance } from "@markbase/shared/docs";
+import type { FileFacts, Look } from "@markbase/agent/core/files";
 import type { AgentReadiness, ChatAgent, ChatSessionMeta, ChatTurn, InstalledAgent, StreamChunk } from "@markbase/agent";
 
 // What the documents surface needs from the machine it is running on.
@@ -211,12 +212,23 @@ export interface VaultsPort {
   onMountsChanged?(cb: () => void): () => void;
 }
 
+/** A file that goes with a message, made ready for an agent (agent-files.ts). */
+export interface AgentFile extends Omit<FileFacts, "path" | "textPath" | "pictures"> {
+  file: File;
+  /** What of it can be looked at: a picture, or a video's stills. */
+  looks: Look[];
+  /** The text of a PDF, or of a text file. */
+  text?: string;
+  /** A small picture of it, for the panel. */
+  preview?: string;
+}
+
 /** A turn in a vault, streamed back. */
 export interface AgentChatPort {
   start(
     sessionId: string,
     /** `message` is what they typed; `prompt` has what goes with it too. No `agent` is Claude. */
-    params: { prompt: string; message: string; vaultId: string; docId?: string; docPath?: string; resume?: string; agent?: ChatAgent }
+    params: { prompt: string; message: string; vaultId: string; docId?: string; docPath?: string; resume?: string; agent?: ChatAgent; files?: AgentFile[] }
   ): Promise<Outcome>;
   cancel(sessionId: string): void;
   /** The panel is closing for good — end the process holding its conversation. */

@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, beforeAll, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { ChatTurn, StreamChunk } from "@markbase/agent";
-import type { AgentPort } from "../../src/ui/ports";
+import type { AgentFile, AgentPort } from "../../src/ui/ports";
 import { clearCurrentSession, setCurrentSession } from "../../src/ui/agent-session-store";
 
 // A conversation in the agent panel: what is said and done on both sides, and
@@ -10,11 +10,15 @@ import { clearCurrentSession, setCurrentSession } from "../../src/ui/agent-sessi
 
 let agent: AgentPort;
 vi.mock("../../src/ui/ports", () => ({ useDocsPorts: () => ({ agent, links: { openExternal: () => {} } }) }));
+const said = vi.fn();
+vi.mock("sonner", () => ({ toast: { error: (why: string) => said(why) } }));
 const { AgentChatDock } = await import("../../src/ui/agent-chat-dock");
 
 beforeAll(() => {
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   Element.prototype.scrollTo ??= () => {};
+  // jsdom has no way to read a file as every browser does.
+  Blob.prototype.arrayBuffer ??= async () => new ArrayBuffer(0);
 });
 afterEach(() => {
   cleanup();
@@ -26,7 +30,7 @@ const plan = "/Users/jo/Acme/Launch plan.md";
 async function draw({ transcript = null as ChatTurn[] | null, ...props }: { transcript?: ChatTurn[] | null; selection?: { quote: string }; onOpenFile?: (path: string) => void } = {}) {
   let hear: (c: StreamChunk) => void = () => {};
   let finish: (r: { ok: boolean; error?: string }) => void = () => {};
-  const start = vi.fn(async (_id: string, _params: { prompt: string }) => ({ ok: true }));
+  const start = vi.fn(async (_id: string, _params: { prompt: string; files?: AgentFile[] }): Promise<{ ok: boolean; error?: string }> => ({ ok: true }));
   const cancel = vi.fn();
   agent = {
     signIn: { status: async () => ({ loggedIn: true }), onEvent: () => () => {} },
@@ -125,6 +129,58 @@ it("sends the selected text with the message, once, and shows only the message",
   expect(asked()[0]).toBe("The user highlighted this text:\n\n> We launch on January 13.\n\nIs this right?");
   expect(asked()[1]).toBe("Sure?");
   expect(screen.queryByText(/The user highlighted/)).toBeNull();
+});
+
+describe("files", () => {
+  const given = (...names: string[]) => names.map((name) => new File(["abc"], name));
+  const drop = (files: File[]) => act(async () => void fireEvent.drop(screen.getByTestId("file-drop"), { dataTransfer: { types: ["Files"], files } }));
+  const sent = (start: Awaited<ReturnType<typeof draw>>["start"]) => start.mock.calls.map(([, p]) => p.files?.map((f) => f.name));
+
+  it("dropped on the panel, go with the next message and no other", async () => {
+    const { start, end } = await draw();
+    await drop(given("Budget.xlsx", "Notes.docx"));
+    fireEvent.click(screen.getByRole("button", { name: "Remove Notes.docx" }));
+    await act(async () => {});
+    await type("Read this");
+    expect(sent(start)).toEqual([["Budget.xlsx"]]);
+    expect(screen.queryByTestId("held-files")).toBeNull();
+    // It stays in the conversation, with the words.
+    expect(screen.getByText("Budget.xlsx")).toBeTruthy();
+    await end();
+    await type("And now?");
+    expect(sent(start)).toEqual([["Budget.xlsx"], undefined]);
+  });
+
+  it("are a message by themselves, and wait in the queue with it", async () => {
+    const { start, end } = await draw();
+    await type("One");
+    await drop(given("Budget.xlsx"));
+    await type("", { key: "Enter" });
+    expect(screen.getByRole("button", { name: "Remove queued message Budget.xlsx" })).toBeTruthy();
+    await end();
+    expect(sent(start)).toEqual([undefined, ["Budget.xlsx"]]);
+  });
+
+  it("come back to the box with the words when the message could not be sent", async () => {
+    const { start } = await draw();
+    start.mockResolvedValueOnce({ ok: false, error: "claude-not-connected" });
+    await drop(given("Budget.xlsx"));
+    await type("Read this");
+    expect(within(screen.getByTestId("held-files")).getByText("Budget.xlsx")).toBeTruthy();
+    expect(box().value).toBe("Read this");
+  });
+
+  it("are ten at the most, and a folder is not one", async () => {
+    await draw();
+    const folder = new File([], "Photos");
+    folder.slice = () => ({ arrayBuffer: () => Promise.reject(new Error("not readable")) }) as unknown as Blob;
+    await drop([folder]);
+    await vi.waitFor(() => expect(screen.queryByTestId("held-files")).toBeNull());
+    expect(said).toHaveBeenLastCalledWith(expect.stringContaining("Photos is a folder"));
+    await drop(given(...Array.from({ length: 12 }, (_, i) => `${i}.txt`)));
+    await vi.waitFor(() => expect(within(screen.getByTestId("held-files")).getAllByRole("button")).toHaveLength(10));
+    expect(said).toHaveBeenLastCalledWith("A message can have up to 10 files.");
+  });
 });
 
 it("goes on from a transcript whose turns are numbered as ours could be", async () => {

@@ -19,6 +19,8 @@ vi.mock("electron", () => ({
     on: (channel: string, listener: Listener) => listeners.set(channel, listener),
     removeListener: (channel: string) => listeners.delete(channel),
   },
+  // A pasted screenshot is on no disk.
+  webUtils: { getPathForFile: (file: File) => (file.name === "pasted.png" ? "" : `/Users/jo/${file.name}`) },
 }));
 
 let bridge: DashboardBridge;
@@ -26,6 +28,21 @@ beforeAll(async () => {
   process.argv.push("--markbase-window=dashboard");
   await import("../src/preload");
   bridge = exposed.get("markbase") as DashboardBridge;
+});
+
+it("hands main the files of a message by their path, or their bytes when they have none", async () => {
+  const files = ["Plan.pdf", "pasted.png"].map((name) => ({ name, kind: "file" as const, looks: [], preview: "data:", file: new File(["abc"], name) }));
+  await bridge.agent.chat.start("s", { prompt: "Hi", message: "Hi", vaultId: "v1", files });
+  expect(invoke).toHaveBeenLastCalledWith("agent-chat:start", {
+    sessionId: "s",
+    prompt: "Hi",
+    message: "Hi",
+    vaultId: "v1",
+    files: [
+      { name: "Plan.pdf", kind: "file", looks: [], from: "/Users/jo/Plan.pdf" },
+      { name: "pasted.png", kind: "file", looks: [], bytes: new Uint8Array([97, 98, 99]) },
+    ],
+  });
 });
 
 describe("the dashboard bridge's vault calls", () => {

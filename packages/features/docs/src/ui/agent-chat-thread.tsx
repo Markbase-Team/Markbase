@@ -2,6 +2,7 @@
 
 import { createContext, memo, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
+  AttachmentPrimitive,
   AuiIf,
   ComposerPrimitive,
   groupPartByType,
@@ -15,15 +16,21 @@ import {
   ArrowDown,
   ArrowUp,
   ChevronRight,
+  File as FileIcon,
   FilePlus2,
   FileText,
+  Film,
   Globe,
+  Image as ImageIcon,
+  Loader2,
+  Paperclip,
   Pencil,
   Search,
   Square,
   SquareTerminal,
   TriangleAlert,
   Wrench,
+  X,
   type LucideIcon,
 } from "lucide-react";
 import type { ChatBlock, ChatTurn } from "@markbase/agent";
@@ -31,10 +38,12 @@ import type { ChatBlock, ChatTurn } from "@markbase/agent";
 // which imports the Agent SDK, which imports async_hooks — none of which can
 // exist in a browser bundle. This module imports nothing at all.
 import type { ChatAgent } from "@markbase/agent/core/agents";
+import type { FileKind } from "@markbase/agent/core/files";
 import { explainFailure } from "@markbase/agent/core/explain";
 import { CopyButton } from "@markbase/ui/copy-button";
 import { Markdown } from "@markbase/ui/markdown";
 import { cn } from "@markbase/ui/utils";
+import { previewOf } from "./agent-files";
 import { stepFile, stepKind, stepLine, stepsLine, type AgentStep, type StepKind, type StepState } from "./agent-steps";
 
 // How a conversation with an agent looks: assistant-ui's thread, in Markbase's
@@ -45,8 +54,8 @@ import { stepFile, stepKind, stepLine, stepsLine, type AgentStep, type StepKind,
 type OpenFile = (path: string, opts?: { newTab: boolean }) => void;
 const OpenFileContext = createContext<OpenFile | undefined>(undefined);
 
-/** The two blocks that are neither words nor steps, as assistant-ui's own kind of data. */
-const SAID_APART = { error: "data-error", notice: "data-notice" } as const;
+/** The blocks that are neither words nor steps, as assistant-ui's own kind of data. */
+const SAID_APART = { error: "data-error", notice: "data-notice", file: "data-file" } as const;
 
 function partOf(block: ChatBlock): Exclude<ThreadMessageLike["content"], string>[number] {
   switch (block.kind) {
@@ -67,6 +76,7 @@ function partOf(block: ChatBlock): Exclude<ThreadMessageLike["content"], string>
       };
     case "error":
     case "notice":
+    case "file":
       return { type: SAID_APART[block.kind], data: block };
   }
 }
@@ -113,17 +123,85 @@ export function AgentThread({ onOpenFile, children }: { onOpenFile?: OpenFile; c
 
 function UserMessage() {
   return (
-    <MessagePrimitive.Root className="flex justify-end" data-role="user">
-      <div className="max-w-[85%] rounded-2xl bg-muted px-3.5 py-2 wrap-break-word whitespace-pre-wrap">
-        <MessagePrimitive.Parts components={{ Text: PlainText }} />
-      </div>
+    <MessagePrimitive.Root className="flex flex-wrap justify-end gap-1.5" data-role="user">
+      <MessagePrimitive.Parts components={{ Text: PlainText, data: { by_name: { file: GivenFile } } }} />
     </MessagePrimitive.Root>
   );
 }
 
 /** What a person typed is shown as they typed it. */
 function PlainText({ text }: { text: string }) {
-  return <>{text}</>;
+  return (
+    <div className="flex w-full justify-end">
+      <div className="max-w-[85%] rounded-2xl bg-muted px-3.5 py-2 wrap-break-word whitespace-pre-wrap">{text}</div>
+    </div>
+  );
+}
+
+/** A file they gave with it. */
+function GivenFile({ data }: { data: unknown }) {
+  const block = data as ChatBlock;
+  return block.kind === "file" ? <FileChip name={block.name} kind={block.file} preview={block.preview} /> : null;
+}
+
+const FILE_ICON: Record<FileKind, LucideIcon> = { image: ImageIcon, video: Film, pdf: FileText, file: FileIcon };
+
+/** One file: its picture or its kind, and its name. `children` is what can be done with it. */
+function FileChip({ name, kind, preview, busy = false, failed = false, children }: { name: string; kind: FileKind; preview?: string; busy?: boolean; failed?: boolean; children?: ReactNode }) {
+  const Icon = busy ? Loader2 : FILE_ICON[kind];
+  return (
+    <div className={cn("flex h-9 max-w-full min-w-0 items-center gap-2 rounded-lg border bg-background py-1 pr-2 pl-1 text-xs", failed && "border-destructive/40 text-destructive")}>
+      {preview ? (
+        // eslint-disable-next-line @next/next/no-img-element -- a data URL made on this page
+        <img src={preview} alt="" className="size-7 shrink-0 rounded-md object-cover" />
+      ) : (
+        <span className="grid size-7 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground">
+          <Icon className={cn("size-3.5", busy && "animate-spin")} />
+        </span>
+      )}
+      <span className="max-w-40 truncate" title={name}>
+        {name}
+      </span>
+      {children}
+    </div>
+  );
+}
+
+/** The files that go with the message being written. */
+function HeldFiles() {
+  const some = useAuiState((s) => s.composer.attachments.length > 0);
+  if (!some) return null;
+  return (
+    <div className="flex flex-wrap gap-1.5" data-testid="held-files">
+      <ComposerPrimitive.Attachments>
+        {({ attachment: { name, type, file, status } }) => (
+          <FileChip name={name} kind={type as FileKind} preview={previewOf(file)} busy={status.type === "running"} failed={status.type === "incomplete"}>
+            <AttachmentPrimitive.Remove aria-label={`Remove ${name}`} className="-mr-1 grid size-4 shrink-0 place-items-center rounded text-muted-foreground hover:bg-muted hover:text-foreground">
+              <X className="size-3" />
+            </AttachmentPrimitive.Remove>
+          </FileChip>
+        )}
+      </ComposerPrimitive.Attachments>
+    </div>
+  );
+}
+
+/** The whole panel takes files dropped on it, and says so while one is held over it. */
+export function FileDrop({ className, disabled, children }: { className?: string; disabled?: boolean; children: ReactNode }) {
+  return (
+    <ComposerPrimitive.AttachmentDropzone disabled={disabled} className={cn("group/drop relative", className)} data-testid="file-drop">
+      {children}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-2 z-20 hidden place-items-center rounded-2xl border-2 border-dashed border-foreground/30 bg-background/90 group-data-[dragging=true]/drop:grid"
+      >
+        <span className="flex items-center gap-2 font-medium">
+          <Paperclip className="size-4" />
+          Drop to add to your message
+        </span>
+      </div>
+    </ComposerPrimitive.AttachmentDropzone>
+  );
 }
 
 function AssistantMessage() {
@@ -383,6 +461,10 @@ export function FailureNotice({ text }: { text: string }) {
   );
 }
 
+/** A quiet button under the message. */
+export const composerButtonCls =
+  "grid size-7 place-items-center rounded-md text-muted-foreground transition hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-40";
+
 /**
  * The message box. `above` is what goes with the message or waits before it
  * (the selected text, queued messages), `tools` the buttons on its left.
@@ -392,6 +474,7 @@ export function AgentComposer({ placeholder, above, tools }: { placeholder: stri
   return (
     <ComposerPrimitive.Root className="flex shrink-0 flex-col gap-2 rounded-2xl border bg-background p-2 shadow-xs transition focus-within:border-foreground/30">
       {above}
+      <HeldFiles />
       <ComposerPrimitive.Input
         rows={1}
         maxRows={8}
@@ -400,6 +483,11 @@ export function AgentComposer({ placeholder, above, tools }: { placeholder: stri
         className="w-full resize-none bg-transparent px-1.5 pt-1 leading-normal outline-none placeholder:text-muted-foreground disabled:opacity-60"
       />
       <div className="flex items-center gap-0.5">
+        <ComposerPrimitive.AddAttachment asChild>
+          <button type="button" className={composerButtonCls} aria-label="Add files" title="Add files: images, videos, PDFs">
+            <Paperclip className="size-4" />
+          </button>
+        </ComposerPrimitive.AddAttachment>
         {tools}
         <div className="flex-1" />
         {running && (

@@ -4,7 +4,8 @@
 
 import type { AgentReadiness } from "../../core/agents";
 import type { AgentSession, AgentSessionParams } from "../../core/session";
-import { applyChunk, asTyped } from "../../core/turns";
+import { askedBlocks } from "../../core/files";
+import { applyChunk } from "../../core/turns";
 import { startAgentCli } from "../../runtime/installedCli";
 import { list, obj, str, type Json, type JsonRpc } from "../../runtime/jsonRpc";
 import { sessionOverRpc } from "../../runtime/rpcSession";
@@ -17,20 +18,25 @@ const start = (cwd: string): JsonRpc => startAgentCli("grok", ["--no-auto-update
 /** The way in that opens a browser. Any other it offers is a sign-in it already has. */
 const BROWSER_SIGN_IN = "grok.com";
 
-/** The sign-in it has, or null where there is none. */
-async function greet(rpc: JsonRpc): Promise<string | null> {
+/** The sign-in it has, or null where there is none, and whether it takes pictures. */
+async function greet(rpc: JsonRpc): Promise<{ signIn: string | null; seesPictures: boolean }> {
   const said = await rpc.request("initialize", {
     protocolVersion: 1,
     clientInfo: { name: "markbase", version: "1" },
     clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
   });
-  return list(said.authMethods).map((m) => str(m.id)).find((id) => id && id !== BROWSER_SIGN_IN) ?? null;
+  return {
+    signIn: list(said.authMethods).map((m) => str(m.id)).find((id) => id && id !== BROWSER_SIGN_IN) ?? null,
+    seesPictures: obj(obj(said.agentCapabilities).promptCapabilities).image === true,
+  };
 }
 
-async function signIn(rpc: JsonRpc): Promise<void> {
-  const methodId = await greet(rpc);
+/** Whether it takes pictures. */
+async function signIn(rpc: JsonRpc): Promise<boolean> {
+  const { signIn: methodId, seesPictures } = await greet(rpc);
   if (!methodId) throw new Error("Authentication required");
   await rpc.request("authenticate", { methodId, _meta: { headless: true } });
+  return seesPictures;
 }
 
 export function openGrokSession(params: AgentSessionParams): AgentSession {
@@ -49,6 +55,7 @@ export function grokSessionOver(rpc: JsonRpc, { cwd, resume }: AgentSessionParam
   return sessionOverRpc("grok", rpc, (say) => {
     let session = "";
     let window = 0;
+    let seesPictures = false;
     const chunks = new GrokChunks();
 
     rpc.onNotify = (method, params) => {
@@ -65,7 +72,7 @@ export function grokSessionOver(rpc: JsonRpc, { cwd, resume }: AgentSessionParam
 
     return {
       async open() {
-        await signIn(rpc);
+        seesPictures = await signIn(rpc);
         const opened = resume
           ? await rpc.request("session/load", { sessionId: resume, cwd, mcpServers: [] })
           : await rpc.request("session/new", { cwd, mcpServers: [] });
@@ -75,8 +82,10 @@ export function grokSessionOver(rpc: JsonRpc, { cwd, resume }: AgentSessionParam
         window = Number(obj(model?._meta).totalContextTokens) || 0;
         return session;
       },
-      async ask(prompt) {
-        const ended = await rpc.request("session/prompt", { sessionId: session, prompt: [{ type: "text", text: prompt }] });
+      async ask(prompt, looks) {
+        // Where it takes none, it has them as files: the note says where.
+        const pictures = seesPictures ? looks.filter((l) => l.mediaType.startsWith("image/")).map(({ mediaType, data }) => ({ type: "image", mimeType: mediaType, data })) : [];
+        const ended = await rpc.request("session/prompt", { sessionId: session, prompt: [{ type: "text", text: prompt }, ...pictures] });
         const short = CUT_SHORT[str(ended.stopReason)];
         if (short) say({ type: "notice", content: short, level: "warning" });
         const tokens = Number(obj(ended._meta).totalTokens);
@@ -95,7 +104,7 @@ export function grokSessionOver(rpc: JsonRpc, { cwd, resume }: AgentSessionParam
 export async function grokReadiness(cwd: string): Promise<AgentReadiness> {
   const rpc = start(cwd);
   try {
-    return (await greet(rpc)) ? "ready" : "signed-out";
+    return (await greet(rpc)).signIn ? "ready" : "signed-out";
   } finally {
     rpc.close();
   }
@@ -135,5 +144,5 @@ export function grokTurns(updates: Json[]): ChatTurn[] {
       } else turns = [...turns, { id: `t${n + 1}`, role: "user", blocks: [{ kind: "text", text }] }, { id: `t${n + 2}`, role: "assistant", blocks: [] }];
     } else for (const chunk of chunks.read(update)) turns = applyChunk(turns, chunk);
   }
-  return turns.map((t) => (t.role === "user" ? { ...t, blocks: t.blocks.map((b) => (b.kind === "text" ? { ...b, text: asTyped(b.text) } : b)) } : t));
+  return turns.map((t) => (t.role === "user" ? { ...t, blocks: t.blocks.flatMap((b) => (b.kind === "text" ? askedBlocks(b.text) : [b])) } : t));
 }

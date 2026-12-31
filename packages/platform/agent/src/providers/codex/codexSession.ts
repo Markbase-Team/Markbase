@@ -3,7 +3,8 @@
 
 import type { AgentReadiness } from "../../core/agents";
 import type { AgentSession, AgentSessionParams } from "../../core/session";
-import { applyChunk, asTyped } from "../../core/turns";
+import { askedBlocks } from "../../core/files";
+import { applyChunk } from "../../core/turns";
 import { startAgentCli } from "../../runtime/installedCli";
 import { list, obj, str, type Json, type JsonRpc } from "../../runtime/jsonRpc";
 import { sessionOverRpc } from "../../runtime/rpcSession";
@@ -52,12 +53,14 @@ export function codexSessionOver(rpc: JsonRpc, { cwd, resume }: AgentSessionPara
         thread = str(obj(opened.thread).id);
         return thread;
       },
-      async ask(prompt) {
+      async ask(prompt, looks) {
         chunks = new CodexChunks();
         turn = null;
         stopWanted = false;
         const done = new Promise<void>((resolve) => (finished = resolve));
-        const begun = await rpc.request("turn/start", { threadId: thread, input: [{ type: "text", text: prompt, text_elements: [] }] });
+        // It takes pictures, by their path. A PDF it reads from the text beside it.
+        const pictures = looks.flatMap(({ mediaType, path }) => (path && mediaType.startsWith("image/") ? [{ type: "localImage", path }] : []));
+        const begun = await rpc.request("turn/start", { threadId: thread, input: [{ type: "text", text: prompt, text_elements: [] }, ...pictures] });
         turn = str(obj(begun.turn).id);
         if (stopWanted) await interrupt().catch(() => {});
         await Promise.race([done, rpc.died]);
@@ -110,7 +113,7 @@ export function codexTurns(items: Json[]): ChatTurn[] {
     if (item.type === "userMessage") {
       const text = list(item.content).map((c) => str(c.text)).filter(Boolean).join("\n");
       const n = turns.length;
-      turns = [...turns, { id: `t${n + 1}`, role: "user", blocks: [{ kind: "text", text: asTyped(text) }] }, { id: `t${n + 2}`, role: "assistant", blocks: [] }];
+      turns = [...turns, { id: `t${n + 1}`, role: "user", blocks: askedBlocks(text) }, { id: `t${n + 2}`, role: "assistant", blocks: [] }];
       chunks = new CodexChunks();
     } else for (const chunk of chunks.completed(item)) turns = applyChunk(turns, chunk);
   }

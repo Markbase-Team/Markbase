@@ -62,6 +62,13 @@ it("shows a document as it is written, and knows the conversation and what is le
   expect(port.hosted?.current()).toEqual(allowance);
 });
 
+it("sends the files, and their names for the conversation", async () => {
+  answer = () => streamed([end]);
+  const looks = [{ mediaType: "image/png" as const, data: "AAAA" }];
+  await hostedAgentPort().chat.start("s", { prompt: "Look", message: "Look", vaultId: "v", files: [{ name: "A.png", kind: "image", file: new File([], "A.png"), looks }] });
+  expect(JSON.parse(asked[0].body)).toMatchObject({ message: "Look", prompt: expect.stringContaining("`A.png` (image)"), files: looks, attached: [{ name: "A.png", kind: "image" }] });
+});
+
 it("says so when the connection goes before the end", async () => {
   expect((await hear(said)).result).toMatchObject({ ok: false, error: expect.stringContaining("connection was lost") });
 });

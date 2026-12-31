@@ -18,6 +18,7 @@
 
 import type { Options, SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import { getEnhancedPath } from "../../../utils/env";
+import type { Look, PictureType } from "../../../core/files";
 import type { AgentSession, AgentSessionParams, SessionEvent } from "../../../core/session";
 import { loadClaudeAgentQuery } from "../loadClaudeAgentSdk";
 import { isStreamChunk } from "../sdk/typeGuards";
@@ -41,11 +42,21 @@ export interface SessionStream extends AsyncGenerator<SDKMessage, void> {
   interrupt?(): Promise<unknown>;
 }
 
+type SessionContent =
+  | { type: "text"; text: string }
+  | { type: "image"; source: { type: "base64"; media_type: PictureType; data: string } }
+  | { type: "document"; source: { type: "base64"; media_type: "application/pdf"; data: string } };
+
+const shown = ({ mediaType, data }: Look): SessionContent =>
+  mediaType === "application/pdf"
+    ? { type: "document", source: { type: "base64", media_type: mediaType, data } }
+    : { type: "image", source: { type: "base64", media_type: mediaType, data } };
+
 /** The user messages a session writes to the CLI's stdin. */
 export interface SessionInput {
   type: "user";
   session_id: string;
-  message: { role: "user"; content: Array<{ type: "text"; text: string }> };
+  message: { role: "user"; content: SessionContent[] };
   parent_tool_use_id: null;
 }
 
@@ -179,7 +190,7 @@ export function sessionOver(
   }
 
   return {
-    send(prompt: string): void {
+    send(prompt, looks = []): void {
       // The same shape the SDK writes for a one-shot string prompt: streamInput
       // forwards each message verbatim, so this has to be what the CLI expects
       // rather than merely what the TypeScript accepts. The empty session_id is
@@ -187,7 +198,7 @@ export function sessionOver(
       input.push({
         type: "user",
         session_id: "",
-        message: { role: "user", content: [{ type: "text", text: prompt }] },
+        message: { role: "user", content: [{ type: "text", text: prompt }, ...looks.map(shown)] },
         parent_tool_use_id: null,
       });
     },

@@ -54,6 +54,7 @@
     "markdown-it-mark": "^4.0.0",
     "markdown-it-task-lists": "^2.1.1",
     "node-diff3": "^3.2.1",
+    "pdfjs-dist": "^5.4.296",
     "prosemirror-changeset": "^2.2.1",
     "prosemirror-markdown": "^1.13.1",
     "prosemirror-model": "^1.24.1",

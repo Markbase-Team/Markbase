@@ -9,6 +9,7 @@
 // `.chat/` folder. Messages are read back from the .jsonl on reopen (see transcript.ts).
 
 import type { ChatAgent } from "../core/agents";
+import type { FileKind } from "../core/files";
 
 /**
  * The index record we own, one file per conversation (`.chat/<id>.json`).
@@ -39,6 +40,8 @@ export interface ChatSessionMeta {
  *  stream (the dock) and the transcript reader. Mirrors the dock's Block exactly. */
 export type ChatBlock =
   | { kind: "text"; text: string }
+  /** A file the person gave. `preview` is a small picture of it, while the panel still has one. */
+  | { kind: "file"; name: string; file: FileKind; preview?: string }
   | { kind: "thinking"; text: string }
   | { kind: "tool"; id: string; name: string; input: Record<string, unknown>; result?: string; isError?: boolean }
   | { kind: "error"; text: string }
