@@ -12,6 +12,9 @@ import type { InlineChanges, PendingRevisions, Revision, TimelineWithChanges, Un
 const fetchMock = vi.fn();
 vi.mock("../src/ui/doc-client", () => ({ useDocFetch: () => fetchMock }));
 
+const editMade = vi.fn(async (_docId: string): Promise<void> => {});
+vi.mock("../src/ui/doc-crdt-pool", () => ({ docCrdtPool: () => ({ editMade }) }));
+
 const { sameRevisions, useInlineChanges } = await import("../src/ui/use-inline-changes");
 
 const claude = { name: "Jessie's Claude", agent: true };
@@ -57,9 +60,20 @@ function hook(tl: TimelineWithChanges | null, viewer: string | null = "Jessie", 
 beforeEach(() => {
   localStorage.clear();
   fetchMock.mockReset();
+  editMade.mockClear();
   refresh = vi.fn(async (): Promise<void> => {});
 });
 afterEach(() => vi.restoreAllMocks());
+
+describe("useInlineChanges: after a review", () => {
+  it("fetches the document at once, so its mark goes without waiting for the next poll", async () => {
+    fetchMock.mockResolvedValue(answer({}));
+    const { result } = hook(timeline(changes()));
+    expect(editMade).not.toHaveBeenCalled();
+    await act(() => result.current.review!("accept", ["r1"]));
+    expect(editMade.mock.calls).toEqual([["d1"]]);
+  });
+});
 
 describe("useInlineChanges: the marks", () => {
   it("hands the editor every revision, the reader's own too, with Accept and Reject", () => {

@@ -127,6 +127,15 @@ class DocCrdtPool {
   }
 
   /**
+   * Fetch an edit the server has just made to an open document, for whoever
+   * asked for it: where edits come by polling (the desktop, a guest) it would
+   * otherwise show seconds later.
+   */
+  async editMade(docId: string): Promise<void> {
+    await this.slots.get(docId)?.entry?.session.catchUp({ live: true });
+  }
+
+  /**
    * Send and save what every document still has waiting: a page out of sight
    * may be closed next, with the last words typed still on their timers. A
    * local file sees to its own (local-file-crdt.ts).
