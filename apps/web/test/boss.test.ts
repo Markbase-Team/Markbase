@@ -99,14 +99,15 @@ describe("the short link Markbase makes", () => {
   });
 });
 
-it("gives every type a rarity, and never as a count of people", () => {
+it("gives every type a rarity, which the prompt leaves for the badge to reveal", () => {
   const types = Object.keys(BOSS_TYPES) as BossType[];
   expect(new Set(types.map((type) => bossRarity(type).name))).toEqual(new Set(RARITIES));
   expect(bossRarity("dream")).toMatchObject({ stars: 5, words: "Legendary · 0.1%" });
   expect(types.reduce((sum, type) => sum + bossRarity(type).percent, 0)).toBeCloseTo(100);
   const prompt = bossPrompt("https://markbase.so");
-  for (const type of types) expect(prompt).toContain(`${BOSS_TYPES[type].name} (${bossRarity(type).words}): `);
-  expect(prompt).toContain("never call it a share of people");
+  for (const name of RARITIES) expect(prompt).not.toContain(name);
+  expect(prompt).not.toMatch(/\d%/);
+  expect(prompt).toContain("don't guess it");
 });
 
 describe("the two quotes", () => {
