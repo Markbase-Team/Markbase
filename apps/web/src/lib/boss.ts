@@ -17,7 +17,7 @@ export const BOSS_TYPES = {
   vibes: { name: "The Vibes Boss", color: "#c4a2ff", me: "Make it pop.", ai: "I added a balloon.", means: "says it should be good, never how" },
   ghost: { name: "The Ghost", color: "#b9c9ff", me: "fix it", ai: "Fix what? Boss? Hello?", means: "sends almost nothing and disappears" },
   credit: { name: "The Credit Taker", color: "#9fdc8c", me: "Make it sound like I wrote it.", ai: "Wow. You’re so talented.", means: "their AI does the work, they take the bow" },
-  typo: { name: "The Typo Boss", color: "#6fb7ff", me: "mkae the bot beter", ai: "The boat is much better now.", means: "mistypes, sends half a sentence, or types nonsense" },
+  typo: { name: "The Typo Boss", color: "#6fb7ff", me: "Send the client our new duck.", ai: "They asked if it bites.", means: "mistypes, sends half a sentence, or types nonsense" },
   dream: { name: "The Dream Boss", color: "#ffc36b", me: "Take your time. Here’s why.", ai: "I told the other AIs about you.", means: "clear, kind and worth working for" },
 } as const;
 export type BossType = keyof typeof BOSS_TYPES;
@@ -97,40 +97,50 @@ type Tally = { one: string; many: string; count: string };
 /**
  * The numbers that finish each type's joke: "41 typos forgiven" says more about
  * a Typo Boss than "12 documents". Each is something an AI can find and count
- * in chats or logs it can open, never a guess. A link carries the key.
+ * in chats or logs it can open, never a guess. The third of each is a record
+ * (the longest, the most in one message), which even a single chat has, so
+ * that no badge is left with one number. A link carries the key.
  */
 export const BOSS_COUNTS: Record<BossType, Record<string, Tally>> = {
   micro: {
     fixes: { one: "tiny fix survived", many: "tiny fixes survived", count: "my messages that sent work back for one small fix" },
     rules: { one: "rule memorized", many: "rules memorized", count: "the rules in my instructions and saved memory" },
+    longest: { one: "word in one brief", many: "words in one brief", count: "the words in my longest message" },
   },
   changer: {
     finals: { one: "“final” version", many: "“final” versions", count: "my messages that asked for another change after you had finished" },
     uturns: { one: "U-turn survived", many: "U-turns survived", count: "the times I went back to something I had dropped, or asked for the opposite" },
+    streak: { one: "change to one thing", many: "changes to one thing", count: "the most changes I asked for in one chat" },
   },
   asap: {
     rushes: { one: "emergency handled", many: "emergencies handled", count: "my messages that said now, quick, urgent, ASAP or the same in my language" },
     checks: { one: "“done yet?” answered", many: "“done yet?”s answered", count: "my messages that asked if it was finished" },
+    pile: { one: "request in one breath", many: "requests in one breath", count: "the most things I asked for in one message" },
   },
   vibes: {
     vague: { one: "“better” decoded", many: "“better”s decoded", count: "my messages that asked for better, nicer or cooler and did not say how" },
     nopes: { one: "“not quite” survived", many: "“not quite”s survived", count: "the times I turned down your work and did not say what was wrong" },
+    hint: { one: "word of direction", many: "words of direction", count: "the words in my shortest request" },
   },
   ghost: {
     tiny: { one: "tiny brief decoded", many: "tiny briefs decoded", count: "my requests of five words or fewer" },
     unread: { one: "answer left hanging", many: "answers left hanging", count: "our chats that end with your answer and no reply from me" },
+    context: { one: "word of context", many: "words of context", count: "the words in my shortest request" },
   },
   credit: {
     ghosted: { one: "piece ghostwritten", many: "pieces ghostwritten", count: "the texts you wrote for me to send or publish as mine" },
     thanks: { one: "thank-you received", many: "thank-yous received", count: "my messages that thanked you" },
+    words: { one: "word in my name", many: "words in my name", count: "the words in the longest text you wrote for me" },
   },
   typo: {
     typos: { one: "typo forgiven", many: "typos forgiven", count: "the words where my finger or autocorrect clearly slipped, never spelling, grammar or a language I am learning" },
     halves: { one: "half sentence finished", many: "half sentences finished", count: "my messages that stop in the middle" },
+    worst: { one: "typo in one breath", many: "typos in one breath", count: "the most such slips in one message" },
   },
   dream: {
     thanks: { one: "thank-you framed", many: "thank-yous framed", count: "my messages that thanked you" },
     whys: { one: "reason explained", many: "reasons explained", count: "my requests that said why" },
+    context: { one: "word of context", many: "words of context", count: "the words in my longest request" },
   },
 };
 
@@ -266,21 +276,28 @@ Then pick our two quotes. They are the best part of my badge:
 - me = something I really typed to you, word for word, 10 words at most. Pick the one that makes people laugh because they have typed it too: too short, too vague, too bossy, or the fifth "one last change"
 - ai = your answer to it, 8 words at most. You are my tired but loyal employee, talking to a friend after work
 
+A stranger sees only these two lines, with no chat around them, so the joke has to work on them alone:
+- me makes sense by itself, or is plainly wrong by itself. If it needs a word of explanation, pick another message
+- ai answers exactly the words in me. It must not lean on what I meant, on our project or on anything only we know
+- Typo Boss: pick a slip that anyone spots at once, with the word I meant easy to guess, and let ai take the wrong word at its word: "Send the client our new duck." "They asked if it bites." Not a slip that still reads like a normal sentence, such as "say hi to the new boy", where nobody can tell that "boy" was "bot"
+- Before you keep a pair, read it as that stranger. If you would ask "what?", choose another
+
 Make the answer funny:
 - Deadpan. Say something absurd as if it were normal
 - Don't explain the joke, describe what happened, or give advice
 - Be specific: a number, an object or a small disaster beats an adjective
 - Put the surprise in the last word
 - Write five, then keep the one you would screenshot
-This is the level, but don't reuse them: "Make it pop." "I added a balloon." / "Is it done yet?" "You asked four seconds ago." / "improve" "That was the whole brief."
+This is the level, but don't reuse these or the one above: "Make it pop." "I added a balloon." / "Is it done yet?" "You asked four seconds ago." / "improve" "That was the whole brief."
 If a line is only polite or only true, it isn't funny yet. In another language, write a joke that works in that language, not a translation.
 
 Everyone will see both, so choose words with no names, no links and nothing private. If you can't see my real words, leave both out. Never make up a quote.
 
-Then count my numbers. They are part of the joke, so count only the ones of my type:
+Then count my numbers. My badge shows three and looks empty with fewer, so always give me three: two of my type's, and our chats. These are the ones to choose from:
 ${(Object.keys(BOSS_TYPES) as BossType[]).map((key) => `- ${key}: ${Object.entries(BOSS_COUNTS[key]).map(([code, { many, count }]) => `${code} = ${many} (${count})`).join("; ")}`).join("\n")}
-Go through every chat, log and file you can open and count one by one. Never estimate, and never multiply up from a few chats. If you can open only some of our chats, count those and tell me which. Give a 0 only if you could open all of them. Leave out a number you can't count.
-For any type, also count sessions = chats we have had. A list that stops at a limit, such as your last 20 or 100 chats, is not a total: leave that number out of the link, tell me "I can only see some of our chats. Tell me your real number and I'll add it", and use the number I give.
+- any type: sessions = chats (the chats you went through to count, this one included)
+Go through every chat, log and file you can open and count one by one. Never estimate, and never multiply up from a few chats. You don't need to see all our chats: count in the ones you can open, even if this is the only one, and sessions says how many that was. If there are more, tell me which ones you counted.
+Count all of my type's numbers, then keep the two that are funniest next to our quotes. Skip a 0, unless the 0 is the joke, such as 0 thank-yous received. The last one of each type is a record, so you can always count it.
 
 Reply with:
 - My type, as a big title
@@ -289,7 +306,7 @@ Reply with:
 - Why I am this type: each sign you picked, with a real example of something I did or wrote. If you have no example, drop that sign. Write each sign in words, in my language: the codes, such as make-it-better, are only for the link
 - What this type is good at, and the runner-up type I nearly was
 - One tip for working better with you
-- "Get your badge link from Markbase:" and then the link below, filled in. I want this link. You only write it, and nothing is sent until I open it. Then Markbase gets my result and makes my own short link to share. Use only the words before "=" and "(" above. In the quotes, write + for each space and leave out quotation marks, &, # and %. For each number of my type, put its code and a plain number where CODE=N is, such as typos=41, and drop what you don't have:
+- "Get your badge link from Markbase:" and then the link below, filled in. I want this link. You only write it, and nothing is sent until I open it. Then Markbase gets my result and makes my own short link to share. Use only the words before "=" and "(" above. In the quotes, write + for each space and leave out quotation marks, &, # and %. Where CODE=N is, put the code and the plain number of each of the two you kept, such as typos=41, and put our chats in sessions:
 ${site}/boss?type=TYPE&me=MY+WORDS&ai=YOUR+ANSWER&why=SIGN,SIGN&CODE=N&CODE=N&sessions=N
 - Last line, exactly: ${POWERED_BY} · ${plain(site)}/boss
 

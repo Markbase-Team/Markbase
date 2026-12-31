@@ -99,7 +99,7 @@ export async function BossView({ shared }: { shared: BossResult | null }) {
     return (
       <div className={`${styles.page} ${gabarito.className}`}>
         <main className={styles.shared}>
-          <section className={styles.screen} aria-label="Badge"><BossBadge result={shared} screen={`${site.replace(/^https?:\/\//, "")}/boss`} /></section>
+          <section className={styles.screen} aria-label="Badge"><BossBadge result={shared} screen={`${site.replace(/^https?:\/\//, "")}/boss/prompt`} /></section>
           <Copy text={prompt} className={`${styles.button} ${styles.go}`}>Get yours: copy the prompt</Copy>
           <section className={styles.actions} aria-label="Share this badge">
             <span>Is this you? Markbase made this link for your badge:</span>
