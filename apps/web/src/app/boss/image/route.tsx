@@ -31,7 +31,7 @@ export async function GET(request: Request) {
   const numbers = bossNumbers(result).slice(0, SHOWN_IN_PICTURE);
   const talk = bossTalk(result);
   // Quotes of a line each stand large; longer ones have to share the room.
-  const long = Math.max(...[talk.me, talk.ai].map((words) => Buffer.byteLength(words))) > 30;
+  const long = Math.max(...[talk.me, talk.ai].map((words) => Buffer.byteLength(words))) > 28;
   const art = `data:image/svg+xml;base64,${Buffer.from(
     `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="460" viewBox="0 0 400 230">${bossArt(result.type)}</svg>`,
   ).toString("base64")}`;

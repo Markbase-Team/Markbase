@@ -7,7 +7,7 @@ const params = (path: string) => Object.fromEntries(new URL(path, "https://markb
 
 describe("a badge's link", () => {
   it("reads back what it was made from", () => {
-    const result = { type: "mixed", counts: { sessions: 412, agents: 7, prs: 96, written: 58 } } as const;
+    const result = { type: "changer", counts: { sessions: 412, agents: 7, prs: 96, written: 58 } } as const;
     expect(readBoss(params(bossLongPath(result)))).toEqual(result);
   });
 
@@ -15,9 +15,9 @@ describe("a badge's link", () => {
     expect(readBoss({})).toBeNull();
     expect(readBoss({ type: "<b>rude</b>" })).toBeNull();
     expect(readBoss({ type: "constructor" })).toBeNull();
-    expect(readBoss({ type: ["mixed", "old"] })).toBeNull();
-    const result = readBoss({ type: "mixed", sessions: "-1", agents: "9e9", clashes: "8", note: "hi" });
-    expect(result).toEqual({ type: "mixed", counts: {} });
+    expect(readBoss({ type: ["changer", "asap"] })).toBeNull();
+    const result = readBoss({ type: "changer", sessions: "-1", agents: "9e9", clashes: "8", note: "hi" });
+    expect(result).toEqual({ type: "changer", counts: {} });
   });
 });
 
@@ -30,10 +30,10 @@ it("the prompt offers every choice the link understands, and this site's address
 });
 
 it("gives the reasons of its own type, three at most", () => {
-  const result = readBoss({ type: "mixed", why: "docs-disagree,step-by-step,<b>hi</b>,docs-disagree,constructor" })!;
-  expect(bossReasons(result)).toEqual([{ key: "docs-disagree", words: "My notes say opposite things" }]);
-  expect(bossLongPath(result)).toBe("/boss?type=mixed&why=docs-disagree");
-  expect(readBoss({ type: "mixed", why: Object.keys(BOSS_SIGNS.mixed).join(",") })!.why).toHaveLength(3);
+  const result = readBoss({ type: "changer", why: "last-change,step-by-step,<b>hi</b>,last-change,constructor" })!;
+  expect(bossReasons(result)).toEqual([{ key: "last-change", words: "I never stop at the last change" }]);
+  expect(bossLongPath(result)).toBe("/boss?type=changer&why=last-change");
+  expect(readBoss({ type: "changer", why: Object.keys(BOSS_SIGNS.changer).join(",") })!.why).toHaveLength(3);
   for (const signs of Object.values(BOSS_SIGNS))
     for (const key of Object.keys(signs)) expect(bossPrompt("https://markbase.so")).toContain(`${key} (`);
 });
@@ -57,7 +57,7 @@ it("names each AI once, and opens it over https", () => {
 
 describe("the short link Markbase makes", () => {
   const full = {
-    type: "mixed", why: ["new-direction", "docs-disagree"],
+    type: "changer", why: ["new-direction", "last-change"],
     counts: { sessions: 1412, agents: 7, prs: 96, commits: 830, written: 58, skills: 12 },
   } as const;
   const badges = [
@@ -71,7 +71,7 @@ describe("the short link Markbase makes", () => {
   });
 
   it("keeps the links people have already shared", () => {
-    expect(bossCode(full)).toBe("AQY_hAsHOgxgvgY");
+    expect(bossCode(full)).toBe("AQM_hAsHOgxgvgY");
     expect(bossPath({ type: "ghost", counts: {} })).toBe("/boss/BAAA");
   });
 

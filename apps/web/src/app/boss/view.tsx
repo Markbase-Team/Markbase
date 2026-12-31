@@ -13,7 +13,7 @@ import { Copy, CopyAndOpen } from "./copy";
 const gabarito = localFont({ src: "../fonts/gabarito-latin-wght.woff2", weight: "400 900" });
 
 const QUESTION = "What kind of AI boss are you?";
-const SAMPLE: BossResult = { type: "mixed", why: ["new-direction", "ask-dont-ask"], counts: { sessions: 412, agents: 7, written: 58 } };
+const SAMPLE: BossResult = { type: "changer", why: ["last-change", "new-direction"], counts: { sessions: 412, agents: 7, written: 58 } };
 
 // A shared badge previews as its own boss. The canonical address is always
 // /boss, so search engines keep one page and not one for each badge.

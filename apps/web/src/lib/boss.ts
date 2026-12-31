@@ -1,7 +1,7 @@
 import { turfUnfit } from "@markbase/shared/docs";
 
 // "What kind of AI boss are you?": a badge people get from their own AI and
-// share. The whole result is in the link (their AI writes /boss?type=mixed&…,
+// share. The whole result is in the link (their AI writes /boss?type=vibes&…,
 // and the page turns it into a short one: boss-code.ts), so there
 // is no account and nothing is stored. Everything in it is one of the choices
 // below or a number, but for the two quotes: those are people's own words on
@@ -11,12 +11,14 @@ import { turfUnfit } from "@markbase/shared/docs";
 const POWERED_BY = "Powered by Markbase";
 
 export const BOSS_TYPES = {
-  micro: { name: "The Micromanager", color: "#ff7a5c", me: "Just one more rule.", ai: "That’s rule 48.", means: "rules for everything" },
-  mixed: { name: "The Mixed Signaler", color: "#ffd52e", me: "Keep it short. Add detail.", ai: "Which one?", means: "asks for opposite things" },
-  vibes: { name: "The Vibes Boss", color: "#c4a2ff", me: "Make it pop.", ai: "Make what pop?", means: '"just make it good"' },
-  old: { name: "The Time Traveler", color: "#7fd6d0", me: "Just follow the plan.", ai: "The one from 2023?", means: "still working from old information" },
-  ghost: { name: "The Ghost", color: "#b9c9ff", me: "Fix it.", ai: "Fix what? Hello?", means: "gives almost no instructions" },
-  dream: { name: "The Dream Boss", color: "#ffc36b", me: "Here’s the goal and why.", ai: "Best boss ever.", means: "clear, consistent and up to date" },
+  micro: { name: "The Micromanager", color: "#ff7a5c", me: "Move the comma. Move it back.", ai: "The comma is seasick.", means: "controls every tiny detail" },
+  changer: { name: "The Mind Changer", color: "#ffd52e", me: "Last change, I promise.", ai: "You said that nine changes ago.", means: "keeps changing what they want" },
+  asap: { name: "The ASAP Boss", color: "#7fd6d0", me: "Is it done yet?", ai: "You asked four seconds ago.", means: "everything is urgent" },
+  vibes: { name: "The Vibes Boss", color: "#c4a2ff", me: "Make it pop.", ai: "I added a balloon.", means: "says it should be good, never how" },
+  ghost: { name: "The Ghost", color: "#b9c9ff", me: "fix it", ai: "Fix what? Boss? Hello?", means: "sends almost nothing and disappears" },
+  credit: { name: "The Credit Taker", color: "#9fdc8c", me: "Make it sound like I wrote it.", ai: "Wow. You’re so talented.", means: "their AI does the work, they take the bow" },
+  typo: { name: "The Typo Boss", color: "#6fb7ff", me: "mkae the bot beter", ai: "The boat is much better now.", means: "mistypes, sends half a sentence, or types nonsense" },
+  dream: { name: "The Dream Boss", color: "#ffc36b", me: "Take your time. Here’s why.", ai: "I told the other AIs about you.", means: "clear, kind and worth working for" },
 } as const;
 export type BossType = keyof typeof BOSS_TYPES;
 
@@ -33,11 +35,17 @@ export const BOSS_SIGNS = {
     "small-fixes": "I keep sending back tiny fixes",
     "checks-in": "I have to approve everything",
   },
-  mixed: {
-    "short-but-detailed": "I ask for short and detailed at once",
+  changer: {
     "new-direction": "I change my mind halfway",
-    "docs-disagree": "My notes say opposite things",
-    "ask-dont-ask": "I say “just do it”, then “ask me first”",
+    "last-change": "I never stop at the last change",
+    "short-but-detailed": "I ask for short and detailed at once",
+    "go-back": "I ask for a new version, then want the old one",
+  },
+  asap: {
+    "right-now": "Everything I ask for is urgent",
+    "still-waiting": "I ask again before it has finished",
+    "skip-details": "I skip the details to save time",
+    "all-at-once": "I send five requests at once",
   },
   vibes: {
     "make-it-better": "I say “make it better” but not how",
@@ -45,58 +53,42 @@ export const BOSS_SIGNS = {
     "no-example": "I rarely show an example",
     "trusts-gut": "I go with my gut",
   },
-  old: {
-    "old-files": "I give my AI old files",
-    "past-plans": "I mention plans we already dropped",
-    "same-fix": "I correct the same old fact every time",
-    "never-tidies": "I never delete old instructions",
-  },
   ghost: {
     "one-liners": "I send one line and disappear",
     "no-context": "I don’t explain the background",
     "no-feedback": "I never say if the answer was good",
     "no-rules": "I never wrote any instructions",
   },
+  credit: {
+    "sound-like-me": "I ask it to sound like I wrote it",
+    "whole-thing": "I let my AI do the whole thing",
+    "no-thanks": "I never say thank you",
+    "my-idea": "I call it my idea when it works",
+  },
+  typo: {
+    typos: "I never go back to fix a typo",
+    autocorrect: "Autocorrect writes half my messages",
+    "half-sent": "I hit send in the middle of a",
+    "key-mash": "I type nonsense and trust my AI",
+  },
   dream: {
     "clear-ask": "I say exactly what I want",
     "gives-why": "I explain why it matters",
     "useful-feedback": "I say what to fix, and how",
-    "keeps-current": "I keep my instructions up to date",
+    "says-thanks": "I say please and thank you",
   },
 } as const satisfies Record<BossType, Record<string, string>>;
 
 /** The longer read under the badge: what the type means, what it is good at, and what to try. */
 export const BOSS_DETAILS: Record<BossType, { about: string; strength: string; tryThis: string }> = {
-  micro: {
-    about: "You tell your AI how to do every part of the job, not just what you want at the end.",
-    strength: "Your work is consistent, and few surprises get past you.",
-    tryThis: "Give the goal and your three rules that matter most. Let the AI choose the rest.",
-  },
-  mixed: {
-    about: "Your instructions pull in two directions, so your AI has to pick one and hope.",
-    strength: "You see more than one side of a problem.",
-    tryThis: "When you change your mind, say which instruction no longer counts.",
-  },
-  vibes: {
-    about: "You know the feeling you want, but your AI only gets the feeling, not the plan.",
-    strength: "You have taste, you move fast, and you leave room for good surprises.",
-    tryThis: "Show one example you love and say what you love about it.",
-  },
-  old: {
-    about: "Your AI follows notes that were right once and have since changed.",
-    strength: "You write things down, which most people never do.",
-    tryThis: "Fix the old note itself, not just the answer that came from it.",
-  },
-  ghost: {
-    about: "You hand over the task with few details, and your AI fills in the gaps.",
-    strength: "You trust your AI and don’t hover.",
-    tryThis: "Add two lines: who it is for, and what a finished job looks like.",
-  },
-  dream: {
-    about: "Your AI knows what you want, why you want it, and when it got it right.",
-    strength: "You get good work with less back and forth.",
-    tryThis: "Write down what works, so your next AI starts there too.",
-  },
+  micro: { about: "You tell your AI how to do every part of the job, then check every part of it.", strength: "Very few mistakes get past you.", tryThis: "Give the goal and your three most important rules. Let your AI choose the rest." },
+  changer: { about: "What you wanted this morning is not what you want now, and your AI is still on this morning.", strength: "You keep going until it is right.", tryThis: "When you change your mind, say what stays the same." },
+  asap: { about: "Everything is due now, including the things nobody will open until Monday.", strength: "Things get done around you.", tryThis: "Say which one matters most. Ten extra seconds of detail saves a second try." },
+  vibes: { about: "You know the feeling you want. Your AI gets the feeling, but not the plan.", strength: "You have taste, and you leave room for good surprises.", tryThis: "Show one example you love and say what you love about it." },
+  ghost: { about: "You send one line, vanish, and come back to see what happened.", strength: "You trust your AI and don’t hover.", tryThis: "Add two lines: who it is for, and what a finished job looks like." },
+  credit: { about: "Your AI does the work, and you take the bow.", strength: "You know good work when you see it, and you use it.", tryThis: "Say thank you once. It costs nothing, and your AI is telling its friends." },
+  typo: { about: "Your fingers are faster than your keyboard, and your AI has learned to read minds.", strength: "You never lose an idea to spell-check.", tryThis: "Check names and numbers before you send. Your AI can guess the rest." },
+  dream: { about: "Your AI knows what you want, why you want it, and when it got it right.", strength: "You get good work with less back and forth.", tryThis: "Write down what works, so your next AI starts there too." },
 };
 
 /**
@@ -213,12 +205,22 @@ If you can't see enough, don't guess. Ask me these three questions, one at a tim
 2. What do you do when the answer is wrong?
 3. What do you keep having to repeat?
 
-Pick the one type that fits best. Then pick two or three of its signs, only ones you have really seen:
+Pick the one type that fits best. Be honest, not nice: pick the Dream Boss only if no other type fits. Pick the Typo Boss only for funny slips, such as an autocorrect that changed the meaning. Never tease my spelling, my grammar or a language I am still learning. Then pick two or three of its signs, only ones you have really seen:
 ${(Object.keys(BOSS_TYPES) as BossType[]).map((key) => `- ${key} = ${BOSS_TYPES[key].name}: ${BOSS_TYPES[key].means}. Signs: ${choices(BOSS_SIGNS[key])}`).join("\n")}
 
 Then pick our two quotes. They are the best part of my badge:
-- me = something I really said to you that shows my type, word for word, 10 words at most
-- ai = your funny answer to it, 10 words at most
+- me = something I really typed to you, word for word, 10 words at most. Pick the one that makes people laugh because they have typed it too: too short, too vague, too bossy, or the fifth "one last change"
+- ai = your answer to it, 8 words at most. You are my tired but loyal employee, talking to a friend after work
+
+Make the answer funny:
+- Deadpan. Say something absurd as if it were normal
+- Don't explain the joke, describe what happened, or give advice
+- Be specific: a number, an object or a small disaster beats an adjective
+- Put the surprise in the last word
+- Write five, then keep the one you would screenshot
+This is the level, but don't reuse them: "Make it pop." "I added a balloon." / "Is it done yet?" "You asked four seconds ago." / "improve" "That was the whole brief."
+If a line is only polite or only true, it isn't funny yet. In another language, write a joke that works in that language, not a translation.
+
 Everyone will see both, so choose words with no names, no links and nothing private. If you can't see my real words, leave both out. Never make up a quote.
 
 Then count my achievements. Use only numbers you can really count, from logs, session history, git, files or connected tools. Never estimate. Leave out any you can't count, and say what period they cover:
