@@ -147,7 +147,13 @@ import {
 import {
   CliExitedError,
   openClaudeSession,
-  type ClaudeSession,
+  agentReadiness,
+  INSTALLED_AGENTS,
+  isChatAgent,
+  type AgentReadiness,
+  type AgentSession,
+  type ChatAgent,
+  type InstalledAgent,
   listChatSessions,
   getChatSession,
   saveChatSession,
@@ -157,6 +163,7 @@ import {
   type ChatSessionMeta,
   failureIn,
 } from "@markbase/agent";
+import { CONTEXT_MARK } from "@markbase/agent/core/turns";
 import type { WebContents } from "electron";
 import {
   claudeAuthStatus,
@@ -1531,6 +1538,7 @@ async function unmountVault(v: MountedVault): Promise<void> {
 const AGENT_LABELS: Record<string, string> = {
   "claude-code": "Claude Code",
   codex: "Codex",
+  grok: "Grok",
   cursor: "Cursor",
   "claude-desktop": "Claude Desktop",
 };
@@ -1617,7 +1625,8 @@ async function openAgentInVault(
       noteClaudeRun(dir);
       break;
     case "codex":
-      openTerminalRunning(dir, "codex");
+    case "grok":
+      openTerminalRunning(dir, agentId);
       break;
     case "cursor":
       openMacApp("Cursor", [dir]);
@@ -1632,9 +1641,9 @@ async function openAgentInVault(
   return { ok: true };
 }
 
-// ---- Native agent chat: run Claude via the Agent SDK, stream chunks to the UI --
-// The renderer's chat panel calls `agent-chat:start`; we run the query in the
-// vault's folder (local Claude auth, no API key) and relay each StreamChunk on
+// ---- Native agent chat: run Claude, Codex or Grok, stream chunks to the UI ----
+// The renderer's chat panel calls `agent-chat:start`; we run the agent in the
+// vault's folder (with the account it is signed in to here, no API key) and relay each StreamChunk on
 // `agent-chat:chunk:<sessionId>`, ending with `agent-chat:end:<sessionId>`.
 
 /**
@@ -1652,13 +1661,14 @@ const MAX_ANNOUNCED = 200;
 /**
  * One live CLI per chat panel.
  *
- * Each panel's session is a `claude` process that stays up between your
+ * Each panel's session is an agent's process that stays up between your
  * messages, so a background command it starts is still running when the turn
  * that started it is over — which the one-shot runner could not offer, because
  * the process owning that command exited with the turn.
  */
 interface LiveChat {
-  session: ClaudeSession;
+  agent: ChatAgent;
+  session: AgentSession;
   /** The vault it was opened against; a different one needs a different CLI. */
   cwd: string;
   /** The conversation it was told to resume, if any. */
@@ -1673,6 +1683,8 @@ function pumpChat(wc: WebContents, sessionId: string, chat: LiveChat): void {
     kind: "chunk" | "end",
     data: StreamChunk | { ok: boolean; error?: string }
   ): void => {
+    // Replaced or closed: what it still says is not of the panel's conversation now.
+    if (chats.get(sessionId) !== chat) return;
     if (!wc.isDestroyed()) wc.send(`agent-chat:${kind}:${sessionId}`, data);
   };
 
@@ -1740,8 +1752,9 @@ async function liveChat(
   wc: WebContents,
   sessionId: string,
   dir: string,
+  agent: ChatAgent,
   resume: string | undefined
-): Promise<ClaudeSession> {
+): Promise<AgentSession> {
   const existing = chats.get(sessionId);
   if (existing) {
     const sameVault = existing.cwd === dir;
@@ -1749,22 +1762,25 @@ async function liveChat(
       !resume ||
       resume === existing.resumedFrom ||
       resume === existing.session.providerSessionId();
-    if (sameVault && sameConversation) return existing.session;
-    existing.session.close();
+    if (existing.agent === agent && sameVault && sameConversation) return existing.session;
     chats.delete(sessionId);
+    existing.session.close();
   }
 
-  const session = await openClaudeSession({
-    cwd: dir,
-    resume,
-    // Our own copy, never the user's PATH — see claude-bin.ts. `undefined` would
-    // let the SDK resolve a path inside app.asar, which cannot run.
-    pathToClaudeCodeExecutable: bundledClaudePath() ?? undefined,
-  });
-  const chat: LiveChat = { session, cwd: dir, resumedFrom: resume };
+  const session =
+    agent === "claude"
+      ? await openClaudeSession({
+          cwd: dir,
+          resume,
+          // Our own copy, never the user's PATH — see claude-bin.ts. `undefined` would
+          // let the SDK resolve a path inside app.asar, which cannot run.
+          pathToClaudeCodeExecutable: bundledClaudePath() ?? undefined,
+        })
+      : INSTALLED_AGENTS[agent].open({ cwd: dir, resume });
+  const chat: LiveChat = { agent, session, cwd: dir, resumedFrom: resume };
   chats.set(sessionId, chat);
   pumpChat(wc, sessionId, chat);
-  noteClaudeRun(dir);
+  if (agent === "claude") noteClaudeRun(dir);
   return session;
 }
 
@@ -1777,8 +1793,11 @@ async function startAgentChat(
     docId?: string;
     docPath?: string;
     resume?: string;
+    agent?: ChatAgent;
   }
 ): Promise<{ ok: boolean; error?: string }> {
+  const agent = arg.agent ?? "claude";
+  if (!isChatAgent(agent)) return { ok: false, error: "unknown-agent" };
   const dir = findVaultDir(arg.vaultId);
   if (!dir || !existsSync(dir)) return { ok: false, error: "vault-not-mounted" };
 
@@ -1786,7 +1805,11 @@ async function startAgentChat(
   // out behind its back (a terminal's `claude auth logout`). Without the check
   // here that is a 403 four minutes into a run, which is exactly the failure that
   // sent us looking in the first place. The panel offers the sign-in.
-  if (!(await claudeAuthStatus()).loggedIn) return { ok: false, error: "claude-not-connected" };
+  if (agent === "claude") {
+    if (!(await claudeAuthStatus()).loggedIn) return { ok: false, error: "claude-not-connected" };
+  } else if (chats.get(arg.sessionId)?.agent !== agent && (await agentReadiness(agent, dir)) !== "ready") {
+    return { ok: false, error: "agent-not-ready" };
+  }
 
   // Tell the agent where it is — otherwise "this document" and "the images" mean
   // nothing, since all it has is the vault folder as cwd.
@@ -1811,7 +1834,7 @@ async function startAgentChat(
   const preamble =
     announcedDoc.get(arg.sessionId) === announcement
       ? ""
-      : `[Context] Your working directory is a Markbase vault: every document in it is a markdown file on disk, and that is what a document IS here. ${viewing} A NEW document is a new \`.md\` file you write in this folder — alongside the others, in the subfolder the subject belongs in. Do not create documents anywhere else: not in Google Docs, not in Notion, not through an MCP document tool, unless the user names that service themselves. Deleting a file DOES delete its document — the folder is the vault — so treat removing one as you would any irreversible edit: say what you are about to delete and why, and let the user answer.\n\n`;
+      : `${CONTEXT_MARK} Your working directory is a Markbase vault: every document in it is a markdown file on disk, and that is what a document IS here. ${viewing} A NEW document is a new \`.md\` file you write in this folder — alongside the others, in the subfolder the subject belongs in. Do not create documents anywhere else: not in Google Docs, not in Notion, not through an MCP document tool, unless the user names that service themselves. Deleting a file DOES delete its document — the folder is the vault — so treat removing one as you would any irreversible edit: say what you are about to delete and why, and let the user answer.\n\n`;
   announcedDoc.set(arg.sessionId, announcement);
   // Nothing tells the main process when a chat panel is gone for good, so drop
   // the oldest once there are more than a session could plausibly need. Re-set
@@ -1822,7 +1845,7 @@ async function startAgentChat(
   }
 
   try {
-    const session = await liveChat(wc, arg.sessionId, dir, arg.resume);
+    const session = await liveChat(wc, arg.sessionId, dir, agent, arg.resume);
     session.send(preamble + arg.prompt);
   } catch (e) {
     const error = e instanceof Error ? e.message : String(e);
@@ -3825,7 +3848,7 @@ app.whenReady().then(async () => {
     crdtRelease(arg.docId, e.sender);
   });
 
-  // Native agent chat (Claude via the Agent SDK).
+  // Native agent chat.
   ipcMain.handle(
     "agent-chat:start",
     (
@@ -3837,6 +3860,7 @@ app.whenReady().then(async () => {
         docId?: string;
         docPath?: string;
         resume?: string;
+        agent?: ChatAgent;
       }
     ) => startAgentChat(e.sender, arg)
   );
@@ -3853,6 +3877,8 @@ app.whenReady().then(async () => {
   // this a `claude` would be left running for every chat ever opened.
   ipcMain.on("agent-chat:close", (_e, arg: { sessionId: string }) => {
     const chat = chats.get(arg.sessionId);
+    // The next conversation in this panel has not been told where it is.
+    announcedDoc.delete(arg.sessionId);
     if (!chat) return;
     chats.delete(arg.sessionId);
     chat.session.close();
@@ -3882,12 +3908,20 @@ app.whenReady().then(async () => {
   });
   ipcMain.handle(
     "agent-chat:transcript",
-    (_e, arg: { vaultId: string; sessionId: string }) => {
+    (_e, arg: { vaultId: string; sessionId: string; agent?: ChatAgent }) => {
       const dir = findVaultDir(arg.vaultId);
       // cwd is the vault dir — the same cwd the session runs under.
-      return dir ? readTranscript(dir, arg.sessionId) : null;
+      if (!dir) return null;
+      const agent = arg.agent ?? "claude";
+      if (agent === "claude") return readTranscript(dir, arg.sessionId);
+      return isChatAgent(agent) ? INSTALLED_AGENTS[agent].transcript(dir, arg.sessionId) : null;
     }
   );
+  // Codex and Grok are the person's own: installed here, and signed in?
+  ipcMain.handle("agent-chat:readiness", async (_e, arg: { agent: InstalledAgent }): Promise<AgentReadiness> => {
+    if (!(arg.agent in INSTALLED_AGENTS)) return "not-installed";
+    return agentReadiness(arg.agent, app.getPath("home"));
+  });
 
   registerClaudeAuthIpc();
   registerOrganizeIpc();

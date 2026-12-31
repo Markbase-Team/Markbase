@@ -1,6 +1,6 @@
 "use client";
 
-import type { ChatTurn } from "@markbase/agent";
+import type { ChatAgent, ChatTurn } from "@markbase/agent";
 
 /**
  * The conversation you are currently having with the agent, per vault — held
@@ -22,7 +22,9 @@ import type { ChatTurn } from "@markbase/agent";
 export interface CurrentSession {
   /** Our record id in the `.chat/` index. */
   recordId: string;
-  /** Claude's session id — the resume handle and transcript filename. */
+  /** Whose conversation it is; Claude's when it does not say. */
+  agent?: ChatAgent;
+  /** The agent's own session id — the resume handle and transcript filename. */
   providerSessionId: string;
   createdAt: string;
   /** First user message: the record's title and preview. */

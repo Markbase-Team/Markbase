@@ -1,0 +1,118 @@
+// Codex, run through its app server (https://learn.chatgpt.com/docs/app-server)
+// with the account the person is signed in to on this machine.
+
+import type { AgentReadiness } from "../../core/agents";
+import type { AgentSession, AgentSessionParams } from "../../core/session";
+import { applyChunk, asTyped } from "../../core/turns";
+import { startAgentCli } from "../../runtime/installedCli";
+import { list, obj, str, type Json, type JsonRpc } from "../../runtime/jsonRpc";
+import { sessionOverRpc } from "../../runtime/rpcSession";
+import type { ChatTurn } from "../../sessions/types";
+import { CodexChunks } from "./codexChunks";
+
+const start = (cwd: string): JsonRpc => startAgentCli("codex", ["app-server"], cwd);
+
+async function greet(rpc: JsonRpc): Promise<void> {
+  await rpc.request("initialize", { clientInfo: { name: "markbase", title: "Markbase", version: "1" }, capabilities: null });
+  rpc.notify("initialized");
+}
+
+export function openCodexSession(params: AgentSessionParams): AgentSession {
+  return codexSessionOver(start(params.cwd), params);
+}
+
+/** Over a program already running, or a test's stand-in for one. */
+export function codexSessionOver(rpc: JsonRpc, { cwd, resume }: AgentSessionParams): AgentSession {
+  return sessionOverRpc("codex", rpc, (say) => {
+    let thread = "";
+    let turn: string | null = null;
+    let stopWanted = false;
+    let finished: (() => void) | null = null;
+    let chunks = new CodexChunks();
+
+    rpc.onNotify = (method, params) => {
+      // An agent it started has a conversation of its own.
+      if (str(params.threadId) !== thread) return;
+      for (const chunk of chunks.read(method, params)) say(chunk);
+      if (method !== "turn/completed") return;
+      const { status, error } = obj(params.turn);
+      if (status === "failed") say({ type: "error", content: str(obj(error).message) || "Codex could not finish this." });
+      finished?.();
+    };
+    const interrupt = async () => void (await rpc.request("turn/interrupt", { threadId: thread, turnId: turn }));
+
+    return {
+      async open() {
+        await greet(rpc);
+        // It may change the files of the vault, and nothing else on the machine.
+        const rules = { cwd, approvalPolicy: "never", sandbox: "workspace-write" };
+        const opened = resume
+          ? await rpc.request("thread/resume", { threadId: resume, excludeTurns: true, ...rules })
+          : await rpc.request("thread/start", rules);
+        thread = str(obj(opened.thread).id);
+        return thread;
+      },
+      async ask(prompt) {
+        chunks = new CodexChunks();
+        turn = null;
+        stopWanted = false;
+        const done = new Promise<void>((resolve) => (finished = resolve));
+        const begun = await rpc.request("turn/start", { threadId: thread, input: [{ type: "text", text: prompt, text_elements: [] }] });
+        turn = str(obj(begun.turn).id);
+        if (stopWanted) await interrupt().catch(() => {});
+        await Promise.race([done, rpc.died]);
+      },
+      async stop() {
+        stopWanted = true;
+        if (turn) await interrupt();
+      },
+    };
+  });
+}
+
+export async function codexReadiness(cwd: string): Promise<AgentReadiness> {
+  const rpc = start(cwd);
+  try {
+    await greet(rpc);
+    const { account, requiresOpenaiAuth } = await rpc.request("account/read", {});
+    return account || requiresOpenaiAuth === false ? "ready" : "signed-out";
+  } finally {
+    rpc.close();
+  }
+}
+
+const PAGE = 50;
+
+/** A past conversation, read back from Codex; null when this machine does not have it. */
+export async function readCodexTranscript(cwd: string, threadId: string): Promise<ChatTurn[] | null> {
+  const rpc = start(cwd);
+  try {
+    await greet(rpc);
+    const items: Json[] = [];
+    let cursor: string | null = null;
+    do {
+      const page: Json = await rpc.request("thread/turns/list", { threadId, limit: PAGE, sortDirection: "asc", itemsView: "full", cursor });
+      for (const turn of list(page.data)) items.push(...list(turn.items));
+      cursor = str(page.nextCursor) || null;
+    } while (cursor);
+    return codexTurns(items);
+  } catch {
+    return null;
+  } finally {
+    rpc.close();
+  }
+}
+
+export function codexTurns(items: Json[]): ChatTurn[] {
+  let turns: ChatTurn[] = [];
+  let chunks = new CodexChunks();
+  for (const item of items) {
+    if (item.type === "userMessage") {
+      const text = list(item.content).map((c) => str(c.text)).filter(Boolean).join("\n");
+      const n = turns.length;
+      turns = [...turns, { id: `t${n + 1}`, role: "user", blocks: [{ kind: "text", text: asTyped(text) }] }, { id: `t${n + 2}`, role: "assistant", blocks: [] }];
+      chunks = new CodexChunks();
+    } else for (const chunk of chunks.completed(item)) turns = applyChunk(turns, chunk);
+  }
+  return turns;
+}

@@ -8,6 +8,8 @@
 // list) is all we store, one small JSON file per session under the vault's hidden
 // `.chat/` folder. Messages are read back from the .jsonl on reopen (see transcript.ts).
 
+import type { ChatAgent } from "../core/agents";
+
 /**
  * The index record we own, one file per conversation (`.chat/<id>.json`).
  *
@@ -19,7 +21,9 @@
 export interface ChatSessionMeta {
   /** Our stable id — the record key and filename. */
   id: string;
-  /** The Claude session id: the resume handle + transcript name. May change. */
+  /** Whose conversation it is. Absent in what was saved while Claude was the only one. */
+  agent?: ChatAgent;
+  /** The agent's own session id: the resume handle + transcript name. May change. */
   sessionId: string;
   vaultId: string;
   /** Docs this conversation is attached to — the session→doc half of the link. */

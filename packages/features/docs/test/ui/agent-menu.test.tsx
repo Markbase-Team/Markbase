@@ -78,4 +78,16 @@ describe("AgentMenu", () => {
     embed = true;
     expect((await menuOf(show())).queryByText("Connect an agent")).toBeNull();
   });
+
+  it("on a Mac that runs them, Codex and Grok open in the panel, chosen", async () => {
+    const menu = await menuOf(show({ installed: {} } as AgentPort));
+    fireEvent.click(menu.getByText("Grok"));
+    expect(onOpenAgentPanel).toHaveBeenCalledTimes(1);
+    expect(localStorage.getItem("markbase:chat-agent")).toBe("grok");
+  });
+
+  it("where they cannot run, they are not offered", async () => {
+    connected = [{ agent: "cursor" }];
+    expect((await menuOf(show())).getByText("Codex").getAttribute("aria-disabled")).toBe("true");
+  });
 });

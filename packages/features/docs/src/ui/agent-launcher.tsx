@@ -8,25 +8,28 @@ import {
   type ComponentType,
   type ReactNode,
 } from "react";
-import { Braces, MessageSquare, SquareMousePointer } from "lucide-react";
+import { Braces, MessageSquare, Orbit, SquareMousePointer } from "lucide-react";
+import type { ChatAgent } from "@markbase/agent/core/agents";
 import { ClaudeMark } from "./claude-mark";
 import { localAgent, useDocsPorts } from "./ports";
 
 // "Open in agent" — one interface, two implementations. The UI (DocActionSet)
 // only ever calls `AgentLauncher.open()`; it never branches on desktop vs web.
 //
-//   • Claude Code opens a NATIVE chat docked in the workspace (the Agent SDK runs
-//     in the vault's local folder on desktop; web shows a desktop-only notice
-//     until the cloud transport lands).
-//   • The other agents (Codex / Cursor / Claude Desktop) still hand off to the
-//     host's AgentPort to open the external app in the vault folder.
+//   • Claude Code, Codex and Grok open a NATIVE chat docked in the workspace (the
+//     agent runs in the vault's local folder on desktop; web shows a desktop-only
+//     notice until the cloud transport lands).
+//   • The other agents (Cursor / Claude Desktop) still hand off to the host's
+//     AgentPort to open the external app in the vault folder.
 
-export type AgentId = "claude-code" | "codex" | "cursor" | "claude-desktop";
+export type AgentId = "claude-code" | "codex" | "grok" | "cursor" | "claude-desktop";
 
 export type AgentInfo = {
   id: AgentId;
   name: string;
   icon: ComponentType<{ className?: string }>;
+  /** Set for one that chats in the panel. */
+  chat?: ChatAgent;
   /**
    * Listed, but not yet offered: the menu shows it disabled with a "Coming
    * soon" tag. The row stays so the menu reads the same everywhere and the
@@ -38,15 +41,19 @@ export type AgentInfo = {
 // The agents shown in the menu. Same list everywhere; availability + behaviour
 // come from the active launcher.
 export const AGENTS: AgentInfo[] = [
-  { id: "claude-code", name: "Claude Code", icon: ClaudeMark },
-  { id: "codex", name: "Codex", icon: Braces },
+  { id: "claude-code", name: "Claude Code", icon: ClaudeMark, chat: "claude" },
+  { id: "codex", name: "Codex", icon: Braces, chat: "codex" },
+  { id: "grok", name: "Grok", icon: Orbit, chat: "grok" },
   { id: "cursor", name: "Cursor", icon: SquareMousePointer, comingSoon: true },
   { id: "claude-desktop", name: "Claude Desktop", icon: MessageSquare, comingSoon: true },
 ];
 
-/** Agents that render as a native in-app chat (the doc panel's Claude Code tab)
- *  rather than opening an external app — those are launched by the panel, not here. */
-const NATIVE_CHAT: ReadonlySet<AgentId> = new Set<AgentId>(["claude-code"]);
+/** Agents that render as a native in-app chat rather than opening an external
+ *  app — those are launched by the panel, not here. */
+const chatOf = (id: AgentId): ChatAgent | undefined => AGENTS.find((a) => a.id === id)?.chat;
+
+/** The mark of an agent that chats in the panel. */
+export const chatAgentIcon = (agent: ChatAgent) => AGENTS.find((a) => a.chat === agent)?.icon ?? ClaudeMark;
 
 export type AgentContext = { vaultId: string; docId?: string; docPath?: string };
 
@@ -55,8 +62,8 @@ export interface AgentLauncher {
   mode: "local" | "cloud" | "hosted";
   /** Whether this environment can open `id` (for disabling menu items). */
   available(id: AgentId): boolean;
-  /** Open an EXTERNAL agent (Codex / Cursor / Claude Desktop) in the vault folder.
-   *  Native chat (Claude Code) is opened by the doc panel, not through here. */
+  /** Open an EXTERNAL agent (Cursor / Claude Desktop) in the vault folder.
+   *  Native chat is opened by the doc panel, not through here. */
   open(id: AgentId, ctx: AgentContext): void;
 }
 
@@ -76,7 +83,7 @@ export function AgentLauncherProvider({ children }: { children: ReactNode }) {
 
   const open = useCallback(
     (id: AgentId, ctx: AgentContext) => {
-      if (NATIVE_CHAT.has(id)) return; // handled by the doc panel's Claude Code tab
+      if (chatOf(id)) return; // handled by the panel
       // External app, on a host that has one.
       if (agent) {
         void agent.open(id, ctx.vaultId, ctx.docId);
@@ -92,8 +99,13 @@ export function AgentLauncherProvider({ children }: { children: ReactNode }) {
   const launcher = useMemo<AgentLauncher>(
     () => ({
       mode: hosted ? "hosted" : agent ? "local" : "cloud",
-      // Native chat is offered everywhere; external apps only where a host opens them.
-      available: (id) => (NATIVE_CHAT.has(id) ? true : agent !== null),
+      // Claude's chat is offered everywhere; Codex and Grok where the host runs
+      // them, and external apps where it opens them.
+      available: (id) => {
+        const chat = chatOf(id);
+        if (chat) return chat === "claude" || !!agent?.installed;
+        return agent !== null;
+      },
       open,
     }),
     [agent, hosted, open]

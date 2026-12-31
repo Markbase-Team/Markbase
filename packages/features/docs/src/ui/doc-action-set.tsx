@@ -18,6 +18,7 @@ import { downloadMarkdown } from "./download-doc";
 import { useEmbedMode } from "./embed-mode";
 import { useConnectedAgents } from "@markbase/ui/agents";
 import { AGENTS, useAgentLauncher } from "./agent-launcher";
+import { chooseChatAgent } from "./chat-agent";
 import { requestConnect, useInTour } from "./onboarding-flow";
 import { PublishDialog, publishLabel, usePublish } from "./publish-button";
 import { useDocFetch } from "./doc-client";
@@ -224,11 +225,11 @@ export function AgentMenu({
           <DropdownMenuItem
             key={a.id}
             disabled={a.comingSoon || !launcher.available(a.id)}
-            onSelect={() =>
-              a.id === "claude-code"
-                ? onOpenAgentPanel?.()
-                : launcher.open(a.id, { vaultId, docId: docId ?? undefined, docPath: docPath ?? undefined })
-            }
+            onSelect={() => {
+              if (!a.chat) return launcher.open(a.id, { vaultId, docId: docId ?? undefined, docPath: docPath ?? undefined });
+              chooseChatAgent(a.chat, vaultId);
+              onOpenAgentPanel?.();
+            }}
           >
             <a.icon className="size-4" />
             {a.name}

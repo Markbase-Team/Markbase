@@ -1,6 +1,6 @@
 // @markbase/agent — a provider-neutral runtime for embedding coding agents
-// as a native chat. Both providers (claude now, codex later) normalize their
-// streams to the shared StreamChunk model, so the UI never branches on provider.
+// as a native chat. Every provider (Claude, Codex, Grok) normalizes its
+// stream to the shared StreamChunk model, so the UI never branches on provider.
 //
 // Portions ported from Claudian (https://github.com/YishenTu/claudian), MIT —
 // see NOTICE. This first slice is the Claude message model: SDK message → chunks.
@@ -39,5 +39,7 @@ export { openClaudeSession } from "./providers/claude/runtime/claudeSession";
 export type {
   ClaudeSession,
   ClaudeSessionParams,
-  SessionEvent,
 } from "./providers/claude/runtime/claudeSession";
+export type { AgentSession, AgentSessionParams, SessionEvent } from "./core/session";
+export { CHAT_AGENTS, CHAT_AGENT_NAMES, isChatAgent, type AgentReadiness, type ChatAgent, type InstalledAgent } from "./core/agents";
+export { INSTALLED_AGENTS, agentReadiness } from "./installed-agents";

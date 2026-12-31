@@ -1,3 +1,5 @@
+import { CHAT_AGENT_NAMES, type ChatAgent } from "./agents";
+
 /**
  * Turn a failure into something worth reading.
  *
@@ -32,21 +34,23 @@ export interface Explained {
 const has = (text: string, ...needles: string[]): boolean =>
   needles.some((n) => text.includes(n));
 
-export function explainFailure(raw: string): Explained {
+/** `agent` is whose failure it is: the same words come from each of them. */
+export function explainFailure(raw: string, agent: ChatAgent = "claude"): Explained {
   const text = raw.toLowerCase();
+  const name = CHAT_AGENT_NAMES[agent];
 
   // Ours, from the exit watcher — the CLI died without ending the run.
-  if (has(text, "claude cli exited")) {
+  if (has(text, "cli exited (")) {
     return {
-      title: "Claude stopped unexpectedly",
-      hint: "The local Claude process ended mid-answer. Send the message again to start a new one.",
+      title: `${name} stopped unexpectedly`,
+      hint: `The local ${name} process ended mid-answer. Send the message again to start a new one.`,
       retryable: true,
     };
   }
 
   if (has(text, "credit balance is too low", "credits_required")) {
     return {
-      title: "This Claude account is out of credit",
+      title: `This ${name} account is out of credit`,
       hint: "Top it up, or sign in as an account that has some.",
       retryable: false,
     };
@@ -54,10 +58,10 @@ export function explainFailure(raw: string): Explained {
 
   // Before the generic 4xx check: these are 401/403 and they are NOT retryable,
   // which is the whole reason to separate them.
-  if (has(text, "failed to authenticate", "request not allowed", "api error: 401", "api error: 403", "unauthorized")) {
+  if (has(text, "failed to authenticate", "request not allowed", "api error: 401", "api error: 403", "unauthorized", "authentication required")) {
     return {
-      title: "Claude isn't signed in on this machine",
-      hint: "Run `claude` in a terminal and sign in, then try again.",
+      title: `${name} isn't signed in on this machine`,
+      hint: `Run \`${agent}\` in a terminal and sign in, then try again.`,
       retryable: false,
     };
   }
@@ -90,7 +94,7 @@ export function explainFailure(raw: string): Explained {
     )
   ) {
     return {
-      title: "Couldn't reach Claude",
+      title: `Couldn't reach ${name}`,
       hint: "The connection dropped before an answer came back. Check the network, then send it again.",
       retryable: true,
     };
@@ -100,7 +104,7 @@ export function explainFailure(raw: string): Explained {
   // the `server_error` / `overloaded_error` family.
   if (has(text, "server_error", "overloaded", "api error: 5", "internal server error", "service unavailable", "bad gateway")) {
     return {
-      title: "Claude is having trouble right now",
+      title: `${name} is having trouble right now`,
       hint: "The API returned an error of its own. Nothing is wrong on this machine — try again in a moment.",
       retryable: true,
     };
@@ -110,7 +114,7 @@ export function explainFailure(raw: string): Explained {
   // the same thing again will be refused the same way.
   if (has(text, "api error: 4")) {
     return {
-      title: "Claude refused the request",
+      title: `${name} refused the request`,
       hint: null,
       retryable: false,
     };

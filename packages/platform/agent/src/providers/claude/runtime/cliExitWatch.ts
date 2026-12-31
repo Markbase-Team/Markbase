@@ -57,6 +57,11 @@ export function describeExit({ code, signal }: ChildExit): string {
   return `exit code ${code}`;
 }
 
+/** What a dead CLI is reported as; core/explain.ts reads it back. */
+export function exitedWithoutEnding(agent: string, info: ChildExit): string {
+  return `The ${agent} CLI exited (${describeExit(info)}) without ending the run.`;
+}
+
 export function watchForEarlyExit(options: {
   /**
    * Whether the user asked for this. Aborting kills the CLI, so abort produces
@@ -87,7 +92,7 @@ export function watchForEarlyExit(options: {
         if (done || options.aborted()) return;
         reject?.(
           new CliExitedError(
-            `The Claude CLI exited (${describeExit(info)}) without ending the run.`,
+            exitedWithoutEnding("Claude", info),
             info
           )
         );
