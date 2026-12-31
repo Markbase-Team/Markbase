@@ -21,3 +21,4 @@ export {
   type TabMenuPort,
   type VaultsPort,
 } from "./ports";
+export { hostedAgentPort } from "./hosted-agent-port";

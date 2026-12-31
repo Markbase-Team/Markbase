@@ -30,11 +30,13 @@ import { DocNoAccess } from "./[id]/no-access";
 import { useDocsStore, seedLocalWorkspace, type WorkspaceEntry } from "./docs-store";
 import { readLocalDoc } from "./vault-index-client";
 import { docCrdtPool } from "./doc-crdt-pool";
-import { useDocsPorts } from "./ports";
+import { HOSTED_AGENT_OWNER } from "@markbase/shared/docs";
+import { useIsMobile } from "@markbase/ui/use-mobile";
+import { agentTitle, useDocsPorts } from "./ports";
 import { DEFAULT_PANEL_WIDTH, savedPanelWidth, startPanelDrag } from "./panel-width";
 import { useClientValue } from "./client-value";
 import { AgentPanel } from "./agent-panel";
-import { FirstAsk, FirstChangeInView, FirstDraft } from "./first-ask";
+import { FirstAsk, FirstChangeInView, FirstDraft, FirstFailed } from "./first-ask";
 import { askForDocument, dropFirstDocument, fileTitle, useFirstDocument } from "./first-document";
 import { CONNECTIONS_TAB, DEVELOPER_TAB, specialTitle, WEBHOOKS_TAB } from "./special-tabs";
 import { ConnectionsTab } from "./connections-tab";
@@ -86,6 +88,7 @@ export function DocsWorkspace({
   vaultId,
   onOpenWikiLink,
   firstAsk = null,
+  onEmptyPage,
 }: {
   tabs: DocTab[];
   activeTabId: string | null;
@@ -116,10 +119,14 @@ export function DocsWorkspace({
   /** Follow a `[[wiki-link]]`: resolve to a vault doc and open it — here, or in a new tab. */
   onOpenWikiLink?: OpenWikiLink;
   /** A new account's first screen, while it is up: the blank canvas asks what they are working on. */
-  firstAsk?: { onAsked: () => void; onEmptyPage: () => void } | null;
+  firstAsk?: { onAsked: () => void } | null;
+  /** Start a document of their own instead of the one an agent would write. */
+  onEmptyPage: () => void;
 }) {
   const store = useDocsStore();
   const ports = useDocsPorts();
+  // Beside a document on a phone there is no room for a conversation: it goes below.
+  const narrow = useIsMobile();
   const entry = activeId ? store.get(activeId) : undefined;
 
   // The right column (analytics/comments/history) and its active tab persist across
@@ -220,6 +227,7 @@ export function DocsWorkspace({
   // The first document, as the agent writes it: on the canvas until it is a
   // document of its own, and over that one until its text is there.
   const drafting = useFirstDocument((d) => d !== null && d.vaultId === vaultId && d.docId === null);
+  const draftFailed = useFirstDocument((d) => !!d?.failed);
   const draftTitle = useFirstDocument((d) => (d?.path ? fileTitle(d.path) : null));
   /** With no tab open, the draft shows as the one it will be. */
   const ownTab = drafting && tabs.length === 0;
@@ -227,12 +235,12 @@ export function DocsWorkspace({
   const askFirst = useCallback(
     (prompt: string) => {
       if (!vaultId || !firstAsk) return;
-      askForDocument(vaultId, prompt, userName);
+      askForDocument(vaultId, prompt, ports.agent?.hosted ? HOSTED_AGENT_OWNER : userName);
       setPanelTab("claude");
       setPanelOpen(true);
       firstAsk.onAsked();
     },
-    [vaultId, firstAsk, userName]
+    [vaultId, firstAsk, userName, ports.agent]
   );
   // The column's left edge is a resize handle, like the document panel's.
   const startAgentResize = useCallback(
@@ -266,23 +274,23 @@ export function DocsWorkspace({
   const agentColumn = agentOpen && agentVault ? (
     <div
       ref={agentColRef}
-      className="relative mr-4 flex min-h-0 shrink-0 flex-col border-l pt-3 pb-3"
-      style={{ width: `var(--doc-panel-w, ${panelWidth}px)` }}
+      className={cn("relative flex min-h-0 shrink-0 flex-col", narrow ? "h-[45%] border-t" : "mr-4 border-l pt-3 pb-3")}
+      style={narrow ? undefined : { width: `var(--doc-panel-w, ${panelWidth}px)` }}
     >
-      <div
+      {!narrow && <div
         onPointerDown={startAgentResize}
         role="separator"
         aria-orientation="vertical"
         aria-label="Resize panel"
         className="absolute inset-y-0 left-0 z-20 w-2 -translate-x-1/2 cursor-col-resize transition-colors hover:bg-foreground/15"
-      />
+      />}
       <AgentPanel
         key={agentVault}
         embedded
         vaultId={agentVault}
         docId={activeId ?? undefined}
         docPath={data?.path ?? undefined}
-        agentName="Claude Code"
+        agentName={agentTitle(ports.agent)}
         selection={agentSel && agentSel.docId === activeId ? agentSel.sel : null}
         onOpenFile={onOpenWikiLink ? openAgentFile : undefined}
       />
@@ -372,7 +380,7 @@ export function DocsWorkspace({
         {activeId && cap && (
           <ShareDialog docId={activeId} capability={cap} open={shareOpen} onOpenChange={setShareOpen} />
         )}
-        <div className="flex min-h-0 flex-1">
+        <div className={cn("flex min-h-0 flex-1", narrow && "flex-col")}>
           {activeId ? (
             // Keep-alive stack: one mounted slot per recently-viewed doc, the
             // active one shown, the rest display:none. Switching between them is a
@@ -411,10 +419,19 @@ export function DocsWorkspace({
             <WebhooksTab vaultId={vaultId ?? null} />
           ) : special === DEVELOPER_TAB ? (
             <DeveloperTab vaultId={vaultId ?? null} />
+          ) : drafting && draftFailed ? (
+            <FirstFailed onEmptyPage={onEmptyPage} />
           ) : drafting ? (
             <FirstDraft userName={userName} isDesktop={isDesktop} />
           ) : firstAsk && vaultId ? (
-            <FirstAsk onAsk={askFirst} onEmptyPage={firstAsk.onEmptyPage} />
+            <FirstAsk
+              vaultId={vaultId}
+              onAsk={askFirst}
+              onEmptyPage={() => {
+                firstAsk.onAsked();
+                onEmptyPage();
+              }}
+            />
           ) : (
             // No document in this tab (a blank tab, or no tabs): an empty canvas.
             <div className="grid min-h-0 min-w-0 flex-1 place-items-center text-sm text-muted-foreground">

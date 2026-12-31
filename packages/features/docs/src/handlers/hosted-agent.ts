@@ -61,7 +61,7 @@ const REFUSED: Record<Extract<HostedStart, { refused: string }>["refused"], { er
 };
 
 /** The events as lines, for whoever reads them, for as long as they do. */
-function linesOf(events: ReadableStream<HostedEvent>): Response {
+function asLines(events: ReadableStream<HostedEvent>): Response {
   const encoder = new TextEncoder();
   const lines = events.pipeThrough(new TransformStream<HostedEvent, Uint8Array>({ transform: (event, out) => out.enqueue(encoder.encode(`${JSON.stringify(event)}\n`)) }));
   // no-transform: nothing on the way may gather it up to compress it.
@@ -96,7 +96,7 @@ export const askClaudeEndpoint = endpoint({
   }
   const open = doc ? await hostedDoc({ userId, vaultId: id }, doc) : null;
   const started = await askHostedAgent({ userId, vaultId: id, chatId: chat, message, prompt, ...(open && { doc: open }), toolsUrl: `${instanceUrlOf(req.headers)}/api/v1/claude/tools` });
-  if (!("refused" in started)) return linesOf(started.events);
+  if (!("refused" in started)) return asLines(started.events);
   const { error, status } = REFUSED[started.refused];
   const allowance = await hostedAllowance(userId);
   return json({ error, ...(allowance && { allowance }) } satisfies HostedRefusal, status);

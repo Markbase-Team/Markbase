@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import "./setup";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { StreamChunk } from "@markbase/agent";
+import type { HostedAllowance } from "@markbase/shared/docs";
 import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 import type { AgentPort } from "../../src/ui/ports";
 import { fakeSignIn, withPorts } from "./fakes";
@@ -11,7 +12,7 @@ import { fakeSignIn, withPorts } from "./fakes";
 
 const track = vi.fn();
 vi.mock("../../src/funnels", () => ({ docsFunnel: { track: (...a: [string, string, object?]) => track(...a) } }));
-const { FirstAsk, FirstChangeInView, FirstDraft } = await import("../../src/ui/first-ask");
+const { FirstAsk, FirstChangeInView, FirstDraft, FirstFailed } = await import("../../src/ui/first-ask");
 const { AgentChatDock } = await import("../../src/ui/agent-chat-dock");
 const { askForDocument, dropFirstDocument, firstDocumentOpened } = await import("../../src/ui/first-document");
 
@@ -23,7 +24,7 @@ beforeEach(() => {
   dropFirstDocument();
 });
 
-type Start = (id: string, arg: { prompt: string }) => Promise<{ ok: boolean; error?: string }>;
+type Start = (id: string, arg: { prompt: string; message: string; resume?: string }) => Promise<{ ok: boolean; error?: string }>;
 function agentPort(loggedIn: boolean, start = vi.fn<Start>(async () => ({ ok: true }))) {
   const signIn = fakeSignIn(loggedIn);
   let chunk: (c: StreamChunk) => void = () => {};
@@ -46,7 +47,7 @@ const type = (text: string) => fireEvent.change(screen.getByRole("textbox"), { t
 it("signed in: asks at once, with nothing to choose or connect", async () => {
   const { agent } = agentPort(true);
   const onAsk = vi.fn();
-  render(withPorts({ agent }, <FirstAsk onAsk={onAsk} onEmptyPage={() => {}} />));
+  render(withPorts({ agent }, <FirstAsk vaultId="v" onAsk={onAsk} onEmptyPage={() => {}} />));
   await screen.findByText("Claude is signed in on this Mac");
   fireEvent.click(screen.getByText("Plan a launch"));
   fireEvent.click(screen.getByRole("button", { name: "Ask Claude" }));
@@ -56,7 +57,7 @@ it("signed in: asks at once, with nothing to choose or connect", async () => {
 it("signed out: the sign-in opens, and what they asked goes on by itself after it", async () => {
   const { agent, signIn } = agentPort(false);
   const onAsk = vi.fn();
-  render(withPorts({ agent }, <FirstAsk onAsk={onAsk} onEmptyPage={() => {}} />));
+  render(withPorts({ agent }, <FirstAsk vaultId="v" onAsk={onAsk} onEmptyPage={() => {}} />));
   await screen.findByText(/You sign in to Claude once/);
   type("A spec");
   fireEvent.click(screen.getByRole("button", { name: "Ask Claude" }));
@@ -70,7 +71,7 @@ it("signed out: the sign-in opens, and what they asked goes on by itself after i
 it("given up on, the sign-in sends nothing when they sign in some other way later", async () => {
   const { agent, signIn } = agentPort(false);
   const onAsk = vi.fn();
-  render(withPorts({ agent }, <FirstAsk onAsk={onAsk} onEmptyPage={() => {}} />));
+  render(withPorts({ agent }, <FirstAsk vaultId="v" onAsk={onAsk} onEmptyPage={() => {}} />));
   await screen.findByText(/You sign in to Claude once/);
   type("A spec");
   fireEvent.click(screen.getByRole("button", { name: "Ask Claude" }));
@@ -162,4 +163,53 @@ it("brings the first change into view, once, and only when it is off the screen"
   await frames();
   expect(scrolled).not.toHaveBeenCalled();
   page.remove();
+});
+
+/** Markbase's own agent: the same port, with what the account has of it. */
+const hostedOf = (agent: AgentPort, allowance: HostedAllowance): AgentPort => ({ ...agent, hosted: { current: () => allowance, onChange: () => () => {}, read: async () => {} } });
+
+it("on the website it says what is free, and counts what was used when it offers an agent of their own", async () => {
+  const { agent: local, start, say, finish } = agentPort(true);
+  const agent = hostedOf(local, { used: 2, limit: 10, closed: null });
+  const ask = render(withPorts({ agent }, <FirstAsk vaultId="v1" onAsk={() => {}} onEmptyPage={() => {}} />));
+  expect(screen.getByText("8 free requests with Markbase's Claude")).toBeTruthy();
+  expect(screen.queryByText(/on this Mac/)).toBeNull();
+  ask.unmount();
+
+  askForDocument("v1", "Plan a launch", "Markbase");
+  render(withPorts({ agent }, <AgentChatDock vaultId="v1" agentName="Markbase's Claude" />));
+  await waitFor(() => expect(start).toHaveBeenCalledTimes(1));
+  expect(start.mock.calls[0][1]).toMatchObject({ message: "Plan a launch" });
+  say({ type: "session", sessionId: "c1" }, { type: "tool_use", id: "t", name: "Write", input: { file_path: "Launch plan.md", content: "# Plan" } }, { type: "tool_result", id: "t", content: "" });
+  finish();
+  act(() => firstDocumentOpened("d1"));
+  fireEvent.click(await screen.findByText("Make it shorter"));
+  await waitFor(() => expect(start).toHaveBeenCalledTimes(2));
+  // The same conversation goes on.
+  expect(start.mock.calls[1][1]).toMatchObject({ resume: "c1" });
+  finish();
+  expect(await screen.findByText(/^2 of 10 free requests used/)).toBeTruthy();
+});
+
+it("with no requests left, the first screen and the panel offer to connect an agent instead", async () => {
+  const agent = hostedOf(agentPort(true).agent, { used: 10, limit: 10, closed: "used" });
+  render(withPorts({ agent }, <><FirstAsk vaultId="v1" onAsk={() => {}} onEmptyPage={() => {}} /><AgentChatDock vaultId="v1" agentName="Markbase's Claude" /></>));
+  expect(await screen.findAllByRole("button", { name: "Connect an agent" })).toHaveLength(2);
+  expect(screen.queryByRole("textbox")).toBeNull();
+  expect(screen.getByRole("button", { name: "Start with an empty page" })).toBeTruthy();
+});
+
+it("a first document that could not be written keeps what they asked, to try again", async () => {
+  const { agent, start } = agentPort(true, vi.fn<Start>(async () => ({ ok: false, error: "It is down." })));
+  const onEmptyPage = vi.fn();
+  askForDocument("v1", "Plan a launch", "Ada");
+  render(withPorts({ agent }, <><FirstFailed onEmptyPage={onEmptyPage} /><AgentChatDock vaultId="v1" agentName="Claude Code" /></>));
+  await waitFor(() => expect(within(screen.getByTestId("first-failed")).getByText("It is down.")).toBeTruthy());
+  const canvas = within(screen.getByTestId("first-failed"));
+  expect(canvas.getByText("Plan a launch")).toBeTruthy();
+  fireEvent.click(canvas.getByRole("button", { name: "Try again" }));
+  await waitFor(() => expect(start).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(canvas.getByText("It is down.")).toBeTruthy());
+  fireEvent.click(canvas.getByRole("button", { name: "Start with an empty page" }));
+  expect(onEmptyPage).toHaveBeenCalled();
 });

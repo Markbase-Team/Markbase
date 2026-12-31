@@ -1,5 +1,6 @@
 "use client";
 
+import { HOSTED_AGENT_NAME } from "@markbase/shared/docs";
 import { useState } from "react";
 import { Bot, ChevronDown, Download, Plug, Globe, MoreHorizontal, Share2 } from "lucide-react";
 import { docJsonToMarkdown, combineTabMarkdown, docFileSlug, getMarkdown, INDEX_PATH } from "@markbase/shared/docs";
@@ -187,6 +188,13 @@ export function AgentMenu({
           requestConnect();
         }}
       >
+        <Bot className="size-4" />
+      </button>
+    );
+  }
+  if (launcher.mode === "hosted") {
+    return (
+      <button type="button" aria-label="Open in agent" title={`Ask ${HOSTED_AGENT_NAME}`} className={agentButton(active)} onClick={onOpenAgentPanel}>
         <Bot className="size-4" />
       </button>
     );

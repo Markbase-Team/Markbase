@@ -20,8 +20,12 @@ export interface FirstDocument {
   owner: string;
   /** When, which tells one ask from the next. */
   askedAt: number;
+  /** What they asked. */
+  asked: string;
   /** What to send, until the agent panel has taken it. */
   prompt: string | null;
+  /** Why there is no document: the canvas says so, with what they asked. */
+  failed: string | null;
   step: FirstDocumentStep;
   /** The file being written, once its name is known. */
   path: string | null;
@@ -86,7 +90,7 @@ function set(next: FirstDocument | null): void {
 
 /** Asked for: the agent panel sends it. */
 export function askForDocument(vaultId: string, prompt: string, owner: string): void {
-  set({ vaultId, owner, askedAt: Date.now(), prompt, step: "reading", path: null, text: "", toolId: null, docId: null, answered: false });
+  set({ vaultId, owner, askedAt: Date.now(), asked: prompt, prompt, failed: null, step: "reading", path: null, text: "", toolId: null, docId: null, answered: false });
 }
 
 /** The agent panel takes the ask, once. */
@@ -102,10 +106,11 @@ export function firstDocumentChunk(chunk: StreamChunk): void {
   if (state && !state.answered) set(followDocument(state, chunk));
 }
 
-/** The answer is over. Nothing written: there is nothing to wait for. */
-export function firstDocumentAnswered(): void {
+/** The answer is over. Nothing written: there is nothing to wait for, unless it `failed`, which they can try again. */
+export function firstDocumentAnswered(failed: string | null = null): void {
   if (!state || state.answered) return;
-  set(state.step === "saving" ? { ...state, answered: true } : null);
+  if (state.step === "saving") set({ ...state, answered: true });
+  else set(failed === null ? null : { ...state, answered: true, failed, prompt: null });
 }
 
 /** Its document is on the page. */

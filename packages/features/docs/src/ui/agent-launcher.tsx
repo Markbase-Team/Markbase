@@ -10,7 +10,7 @@ import {
 } from "react";
 import { Braces, MessageSquare, SquareMousePointer } from "lucide-react";
 import { ClaudeMark } from "./claude-mark";
-import { useDocsPorts } from "./ports";
+import { localAgent, useDocsPorts } from "./ports";
 
 // "Open in agent" — one interface, two implementations. The UI (DocActionSet)
 // only ever calls `AgentLauncher.open()`; it never branches on desktop vs web.
@@ -51,8 +51,8 @@ const NATIVE_CHAT: ReadonlySet<AgentId> = new Set<AgentId>(["claude-code"]);
 export type AgentContext = { vaultId: string; docId?: string; docPath?: string };
 
 export interface AgentLauncher {
-  /** How this environment opens agents — for a hint in the menu header. */
-  mode: "local" | "cloud";
+  /** How this environment opens agents — for a hint in the menu header. "hosted": Markbase's own answers in the panel, and there is nothing else to open. */
+  mode: "local" | "cloud" | "hosted";
   /** Whether this environment can open `id` (for disabling menu items). */
   available(id: AgentId): boolean;
   /** Open an EXTERNAL agent (Codex / Cursor / Claude Desktop) in the vault folder.
@@ -70,7 +70,9 @@ export function useAgentLauncher(): AgentLauncher | null {
 export function AgentLauncherProvider({ children }: { children: ReactNode }) {
   // A host with an agent port can open agents in the vault's folder; a browser
   // (no port) cannot, and that is the whole local/cloud distinction here.
-  const { agent } = useDocsPorts();
+  const ports = useDocsPorts();
+  const agent = localAgent(ports.agent);
+  const hosted = !!ports.agent?.hosted;
 
   const open = useCallback(
     (id: AgentId, ctx: AgentContext) => {
@@ -89,12 +91,12 @@ export function AgentLauncherProvider({ children }: { children: ReactNode }) {
 
   const launcher = useMemo<AgentLauncher>(
     () => ({
-      mode: agent ? "local" : "cloud",
+      mode: hosted ? "hosted" : agent ? "local" : "cloud",
       // Native chat is offered everywhere; external apps only where a host opens them.
       available: (id) => (NATIVE_CHAT.has(id) ? true : agent !== null),
       open,
     }),
-    [agent, open]
+    [agent, hosted, open]
   );
 
   return <Ctx.Provider value={launcher}>{children}</Ctx.Provider>;

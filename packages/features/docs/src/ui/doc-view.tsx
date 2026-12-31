@@ -2,7 +2,7 @@
 
 import { api } from "@markbase/shared/api-client";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { useDocsPorts } from "./ports";
+import { agentTitle, useDocsPorts } from "./ports";
 import { CachedCopyBadge, useCachedCopy } from "./use-cached-copy";
 import { Activity, ChartColumn, ChevronDown, ChevronUp, Code2, Eye, MessageSquare, Radio, Search, X } from "lucide-react";
 import { ClaudeMark } from "./claude-mark";
@@ -157,6 +157,7 @@ export function DocView({
   /** Keep the end in view as the text grows, unless the reader scrolls up: a document being written from nothing. */
   follow?: boolean;
 }) {
+  const ports = useDocsPorts();
   // The agent chat's file links: ⌘/Ctrl-click opens them in a new tab.
   const openAgentFile = useCallback(
     (path: string, opts?: { newTab: boolean }) =>
@@ -696,7 +697,7 @@ export function DocView({
                     <TabButton
                       active={panelTab === "claude"}
                       onClick={() => onPanelTabChange("claude")}
-                      label="Claude Code"
+                      label={agentTitle(ports.agent)}
                     >
                       <ClaudeMark className="size-4" />
                     </TabButton>
@@ -713,7 +714,7 @@ export function DocView({
                     vaultId={vaultId}
                     docId={docId}
                     docPath={docPath ?? undefined}
-                    agentName="Claude Code"
+                    agentName={agentTitle(ports.agent)}
                     selection={panelSelection}
                     onOpenFile={onOpenWikiLink ? openAgentFile : undefined}
                   />
