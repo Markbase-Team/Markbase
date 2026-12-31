@@ -6,7 +6,8 @@ import { BOSS_TYPES, SHOWN_IN_PICTURE, bossNumbers, bossReasons, readBoss } from
 import { instanceUrl } from "@/lib/instance-url";
 
 // The badge a link describes, as a picture with its own numbers on it: 1200×630
-// for the preview X and LinkedIn show, 1080×1350 (shape=post) to save and post.
+// for the preview X and LinkedIn show, 1080×1350 (shape=post) to save and post,
+// and 1080×1920 (shape=story) for an Instagram Story.
 // It takes the same parameters as /boss and draws nothing that page would not.
 
 const LIME = "#e5ff6e"; // The theme's --primary, which a picture cannot read.
@@ -22,7 +23,8 @@ export async function GET(request: Request) {
   const params = Object.fromEntries(new URL(request.url).searchParams);
   const result = readBoss(params);
   if (!result) return new Response("No such badge", { status: 404 });
-  const post = params.shape === "post";
+  const story = params.shape === "story";
+  const post = story || params.shape === "post";
   const [regular, bold, logo] = await Promise.all([font(400), font(800), readFile(join(process.cwd(), "public/markbase-logo.png"))]);
 
   const boss = BOSS_TYPES[result.type];
@@ -79,9 +81,11 @@ export async function GET(request: Request) {
 
   return new ImageResponse(
     (
-      <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", background: PINK, color: INK, fontFamily: "Gabarito", position: "relative" }}>
-        {post && <div style={{ position: "absolute", top: 0, left: 512, width: 56, height: 80, background: LIME, borderLeft: `4px solid ${INK}`, borderRight: `4px solid ${INK}` }} />}
-        <div style={{ display: "flex", flexDirection: post ? "column" : "row", width: post ? 940 : 1110, height: post ? 1200 : 540, marginTop: post ? 50 : 0, background: PAPER, borderRadius: 44, overflow: "hidden", boxShadow: "0 18px 0 #c95687" }}>
+      // A Story covers its top 250 and bottom 320 pixels with its own buttons, so
+      // the badge stands between them, with room under it for a link sticker.
+      <div style={{ width: "100%", height: "100%", display: "flex", alignItems: story ? "flex-start" : "center", justifyContent: "center", paddingTop: story ? 268 : 0, background: PINK, color: INK, fontFamily: "Gabarito", position: "relative" }}>
+        {post && <div style={{ position: "absolute", top: 0, left: 512, width: 56, height: story ? 250 : 80, background: LIME, borderLeft: `4px solid ${INK}`, borderRight: `4px solid ${INK}` }} />}
+        <div style={{ display: "flex", flexDirection: post ? "column" : "row", width: post ? 940 : 1110, height: post ? 1200 : 540, marginTop: story ? 0 : post ? 50 : 0, background: PAPER, borderRadius: 44, overflow: "hidden", boxShadow: "0 18px 0 #c95687" }}>
           {post && <div style={{ display: "flex", justifyContent: "center", padding: "22px 0 18px" }}><div style={{ width: 170, height: 28, borderRadius: 14, background: PINK }} /></div>}
           {post && <div style={{ display: "flex", justifyContent: "center", paddingBottom: 22 }}>{question}</div>}
           {portrait}
@@ -91,7 +95,7 @@ export async function GET(request: Request) {
     ),
     {
       width: post ? 1080 : 1200,
-      height: post ? 1350 : 630,
+      height: story ? 1920 : post ? 1350 : 630,
       fonts: [
         { name: "Gabarito", data: regular, weight: 400 },
         { name: "Gabarito", data: bold, weight: 800 },

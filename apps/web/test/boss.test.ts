@@ -45,6 +45,7 @@ it("the short line sends an AI to the prompt", () => {
 it("shows only the achievements that were counted, and none as zero", () => {
   const result = readBoss({ type: "dream", sessions: "1240", prs: "96", agents: "about 5" })!;
   expect(bossNumbers(result).map((n) => `${n.value} ${n.label}`)).toEqual(["1,240 chats", "96 pull requests"]);
+  expect(bossImage(result, "story")).toMatch(/&shape=story$/);
   expect(bossImage(result, "post")).toBe("/boss/image?type=dream&sessions=1240&prs=96&shape=post");
 });
 

@@ -37,6 +37,7 @@
 .bar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
 .small{font-size:15px;padding:8px 13px}
 .first{margin-top:30px}
+.actions .hint{font-size:15px;font-weight:400}
 .actions .line{flex-basis:100%;margin:0}
 .steps{margin:0 0 6px;padding-left:22px;list-style:decimal;display:grid;gap:6px}
 .main .line{background:var(--paper);border-radius:12px;padding:10px 14px;font-weight:600;overflow-wrap:anywhere}

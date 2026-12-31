@@ -157,8 +157,8 @@ export function bossLongPath(result: BossResult): string {
   return `/boss?${query.toString().replaceAll("%2C", ",")}`;
 }
 
-/** The badge as a picture: a wide card for link previews, or a tall one to save and post. */
-export const bossImage = (result: BossResult, shape: "card" | "post") => `${bossLongPath(result).replace("?", "/image?")}&shape=${shape}`;
+/** The badge as a picture: a wide card for link previews, a tall one for a feed, or one that fills a Story. */
+export const bossImage = (result: BossResult, shape: "card" | "post" | "story") => `${bossLongPath(result).replace("?", "/image?")}&shape=${shape}`;
 
 const choices = (list: Record<string, string>) =>
   Object.entries(list).map(([key, words]) => `${key} (${words})`).join(", ");

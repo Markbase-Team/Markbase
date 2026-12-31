@@ -67,9 +67,11 @@ export async function BossView({ shared }: { shared: BossResult | null }) {
               <span>Is this you? Markbase made this link for your badge:</span>
               <p className={styles.line}>{link.replace(/^https?:\/\//, "")}</p>
               <Copy text={link} className={styles.button}>Copy my link</Copy>
-              <a className={styles.button} href={bossImage(result, "post")} download={`${boss.name}.png`}>Save picture</a>
               <a className={styles.button} target="_blank" rel="noopener noreferrer" href={`https://x.com/intent/post?${new URLSearchParams({ text: post, url: link })}`}>Post on X</a>
               <a className={styles.button} target="_blank" rel="noopener noreferrer" href={`https://www.linkedin.com/sharing/share-offsite/?${new URLSearchParams({ url: link })}`}>LinkedIn</a>
+              <a className={styles.button} href={bossImage(result, "post")} download={`${boss.name}.png`}>Save picture</a>
+              <a className={styles.button} href={bossImage(result, "story")} download={`${boss.name} Story.png`}>Save for Story</a>
+              <span className={styles.hint}>In a Story, add your link as a sticker under the badge.</span>
             </div>
           ) : (
             <p className={styles.note}>This one is a sample. Yours comes from your AI.</p>
