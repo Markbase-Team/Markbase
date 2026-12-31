@@ -10,7 +10,7 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { asTyped } from "../core/turns";
+import { askedBlocks } from "../core/files";
 import type { ChatBlock, ChatTurn } from "./types";
 
 /** A content block as it appears inside a transcript message. */
@@ -28,6 +28,8 @@ interface RawBlock {
 
 /** One line of the .jsonl (only the fields we read). */
 interface TranscriptLine {
+  /** Written by the CLI, not the person: where it keeps the pictures of the message before. */
+  isMeta?: boolean;
   type?: string;
   isSidechain?: boolean;
   message?: { role?: string; content?: string | RawBlock[] };
@@ -100,11 +102,11 @@ export function parseTranscript(raw: string): ChatTurn[] {
     if (entry.type === "user" && content !== undefined) {
       const blocks: ChatBlock[] = [];
       if (typeof content === "string") {
-        if (content.trim()) blocks.push({ kind: "text", text: asTyped(content) });
+        if (content.trim() && !entry.isMeta) blocks.push(...askedBlocks(content));
       } else {
         for (const c of content) {
-          if (c.type === "text" && c.text && c.text.trim()) {
-            blocks.push({ kind: "text", text: asTyped(c.text) });
+          if (c.type === "text" && c.text?.trim() && !entry.isMeta) {
+            blocks.push(...askedBlocks(c.text));
           } else if (c.type === "tool_result" && c.tool_use_id) {
             const tool = toolById.get(c.tool_use_id);
             if (tool) {

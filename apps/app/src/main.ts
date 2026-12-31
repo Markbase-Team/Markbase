@@ -163,6 +163,7 @@ import {
   type ChatSessionMeta,
   failureIn,
 } from "@markbase/agent";
+import { keepChatFiles, type ChatFile } from "./chat-files";
 import { CONTEXT_MARK } from "@markbase/agent/core/turns";
 import type { WebContents } from "electron";
 import {
@@ -1794,6 +1795,7 @@ async function startAgentChat(
     docPath?: string;
     resume?: string;
     agent?: ChatAgent;
+    files?: ChatFile[];
   }
 ): Promise<{ ok: boolean; error?: string }> {
   const agent = arg.agent ?? "claude";
@@ -1809,6 +1811,15 @@ async function startAgentChat(
     if (!(await claudeAuthStatus()).loggedIn) return { ok: false, error: "claude-not-connected" };
   } else if (chats.get(arg.sessionId)?.agent !== agent && (await agentReadiness(agent, dir)) !== "ready") {
     return { ok: false, error: "agent-not-ready" };
+  }
+
+  // Before anything is said, so that a file that cannot be copied is a message not sent.
+  let given: Awaited<ReturnType<typeof keepChatFiles>>;
+  try {
+    given = await keepChatFiles(dir, arg.files ?? []);
+  } catch (e) {
+    logVault(`files for the agent could not be copied into ${dir}: ${e instanceof Error ? e.message : String(e)}`);
+    return { ok: false, error: "Couldn't read the files you added. Check that they are still there, and send it again." };
   }
 
   // Tell the agent where it is — otherwise "this document" and "the images" mean
@@ -1846,7 +1857,7 @@ async function startAgentChat(
 
   try {
     const session = await liveChat(wc, arg.sessionId, dir, agent, arg.resume);
-    session.send(preamble + arg.prompt);
+    session.send(preamble + given.note + arg.prompt, given.looks);
   } catch (e) {
     const error = e instanceof Error ? e.message : String(e);
     logVault(`agent session failed to open (session ${arg.sessionId}, cwd ${dir}): ${error}`);
@@ -3861,6 +3872,7 @@ app.whenReady().then(async () => {
         docPath?: string;
         resume?: string;
         agent?: ChatAgent;
+        files?: ChatFile[];
       }
     ) => startAgentChat(e.sender, arg)
   );

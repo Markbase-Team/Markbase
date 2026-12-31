@@ -66,9 +66,17 @@ export function applyChunk(turns: ChatTurn[], chunk: StreamChunk): ChatTurn[] {
 /** Where the agent is told where it is, in front of what a person typed. */
 export const CONTEXT_MARK = "[Context]";
 
-/** What the person typed, without that: their message as the panel showed it. */
-export function asTyped(message: string): string {
-  if (!message.startsWith(CONTEXT_MARK)) return message;
+/** What stands in front of a person's message, each a paragraph that opens with its mark. */
+export const FILES_MARK = "[Files]";
+
+function withoutParagraph(message: string, mark: string): string {
+  if (!message.startsWith(mark)) return message;
   const end = message.indexOf("\n\n");
   return end === -1 ? message : message.slice(end + 2);
 }
+
+/** The message from the note on its files on (./files.ts), where it has one. */
+export const withoutContext = (message: string): string => withoutParagraph(message, CONTEXT_MARK);
+
+/** What the person typed, without either: their message as the panel showed it. */
+export const asTyped = (message: string): string => withoutParagraph(withoutContext(message), FILES_MARK);

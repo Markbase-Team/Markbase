@@ -1,5 +1,6 @@
 import { callerFromHeaders } from "@markbase/shared/auth";
-import { HOSTED_MESSAGE_LIMIT, HOSTED_SAYS, type HostedEvent, type HostedRefusal } from "@markbase/shared/docs";
+import { FILE_KINDS, plainName, type FileKind } from "@markbase/agent/core/files";
+import { HOSTED_FILE_BYTES, HOSTED_FILE_TYPES, HOSTED_MESSAGE_LIMIT, HOSTED_SAYS, type HostedEvent, type HostedFile, type HostedRefusal } from "@markbase/shared/docs";
 import { isJsonObject, type Json, type JsonObject } from "@markbase/shared/json";
 import { isDesktopKey } from "@markbase/server/api-keys";
 import { instanceUrlOf } from "@markbase/server/instance-url";
@@ -68,6 +69,23 @@ function asLines(events: ReadableStream<HostedEvent>): Response {
   return new Response(lines, { headers: { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-store, no-transform", "x-accel-buffering": "no" } });
 }
 
+/** Files in one request: the stills of a few videos. */
+const MOST_FILES = 60;
+const MOST_ATTACHED = 10;
+const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
+
+/** What goes with the message, or null when it is not what the page sends. */
+function filesIn(files: Json | undefined, attached: Json | undefined): { files: HostedFile[]; attached: { name: string; kind: FileKind }[] } | null {
+  if (files === undefined && attached === undefined) return { files: [], attached: [] };
+  if (!Array.isArray(files) || !Array.isArray(attached) || files.length > MOST_FILES || attached.length > MOST_ATTACHED) return null;
+  const shown = files.flatMap((f) => (isJsonObject(f) && typeof f.mediaType === "string" && HOSTED_FILE_TYPES.includes(f.mediaType) && typeof f.data === "string" && BASE64.test(f.data) ? [{ mediaType: f.mediaType, data: f.data }] : []));
+  const named = attached.flatMap((f) => {
+    const kind = isJsonObject(f) ? FILE_KINDS.find((k) => k === f.kind) : undefined;
+    return kind && isJsonObject(f) && typeof f.name === "string" ? [{ name: plainName(f.name).slice(0, 200), kind }] : [];
+  });
+  return shown.length === files.length && named.length === attached.length ? { files: shown, attached: named } : null;
+}
+
 // POST: ask it. The answer is a stream (HostedEvent), and goes on if the page is closed.
 export const askClaudeEndpoint = endpoint({
   id: "docs_askClaude",
@@ -80,6 +98,8 @@ export const askClaudeEndpoint = endpoint({
     { name: "prompt", type: "string", description: "What the agent is told, when more goes with it." },
     { name: "chat", type: "string", description: "The conversation to go on with." },
     { name: "doc", type: "string", description: "The document open on the page." },
+    { name: "files", type: "json", description: "What the model is shown of the files that go with it: images and PDFs, as {mediaType, data} in base64." },
+    { name: "attached", type: "json", description: "Those files as the conversation shows them: {name, kind}." },
   ],
   summary: "Ask Markbase's Claude",
   humanOnly: true,
@@ -88,14 +108,17 @@ export const askClaudeEndpoint = endpoint({
   const { userId } = a.actor;
   const no = await theirVault(req, id, userId);
   if (no) return no;
-  const { message, prompt = message, chat, doc } = await bodyOf(req);
-  if (typeof message !== "string" || !message.trim() || typeof prompt !== "string") return json({ error: "message (a string) required" }, 400);
+  const { message, prompt = message, chat, doc, ...rest } = await bodyOf(req);
+  const given = filesIn(rest.files, rest.attached);
+  if (!given) return json({ error: "files must be images or PDFs, with their names in attached" }, 400);
+  if (given.files.reduce((n, f) => n + (f.data.length * 3) / 4, 0) > HOSTED_FILE_BYTES + 1024) return json({ error: `Those files are too big: they can be ${HOSTED_FILE_BYTES / (1024 * 1024)} MB together.` }, 413);
+  if (typeof message !== "string" || (!message.trim() && given.attached.length === 0) || typeof prompt !== "string") return json({ error: "message (a string) required" }, 400);
   if ((chat !== undefined && typeof chat !== "string") || (doc !== undefined && typeof doc !== "string")) return json({ error: "chat and doc must be strings" }, 400);
   if (prompt.length > HOSTED_MESSAGE_LIMIT || message.length > HOSTED_MESSAGE_LIMIT) {
     return json({ error: `That message is too long: it can be up to ${HOSTED_MESSAGE_LIMIT.toLocaleString("en-US")} characters.` }, 413);
   }
   const open = doc ? await hostedDoc({ userId, vaultId: id }, doc) : null;
-  const started = await askHostedAgent({ userId, vaultId: id, chatId: chat, message, prompt, ...(open && { doc: open }), toolsUrl: `${instanceUrlOf(req.headers)}/api/v1/claude/tools` });
+  const started = await askHostedAgent({ userId, vaultId: id, chatId: chat, message, prompt, ...given, ...(open && { doc: open }), toolsUrl: `${instanceUrlOf(req.headers)}/api/v1/claude/tools` });
   if (!("refused" in started)) return asLines(started.events);
   const { error, status } = REFUSED[started.refused];
   const allowance = await hostedAllowance(userId);

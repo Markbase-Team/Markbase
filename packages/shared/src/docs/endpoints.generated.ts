@@ -1912,6 +1912,16 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
         "name": "doc",
         "type": "string",
         "description": "The document open on the page."
+      },
+      {
+        "name": "files",
+        "type": "json",
+        "description": "What the model is shown of the files that go with it: images and PDFs, as {mediaType, data} in base64."
+      },
+      {
+        "name": "attached",
+        "type": "json",
+        "description": "Those files as the conversation shows them: {name, kind}."
       }
     ],
     "summary": "Ask Markbase's Claude",

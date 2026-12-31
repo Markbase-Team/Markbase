@@ -3,6 +3,7 @@
 // and a program that dies says so. What each says is in providers/.
 
 import { CHAT_AGENT_NAMES, type InstalledAgent } from "../core/agents";
+import type { Look } from "../core/files";
 import type { AgentSession, SessionEvent } from "../core/session";
 import type { StreamChunk } from "../core/types/chat";
 import { CliExitedError, exitedWithoutEnding } from "../providers/claude/runtime/cliExitWatch";
@@ -14,7 +15,7 @@ export interface RpcConversation {
   /** Greet the program and open the conversation (or the one to resume): its id. */
   open(): Promise<string>;
   /** Ask, and settle when the agent has finished with it. A failure is a chunk, or thrown. */
-  ask(prompt: string): Promise<void>;
+  ask(prompt: string, looks: readonly Look[]): Promise<void>;
   /** Stop what is being asked. `ask` settles as it lands. */
   stop(): Promise<void>;
 }
@@ -25,7 +26,7 @@ export function sessionOverRpc(
   conversation: (say: (chunk: StreamChunk) => void) => RpcConversation
 ): AgentSession {
   const out = new MessageQueue<SessionEvent>();
-  const prompts = new MessageQueue<string>();
+  const prompts = new MessageQueue<{ prompt: string; looks: readonly Look[] }>();
   /** Sent and not begun; and how many of those a stop has dropped. */
   let waiting = 0;
   let skip = 0;
@@ -50,14 +51,14 @@ export function sessionOverRpc(
   const run = async (): Promise<void> => {
     id = await talk.open();
     out.push({ kind: "chunk", chunk: { type: "session", sessionId: id } });
-    for await (const prompt of prompts) {
+    for await (const { prompt, looks } of prompts) {
       waiting -= 1;
       const dropped = skip > 0;
       if (dropped) skip -= 1;
       else {
         asking = true;
         try {
-          await talk.ask(prompt);
+          await talk.ask(prompt, looks);
         } catch (e) {
           if (closed || rpc.ended) return;
           say({ type: "error", content: e instanceof Error ? e.message : String(e) });
@@ -74,9 +75,9 @@ export function sessionOverRpc(
 
   let started = false;
   return {
-    send(prompt) {
+    send(prompt, looks = []) {
       waiting += 1;
-      prompts.push(prompt);
+      prompts.push({ prompt, looks });
       if (started) return;
       started = true;
       run().catch((e: unknown) => {

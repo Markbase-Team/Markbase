@@ -1,3 +1,4 @@
+import type { Look } from "./files";
 import type { StreamChunk } from "./types/chat";
 
 /** What a session reports, in order. */
@@ -11,9 +12,9 @@ export type SessionEvent =
 export interface AgentSession {
   /**
    * Queue a message. It runs when the agent reaches it, so sending during a turn
-   * is allowed and is how a follow-up is asked without waiting.
+   * is allowed and is how a follow-up is asked without waiting. `looks` are shown with it, as far as the agent can take them.
    */
-  send(prompt: string): void;
+  send(prompt: string, looks?: readonly Look[]): void;
   /** Stop the turn in flight. The session stays open for the next message. */
   interrupt(): Promise<void>;
   /** End the session, and the process with it. */

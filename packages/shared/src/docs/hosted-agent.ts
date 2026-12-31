@@ -54,8 +54,22 @@ export const HOSTED_SAYS = {
   running: `${HOSTED_AGENT_NAME} is still working on your last request. Wait for it to finish, or stop it.`,
   failed: `${HOSTED_AGENT_NAME} couldn't answer just now. Try again in a moment.`,
   declined: `${HOSTED_AGENT_NAME} can't help with that one. Try asking for something else.`,
+  heavy: "That is more than one free request can read. Try fewer or shorter files, or connect your own agent.",
   short: "That was as much as one request can do. Ask again to go on from here.",
 } as const;
+
+/** A file as the page sends it with a request. The note in the prompt says what is what. */
+export interface HostedFile {
+  mediaType: string;
+  /** Base64. */
+  data: string;
+}
+
+/** What its model can be shown. */
+export const HOSTED_FILE_TYPES: readonly string[] = ["image/jpeg", "image/png", "image/gif", "image/webp", "application/pdf"];
+
+/** All the files of a request, in bytes. The host refuses a request over 4.5 MB, and base64 adds a third. */
+export const HOSTED_FILE_BYTES = 3 * 1024 * 1024;
 
 /** The longest message it is sent, in characters. A pasted page fits; a book does not. */
 export const HOSTED_MESSAGE_LIMIT = 60_000;
