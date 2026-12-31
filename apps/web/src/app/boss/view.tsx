@@ -40,25 +40,28 @@ export async function BossView({ shared }: { shared: BossResult | null }) {
   const brag = bossNumbers(result).slice(0, 4).map((n) => `${n.value} ${n.label}`).join(", ");
   const post = `I'm ${boss.name}.${brag ? ` ${brag}.` : ""} ${QUESTION} Copy the prompt, paste it into your AI, get your own:`;
   const prompt = bossPrompt(site);
+  const openAi = (ai: (typeof CHAT_AIS)[number]) => (
+    <CopyAndOpen key={ai.name} text={prompt} href={ai.href} className={`${styles.button} ${styles.small}`}>{ai.name}</CopyAndOpen>
+  );
   return (
     <div className={`${styles.page} ${gabarito.className}`}>
       <main className={styles.main}>
         <header>
-          <Link href="/" className={styles.brand}>
-            {/* eslint-disable-next-line @next/next/no-img-element -- a small static logo */}
-            <img src="/markbase-logo.png" alt="" width={32} height={32} />
-            Markbase
-          </Link>
+          <div className={styles.bar}>
+            <Link href="/" className={styles.brand}>
+              {/* eslint-disable-next-line @next/next/no-img-element -- a small static logo */}
+              <img src="/markbase-logo.png" alt="" width={28} height={28} />
+              Markbase
+            </Link>
+            <Copy text={prompt} className={`${styles.button} ${styles.small}`}>Copy the prompt</Copy>
+          </div>
           <h1>{QUESTION}</h1>
-          <p>Copy one prompt into your AI. It tells you what you are like to work for, and what you got done together.</p>
-          <Copy text={prompt} className={`${styles.button} ${styles.go}`}>Copy the prompt</Copy>
-          <p className={styles.note}>For Claude, ChatGPT, Gemini, Grok, DeepSeek, 豆包, Cursor, or any AI you already use.</p>
         </header>
 
         <section className={styles.badge} aria-label={shared ? "Badge" : "Sample badge"}>
           <BossBadge result={result} />
           <Copy text={prompt} className={`${styles.button} ${styles.go} ${styles.first}`}>{shared ? "Get yours: copy the prompt" : "Copy the prompt"}</Copy>
-          <p className={styles.note}>Paste it into any AI. You get your own badge and link.</p>
+          <p className={styles.note}>Paste it into any AI: Claude, ChatGPT, Gemini, 豆包, Cursor. You get your own badge and link.</p>
           {shared ? (
             <div className={styles.actions}>
               <span>Is this you? Markbase made this link for your badge:</span>
@@ -82,17 +85,16 @@ export async function BossView({ shared }: { shared: BossResult | null }) {
             <li>Markbase shows your badge and gives you your own short link. Share that.</li>
           </ol>
           <h3>Tap your AI. The prompt is copied for you.</h3>
-          <div className={styles.ais}>
-            {CHAT_AIS.map((ai) => (
-              <CopyAndOpen key={ai.name} text={prompt} href={ai.href} className={styles.button}>{ai.name}</CopyAndOpen>
-            ))}
-          </div>
-          <h3>Working with an agent? Paste it there.</h3>
-          <p>{CODING_AGENTS.join(", ")}, or any other. These can count the most: sessions, pull requests, commits and documents.</p>
-          <p><strong>Not on the list?</strong> It’s plain text, so paste it into any AI you can chat with.</p>
-          <p>Can your AI open web pages? Then this line is enough:</p>
-          <p className={styles.line}>{shortBossPrompt(site)}</p>
-          <Copy text={shortBossPrompt(site)} className={styles.button}>Copy the short line</Copy>
+          <div className={styles.ais}>{CHAT_AIS.slice(0, 4).map(openAi)}</div>
+          <details>
+            <summary>More AIs and agents</summary>
+            <div className={styles.ais}>{CHAT_AIS.slice(4).map(openAi)}</div>
+            <p><strong>Agents:</strong> paste it into {CODING_AGENTS.join(", ")}, or any other. These can count the most.</p>
+            <p><strong>Not on the list?</strong> It’s plain text, so paste it into any AI you can chat with.</p>
+            <p>If your AI can open web pages, this line is enough:</p>
+            <p className={styles.line}>{shortBossPrompt(site)}</p>
+            <Copy text={shortBossPrompt(site)} className={styles.button}>Copy the short line</Copy>
+          </details>
           <details>
             <summary>Read the prompt first</summary>
             <pre className={styles.prompt}>{prompt}</pre>

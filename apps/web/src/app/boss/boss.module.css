@@ -2,15 +2,15 @@
    stand out in a feed, with the brand's lime (--primary) on the lanyard and the panel
    that asks for yours. */
 .page{--bg:#ff9ec4;--ink:#2b1027;--paper:#fffdf8;--hot:#e5264b;color-scheme:light;flex:1;background:var(--bg);color:var(--ink);font-size:17px;line-height:1.5;overflow-x:clip}
-.main{max-width:1080px;margin:auto;padding:28px max(16px,4vw) 40px;display:grid;gap:28px;grid-template-columns:minmax(0,1fr)}
-.main h1{font-size:clamp(34px,7vw,52px);line-height:1.05;margin:0 0 10px;font-weight:800;text-wrap:balance}
+.main{max-width:1080px;margin:auto;padding:16px max(16px,4vw) 40px;display:grid;gap:24px;grid-template-columns:minmax(0,1fr)}
+.main h1{font-size:clamp(28px,6vw,44px);line-height:1.05;margin:0;font-weight:800;text-wrap:balance}
 .main h2{font-size:24px;line-height:1.15;margin:0 0 10px;font-weight:800}
 .main p{margin:0 0 12px}
 .button{display:inline-flex;align-items:center;justify-content:center;font-weight:600;font-size:16px;line-height:1.2;min-height:44px;padding:10px 16px;border-radius:12px;border:2px solid var(--ink);background:var(--paper);color:var(--ink);cursor:pointer}
 .go{background:var(--ink);color:#fff;font-size:19px;width:100%;min-height:54px}
 .page :is(a,button,summary):focus-visible{outline:3px solid var(--hot);outline-offset:3px}
 .badge{text-align:center}
-.strap{width:34px;height:46px;margin:-28px auto 0;background:var(--primary);border:2px solid var(--ink);border-width:0 2px}
+.strap{width:34px;height:46px;margin:-12px auto 0;background:var(--primary);border:2px solid var(--ink);border-width:0 2px}
 .card{background:var(--paper);border-radius:26px;overflow:hidden;box-shadow:0 12px 0 #c95687;text-align:left;animation:drop .5s cubic-bezier(.2,1.5,.5,1)}
 @keyframes drop{from{transform:translateY(-40px) rotate(-4deg)}}
 .slot{width:74px;height:14px;border-radius:9px;background:var(--bg);margin:14px auto}
@@ -35,7 +35,9 @@
 .foot{border-top:2px dashed #2b102755;padding-top:12px;font-weight:600}
 .main .foot p{margin:0}
 .powered{display:inline-flex;align-items:center;gap:8px;min-height:44px;font-weight:800}
-.brand{display:inline-flex;align-items:center;gap:10px;min-height:44px;margin-bottom:10px;font-size:20px;font-weight:800}
+.brand{display:inline-flex;align-items:center;gap:10px;min-height:44px;font-size:18px;font-weight:800}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
+.small{font-size:15px;padding:8px 13px}
 .first{margin-top:30px}
 .actions .line{flex-basis:100%;margin:0}
 .steps{margin:0 0 6px;padding-left:22px;list-style:decimal;display:grid;gap:6px}
