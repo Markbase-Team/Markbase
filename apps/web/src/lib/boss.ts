@@ -4,8 +4,8 @@
 // of the choices below or a number: a link can never put words of its own on
 // this site, or carry something private into a post.
 
-/** Who made it, on every badge, picture and answer: a badge that travels has to say where it came from. */
-export const POWERED_BY = "Powered by Markbase";
+/** Who made it, as an AI's answer says it in text. Badges and pictures say it too, with the logo before the name. */
+const POWERED_BY = "Powered by Markbase";
 
 export const BOSS_TYPES = {
   micro: { name: "The Micromanager", color: "#ff7a5c", joke: "So many rules. Your AI asks permission to blink.", means: "rules for everything" },

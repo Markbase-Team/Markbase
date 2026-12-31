@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { bossArt } from "@/lib/boss-art";
-import { BEST_HABITS, BOSS_TYPES, POWERED_BY, WORST_HABITS, bossJoke, bossNumbers, bossReasons, type BossResult } from "@/lib/boss";
+import { BEST_HABITS, BOSS_TYPES, WORST_HABITS, bossJoke, bossNumbers, bossReasons, type BossResult } from "@/lib/boss";
 import styles from "./boss.module.css";
 
 /** The staff badge: the boss, the line about them, and what the link says of how they work. */
@@ -50,9 +50,10 @@ export function BossBadge({ result }: { result: BossResult }) {
           <div className={styles.foot}>
             <p>What kind of AI boss are you?</p>
             <Link href="/" className={styles.powered}>
+              Powered by
               {/* eslint-disable-next-line @next/next/no-img-element -- a small static logo */}
               <img src="/markbase-logo.png" alt="" width={22} height={22} />
-              {POWERED_BY}
+              Markbase
             </Link>
           </div>
         </div>
