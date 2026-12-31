@@ -99,3 +99,8 @@ describe("case", () => {
     expect(explainFailure("FAILED TO AUTHENTICATE. API ERROR: 403").retryable).toBe(false);
   });
 });
+
+it("names the agent whose failure it is", () => {
+  expect(explainFailure("The Codex CLI exited (exit code 1) without ending the run.", "codex").title).toBe("Codex stopped unexpectedly");
+  expect(explainFailure("Authentication required: no auth method id provided", "grok").hint).toContain("`grok`");
+});

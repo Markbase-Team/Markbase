@@ -1,0 +1,139 @@
+// Grok Build, run through its agent mode, which speaks the Agent Client Protocol
+// (https://docs.grok.com/build/cli/headless-scripting), with the account the
+// person is signed in to on this machine.
+
+import type { AgentReadiness } from "../../core/agents";
+import type { AgentSession, AgentSessionParams } from "../../core/session";
+import { applyChunk, asTyped } from "../../core/turns";
+import { startAgentCli } from "../../runtime/installedCli";
+import { list, obj, str, type Json, type JsonRpc } from "../../runtime/jsonRpc";
+import { sessionOverRpc } from "../../runtime/rpcSession";
+import type { ChatTurn } from "../../sessions/types";
+import { GrokChunks } from "./grokChunks";
+
+/** It does not ask before each step: nobody is in a terminal to answer. Claude runs the same way here. */
+const start = (cwd: string): JsonRpc => startAgentCli("grok", ["--no-auto-update", "agent", "--no-leader", "--always-approve", "stdio"], cwd);
+
+/** The way in that opens a browser. Any other it offers is a sign-in it already has. */
+const BROWSER_SIGN_IN = "grok.com";
+
+/** The sign-in it has, or null where there is none. */
+async function greet(rpc: JsonRpc): Promise<string | null> {
+  const said = await rpc.request("initialize", {
+    protocolVersion: 1,
+    clientInfo: { name: "markbase", version: "1" },
+    clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
+  });
+  return list(said.authMethods).map((m) => str(m.id)).find((id) => id && id !== BROWSER_SIGN_IN) ?? null;
+}
+
+async function signIn(rpc: JsonRpc): Promise<void> {
+  const methodId = await greet(rpc);
+  if (!methodId) throw new Error("Authentication required");
+  await rpc.request("authenticate", { methodId, _meta: { headless: true } });
+}
+
+export function openGrokSession(params: AgentSessionParams): AgentSession {
+  return grokSessionOver(start(params.cwd), params);
+}
+
+/** How a turn can end short of an answer. */
+const CUT_SHORT: Record<string, string> = {
+  max_tokens: "Grok stopped here: its answer reached the longest it can be.",
+  max_turn_requests: "Grok stopped here: it reached the most steps it takes for one message.",
+  refusal: "Grok declined to go on with this.",
+};
+
+/** Over a program already running, or a test's stand-in for one. */
+export function grokSessionOver(rpc: JsonRpc, { cwd, resume }: AgentSessionParams): AgentSession {
+  return sessionOverRpc("grok", rpc, (say) => {
+    let session = "";
+    let window = 0;
+    const chunks = new GrokChunks();
+
+    rpc.onNotify = (method, params) => {
+      // What it says before it is asked is the past conversation, being read back.
+      if (method !== "session/update" || !session || params.sessionId !== session || obj(params._meta).isReplay) return;
+      for (const chunk of chunks.read(obj(params.update))) say(chunk);
+    };
+    // Asked for in spite of --always-approve, it is a step to leave to a person.
+    rpc.onRequest = (method, params) => {
+      if (method !== "session/request_permission") return undefined;
+      const no = list(params.options).find((o) => str(o.kind).startsWith("reject"));
+      return { outcome: no ? { outcome: "selected", optionId: str(no.optionId) } : { outcome: "cancelled" } };
+    };
+
+    return {
+      async open() {
+        await signIn(rpc);
+        const opened = resume
+          ? await rpc.request("session/load", { sessionId: resume, cwd, mcpServers: [] })
+          : await rpc.request("session/new", { cwd, mcpServers: [] });
+        session = resume ?? str(opened.sessionId);
+        const models = obj(opened.models);
+        const model = list(models.availableModels).find((m) => m.modelId === models.currentModelId);
+        window = Number(obj(model?._meta).totalContextTokens) || 0;
+        return session;
+      },
+      async ask(prompt) {
+        const ended = await rpc.request("session/prompt", { sessionId: session, prompt: [{ type: "text", text: prompt }] });
+        const short = CUT_SHORT[str(ended.stopReason)];
+        if (short) say({ type: "notice", content: short, level: "warning" });
+        const tokens = Number(obj(ended._meta).totalTokens);
+        if (window > 0 && tokens > 0) {
+          const percentage = Math.min(100, Math.round((tokens / window) * 100));
+          say({ type: "usage", usage: { inputTokens: tokens, contextWindow: window, contextTokens: tokens, percentage } });
+        }
+      },
+      async stop() {
+        rpc.notify("session/cancel", { sessionId: session });
+      },
+    };
+  });
+}
+
+export async function grokReadiness(cwd: string): Promise<AgentReadiness> {
+  const rpc = start(cwd);
+  try {
+    return (await greet(rpc)) ? "ready" : "signed-out";
+  } finally {
+    rpc.close();
+  }
+}
+
+/** A past conversation, read back from Grok; null when this machine does not have it. */
+export async function readGrokTranscript(cwd: string, sessionId: string): Promise<ChatTurn[] | null> {
+  const rpc = start(cwd);
+  const updates: Json[] = [];
+  rpc.onNotify = (method, params) => {
+    if (method === "session/update" && params.sessionId === sessionId) updates.push(obj(params.update));
+  };
+  try {
+    await signIn(rpc);
+    await rpc.request("session/load", { sessionId, cwd, mcpServers: [] });
+    return grokTurns(updates);
+  } catch {
+    return null;
+  } finally {
+    rpc.close();
+  }
+}
+
+export function grokTurns(updates: Json[]): ChatTurn[] {
+  let turns: ChatTurn[] = [];
+  const chunks = new GrokChunks();
+  for (const update of updates) {
+    if (update.sessionUpdate === "user_message_chunk") {
+      const text = str(obj(update.content).text);
+      const n = turns.length;
+      const asked = turns[n - 2];
+      const answer = turns[n - 1];
+      // A message can come in parts.
+      if (asked?.blocks[0]?.kind === "text" && answer?.blocks.length === 0) {
+        const whole = { ...asked, blocks: [{ kind: "text" as const, text: asked.blocks[0].text + text }] };
+        turns = [...turns.slice(0, -2), whole, answer];
+      } else turns = [...turns, { id: `t${n + 1}`, role: "user", blocks: [{ kind: "text", text }] }, { id: `t${n + 2}`, role: "assistant", blocks: [] }];
+    } else for (const chunk of chunks.read(update)) turns = applyChunk(turns, chunk);
+  }
+  return turns.map((t) => (t.role === "user" ? { ...t, blocks: t.blocks.map((b) => (b.kind === "text" ? { ...b, text: asTyped(b.text) } : b)) } : t));
+}

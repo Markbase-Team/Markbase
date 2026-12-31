@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { AssistantRuntimeProvider, useExternalStoreRuntime, type AppendMessage } from "@assistant-ui/react";
-import { Clock3, History, Loader2, SquarePen, TextSelect, X, type LucideIcon } from "lucide-react";
+import { Check, ChevronDown, Clock3, History, Loader2, SquarePen, TextSelect, X, type LucideIcon } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -10,11 +10,15 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "@markbase/ui/dropdown-menu";
-import type { ChatBlock as Block, ChatSessionMeta, ChatTurn as Turn, StreamChunk, UsageInfo } from "@markbase/agent";
+import type { ChatSessionMeta, ChatTurn as Turn, UsageInfo } from "@markbase/agent";
+import { CHAT_AGENTS, CHAT_AGENT_NAMES, type ChatAgent } from "@markbase/agent/core/agents";
+import { applyChunk } from "@markbase/agent/core/turns";
 import { cn } from "@markbase/ui/utils";
 import { useLatest } from "@markbase/ui/latest-ref";
-import { AgentComposer, AgentThread, FailureNotice, messageOf } from "./agent-chat-thread";
-import { ClaudeMark } from "./claude-mark";
+import { AgentComposer, AgentThread, AnsweringAgent, FailureNotice, messageOf } from "./agent-chat-thread";
+import { chatAgentIcon } from "./agent-launcher";
+import { AgentNotReady } from "./agent-not-ready";
+import { chooseChatAgent, useAgentReadiness, useChatAgent } from "./chat-agent";
 import {
   clearCurrentSession,
   getCurrentSession,
@@ -82,68 +86,6 @@ function formatWhen(iso: string): string {
     hour: "numeric",
     minute: "2-digit",
   });
-}
-
-/** Fold one stream chunk into the last (assistant) turn. Pure — returns new turns. */
-function applyChunk(turns: Turn[], chunk: StreamChunk): Turn[] {
-  const last = turns[turns.length - 1];
-  if (!last || last.role !== "assistant") return turns;
-  const head = turns.slice(0, -1);
-  const blocks = last.blocks;
-
-  const withBlocks = (next: Block[]): Turn[] => [...head, { ...last, blocks: next }];
-  const appendTo = (kind: "text" | "thinking", text: string): Turn[] => {
-    const tail = blocks[blocks.length - 1];
-    if (tail && tail.kind === kind) {
-      return withBlocks([...blocks.slice(0, -1), { ...tail, text: tail.text + text }]);
-    }
-    return withBlocks([...blocks, { kind, text }]);
-  };
-  const setToolResult = (id: string, content: string, isError?: boolean): Turn[] =>
-    withBlocks(
-      blocks.map((b) =>
-        b.kind === "tool" && b.id === id
-          ? { ...b, result: (b.result ?? "") + content, isError: isError ?? b.isError }
-          : b
-      )
-    );
-
-  switch (chunk.type) {
-    case "text":
-      return appendTo("text", chunk.content);
-    case "thinking":
-      return appendTo("thinking", chunk.content);
-    case "tool_use":
-    case "subagent_tool_use": {
-      // Streamed tool_use repeats with the same id as its input builds up — upsert
-      // by id (update the input in place) rather than pushing a duplicate block.
-      const existing = blocks.some((b) => b.kind === "tool" && b.id === chunk.id);
-      if (existing) {
-        return withBlocks(
-          blocks.map((b) =>
-            b.kind === "tool" && b.id === chunk.id ? { ...b, name: chunk.name, input: chunk.input } : b
-          )
-        );
-      }
-      return withBlocks([
-        ...blocks,
-        { kind: "tool", id: chunk.id, name: chunk.name, input: chunk.input },
-      ]);
-    }
-    case "tool_result":
-    case "subagent_tool_result":
-      return setToolResult(chunk.id, chunk.content, chunk.isError);
-    case "tool_output":
-      return setToolResult(chunk.id, chunk.content);
-    case "error":
-      return withBlocks([...blocks, { kind: "error", text: chunk.content }]);
-    case "notice":
-      return withBlocks([...blocks, { kind: "notice", text: chunk.content, level: chunk.level }]);
-    case "context_compacted":
-      return withBlocks([...blocks, { kind: "notice", text: "Context compacted.", level: "info" }]);
-    default:
-      return turns;
-  }
 }
 
 export function AgentChatDock({
@@ -215,7 +157,19 @@ export function AgentChatDock({
   const allowance = useHostedAllowance(agent, vaultId);
   const { signedIn, lost } = useClaudeSignedIn(agent);
   const [signingIn, setSigningIn] = useState(false);
-  const signedOut = signedIn === false;
+  // Who the next conversation is with, and until a run ends, who is answering.
+  const chosen = useChatAgent(agent);
+  const [answering, setAnswering] = useState<ChatAgent>(chosen);
+  const talkingTo = running ? answering : chosen;
+  const talkingToName = CHAT_AGENT_NAMES[talkingTo];
+  /** Whose the conversation shown is; null before anything is said. */
+  const conversationAgentRef = useRef<ChatAgent | null>(null);
+  const { readiness, ask: askReadiness } = useAgentReadiness(agent, talkingTo);
+  const readinessLost = useLatest(askReadiness);
+  const signedOut = talkingTo === "claude" && signedIn === false;
+  const notReady = readiness === null || readiness === "ready" ? null : readiness;
+  /** There is nobody to send to. */
+  const nobody = signedOut || notReady !== null;
   const signInLost = useLatest(lost);
   // Read when a turn ENDS, not when the subscription below was made. The panel
   // follows you between documents (the workspace hosts one for all of them), so
@@ -268,7 +222,9 @@ export function AgentChatDock({
         // The conversation just grew, so a cached copy of its transcript is short
         // by a turn — and this is the conversation other docks will adopt.
         invalidateTranscript(vaultId, provider);
+        const whose = conversationAgentRef.current ?? "claude";
         setCurrentSession(vaultId, {
+          agent: whose,
           recordId: id,
           providerSessionId: provider,
           createdAt,
@@ -284,6 +240,7 @@ export function AgentChatDock({
           if (onDoc) docIds.add(onDoc);
           await agent.sessions.save(vaultId, {
             id,
+            agent: whose,
             sessionId: provider,
             vaultId,
             docIds: [...docIds],
@@ -337,11 +294,13 @@ export function AgentChatDock({
       if (held.providerSessionId === providerSessionRef.current) return;
       if (runningRef.current) return;
       const past = await loadTranscript(vaultId, held.providerSessionId, (v, id) =>
-        agent.sessions.transcript(v, id)
+        agent.sessions.transcript(v, id, held.agent)
       );
       if (dropped || runningRef.current) return;
       // Re-check: the user may have started something else while we fetched.
       if (getCurrentSession(vaultId)?.providerSessionId !== held.providerSessionId) return;
+      conversationAgentRef.current = held.agent ?? "claude";
+      chooseChatAgent(conversationAgentRef.current, vaultId);
       providerSessionRef.current = held.providerSessionId;
       recordIdRef.current = held.recordId;
       createdAtRef.current = held.createdAt;
@@ -383,6 +342,8 @@ export function AgentChatDock({
       { id: nextTurnId(), role: "assistant", blocks: [] },
     ]);
     runningRef.current = true;
+    conversationAgentRef.current = chosen;
+    setAnswering(chosen);
     firstRunRef.current = first;
     setRunning(true);
     const start = () =>
@@ -393,6 +354,7 @@ export function AgentChatDock({
         docId,
         docPath,
         resume: providerSessionRef.current ?? undefined,
+        agent: chosen,
       });
     let res = await start();
     const giveUp = Date.now() + MOUNT_WAIT_MS;
@@ -405,31 +367,34 @@ export function AgentChatDock({
     if (!res.ok) {
       runningRef.current = false;
       setRunning(false);
-      if (res.error === "claude-not-connected") {
+      if (res.error === "claude-not-connected" || res.error === "agent-not-ready") {
         // It was never sent: back into the box, for once they are signed in.
         endFirstRun();
         setTurns((prev) => prev.slice(0, -2));
         giveBack.current(message);
-        signInLost.current();
+        if (res.error === "claude-not-connected") signInLost.current();
+        else readinessLost.current();
         return;
       }
       const failed = res.error === "vault-not-mounted" ? "This vault isn't mounted on this machine." : (res.error ?? "Couldn't start the agent.");
       endFirstRun(failed);
       setFatal(failed);
     }
-  }, [agent, sessionId, vaultId, docId, docPath, activeSelection, signInLost, endFirstRun]);
+  }, [agent, sessionId, vaultId, docId, docPath, activeSelection, signInLost, readinessLost, endFirstRun, chosen]);
 
   // What was asked on the first screen, sent from here. A moment later, so that
   // a panel React mounts twice (in development) sends it once, from the one that stays.
   const askWaiting = useFirstDocument((d) => d?.vaultId === vaultId && d.prompt !== null);
   useEffect(() => {
     if (!agent || !askWaiting) return;
+    // The first screen asks Claude, and says so.
+    if (chosen !== "claude") return chooseChatAgent("claude", vaultId);
     const soon = setTimeout(() => {
       const prompt = takeFirstAsk(vaultId);
       if (prompt) void sendMessage(prompt, true);
     }, 0);
     return () => clearTimeout(soon);
-  }, [agent, askWaiting, vaultId, sendMessage]);
+  }, [agent, askWaiting, vaultId, sendMessage, chosen]);
 
   /**
    * What the message box sends. While a run is in flight the message is QUEUED
@@ -443,11 +408,39 @@ export function AgentChatDock({
     else void sendMessage(message);
   };
 
+  // Start a fresh conversation, forgetting the current thread's resume/record.
+  const startOver = useCallback(() => {
+    clearCurrentSession(vaultId);
+    // The agent's process holds the old conversation: another one begins without it.
+    agent?.chat.close(sessionId);
+    conversationAgentRef.current = null;
+    providerSessionRef.current = null;
+    recordIdRef.current = null;
+    createdAtRef.current = null;
+    firstPromptRef.current = "";
+    showAnother();
+    setTurns([]);
+    setUsage(null);
+    setFatal(null);
+    setAgain(null);
+  }, [agent, sessionId, vaultId, showAnother]);
+  const newChat = () => {
+    if (!running) startOver();
+  };
+
+  // Another agent was chosen, here or in the menu above a document: it starts a
+  // conversation of its own, once the one at work has finished.
+  // Above the queue: what waits in it is said to the new one, in the new conversation.
+  useEffect(() => {
+    if (running || !conversationAgentRef.current || conversationAgentRef.current === chosen) return;
+    startOver();
+  }, [running, chosen, startOver]);
+
   // Drain one queued message when the run ends. One at a time and in order: each
   // needs the previous run's session id to resume from, which only exists once
   // that run has finished.
   useEffect(() => {
-    if (running || signedOut || queue.length === 0) return;
+    if (running || nobody || queue.length === 0) return;
     const [next, ...rest] = queue;
     // Both in the async body: taking the message off the queue synchronously
     // while effects flush costs a render pass, and the send that follows is
@@ -456,7 +449,7 @@ export function AgentChatDock({
       setQueue(rest);
       await sendMessage(next.text);
     })();
-  }, [running, signedOut, queue, sendMessage]);
+  }, [running, nobody, queue, sendMessage]);
 
   const stop = useCallback(() => {
     agent?.chat.cancel(sessionId);
@@ -474,33 +467,23 @@ export function AgentChatDock({
     void agent.sessions.list(vaultId, docId).then(setSessions).catch(() => setSessions([]));
   }, [agent, vaultId, docId]);
 
-  // Start a fresh conversation, forgetting the current thread's resume/record.
-  const newChat = useCallback(() => {
-    if (running) return;
-    clearCurrentSession(vaultId);
-    providerSessionRef.current = null;
-    recordIdRef.current = null;
-    createdAtRef.current = null;
-    firstPromptRef.current = "";
-    showAnother();
-    setTurns([]);
-    setUsage(null);
-    setFatal(null);
-  }, [running, vaultId, showAnother]);
-
   // Reopen a past session: render its transcript (from ~/.claude) and set up resume.
   const openSession = useCallback(
     async (meta: ChatSessionMeta) => {
       if (running || !agent) return;
       setLoadingSession(true);
       setFatal(null);
-      const past = await agent.sessions.transcript(vaultId, meta.sessionId).catch(() => null);
+      const past = await agent.sessions.transcript(vaultId, meta.sessionId, meta.agent).catch(() => null);
+      const whose = meta.agent ?? "claude";
+      conversationAgentRef.current = whose;
+      chooseChatAgent(whose, vaultId);
       providerSessionRef.current = meta.sessionId;
       recordIdRef.current = meta.id;
       createdAtRef.current = meta.createdAt;
       firstPromptRef.current = meta.title;
       // Picking a conversation from history makes it the one you are having.
       setCurrentSession(vaultId, {
+        agent: whose,
         recordId: meta.id,
         providerSessionId: meta.sessionId,
         createdAt: meta.createdAt,
@@ -527,7 +510,7 @@ export function AgentChatDock({
     messages: turns,
     convertMessage: messageOf,
     isRunning: running,
-    isDisabled: !desktopReady || signedOut,
+    isDisabled: !desktopReady || nobody,
     onNew: async (message) => submit(message),
     onCancel: async () => stop(),
     // A queue lets the box send during a run. Ours is one line of messages, in order.
@@ -550,6 +533,7 @@ export function AgentChatDock({
 
   return (
     <AssistantRuntimeProvider runtime={runtime}>
+      <AnsweringAgent.Provider value={talkingTo}>
       <div className={cn("flex h-full w-full min-w-0 flex-col bg-background text-sm", !embedded && "border-l")}>
         {/* A drag region on desktop: the window has no title bar of its own, so
             double-click-to-zoom and drag-to-move only work where the page says
@@ -557,8 +541,14 @@ export function AgentChatDock({
             name and its context meter. Without it, double-clicking the one header
             the panel has did nothing at all. */}
         <header className={cn("flex shrink-0 items-center gap-2 px-4 py-2", isDesktop && "[-webkit-app-region:drag]")}>
-          <ClaudeMark className="size-4 text-[#d97757]" />
-          <span className="truncate font-medium">{agentName}</span>
+          {agent?.installed ? (
+            <AgentPicker agent={talkingTo} disabled={running} onPick={(a) => chooseChatAgent(a, vaultId)} />
+          ) : (
+            <>
+              <AgentMark agent={talkingTo} />
+              <span className="truncate font-medium">{agentName}</span>
+            </>
+          )}
           {allowance && !allowance.closed && (
             <span className="ml-auto text-xs whitespace-nowrap text-muted-foreground tabular-nums" title="Free requests to Markbase's Claude">
               {allowance.limit - allowance.used} of {allowance.limit} left
@@ -577,7 +567,7 @@ export function AgentChatDock({
               <Loader2 className="size-4 animate-spin text-muted-foreground" />
             </div>
           )}
-          {turns.length === 0 && !fatal && !loadingSession && (
+          {turns.length === 0 && !fatal && !loadingSession && !notReady && (
             <p className="mt-8 text-center text-balance text-muted-foreground">
               {signedOut
                 ? "Sign in to Claude to chat about your documents here."
@@ -594,13 +584,16 @@ export function AgentChatDock({
             </div>
           )}
           {fatal && !closed && <FailureNotice text={fatal} />}
-          {fatal && !closed && !signedOut && !running && again && !again.first && (
+          {fatal && !closed && !nobody && !running && again && !again.first && (
             <Button type="button" variant="outline" size="sm" className="self-start" onClick={() => void sendMessage(again.message)}>
               Try again
             </Button>
           )}
           {asks === 1 && !closed && <FirstChanges onPick={(change) => void sendMessage(change)} />}
           {asks > 1 && !closed && <OtherAgents allowance={allowance} />}
+          {agent && notReady && talkingTo !== "claude" && (
+            <AgentNotReady agent={talkingTo} readiness={notReady} onOpen={() => void agent.open(talkingTo, vaultId)} />
+          )}
           {agent && signedOut && (
             <div className="flex flex-col items-center gap-3">
               {turns.length > 0 && <p className="text-center text-muted-foreground">Claude is signed out. Sign in to go on.</p>}
@@ -620,9 +613,11 @@ export function AgentChatDock({
                 ? "Open in the desktop app to chat"
                 : signedOut
                   ? "Sign in to Claude to chat"
-                  : running
-                    ? "Reply now, and it sends when Claude finishes"
-                    : "Message Claude"
+                  : notReady
+                    ? `Set up ${talkingToName} to chat`
+                    : running
+                      ? `Reply now, and it sends when ${talkingToName} finishes`
+                      : `Message ${talkingToName}`
             }
             above={
               <>
@@ -656,7 +651,7 @@ export function AgentChatDock({
                       sessions.map((s) => (
                         <DropdownMenuItem key={s.id} onSelect={() => void openSession(s)} className="flex flex-col items-start gap-0.5" disabled={running}>
                           <span className="w-full truncate font-medium">{s.title}</span>
-                          <span className="text-[11px] text-muted-foreground">{formatWhen(s.updatedAt)}</span>
+                          <span className="text-[11px] text-muted-foreground">{agent?.installed && `${CHAT_AGENT_NAMES[s.agent ?? "claude"]} · `}{formatWhen(s.updatedAt)}</span>
                         </DropdownMenuItem>
                       ))
                     )}
@@ -671,7 +666,43 @@ export function AgentChatDock({
           )}
         </div>
       </div>
+      </AnsweringAgent.Provider>
     </AssistantRuntimeProvider>
+  );
+}
+
+function AgentMark({ agent }: { agent: ChatAgent }) {
+  const Mark = chatAgentIcon(agent);
+  return <Mark className={cn("size-4 shrink-0", agent === "claude" && "text-[#d97757]")} />;
+}
+
+/** Who the panel talks to, and choosing another. */
+function AgentPicker({ agent, disabled, onPick }: { agent: ChatAgent; disabled: boolean; onPick: (agent: ChatAgent) => void }) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          disabled={disabled}
+          aria-label={`Agent: ${CHAT_AGENT_NAMES[agent]}`}
+          title={disabled ? `${CHAT_AGENT_NAMES[agent]} is working` : "Choose an agent"}
+          className="-ml-1.5 flex items-center gap-2 rounded-md px-1.5 py-1 font-medium transition hover:bg-muted disabled:pointer-events-none [-webkit-app-region:no-drag]"
+        >
+          <AgentMark agent={agent} />
+          {CHAT_AGENT_NAMES[agent]}
+          {!disabled && <ChevronDown className="size-3 opacity-60" />}
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="min-w-40">
+        {CHAT_AGENTS.map((a) => (
+          <DropdownMenuItem key={a} onSelect={() => onPick(a)}>
+            <AgentMark agent={a} />
+            {CHAT_AGENT_NAMES[a]}
+            {a === agent && <Check className="ml-auto size-4" />}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 

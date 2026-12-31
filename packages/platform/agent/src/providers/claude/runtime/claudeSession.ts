@@ -18,7 +18,7 @@
 
 import type { Options, SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import { getEnhancedPath } from "../../../utils/env";
-import type { StreamChunk } from "../../../core/types/chat";
+import type { AgentSession, AgentSessionParams, SessionEvent } from "../../../core/session";
 import { loadClaudeAgentQuery } from "../loadClaudeAgentSdk";
 import { isStreamChunk } from "../sdk/typeGuards";
 import {
@@ -49,18 +49,7 @@ export interface SessionInput {
   parent_tool_use_id: null;
 }
 
-/** What a session reports, in order. */
-export type SessionEvent =
-  /** A piece of the answer — text, a tool call, usage. */
-  | { kind: "chunk"; chunk: StreamChunk }
-  /** The CLI finished the exchange it was on. Another may follow. */
-  | { kind: "turn-end" };
-
-export interface ClaudeSessionParams {
-  /** Working directory — the vault's local folder. */
-  cwd: string;
-  /** Resume a prior conversation by its provider session id. */
-  resume?: string;
+export interface ClaudeSessionParams extends AgentSessionParams {
   /** Which `claude` to run; a host that ships the binary must say. */
   pathToClaudeCodeExecutable?: string;
   /** Model id (e.g. "sonnet"); omit for the account default. */
@@ -68,21 +57,7 @@ export interface ClaudeSessionParams {
   permissionMode?: Options["permissionMode"];
 }
 
-export interface ClaudeSession {
-  /**
-   * Queue a message. It runs when the CLI reaches it, so sending during a turn
-   * is allowed and is how a follow-up is asked without waiting.
-   */
-  send(prompt: string): void;
-  /** Stop the turn in flight. The session stays open for the next message. */
-  interrupt(): Promise<void>;
-  /** End the session, and the process with it. */
-  close(): void;
-  /** Everything the session produces, until it is closed or the CLI dies. */
-  events(): AsyncGenerator<SessionEvent>;
-  /** The provider's id for this conversation, once it has said. */
-  providerSessionId(): string | null;
-}
+export type ClaudeSession = AgentSession;
 
 export async function openClaudeSession(
   params: ClaudeSessionParams

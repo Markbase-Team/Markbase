@@ -419,7 +419,7 @@ const agent: AgentBridge = {
    */
   open: (agentId, vaultId, docId): Promise<Outcome> =>
     ipcRenderer.invoke("markbase:open-agent", { agentId, vaultId, docId }),
-  // Native agent chat: start a Claude turn in a vault, stream chunks back. The
+  // Native agent chat: start a turn in a vault, stream chunks back. The
   // chunk is a StreamChunk.
   chat: {
     start: (sessionId, params): Promise<Outcome> =>
@@ -439,8 +439,12 @@ const agent: AgentBridge = {
       ipcRenderer.invoke("agent-chat:sessions:get", { vaultId, id }),
     save: (vaultId, meta) => ipcRenderer.invoke("agent-chat:sessions:save", { vaultId, meta }),
     delete: (vaultId, id) => ipcRenderer.invoke("agent-chat:sessions:delete", { vaultId, id }),
-    transcript: (vaultId, sessionId): Promise<ChatTurn[] | null> =>
-      ipcRenderer.invoke("agent-chat:transcript", { vaultId, sessionId }),
+    transcript: (vaultId, sessionId, agent): Promise<ChatTurn[] | null> =>
+      ipcRenderer.invoke("agent-chat:transcript", { vaultId, sessionId, agent }),
+  },
+  // Codex and Grok, as the person installed them.
+  installed: {
+    readiness: (agent) => ipcRenderer.invoke("agent-chat:readiness", { agent }),
   },
   pty: {
     start: (ptyId, agentId, vaultId, cols, rows): Promise<Outcome> =>

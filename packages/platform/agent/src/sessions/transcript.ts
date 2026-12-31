@@ -10,6 +10,7 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { asTyped } from "../core/turns";
 import type { ChatBlock, ChatTurn } from "./types";
 
 /** A content block as it appears inside a transcript message. */
@@ -99,11 +100,11 @@ export function parseTranscript(raw: string): ChatTurn[] {
     if (entry.type === "user" && content !== undefined) {
       const blocks: ChatBlock[] = [];
       if (typeof content === "string") {
-        if (content.trim()) blocks.push({ kind: "text", text: content });
+        if (content.trim()) blocks.push({ kind: "text", text: asTyped(content) });
       } else {
         for (const c of content) {
           if (c.type === "text" && c.text && c.text.trim()) {
-            blocks.push({ kind: "text", text: c.text });
+            blocks.push({ kind: "text", text: asTyped(c.text) });
           } else if (c.type === "tool_result" && c.tool_use_id) {
             const tool = toolById.get(c.tool_use_id);
             if (tool) {

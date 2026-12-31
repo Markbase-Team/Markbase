@@ -2,10 +2,10 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import {
   sessionOver,
-  type SessionEvent,
   type SessionInput,
   type SessionStream,
 } from "../src/providers/claude/runtime/claudeSession";
+import type { SessionEvent } from "../src/core/session";
 import { MessageQueue } from "../src/providers/claude/runtime/messageQueue";
 import { watchForEarlyExit, EXIT_GRACE_MS } from "../src/providers/claude/runtime/cliExitWatch";
 

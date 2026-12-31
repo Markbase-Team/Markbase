@@ -2,7 +2,7 @@
 
 import { createContext, useContext, type ReactNode } from "react";
 import { HOSTED_AGENT_NAME, type HostedAllowance } from "@markbase/shared/docs";
-import type { ChatSessionMeta, ChatTurn, StreamChunk } from "@markbase/agent";
+import type { AgentReadiness, ChatAgent, ChatSessionMeta, ChatTurn, InstalledAgent, StreamChunk } from "@markbase/agent";
 
 // What the documents surface needs from the machine it is running on.
 //
@@ -211,12 +211,12 @@ export interface VaultsPort {
   onMountsChanged?(cb: () => void): () => void;
 }
 
-/** A Claude turn in a vault, streamed back. */
+/** A turn in a vault, streamed back. */
 export interface AgentChatPort {
   start(
     sessionId: string,
-    /** `message` is what they typed; `prompt` has what goes with it too. */
-    params: { prompt: string; message: string; vaultId: string; docId?: string; docPath?: string; resume?: string }
+    /** `message` is what they typed; `prompt` has what goes with it too. No `agent` is Claude. */
+    params: { prompt: string; message: string; vaultId: string; docId?: string; docPath?: string; resume?: string; agent?: ChatAgent }
   ): Promise<Outcome>;
   cancel(sessionId: string): void;
   /** The panel is closing for good — end the process holding its conversation. */
@@ -232,7 +232,12 @@ export interface AgentSessionsPort {
   get(vaultId: string, id: string): Promise<ChatSessionMeta | null>;
   save(vaultId: string, meta: ChatSessionMeta): Promise<void>;
   delete(vaultId: string, id: string): Promise<void>;
-  transcript(vaultId: string, sessionId: string): Promise<ChatTurn[] | null>;
+  transcript(vaultId: string, sessionId: string, agent?: ChatAgent): Promise<ChatTurn[] | null>;
+}
+
+/** The agents the person installed on this machine, which can chat here beside Claude. */
+export interface InstalledAgentsPort {
+  readiness(agent: InstalledAgent): Promise<AgentReadiness>;
 }
 
 /** How a sign-in to Claude is going. */
@@ -280,6 +285,8 @@ export interface AgentPort {
   open(agentId: string, vaultId: string, docId?: string): Promise<Outcome>;
   chat: AgentChatPort;
   sessions: AgentSessionsPort;
+  /** Set where Codex and Grok can run too. Ask with `useChatAgent` (chat-agent.ts). */
+  installed?: InstalledAgentsPort;
 }
 
 /** The agent on this machine, which has a sign-in and opens other apps; null for Markbase's own. */
