@@ -576,7 +576,7 @@ export function DocView({
               </div>
             )}
             <div className="flex min-h-0 flex-1">
-            <div ref={scrollRef} className="min-h-0 min-w-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
+            <div ref={scrollRef} className="quiet-scrollbar min-h-0 min-w-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
               <div ref={contentRef} className="mx-auto max-w-3xl px-2 pt-3 pb-40">
                 {conflicts.outOfDate && previewIndex === null && <OutOfDateBanner key={conflicts.outOfDate.id} mark={conflicts.outOfDate} onOpen={(id) => onOpenWikiLink?.(id, "current")} onStillHolds={conflicts.stillHolds} />}
                 {viewMode === "markdown" ? (
@@ -719,7 +719,7 @@ export function DocView({
                   />
                 </div>
               ) : (
-                <div className={cn("min-h-0 flex-1", panelTab === "timeline" ? "flex flex-col" : "overflow-y-auto pr-1")}>
+                <div className={cn("min-h-0 flex-1", panelTab === "timeline" ? "flex flex-col" : "quiet-scrollbar overflow-y-auto pr-1")}>
                   {panelTab === "timeline" ? (
                     <DocTimeline
                       key={activeTabId}

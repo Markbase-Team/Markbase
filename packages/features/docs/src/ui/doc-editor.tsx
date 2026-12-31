@@ -757,7 +757,7 @@ export const DocEditor = forwardRef<
         className={
           stacked
             ? "relative py-2 pl-6 pr-4"
-            : "relative min-h-0 flex-1 overflow-y-auto py-2 pl-6 pr-4 [scrollbar-gutter:stable]"
+            : "quiet-scrollbar relative min-h-0 flex-1 overflow-y-auto py-2 pl-6 pr-4 [scrollbar-gutter:stable]"
         }
       />
       {/* Under the text, not over it: the answer comes after the text, and a bar above would push the page down when it did. */}

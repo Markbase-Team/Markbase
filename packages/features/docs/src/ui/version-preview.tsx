@@ -126,7 +126,7 @@ export function VersionPreview({
       {mode === "diff" ? (
         <div
           data-testid="preview-diff"
-          className="min-h-0 flex-1 overflow-y-auto rounded-lg border bg-background p-4 text-sm leading-relaxed break-words whitespace-pre-wrap"
+          className="quiet-scrollbar min-h-0 flex-1 overflow-y-auto rounded-lg border bg-background p-4 text-sm leading-relaxed break-words whitespace-pre-wrap"
         >
           <DiffBody diff={diff} />
         </div>
