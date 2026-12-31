@@ -64,7 +64,7 @@ export async function GET(request: Request) {
       {numbers.length > 0 && (
         <div style={{ display: "flex" }}>
           {numbers.map((n) => (
-            <div key={n.key} style={{ display: "flex", flexDirection: "column", width: post ? 260 : 165 }}>
+            <div key={n.key} style={{ display: "flex", flexDirection: "column", width: post ? 260 : 165, paddingRight: post ? 20 : 14 }}>
               <div style={{ fontSize: post ? 68 : 44, fontWeight: 800, lineHeight: 1 }}>{n.value}</div>
               <div style={{ fontSize: post ? 30 : 22 }}>{n.label}</div>
             </div>

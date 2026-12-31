@@ -12,7 +12,7 @@ import { Copy, CopyAndOpen } from "./copy";
 
 const gabarito = localFont({ src: "../fonts/gabarito-latin-wght.woff2", weight: "400 900" });
 
-const SAMPLE: BossResult = { type: "changer", why: ["last-change", "new-direction"], counts: { sessions: 412, agents: 7, written: 58 } };
+const SAMPLE: BossResult = { type: "changer", why: ["last-change", "new-direction"], counts: { finals: 23, uturns: 6, sessions: 412 } };
 
 // A shared badge previews as its own boss. The canonical address is always
 // /boss, so search engines keep one page and not one for each badge.
@@ -150,7 +150,7 @@ export async function BossView({ shared }: { shared: BossResult | null }) {
           <h3>Your AI doesn’t remember you</h3>
           <p>It asks you three quick questions and judges your answers.</p>
           <h3>You run agents all day</h3>
-          <p>It adds up what you got done together, and your badge shows the numbers.</p>
+          <p>It goes through its logs and counts what it put up with. Your badge shows the numbers.</p>
         </section>
 
         {about}
