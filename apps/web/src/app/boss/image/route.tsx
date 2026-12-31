@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ImageResponse } from "next/og";
 import { bossArt } from "@/lib/boss-art";
-import { BOSS_TYPES, SHOWN_IN_PICTURE, STAR, bossNumbers, bossRarity, bossTalk, readBoss } from "@/lib/boss";
+import { ASK, BOSS_TYPES, QUESTION, SHOWN_IN_PICTURE, STAR, bossNumbers, bossRarity, bossTalk, readBoss } from "@/lib/boss";
 import { instanceUrl } from "@/lib/instance-url";
 
 // The badge a link describes, as a picture with its own numbers on it: 1200×630
@@ -42,9 +42,10 @@ export async function GET(request: Request) {
   // The question is what makes someone stop: a lime band across the whole badge,
   // larger than anything else on it.
   const question = (
-    <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", flexShrink: 0, background: LIME, width: "100%", height: post ? 296 : 134, paddingBottom: post ? 12 : 0, fontWeight: 800, fontSize: post ? 108 : 74, lineHeight: 1 }}>
-      {post && <div style={{ width: 170, height: 28, borderRadius: 14, background: PINK, marginBottom: 14 }} />}
-      {post ? ["What kind of", "AI boss are you?"].map((line) => <div key={line}>{line}</div>) : "What kind of AI boss are you?"}
+    <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", flexShrink: 0, background: LIME, width: "100%", height: post ? 312 : 134, paddingBottom: post ? 12 : 0, fontWeight: 800, fontSize: post ? 96 : 70, lineHeight: 1 }}>
+      {post && <div style={{ width: 170, height: 28, borderRadius: 14, background: PINK, marginBottom: 10 }} />}
+      <div style={{ fontSize: post ? 50 : 36, marginBottom: post ? 4 : 2 }}>{ASK}</div>
+      {post ? ["What kind of", "AI boss are you?"].map((line) => <div key={line}>{line}</div>) : QUESTION}
     </div>
   );
   const portrait = (
