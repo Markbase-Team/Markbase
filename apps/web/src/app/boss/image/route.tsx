@@ -70,7 +70,7 @@ export async function GET(request: Request) {
         </div>
       )}
       <div style={{ display: "flex", flexDirection: "column" }}>
-        <div style={{ fontSize: post ? 28 : 17.5, whiteSpace: "nowrap" }}>{`Tell your AI to read ${host}/boss/prompt and share the result`}</div>
+        <div style={{ fontSize: post ? 28 : 17.5, whiteSpace: "nowrap" }}>{`Tell your AI: “Read ${host}/boss/prompt and make my badge link”`}</div>
         <div style={{ display: "flex", alignItems: "center", marginTop: post ? 14 : 10, fontSize: post ? 22 : 15 }}>
           <div style={{ marginRight: 7 }}>Powered by</div>
           {/* eslint-disable-next-line @next/next/no-img-element -- drawn into the picture, not onto a page */}
