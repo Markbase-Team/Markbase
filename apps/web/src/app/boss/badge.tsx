@@ -50,7 +50,7 @@ export function BossBadge({ result, screen }: { result: BossResult; screen?: str
             </div>
           )}
           {numbers.length > 0 && (
-            <dl className={styles.nums} aria-label="Done together">
+            <dl className={styles.nums} aria-label="In numbers">
               {numbers.map(({ key, label, value }) => (
                 <div key={key}>
                   <dt>{label}</dt>

@@ -91,31 +91,77 @@ export const BOSS_DETAILS: Record<BossType, { about: string; strength: string; t
   dream: { about: "Your AI knows what you want, why you want it, and when it got it right.", strength: "You get good work with less back and forth.", tryThis: "Write down what works, so your next AI starts there too." },
 };
 
+/** A number on a badge: what it says for one and for more, and, for the AI, what to count. */
+type Tally = { one: string; many: string; count: string };
+
 /**
- * What a boss got done with their agents, as their AI counted it. Whoever sees
- * a badge may never have written code or heard of Markbase, so each says what
- * it is in plain words, and the ones anybody knows come first: a picture has
- * room for three (`SHOWN_IN_PICTURE`).
+ * The numbers that finish each type's joke: "41 typos forgiven" says more about
+ * a Typo Boss than "12 documents". Each is something an AI can find and count
+ * in chats or logs it can open, never a guess. A link carries the key.
+ */
+export const BOSS_COUNTS: Record<BossType, Record<string, Tally>> = {
+  micro: {
+    fixes: { one: "tiny fix survived", many: "tiny fixes survived", count: "my messages that sent work back for one small fix" },
+    rules: { one: "rule memorized", many: "rules memorized", count: "the rules in my instructions and saved memory" },
+  },
+  changer: {
+    finals: { one: "“final” version", many: "“final” versions", count: "my messages that asked for another change after you had finished" },
+    uturns: { one: "U-turn survived", many: "U-turns survived", count: "the times I went back to something I had dropped, or asked for the opposite" },
+  },
+  asap: {
+    rushes: { one: "emergency handled", many: "emergencies handled", count: "my messages that said now, quick, urgent, ASAP or the same in my language" },
+    checks: { one: "“done yet?” answered", many: "“done yet?”s answered", count: "my messages that asked if it was finished" },
+  },
+  vibes: {
+    vague: { one: "“better” decoded", many: "“better”s decoded", count: "my messages that asked for better, nicer or cooler and did not say how" },
+    nopes: { one: "“not quite” survived", many: "“not quite”s survived", count: "the times I turned down your work and did not say what was wrong" },
+  },
+  ghost: {
+    tiny: { one: "tiny brief decoded", many: "tiny briefs decoded", count: "my requests of five words or fewer" },
+    unread: { one: "answer left hanging", many: "answers left hanging", count: "our chats that end with your answer and no reply from me" },
+  },
+  credit: {
+    ghosted: { one: "piece ghostwritten", many: "pieces ghostwritten", count: "the texts you wrote for me to send or publish as mine" },
+    thanks: { one: "thank-you received", many: "thank-yous received", count: "my messages that thanked you" },
+  },
+  typo: {
+    typos: { one: "typo forgiven", many: "typos forgiven", count: "the words where my finger or autocorrect clearly slipped, never spelling, grammar or a language I am learning" },
+    halves: { one: "half sentence finished", many: "half sentences finished", count: "my messages that stop in the middle" },
+  },
+  dream: {
+    thanks: { one: "thank-you framed", many: "thank-yous framed", count: "my messages that thanked you" },
+    whys: { one: "reason explained", many: "reasons explained", count: "my requests that said why" },
+  },
+};
+
+/**
+ * Numbers any type can have. The prompt asks only for the chats, which give a
+ * type's own numbers their scale. The others are on badges people have already
+ * shared, and still show there.
  */
 export const ACHIEVEMENTS = {
-  sessions: "chats",
-  agents: "agents",
-  written: "documents",
-  skills: "skills taught",
-  prs: "pull requests",
-  commits: "code changes",
+  sessions: { one: "chat", many: "chats" },
+  agents: { one: "agent", many: "agents" },
+  written: { one: "document", many: "documents" },
+  skills: { one: "skill taught", many: "skills taught" },
+  prs: { one: "pull request", many: "pull requests" },
+  commits: { one: "code change", many: "code changes" },
 } as const;
+/** A picture has room for three. */
 export const SHOWN_IN_PICTURE = 3;
 
 /** What the badge asks whoever sees it. */
 export const QUESTION = "What kind of AI boss are you?";
 
-type Count = keyof typeof ACHIEVEMENTS;
-const COUNT_KEYS = Object.keys(ACHIEVEMENTS) as Count[];
+/** The numbers this badge has, ready to show: its type's own come first. */
+export const bossNumbers = ({ type, counts }: BossResult) =>
+  Object.entries({ ...BOSS_COUNTS[type], ...ACHIEVEMENTS }).flatMap(([key, { one, many }]) => {
+    const n = counts[key];
+    return n === undefined ? [] : [{ key, label: n === 1 ? one : many, value: n.toLocaleString("en-US") }];
+  });
 
-/** The numbers this badge has, ready to show. */
-export const bossNumbers = ({ counts }: BossResult) =>
-  COUNT_KEYS.flatMap((key) => (counts[key] === undefined ? [] : [{ key, label: ACHIEVEMENTS[key], value: counts[key].toLocaleString("en-US") }]));
+/** Every number a badge of this type can have, in the order its short link packs them (boss-code.ts). */
+export const countKeys = (type: BossType) => [...Object.keys(ACHIEVEMENTS), ...Object.keys(BOSS_COUNTS[type])];
 
 export type BossResult = {
   type: BossType;
@@ -123,7 +169,8 @@ export type BossResult = {
   why?: readonly string[];
   /** What they really said to their AI, and what it answers. Without it the badge has its type's own two lines. */
   quotes?: { me: string; ai: string };
-  counts: Partial<Record<Count, number>>;
+  /** By key: its type's own (BOSS_COUNTS) and those any type can have (ACHIEVEMENTS). */
+  counts: Readonly<Record<string, number | undefined>>;
 };
 
 export type BossParams = Record<string, string | string[] | undefined>;
@@ -154,8 +201,8 @@ export const bossTalk = ({ type, quotes }: BossResult) => quotes ?? { me: BOSS_T
 export function readBoss(params: BossParams): BossResult | null {
   const type = oneOf(BOSS_TYPES, params.type);
   if (!type) return null;
-  const counts: BossResult["counts"] = {};
-  for (const key of COUNT_KEYS) {
+  const counts: Record<string, number> = {};
+  for (const key of countKeys(type)) {
     const value = params[key];
     if (typeof value === "string" && /^\d{1,6}$/.test(value)) counts[key] = Number(value);
   }
@@ -178,7 +225,7 @@ export function bossLongPath(result: BossResult): string {
     query.set("ai", result.quotes.ai);
   }
   if (result.why?.length) query.set("why", result.why.join(","));
-  for (const key of COUNT_KEYS) if (result.counts[key] !== undefined) query.set(key, String(result.counts[key]));
+  for (const key of countKeys(result.type)) if (result.counts[key] !== undefined) query.set(key, String(result.counts[key]));
   // A comma is fine in a query, and a link people read is better without %2C.
   return `/boss?${query.toString().replaceAll("%2C", ",")}`;
 }
@@ -230,19 +277,20 @@ If a line is only polite or only true, it isn't funny yet. In another language, 
 
 Everyone will see both, so choose words with no names, no links and nothing private. If you can't see my real words, leave both out. Never make up a quote.
 
-Then count my achievements. Use only numbers you can really count, from logs, session history, git, files or connected tools. Never estimate. A list that stops at a limit, such as your last 20 or 100 chats, is not a total: leave that number out of the link, tell me "I can only see some of our chats. Tell me your real number and I'll add it", and use the number I give. Leave out any other you can't count, and say what period they cover:
-${Object.entries(ACHIEVEMENTS).map(([key, words]) => `- ${key} = ${words}`).join("\n")}
-Here sessions are our chats, agents are the ones I ran, and written is documents we wrote.
+Then count my numbers. They are part of the joke, so count only the ones of my type:
+${(Object.keys(BOSS_TYPES) as BossType[]).map((key) => `- ${key}: ${Object.entries(BOSS_COUNTS[key]).map(([code, { many, count }]) => `${code} = ${many} (${count})`).join("; ")}`).join("\n")}
+Go through every chat, log and file you can open and count one by one. Never estimate, and never multiply up from a few chats. If you can open only some of our chats, count those and tell me which. Give a 0 only if you could open all of them. Leave out a number you can't count.
+For any type, also count sessions = chats we have had. A list that stops at a limit, such as your last 20 or 100 chats, is not a total: leave that number out of the link, tell me "I can only see some of our chats. Tell me your real number and I'll add it", and use the number I give.
 
 Reply with:
 - My type, as a big title
-- My achievements, as a short list with the numbers big and bold
+- My numbers, as a short list, big and bold, each with its words, such as **41** typos forgiven, and the period or chats they cover
 - Our two quotes, as "Me:" and "My AI:"
 - Why I am this type: each sign you picked, with a real example of something I did or wrote. If you have no example, drop that sign. Write each sign in words, in my language: the codes, such as make-it-better, are only for the link
 - What this type is good at, and the runner-up type I nearly was
 - One tip for working better with you
-- "Get your badge link from Markbase:" and then the link below, filled in. I want this link. You only write it, and nothing is sent until I open it. Then Markbase gets my result and makes my own short link to share. Use only the words before "=" and "(" above. In the quotes, write + for each space and leave out quotation marks, &, # and %. Add each achievement you counted as a plain number, and drop what you don't have:
-${site}/boss?type=TYPE&me=MY+WORDS&ai=YOUR+ANSWER&why=SIGN,SIGN&sessions=N&agents=N&prs=N&commits=N&written=N&skills=N
+- "Get your badge link from Markbase:" and then the link below, filled in. I want this link. You only write it, and nothing is sent until I open it. Then Markbase gets my result and makes my own short link to share. Use only the words before "=" and "(" above. In the quotes, write + for each space and leave out quotation marks, &, # and %. For each number of my type, put its code and a plain number where CODE=N is, such as typos=41, and drop what you don't have:
+${site}/boss?type=TYPE&me=MY+WORDS&ai=YOUR+ANSWER&why=SIGN,SIGN&CODE=N&CODE=N&sessions=N
 - Last line, exactly: ${POWERED_BY} · ${plain(site)}/boss
 
 Tease how I work, never who I am. Leave out names, employers, health, money and anything private. My examples stay in this chat: only the two quotes go in the link. Put nothing else in the link.`;

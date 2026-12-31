@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bossPost, BOSS_TYPES, ACHIEVEMENTS, BOSS_SIGNS, bossReasons, bossImage, bossNumbers, bossLongPath, bossPrompt, bossTalk, quoteOf, readBoss, shortBossPrompt } from "@/lib/boss";
+import { bossPost, BOSS_TYPES, ACHIEVEMENTS, BOSS_COUNTS, BOSS_SIGNS, bossReasons, bossImage, bossNumbers, bossLongPath, bossPrompt, bossTalk, quoteOf, readBoss, shortBossPrompt } from "@/lib/boss";
 import { badgeOfCode, bossCode, bossPath } from "@/lib/boss-code";
 import { CHAT_AIS, CODING_AGENTS } from "@/lib/boss-agents";
 
@@ -24,7 +24,9 @@ describe("a badge's link", () => {
 it("the prompt offers every choice the link understands, and this site's address", () => {
   const prompt = bossPrompt("https://docs.example.com");
   for (const key of Object.keys(BOSS_TYPES)) expect(prompt).toContain(`- ${key} = `);
-  for (const key of Object.keys(ACHIEVEMENTS)) expect(prompt).toContain(`&${key}=N`);
+  for (const counts of Object.values(BOSS_COUNTS))
+    for (const [key, { many }] of Object.entries(counts)) expect(prompt).toContain(`${key} = ${many} (`);
+  expect(prompt).toContain("&sessions=N");
   expect(prompt).toContain("https://docs.example.com/boss?type=");
   expect(prompt).toContain("Powered by Markbase · docs.example.com/boss");
 });
@@ -49,6 +51,16 @@ it("shows only the achievements that were counted, and none as zero", () => {
   expect(bossImage(result, "post")).toBe("/boss/image?type=dream&sessions=1240&prs=96&shape=post");
 });
 
+it("puts the type's own numbers first, and says one as one", () => {
+  const result = readBoss({ type: "typo", sessions: "1", agents: "3", typos: "41", halves: "1", uturns: "6" })!;
+  expect(bossNumbers(result).map((n) => `${n.value} ${n.label}`)).toEqual(["41 typos forgiven", "1 half sentence finished", "1 chat", "3 agents"]);
+});
+
+it("keeps a type's own numbers apart from those any type can have", () => {
+  for (const counts of Object.values(BOSS_COUNTS))
+    for (const key of Object.keys(counts)) expect(Object.keys(ACHIEVEMENTS).concat("type", "me", "ai", "why", "shape")).not.toContain(key);
+});
+
 it("names each AI once, and opens it over https", () => {
   const names = [...CHAT_AIS.map((ai) => ai.name), ...CODING_AGENTS];
   expect(new Set(names).size).toBe(names.length);
@@ -64,6 +76,8 @@ describe("the short link Markbase makes", () => {
     full,
     { type: "ghost", counts: {} },
     { type: "dream", counts: { sessions: 0, commits: 999_999 } },
+    { type: "credit", counts: { ghosted: 58, thanks: 0, sessions: 412 } },
+    { type: "typo", counts: { typos: 41, halves: 7, agents: 3 } },
   ] as const;
 
   it.each(badges)("opens the same $type badge", (badge) => {
@@ -73,6 +87,9 @@ describe("the short link Markbase makes", () => {
   it("keeps the links people have already shared", () => {
     expect(bossCode(full)).toBe("AQM_hAsHOgxgvgY");
     expect(bossPath({ type: "ghost", counts: {} })).toBe("/boss/BAAA");
+    // A number any type can have would shift every type's own.
+    expect(Object.keys(ACHIEVEMENTS)).toEqual(["sessions", "agents", "written", "skills", "prs", "commits"]);
+    expect(bossPath({ type: "typo", counts: { typos: 41, halves: 7, sessions: 412 } })).toBe("/boss/BgDBAZwDKQc");
   });
 
   it("opens nothing for a code it did not make", () => {

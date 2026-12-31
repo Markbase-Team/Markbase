@@ -1,4 +1,4 @@
-import { ACHIEVEMENTS, BOSS_SIGNS, BOSS_TYPES, quoteOf, type BossResult, type BossType } from "./boss";
+import { BOSS_SIGNS, BOSS_TYPES, countKeys, quoteOf, type BossResult, type BossType } from "./boss";
 
 // The short link Markbase makes for a badge: /boss/<code>. The code is the
 // result itself, packed into a few bytes, so a link never expires and there is
@@ -6,13 +6,13 @@ import { ACHIEVEMENTS, BOSS_SIGNS, BOSS_TYPES, quoteOf, type BossResult, type Bo
 // writes the long form, /boss?type=…, and the page answers with this one.
 //
 // The order of the lists in boss.ts is part of every link people have shared:
-// add to the END of a list, and never remove or move an entry. The test pins
-// a few codes to catch it.
+// add to the END of a list, and never remove or move an entry. A type's own
+// numbers (BOSS_COUNTS) are packed after ACHIEVEMENTS, so that one cannot grow
+// at all: a new number goes in the types it is for. The test pins a few codes
+// to catch it.
 
-type Counts = BossResult["counts"];
 const keys = <T extends object>(list: T) => Object.keys(list) as (keyof T & string)[];
 const TYPES = keys(BOSS_TYPES);
-const COUNTS = keys(ACHIEVEMENTS);
 
 /** A number as bytes of seven bits, the lowest first. */
 function varint(n: number): number[] {
@@ -24,12 +24,13 @@ function varint(n: number): number[] {
 /** This badge as the code of its short link. */
 export function bossCode({ type, why = [], quotes, counts }: BossResult): string {
   const signs = keys(BOSS_SIGNS[type]).reduce((bits, sign, i) => (why.includes(sign) ? bits | (1 << i) : bits), 0);
-  const shown = COUNTS.reduce((bits, key, i) => (counts[key] === undefined ? bits : bits | (1 << i)), 0);
+  const numbers = countKeys(type).map((key) => counts[key]);
+  const shown = numbers.reduce<number>((bits, n, i) => (n === undefined ? bits : bits | (1 << i)), 0);
   return Buffer.from([
     TYPES.indexOf(type),
     signs,
     ...varint(shown),
-    ...COUNTS.flatMap((key) => (counts[key] === undefined ? [] : varint(counts[key]))),
+    ...numbers.flatMap((n) => (n === undefined ? [] : varint(n))),
     ...(quotes ? [quotes.me, quotes.ai].flatMap((words) => [...varint(Buffer.byteLength(words)), ...Buffer.from(words)]) : []),
   ]).toString("base64url");
 }
@@ -50,8 +51,8 @@ export function badgeOfCode(code: string): BossResult | null {
   const type: BossType | undefined = TYPES[t];
   if (!type) return null;
   const shown = next();
-  const counts: Counts = {};
-  COUNTS.forEach((key, i) => {
+  const counts: Record<string, number> = {};
+  countKeys(type).forEach((key, i) => {
     if (shown & (1 << i)) counts[key] = next();
   });
   const words = () => Buffer.from(bytes.splice(0, next())).toString();
