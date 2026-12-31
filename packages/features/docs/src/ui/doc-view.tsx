@@ -13,7 +13,9 @@ import {
   type DocJSON,
 } from "@markbase/shared/docs";
 import { docCrdtPool, type CrdtEntry } from "./doc-crdt-pool";
+import { isDraftDocId } from "./first-draft-doc";
 import { isLocalDocId } from "./local-file-crdt";
+import { useStickToBottom } from "./stick-to-bottom";
 import { DocMarkdownEditor } from "./doc-markdown-editor";
 import type { Capability } from "@markbase/docs/server";
 import { cn } from "@markbase/ui/utils";
@@ -102,6 +104,7 @@ export function DocView({
   publish = { published: false, url: null },
   viewMode: controlledViewMode,
   onViewModeChange,
+  follow = false,
 }: {
   docId: string;
   vaultId?: string | null;
@@ -150,6 +153,8 @@ export function DocView({
    *  its own chrome (the desktop's file window); otherwise DocView owns it. */
   viewMode?: DocViewMode;
   onViewModeChange?: (mode: DocViewMode) => void;
+  /** Keep the end in view as the text grows, unless the reader scrolls up: a document being written from nothing. */
+  follow?: boolean;
 }) {
   // The agent chat's file links: ⌘/Ctrl-click opens them in a new tab.
   const openAgentFile = useCallback(
@@ -271,7 +276,7 @@ export function DocView({
     [panelWidth, applyPanelWidth]
   );
 
-  const scrollRef = useRef<HTMLDivElement>(null);
+  const { viewportRef: scrollRef, contentRef } = useStickToBottom(follow);
   const sectionRefs = useRef<Map<string, HTMLElement>>(new Map());
   // Each tab's editor handle, so clicking a comment can scroll its editor to the
   // quoted text.
@@ -402,7 +407,7 @@ export function DocView({
   const fromServer = !isGuest && timeline.available;
   const versionsHere = useDocVersions(activeTabId, showAside && panelTab === "timeline" && !fromServer);
   const live = useLiveWriters(activeTabId, showAside && panelTab === "live");
-  const agents = useAgentsHere(activeTabId, !isLocalDocId(activeTabId));
+  const agents = useAgentsHere(activeTabId, !isLocalDocId(activeTabId) || isDraftDocId(activeTabId));
   // Only who may review has marks, and the server says who may.
   const liveRevisions = useLiveRevisions(timeline.timeline?.review ? timeline.ydoc : null, userName);
   const changeView = useInlineChanges(activeTabId, timeline.timeline, userName, timeline.refresh, liveRevisions);
@@ -567,7 +572,7 @@ export function DocView({
             )}
             <div className="flex min-h-0 flex-1">
             <div ref={scrollRef} className="min-h-0 min-w-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
-              <div className="mx-auto max-w-3xl px-2 pt-3 pb-40">
+              <div ref={contentRef} className="mx-auto max-w-3xl px-2 pt-3 pb-40">
                 {conflicts.outOfDate && previewIndex === null && <OutOfDateBanner key={conflicts.outOfDate.id} mark={conflicts.outOfDate} onOpen={(id) => onOpenWikiLink?.(id, "current")} onStillHolds={conflicts.stillHolds} />}
                 {viewMode === "markdown" ? (
                   // Editable raw markdown, one textarea per subtab. Each edits its

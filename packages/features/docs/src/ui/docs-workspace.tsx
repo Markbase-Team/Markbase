@@ -34,6 +34,8 @@ import { useDocsPorts } from "./ports";
 import { DEFAULT_PANEL_WIDTH, savedPanelWidth, startPanelDrag } from "./panel-width";
 import { useClientValue } from "./client-value";
 import { AgentChatDock } from "./agent-chat-dock";
+import { FirstAsk, FirstDraft } from "./first-ask";
+import { askForDocument, dropFirstDocument, fileTitle, useFirstDocument } from "./first-document";
 import { CONNECTIONS_TAB, DEVELOPER_TAB, specialTitle, WEBHOOKS_TAB } from "./special-tabs";
 import { ConnectionsTab } from "./connections-tab";
 import { DeveloperTab } from "./developer-tab";
@@ -45,6 +47,8 @@ import type { EditorSelection } from "./doc-editor";
 // is an instant visibility toggle (no content rebuild, no refetch); older docs
 // unmount, and their Y.Docs stay warm in the pool for a fast remount.
 const MAX_ALIVE = 4;
+/** The first document's tab while it is only being written. */
+const DRAFT_TAB = "first-draft";
 
 /**
  * The working surface for the whole open-tab set: the tab strip, the active
@@ -81,6 +85,7 @@ export function DocsWorkspace({
   userName,
   vaultId,
   onOpenWikiLink,
+  firstAsk = null,
 }: {
   tabs: DocTab[];
   activeTabId: string | null;
@@ -110,6 +115,8 @@ export function DocsWorkspace({
   vaultId?: string | null;
   /** Follow a `[[wiki-link]]`: resolve to a vault doc and open it — here, or in a new tab. */
   onOpenWikiLink?: OpenWikiLink;
+  /** A new account's first screen, while it is up: the blank canvas asks what they are working on. */
+  firstAsk?: { onAsked: () => void; onEmptyPage: () => void } | null;
 }) {
   const store = useDocsStore();
   const ports = useDocsPorts();
@@ -210,6 +217,23 @@ export function DocsWorkspace({
   if (data?.vaultId && data.vaultId !== docVault) setDocVault(data.vaultId);
   const agentVault = docVault ?? vaultId ?? null;
   const agentOpen = panelOpen && panelTab === "claude" && agentVault !== null;
+  // The first document, as the agent writes it: on the canvas until it is a
+  // document of its own, and over that one until its text is there.
+  const drafting = useFirstDocument((d) => d !== null && d.vaultId === vaultId && d.docId === null);
+  const draftTitle = useFirstDocument((d) => (d?.path ? fileTitle(d.path) : null));
+  /** With no tab open, the draft shows as the one it will be. */
+  const ownTab = drafting && tabs.length === 0;
+  const draftedId = useFirstDocument((d) => d?.docId ?? null);
+  const askFirst = useCallback(
+    (prompt: string) => {
+      if (!vaultId || !firstAsk) return;
+      askForDocument(vaultId, prompt, userName);
+      setPanelTab("claude");
+      setPanelOpen(true);
+      firstAsk.onAsked();
+    },
+    [vaultId, firstAsk, userName]
+  );
   // The column's left edge is a resize handle, like the document panel's.
   const startAgentResize = useCallback(
     (e: React.PointerEvent) => {
@@ -268,16 +292,21 @@ export function DocsWorkspace({
 
   const tabStrip = (
     <OpenDocTabs
-      tabs={tabs.map((t) => ({
-        tabId: t.tabId,
-        // A special tab is always called what it is; one opened from the URL
-        // was given a document's placeholder title.
-        title: specialTitle(currentEntry(t)?.docId ?? "") || currentEntry(t)?.title || "New tab",
-        pinned: t.pinned,
-      }))}
-      activeTabId={activeTabId}
-      onSelect={onSelectTab}
-      onClose={onCloseTab}
+      tabs={
+        ownTab
+          ? // The tab its document is about to have.
+            [{ tabId: DRAFT_TAB, title: draftTitle || "New document", pinned: false }]
+          : tabs.map((t) => ({
+              tabId: t.tabId,
+              // A special tab is always called what it is; one opened from the URL
+              // was given a document's placeholder title.
+              title: specialTitle(currentEntry(t)?.docId ?? "") || currentEntry(t)?.title || (drafting && t.tabId === activeTabId && draftTitle) || "New tab",
+              pinned: t.pinned,
+            }))
+      }
+      activeTabId={ownTab ? DRAFT_TAB : activeTabId}
+      onSelect={ownTab ? () => {} : onSelectTab}
+      onClose={ownTab ? dropFirstDocument : onCloseTab}
       onCloseOthers={onCloseOtherTabs}
       onCloseAll={onCloseAllTabs}
       onPin={onPinTab}
@@ -293,7 +322,7 @@ export function DocsWorkspace({
         // The right side of the top strip is the panel's tab bar (split from the
         // doc tabs). Always mounted when a doc is active so it never remounts on a
         // switch. The doc's own actions (Share/Publish/…) moved into the content.
-        activeId ? (
+        activeId || drafting ? (
           <PanelTabBar
             panelTab={panelTab}
             panelOpen={panelOpen}
@@ -370,6 +399,11 @@ export function DocsWorkspace({
               />
             </div>
               ))}
+              {activeId === draftedId && !data && (
+                <div className="absolute inset-0 z-10 bg-background">
+                  <FirstDraft userName={userName} isDesktop={isDesktop} />
+                </div>
+              )}
             </div>
           ) : special === CONNECTIONS_TAB ? (
             <ConnectionsTab />
@@ -377,6 +411,10 @@ export function DocsWorkspace({
             <WebhooksTab vaultId={vaultId ?? null} />
           ) : special === DEVELOPER_TAB ? (
             <DeveloperTab vaultId={vaultId ?? null} />
+          ) : drafting ? (
+            <FirstDraft userName={userName} isDesktop={isDesktop} />
+          ) : firstAsk && vaultId ? (
+            <FirstAsk onAsk={askFirst} onEmptyPage={firstAsk.onEmptyPage} />
           ) : (
             // No document in this tab (a blank tab, or no tabs): an empty canvas.
             <div className="grid min-h-0 min-w-0 flex-1 place-items-center text-sm text-muted-foreground">

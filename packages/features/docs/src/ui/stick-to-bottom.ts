@@ -19,8 +19,10 @@ const NEAR_BOTTOM_PX = 60;
  * lands after that pushes the bottom further away, and growing fires no scroll
  * event — so without watching the height, reopening a long conversation leaves
  * you at its first message.
+ *
+ * `enabled: false` leaves the view alone.
  */
-export function useStickToBottom(): {
+export function useStickToBottom(enabled = true): {
   /** The scrolling element. */
   viewportRef: React.RefObject<HTMLDivElement | null>;
   /** Its content — what actually changes height. */
@@ -33,6 +35,7 @@ export function useStickToBottom(): {
   const stickRef = useRef<() => void>(() => {});
 
   useEffect(() => {
+    if (!enabled) return;
     const el = viewportRef.current;
     const content = contentRef.current;
     if (!el || !content) return;
@@ -59,7 +62,7 @@ export function useStickToBottom(): {
       el.removeEventListener("scroll", onScroll);
       stickRef.current = () => {};
     };
-  }, []);
+  }, [enabled]);
 
   const stick = useCallback(() => stickRef.current(), []);
   return { viewportRef, contentRef, stick };

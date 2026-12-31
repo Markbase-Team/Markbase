@@ -21,6 +21,16 @@ export const docsFunnel = defineFunnelEvents("docs", [
   "tour.skip",
   /** They used the last step's control. */
   "tour.finish",
+  /** The first screen came up: what are you working on? (ui/first-ask.tsx) */
+  "first_ask.show",
+  /** They asked, and an agent is writing. props.agent names which. */
+  "first_ask.send",
+  /** They pressed Start with an empty page instead. */
+  "first_ask.empty_page",
+  /** The document it wrote opened by itself. */
+  "first_document.open",
+  /** They asked for one of the changes offered next. */
+  "first_ask.change",
 ]);
 
 /** An agent of theirs works with Markbase: over MCP, on this Mac, or by the desktop app or the CLI signing in. */
@@ -48,6 +58,20 @@ export const tourFunnel = defineFunnel({
       label: "Connected it",
       signals: CONNECTED,
     },
+  ],
+});
+
+/** Does the first screen lead to a document an agent wrote, and a change to it? */
+export const firstAskFunnel = defineFunnel({
+  id: "first_ask",
+  title: "First screen to a document by an agent",
+  subject: "account",
+  windowDays: 1,
+  steps: [
+    { id: "shown", label: "Saw the first screen", signals: [{ event: "first_ask.show" }] },
+    { id: "asked", label: "Asked an agent", signals: [{ event: "first_ask.send" }] },
+    { id: "opened", label: "Its document opened", signals: [{ event: "first_document.open" }] },
+    { id: "changed", label: "Asked for a change", signals: [{ event: "first_ask.change" }] },
   ],
 });
 

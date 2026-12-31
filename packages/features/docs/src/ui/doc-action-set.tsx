@@ -158,7 +158,8 @@ export function AgentMenu({
 }: {
   /** The doc's vault — the context an opened agent works in. Absent hides the menu. */
   vaultId: string | null;
-  docId: string;
+  /** Null while no document is open: a blank tab, or one still being written. */
+  docId: string | null;
   /** The doc's vault-relative file path, so an opened agent knows which file the
    *  user is viewing ("this document", "the images"). */
   docPath?: string | null;
@@ -218,7 +219,7 @@ export function AgentMenu({
             onSelect={() =>
               a.id === "claude-code"
                 ? onOpenAgentPanel?.()
-                : launcher.open(a.id, { vaultId, docId, docPath: docPath ?? undefined })
+                : launcher.open(a.id, { vaultId, docId: docId ?? undefined, docPath: docPath ?? undefined })
             }
           >
             <a.icon className="size-4" />
