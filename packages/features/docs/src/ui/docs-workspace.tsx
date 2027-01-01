@@ -33,7 +33,7 @@ import { docCrdtPool } from "./doc-crdt-pool";
 import { HOSTED_AGENT_OWNER } from "@markbase/shared/docs";
 import { useIsMobile } from "@markbase/ui/use-mobile";
 import { agentTitle, useDocsPorts } from "./ports";
-import { DEFAULT_PANEL_WIDTH, savedPanelWidth, startPanelDrag } from "./panel-width";
+import { DEFAULT_PANEL_WIDTH, savedAgentPanelWidth, savedPanelWidth, startPanelDrag } from "./panel-width";
 import { useClientValue } from "./client-value";
 import { AgentPanel } from "./agent-panel";
 import { FirstAsk, FirstChangeInView, FirstDraft, FirstFailed } from "./first-ask";
@@ -55,7 +55,8 @@ const DRAFT_TAB = "first-draft";
 /**
  * The working surface for the whole open-tab set: the tab strip, the active
  * document's actions in the same top row (the "right header"), and the active
- * document itself (center) with its comments/history panel (right column).
+ * document itself with its comments/history panel (center), and the agents
+ * (right column), whose tabs stand in the top row above them.
  *
  * It's mounted ONCE by DocsShell (fed the active id). It keeps the last few
  * viewed docs' editors mounted (see MAX_ALIVE) and toggles visibility, so
@@ -129,19 +130,18 @@ export function DocsWorkspace({
   const narrow = useIsMobile();
   const entry = activeId ? store.get(activeId) : undefined;
 
-  // The right column (analytics/comments/history) and its active tab persist across
+  // The document's own panel (analytics/comments/history) and its active tab persist across
   // doc switches as a workspace-level preference — the shared top-row actions and
   // the surface both read them, so they live here.
   const [panelOpen, setPanelOpen] = useState(false);
   const [panelTab, setPanelTab] = useState<PanelTab>("timeline");
-  // The panel lays over the document in a narrow window (DocView says): then
-  // the top strip's bar has no edge to line up with, and draws none.
-  const [panelOverlay, setPanelOverlay] = useState(false);
+  // The agents' panel is its own: it is shown or not whatever the document's is.
+  const [agentShown, setAgentShown] = useState(false);
+  /** The top strip above that panel, where its tabs go. */
+  const [agentStrip, setAgentStrip] = useState<HTMLElement | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
-  // The panel column width lives here too (not just in DocView) so the top strip's
-  // panel-tab bar can be exactly this wide — the split lines up with the panel
-  // column below. DocView drives it as the user drags; we seed it from the saved
-  // value and mirror it to the tab bar.
+  // The panel column width lives here too (not just in DocView), so that every
+  // document opens its panel at the one width.
   // The stored width is a browser fact, so it arrives through useClientValue —
   // the server renders the default and the browser replaces it. `dragged` is the
   // width this session has set since, which simply wins when there is one.
@@ -149,6 +149,10 @@ export function DocsWorkspace({
   const [dragged, setDragged] = useState<number | null>(null);
   const panelWidth = dragged ?? stored;
   const setPanelWidth = setDragged;
+  // And the agents' column, which the top strip's right end is exactly as wide as.
+  const storedAgent = useClientValue(savedAgentPanelWidth, DEFAULT_PANEL_WIDTH);
+  const [draggedAgent, setAgentWidth] = useState<number | null>(null);
+  const agentWidth = draggedAgent ?? storedAgent;
 
   // Most-recently-viewed doc ids, newest first — the basis for which editors stay
   // mounted. Every doc here was active at some point, so it's already loaded.
@@ -212,8 +216,8 @@ export function DocsWorkspace({
   //
   // So the workspace draws it: a column beside the documents, in the same place
   // in the tree whatever is on screen — a document, one still loading, a blank
-  // tab — so it never vanishes, jumps or remounts. With the Claude tab showing,
-  // each document gives up its own right-hand column (DocView's agentHosted).
+  // tab — so it never vanishes, jumps or remounts. A document's own panel opens
+  // within the document's column, so both can be open.
   const rootRef = useRef<HTMLDivElement>(null);
   const agentColRef = useRef<HTMLDivElement>(null);
   // The vault the conversation runs in: the document's own (Shared-with-me mixes
@@ -223,7 +227,9 @@ export function DocsWorkspace({
   const [docVault, setDocVault] = useState<string | null>(null);
   if (data?.vaultId && data.vaultId !== docVault) setDocVault(data.vaultId);
   const agentVault = docVault ?? vaultId ?? null;
-  const agentOpen = panelOpen && panelTab === "claude" && agentVault !== null;
+  const agentOpen = agentShown && agentVault !== null;
+  /** Beside the documents, and not under them. */
+  const agentBeside = agentOpen && !narrow;
   // The first document, as the agent writes it: on the canvas until it is a
   // document of its own, and over that one until its text is there.
   const drafting = useFirstDocument((d) => d !== null && d.vaultId === vaultId && d.docId === null);
@@ -236,8 +242,7 @@ export function DocsWorkspace({
     (prompt: string) => {
       if (!vaultId || !firstAsk) return;
       askForDocument(vaultId, prompt, ports.agent?.hosted ? HOSTED_AGENT_OWNER : userName);
-      setPanelTab("claude");
-      setPanelOpen(true);
+      setAgentShown(true);
       firstAsk.onAsked();
     },
     [vaultId, firstAsk, userName, ports.agent]
@@ -251,11 +256,12 @@ export function DocsWorkspace({
       startPanelDrag({
         rightEdge: col.getBoundingClientRect().right,
         host: rootRef.current,
-        start: panelWidth,
-        apply: setPanelWidth,
+        start: agentWidth,
+        apply: setAgentWidth,
+        panel: "agent",
       });
     },
-    [panelWidth, setPanelWidth]
+    [agentWidth]
   );
   // The active document's selection, offered to the agent as context.
   const [agentSel, setAgentSel] = useState<{ docId: string; sel: EditorSelection } | null>(null);
@@ -268,14 +274,13 @@ export function DocsWorkspace({
       onOpenWikiLink?.(path, opts?.newTab ? "new" : "current"),
     [onOpenWikiLink]
   );
-  // Same geometry as the document panel it replaces: panel-width wide, a left
-  // border, the documents' 16px right inset (so it lines up with the panel tabs
-  // in the strip above), 12px top and bottom.
+  // A left border and the documents' 16px right inset, so that it lines up with
+  // its tabs in the strip above, and 12px top and bottom.
   const agentColumn = agentOpen && agentVault ? (
     <div
       ref={agentColRef}
       className={cn("relative flex min-h-0 shrink-0 flex-col", narrow ? "h-[45%] border-t" : "mr-4 border-l pt-3 pb-3")}
-      style={narrow ? undefined : { width: `var(--doc-panel-w, ${panelWidth}px)` }}
+      style={narrow ? undefined : { width: `var(--agent-panel-w, ${agentWidth}px)` }}
     >
       {!narrow && <div
         onPointerDown={startAgentResize}
@@ -287,8 +292,8 @@ export function DocsWorkspace({
       <AgentPanel
         key={agentVault}
         embedded
-        // Out over the column's own insets, so that its tabs meet the strip above and the window's edge.
-        stripClassName={narrow ? undefined : "-mt-3 -mr-4"}
+        // Under the document on a phone, its tabs are its own.
+        strip={narrow ? undefined : agentStrip}
         vaultId={agentVault}
         docId={activeId ?? undefined}
         docPath={data?.path ?? undefined}
@@ -328,36 +333,26 @@ export function DocsWorkspace({
       onExpandSidebar={onExpandSidebar}
       isDesktop={isDesktop}
       rightSlot={
-        // The right side of the top strip is the panel's tab bar (split from the
-        // doc tabs). Always mounted when a doc is active so it never remounts on a
-        // switch. The doc's own actions (Share/Publish/…) moved into the content.
-        activeId || drafting ? (
-          <PanelTabBar
-            panelTab={panelTab}
-            panelOpen={panelOpen}
-            // The conversation is below on a phone, with or without a document to say so.
-            overlay={panelOverlay || (narrow && agentOpen)}
-            onPanelTabChange={setPanelTab}
-            onPanelOpenChange={setPanelOpen}
-            agent={
-              // The Claude Code icon is replaced by the agent menu ("Open in this
-              // vault's folder"): its Claude Code item opens the same right panel.
-              // The agent column's vault, not the loading document's: AgentMenu
-              // hides itself without one, so `data?.vaultId` made the icon vanish
-              // and come back on every switch to a document that wasn't cached yet.
-              <AgentMenu
-                vaultId={agentVault}
-                docId={activeId}
-                docPath={data?.path ?? null}
-                active={panelOpen && panelTab === "claude"}
-                onOpenAgentPanel={() => {
-                  setPanelTab("claude");
-                  setPanelOpen(true);
-                }}
-              />
-            }
-          />
-        ) : null
+        // The end of the document's part of the strip has its panel's buttons; then,
+        // as wide as the agents' column below, their tabs, with their button last.
+        <>
+          {(activeId || drafting) && (
+            <PanelTabBar panelTab={panelTab} panelOpen={panelOpen} onPanelTabChange={setPanelTab} onPanelOpenChange={setPanelOpen} />
+          )}
+          {(activeId || drafting || agentOpen) && (
+            <div
+              className={cn("flex h-full items-center", agentBeside ? "ml-3 border-l border-border" : "ml-0.5")}
+              style={agentBeside ? { width: `var(--agent-panel-w, ${agentWidth}px)` } : undefined}
+              data-testid="agent-header"
+            >
+              {agentBeside && <div ref={setAgentStrip} className="flex h-full min-w-0 flex-1 items-stretch" />}
+              {/* The agent column's vault, not the loading document's: AgentMenu
+                  hides itself without one, so `data?.vaultId` made the icon vanish
+                  and come back on every switch to a document that wasn't cached yet. */}
+              <AgentMenu vaultId={agentVault} docId={activeId} docPath={data?.path ?? null} open={agentOpen} onOpenChange={setAgentShown} />
+            </div>
+          )}
+        </>
       }
     />
   );
@@ -367,7 +362,7 @@ export function DocsWorkspace({
   // conversation).
   return (
     <DocClientProvider docId={activeId ?? ""}>
-      {/* The panel's width lives here as a CSS variable rather than only as a
+      {/* The panels' widths live here as CSS variables rather than only as a
           prop, because dragging it used to be a state change per pointermove —
           which re-rendered every mounted document, sixty times a second. Everything
           that needs the width (this strip's tab bar, each doc's grid column, the
@@ -377,7 +372,7 @@ export function DocsWorkspace({
         ref={rootRef}
         data-doc-workspace
         className="flex min-w-0 flex-1 flex-col"
-        style={{ "--doc-panel-w": `${panelWidth}px` } as CSSProperties}
+        style={{ "--doc-panel-w": `${panelWidth}px`, "--agent-panel-w": `${agentWidth}px` } as CSSProperties}
       >
         {tabStrip}
         {activeId && cap && (
@@ -400,7 +395,6 @@ export function DocsWorkspace({
                 onPanelTabChange={setPanelTab}
                 panelWidth={panelWidth}
                 onPanelWidthChange={setPanelWidth}
-                onPanelOverlayChange={setPanelOverlay}
                 onOpenShare={openShare}
                 isDesktop={isDesktop}
                 onOpenWikiLink={onOpenWikiLink}
@@ -456,8 +450,7 @@ export function DocsWorkspace({
  * to it is instant. panelOpen/panelTab are shared (workspace-level).
  *
  * Memoised, because "instant" was only true of the DOM. Up to MAX_ALIVE slots
- * are mounted at once, each a whole document — editors, panel, and, when the
- * Claude tab is the open one, a chat dock with its transcript. Switching tabs
+ * are mounted at once, each a whole document — editors and panel. Switching tabs
  * changed nothing about any of them except which wrapper carries `hidden`, and
  * still re-rendered all four. None of these props change on a switch (the store
  * hands back the same entry object for an unchanged doc, and the callbacks are
@@ -472,7 +465,6 @@ const DocViewSlot = memo(function DocViewSlot({
   onPanelTabChange,
   panelWidth,
   onPanelWidthChange,
-  onPanelOverlayChange,
   onOpenShare,
   isDesktop,
   onOpenWikiLink,
@@ -487,7 +479,6 @@ const DocViewSlot = memo(function DocViewSlot({
   onPanelTabChange: (tab: PanelTab) => void;
   panelWidth: number;
   onPanelWidthChange: (width: number) => void;
-  onPanelOverlayChange: (overlay: boolean) => void;
   onOpenShare: () => void;
   isDesktop: boolean;
   onOpenWikiLink?: OpenWikiLink;
@@ -532,12 +523,10 @@ const DocViewSlot = memo(function DocViewSlot({
       onPanelTabChange={onPanelTabChange}
       panelWidth={panelWidth}
       onPanelWidthChange={onPanelWidthChange}
-      onPanelOverlayChange={onPanelOverlayChange}
       onOpenShare={onOpenShare}
       isDesktop={isDesktop}
       chromeInHeader
       onOpenWikiLink={onOpenWikiLink}
-      agentHosted
       onAgentSelection={onAgentSelection}
     />
   );

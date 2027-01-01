@@ -6,8 +6,7 @@ import type { ChatAgent, ChatTurn } from "@markbase/agent";
  * The conversation in each tab of the agent panel (agent-tabs.ts), by the tab's
  * id — held above the chat docks so it survives them.
  *
- * The panel goes away each time the side panel shows something else, and its
- * docks with it. A conversation kept inside a dock evaporated then: coming back
+ * The panel goes away each time it is hidden, and its docks with it. A conversation kept inside a dock evaporated then: coming back
  * started a fresh session, and My Vault accumulated five separate chats about
  * one file. So a tab keeps its conversation, which travels with you across the
  * documents of the vault (the agent's cwd) until you deliberately start a new one.

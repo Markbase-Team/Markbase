@@ -23,7 +23,7 @@ afterEach(() => {
   localStorage.clear();
 });
 
-async function draw({ readiness = "ready" as AgentReadiness, past = [] as ChatSessionMeta[], only = false, hosted = false } = {}) {
+async function draw({ readiness = "ready" as AgentReadiness, past = [] as ChatSessionMeta[], only = false, hosted = false, strip = undefined as HTMLElement | undefined } = {}) {
   // Each tab's, in the order they were opened.
   const hear: ((c: StreamChunk) => void)[] = [];
   const finish: ((r: { ok: boolean; error?: string }) => void)[] = [];
@@ -43,7 +43,7 @@ async function draw({ readiness = "ready" as AgentReadiness, past = [] as ChatSe
     ...(!only && !hosted && { installed: { readiness: port.ready } }),
     ...(hosted && { hosted: { current: () => null, onChange: () => () => {}, read: async () => {} } }),
   } as unknown as AgentPort;
-  render(<AgentTabsPanel vaultId="v1" agentName="Claude Code" />);
+  render(<AgentTabsPanel vaultId="v1" agentName="Claude Code" strip={strip} />);
   await act(async () => {});
   return {
     ...port,
@@ -133,6 +133,19 @@ it("where only Claude runs, + opens another Claude", async () => {
   await draw({ only: true });
   fireEvent.click(screen.getByRole("button", { name: "New agent tab" }));
   expect(tabs()).toEqual(["Claude", "Claude*"]);
+});
+
+it("puts its tabs in the strip it is given, and none in the panel", async () => {
+  const strip = document.body.appendChild(document.createElement("div"));
+  await draw({ strip });
+  await plus("Grok");
+  expect(tabs()).toEqual(["Claude", "Grok*"]);
+  expect(within(strip).getByRole("button", { name: "Grok" })).toBeTruthy();
+  expect(within(strip).getByRole("button", { name: "New agent tab" })).toBeTruthy();
+  cleanup();
+  await draw({ strip, hosted: true });
+  expect(within(strip).getByText("Claude Code")).toBeTruthy();
+  strip.remove();
 });
 
 it("Markbase's own, which answers one at a time, has no tabs", async () => {

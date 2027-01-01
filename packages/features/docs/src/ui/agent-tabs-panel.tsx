@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type ComponentProps } from "react";
+import { createPortal } from "react-dom";
 import { Loader2 } from "lucide-react";
 import { CHAT_AGENTS, CHAT_AGENT_NAMES } from "@markbase/agent/core/agents";
 import { isDesktopApp } from "@markbase/shared/host";
@@ -18,39 +19,66 @@ type DockProps = Omit<ComponentProps<typeof AgentChatDock>, "tabId" | "shown" | 
  * agent is not on this machine there is one conversation and no tabs: Markbase's
  * own answers one request of an account at a time.
  */
-export function AgentTabsPanel({ stripClassName, ...props }: DockProps & { /** Where the line of tabs sits in the panel. */ stripClassName?: string }) {
+export function AgentTabsPanel(
+  props: DockProps & {
+    /** Where its top line goes, when that is not in the panel: the workspace's top strip. Null until it is there. */
+    strip?: HTMLElement | null;
+  }
+) {
   const { agent } = useDocsPorts();
-  return localAgent(agent) ? <Tabs {...props} stripClassName={stripClassName} /> : <AgentChatDock {...props} />;
+  return localAgent(agent) ? <Tabs {...props} /> : <OneChat {...props} />;
 }
 
-function Tabs({ embedded = false, selection, stripClassName, ...dock }: ComponentProps<typeof AgentTabsPanel>) {
+function OneChat({ strip, ...dock }: ComponentProps<typeof AgentTabsPanel>) {
+  const [bar, setBar] = useState<HTMLElement | null>(null);
+  if (strip === undefined) return <AgentChatDock {...dock} />;
+  return (
+    <>
+      {strip &&
+        createPortal(
+          <div className="flex min-w-0 flex-1 items-center gap-2 pr-2 pl-4 text-sm">
+            <AgentMark agent="claude" />
+            <span className="truncate font-medium">{dock.agentName}</span>
+            <div ref={setBar} className="ml-auto flex shrink-0 items-center gap-2" />
+          </div>,
+          strip
+        )}
+      <AgentChatDock {...dock} bar={bar} />
+    </>
+  );
+}
+
+function Tabs({ embedded = false, selection, strip, ...dock }: ComponentProps<typeof AgentTabsPanel>) {
   const { vaultId } = dock;
   const { tabs, active } = useAgentTabs(vaultId);
   const isDesktop = isDesktopApp();
   // Where the conversation shown puts what belongs beside the tabs.
   const [bar, setBar] = useState<HTMLElement | null>(null);
+  const line = (
+    <>
+      <div className={TAB_ROW}>
+        <TabRow
+          tabs={tabs.map((tab) => ({
+            tabId: tab.id,
+            title: tab.title ?? CHAT_AGENT_NAMES[tab.agent],
+            label: labelOf(tab),
+            icon: tab.running ? <Loader2 className="size-4 shrink-0 animate-spin" /> : <AgentMark agent={tab.agent} />,
+            pinned: false,
+            fixed: tabs.length === 1,
+          }))}
+          activeTabId={active}
+          onSelect={(id) => selectAgentTab(vaultId, id)}
+          onClose={(id) => closeAgentTab(vaultId, id)}
+          isDesktop={isDesktop}
+        />
+        <NewAgentTab vaultId={vaultId} isDesktop={isDesktop} />
+      </div>
+      <div ref={setBar} className={cn("relative z-10 flex shrink-0 items-center gap-2 pr-2 empty:hidden", noDragOn(isDesktop))} />
+    </>
+  );
   return (
     <div className={cn("flex h-full w-full min-w-0 flex-col bg-background text-sm", !embedded && "border-l")}>
-      <TabStrip isDesktop={isDesktop} className={stripClassName}>
-        <div className={TAB_ROW}>
-          <TabRow
-            tabs={tabs.map((tab) => ({
-              tabId: tab.id,
-              title: tab.title ?? CHAT_AGENT_NAMES[tab.agent],
-              label: labelOf(tab),
-              icon: tab.running ? <Loader2 className="size-4 shrink-0 animate-spin" /> : <AgentMark agent={tab.agent} />,
-              pinned: false,
-              fixed: tabs.length === 1,
-            }))}
-            activeTabId={active}
-            onSelect={(id) => selectAgentTab(vaultId, id)}
-            onClose={(id) => closeAgentTab(vaultId, id)}
-            isDesktop={isDesktop}
-          />
-          <NewAgentTab vaultId={vaultId} isDesktop={isDesktop} />
-        </div>
-        <div ref={setBar} className={cn("relative z-10 flex shrink-0 items-center gap-2 pr-4 empty:hidden", noDragOn(isDesktop))} />
-      </TabStrip>
+      {strip === undefined ? <TabStrip isDesktop={isDesktop}>{line}</TabStrip> : strip && createPortal(line, strip)}
       {/* All stay mounted, since a conversation goes on while another is shown, and
           laid out, so that each is still at its end when it is shown again. */}
       <div className="relative min-h-0 flex-1">

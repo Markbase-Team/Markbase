@@ -24,9 +24,6 @@ import { useDocsPorts, type LocalFile } from "./ports";
 // backing has to say — the save that failed, the edit made elsewhere — in a
 // strip under the header, never in a console.
 
-// Includes "claude" to match DocView's panel; there is no vault here, so the
-// Claude Code tab is never shown — this only keeps the prop types aligned.
-
 const MARKDOWN_EXT = /\.(md|markdown|mdown|mkd)$/i;
 
 export function LocalFileDoc({
