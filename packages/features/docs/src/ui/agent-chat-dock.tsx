@@ -20,6 +20,7 @@ import { AgentComposer, AgentThread, AnsweringAgent, composerButtonCls as iconBt
 import { fileAdapter, filesOf } from "./agent-files";
 import { chatAgentIcon } from "./agent-launcher";
 import { AgentNotReady } from "./agent-not-ready";
+import { AgentTasks } from "./agent-tasks";
 import { chooseChatAgent, useAgentReadiness, useChatAgent } from "./chat-agent";
 import {
   clearCurrentSession,
@@ -212,6 +213,12 @@ export function AgentChatDock({
         return;
       }
       if (firstRunRef.current) firstDocumentChunk(chunk);
+      // Another agent's answer came: this conversation goes on by itself.
+      if (chunk.type === "user_message_start") {
+        runningRef.current = true;
+        setAnswering(conversationAgentRef.current ?? "claude");
+        setRunning(true);
+      }
       setTurns((prev) => applyChunk(prev, chunk));
     });
     const offEnd = agent.chat.onEnd(sessionId, (result) => {
@@ -326,6 +333,18 @@ export function AgentChatDock({
     };
   }, [agent, vaultId, showAnother]);
 
+
+  // It went on while no panel had it open: what is shown here is short of that.
+  useEffect(() => {
+    if (!agent) return;
+    return agent.sessions.onGrown?.((grown) => {
+      invalidateTranscript(vaultId, grown);
+      if (grown !== providerSessionRef.current || runningRef.current) return;
+      void loadTranscript(vaultId, grown, (v, id) => agent.sessions.transcript(v, id, conversationAgentRef.current ?? undefined)).then((past) => {
+        if (past && grown === providerSessionRef.current && !runningRef.current) setTurns(past);
+      });
+    });
+  }, [agent, vaultId]);
 
   /**
    * Start a run for `message`. Split out from the composer so a QUEUED message
@@ -599,6 +618,7 @@ export function AgentChatDock({
               {usage.percentage}% ctx
             </span>
           )}
+          <AgentTasks onOpenFile={onOpenFile} className={cn(iconBtnCls, "-mr-1.5 [-webkit-app-region:no-drag]", !usage && !(allowance && !allowance.closed) && "ml-auto")} />
         </header>
 
         <AgentThread key={conversation} onOpenFile={onOpenFile}>

@@ -14,6 +14,7 @@ import {
 } from "@assistant-ui/react";
 import {
   ArrowDown,
+  ArrowDownLeft,
   ArrowUp,
   ChevronRight,
   File as FileIcon,
@@ -29,6 +30,7 @@ import {
   Square,
   SquareTerminal,
   TriangleAlert,
+  Waypoints,
   Wrench,
   X,
   type LucideIcon,
@@ -55,7 +57,7 @@ type OpenFile = (path: string, opts?: { newTab: boolean }) => void;
 const OpenFileContext = createContext<OpenFile | undefined>(undefined);
 
 /** The blocks that are neither words nor steps, as assistant-ui's own kind of data. */
-const SAID_APART = { error: "data-error", notice: "data-notice", file: "data-file" } as const;
+const SAID_APART = { error: "data-error", notice: "data-notice", file: "data-file", wake: "data-wake" } as const;
 
 function partOf(block: ChatBlock): Exclude<ThreadMessageLike["content"], string>[number] {
   switch (block.kind) {
@@ -77,6 +79,7 @@ function partOf(block: ChatBlock): Exclude<ThreadMessageLike["content"], string>
     case "error":
     case "notice":
     case "file":
+    case "wake":
       return { type: SAID_APART[block.kind], data: block };
   }
 }
@@ -124,7 +127,7 @@ export function AgentThread({ onOpenFile, children }: { onOpenFile?: OpenFile; c
 function UserMessage() {
   return (
     <MessagePrimitive.Root className="flex flex-wrap justify-end gap-1.5" data-role="user">
-      <MessagePrimitive.Parts components={{ Text: PlainText, data: { by_name: { file: GivenFile } } }} />
+      <MessagePrimitive.Parts components={{ Text: PlainText, data: { by_name: { file: GivenFile, wake: FromAnotherAgent } } }} />
     </MessagePrimitive.Root>
   );
 }
@@ -134,6 +137,30 @@ function PlainText({ text }: { text: string }) {
   return (
     <div className="flex w-full justify-end">
       <div className="max-w-[85%] rounded-2xl bg-muted px-3.5 py-2 wrap-break-word whitespace-pre-wrap">{text}</div>
+    </div>
+  );
+}
+
+/**
+ * What another agent said, which nobody typed here: on the left, and folded
+ * into who it is from. The answer under it tells the person what it came to.
+ */
+function FromAnotherAgent({ data }: { data: unknown }) {
+  const [open, setOpen] = useState(false);
+  const block = data as ChatBlock;
+  if (block.kind !== "wake") return null;
+  return (
+    <div className="w-full rounded-xl border px-3.5 py-2" data-testid="from-another-agent">
+      <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="flex w-full items-center gap-1.5 text-left text-xs text-muted-foreground transition hover:text-foreground">
+        <ArrowDownLeft className="size-3.5 shrink-0" />
+        {block.headline}
+        <ChevronRight className={cn("size-3.5 shrink-0 transition-transform", open && "rotate-90")} />
+      </button>
+      {open && (
+        <div className="mt-1.5">
+          <Prose text={block.text} />
+        </div>
+      )}
     </div>
   );
 }
@@ -312,6 +339,7 @@ const STEP_ICON: Record<StepKind, LucideIcon> = {
   search: Search,
   web: Globe,
   command: SquareTerminal,
+  agent: Waypoints,
   other: Wrench,
 };
 

@@ -21,6 +21,7 @@ export default defineConfig({
     "@markbase/local",
     "@markbase/docs",
     "@markbase/agent",
+    "marknet",
   ],
   // Loaded at runtime from node_modules, not bundled: electron is the runtime,
   // node-pty is a prebuilt N-API

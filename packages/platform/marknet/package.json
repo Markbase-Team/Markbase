@@ -1,0 +1,20 @@
+{
+  "name": "marknet",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A router, a task store and a connector that let the agents of one organization send each other tasks over A2A",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "start": "tsx src/node/cli.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@a2a-js/sdk": "^1.3.0"
+  }
+}

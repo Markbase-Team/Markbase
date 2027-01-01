@@ -1,10 +1,12 @@
+import { CHAT_AGENT_NAMES, isChatAgent } from "@markbase/agent/core/agents";
+import { TOOL_SERVER_NAME } from "marknet/prompts";
 import { fileTitle } from "./first-document";
 
 // What an agent did, in words a person reads: "Read Launch plan", not
 // `Read(/Users/…/Launch plan.md)`. The agent panel shows a run of steps as one
 // line ("Read 2 files, made 2 edits") that opens into these. Pure.
 
-export type StepKind = "read" | "edit" | "write" | "search" | "web" | "command" | "other";
+export type StepKind = "read" | "edit" | "write" | "search" | "web" | "command" | "agent" | "other";
 export type StepState = "running" | "done" | "failed" | "stopped";
 
 export interface AgentStep {
@@ -34,6 +36,7 @@ const KINDS: Record<string, StepKind> = {
   docs_savePage: "write",
   docs_searchDocs: "search",
   docs_listDocs: "search",
+  [`mcp__${TOOL_SERVER_NAME}__send`]: "agent",
 };
 
 /** The two halves of `mcp__server__tool`, or null for a tool of the agent's own. */
@@ -44,7 +47,7 @@ function mcpTool(name: string): { server: string; tool: string } | null {
 }
 
 export function stepKind(name: string): StepKind {
-  return KINDS[mcpTool(name)?.tool ?? name] ?? "other";
+  return KINDS[name] ?? KINDS[mcpTool(name)?.tool ?? name] ?? "other";
 }
 
 function words(input: Record<string, unknown>, ...keys: string[]): string | null {
@@ -97,6 +100,8 @@ function phrase(step: AgentStep): { doing: string; did: string; what: string } {
       const said = words(input, "description");
       return said ? { doing: "Running:", did: "Ran:", what: said } : { doing: "Running", did: "Ran", what: "a command" };
     }
+    case "agent":
+      return { doing: "Asking", did: "Asked", what: isChatAgent(input.to) ? CHAT_AGENT_NAMES[input.to] : "the other agent" };
     case "other": {
       if (name === "TodoWrite") return { doing: "Planning", did: "Planned", what: "the next steps" };
       if (name === "Task" || name === "Agent") return { doing: "Asking a helper:", did: "Asked a helper:", what: words(input, "description") ?? "a part of this" };
@@ -123,6 +128,7 @@ const TOTALS: [StepKind, (n: number) => string][] = [
   ["write", (n) => `wrote ${count(n, "file", "files")}`],
   ["edit", (n) => `made ${count(n, "edit", "edits")}`],
   ["command", (n) => `ran ${count(n, "command", "commands")}`],
+  ["agent", (n) => `asked ${n === 1 ? "another agent" : `other agents ${n} times`}`],
   ["other", (n) => `took ${count(n, "other step", "other steps")}`],
 ];
 

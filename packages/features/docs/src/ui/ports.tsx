@@ -245,6 +245,8 @@ export interface AgentSessionsPort {
   save(vaultId: string, meta: ChatSessionMeta): Promise<void>;
   delete(vaultId: string, id: string): Promise<void>;
   transcript(vaultId: string, sessionId: string, agent?: ChatAgent): Promise<ChatTurn[] | null>;
+  /** A conversation went on while no panel had it open: another agent's answer came. By the agent's own session id. */
+  onGrown?(cb: (sessionId: string) => void): () => void;
 }
 
 /** The agents the person installed on this machine, which can chat here beside Claude. */

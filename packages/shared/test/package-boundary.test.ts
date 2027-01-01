@@ -591,7 +591,7 @@ describe("the three folders", () => {
    */
   it("every directory is named after the package it publishes", () => {
     const mismatched = Object.entries(PKG_DIR)
-      .filter(([name, dir]) => dir.split("/").pop() !== name.split("/")[1])
+      .filter(([name, dir]) => dir.split("/").pop() !== name.split("/").pop())
       .map(([name, dir]) => `${dir.slice(PKGS.length + 1)} publishes ${name}`);
     expect(mismatched).toEqual([]);
   });
@@ -1059,6 +1059,18 @@ describe("one way to Google Analytics", () => {
 
   it("and they are still there to do it", () => {
     expect(GA_HOMES.map((f) => GA_BY_HAND.test(readFileSync(join(REPO, f), "utf8")))).toEqual([true, true]);
+  });
+});
+
+/** What agents send each other is read through Marknet: its table in one file, its mark and its tools by their names there. */
+const MARKNET_BY_HAND = /["'`]agent_tasks["'`]|\[Marknet\]|mcp__marknet/;
+const MARKNET_HOMES = ["packages/features/docs/src/server/marknet.ts", "packages/platform/marknet/src/prompts.ts"];
+
+describe("one way to Marknet's tasks", () => {
+  it("only their homes read the table or spell out the mark and the tools", () => {
+    const roots = [...Object.values(PKG_DIR).map((d) => join(d, "src")), join(REPO, "packages/platform/marknet/src"), join(REPO, "apps/web/src"), join(REPO, "apps/app/src")];
+    const found = roots.flatMap((root) => sourceFiles(root)).filter((f) => MARKNET_BY_HAND.test(readFileSync(f, "utf8")));
+    expect([...new Set(found.map((f) => f.slice(REPO.length + 1)))].sort()).toEqual(MARKNET_HOMES);
   });
 });
 

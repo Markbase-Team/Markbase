@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { TOOL_SERVER_NAME } from "marknet/prompts";
 import { stepFile, stepLine, stepsLine, type AgentStep } from "../../src/ui/agent-steps";
 
 // What an agent did, in a person's words: agent-steps.ts.
@@ -53,4 +54,11 @@ it("sums a run up, each file once", () => {
 
 it("says what is going on while it is", () => {
   expect(stepsLine([step("Read", plan), step("Edit", plan, "running")])).toBe("Editing Launch plan");
+});
+
+it("says which agent was asked over Marknet", () => {
+  const send = step(`mcp__${TOOL_SERVER_NAME}__send`, { to: "codex", text: "Check the plan" });
+  expect(stepLine(send)).toEqual({ verb: "Asked", what: "Codex", ending: "" });
+  expect(stepsLine([send])).toBe("Asked another agent");
+  expect(stepsLine([{ ...send, state: "running" }])).toBe("Asking Codex");
 });

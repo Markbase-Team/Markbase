@@ -30,6 +30,7 @@ const plan = "/Users/jo/Acme/Launch plan.md";
 async function draw({ transcript = null as ChatTurn[] | null, ...props }: { transcript?: ChatTurn[] | null; selection?: { quote: string }; onOpenFile?: (path: string) => void } = {}) {
   let hear: (c: StreamChunk) => void = () => {};
   let finish: (r: { ok: boolean; error?: string }) => void = () => {};
+  let grow: (id: string) => void = () => {};
   const start = vi.fn(async (_id: string, _params: { prompt: string; files?: AgentFile[] }): Promise<{ ok: boolean; error?: string }> => ({ ok: true }));
   const cancel = vi.fn();
   agent = {
@@ -41,7 +42,7 @@ async function draw({ transcript = null as ChatTurn[] | null, ...props }: { tran
       onChunk: (_: string, cb: typeof hear) => ((hear = cb), () => {}),
       onEnd: (_: string, cb: typeof finish) => ((finish = cb), () => {}),
     },
-    sessions: { list: async () => [], get: async () => null, save: async () => {}, transcript: async () => transcript },
+    sessions: { list: async () => [], get: async () => null, save: async () => {}, transcript: async () => transcript && [...transcript], onGrown: (cb: typeof grow) => ((grow = cb), () => {}) },
   } as unknown as AgentPort;
   render(<AgentChatDock vaultId="v1" agentName="Claude Code" {...props} />);
   await act(async () => {});
@@ -50,6 +51,7 @@ async function draw({ transcript = null as ChatTurn[] | null, ...props }: { tran
     cancel,
     say: (...chunks: StreamChunk[]) => act(async () => chunks.forEach((c) => hear(c))),
     end: (r: { ok: boolean; error?: string } = { ok: true }) => act(async () => finish(r)),
+    grown: (id: string) => act(async () => grow(id)),
     asked: () => start.mock.calls.map(([, p]) => p.prompt),
   };
 }
@@ -207,4 +209,37 @@ it("shows a failure in words, inside the answer or after it", async () => {
   expect(screen.getByText("Something odd")).toBeTruthy();
   expect(screen.getByText("The run died")).toBeTruthy();
   expect(within(document.body).queryByRole("status")).toBeNull();
+});
+
+describe("an answer from another agent", () => {
+  const wake = "[Marknet] Codex answered\nAbout the task you sent.\n\nThe dates **clash**.";
+
+  it("is shown as what it is, and the conversation goes on with it", async () => {
+    const { say, end, asked } = await draw();
+    await type("Ask Codex");
+    await say({ type: "text", content: "Sent." });
+    await end();
+    await say({ type: "user_message_start", itemId: "w1", content: wake });
+    expect(screen.queryByText("clash")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Codex answered" }));
+    expect(screen.getByText("clash").tagName).toBe("STRONG");
+    // Its turn is under way: what is typed now waits for it.
+    await type("And then?");
+    expect(asked()).toEqual(["Ask Codex"]);
+    await say({ type: "text", content: "Codex found a clash." });
+    await end();
+    expect(screen.getByText("Codex found a clash.")).toBeTruthy();
+    expect(asked()).toEqual(["Ask Codex", "And then?"]);
+  });
+
+  it("is there when the conversation went on with no panel open on it", async () => {
+    const turns: ChatTurn[] = [{ id: "t1", role: "user", blocks: [{ kind: "text", text: "Ask Codex" }] }];
+    setCurrentSession("v1", { recordId: "s1", providerSessionId: "s1", createdAt: "", firstPrompt: "Ask Codex" });
+    const { grown } = await draw({ transcript: turns });
+    turns.push({ id: "t2", role: "user", blocks: [{ kind: "wake", headline: "Codex answered", text: "They clash." }] });
+    await grown("another");
+    expect(screen.queryByTestId("from-another-agent")).toBeNull();
+    await grown("s1");
+    expect(screen.getByTestId("from-another-agent").textContent).toBe("Codex answered");
+  });
 });

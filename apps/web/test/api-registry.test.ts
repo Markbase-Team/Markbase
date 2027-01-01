@@ -35,6 +35,7 @@ const NOT_REGISTERED: { [prefix: string]: string } = {
   "/keys": "The sign-in handshake that confirms a freshly minted key arrived.",
   "/openapi.json": "The API described as an OpenAPI document, made from the registry; what the tool aggregators read before they have a key.",
   "/me/embed": "The embed experiment (docs/embed-proof.md): offered as tools by the hosted MCP server only while it is switched on, so not in the agent skill.",
+  "/network": "The addresses of an account's agents, which speak A2A, and what the Mac app calls to run them (packages/platform/marknet). Agents reach each other with its `send` and `read` tools.",
   "/repos": "The ticket worker's repository list, part of the projects feature, which the desktop app does not show.",
   "/secrets": "The secret vault holds ciphertext for the CLI; reading or writing it is not something to hand an agent as a tool.",
 };

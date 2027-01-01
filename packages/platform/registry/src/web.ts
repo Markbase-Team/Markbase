@@ -15,6 +15,7 @@ import type { FeatureRuntime } from "./runtime";
  */
 export const KERNEL_PACKAGES = [
   "@markbase/agent",
+  "marknet",
   "@markbase/shared",
   "@markbase/server",
   "@markbase/ui",

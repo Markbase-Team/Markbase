@@ -102,6 +102,19 @@ describe("Codex", () => {
     expect(chunks(heard).find((c) => c.type === "usage")).toMatchObject({ usage: { percentage: 25 } });
   });
 
+  it("is given a tool server for the conversation, new or gone on with", async () => {
+    const tools = { name: "net", url: "http://127.0.0.1:1/mcp", token: "t" };
+    const config = { "mcp_servers.net": { url: tools.url, http_headers: { Authorization: "Bearer t" }, default_tools_approval_mode: "approve" } };
+    for (const [resume, method] of [[undefined, "thread/start"], ["t1", "thread/resume"]] as const) {
+      const s = standIn(base);
+      const session = codexSessionOver(s.rpc, { cwd: "/v", resume, tools });
+      session.send("Go");
+      await until(() => s.said(method).length === 1);
+      expect(s.said(method)[0].params).toMatchObject({ config });
+      session.close();
+    }
+  });
+
   it("goes on from an earlier conversation, and says what failed", async () => {
     const s = standIn({
       ...base,

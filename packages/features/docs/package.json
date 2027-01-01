@@ -29,6 +29,7 @@
   "dependencies": {
     "@assistant-ui/react": "0.16.1",
     "@markbase/agent": "*",
+    "marknet": "*",
     "@markbase/server": "*",
     "@markbase/shared": "*",
     "@markbase/ui": "*",

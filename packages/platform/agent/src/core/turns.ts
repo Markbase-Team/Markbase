@@ -1,8 +1,14 @@
+import { askedBlocks } from "./files";
 import type { ChatBlock, ChatTurn } from "../sessions/types";
 import type { StreamChunk } from "./types/chat";
 
 /** Fold one stream chunk into the last (assistant) turn. Pure — returns new turns. */
 export function applyChunk(turns: ChatTurn[], chunk: StreamChunk): ChatTurn[] {
+  // A message nobody typed here: another agent's. Its answer is a turn of its own.
+  if (chunk.type === "user_message_start") {
+    const id = chunk.itemId ?? `w${turns.length + 1}`;
+    return [...turns, { id, role: "user", blocks: askedBlocks(chunk.content) }, { id: `${id}-answer`, role: "assistant", blocks: [] }];
+  }
   const last = turns[turns.length - 1];
   if (!last || last.role !== "assistant") return turns;
   const head = turns.slice(0, -1);
