@@ -1,4 +1,4 @@
-import { obj } from '../../../runtime/jsonRpc';
+import { obj } from '../../../utils/json';
 
 type JsonTokenType = 'brace' | 'bracket' | 'separator' | 'delimiter' | 'string' | 'number' | 'name';
 
