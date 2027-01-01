@@ -96,6 +96,11 @@ export class Marknet {
 
   start = (): Promise<void> => this.connector.start();
   stop = (): void => this.connector.stop();
+  /** Whether this account has Marknet, as the server last said. */
+  get available(): boolean {
+    return this.connector.available;
+  }
+
   /** Look now: a turn ended, or someone signed in. */
   poke = (): void => this.connector.poke();
 

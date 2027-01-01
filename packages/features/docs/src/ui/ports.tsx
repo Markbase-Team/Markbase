@@ -254,6 +254,12 @@ export interface InstalledAgentsPort {
   readiness(agent: InstalledAgent): Promise<AgentReadiness>;
 }
 
+/** Whether what the person says with the agents on this computer is also kept in a vault of theirs. Off until they turn it on. */
+export interface ConversationCopiesPort {
+  on(): Promise<boolean>;
+  set(on: boolean): Promise<Outcome>;
+}
+
 /** How a sign-in to Claude is going. */
 export type AgentSignInEvent =
   /** A page that ends with a code to paste, for when the browser does not come back by itself. */
@@ -301,6 +307,8 @@ export interface AgentPort {
   sessions: AgentSessionsPort;
   /** Set where Codex and Grok can run too. Ask with `useChatAgent` (chat-agent.ts). */
   installed?: InstalledAgentsPort;
+  /** Absent in a desktop app from before it could. */
+  copies?: ConversationCopiesPort;
 }
 
 /** The agent on this machine, which has a sign-in and opens other apps; null for Markbase's own. */

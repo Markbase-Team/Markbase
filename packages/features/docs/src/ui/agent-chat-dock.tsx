@@ -618,7 +618,7 @@ export function AgentChatDock({
               {usage.percentage}% ctx
             </span>
           )}
-          <AgentTasks onOpenFile={onOpenFile} className={cn(iconBtnCls, "-mr-1.5 [-webkit-app-region:no-drag]", !usage && !(allowance && !allowance.closed) && "ml-auto")} />
+          <AgentTasks copies={agent?.copies} onOpenFile={onOpenFile} className={cn(iconBtnCls, "-mr-1.5 [-webkit-app-region:no-drag]", !usage && !(allowance && !allowance.closed) && "ml-auto")} />
         </header>
 
         <AgentThread key={conversation} onOpenFile={onOpenFile}>
