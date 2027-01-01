@@ -305,7 +305,7 @@ export interface AgentPort {
   open(agentId: string, vaultId: string, docId?: string): Promise<Outcome>;
   chat: AgentChatPort;
   sessions: AgentSessionsPort;
-  /** Set where Codex and Grok can run too. Ask with `useChatAgent` (chat-agent.ts). */
+  /** Set where Codex and Grok can run too. Ask with `useTabAgent` (agent-tabs.ts). */
   installed?: InstalledAgentsPort;
   /** Absent in a desktop app from before it could. */
   copies?: ConversationCopiesPort;

@@ -2,10 +2,9 @@
 
 import { api } from "@markbase/shared/api-client";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { agentTitle, useDocsPorts } from "./ports";
+import { useDocsPorts } from "./ports";
 import { CachedCopyBadge, useCachedCopy } from "./use-cached-copy";
 import { Activity, ChartColumn, ChevronDown, ChevronUp, Code2, Eye, MessageSquare, Radio, Search, X } from "lucide-react";
-import { ClaudeMark } from "./claude-mark";
 import {
   getMarkdown,
   setMarkdown,
@@ -43,9 +42,7 @@ import { useConflicts } from "./use-conflicts";
 import { OutOfDateBanner } from "./out-of-date-banner";
 import { useLiveRevisions } from "./use-live-revisions";
 import { useInlineChanges, type ReviewWay } from "./use-inline-changes";
-import { usePanelOverlay } from "./use-panel-overlay";
 import type { PanelTab } from "./panel-tabs";
-import { AgentPanel } from "./agent-panel";
 import { DocActionSet } from "./doc-action-set";
 import { LocalForkBanner } from "./local-fork-banner";
 import { invalidateDocLists } from "./doc-list-fetch";
@@ -95,9 +92,7 @@ export function DocView({
   panelWidth: controlledPanelWidth,
   onPanelWidthChange,
   onOpenWikiLink,
-  agentHosted = false,
   onAgentSelection,
-  onPanelOverlayChange,
   onOpenShare,
   provisional = false,
   isDesktop = false,
@@ -109,7 +104,7 @@ export function DocView({
 }: {
   docId: string;
   vaultId?: string | null;
-  /** The doc's vault-relative file path — context for the embedded agent chat. */
+  /** The doc's vault-relative file path — its index is neither shared nor published. */
   docPath?: string | null;
   capability: Capability;
   tabDocs: TabDoc[];
@@ -119,8 +114,8 @@ export function DocView({
   panelOpen: boolean;
   panelTab: PanelTab;
   onPanelTabChange: (tab: PanelTab) => void;
-  /** The panel column width, lifted to the workspace so its top-strip tab bar can
-   *  match — controlled when provided, otherwise DocView owns it (guest page). */
+  /** The panel column width, lifted to the workspace so its open documents
+   *  share it — controlled when provided, otherwise DocView owns it (guest page). */
   panelWidth?: number;
   onPanelWidthChange?: (width: number) => void;
   /** Open the Share dialog (owned by the workspace). Enables the doc's Share/Publish
@@ -136,20 +131,8 @@ export function DocView({
   publish?: { published: boolean; url: string | null };
   /** Follow a `[[wiki-link]]` to another doc in the vault — here, or in a new tab. */
   onOpenWikiLink?: OpenWikiLink;
-  /** The workspace draws one agent panel beside every document, so with the
-   *  Claude tab showing this document gives up its right-hand column (see
-   *  DocsWorkspace). The guest page, which has no workspace, leaves this off and
-   *  gets the panel inline. */
-  agentHosted?: boolean;
   /** Report this document's selection to the hosted agent panel. */
   onAgentSelection?: (docId: string, sel: EditorSelection | null) => void;
-  /**
-   * The panel lays over the document instead of beside it (the column is too
-   * narrow for both: the `@max-[36rem]/doc` rules below). Told to the
-   * workspace, whose top strip draws the panel's left edge: with the panel
-   * over the document there is no edge, so the strip draws none either.
-   */
-  onPanelOverlayChange?: (overlay: boolean) => void;
   /** Preview or raw markdown — controlled when a caller draws the switcher in
    *  its own chrome (the desktop's file window); otherwise DocView owns it. */
   viewMode?: DocViewMode;
@@ -158,12 +141,6 @@ export function DocView({
   follow?: boolean;
 }) {
   const ports = useDocsPorts();
-  // The agent chat's file links: ⌘/Ctrl-click opens them in a new tab.
-  const openAgentFile = useCallback(
-    (path: string, opts?: { newTab: boolean }) =>
-      onOpenWikiLink?.(path, opts?.newTab ? "new" : "current"),
-    [onOpenWikiLink]
-  );
   // Desktop serves this document from a local snapshot and refreshes behind the
   // answer, so the text on screen can briefly be out of date — and stays out of
   // date, silently, if that refresh fails. Say so.
@@ -248,14 +225,10 @@ export function DocView({
   const viewMode = controlledViewMode ?? localViewMode;
   const setViewMode = onViewModeChange ?? setLocalViewMode;
 
-  // The right panel is drag-resizable (min 280 / max 900 px); the width persists.
-  // Controlled by the workspace when it hosts the panel tabs (so its top-strip tab
-  // bar matches this width); otherwise (guest page) DocView owns it locally.
+  // The document's panel is drag-resizable (min 280 / max 900 px); the width persists.
+  // Controlled by the workspace when it hosts the panel's buttons (its open documents
+  // share the width); otherwise (guest page) DocView owns it locally.
   const gridRef = useRef<HTMLDivElement>(null);
-  // The container the `@container/doc` rules measure: the workspace is told
-  // when the panel lays over the document rather than beside it.
-  const containerRef = useRef<HTMLDivElement>(null);
-  usePanelOverlay(containerRef, onPanelOverlayChange);
   // Uncontrolled (the guest page) reads the stored width through useClientValue,
   // so the server renders the default and the browser corrects it at hydration
   // rather than an effect doing it a commit later. Controlled, the workspace owns
@@ -398,11 +371,6 @@ export function DocView({
     onAgentSelection?.(docId, panelSelection);
   }, [onAgentSelection, docId, panelSelection]);
 
-  // The right-hand column. In the workspace the Claude tab isn't in it: the
-  // workspace draws that panel beside every document, so the document gives up
-  // its column rather than showing an empty one.
-  const showAside = panelOpen && !(agentHosted && panelTab === "claude");
-
   // The active document's timeline, owned here rather than by the panel: the
   // editor marks the revisions (track changes) whether or not the panel is
   // open. A guest has no account to review with and sees none.
@@ -411,8 +379,8 @@ export function DocView({
   // not answer (a guest; a file with no server copy) it is worked out here, from
   // the versions alone, and only while it is the tab open.
   const fromServer = !isGuest && timeline.available;
-  const versionsHere = useDocVersions(activeTabId, showAside && panelTab === "timeline" && !fromServer);
-  const live = useLiveWriters(activeTabId, showAside && panelTab === "live");
+  const versionsHere = useDocVersions(activeTabId, panelOpen && panelTab === "timeline" && !fromServer);
+  const live = useLiveWriters(activeTabId, panelOpen && panelTab === "live");
   const agents = useAgentsHere(activeTabId, !isLocalDocId(activeTabId) || isDraftDocId(activeTabId));
   // Only who may review has marks, and the server says who may.
   const liveRevisions = useLiveRevisions(timeline.timeline?.review ? timeline.ydoc : null, userName);
@@ -499,7 +467,7 @@ export function DocView({
       {/* No top padding: the grid starts flush against the tab strip so the panel
           column's border-l runs right up to it (no floating gap). Each column adds
           its own top spacing inside instead. */}
-      <div ref={containerRef} className="flex min-w-0 flex-1 flex-col px-4 pb-3 @container/doc">
+      <div className="flex min-w-0 flex-1 flex-col px-4 pb-3 @container/doc">
         {/* Center + right as a grid: the doc column flexes, the panel is a
             drag-resizable column the grid template adds/removes — cleaner than a
             flex aside for a collapsible sidebar.
@@ -523,7 +491,7 @@ export function DocView({
               // without a render); the fallback is the local width the guest page
               // uses, where there is no workspace to set it. A variable rather than
               // the property itself so the container query above can override it.
-              "--doc-cols": showAside
+              "--doc-cols": panelOpen
                 ? `minmax(0,1fr) var(--doc-panel-w, ${panelWidth}px)`
                 : "minmax(0,1fr)",
             } as CSSProperties
@@ -651,7 +619,7 @@ export function DocView({
             </div>
           </div>
 
-          {showAside && (
+          {panelOpen && (
             <aside className="relative flex min-h-0 min-w-0 flex-col border-l pl-4 pt-3 @max-[36rem]/doc:absolute @max-[36rem]/doc:inset-0 @max-[36rem]/doc:z-20 @max-[36rem]/doc:border-l-0 @max-[36rem]/doc:bg-background @max-[36rem]/doc:pl-0">
               {/* Drag the left edge to resize the panel. Not when the panel lays
                   over the document: there is no edge to drag. */}
@@ -693,68 +661,42 @@ export function DocView({
                   <TabButton active={panelTab === "live"} onClick={() => onPanelTabChange("live")} label="Live">
                     <Radio className="size-4" />
                   </TabButton>
-                  {!isGuest && vaultId && (
-                    <TabButton
-                      active={panelTab === "claude"}
-                      onClick={() => onPanelTabChange("claude")}
-                      label={agentTitle(ports.agent)}
-                    >
-                      <ClaudeMark className="size-4" />
-                    </TabButton>
-                  )}
                 </div>
               )}
-              {panelTab === "claude" && vaultId ? (
-                // The chat manages its own scroll/layout, so it sits OUTSIDE the
-                // overflow container; `-ml-4` negates the aside's padding so it
-                // fills the panel like its own section.
-                <div className="-ml-4 min-h-0 flex-1">
-                  <AgentPanel
-                    embedded
-                    vaultId={vaultId}
-                    docId={docId}
-                    docPath={docPath ?? undefined}
-                    agentName={agentTitle(ports.agent)}
-                    selection={panelSelection}
-                    onOpenFile={onOpenWikiLink ? openAgentFile : undefined}
+              <div className={cn("min-h-0 flex-1", panelTab === "timeline" ? "flex flex-col" : "quiet-scrollbar overflow-y-auto pr-1")}>
+                {panelTab === "timeline" ? (
+                  <DocTimeline
+                    key={activeTabId}
+                    timeline={fromServer ? timeline.timeline : versionsHere.timeline}
+                    loading={fromServer ? timeline.loading : versionsHere.loading}
+                    editable={editable && !isGuest}
+                    onConfirm={() => void timeline.confirm()}
+                    confirming={timeline.confirming}
+                    error={timeline.error}
+                    checks={fromServer}
+                    tracking={changes ? changeView.tracking : null}
+                    onTracking={(on) => void changeView.setTracking(on)}
+                    openVersion={previewIndex}
+                    onOpenVersion={setPreviewIndex}
+                    onOlder={fromServer ? () => void timeline.loadOlder() : undefined}
+                    loadingOlder={timeline.loadingOlder}
                   />
-                </div>
-              ) : (
-                <div className={cn("min-h-0 flex-1", panelTab === "timeline" ? "flex flex-col" : "quiet-scrollbar overflow-y-auto pr-1")}>
-                  {panelTab === "timeline" ? (
-                    <DocTimeline
-                      key={activeTabId}
-                      timeline={fromServer ? timeline.timeline : versionsHere.timeline}
-                      loading={fromServer ? timeline.loading : versionsHere.loading}
-                      editable={editable && !isGuest}
-                      onConfirm={() => void timeline.confirm()}
-                      confirming={timeline.confirming}
-                      error={timeline.error}
-                      checks={fromServer}
-                      tracking={changes ? changeView.tracking : null}
-                      onTracking={(on) => void changeView.setTracking(on)}
-                      openVersion={previewIndex}
-                      onOpenVersion={setPreviewIndex}
-                      onOlder={fromServer ? () => void timeline.loadOlder() : undefined}
-                      loadingOlder={timeline.loadingOlder}
-                    />
-                  ) : panelTab === "analytics" ? (
-                    // The ACTIVE subtab's document: reads and line credit are per file.
-                    <DocAnalytics key={activeTabId} docId={activeTabId} />
-                  ) : panelTab === "live" ? (
-                    <LivePanel live={live} agents={agents} />
-                  ) : (
-                    <CommentsPanel
-                      key={activeTabId}
-                      docId={activeTabId}
-                      canComment={canComment}
-                      selection={panelSelection}
-                      onQuoteClick={focusComment}
-                      user={{ name: userName ?? "", id: userId ?? null }}
-                    />
-                  )}
-                </div>
-              )}
+                ) : panelTab === "analytics" ? (
+                  // The ACTIVE subtab's document: reads and line credit are per file.
+                  <DocAnalytics key={activeTabId} docId={activeTabId} />
+                ) : panelTab === "live" ? (
+                  <LivePanel live={live} agents={agents} />
+                ) : (
+                  <CommentsPanel
+                    key={activeTabId}
+                    docId={activeTabId}
+                    canComment={canComment}
+                    selection={panelSelection}
+                    onQuoteClick={focusComment}
+                    user={{ name: userName ?? "", id: userId ?? null }}
+                  />
+                )}
+              </div>
             </aside>
           )}
         </div>

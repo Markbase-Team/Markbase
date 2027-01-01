@@ -14,7 +14,6 @@ import type { ChangeMarks } from "../src/ui/doc-inline-changes";
 
 let timeline: { available: boolean; timeline: TimelineWithChanges | null; loading: boolean; confirm: () => Promise<void>; confirming: boolean; refresh: () => Promise<void>; error: string | null };
 const useDocTimeline = vi.fn((_id: string, _enabled?: boolean, _since?: number) => timeline);
-const usePanelOverlay = vi.fn();
 const editorProps: Record<string, unknown>[] = [];
 const timelineProps: Record<string, unknown>[] = [];
 
@@ -22,7 +21,6 @@ vi.mock("../src/ui/use-doc-timeline", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/ui/use-doc-timeline")>()),
   useDocTimeline: (id: string, enabled?: boolean, since?: number) => useDocTimeline(id, enabled, since),
 }));
-vi.mock("../src/ui/use-panel-overlay", () => ({ usePanelOverlay: (ref: unknown, cb: unknown) => usePanelOverlay(ref, cb) }));
 vi.mock("../src/ui/doc-timeline", () => ({
   DocTimeline: (props: Record<string, unknown>) => {
     timelineProps.push(props);
@@ -47,7 +45,6 @@ vi.mock("../src/ui/quote-jump", async (importOriginal) => ({
 vi.mock("../src/ui/doc-markdown-editor", () => ({ DocMarkdownEditor: () => null }));
 vi.mock("../src/ui/comments-panel", () => ({ CommentsPanel: () => <div data-testid="comments-stub" /> }));
 vi.mock("../src/ui/doc-analytics", () => ({ DocAnalytics: () => <div data-testid="analytics-stub" /> }));
-vi.mock("../src/ui/agent-chat-dock", () => ({ AgentChatDock: () => null }));
 
 vi.mock("../src/ui/doc-action-set", () => ({
   DocActionSet: () => null,
@@ -90,9 +87,8 @@ const TAB = { id: "d1", title: "Runbook", doc_json: { type: "doc", content: [] }
 
 function draw(over: Partial<Parameters<typeof DocView>[0]> = {}) {
   const onPanelTabChange = vi.fn();
-  const onPanelOverlayChange = vi.fn();
-  render(<DocView docId="d1" capability="editor" tabDocs={[TAB]} panelOpen panelTab="timeline" onPanelTabChange={onPanelTabChange} onPanelOverlayChange={onPanelOverlayChange} {...over} />);
-  return { onPanelTabChange, onPanelOverlayChange };
+  render(<DocView docId="d1" capability="editor" tabDocs={[TAB]} panelOpen panelTab="timeline" onPanelTabChange={onPanelTabChange} {...over} />);
+  return { onPanelTabChange };
 }
 
 beforeEach(() => {
@@ -113,7 +109,6 @@ beforeEach(() => {
   timeline = { available: true, timeline: TL(2, [2]), loading: false, confirm: vi.fn(async () => {}), confirming: false, refresh: vi.fn(async () => {}), error: null };
   fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async () => Response.json({ ok: true }));
   useDocTimeline.mockClear();
-  usePanelOverlay.mockClear();
   editorProps.length = 0;
   timelineProps.length = 0;
   PORTS.agent = null;
@@ -122,14 +117,13 @@ beforeEach(() => {
 
 describe("DocView and the timeline", () => {
   it("asks for the active document's timeline, shows it in the panel, and tells the editor what to mark", () => {
-    const { onPanelOverlayChange } = draw();
+    draw();
     expect(useDocTimeline).toHaveBeenCalledWith("d1", true, undefined);
     expect(screen.getByTestId("timeline-stub")).not.toBeNull();
     expect(timelineProps.at(-1)).toMatchObject({ timeline: TL(2, [2]), loading: false, editable: true, confirming: false, error: null, tracking: true });
     (timelineProps.at(-1)!.onConfirm as () => void)();
     expect(timeline.confirm).toHaveBeenCalled();
     expect(editorView().marks).toEqual({ units: [CHANGED], removed: [], history: expect.any(Function), review: expect.any(Function) });
-    expect(usePanelOverlay).toHaveBeenCalledWith(expect.objectContaining({ current: expect.anything() }), onPanelOverlayChange);
   });
 
   it("records a check when an editor accepts every revision, and not for one, nor for a reject", async () => {

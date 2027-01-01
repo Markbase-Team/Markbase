@@ -202,12 +202,11 @@ export function FirstDraft({ userName, isDesktop }: { userName: string; isDeskto
           tabDocs={tabDocs}
           userName={userName}
           panelOpen={false}
-          panelTab="claude"
+          panelTab="timeline"
           onPanelTabChange={noChange}
           onOpenShare={noChange}
           isDesktop={isDesktop}
           chromeInHeader
-          agentHosted
           follow
         />
       </DocClientProvider>

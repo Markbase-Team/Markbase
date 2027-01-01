@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import "./setup";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AgentLauncherProvider } from "../../src/ui/agent-launcher";
 import type { AgentPort } from "../../src/ui/ports";
@@ -19,19 +19,21 @@ vi.mock("../../src/ui/onboarding-flow", () => ({ useInTour: () => inTour, reques
 
 const { AgentMenu } = await import("../../src/ui/doc-action-set");
 
-const onOpenAgentPanel = vi.fn();
-function show(agent: AgentPort | null = null) {
+const onOpenChange = vi.fn();
+function show(agent: AgentPort | null = null, open = false) {
   render(
     withPorts(
       { agent },
       <AgentLauncherProvider>
-        <AgentMenu vaultId="v1" docId="d1" onOpenAgentPanel={onOpenAgentPanel} />
+        <AgentMenu vaultId="v1" docId="d1" open={open} onOpenChange={onOpenChange} />
       </AgentLauncherProvider>
     )
   );
   return screen.getByRole("button", { name: "Open in agent" });
 }
-async function menuOf(button: HTMLElement) {
+/** The menu beside the button. */
+async function menuOf(_button: HTMLElement) {
+  const button = screen.getByRole("button", { name: "Choose an agent" });
   button.focus();
   fireEvent.keyDown(button, { key: "Enter" });
   return within(await screen.findByRole("menu"));
@@ -43,15 +45,24 @@ beforeEach(() => {
   embed = false;
   inTour = false;
   requestConnect.mockReset();
-  onOpenAgentPanel.mockReset();
+  onOpenChange.mockReset();
 });
 
 describe("AgentMenu", () => {
   it("in a browser with no agent connected, opens the panel and asks to connect one", () => {
     fireEvent.click(show());
-    expect(onOpenAgentPanel).toHaveBeenCalledTimes(1);
+    expect(onOpenChange.mock.calls).toEqual([[true]]);
     expect(requestConnect).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("shows the panel, and hides it when it is shown", () => {
+    fireEvent.click(show(mac));
+    expect(onOpenChange).toHaveBeenLastCalledWith(true);
+    cleanup();
+    fireEvent.click(show(mac, true));
+    expect(onOpenChange).toHaveBeenLastCalledWith(false);
+    expect(requestConnect).not.toHaveBeenCalled();
   });
 
   it("is a menu once one is connected, with connecting another in it", async () => {
@@ -71,7 +82,7 @@ describe("AgentMenu", () => {
   it("in the tour it is one click on a Mac too", () => {
     inTour = true;
     fireEvent.click(show(mac));
-    expect(onOpenAgentPanel).toHaveBeenCalledTimes(1);
+    expect(onOpenChange.mock.calls).toEqual([[true]]);
   });
 
   it("does not offer to connect inside an AI app, where they are in their agent", async () => {
@@ -79,10 +90,10 @@ describe("AgentMenu", () => {
     expect((await menuOf(show())).queryByText("Connect an agent")).toBeNull();
   });
 
-  it("on a Mac that runs them, Codex and Grok open in the panel, chosen", async () => {
+  it("on a Mac that runs them, Codex and Grok open in a tab of the panel", async () => {
     const menu = await menuOf(show({ installed: {} } as AgentPort));
     fireEvent.click(menu.getByText("Grok"));
-    expect(onOpenAgentPanel).toHaveBeenCalledTimes(1);
+    expect(onOpenChange.mock.calls).toEqual([[true]]);
     expect(localStorage.getItem("markbase:chat-agent")).toBe("grok");
   });
 

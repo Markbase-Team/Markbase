@@ -35,6 +35,8 @@ export interface FirstDocument {
   toolId: string | null;
   /** The document, once the file has become one and is open. */
   docId: string | null;
+  /** The tab of the agent panel that took it. */
+  tabId?: string;
   /** The agent has finished its answer. */
   answered: boolean;
 }
@@ -94,10 +96,10 @@ export function askForDocument(vaultId: string, prompt: string, owner: string): 
 }
 
 /** The agent panel takes the ask, once. */
-export function takeFirstAsk(vaultId: string): string | null {
+export function takeFirstAsk(vaultId: string, tabId: string): string | null {
   if (state?.vaultId !== vaultId || state.prompt === null) return null;
   const { prompt } = state;
-  set({ ...state, prompt: null });
+  set({ ...state, prompt: null, tabId });
   return prompt;
 }
 

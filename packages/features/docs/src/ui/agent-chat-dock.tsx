@@ -1,8 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { AssistantRuntimeProvider, useExternalStoreRuntime, type AppendMessage, type ThreadComposerRuntime } from "@assistant-ui/react";
-import { Check, ChevronDown, Clock3, History, Loader2, SquarePen, TextSelect, X, type LucideIcon } from "lucide-react";
+import { Clock3, History, Loader2, SquarePen, TextSelect, X, type LucideIcon } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -11,7 +12,7 @@ import {
   DropdownMenuTrigger,
 } from "@markbase/ui/dropdown-menu";
 import type { ChatSessionMeta, ChatTurn as Turn, UsageInfo } from "@markbase/agent";
-import { CHAT_AGENTS, CHAT_AGENT_NAMES, type ChatAgent } from "@markbase/agent/core/agents";
+import { CHAT_AGENT_NAMES, type ChatAgent } from "@markbase/agent/core/agents";
 import { applyChunk } from "@markbase/agent/core/turns";
 import { toast } from "sonner";
 import { cn } from "@markbase/ui/utils";
@@ -21,7 +22,8 @@ import { fileAdapter, filesOf } from "./agent-files";
 import { chatAgentIcon } from "./agent-launcher";
 import { AgentNotReady } from "./agent-not-ready";
 import { AgentTasks } from "./agent-tasks";
-import { chooseChatAgent, useAgentReadiness, useChatAgent } from "./chat-agent";
+import { goToAgent, noteAgentTab, selectAgentTab, setTabAgent, tabWithSession, useTabAgent } from "./agent-tabs";
+import { useAgentReadiness } from "./chat-agent";
 import {
   clearCurrentSession,
   getCurrentSession,
@@ -107,6 +109,9 @@ export function AgentChatDock({
   selection,
   onOpenFile,
   embedded = false,
+  tabId = vaultId,
+  shown = true,
+  bar,
 }: {
   vaultId: string;
   docId?: string;
@@ -122,6 +127,12 @@ export function AgentChatDock({
   /** Rendered inside the doc panel (one right section) rather than as its own
    *  bordered column — drop the left border the panel already provides. */
   embedded?: boolean;
+  /** The panel's tab this conversation is in (agent-tabs.ts). */
+  tabId?: string;
+  /** Whether that tab is the one shown. */
+  shown?: boolean;
+  /** The end of the line of tabs, where there are tabs: it then has no header of its own. Null until it is there. */
+  bar?: HTMLElement | null;
 }) {
   const isDesktop = isDesktopApp();
   const [turns, setTurns] = useState<Turn[]>([]);
@@ -168,8 +179,8 @@ export function AgentChatDock({
   const allowance = useHostedAllowance(agent, vaultId);
   const { signedIn, lost } = useClaudeSignedIn(agent);
   const [signingIn, setSigningIn] = useState(false);
-  // Who the next conversation is with, and until a run ends, who is answering.
-  const chosen = useChatAgent(agent);
+  // Who the conversation is with, and until a run ends, who is answering.
+  const chosen = useTabAgent(agent, vaultId, tabId);
   const [answering, setAnswering] = useState<ChatAgent>(chosen);
   const talkingTo = running ? answering : chosen;
   const talkingToName = CHAT_AGENT_NAMES[talkingTo];
@@ -240,7 +251,7 @@ export function AgentChatDock({
         // by a turn — and this is the conversation other docks will adopt.
         invalidateTranscript(vaultId, provider);
         const whose = conversationAgentRef.current ?? "claude";
-        setCurrentSession(vaultId, {
+        setCurrentSession(tabId, {
           agent: whose,
           recordId: id,
           providerSessionId: provider,
@@ -279,10 +290,10 @@ export function AgentChatDock({
       agent.chat.close(sessionId);
     };
     // Not `docId`: moving to another document is not the panel going away.
-  }, [agent, sessionId, vaultId, docIdRef, endFirstRun]);
+  }, [agent, sessionId, vaultId, tabId, docIdRef, endFirstRun]);
 
   /**
-   * Follow the vault's current conversation.
+   * Follow the tab's current conversation.
    *
    * Runs on mount and whenever the current session changes, so opening another
    * document, or coming back to the Claude tab, continues what you were saying
@@ -300,11 +311,11 @@ export function AgentChatDock({
       const [last] = await agent.sessions.list(vaultId).catch(() => []);
       if (dropped || !last || Date.now() - Date.parse(last.updatedAt) > RESUME_WITHIN_MS) return;
       // They have begun something since.
-      if (getCurrentSession(vaultId) || runningRef.current || providerSessionRef.current) return;
-      setCurrentSession(vaultId, { recordId: last.id, providerSessionId: last.sessionId, createdAt: last.createdAt, firstPrompt: last.title });
+      if (getCurrentSession(tabId) || runningRef.current || providerSessionRef.current) return;
+      setCurrentSession(tabId, { recordId: last.id, providerSessionId: last.sessionId, createdAt: last.createdAt, firstPrompt: last.title });
     };
     const adopt = async (): Promise<void> => {
-      const held = getCurrentSession(vaultId);
+      const held = getCurrentSession(tabId);
       if (!held) return void (await resumeHosted());
       // Already showing it. Turn-by-turn growth arrives over the chunk stream;
       // reloading here would fight it.
@@ -315,9 +326,9 @@ export function AgentChatDock({
       );
       if (dropped || runningRef.current) return;
       // Re-check: the user may have started something else while we fetched.
-      if (getCurrentSession(vaultId)?.providerSessionId !== held.providerSessionId) return;
+      if (getCurrentSession(tabId)?.providerSessionId !== held.providerSessionId) return;
       conversationAgentRef.current = held.agent ?? "claude";
-      chooseChatAgent(conversationAgentRef.current, vaultId);
+      setTabAgent(vaultId, tabId, conversationAgentRef.current);
       providerSessionRef.current = held.providerSessionId;
       recordIdRef.current = held.recordId;
       createdAtRef.current = held.createdAt;
@@ -331,8 +342,18 @@ export function AgentChatDock({
       dropped = true;
       off();
     };
-  }, [agent, vaultId, showAnother]);
+  }, [agent, vaultId, tabId, showAnother]);
 
+  // The tab is called what was first asked in it.
+  useEffect(() => {
+    const first = turns.find((t) => t.role === "user")?.blocks.flatMap((b) => (b.kind === "text" ? [b.text] : b.kind === "file" ? [b.name] : []));
+    noteAgentTab(vaultId, tabId, { title: getCurrentSession(tabId)?.firstPrompt || first?.at(-1) || null, running });
+  }, [turns, running, vaultId, tabId]);
+  // Closed with the panel, it is not at work any more.
+  useEffect(
+    () => () => noteAgentTab(vaultId, tabId, { title: getCurrentSession(tabId)?.firstPrompt || null, running: false }),
+    [vaultId, tabId]
+  );
 
   // It went on while no panel had it open: what is shown here is short of that.
   useEffect(() => {
@@ -423,15 +444,15 @@ export function AgentChatDock({
   // a panel React mounts twice (in development) sends it once, from the one that stays.
   const askWaiting = useFirstDocument((d) => d?.vaultId === vaultId && d.prompt !== null);
   useEffect(() => {
-    if (!agent || !askWaiting) return;
+    if (!agent || !askWaiting || !shown) return;
     // The first screen asks Claude, and says so.
-    if (chosen !== "claude") return chooseChatAgent("claude", vaultId);
+    if (chosen !== "claude") return goToAgent(vaultId, "claude", false);
     const soon = setTimeout(() => {
-      const prompt = takeFirstAsk(vaultId);
+      const prompt = takeFirstAsk(vaultId, tabId);
       if (prompt) void sendMessage(prompt, true);
     }, 0);
     return () => clearTimeout(soon);
-  }, [agent, askWaiting, vaultId, sendMessage, chosen]);
+  }, [agent, askWaiting, shown, vaultId, tabId, sendMessage, chosen]);
 
   /**
    * What the message box sends. While a run is in flight the message is QUEUED
@@ -447,8 +468,9 @@ export function AgentChatDock({
   };
 
   // Start a fresh conversation, forgetting the current thread's resume/record.
-  const startOver = useCallback(() => {
-    clearCurrentSession(vaultId);
+  const newChat = useCallback(() => {
+    if (running) return;
+    clearCurrentSession(tabId);
     // The agent's process holds the old conversation: another one begins without it.
     agent?.chat.close(sessionId);
     conversationAgentRef.current = null;
@@ -461,18 +483,7 @@ export function AgentChatDock({
     setUsage(null);
     setFatal(null);
     setAgain(null);
-  }, [agent, sessionId, vaultId, showAnother]);
-  const newChat = () => {
-    if (!running) startOver();
-  };
-
-  // Another agent was chosen, here or in the menu above a document: it starts a
-  // conversation of its own, once the one at work has finished.
-  // Above the queue: what waits in it is said to the new one, in the new conversation.
-  useEffect(() => {
-    if (running || !conversationAgentRef.current || conversationAgentRef.current === chosen) return;
-    startOver();
-  }, [running, chosen, startOver]);
+  }, [running, agent, sessionId, tabId, showAnother]);
 
   // Drain one queued message when the run ends. One at a time and in order: each
   // needs the previous run's session id to resume from, which only exists once
@@ -509,18 +520,21 @@ export function AgentChatDock({
   const openSession = useCallback(
     async (meta: ChatSessionMeta) => {
       if (running || !agent) return;
+      // One conversation is open in one place: two processes would each write their own end of it.
+      const open = tabWithSession(vaultId, meta.sessionId);
+      if (open && open.id !== tabId) return selectAgentTab(vaultId, open.id);
       setLoadingSession(true);
       setFatal(null);
       const past = await agent.sessions.transcript(vaultId, meta.sessionId, meta.agent).catch(() => null);
       const whose = meta.agent ?? "claude";
       conversationAgentRef.current = whose;
-      chooseChatAgent(whose, vaultId);
+      setTabAgent(vaultId, tabId, whose);
       providerSessionRef.current = meta.sessionId;
       recordIdRef.current = meta.id;
       createdAtRef.current = meta.createdAt;
       firstPromptRef.current = meta.title;
       // Picking a conversation from history makes it the one you are having.
-      setCurrentSession(vaultId, {
+      setCurrentSession(tabId, {
         agent: whose,
         recordId: meta.id,
         providerSessionId: meta.sessionId,
@@ -533,12 +547,12 @@ export function AgentChatDock({
       if (!past) setFatal("This conversation's transcript isn't on this machine — you can't resume it here.");
       setLoadingSession(false);
     },
-    [running, agent, vaultId, showAnother]
+    [running, agent, vaultId, tabId, showAnother]
   );
 
   const desktopReady = agent !== null;
   // The first document is written and open: what to do next with it.
-  const firstDone = useFirstDocument((d) => d?.vaultId === vaultId && d.docId !== null && d.answered) && !running && !fatal;
+  const firstDone = useFirstDocument((d) => d?.vaultId === vaultId && d.tabId === tabId && d.docId !== null && d.answered) && !running && !fatal;
   /** There is no next request to Markbase's own agent. */
   const closed = running ? null : (allowance?.closed ?? null);
   const asks = firstDone ? turns.filter((t) => t.role === "user").length : 0;
@@ -590,36 +604,38 @@ export function AgentChatDock({
     };
   }, [runtime]);
 
+  /** What goes at the end of the panel's top line. */
+  const beside = (
+    <>
+      {allowance && !allowance.closed && (
+        <span className="text-xs whitespace-nowrap text-muted-foreground tabular-nums" title="Free requests to Markbase's Claude">
+          {allowance.limit - allowance.used} of {allowance.limit} left
+        </span>
+      )}
+      {usage && (
+        <span className="text-[11px] whitespace-nowrap text-muted-foreground tabular-nums" title="How much of what it can keep in mind this conversation has used">
+          {usage.percentage}% ctx
+        </span>
+      )}
+      <AgentTasks copies={agent?.copies} onOpenFile={onOpenFile} className={cn(iconBtnCls, "-mr-1.5 [-webkit-app-region:no-drag]")} />
+    </>
+  );
+
   return (
     <AssistantRuntimeProvider runtime={runtime}>
       <AnsweringAgent.Provider value={talkingTo}>
       <FileDrop disabled={closed !== null} className={cn("flex h-full w-full min-w-0 flex-col bg-background text-sm", !embedded && "border-l")}>
-        {/* A drag region on desktop: the window has no title bar of its own, so
-            double-click-to-zoom and drag-to-move only work where the page says
-            they do — and this strip holds nothing you can click, only the agent's
-            name and its context meter. Without it, double-clicking the one header
-            the panel has did nothing at all. */}
-        <header className={cn("flex shrink-0 items-center gap-2 px-4 py-2", isDesktop && "[-webkit-app-region:drag]")}>
-          {agent?.installed ? (
-            <AgentPicker agent={talkingTo} disabled={running} onPick={(a) => chooseChatAgent(a, vaultId)} />
-          ) : (
-            <>
-              <AgentMark agent={talkingTo} />
-              <span className="truncate font-medium">{agentName}</span>
-            </>
-          )}
-          {allowance && !allowance.closed && (
-            <span className="ml-auto text-xs whitespace-nowrap text-muted-foreground tabular-nums" title="Free requests to Markbase's Claude">
-              {allowance.limit - allowance.used} of {allowance.limit} left
-            </span>
-          )}
-          {usage && (
-            <span className="ml-auto text-[11px] text-muted-foreground tabular-nums" title="How much of what it can keep in mind this conversation has used">
-              {usage.percentage}% ctx
-            </span>
-          )}
-          <AgentTasks copies={agent?.copies} onOpenFile={onOpenFile} className={cn(iconBtnCls, "-mr-1.5 [-webkit-app-region:no-drag]", !usage && !(allowance && !allowance.closed) && "ml-auto")} />
-        </header>
+        {bar !== undefined ? (
+          bar && shown && createPortal(beside, bar)
+        ) : (
+          // A drag region on desktop: the window has no title bar of its own, so
+          // double-click-to-zoom and drag-to-move only work where the page says they do.
+          <header className={cn("flex shrink-0 items-center gap-2 px-4 py-2", isDesktop && "[-webkit-app-region:drag]")}>
+            <AgentMark agent={talkingTo} />
+            <span className="truncate font-medium">{agentName}</span>
+            <div className="ml-auto flex items-center gap-2">{beside}</div>
+          </header>
+        )}
 
         <AgentThread key={conversation} onOpenFile={onOpenFile}>
           {loadingSession && (
@@ -731,39 +747,10 @@ export function AgentChatDock({
   );
 }
 
-function AgentMark({ agent }: { agent: ChatAgent }) {
+/** The mark of who a conversation is with. */
+export function AgentMark({ agent }: { agent: ChatAgent }) {
   const Mark = chatAgentIcon(agent);
   return <Mark className={cn("size-4 shrink-0", agent === "claude" && "text-[#d97757]")} />;
-}
-
-/** Who the panel talks to, and choosing another. */
-function AgentPicker({ agent, disabled, onPick }: { agent: ChatAgent; disabled: boolean; onPick: (agent: ChatAgent) => void }) {
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          disabled={disabled}
-          aria-label={`Agent: ${CHAT_AGENT_NAMES[agent]}`}
-          title={disabled ? `${CHAT_AGENT_NAMES[agent]} is working` : "Choose an agent"}
-          className="-ml-1.5 flex items-center gap-2 rounded-md px-1.5 py-1 font-medium transition hover:bg-muted disabled:pointer-events-none [-webkit-app-region:no-drag]"
-        >
-          <AgentMark agent={agent} />
-          {CHAT_AGENT_NAMES[agent]}
-          {!disabled && <ChevronDown className="size-3 opacity-60" />}
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="min-w-40">
-        {CHAT_AGENTS.map((a) => (
-          <DropdownMenuItem key={a} onSelect={() => onPick(a)}>
-            <AgentMark agent={a} />
-            {CHAT_AGENT_NAMES[a]}
-            {a === agent && <Check className="ml-auto size-4" />}
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
 }
 
 /** Something that goes with the next message, or waits its turn: one line, and a way to drop it. */

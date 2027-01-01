@@ -18,7 +18,7 @@ import { downloadMarkdown } from "./download-doc";
 import { useEmbedMode } from "./embed-mode";
 import { useConnectedAgents } from "@markbase/ui/agents";
 import { AGENTS, useAgentLauncher } from "./agent-launcher";
-import { chooseChatAgent } from "./chat-agent";
+import { goToAgent } from "./agent-tabs";
 import { requestConnect, useInTour } from "./onboarding-flow";
 import { PublishDialog, publishLabel, usePublish } from "./publish-button";
 import { useDocFetch } from "./doc-client";
@@ -142,21 +142,22 @@ const agentButton = (active: boolean) =>
   cn("inline-flex items-center gap-0.5 rounded-md p-1.5 transition-colors", active ? "bg-sidebar-accent text-foreground" : "text-muted-foreground hover:bg-sidebar-accent hover:text-foreground");
 
 /**
- * The "open this doc in an agent" menu — Claude Code opens the embedded right
- * panel (`onOpenAgentPanel`), "Connect an agent" the connect step; every other agent launches externally in the
- * vault's folder. Rendered in the top-strip header beside the panel tabs. Hidden
- * when there's no launcher or vault (e.g. the guest page).
+ * The agents' button, at the right end of the top strip: it shows their panel and
+ * hides it. Beside it, on a Mac, a menu of who to open there: Claude Code, Codex
+ * and Grok each in a tab of the panel, "Connect an agent" the connect step, and
+ * every other agent launches externally in the vault's folder. Hidden when there's
+ * no launcher or vault (e.g. the guest page).
  *
  * Where nothing in the menu could be used (a browser runs no agent, and none is
- * connected) there is no menu: the button goes straight to connecting one. In
- * the tour it opens the panel, and the tour goes on to the connect step.
+ * connected) there is no menu, and showing the panel also goes to connecting one.
+ * In the tour it opens the panel, and the tour goes on to the connect step.
  */
 export function AgentMenu({
   vaultId,
   docId,
   docPath,
-  active = false,
-  onOpenAgentPanel,
+  open = false,
+  onOpenChange,
 }: {
   /** The doc's vault — the context an opened agent works in. Absent hides the menu. */
   vaultId: string | null;
@@ -165,10 +166,9 @@ export function AgentMenu({
   /** The doc's vault-relative file path, so an opened agent knows which file the
    *  user is viewing ("this document", "the images"). */
   docPath?: string | null;
-  /** Highlight the trigger while the Claude Code panel is the open one. */
-  active?: boolean;
-  /** Open the right panel to the Claude Code tab (the native chat lives there). */
-  onOpenAgentPanel?: () => void;
+  /** Whether the agents' panel is shown. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
   const launcher = useAgentLauncher();
   const connected = useConnectedAgents();
@@ -177,46 +177,39 @@ export function AgentMenu({
   const embed = useEmbedMode();
   if (!launcher || !vaultId) return null;
   const nothingToOpen = !embed && launcher.mode === "cloud" && connected?.length === 0;
-  if (inTour || nothingToOpen) {
-    return (
-      <button
-        type="button"
-        aria-label="Open in agent"
-        title="Connect an agent"
-        className={agentButton(active)}
-        onClick={() => {
-          onOpenAgentPanel?.();
-          requestConnect();
-        }}
-      >
-        <Bot className="size-4" />
-      </button>
-    );
-  }
-  if (launcher.mode === "hosted") {
-    return (
-      <button type="button" aria-label="Open in agent" title={`Ask ${HOSTED_AGENT_NAME}`} className={agentButton(active)} onClick={onOpenAgentPanel}>
-        <Bot className="size-4" />
-      </button>
-    );
-  }
+  const toggle = (title: string, className?: string) => (
+    <button
+      type="button"
+      aria-label="Open in agent"
+      aria-expanded={open}
+      title={open ? "Hide the agents" : title}
+      className={cn(agentButton(open), className)}
+      onClick={() => {
+        // The tour's last step is this button: it never hides what it points to.
+        const show = inTour || !open;
+        onOpenChange?.(show);
+        if (show && (inTour || nothingToOpen)) requestConnect();
+      }}
+    >
+      <Bot className="size-4" />
+    </button>
+  );
+  if (inTour || nothingToOpen) return toggle("Connect an agent");
+  if (launcher.mode === "hosted") return toggle(`Ask ${HOSTED_AGENT_NAME}`);
   const label =
     launcher.mode === "local"
       ? "Open in this vault's folder"
       : "Start a cloud agent on this doc";
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          aria-label="Open in agent"
-          title={label}
-          className={agentButton(active)}
-        >
-          <Bot className="size-4" />
-          <ChevronDown className="size-3 opacity-60" />
-        </button>
-      </DropdownMenuTrigger>
+      <div className="flex shrink-0 items-center">
+        {toggle("Show the agents", "rounded-r-none")}
+        <DropdownMenuTrigger asChild>
+          <button type="button" aria-label="Choose an agent" title={label} className={cn(agentButton(open), "h-7 rounded-l-none px-1")}>
+            <ChevronDown className="size-3 opacity-60" />
+          </button>
+        </DropdownMenuTrigger>
+      </div>
       <DropdownMenuContent align="end" className="min-w-64">
         <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
           {label}
@@ -227,8 +220,8 @@ export function AgentMenu({
             disabled={a.comingSoon || !launcher.available(a.id)}
             onSelect={() => {
               if (!a.chat) return launcher.open(a.id, { vaultId, docId: docId ?? undefined, docPath: docPath ?? undefined });
-              chooseChatAgent(a.chat, vaultId);
-              onOpenAgentPanel?.();
+              if (launcher.mode === "local") goToAgent(vaultId, a.chat, open);
+              onOpenChange?.(true);
             }}
           >
             <a.icon className="size-4" />

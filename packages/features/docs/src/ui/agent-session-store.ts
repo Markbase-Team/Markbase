@@ -3,21 +3,13 @@
 import type { ChatAgent, ChatTurn } from "@markbase/agent";
 
 /**
- * The conversation you are currently having with the agent, per vault — held
- * above the chat docks so it survives them.
+ * The conversation in each tab of the agent panel (agent-tabs.ts), by the tab's
+ * id — held above the chat docks so it survives them.
  *
- * There is not one dock. The workspace keeps every open document mounted and
- * toggles them with display:none, so there is an AgentChatDock per open doc, and
- * a fourth one appears and disappears each time the side panel switches between
- * Comments and Claude. A conversation kept inside a dock therefore belonged to
- * one document and evaporated on a tab switch: every doc you opened started a
- * fresh session, and My Vault accumulated five separate chats about one file.
- *
- * Claude Code has no notion of an "active" session — only "the most recent
- * conversation in this directory" (`--continue`). This mirrors that: one current
- * conversation per vault, which travels with you across documents until you
- * deliberately start a new one. The vault is the right scope because it is also
- * the agent's cwd, so every document in it already shares one transcript store.
+ * The panel goes away each time it is hidden, and its docks with it. A conversation kept inside a dock evaporated then: coming back
+ * started a fresh session, and My Vault accumulated five separate chats about
+ * one file. So a tab keeps its conversation, which travels with you across the
+ * documents of the vault (the agent's cwd) until you deliberately start a new one.
  */
 export interface CurrentSession {
   /** Our record id in the `.chat/` index. */
@@ -38,29 +30,29 @@ function announce(): void {
   for (const listener of listeners) listener();
 }
 
-export function getCurrentSession(vaultId: string): CurrentSession | null {
-  return current.get(vaultId) ?? null;
+export function getCurrentSession(tabId: string): CurrentSession | null {
+  return current.get(tabId) ?? null;
 }
 
-export function setCurrentSession(vaultId: string, session: CurrentSession): void {
-  const held = current.get(vaultId);
+export function setCurrentSession(tabId: string, session: CurrentSession): void {
+  const held = current.get(tabId);
   if (
     held &&
     held.recordId === session.recordId &&
     held.providerSessionId === session.providerSessionId
   ) {
-    // Same conversation, later turn. Storing it again would tell every other dock
-    // to reload a transcript it already has.
-    current.set(vaultId, session);
+    // Same conversation, later turn. Storing it again would tell its dock to
+    // reload a transcript it already has.
+    current.set(tabId, session);
     return;
   }
-  current.set(vaultId, session);
+  current.set(tabId, session);
   announce();
 }
 
 /** Deliberately start over — the New chat button, and only that. */
-export function clearCurrentSession(vaultId: string): void {
-  if (!current.delete(vaultId)) return;
+export function clearCurrentSession(tabId: string): void {
+  if (!current.delete(tabId)) return;
   announce();
 }
 
@@ -70,11 +62,8 @@ export function subscribeCurrentSession(listener: () => void): () => void {
 }
 
 /**
- * Transcripts, deduped by session id.
- *
- * Every mounted dock adopts the vault's current conversation, so without this a
- * vault with six documents open would fetch the same transcript six times over
- * IPC the moment you switched conversations.
+ * Transcripts, deduped by session id: a tab whose panel comes and goes does not
+ * fetch its own over IPC each time.
  */
 const transcripts = new Map<string, Promise<ChatTurn[] | null>>();
 
