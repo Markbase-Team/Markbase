@@ -6,7 +6,7 @@
 import type * as Y from "yjs";
 import { quoteAsRead } from "./anchors";
 import { getMarkdown } from "./crdt";
-import { diffToRead, isRewritten, type DiffSegment } from "./diff";
+import { diffToRead, type DiffSegment } from "./diff";
 import type { EventActor } from "./doc-events";
 import type { DocConflict } from "./dream";
 import { unitsOf } from "./inline-changes";
@@ -64,12 +64,9 @@ function shortened(parts: readonly DiffSegment[]): DiffSegment[] {
   });
 }
 
-/** A line's words in order. Mostly other words than before: the old line whole, then the new one, as the editor shows it. */
+/** A line's words in order, the old ones struck and the new ones marked, as the editor shows it. */
 function partsOf(was: string | null, now: string): DiffSegment[] {
-  if (was === null) return [{ value: now, added: true }];
-  const segments = diffToRead(was, now);
-  if (isRewritten(was, now, segments)) return [{ value: `${was} `, removed: true }, { value: now, added: true }];
-  return segments;
+  return was === null ? [{ value: now, added: true }] : diffToRead(was, now);
 }
 
 /** Whose change it is to the person it is shown to: "Jessie's Claude" is Claude to Jessie. */

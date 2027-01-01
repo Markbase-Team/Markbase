@@ -31,9 +31,9 @@ describe("changeLines", () => {
     expect(drawn(line.parts)).toBe("The beta opens on January [-12 -]{+19 +}for everyone.");
   });
 
-  it("shows a rewritten line as the old one and then the new one", () => {
+  it("marks the words of a line mostly rewritten like any other line's", () => {
     const [line] = linesOf("We ship the beta on Monday with all partners.\n", "We ship nothing at all until the beta partners sign off.\n");
-    expect(line.parts.map((p) => [Boolean(p.removed), Boolean(p.added)])).toEqual([[true, false], [false, true]]);
+    expect(drawn(line.parts)).toBe("We ship {+nothing at all until +}the beta [-on Monday with all partners.-]{+partners sign off.+}");
   });
 
   it("gives an added line whole, and removed ones one by one", () => {

@@ -54,7 +54,7 @@ describe("DocInlineChanges", () => {
     ed.destroy();
   });
 
-  it("keeps only the bar on a line mostly rewritten, and marks added, format and churn", async () => {
+  it("marks a line whose words all changed like any other, and marks added, format and churn", async () => {
     const ed = editor();
     const load = vi.fn(async (_index: number) => [touch(codex, "2"), touch(claude, "too"), touch(codex, "")]);
     setChangeMarks(ed, {
@@ -69,7 +69,7 @@ describe("DocInlineChanges", () => {
     });
     expect(q(ed, ".doc-change--added")).toHaveLength(1);
     expect(q(ed, ".doc-change--changed")).toHaveLength(2);
-    expect(inText(ed, ".doc-change-del, .doc-change-ins").map((n) => n.textContent)).toEqual(["more"]);
+    expect(inText(ed, ".doc-change-del, .doc-change-ins").map((n) => n.textContent)).toEqual(["Something else entirely here", "Charges go to POST /v2/checkout now.", "more"]);
     expect(q(ed, ".doc-change--format")).toHaveLength(1);
     expect(q(ed, ".doc-change--churn")).toHaveLength(1);
     // Each changed line has its own chip; the churned one says so.
@@ -82,7 +82,7 @@ describe("DocInlineChanges", () => {
     ]);
     expect(chips[3].classList.contains("doc-change-chip--churn")).toBe(true);
     expect(chips[3].querySelector(".doc-change-pop-note")?.textContent).toContain("back and forth");
-    // The panel says only what the text leaves out: a rewritten line, old then new, and new formatting.
+    // The panel says only what the text leaves out: new formatting.
     expect(load).not.toHaveBeenCalled();
     for (const c of chips) {
       await open(c);
@@ -90,13 +90,10 @@ describe("DocInlineChanges", () => {
     }
     expect(chips.map((c) => c.querySelector(".doc-change-pop-what")?.textContent ?? null)).toEqual([
       null,
-      "Something else entirely here Charges go to POST /v2/checkout now.",
+      null,
       "Same words, new formatting.",
       null,
     ]);
-    const rewritten = chips[1].querySelector(".doc-change-pop-what")!;
-    expect(rewritten.querySelector("del")?.textContent).toBe("Something else entirely here");
-    expect(rewritten.querySelector("ins")?.textContent).toBe("Charges go to POST /v2/checkout now.");
     // The versions come when the panel opens, asked for once; History hides them.
     const who = () => [...chips[3].querySelectorAll(".doc-change-history-row")].map((r) => r.querySelector(".doc-change-history-who")?.textContent ?? r.textContent);
     const toggle = chips[3].querySelector(".doc-change-history-toggle") as HTMLButtonElement;
@@ -112,6 +109,17 @@ describe("DocInlineChanges", () => {
     expect(load.mock.calls).toEqual([[0], [1], [2], [3]]);
     // A list item's chip sits after its words, inside its line.
     expect(chips[3].closest("p")).not.toBeNull();
+    ed.destroy();
+  });
+
+  it("keeps a table's marks however much of it changed", () => {
+    const ed = editor("| Source | Today |\n| --- | --- |\n| Search | About 40 |\n| Logs | Not set up |\n");
+    const was = ["Source", "Today", "Search", "About 35", "Forums", "Nobody collects these yet, by hand or otherwise", "Mail", "Arrives each week and is read by nobody at all", "Logs", "Worth doing"].join("\n");
+    setChangeMarks(ed, { units: [unit({ index: 0, was, edits: 4 })], removed: [] });
+    const struck = inText(ed, ".doc-change-del").map((n) => n.textContent).join(" ");
+    for (const gone of ["35", "Forums", "Nobody collects", "Arrives each week", "Worth doing"]) expect(struck).toContain(gone);
+    const added = inText(ed, ".doc-change-ins").map((n) => n.textContent).join(" ");
+    for (const put of ["40", "Not set up"]) expect(added).toContain(put);
     ed.destroy();
   });
 
@@ -181,12 +189,12 @@ describe("DocInlineChanges", () => {
 
   it("says what the line says when it is opened, and is not drawn again while it is typed in", async () => {
     const ed = editor();
-    setChangeMarks(ed, { units: [unit({ index: 1, was: "Old" })], removed: [] });
+    setChangeMarks(ed, { units: [unit({ index: 1, was: "Hi  Charges go to POST /v2/checkout now." })], removed: [] });
     const [chip] = q(ed, ".doc-change-chip");
     ed.commands.insertContentAt(ed.state.doc.child(0).nodeSize + ed.state.doc.child(1).nodeSize + 1, "Hi ");
     expect(q(ed, ".doc-change-chip")[0]).toBe(chip);
     await open(chip);
-    await vi.waitFor(() => expect(chip.querySelector(".doc-change-pop-what ins")?.textContent).toMatch(/^Hi /));
+    await vi.waitFor(() => expect(chip.querySelector(".doc-change-pop-what")?.textContent).toBe("Only the spacing changed."));
     ed.destroy();
   });
 
@@ -196,8 +204,7 @@ describe("DocInlineChanges", () => {
     ed.commands.setContent(markdownToDoc("A new line.\n\nold and more\n").toJSON());
     const chips = q(ed, ".doc-change-chip");
     expect(chips.map((c) => c.querySelector("summary")?.textContent)).toEqual(["Changed", "Changed"]);
-    await open(chips[0]);
-    await vi.waitFor(() => expect(chips[0].querySelector("ins")?.textContent).toBe("A new line."));
+    expect(inText(ed, ".doc-change-del, .doc-change-ins").map((n) => n.textContent)).toEqual(["Something else", "A new line.", "and more"]);
     ed.destroy();
   });
 
