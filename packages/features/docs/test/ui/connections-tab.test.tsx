@@ -2,7 +2,7 @@
 import "./setup";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { CONNECTIONS_TAB, DEVELOPER_TAB, isSpecialTab, specialTitle, WEBHOOKS_TAB } from "../../src/ui/special-tabs";
+import { CONNECTIONS_TAB, DEVELOPER_TAB, isSpecialTab, PERMISSIONS_TAB, specialTitle, WEBHOOKS_TAB } from "../../src/ui/special-tabs";
 
 // The Connections tab: the agents connected to the account first (Connected,
 // with when each was last used) and the rest with a highlighted Connect that
@@ -40,13 +40,15 @@ const row = (id: string) => screen.getByTestId(`agent-${id}`);
 const order = () => screen.getAllByTestId(/^agent-/).map((el) => el.dataset.testid);
 
 describe("special tabs", () => {
-  it("know Connections, Webhooks and Developer, and nothing else", () => {
+  it("know Connections, Webhooks, Developer and Permissions, and nothing else", () => {
     expect(isSpecialTab(CONNECTIONS_TAB)).toBe(true);
     expect(specialTitle(CONNECTIONS_TAB)).toBe("Connections");
     expect(isSpecialTab(WEBHOOKS_TAB)).toBe(true);
     expect(specialTitle(WEBHOOKS_TAB)).toBe("Webhooks");
     expect(isSpecialTab(DEVELOPER_TAB)).toBe(true);
     expect(specialTitle(DEVELOPER_TAB)).toBe("Developer");
+    expect(isSpecialTab(PERMISSIONS_TAB)).toBe(true);
+    expect(specialTitle(PERMISSIONS_TAB)).toBe("Permissions");
     expect(isSpecialTab("0b7c6f5e-2a7e-4e43-9a51-6b1c7a0e9d10")).toBe(false);
     expect(isSpecialTab(null)).toBe(false);
     expect(specialTitle("0b7c6f5e")).toBe("");

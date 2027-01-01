@@ -33,6 +33,7 @@ const SHELL_ROUTES = {
   skill: (id: string): string => `/dashboard/skills/${encodeURIComponent(id)}`,
   apiKeys: (): string => "/dashboard/api-keys",
   webhooks: (vaultId: string): string => `/dashboard/documents/webhooks?vault=${encodeURIComponent(vaultId)}`,
+  permissions: (): string => "/dashboard/documents/permissions",
 };
 
 export const shellRoutes: ShellRoutes = SHELL_ROUTES;

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronRight, LogOut, Settings } from "lucide-react";
 import { parseFeatures, visibleSidebar } from "@markbase/registry/runtime";
-import { AppRail } from "@markbase/ui/app-rail";
+import { AppRail, type RailEntry } from "@markbase/ui/app-rail";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -12,7 +12,7 @@ import {
 } from "@markbase/ui/dropdown-menu";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@markbase/ui/sidebar";
 import type { AgentsBridge, ClaudeBridge, DefaultOpenerBridge, InstanceBridge } from "../../preload";
-import type { AgentPermissionsPort } from "@markbase/docs/ui/ports";
+import { PERMISSIONS_PATH } from "./desktop-navigation";
 import { SettingsDialog } from "./settings-dialog";
 
 // This shell's main sidebar: the shared AppRail with what only the desktop app
@@ -32,7 +32,13 @@ import { SettingsDialog } from "./settings-dialog";
 // decides what a key may touch.
 
 /** Sidebar entry ids this app opens itself. Everything else is "coming soon". */
-const AVAILABLE: ReadonlySet<string> = new Set(["documents", "connections", "developer"]);
+const AVAILABLE: ReadonlySet<string> = new Set(["documents", "connections", "permissions", "developer"]);
+
+/**
+ * What the agents may reach on this Mac. Not in the feature's manifest, which
+ * the website lists too: only this app runs agents on the Mac and can hold them to it.
+ */
+const PERMISSIONS: RailEntry = { id: "permissions", title: "Permissions", href: PERMISSIONS_PATH, icon: "Shield" };
 
 export function DesktopRail({
   userName,
@@ -41,7 +47,7 @@ export function DesktopRail({
   instance,
   agents,
   claude,
-  permissions,
+  hasPermissions,
   defaultOpener,
   openExternal,
   onOpenSettings,
@@ -56,7 +62,8 @@ export function DesktopRail({
   agents: AgentsBridge;
   /** Who is signed in to Claude, and signing in and out of it. */
   claude: ClaudeBridge;
-  permissions?: AgentPermissionsPort;
+  /** Whether this app can hold the agents to permissions: the Permissions tab is there. */
+  hasPermissions: boolean;
   /** Opening .md files with this app. */
   defaultOpener: DefaultOpenerBridge;
   openExternal: (url: string) => void;
@@ -64,10 +71,11 @@ export function DesktopRail({
   onOpenSettings: (cb: () => void) => () => void;
 }) {
   // Inlined by the build from the feature manifests, like the website's.
-  const entries = useMemo(
-    () => visibleSidebar(parseFeatures(process.env.MARKBASE_FEATURES_JSON)),
-    []
-  );
+  const entries = useMemo(() => {
+    const shipped = visibleSidebar(parseFeatures(process.env.MARKBASE_FEATURES_JSON));
+    // Below Connections: which agents there are, then what they may reach.
+    return hasPermissions ? shipped.toSpliced(shipped.findIndex((e) => e.id === "connections") + 1, 0, PERMISSIONS) : shipped;
+  }, [hasPermissions]);
   const initial = userName.trim().charAt(0).toUpperCase() || "?";
   const [settingsOpen, setSettingsOpen] = useState(false);
   useEffect(() => onOpenSettings(() => setSettingsOpen(true)), [onOpenSettings]);
@@ -144,7 +152,6 @@ export function DesktopRail({
         instance={instance}
         agents={agents}
         claude={claude}
-        permissions={permissions}
         defaultOpener={defaultOpener}
         openExternal={openExternal}
         signOut={signOut}

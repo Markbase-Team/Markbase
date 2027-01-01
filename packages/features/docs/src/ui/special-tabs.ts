@@ -15,7 +15,15 @@ export const WEBHOOKS_TAB = "webhooks";
 /** The account's API keys and what its dreams cost, for people who write their own programs. */
 export const DEVELOPER_TAB = "developer";
 
-const TITLES: Record<string, string> = { [CONNECTIONS_TAB]: "Connections", [WEBHOOKS_TAB]: "Webhooks", [DEVELOPER_TAB]: "Developer" };
+/** What each agent may reach on this Mac. */
+export const PERMISSIONS_TAB = "permissions";
+
+const TITLES: Record<string, string> = {
+  [CONNECTIONS_TAB]: "Connections",
+  [WEBHOOKS_TAB]: "Webhooks",
+  [DEVELOPER_TAB]: "Developer",
+  [PERMISSIONS_TAB]: "Permissions",
+};
 
 /** Whether a tab id names one of these views rather than a document. */
 export function isSpecialTab(id: string | null | undefined): id is string {

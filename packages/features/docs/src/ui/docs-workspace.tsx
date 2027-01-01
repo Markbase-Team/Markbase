@@ -38,7 +38,8 @@ import { useClientValue } from "./client-value";
 import { AgentPanel } from "./agent-panel";
 import { FirstAsk, FirstChangeInView, FirstDraft, FirstFailed } from "./first-ask";
 import { askForDocument, dropFirstDocument, fileTitle, useFirstDocument } from "./first-document";
-import { CONNECTIONS_TAB, DEVELOPER_TAB, specialTitle, WEBHOOKS_TAB } from "./special-tabs";
+import { CONNECTIONS_TAB, DEVELOPER_TAB, PERMISSIONS_TAB, specialTitle, WEBHOOKS_TAB } from "./special-tabs";
+import { PermissionsTab } from "./agent-permissions";
 import { ConnectionsTab } from "./connections-tab";
 import { DeveloperTab } from "./developer-tab";
 import { WebhooksTab } from "./webhooks-tab";
@@ -416,6 +417,8 @@ export function DocsWorkspace({
             <WebhooksTab vaultId={vaultId ?? null} />
           ) : special === DEVELOPER_TAB ? (
             <DeveloperTab vaultId={vaultId ?? null} />
+          ) : special === PERMISSIONS_TAB ? (
+            <PermissionsTab />
           ) : drafting && draftFailed ? (
             <FirstFailed onEmptyPage={onEmptyPage} />
           ) : drafting ? (

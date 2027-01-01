@@ -14,14 +14,19 @@ import { LiveNavigation } from "./fakes";
 // nothing. The workspace is a stand-in that says what the shell asked it to
 // show; storage and the API are faked.
 
+const vaultsShown: (string | null)[] = [];
+let vaults = [{ id: "v2", name: "Personal" }];
 vi.mock("../../src/funnels", () => ({ docsFunnel: { track: () => {} } }));
 vi.mock("../../src/ui/docs-workspace", () => ({
-  DocsWorkspace: ({ activeId, special, onExpandSidebar }: { activeId: string | null; special?: string | null; onExpandSidebar: () => void }) => (
-    <>
-      <p data-testid="showing">{special ?? activeId ?? "nothing"}</p>
-      <button onClick={onExpandSidebar}>Show documents</button>
-    </>
-  ),
+  DocsWorkspace: ({ vaultId, activeId, special, onExpandSidebar }: { vaultId: string | null; activeId: string | null; special?: string | null; onExpandSidebar: () => void }) => {
+    vaultsShown.push(vaultId);
+    return (
+      <>
+        <p data-testid="showing">{special ?? activeId ?? "nothing"}</p>
+        <button onClick={onExpandSidebar}>Show documents</button>
+      </>
+    );
+  },
 }));
 const stored = new Map<string, string>();
 const storedJson = new Map<string, Json>();
@@ -46,7 +51,7 @@ beforeEach(() => {
       const url = new URL(input, "http://localhost");
       const body =
         url.pathname === "/api/v1/vaults"
-          ? { vaults: [{ id: "v2", name: "Personal" }] }
+          ? { vaults }
           : url.pathname === "/api/v1/me/profile"
             ? { connect_modal_seen: true }
             : { docs: url.pathname === "/api/v1/docs" && url.searchParams.get("vault") ? docs : [], tabs: [], items: [] };
@@ -101,6 +106,21 @@ describe("the rail's Documents, from the Connections tab", () => {
     act(() => window.history.pushState(null, "", "/dashboard/documents"));
     await waitFor(() => expect(showing()).toBe("nothing"));
     await waitFor(() => expect(window.location.pathname + window.location.search).toBe("/dashboard/documents?vault=v2"));
+  });
+});
+
+describe("the rail's Permissions", () => {
+  // The agent panel is the vault's: another one for a moment ends its conversation.
+  it("opens in the vault shown, and never in another on the way", async () => {
+    vaults = [{ id: "v1", name: "First" }, { id: "v2", name: "Personal" }];
+    render(shell(""));
+    await screen.findByRole("button", { name: "Personal" });
+    vaultsShown.length = 0;
+    act(() => window.history.pushState(null, "", "/dashboard/documents/permissions"));
+    await waitFor(() => expect(showing()).toBe("permissions"));
+    await waitFor(() => expect(window.location.search).toBe("?vault=v2"));
+    expect(new Set(vaultsShown)).toEqual(new Set(["v2"]));
+    vaults = [{ id: "v2", name: "Personal" }];
   });
 });
 

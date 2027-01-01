@@ -8,7 +8,6 @@
     "./server": "./src/server/index.ts",
     "./funnels": "./src/funnels.ts",
     "./ui": "./src/ui/index.ts",
-    "./ui/agent-permissions": "./src/ui/agent-permissions.tsx",
     "./ui/claude-sign-in": "./src/ui/claude-sign-in.tsx",
     "./ui/dream-credit": "./src/ui/dream-credit.tsx",
     "./ui/doc-title": "./src/ui/doc-title.tsx",

@@ -12,6 +12,7 @@ import {
   Menu,
   NotebookPen,
   Plug,
+  Shield,
   Sparkles,
   Sun,
 } from "lucide-react";
@@ -78,6 +79,7 @@ export const FEATURE_ICONS: Record<string, ComponentType<{ className?: string }>
   FolderKanban,
   NotebookPen,
   Plug,
+  Shield,
   Sparkles,
   Sun,
 };

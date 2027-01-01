@@ -41,9 +41,13 @@ function Link({
   );
 }
 
+/** The Permissions tab, which the rail lists too. */
+export const PERMISSIONS_PATH = "/dashboard/documents/permissions";
+
 /** Where this shell puts the pages features link to; the web's table is lib/shell-routes.ts. */
 const DESKTOP_ROUTES = {
   webhooks: (vaultId: string): string => `/dashboard/documents/webhooks?vault=${encodeURIComponent(vaultId)}`,
+  permissions: (): string => PERMISSIONS_PATH,
 };
 
 interface Location {

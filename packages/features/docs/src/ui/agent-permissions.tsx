@@ -1,17 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Loader2, ShieldAlert } from "lucide-react";
 import { toast } from "sonner";
 import { CHAT_AGENTS, CHAT_AGENT_NAMES, isChatAgent, type ChatAgent } from "@markbase/agent/core/agents";
 import { PERMISSIONS, PERMISSION_WORDS, type Permission } from "@markbase/agent/core/permissions";
 import { Button } from "@markbase/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@markbase/ui/dialog";
+import { useNavigation } from "@markbase/ui/navigation";
 import { Switch } from "@markbase/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@markbase/ui/tabs";
-import type { AgentPermissionsPort } from "./ports";
+import { ConnectionPage } from "./connection-page";
+import { useDocsPorts, type AgentPermissionsPort } from "./ports";
 
-// What each agent may reach on this Mac: the page with its switches, and the
+// What each agent may reach on this Mac: the tab with its switches, and the
 // request in a conversation when a step was refused. Both are kept by the host,
 // which holds the agents to them.
 
@@ -23,36 +24,76 @@ const PLACES = PERMISSIONS.filter((p) => !ACTIONS.includes(p));
 
 const failed = (error?: string) => toast.error(error ?? "That could not be changed.");
 
-/** The permissions of every agent, opened on one of them. */
-export function AgentPermissionsDialog({ port, agent, open, onOpenChange }: { port: AgentPermissionsPort; agent: ChatAgent; open: boolean; onOpenChange: (open: boolean) => void }) {
+// Permissions change in two places that can stand side by side, the tab and a
+// conversation beside it, so each hears what the other changed.
+type Change = { agent: ChatAgent; permission: Permission; on: boolean };
+const heard = new Set<(change: Change) => void>();
+const onChange = (cb: (change: Change) => void) => {
+  heard.add(cb);
+  return () => void heard.delete(cb);
+};
+async function change(port: AgentPermissionsPort, { agent, permission, on }: Change): Promise<void> {
+  const { ok, error } = await port.set(agent, permission, on).catch((): { ok: boolean; error?: string } => ({ ok: false }));
+  if (ok) heard.forEach((cb) => cb({ agent, permission, on }));
+  else failed(error);
+}
+
+// The agent whose permissions the tab shows: the last one asked for.
+let shownAgent: ChatAgent = "claude";
+const watching = new Set<() => void>();
+const watchShown = (cb: () => void) => {
+  watching.add(cb);
+  return () => void watching.delete(cb);
+};
+function showPermissionsOf(agent: ChatAgent): void {
+  shownAgent = agent;
+  watching.forEach((cb) => cb());
+}
+
+/** To the Permissions tab, at this agent's. */
+export function PermissionsLink({ agent, children, ...rest }: { agent: ChatAgent; children: ReactNode; className?: string; title?: string; "aria-label"?: string }) {
+  const { Link, routes } = useNavigation();
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="quiet-scrollbar sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Agent permissions</DialogTitle>
-          <DialogDescription>What each agent can reach on this Mac when it works in Markbase.</DialogDescription>
-        </DialogHeader>
-        <Switches port={port} agent={agent} />
-      </DialogContent>
-    </Dialog>
+    <Link href={routes.permissions()} onClick={() => showPermissionsOf(agent)} {...rest}>
+      {children}
+    </Link>
   );
 }
 
-/** Mounted with the dialog's content, so it asks afresh each time it is opened. */
-function Switches({ port, agent: first }: { port: AgentPermissionsPort; agent: ChatAgent }) {
-  const [agent, setAgent] = useState(first);
+/** The Permissions tab: what each agent may reach. */
+export function PermissionsTab() {
+  const port = useDocsPorts().agent?.permissions;
+  return (
+    <ConnectionPage title="Permissions">
+      {port ? (
+        <>
+          <p className="mt-2 mb-6 text-sm text-muted-foreground">What each agent can reach on this Mac when it works in Markbase.</p>
+          <div className="pb-8 text-sm">
+            <Switches port={port} />
+          </div>
+        </>
+      ) : (
+        <p className="mt-4 text-sm text-muted-foreground">Permissions are set in the Mac app, where your agents run.</p>
+      )}
+    </ConnectionPage>
+  );
+}
+
+function Switches({ port }: { port: AgentPermissionsPort }) {
+  const agent = useSyncExternalStore(watchShown, () => shownAgent, () => shownAgent);
   const [kept, setKept] = useState<Kept | null>(null);
   const [setting, setSetting] = useState(false);
   const read = useCallback(() => port.get().then(setKept, () => failed("The permissions could not be read.")), [port]);
-  useEffect(() => void read(), [read]);
+  useEffect(() => {
+    void read();
+    return onChange(() => void read());
+  }, [read]);
 
   if (!kept) return <Loader2 className="mx-auto my-8 size-4 animate-spin text-muted-foreground" />;
 
   const set = async (permission: Permission, on: boolean) => {
     setSetting(true);
-    const { ok, error } = await port.set(agent, permission, on).catch((): { ok: boolean; error?: string } => ({ ok: false }));
-    if (!ok) failed(error);
-    await read();
+    await change(port, { agent, permission, on });
     setSetting(false);
   };
   const row = (permission: Permission) => {
@@ -69,7 +110,7 @@ function Switches({ port, agent: first }: { port: AgentPermissionsPort; agent: C
   };
 
   return (
-    <Tabs value={agent} onValueChange={(v) => isChatAgent(v) && setAgent(v)}>
+    <Tabs value={agent} onValueChange={(v) => isChatAgent(v) && showPermissionsOf(v)}>
       <TabsList className="grid w-full grid-cols-3">
         {CHAT_AGENTS.map((a) => (
           <TabsTrigger key={a} value={a}>
@@ -109,23 +150,23 @@ export function AgentAsks({
   agent,
   asks,
   onAnswer,
-  onOpenPermissions,
 }: {
   port: AgentPermissionsPort;
   agent: ChatAgent;
   asks: readonly Permission[];
-  /** One is answered: allowed, or kept off. */
+  /** One is answered: allowed, here or in the Permissions tab, or kept off. */
   onAnswer: (permission: Permission, allowed: boolean) => void;
-  onOpenPermissions: () => void;
 }) {
   const [setting, setSetting] = useState(false);
   const name = CHAT_AGENT_NAMES[agent];
+  const answered = useEffectEvent((c: Change) => {
+    if (c.on && c.agent === agent && asks.includes(c.permission)) onAnswer(c.permission, true);
+  });
+  useEffect(() => onChange((c) => answered(c)), []);
   const allow = async (permission: Permission) => {
     setSetting(true);
-    const { ok, error } = await port.set(agent, permission, true).catch((): { ok: boolean; error?: string } => ({ ok: false }));
+    await change(port, { agent, permission, on: true });
     setSetting(false);
-    if (ok) onAnswer(permission, true);
-    else failed(error);
   };
   return (
     <div role="group" aria-label={`${name} needs your permission`} className="space-y-3 rounded-xl border bg-background p-3">
@@ -149,9 +190,9 @@ export function AgentAsks({
       ))}
       <p className="pl-6 text-xs text-muted-foreground">
         Allowed stays on until you turn it off in{" "}
-        <button type="button" onClick={onOpenPermissions} className="underline underline-offset-2 hover:text-foreground">
+        <PermissionsLink agent={agent} className="underline underline-offset-2 hover:text-foreground">
           {name}’s permissions
-        </button>
+        </PermissionsLink>
         .
       </p>
     </div>

@@ -4,13 +4,15 @@ import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import type { StreamChunk } from "@markbase/agent";
 import type { Permission } from "@markbase/agent/core/permissions";
 import type { AgentPort } from "../../src/ui/ports";
+import { fakeNavigation, withNavigation } from "./fakes";
 import { clearCurrentSession } from "../../src/ui/agent-session-store";
 
 // What an agent may reach: the switches, and the request in its conversation.
 
 let agent: AgentPort;
-vi.mock("../../src/ui/ports", () => ({ localAgent: (a: AgentPort) => a, useDocsPorts: () => ({ agent, links: { openExternal: () => {} } }) }));
+vi.mock("../../src/ui/ports", async (real) => ({ ...(await real<typeof import("../../src/ui/ports")>()), localAgent: (a: AgentPort) => a, useDocsPorts: () => ({ agent, links: { openExternal: () => {} } }) }));
 const { AgentChatDock } = await import("../../src/ui/agent-chat-dock");
+const { PermissionsTab } = await import("../../src/ui/agent-permissions");
 
 beforeAll(() => {
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
@@ -36,7 +38,16 @@ async function draw() {
     sessions: { list: async () => [], get: async () => null, save: async () => {}, transcript: async () => [] },
     permissions: { get: async () => structuredClone(kept), set },
   } as unknown as AgentPort;
-  render(<AgentChatDock vaultId="v1" agentName="Claude Code" />);
+  // As they stand in the window: the tab, and the conversation beside it.
+  render(
+    withNavigation(
+      fakeNavigation(),
+      <>
+        <PermissionsTab />
+        <AgentChatDock vaultId="v1" agentName="Claude Code" />
+      </>
+    )
+  );
   await act(async () => {});
   return {
     set,
@@ -46,6 +57,7 @@ async function draw() {
   };
 }
 const press = (name: string | RegExp) => act(async () => void fireEvent.click(screen.getByRole("button", { name })));
+const flip = (name: string) => act(async () => void fireEvent.click(screen.getByRole("switch", { name })));
 const on = (name: string) => screen.getByRole("switch", { name }).getAttribute("aria-checked");
 
 it("asks in the conversation in the agent's name, and goes on once it is allowed", async () => {
@@ -70,14 +82,33 @@ it("does not ask again in a conversation for what was kept off, and sends nothin
   expect(sent()).toEqual([]);
 });
 
-it("opens the agent's switches from the panel in one click, each agent with its own", async () => {
-  const { set } = await draw();
-  await press("Claude’s permissions");
-  expect(on("Downloads")).toBe("false");
-  await act(async () => void fireEvent.click(screen.getByRole("switch", { name: "Downloads" })));
+it("goes on when what it asked for is turned on in the tab, which shows what was allowed in the conversation", async () => {
+  const { refuse, sent } = await draw();
+  await refuse("desktop", "documents");
+  await flip("Desktop");
+  expect(screen.queryByRole("button", { name: "Allow: Desktop" })).toBeNull();
+  expect(sent()).toEqual([]);
+  await press("Allow: Documents");
+  expect(on("Documents")).toBe("true");
+  expect(sent()).toEqual(["I turned this on for you: Desktop, Documents. Go on."]);
+});
+
+it("is one click from the conversation, at the agent talked to, each agent with its own", async () => {
+  const { refuse, set } = await draw();
+  await flip("Downloads");
   expect(set).toHaveBeenCalledWith("claude", "downloads", true);
   expect(on("Downloads")).toBe("true");
   await act(async () => void fireEvent.mouseDown(screen.getByRole("tab", { name: "Codex" }), { button: 0 }));
   expect(on("Downloads")).toBe("true");
   expect(on("Desktop")).toBe("false");
+  await refuse("desktop");
+  // The shield and the request's own link.
+  const links = screen.getAllByRole("link", { name: "Claude’s permissions" });
+  expect(links.map((l) => l.getAttribute("href"))).toEqual(["/permissions", "/permissions"]);
+  for (const link of links) {
+    await act(async () => void fireEvent.mouseDown(screen.getByRole("tab", { name: "Codex" }), { button: 0 }));
+    expect(screen.getByRole("tab", { name: "Codex" }).getAttribute("aria-selected")).toBe("true");
+    await act(async () => void fireEvent.click(link));
+    expect(screen.getByRole("tab", { name: "Claude" }).getAttribute("aria-selected")).toBe("true");
+  }
 });

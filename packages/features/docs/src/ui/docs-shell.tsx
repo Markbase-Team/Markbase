@@ -251,8 +251,12 @@ export function DocsShell({
 
   const urlVault = searchParams.get("vault");
   // Focus follows the URL; when it's absent we resolve one once the vaults load.
+  // A link with no vault in it (the rail's) keeps the last one meanwhile: another
+  // vault for even a moment would end the conversation in the agent panel.
+  const [lastVault, setLastVault] = useState(urlVault);
+  if (urlVault && urlVault !== lastVault) setLastVault(urlVault);
   const focusedVaultId =
-    urlVault ?? (vaults.length ? vaults[0].id : sharedExists ? SHARED_SCOPE : null);
+    urlVault ?? (vaults.some((v) => v.id === lastVault) ? lastVault : null) ?? (vaults.length ? vaults[0].id : sharedExists ? SHARED_SCOPE : null);
   const sharedFocused = isSharedScope(focusedVaultId);
 
   /**

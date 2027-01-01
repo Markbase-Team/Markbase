@@ -54,7 +54,7 @@ beforeAll(async () => {
       api: {},
       auth: { credentials: async () => ({ loggedIn: true }), signIn: noop, signOut: async () => {} },
       instance: {},
-      agent: {},
+      agent: { permissions: {} },
       agents: {},
       onOpenSettings: () => noop,
       updates: { waiting: async () => null, onChanged: () => noop, restart: noop },
@@ -73,6 +73,14 @@ describe("the main window at /dashboard/documents/connections", () => {
     expect(screen.getByRole("link", { name: "Connections" }).getAttribute("href")).toBe("/dashboard/documents/connections");
     expect(screen.queryByText(/coming soon/i)).toBeNull();
     expect(screen.queryByText("Developer")).toBeNull();
+  });
+
+  it("lists Permissions right below it", async () => {
+    render(rendered!);
+    const permissions = await screen.findByRole("link", { name: "Permissions" });
+    expect(permissions.getAttribute("href")).toBe("/dashboard/documents/permissions");
+    const names = screen.getAllByRole("link").map((l) => l.textContent);
+    expect(names.indexOf("Permissions")).toBe(names.indexOf("Connections") + 1);
   });
 
   it("opens Developer below it, for an account that has dreams", async () => {

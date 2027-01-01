@@ -22,7 +22,7 @@ import { AgentComposer, AgentThread, AnsweringAgent, composerButtonCls as iconBt
 import { fileAdapter, filesOf } from "./agent-files";
 import { chatAgentIcon } from "./agent-launcher";
 import { AgentNotReady } from "./agent-not-ready";
-import { AgentAsks, AgentPermissionsDialog, allowedMessage } from "./agent-permissions";
+import { AgentAsks, allowedMessage, PermissionsLink } from "./agent-permissions";
 import { AgentTasks } from "./agent-tasks";
 import { goToAgent, noteAgentTab, selectAgentTab, setTabAgent, tabWithSession, useTabAgent } from "./agent-tabs";
 import { useAgentReadiness } from "./chat-agent";
@@ -145,7 +145,6 @@ export function AgentChatDock({
   const [asks, setAsks] = useState<Permission[]>([]);
   const [allowed, setAllowed] = useState<Permission[]>([]);
   const keptOff = useRef(new Set<Permission>());
-  const [permissionsOpen, setPermissionsOpen] = useState(false);
   const showAnother = useCallback(() => {
     setConversation((n) => n + 1);
     setAsks([]);
@@ -645,15 +644,14 @@ export function AgentChatDock({
         </span>
       )}
       {agent?.permissions && (
-        <button
-          type="button"
-          onClick={() => setPermissionsOpen(true)}
+        <PermissionsLink
+          agent={talkingTo}
           aria-label={`${talkingToName}’s permissions`}
           title={`${talkingToName}’s permissions`}
           className={cn(iconBtnCls, "-mr-1.5 [-webkit-app-region:no-drag]")}
         >
           <Shield className="size-4" />
-        </button>
+        </PermissionsLink>
       )}
       <AgentTasks copies={agent?.copies} onOpenFile={onOpenFile} className={cn(iconBtnCls, "-mr-1.5 [-webkit-app-region:no-drag]")} />
     </>
@@ -715,7 +713,6 @@ export function AgentChatDock({
                 if (yes) setAllowed((prev) => [...prev, permission]);
                 else keptOff.current.add(permission);
               }}
-              onOpenPermissions={() => setPermissionsOpen(true)}
             />
           )}
           {agent && notReady && talkingTo !== "claude" && (
@@ -793,7 +790,6 @@ export function AgentChatDock({
           )}
         </div>
       </FileDrop>
-      {agent?.permissions && <AgentPermissionsDialog port={agent.permissions} agent={talkingTo} open={permissionsOpen} onOpenChange={setPermissionsOpen} />}
       </AnsweringAgent.Provider>
     </AssistantRuntimeProvider>
   );

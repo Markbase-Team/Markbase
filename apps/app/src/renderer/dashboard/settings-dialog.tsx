@@ -12,8 +12,6 @@ import { DreamCreditSettings } from "@markbase/docs/ui/dream-credit";
 import { DisplayNameField } from "@markbase/ui/display-name-field";
 import { JoinLinkField } from "@markbase/ui/join-link";
 import type { AgentsBridge, ClaudeBridge, DefaultOpenerBridge, InstanceBridge } from "../../preload";
-import type { AgentPermissionsPort } from "@markbase/docs/ui/ports";
-import { AgentPermissions } from "./agent-permissions";
 import { ClaudeAccount } from "./claude-account";
 import { ConnectAgents } from "./connect-agents";
 import { MarkdownFiles } from "./markdown-files";
@@ -45,7 +43,6 @@ export function SettingsDialog({
   instance,
   agents,
   claude,
-  permissions,
   defaultOpener,
   openExternal,
   signOut,
@@ -57,8 +54,6 @@ export function SettingsDialog({
   instance: InstanceBridge;
   agents: AgentsBridge;
   claude: ClaudeBridge;
-  /** What each agent may reach; absent where nothing can hold them to it. */
-  permissions?: AgentPermissionsPort;
   defaultOpener: DefaultOpenerBridge;
   openExternal: (url: string) => void;
   signOut: () => Promise<void>;
@@ -107,8 +102,6 @@ export function SettingsDialog({
         {status && !status.isDefault && <JoinLinkField />}
 
         <ClaudeAccount claude={claude} openExternal={openExternal} />
-
-        {permissions && <AgentPermissions permissions={permissions} />}
 
         <DreamCreditSettings />
 
