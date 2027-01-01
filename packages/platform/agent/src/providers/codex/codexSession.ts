@@ -5,13 +5,14 @@ import type { AgentReadiness } from "../../core/agents";
 import type { AgentSession, AgentSessionParams, SessionTools } from "../../core/session";
 import { askedBlocks } from "../../core/files";
 import { applyChunk } from "../../core/turns";
+import type { Fence } from "../../runtime/fence";
 import { startAgentCli } from "../../runtime/installedCli";
 import { list, obj, str, type Json, type JsonRpc } from "../../runtime/jsonRpc";
 import { sessionOverRpc } from "../../runtime/rpcSession";
 import type { ChatTurn } from "../../sessions/types";
 import { CodexChunks } from "./codexChunks";
 
-const start = (cwd: string): JsonRpc => startAgentCli("codex", ["app-server"], cwd);
+const start = (cwd: string, fence?: Fence): JsonRpc => startAgentCli("codex", ["app-server"], cwd, fence);
 
 async function greet(rpc: JsonRpc): Promise<void> {
   await rpc.request("initialize", { clientInfo: { name: "markbase", title: "Markbase", version: "1" }, capabilities: null });
@@ -24,11 +25,11 @@ const withTools = ({ name, url, token }: SessionTools) => ({
 });
 
 export function openCodexSession(params: AgentSessionParams): AgentSession {
-  return codexSessionOver(start(params.cwd), params);
+  return codexSessionOver(start(params.cwd, params.fence), params);
 }
 
 /** Over a program already running, or a test's stand-in for one. */
-export function codexSessionOver(rpc: JsonRpc, { cwd, resume, tools }: AgentSessionParams): AgentSession {
+export function codexSessionOver(rpc: JsonRpc, { cwd, resume, tools, fence }: AgentSessionParams): AgentSession {
   return sessionOverRpc("codex", rpc, (say) => {
     let thread = "";
     let turn: string | null = null;
@@ -50,8 +51,9 @@ export function codexSessionOver(rpc: JsonRpc, { cwd, resume, tools }: AgentSess
     return {
       async open() {
         await greet(rpc);
-        // It may change the files of the vault, and nothing else on the machine.
-        const rules = { cwd, approvalPolicy: "never", sandbox: "workspace-write", ...(tools && withTools(tools)) };
+        // It may change the files of the vault, and nothing else on the machine. macOS
+        // does not put one sandbox in another, so inside the fence its own is off.
+        const rules = { cwd, approvalPolicy: "never", sandbox: fence ? "danger-full-access" : "workspace-write", ...(tools && withTools(tools)) };
         const opened = resume
           ? await rpc.request("thread/resume", { threadId: resume, excludeTurns: true, ...rules })
           : await rpc.request("thread/start", rules);

@@ -6,6 +6,7 @@ import type { AgentReadiness } from "../../core/agents";
 import type { AgentSession, AgentSessionParams, SessionTools } from "../../core/session";
 import { askedBlocks } from "../../core/files";
 import { applyChunk } from "../../core/turns";
+import type { Fence } from "../../runtime/fence";
 import { startAgentCli } from "../../runtime/installedCli";
 import { list, obj, str, type Json, type JsonRpc } from "../../runtime/jsonRpc";
 import { sessionOverRpc } from "../../runtime/rpcSession";
@@ -13,7 +14,7 @@ import type { ChatTurn } from "../../sessions/types";
 import { GrokChunks } from "./grokChunks";
 
 /** It does not ask before each step: nobody is in a terminal to answer. Claude runs the same way here. */
-const start = (cwd: string): JsonRpc => startAgentCli("grok", ["--no-auto-update", "agent", "--no-leader", "--always-approve", "stdio"], cwd);
+const start = (cwd: string, fence?: Fence): JsonRpc => startAgentCli("grok", ["--no-auto-update", "agent", "--no-leader", "--always-approve", "stdio"], cwd, fence);
 
 /** The way in that opens a browser. Any other it offers is a sign-in it already has. */
 const BROWSER_SIGN_IN = "grok.com";
@@ -40,7 +41,7 @@ async function signIn(rpc: JsonRpc): Promise<boolean> {
 }
 
 export function openGrokSession(params: AgentSessionParams): AgentSession {
-  return grokSessionOver(start(params.cwd), params);
+  return grokSessionOver(start(params.cwd, params.fence), params);
 }
 
 /** A tool server for this conversation, as the protocol names one. */

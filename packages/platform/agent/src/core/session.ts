@@ -1,3 +1,4 @@
+import type { Fence } from "../runtime/fence";
 import type { Look } from "./files";
 import type { StreamChunk } from "./types/chat";
 
@@ -39,4 +40,6 @@ export interface AgentSessionParams {
   /** Resume a prior conversation by its provider session id. */
   resume?: string;
   tools?: SessionTools;
+  /** Holds its process to what the person allowed it. None where the system cannot. */
+  fence?: Fence;
 }

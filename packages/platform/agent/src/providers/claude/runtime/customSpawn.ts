@@ -2,6 +2,7 @@ import type { SpawnedProcess, SpawnOptions } from '@anthropic-ai/claude-agent-sd
 import { type ChildProcess, type StdioOptions, spawn } from 'child_process';
 
 import { cliPathRequiresNode, findNodeExecutable } from '../../../utils/env';
+import type { Fence } from '../../../runtime/fence';
 import type { ChildExit } from './cliExitWatch';
 import {
   resolveWindowsCmdShimSpawnSpec,
@@ -18,7 +19,8 @@ export function createCustomSpawnFunction(
    * already stopped. Spawning is the one place that sees the process itself —
    * see cliExitWatch.ts for what the caller does with it.
    */
-  onExit?: (info: ChildExit) => void
+  onExit?: (info: ChildExit) => void,
+  fence?: Fence
 ): (options: SpawnOptions) => SpawnedProcess {
   return (options: SpawnOptions): SpawnedProcess => {
     let { command } = options;
@@ -48,7 +50,8 @@ export function createCustomSpawnFunction(
     // Explicit tuple type: an inferred string[] collapses spawn's overloads to
     // `never` (and downstream `.stdin`/`.kill` errors) under some @types/node.
     const stdio: StdioOptions = ['pipe', 'pipe', shouldPipeStderr ? 'pipe' : 'ignore'];
-    const child = spawn(resolvedSpawnSpec.command, resolvedSpawnSpec.args, {
+    const held = fence?.(resolvedSpawnSpec.command, resolvedSpawnSpec.args) ?? resolvedSpawnSpec;
+    const child = spawn(held.command, held.args, {
       cwd,
       // The SDK's env is a plain string dict; Node's ProcessEnv (augmented by
       // some hosts to require NODE_ENV) is structurally the same at runtime.

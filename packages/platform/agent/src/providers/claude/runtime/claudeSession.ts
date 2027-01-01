@@ -86,7 +86,7 @@ export async function openClaudeSession(
     includePartialMessages: true,
     permissionMode: params.permissionMode ?? "bypassPermissions",
     env: { ...process.env, PATH: enhancedPath } as Record<string, string>,
-    spawnClaudeCodeProcess: createCustomSpawnFunction(enhancedPath, exitWatch.noteExit),
+    spawnClaudeCodeProcess: createCustomSpawnFunction(enhancedPath, exitWatch.noteExit, params.fence),
     ...(params.model ? { model: params.model } : {}),
     ...(params.resume ? { resume: params.resume } : {}),
     ...(params.tools

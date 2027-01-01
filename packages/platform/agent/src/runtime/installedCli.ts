@@ -8,6 +8,7 @@ import { delimiter, join } from "node:path";
 import type { InstalledAgent } from "../core/agents";
 import { getEnhancedPath } from "../utils/env";
 import { resolveWindowsCmdShimSpawnSpec } from "../utils/windowsCmdShim";
+import type { Fence } from "./fence";
 import { JsonRpc } from "./jsonRpc";
 
 /** An app opened from the Dock has almost no PATH, so the usual places are added; these are the agents' own. */
@@ -37,11 +38,12 @@ export function findAgentCli(agent: InstalledAgent, path = searchPath()): string
 export class NotInstalledError extends Error {}
 
 /** Start an agent's program and talk to it. */
-export function startAgentCli(agent: InstalledAgent, args: string[], cwd: string): JsonRpc {
+export function startAgentCli(agent: InstalledAgent, args: string[], cwd: string, fence?: Fence): JsonRpc {
   const command = findAgentCli(agent);
   if (!command) throw new NotInstalledError(`${agent} is not installed on this machine.`);
   const spec = resolveWindowsCmdShimSpawnSpec({ command, args });
-  const child = spawn(spec.command, spec.args, {
+  const held = fence?.(spec.command, spec.args) ?? spec;
+  const child = spawn(held.command, held.args, {
     cwd,
     env: { ...process.env, PATH: searchPath() },
     stdio: ["pipe", "pipe", "ignore"],
