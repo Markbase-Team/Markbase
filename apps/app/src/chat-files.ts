@@ -14,7 +14,7 @@ import type { AgentFile } from "@markbase/docs/ui/ports";
 /** An AgentFile as it crosses from the page: where it is on disk, or its bytes when it is on none (a pasted screenshot). */
 export type ChatFile = Omit<AgentFile, "file" | "preview"> & ({ from: string } | { bytes: Uint8Array });
 
-/** From the vault's folder. With slashes: it is what the agent is told. */
+/** From the vault's folder. */
 const FOLDER = ".chat/files";
 /** A PDF this short is shown to Claude whole, page by page. Of a longer one it opens what it needs. */
 const SHOWN_PAGES = 20;
@@ -35,23 +35,24 @@ export async function keepChatFiles(dir: string, files: readonly ChatFile[]): Pr
   const facts: FileFacts[] = [];
   const looks: Look[] = [];
   for (const file of files) {
-    const folder = `${FOLDER}/${randomUUID().slice(0, 8)}`;
-    await mkdir(join(dir, folder), { recursive: true });
-    const path = `${folder}/${safeName(file.name)}`;
+    const folder = join(dir, FOLDER, randomUUID().slice(0, 8));
+    await mkdir(folder, { recursive: true });
+    // In full, as the agent is told it: Claude opens files by their full path, and guesses the start of a shorter one.
+    const path = join(folder, safeName(file.name));
     // On a Mac's disk the copy is a clone, which takes no room of its own.
-    if ("from" in file) await copyFile(file.from, join(dir, path), constants.COPYFILE_FICLONE);
-    else await writeFile(join(dir, path), file.bytes);
+    if ("from" in file) await copyFile(file.from, path, constants.COPYFILE_FICLONE);
+    else await writeFile(path, file.bytes);
 
     for (const [i, look] of file.looks.entries()) {
-      const picture = join(dir, folder, `shown-${i + 1}.${PICTURE_END[look.mediaType]}`);
+      const picture = join(folder, `shown-${i + 1}.${PICTURE_END[look.mediaType]}`);
       const bytes = Buffer.from(look.data, "base64");
       await writeFile(picture, bytes);
       looks.push({ ...look, path: picture });
     }
     const textPath = file.kind === "pdf" && file.text ? `${path}.txt` : undefined;
-    if (textPath) await writeFile(join(dir, textPath), file.text!);
+    if (textPath) await writeFile(textPath, file.text!);
     if (file.kind === "pdf" && file.pages && file.pages <= SHOWN_PAGES) {
-      const bytes = "from" in file ? await readFile(join(dir, path)) : Buffer.from(file.bytes);
+      const bytes = "from" in file ? await readFile(path) : Buffer.from(file.bytes);
       if (bytes.length <= SHOWN_BYTES) looks.push({ mediaType: "application/pdf", data: bytes.toString("base64") });
     }
     const { name, kind, pages, seconds, stills } = file;
