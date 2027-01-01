@@ -26,6 +26,16 @@ export interface HostedAllowance {
   closed: "used" | "busy" | null;
 }
 
+/** A model it can work with, as the service its models run in lists them: the first is the one it works with unless they choose. */
+export interface HostedModel {
+  id: string;
+  name: string;
+  /** The company whose model it is, which is sent what they ask and what the agent reads. */
+  maker: string;
+  /** Dollars for a million tokens. */
+  price: { input: number; output: number };
+}
+
 /** The answer to one request, a JSON object on each line. */
 export type HostedEvent =
   /** The conversation it is in. The first line. */
@@ -49,12 +59,13 @@ export interface HostedRefusal {
 }
 
 export const HOSTED_SAYS = {
-  used: `You've used your ${HOSTED_REQUESTS} free requests. Connect your own agent to go on: your documents stay as they are.`,
+  used: `You've used up your free requests. Connect your own agent to go on: your documents stay as they are.`,
   busy: `${HOSTED_AGENT_NAME} is taking a break until tomorrow. Connect your own agent to go on now.`,
   running: `${HOSTED_AGENT_NAME} is still working on your last request. Wait for it to finish, or stop it.`,
   failed: `${HOSTED_AGENT_NAME} couldn't answer just now. Try again in a moment.`,
   declined: `${HOSTED_AGENT_NAME} can't help with that one. Try asking for something else.`,
   heavy: "That is more than one free request can read. Try fewer or shorter files, or connect your own agent.",
+  model: "That model isn't available right now. Choose another one.",
   short: "That was as much as one request can do. Ask again to go on from here.",
 } as const;
 

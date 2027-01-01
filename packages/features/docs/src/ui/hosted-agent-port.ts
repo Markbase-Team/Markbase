@@ -1,7 +1,7 @@
 import type { ChatSessionMeta, ChatTurn, StreamChunk } from "@markbase/agent";
 import { createTransformStreamState } from "@markbase/agent/providers/claude/stream/toolInputStreamState";
 import { api, ApiError } from "@markbase/shared/api-client";
-import type { HostedAllowance, HostedEvent, HostedRefusal } from "@markbase/shared/docs";
+import type { HostedAllowance, HostedEvent, HostedModel, HostedRefusal } from "@markbase/shared/docs";
 import { hostedFiles } from "./agent-files";
 import type { AgentPort, Outcome } from "./ports";
 
@@ -79,13 +79,15 @@ export function hostedAgentPort(): AgentPort {
   const vaultOf = new Map<string, string>();
 
   let allowance: HostedAllowance | null = null;
+  let models: readonly HostedModel[] = [];
   const watching = new Set<() => void>();
   const allow = (next: HostedAllowance): void => {
     allowance = next;
     watching.forEach((w) => w());
   };
   const read = async (vaultId: string, docId?: string): Promise<ChatSessionMeta[]> => {
-    const answer = await api.json<{ allowance: HostedAllowance; chats: ChatSessionMeta[] }>(at(vaultId, docId ? `?doc=${encodeURIComponent(docId)}` : ""));
+    const answer = await api.json<{ allowance: HostedAllowance; chats: ChatSessionMeta[]; models?: HostedModel[] }>(at(vaultId, docId ? `?doc=${encodeURIComponent(docId)}` : ""));
+    models = answer.models ?? [];
     allow(answer.allowance);
     return answer.chats;
   };
@@ -114,6 +116,7 @@ export function hostedAgentPort(): AgentPort {
   return {
     hosted: {
       current: () => allowance,
+      models: () => models,
       onChange: (cb) => {
         watching.add(cb);
         return () => void watching.delete(cb);
@@ -130,7 +133,7 @@ export function hostedAgentPort(): AgentPort {
     },
     open: () => Promise.resolve({ ok: false, error: "This opens from the Mac app." }),
     chat: {
-      async start(sessionId, { prompt, message, vaultId, docId, resume, files = [] }) {
+      async start(sessionId, { prompt, message, vaultId, docId, resume, model, files = [] }) {
         const chat = chatFor(sessionId);
         chat.run += 1;
         vaultOf.set(sessionId, vaultId);
@@ -144,6 +147,7 @@ export function hostedAgentPort(): AgentPort {
               prompt: told.prompt,
               chat: resume,
               doc: docId,
+              model,
               ...(files.length > 0 && { files: told.files, attached: files.map(({ name, kind }) => ({ name, kind })) }),
             }),
           });

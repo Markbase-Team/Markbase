@@ -8,7 +8,7 @@ import { supabase } from "@markbase/server/supabase";
 import { logFailure } from "@markbase/shared/failure";
 import { HOSTED_REQUESTS, HOSTED_SAYS, type HostedAllowance, type HostedEvent, type HostedFile } from "@markbase/shared/docs";
 import { HOSTED_TOOLS } from "./hosted-tools";
-import { hostedAgentDaily, markdreamChat, type MarkdreamChat, type MarkdreamChatEvent } from "./markdream";
+import { hostedAgentDaily, hostedModels, markdreamChat, type MarkdreamChat, type MarkdreamChatEvent } from "./markdream";
 import { isUuid } from "./dream-source";
 
 // Markbase's Claude, the agent Markbase runs for an account that has none of
@@ -178,11 +178,13 @@ export interface HostedAsk {
   prompt: string;
   /** The document open on their page. */
   doc?: { id: string; path: string };
+  /** The model they chose, when they did. */
+  model?: string;
   /** Where its tools are answered. */
   toolsUrl: string;
 }
 
-export type HostedStart = { refused: "used" | "busy" | "running" | "no_chat" | "none" } | { events: ReadableStream<HostedEvent> };
+export type HostedStart = { refused: "used" | "busy" | "running" | "no_chat" | "none" | "model" } | { events: ReadableStream<HostedEvent> };
 
 /** Ask Markbase's Claude. The answer goes on without its reader. */
 export async function askHostedAgent(ask: HostedAsk): Promise<HostedStart> {
@@ -190,6 +192,8 @@ export async function askHostedAgent(ask: HostedAsk): Promise<HostedStart> {
   if (daily === null) return { refused: "none" };
   const known = ask.chatId ? await chatOf(ask.userId, ask.vaultId, ask.chatId) : null;
   if (ask.chatId && !known) return { refused: "no_chat" };
+  // Said, and not answered by another model than the one they chose.
+  if (ask.model && !(await hostedModels()).some((m) => m.id === ask.model)) return { refused: "model" };
 
   const [request, secret] = [randomUUID(), randomBytes(32).toString("base64url")];
   const taken = await db()
@@ -231,7 +235,7 @@ export async function askHostedAgent(ask: HostedAsk): Promise<HostedStart> {
   });
   tell({ type: "chat", id: chat });
   keepGoing(
-    answer({ request, chat, turns, blocks, limit: Number(granted), userId: ask.userId, start: { messages: told, source: { url: ask.toolsUrl, key: `${request}.${secret}` } } }, tell)
+    answer({ request, chat, turns, blocks, limit: Number(granted), userId: ask.userId, start: { ...(ask.model && { model: ask.model }), messages: told, source: { url: ask.toolsUrl, key: `${request}.${secret}` } } }, tell)
       .catch((e: Error) => void logFailure("hosted agent", e))
       .then(() => page.reader?.close())
   );
@@ -268,7 +272,7 @@ interface Running {
   blocks: ChatBlock[];
   limit: number;
   userId: string;
-  start: Pick<Parameters<typeof markdreamChat>[0], "messages" | "source">;
+  start: Pick<Parameters<typeof markdreamChat>[0], "messages" | "source" | "model">;
 }
 
 /** Have the model answer, tell each thing as it happens, and settle what it cost. */
@@ -306,7 +310,7 @@ async function answer({ request, chat, turns, blocks, limit, userId, start }: Ru
       } else if (event.type === "failed") {
         cost = event.cost;
         error = HOSTED_SAYS.failed;
-      } else tell(event);
+      } else if (event.type !== "model") tell(event);
     }
   } catch (e) {
     if (why === "too_long") tell({ type: "notice", text: HOSTED_SAYS.short });
