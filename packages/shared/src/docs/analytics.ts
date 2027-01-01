@@ -1,7 +1,7 @@
 import * as Y from "yjs";
 import { getMarkdown } from "./crdt";
 import { linesOf } from "./markdown";
-import { agentName } from "./versions";
+import { agentName, agentsText } from "./versions";
 import { carry, currentTotals, sameWriter, UNRECORDED, type LineWriter } from "./history-totals";
 
 export type { LineWriter } from "./history-totals";
@@ -115,7 +115,7 @@ export function watchAgentReads(doc: Y.Doc, onChange: () => void): () => void {
 /** A writer in words: "Jessie's Claude", "Jessie", "Jessie + Cursor". */
 export function writerText(writer: LineWriter): string {
   const agents = writer.agents.map(agentName).join(" + ") || "Agent";
-  if (writer.kind === "agent") return writer.person ? `${writer.person}'s ${agents}` : agents;
+  if (writer.kind === "agent") return agentsText(writer.person, writer.agents.length > 0 ? writer.agents : ["Agent"]);
   if (writer.kind === "mixed") return writer.person ? `${writer.person} + ${agents}` : agents;
   if (writer.kind === "person") return writer.person ?? "Agent";
   return "Not recorded yet";
@@ -229,8 +229,7 @@ export interface DocAnalyticsReport {
 
 /** Whose agent read it, in words: "Jessie's Claude", or "Claude". */
 export function readerText(read: AgentReadTally): string {
-  const agent = agentName(read.agent);
-  return read.owner ? `${read.owner}'s ${agent}` : agent;
+  return agentsText(read.owner, [read.agent]);
 }
 
 /**

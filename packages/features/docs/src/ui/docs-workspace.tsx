@@ -30,7 +30,8 @@ import { DocNoAccess } from "./[id]/no-access";
 import { useDocsStore, seedLocalWorkspace, type WorkspaceEntry } from "./docs-store";
 import { readLocalDoc } from "./vault-index-client";
 import { docCrdtPool } from "./doc-crdt-pool";
-import { HOSTED_AGENT_OWNER } from "@markbase/shared/docs";
+import { agentLabel } from "@markbase/shared/attribution";
+import { HOSTED_AGENT_NAME } from "@markbase/shared/docs";
 import { useIsMobile } from "@markbase/ui/use-mobile";
 import { agentTitle, useDocsPorts } from "./ports";
 import { DEFAULT_PANEL_WIDTH, savedPanelWidth, startPanelDrag } from "./panel-width";
@@ -235,7 +236,7 @@ export function DocsWorkspace({
   const askFirst = useCallback(
     (prompt: string) => {
       if (!vaultId || !firstAsk) return;
-      askForDocument(vaultId, prompt, ports.agent?.hosted ? HOSTED_AGENT_OWNER : userName);
+      askForDocument(vaultId, prompt, ports.agent?.hosted ? HOSTED_AGENT_NAME : agentLabel(userName, "claude_code"));
       setPanelTab("claude");
       setPanelOpen(true);
       firstAsk.onAsked();

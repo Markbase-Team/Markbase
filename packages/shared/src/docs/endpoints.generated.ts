@@ -1881,7 +1881,7 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
         "description": "Only the conversations about this document."
       }
     ],
-    "summary": "What an account has of Markbase's Claude, and its conversations",
+    "summary": "What an account has of Markbase's own agent, and its conversations",
     "humanOnly": true,
     "why": "Markbase's own agent, in the panel of its page; an agent that calls the API is one already."
   },
@@ -1924,7 +1924,7 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
         "description": "Those files as the conversation shows them: {name, kind}."
       }
     ],
-    "summary": "Ask Markbase's Claude",
+    "summary": "Ask Markbase's own agent",
     "humanOnly": true,
     "why": "Markbase's own agent, in the panel of its page; an agent that calls the API is one already."
   },
@@ -1934,7 +1934,7 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "path": "/vaults/:id/claude/stop",
     "capability": null,
     "scope": "write",
-    "summary": "Stop what Markbase's Claude is doing",
+    "summary": "Stop what Markbase's own agent is doing",
     "humanOnly": true,
     "why": "Markbase's own agent, in the panel of its page; an agent that calls the API is one already."
   },
@@ -1944,7 +1944,7 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "path": "/vaults/:id/claude/chats/:chat",
     "capability": null,
     "scope": "read",
-    "summary": "One conversation with Markbase's Claude",
+    "summary": "One conversation with Markbase's own agent",
     "humanOnly": true,
     "why": "Markbase's own agent, in the panel of its page; an agent that calls the API is one already."
   },
@@ -1954,7 +1954,7 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "path": "/claude/tools",
     "capability": null,
     "scope": "write",
-    "summary": "Do what Markbase's Claude called for",
+    "summary": "Do what Markbase's own agent called for",
     "humanOnly": true,
     "why": "For the service its model runs in, with the key of one request; an agent has these calls under their own names."
   }

@@ -84,7 +84,7 @@ it("given up on, the sign-in sends nothing when they sign in some other way late
 
 it("the panel sends it once, the canvas shows the text, and the next steps follow", async () => {
   const { agent, start, say, finish } = agentPort(true);
-  askForDocument("v1", "Plan a launch", "Ada");
+  askForDocument("v1", "Plan a launch", "Ada's Claude");
   render(
     withPorts(
       { agent },
@@ -125,7 +125,7 @@ it("the panel sends it once, the canvas shows the text, and the next steps follo
 it("waits for a new vault's folder, and gives the words back when it cannot be sent", async () => {
   let tries = 0;
   const { agent, start } = agentPort(true, vi.fn<Start>(async () => (++tries < 2 ? { ok: false, error: "vault-not-mounted" } : { ok: false, error: "claude-not-connected" })));
-  askForDocument("v1", "Plan a launch", "Ada");
+  askForDocument("v1", "Plan a launch", "Ada's Claude");
   render(withPorts({ agent }, <AgentChatDock vaultId="v1" agentName="Claude Code" />));
   await waitFor(() => expect(start).toHaveBeenCalledTimes(2), { timeout: 3000 });
   expect(await screen.findByRole("button", { name: "Sign in to Claude" })).toBeTruthy();
@@ -172,12 +172,16 @@ it("on the website it says what is free, and counts what was used when it offers
   const { agent: local, start, say, finish } = agentPort(true);
   const agent = hostedOf(local, { used: 2, limit: 10, closed: null });
   const ask = render(withPorts({ agent }, <FirstAsk vaultId="v1" onAsk={() => {}} onEmptyPage={() => {}} />));
-  expect(screen.getByText("8 free requests with Markbase's Claude")).toBeTruthy();
+  expect(screen.getByText("8 free requests with Markbase")).toBeTruthy();
   expect(screen.queryByText(/on this Mac/)).toBeNull();
+  // Its own name and logo, never the model's.
+  expect(ask.container.textContent).not.toContain("Claude");
+  expect(ask.container.querySelector("img")?.getAttribute("src")).toBe("/markbase-logo.png");
   ask.unmount();
 
   askForDocument("v1", "Plan a launch", "Markbase");
-  render(withPorts({ agent }, <AgentChatDock vaultId="v1" agentName="Markbase's Claude" />));
+  render(withPorts({ agent }, <AgentChatDock vaultId="v1" agentName="Markbase" />));
+  expect(screen.getByRole("textbox").getAttribute("placeholder")).toMatch(/Markbase( finishes)?$/);
   await waitFor(() => expect(start).toHaveBeenCalledTimes(1));
   expect(start.mock.calls[0][1]).toMatchObject({ message: "Plan a launch" });
   say({ type: "session", sessionId: "c1" }, { type: "tool_use", id: "t", name: "Write", input: { file_path: "Launch plan.md", content: "# Plan" } }, { type: "tool_result", id: "t", content: "" });
@@ -193,7 +197,7 @@ it("on the website it says what is free, and counts what was used when it offers
 
 it("with no requests left, the first screen and the panel offer to connect an agent instead", async () => {
   const agent = hostedOf(agentPort(true).agent, { used: 10, limit: 10, closed: "used" });
-  render(withPorts({ agent }, <><FirstAsk vaultId="v1" onAsk={() => {}} onEmptyPage={() => {}} /><AgentChatDock vaultId="v1" agentName="Markbase's Claude" /></>));
+  render(withPorts({ agent }, <><FirstAsk vaultId="v1" onAsk={() => {}} onEmptyPage={() => {}} /><AgentChatDock vaultId="v1" agentName="Markbase" /></>));
   expect(await screen.findAllByRole("button", { name: "Connect an agent" })).toHaveLength(2);
   expect(screen.queryByRole("textbox")).toBeNull();
   expect(screen.getByRole("button", { name: "Start with an empty page" })).toBeTruthy();
@@ -202,7 +206,7 @@ it("with no requests left, the first screen and the panel offer to connect an ag
 it("a first document that could not be written keeps what they asked, to try again", async () => {
   const { agent, start } = agentPort(true, vi.fn<Start>(async () => ({ ok: false, error: "It is down." })));
   const onEmptyPage = vi.fn();
-  askForDocument("v1", "Plan a launch", "Ada");
+  askForDocument("v1", "Plan a launch", "Ada's Claude");
   render(withPorts({ agent }, <><FirstFailed onEmptyPage={onEmptyPage} /><AgentChatDock vaultId="v1" agentName="Claude Code" /></>));
   await waitFor(() => expect(within(screen.getByTestId("first-failed")).getByText("It is down.")).toBeTruthy());
   const canvas = within(screen.getByTestId("first-failed"));

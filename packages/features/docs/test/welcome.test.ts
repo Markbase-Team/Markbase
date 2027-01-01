@@ -57,14 +57,14 @@ beforeEach(async () => {
 const tour = () => created.find((d) => d.path === TOUR_DOC_PATH)!;
 
 describe("a new account's first documents", () => {
-  it("arrive with an agent's edits to accept or reject, credited to Markbase's Claude", () => {
+  it("arrive with an agent's edits to accept or reject, credited to Markbase", () => {
     const { revisions, tracking } = revisionsOf(docs.get(tour().id)!, null);
     expect(tracking).toBe(true);
     expect(revisions).toHaveLength(WELCOME_AGENT_EDIT.length);
     expect(revisions.map((r) => r.kind).sort()).toEqual(["changed", "removed", "removed"]);
     // The one the tour points at, by the line it is on.
     expect(revisions.find((r) => r.now?.startsWith(TOUR_OUTDATED_LINE))?.was).toContain("50");
-    for (const r of revisions) expect(r.by).toEqual([{ name: "Markbase's Claude", agent: true }]);
+    for (const r of revisions) expect(r.by).toEqual([{ name: "Markbase", agent: true }]);
   });
 
   it("keep one edit for the tour, which the agent makes with its cursor at the passage, once", async () => {
@@ -72,9 +72,9 @@ describe("a new account's first documents", () => {
     const y = docs.get(doc.id)!;
     expect(getMarkdown(y)).toContain(WELCOME_LIVE_EDIT.was);
     expect(await playWelcomeEdit(doc)).toBe(true);
-    expect(shown).toEqual(["thinking", "writing"].map((doing) => ({ who: "Markbase's Claude", doing, quote: TOUR_LINK_LINE })));
+    expect(shown).toEqual(["thinking", "writing"].map((doing) => ({ who: "Markbase", doing, quote: TOUR_LINK_LINE })));
     const link = revisionsOf(y, null).revisions.find((r) => r.now?.startsWith(TOUR_LINK_LINE));
-    expect(link).toMatchObject({ kind: "changed", by: [{ name: "Markbase's Claude", agent: true }] });
+    expect(link).toMatchObject({ kind: "changed", by: [{ name: "Markbase", agent: true }] });
     expect(link?.now).toContain("[[Beta FAQ]]");
     // Words are only added, so none of the line's own shows as replaced.
     const [before, after] = WELCOME_LIVE_EDIT.now.split(" in the [[Beta FAQ]]");

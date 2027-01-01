@@ -45,7 +45,7 @@ describe.skipIf(!URL || !KEY)("a new account's first documents (live)", () => {
     for (const d of data) expect(await C.conflictsOf(d.id)).toHaveLength(1);
     const threads = await S.readDocCrdt(tour.id, "", listCommentThreads);
     expect(threads).toHaveLength(1);
-    expect(threads[0]).toMatchObject({ agent: true, authorName: "Markbase's Claude" });
+    expect(threads[0]).toMatchObject({ agent: true, authorName: "Markbase" });
     expect(threads[0].range).not.toBeNull();
     // The edit the agent keeps for the tour: made once.
     const doc = (await S.getDocument(tour.id))!;

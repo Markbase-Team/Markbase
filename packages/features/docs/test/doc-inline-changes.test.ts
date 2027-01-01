@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { Editor } from "@tiptap/core";
 import { docExtensions, markdownToDoc, type UnitChange } from "@markbase/shared/docs";
-import { authorColor, chipLabel, DocInlineChanges, initialOf, namesOf, runsOf, setChangeMarks } from "../src/ui/doc-inline-changes";
+import { authorColor, chipLabel, DocInlineChanges, initialOf, logoOf, namesOf, runsOf, setChangeMarks } from "../src/ui/doc-inline-changes";
 
 // The marks in the text for the revisions (track changes): struck and
 // highlighted words, chips with Accept and Reject, collapsed removals. Decorations only,
@@ -337,6 +337,10 @@ describe("chip words and colors", () => {
     expect(initialOf(claude)).toBe("C");
     expect(initialOf(sam)).toBe("S");
     expect(initialOf({ name: " ", agent: false })).toBe("?");
+    // Markbase's own agent has its logo; a person of that name does not.
+    expect(logoOf({ name: "Markbase", agent: true })).toBe("/markbase-logo.png");
+    expect(logoOf({ name: "Markbase", agent: false })).toBeNull();
+    expect(logoOf(claude)).toBeNull();
   });
 
   it("gives a name the same color every time", () => {

@@ -14,9 +14,9 @@ import { showAtWork } from "./show-agent";
 import { nudgeDocText } from "./sync-nudges";
 import { isTurfWar } from "./turf-war-page";
 import { mayPlace } from "./vaults";
-import { markbaseClaude } from "./welcome";
+import { markbaseAgent } from "./welcome";
 
-// What Markbase's Claude can do (hosted-agent.ts): the tools Claude Code has
+// What Markbase's own agent can do (hosted-agent.ts): the tools Claude Code has
 // for files, under the same names and with the same inputs, so that the page
 // follows its work the way it follows Claude Code's. The files are the
 // documents of one vault, as far as the person it works for can open them, and
@@ -155,7 +155,7 @@ async function read(worker: HostedWorker, { file_path, offset }: JsonObject): Pr
 
 async function canEdit({ userId }: HostedWorker, doc: Pick<DocumentListRow, "id" | "owner_id">): Promise<boolean> {
   const access = await getDocAccess(doc.id, userId);
-  const capability = capabilityFor({ ownerId: doc.owner_id, actor: markbaseClaude(userId), memberCapability: access?.capability ?? null, guestCapability: null });
+  const capability = capabilityFor({ ownerId: doc.owner_id, actor: markbaseAgent(userId), memberCapability: access?.capability ?? null, guestCapability: null });
   return capability !== null && atLeast(capability, "editor") && !isTurfWar(doc.id);
 }
 
@@ -171,7 +171,7 @@ async function write(worker: HostedWorker, { file_path, content }: JsonObject): 
     title: path.slice(path.lastIndexOf("/") + 1).replace(/\.md$/i, ""),
     content: markdown,
     owner_id: worker.userId,
-    by: markbaseClaude(worker.userId),
+    by: markbaseAgent(worker.userId),
     path,
     vault_id: worker.vaultId,
   });
@@ -199,7 +199,7 @@ async function edit(worker: HostedWorker, { file_path, old_string: quote, new_st
         if (at >= 0 && markdown.indexOf(quote, at + 1) >= 0) throw new EditRefused("That passage stands in more than one place. Take in a little more of the text around it.");
         applyAnchoredEdit(y, { quote, insert, read: null });
       },
-      (change) => editDocCrdt(doc.id, doc.content, { actor: markbaseClaude(worker.userId) }, change)
+      (change) => editDocCrdt(doc.id, doc.content, { actor: markbaseAgent(worker.userId) }, change)
     );
   } catch (e) {
     if (e instanceof EditRefused) return refused(e.message);

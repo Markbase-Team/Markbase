@@ -9,7 +9,7 @@ import { endpoint, selfCheckedEndpoint } from "./define";
 import { json } from "./respond";
 import { vaultIn } from "./vaults";
 
-// Markbase's Claude, for the page: what an account has of it, asking it, and
+// Markbase's own agent, for the page: what an account has of it, asking it, and
 // the conversations so far. And for the service its model runs in: doing what
 // the model called for (server/hosted-agent.ts).
 
@@ -42,7 +42,7 @@ export const claudeEndpoint = endpoint({
   capability: null,
   scope: "read",
   params: [{ name: "doc", type: "string", description: "Only the conversations about this document." }],
-  summary: "What an account has of Markbase's Claude, and its conversations",
+  summary: "What an account has of Markbase's own agent, and its conversations",
   humanOnly: true,
   why: WHY,
 }, async (req, { id }, a) => {
@@ -101,7 +101,7 @@ export const askClaudeEndpoint = endpoint({
     { name: "files", type: "json", description: "What the model is shown of the files that go with it: images and PDFs, as {mediaType, data} in base64." },
     { name: "attached", type: "json", description: "Those files as the conversation shows them: {name, kind}." },
   ],
-  summary: "Ask Markbase's Claude",
+  summary: "Ask Markbase's own agent",
   humanOnly: true,
   why: WHY,
 }, async (req, { id }, a) => {
@@ -132,7 +132,7 @@ export const stopClaudeEndpoint = endpoint({
   path: "/vaults/:id/claude/stop",
   capability: null,
   scope: "write",
-  summary: "Stop what Markbase's Claude is doing",
+  summary: "Stop what Markbase's own agent is doing",
   humanOnly: true,
   why: WHY,
 }, async (req, { id }, a) => {
@@ -149,7 +149,7 @@ export const claudeChatEndpoint = endpoint({
   path: "/vaults/:id/claude/chats/:chat",
   capability: null,
   scope: "read",
-  summary: "One conversation with Markbase's Claude",
+  summary: "One conversation with Markbase's own agent",
   humanOnly: true,
   why: WHY,
 }, async (req, { id, chat }, a) => {
@@ -166,7 +166,7 @@ export const claudeToolEndpoint = selfCheckedEndpoint({
   path: "/claude/tools",
   capability: null,
   scope: "write",
-  summary: "Do what Markbase's Claude called for",
+  summary: "Do what Markbase's own agent called for",
   humanOnly: true,
   why: "For the service its model runs in, with the key of one request; an agent has these calls under their own names.",
 }, "The caller is a request to the hosted agent that is running, proven by the key it was started with; no account signed the call.", async (req) => {

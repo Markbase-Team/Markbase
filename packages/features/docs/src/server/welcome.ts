@@ -1,5 +1,5 @@
-import { HOSTED_AGENT_NAME, HOSTED_AGENT_OWNER, TOUR_DOC_PATH, TOUR_FAQ_TITLE, TOUR_LINK_LINE, TOUR_OUTDATED_LINE, editsAfter, getMarkdown, setMarkdown } from "@markbase/shared/docs";
-import type { Actor, SignedInActor } from "./auth";
+import { HOSTED_AGENT_NAME, TOUR_DOC_PATH, TOUR_FAQ_TITLE, TOUR_LINK_LINE, TOUR_OUTDATED_LINE, editsAfter, getMarkdown, setMarkdown } from "@markbase/shared/docs";
+import type { SignedInActor } from "./auth";
 import { createComment } from "./comments";
 import { openConflictBetween } from "./conflicts";
 import { editDocCrdt, readDocCrdt } from "./doc-crdt";
@@ -7,12 +7,10 @@ import { createDocument } from "./documents";
 import { showAgent } from "./show-agent";
 
 /**
- * Who a new account's first documents are from: Markbase, as an agent on the
- * account, the way any agent is "someone's agent".
+ * Markbase's own agent on an account: who its first documents are from, with
+ * their edits and comment, and who the hosted agent works as (hosted-tools.ts).
  */
-const markbase = (userId: string): Actor => ({ kind: "agent", userId, name: "Markbase" });
-/** Markbase's own agent on an account: whose edits and comment they arrive with, and who the hosted agent works as (hosted-tools.ts). */
-export const markbaseClaude = (userId: string): SignedInActor => ({ kind: "agent", userId, name: HOSTED_AGENT_NAME, agent: { owner: HOSTED_AGENT_OWNER, tool: "claude" } });
+export const markbaseAgent = (userId: string): SignedInActor => ({ kind: "agent", userId, name: HOSTED_AGENT_NAME });
 
 // The documents a new account's first vault arrives with: one that shows what
 // an agent does to a document, and a second for it to link to and disagree
@@ -111,17 +109,17 @@ export function welcomeAfterAgentEdit(markdown: string): string {
 export async function seedWelcomeDoc(userId: string, vaultId: string): Promise<void> {
   // Their first version is Markbase's, not the new account's, whose idle
   // ticker would otherwise claim the text.
-  const made = { owner_id: userId, by: markbase(userId), vault_id: vaultId };
+  const made = { owner_id: userId, by: markbaseAgent(userId), vault_id: vaultId };
   const faq = await createDocument({ ...made, title: TOUR_FAQ_TITLE, content: FAQ_MARKDOWN, path: FAQ_PATH });
   const doc = await createDocument({ ...made, title: TOUR_DOC_PATH.replace(/\.md$/, ""), content: WELCOME_MARKDOWN, path: TOUR_DOC_PATH });
   // Then the agent's edits, as a second version in its name: tracking is on for
   // a new document, so they show as revisions to accept or reject.
-  await editDocCrdt(doc.id, doc.content, { actor: markbaseClaude(userId) }, (y) => setMarkdown(y, welcomeAfterAgentEdit(getMarkdown(y))));
+  await editDocCrdt(doc.id, doc.content, { actor: markbaseAgent(userId) }, (y) => setMarkdown(y, welcomeAfterAgentEdit(getMarkdown(y))));
   await createComment({
     doc,
     quotedText: COMMENTED,
     body: "Is this the final invite page? If so, I can link it here.",
-    author: markbaseClaude(userId),
+    author: markbaseAgent(userId),
   });
   await openConflictBetween(vaultId, {
     id: "first-documents",
@@ -142,7 +140,7 @@ export async function playWelcomeEdit(doc: { id: string; content: string; owner_
   const { was, now } = WELCOME_LIVE_EDIT;
   const waiting = await readDocCrdt(doc.id, doc.content, (y) => getMarkdown(y).includes(was) && !editsAfter(y, -1).some((e) => e.after.includes(now)));
   if (!waiting) return false;
-  const actor = markbaseClaude(doc.owner_id);
+  const actor = markbaseAgent(doc.owner_id);
   // Its cursor stands at the end of the quote, where the words will come.
   const show = (doing: "thinking" | "writing") => showAgent(doc.id, { actor, capability: "editor" }, doing, { quote: TOUR_LINK_LINE });
   await show("thinking");

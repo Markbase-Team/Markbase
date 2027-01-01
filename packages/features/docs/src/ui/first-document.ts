@@ -16,8 +16,8 @@ export type FirstDocumentStep = "reading" | "looking" | "searching" | "writing" 
 
 export interface FirstDocument {
   vaultId: string;
-  /** Who asked: what is written is their agent's. */
-  owner: string;
+  /** The agent that writes it, as its edits are credited: "Jessie's Claude". */
+  writer: string;
   /** When, which tells one ask from the next. */
   askedAt: number;
   /** What they asked. */
@@ -89,8 +89,8 @@ function set(next: FirstDocument | null): void {
 }
 
 /** Asked for: the agent panel sends it. */
-export function askForDocument(vaultId: string, prompt: string, owner: string): void {
-  set({ vaultId, owner, askedAt: Date.now(), asked: prompt, prompt, failed: null, step: "reading", path: null, text: "", toolId: null, docId: null, answered: false });
+export function askForDocument(vaultId: string, prompt: string, writer: string): void {
+  set({ vaultId, writer, askedAt: Date.now(), asked: prompt, prompt, failed: null, step: "reading", path: null, text: "", toolId: null, docId: null, answered: false });
 }
 
 /** The agent panel takes the ask, once. */

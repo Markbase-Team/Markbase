@@ -8,7 +8,7 @@ import type { Json, JsonObject } from "@markbase/shared/json";
 import { configureSupabase } from "@markbase/server/supabase";
 import { setAfterResponse } from "@markbase/server/after-response";
 
-// Markbase's Claude against a real Supabase, with a stand-in for the service
+// Markbase against a real Supabase, with a stand-in for the service
 // its model runs in. Runs only when SUPABASE_URL and SUPABASE_KEY are set.
 
 const { SUPABASE_URL: URL_, SUPABASE_KEY: KEY } = process.env;
@@ -22,7 +22,7 @@ interface Asked {
 type Say = (event: JsonObject) => void;
 type Tool = (name: string, input: JsonObject) => Promise<{ status: number; text: string; refused?: boolean }>;
 
-describe.skipIf(!URL_ || !KEY)("Markbase's Claude (live)", () => {
+describe.skipIf(!URL_ || !KEY)("Markbase (live)", () => {
   const run = Date.now().toString(36);
   let admin: SupabaseClient;
   let S: typeof import("../src/server");

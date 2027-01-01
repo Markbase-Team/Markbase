@@ -37,7 +37,7 @@ import type { ChatBlock, ChatTurn } from "@markbase/agent";
 // The deep path, not the package root: the root re-exports the session runtime,
 // which imports the Agent SDK, which imports async_hooks — none of which can
 // exist in a browser bundle. This module imports nothing at all.
-import type { ChatAgent } from "@markbase/agent/core/agents";
+import { CHAT_AGENT_NAMES, type ChatAgent } from "@markbase/agent/core/agents";
 import type { FileKind } from "@markbase/agent/core/files";
 import { explainFailure } from "@markbase/agent/core/explain";
 import { CopyButton } from "@markbase/ui/copy-button";
@@ -413,7 +413,7 @@ function SaidApart({ block }: { block: ChatBlock }) {
 }
 
 /** Whose answers these are, which a failure is said of. */
-export const AnsweringAgent = createContext<ChatAgent>("claude");
+export const AnsweringAgent = createContext<{ agent: ChatAgent; name: string }>({ agent: "claude", name: CHAT_AGENT_NAMES.claude });
 
 /**
  * A failure, said in words.
@@ -426,7 +426,8 @@ export const AnsweringAgent = createContext<ChatAgent>("claude");
  * will need to read in full.
  */
 export function FailureNotice({ text }: { text: string }) {
-  const { title, hint, retryable } = explainFailure(text, useContext(AnsweringAgent));
+  const { agent, name } = useContext(AnsweringAgent);
+  const { title, hint, retryable } = explainFailure(text, agent, name);
   const [showRaw, setShowRaw] = useState(false);
   // Nothing to expand when the headline already IS the message — an
   // unrecognised error is quoted rather than summarised.

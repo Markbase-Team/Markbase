@@ -27,6 +27,7 @@ import { applyPatch, createPatch } from "diff";
 import * as Y from "yjs";
 import { diffCounts, diffSegments, type DiffSegment } from "./diff";
 import { getMarkdown, setMarkdown } from "./crdt";
+import { nameNow } from "./hosted-agent";
 import { noteVersion } from "./review-state";
 
 const VERSIONS_KEY = "versions";
@@ -262,6 +263,12 @@ export function agentName(agent: string): string {
   return known[agent.toLowerCase()] ?? agent;
 }
 
+/** Whose agents, in words: "Jessie's Claude", or "Claude" when nobody is named. */
+export function agentsText(owner: string | null | undefined, agents: readonly string[]): string {
+  const names = agents.map(agentName).join(" + ");
+  return nameNow(owner ? `${owner}'s ${names}` : names);
+}
+
 /**
  * Who a version is credited to, in words: the agents when it is all theirs,
  * the person and the agents when both edited, else the person (null when
@@ -271,8 +278,7 @@ export function versionCreditText(v: { author?: string; agents?: string[]; mixed
   const agents = (v.agents ?? []).map(agentName);
   if (agents.length === 0) return v.author ?? null;
   if (v.mixed) return [v.author ?? "You", ...agents].join(" + ");
-  // Whose agent, when the version says: "Jessie's Claude".
-  return v.author ? `${v.author}'s ${agents.join(" + ")}` : agents.join(" + ");
+  return agentsText(v.author, agents);
 }
 
 /**

@@ -3,8 +3,9 @@ import { Plugin, PluginKey } from "@tiptap/pm/state";
 import type { EditorState, Transaction } from "@tiptap/pm/state";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
+import { MARKBASE_LOGO } from "@markbase/ui/agent-logo";
 import { relativeTime } from "@markbase/ui/relative-time";
-import { diffToRead, forEachChangeUnit, isRewritten, teamOf, unitText, unitWords, type ChangeTouch, type EventActor, type RemovedRun, type TextRun, type UnitChange } from "@markbase/shared/docs";
+import { diffToRead, forEachChangeUnit, HOSTED_AGENT_NAME, isRewritten, teamOf, unitText, unitWords, type ChangeTouch, type EventActor, type RemovedRun, type TextRun, type UnitChange } from "@markbase/shared/docs";
 
 // The revisions (track changes: what nobody accepted yet), marked in the text
 // itself and never written into the document: ProseMirror decorations only.
@@ -71,6 +72,8 @@ const PALETTE = ["#9cb800", "#3b82f6", "#a855f7", "#f97316", "#14b8a6", "#ec4899
 const TEAM_COLOR: Readonly<Record<string, string>> = { "🟥": "#dc2626", "🟧": "#ea580c", "🟨": "#ca8a04", "🟩": "#16a34a", "🟦": "#2563eb", "🟪": "#9333ea", "🟫": "#92400e" };
 
 export function authorColor(name: string): string {
+  // Markbase's own agent has the brand's, a shade white text can be read on.
+  if (name === HOSTED_AGENT_NAME) return PALETTE[0];
   const team = TEAM_COLOR[teamOf(name) ?? ""];
   if (team) return team;
   let h = 0;
@@ -83,6 +86,9 @@ export function initialOf(actor: EventActor): string {
   const name = actor.agent ? actor.name.replace(/^.*'s /, "") : actor.name;
   return (name.trim()[0] ?? "?").toUpperCase();
 }
+
+/** The picture in place of that letter: Markbase's own agent has its logo. */
+export const logoOf = (actor: Pick<EventActor, "name" | "agent">): string | null => (actor.agent && actor.name === HOSTED_AGENT_NAME ? MARKBASE_LOGO : null);
 
 /** "Claude", "Claude, Codex", "Claude, Codex +1". */
 export function namesOf(authors: readonly EventActor[]): string {
@@ -100,8 +106,9 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text?: s
 function avatars(authors: readonly EventActor[]): HTMLElement {
   const wrap = el("span", "doc-change-avatars");
   for (const a of authors.slice(0, 3)) {
-    const dot = el("span", a.agent ? "doc-change-avatar doc-change-avatar--agent" : "doc-change-avatar", initialOf(a));
-    dot.style.backgroundColor = authorColor(a.name);
+    const dot = el("span", a.agent ? "doc-change-avatar doc-change-avatar--agent" : "doc-change-avatar", logoOf(a) ? undefined : initialOf(a));
+    const logo = logoOf(a);
+    dot.style.background = logo ? `center / cover url("${logo}")` : authorColor(a.name);
     wrap.appendChild(dot);
   }
   return wrap;

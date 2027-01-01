@@ -7,11 +7,14 @@
 
 import { Check, Eye, EyeOff, X } from "lucide-react";
 import { changeAuthors, type EventActor } from "@markbase/shared/docs";
-import { authorColor, initialOf } from "./doc-inline-changes";
+import { authorColor, initialOf, logoOf } from "./doc-inline-changes";
 import type { InlineChangesView } from "./use-inline-changes";
 import { TrackingSwitch } from "./tracking-switch";
 
 function Avatar({ actor }: { actor: EventActor }) {
+  const logo = logoOf(actor);
+  // eslint-disable-next-line @next/next/no-img-element
+  if (logo) return <img src={logo} alt="" aria-hidden="true" className="size-4 rounded" />;
   return (
     <span
       className={`inline-flex size-4 items-center justify-center text-[9px] font-bold text-white ${actor.agent ? "rounded" : "rounded-full"}`}

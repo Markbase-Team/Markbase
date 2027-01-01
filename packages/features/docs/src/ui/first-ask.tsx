@@ -41,6 +41,7 @@ export function FirstAsk({ vaultId, onAsk, onEmptyPage }: { vaultId: string; onA
   const { agent, links } = useDocsPorts();
   const { signedIn } = useClaudeSignedIn(agent);
   const allowance = useHostedAllowance(agent, vaultId);
+  const name = agent?.hosted ? HOSTED_AGENT_NAME : "Claude";
   const [text, setText] = useState("");
   const [signingIn, setSigningIn] = useState(false);
   /** They asked while signed out: it goes on by itself once they are signed in. */
@@ -101,7 +102,7 @@ export function FirstAsk({ vaultId, onAsk, onEmptyPage }: { vaultId: string; onA
     <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto px-6 py-8" data-testid="first-ask">
       <div className="m-auto w-full max-w-2xl">
         <h1 className="text-center text-3xl font-bold tracking-tight text-balance">What are you working on?</h1>
-        <p className="mt-2 text-center text-balance text-muted-foreground">Describe it, and Claude writes the first document while you watch.</p>
+        <p className="mt-2 text-center text-balance text-muted-foreground">Describe it, and {name} writes the first document while you watch.</p>
         {allowance?.closed ? (
           <div className="mt-7">
             <HostedClosed closed={allowance.closed} />
@@ -129,9 +130,12 @@ export function FirstAsk({ vaultId, onAsk, onEmptyPage }: { vaultId: string; onA
             <p className="flex min-w-0 flex-1 items-center gap-1.5 px-1.5 text-xs text-muted-foreground">
               {agent?.hosted ? (
                 allowance && (
-                  <span className="text-pretty">
-                    {allowance.limit - allowance.used} free requests with {HOSTED_AGENT_NAME}
-                  </span>
+                  <>
+                    <AgentLogo agent="markbase" className="size-3.5 shrink-0" />
+                    <span className="text-pretty">
+                      {allowance.limit - allowance.used} free requests with {HOSTED_AGENT_NAME}
+                    </span>
+                  </>
                 )
               ) : signedIn === null ? null : signedIn ? (
                 <>
@@ -146,7 +150,7 @@ export function FirstAsk({ vaultId, onAsk, onEmptyPage }: { vaultId: string; onA
               )}
             </p>
             <Button type="submit" variant="accent" size="cta" disabled={!prompt}>
-              Ask Claude
+              Ask {name}
               <ArrowUp />
             </Button>
           </div>
@@ -286,7 +290,7 @@ export function FirstFailed({ onEmptyPage }: { onEmptyPage: () => void }) {
         <p className="max-h-60 overflow-y-auto rounded-lg border bg-muted/40 p-3 text-sm whitespace-pre-wrap">{doc.asked}</p>
         <div className="flex flex-wrap gap-2">
           {!allowance?.closed && (
-            <Button type="button" variant="accent" onClick={() => askForDocument(doc.vaultId, doc.asked, doc.owner)}>
+            <Button type="button" variant="accent" onClick={() => askForDocument(doc.vaultId, doc.asked, doc.writer)}>
               Try again
             </Button>
           )}

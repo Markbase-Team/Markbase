@@ -5,12 +5,12 @@ import type { HostedAllowance, HostedEvent, HostedRefusal } from "@markbase/shar
 import { hostedFiles } from "./agent-files";
 import type { AgentPort, Outcome } from "./ports";
 
-// Markbase's Claude behind the port the Mac app's Claude Code has, so that the
+// Markbase's own agent behind the port the Mac app's Claude Code has, so that the
 // first screen, the panel and the document being written are the same ones. It
 // works on the server (server/hosted-agent.ts): the conversation is kept
 // there, and leaving the page ends nothing but the listening.
 
-const LOST = "The connection was lost. What Markbase's Claude did is saved: open the page again to see it.";
+const LOST = "The connection was lost. What Markbase did is saved: open the page again to see it.";
 
 /** The lines of a streamed body, each as it is whole. */
 async function* linesIn(body: ReadableStream<Uint8Array>): AsyncGenerator<HostedEvent> {

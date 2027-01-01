@@ -1,4 +1,3 @@
-import { agentLabel } from "@markbase/shared/attribution";
 import { checkpoint, createDoc, setMarkdown, type AgentActivity } from "@markbase/shared/docs";
 import type * as Y from "yjs";
 import type { DocSession } from "./doc-crdt-pool";
@@ -22,9 +21,6 @@ const TAKE_MS = 200;
 /** What an agent is said to be doing is forgotten after a few seconds, so it is said again. */
 const SAY_MS = 2_000;
 
-/** The agent as its edits are credited everywhere: "Jessie's Claude". */
-const writerOf = (doc: FirstDocument): string => agentLabel(doc.owner, "claude_code");
-
 const doing = (doc: FirstDocument): AgentActivity["doing"] => (doc.step === "saving" ? "here" : doc.step === "writing" ? "writing" : "reading");
 
 /** The text so far, and all that comes, as the agent's edits. */
@@ -41,7 +37,7 @@ export function openDraft(docId: string): { doc: Y.Doc; session: DocSession } {
     // As an edit from elsewhere arrives: the editor draws whose it is.
     doc.transact(() => {
       setMarkdown(doc, shown, "remote");
-      checkpoint(doc, { agents: [writerOf(draft)] });
+      checkpoint(doc, { agents: [draft.writer] });
     }, "remote");
   };
   take();
@@ -65,7 +61,7 @@ export function openDraft(docId: string): { doc: Y.Doc; session: DocSession } {
 export function onDraftActivity(docId: string, heard: (activity: AgentActivity) => void): () => void {
   const say = (): void => {
     const draft = firstDocument();
-    if (draft && draftDocId(draft) === docId) heard({ who: writerOf(draft), doing: doing(draft) });
+    if (draft && draftDocId(draft) === docId) heard({ who: draft.writer, doing: doing(draft) });
   };
   say();
   let said = firstDocument()?.step;

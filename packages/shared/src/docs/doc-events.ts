@@ -3,7 +3,7 @@ import { asSeen } from "./inline-nesting";
 import type { JSONValue } from "./types";
 import { linesOf, markdownToDoc, splitFrontmatter } from "./markdown";
 import { meaningOf, type Confirmation, type VersionText } from "./doc-status";
-import { agentName } from "./versions";
+import { agentName, agentsText } from "./versions";
 
 // The timeline of a document: what happened to it, in order, from typed
 // events. Design: "Doc Timeline Panel" (the canvas) and "Doc freshness:
@@ -219,7 +219,7 @@ export function durationText(seconds: number): string {
 /** Who a version credits, as the timeline names them. */
 export function versionActor(v: { author?: string; agents?: string[]; mixed?: boolean; onDisk?: true }): EventActor {
   const agents = (v.agents ?? []).map(agentName).join(" + ");
-  if (agents && !v.mixed) return { name: v.author ? `${v.author}'s ${agents}` : agents, agent: true };
+  if (agents && !v.mixed) return { name: agentsText(v.author, v.agents ?? []), agent: true };
   if (agents && v.mixed) return { name: `${v.author ?? "Someone"} + ${agents}`, agent: true };
   // Who wrote a file on someone's computer is not known: not their own typing, then.
   return { name: v.onDisk ? `${v.author ?? "Someone"} (file)` : (v.author ?? "Someone"), agent: false };
