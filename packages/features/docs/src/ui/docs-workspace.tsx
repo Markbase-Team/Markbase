@@ -287,6 +287,8 @@ export function DocsWorkspace({
       <AgentPanel
         key={agentVault}
         embedded
+        // Out over the column's own insets, so that its tabs meet the strip above and the window's edge.
+        stripClassName={narrow ? undefined : "-mt-3 -mr-4"}
         vaultId={agentVault}
         docId={activeId ?? undefined}
         docPath={data?.path ?? undefined}

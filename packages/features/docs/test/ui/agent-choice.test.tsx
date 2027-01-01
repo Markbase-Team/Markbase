@@ -53,9 +53,9 @@ async function draw({ readiness = "ready" as AgentReadiness, past = [] as ChatSe
   };
 }
 /** The tabs in order, the one shown with a star. */
-const tabs = () => screen.getAllByRole("tab").map((t) => `${t.getAttribute("aria-label")}${t.getAttribute("aria-selected") === "true" ? "*" : ""}`);
+const tabs = () => [...document.querySelectorAll("button[aria-label]:has(> .truncate)")].map((t) => `${t.getAttribute("aria-label")}${t.hasAttribute("aria-current") ? "*" : ""}`);
 /** What is shown. The others are there, out of sight by a class jsdom has no styles for. */
-const panel = () => within(screen.getAllByRole("tabpanel").find((p) => !p.classList.contains("invisible"))!);
+const panel = () => within(screen.getAllByRole("group").find((p) => p.classList.contains("absolute") && !p.classList.contains("invisible"))!);
 const box = () => panel().getByRole("textbox") as HTMLTextAreaElement;
 async function type(text: string) {
   fireEvent.change(box(), { target: { value: text } });
@@ -85,7 +85,7 @@ it("Grok asked for while Claude works opens beside it at once, and both go on", 
   await end(0);
   expect(close).not.toHaveBeenCalled();
   expect(tabs()).toEqual(["Claude: Plan the launch", "Grok: Hi Grok (working)*"]);
-  fireEvent.click(screen.getByRole("tab", { name: "Claude: Plan the launch" }));
+  fireEvent.click(screen.getByRole("button", { name: "Claude: Plan the launch" }));
   expect(panel().getByText("Claude's answer")).toBeTruthy();
   await type("And then?");
   expect(asked().at(-1)).toEqual(["claude", "And then?", "c1"]);
@@ -137,7 +137,7 @@ it("where only Claude runs, + opens another Claude", async () => {
 
 it("Markbase's own, which answers one at a time, has no tabs", async () => {
   await draw({ hosted: true });
-  expect(screen.queryByRole("tab")).toBeNull();
+  expect(tabs()).toEqual([]);
   expect(screen.queryByRole("button", { name: "New agent tab" })).toBeNull();
   expect(screen.getByText("Claude Code")).toBeTruthy();
 });
