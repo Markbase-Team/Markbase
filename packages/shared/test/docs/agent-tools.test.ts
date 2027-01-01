@@ -26,6 +26,13 @@ describe("agentTools", () => {
     }
   });
 
+  it("offers what is behind a flag only where the flag is on", () => {
+    const tasks = (tools: { name: string }[]) => tools.map((t) => t.name).filter((n) => /Tasks?$/.test(n));
+    expect(tasks(agentTools())).toEqual([]);
+    expect(tasks(agentTools(["dreams"]))).toEqual([]);
+    expect(tasks(agentTools(["marknet"]))).toEqual(["docs_readTasks", "docs_sendTask"].reverse());
+  });
+
   // Analytics is an API call, so it is a tool: the same answer the Analytics
   // panel shows, for the document the agent names.
   it("offers a document's analytics as a read-only tool taking the document's id", () => {

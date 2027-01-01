@@ -11,6 +11,7 @@ export const PROVIDERS = [
   "claude_desktop",
   "codex",
   "cursor",
+  "grok",
   "unknown",
 ] as const;
 export type Provider = (typeof PROVIDERS)[number];
@@ -27,6 +28,7 @@ export function providerFromClient(name: string | null | undefined): Provider {
   if (n.includes("claude")) return "claude_desktop";
   if (n.includes("codex")) return "codex";
   if (n.includes("cursor")) return "cursor";
+  if (n.includes("grok")) return "grok";
   return "unknown";
 }
 

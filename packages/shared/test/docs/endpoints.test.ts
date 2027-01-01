@@ -66,9 +66,9 @@ describe("endpoint registry", () => {
     expect(md).toContain("/docs/:id/edits");
     expect(md).toContain("role: **editor**");
     expect(md).toContain("- **When:**");
-    // every skill-documented endpoint shows up in the how-to section
+    // every skill-documented endpoint shows up in the how-to section, but one behind a flag
     for (const e of DOC_ENDPOINTS) {
-      if (e.skill) expect(md).toContain(`### ${e.summary}`);
+      if (e.skill) expect(md.includes(`### ${e.summary}`), e.id).toBe(!e.flag);
     }
   });
 });

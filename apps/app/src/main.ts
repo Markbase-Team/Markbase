@@ -1701,8 +1701,8 @@ function startMarknet(): void {
     readApiKey,
     id,
     dirOf: (vaultId) => {
-      const dir = findVaultDir(vaultId);
-      return dir && existsSync(dir) ? dir : null;
+      const dirs = vaultId ? [findVaultDir(vaultId)] : myMounts().map((m) => m.dir);
+      return dirs.find((dir) => dir && existsSync(dir)) ?? null;
     },
     fileOf: (docId) => {
       for (const { dir } of myMounts()) {

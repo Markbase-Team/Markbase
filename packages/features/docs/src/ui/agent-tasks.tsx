@@ -89,7 +89,7 @@ function TaskList({ onOpenFile }: { onOpenFile?: OpenFile }) {
     if (failed) return <p className="px-2 pb-2 text-muted-foreground">The tasks could not be loaded. Trying again.</p>;
     return <Loader2 className="mx-auto my-4 size-4 animate-spin text-muted-foreground" />;
   }
-  if (tasks.length === 0) return <p className="px-2 pb-2 text-muted-foreground">None yet. Ask Claude to give Codex something to do, or the other way around.</p>;
+  if (tasks.length === 0) return <p className="px-2 pb-2 text-muted-foreground">None yet. Ask Claude, Codex or Grok to give one of the others something to do.</p>;
   return (
     <ul className="space-y-0.5">
       {tasks.map((task) => (

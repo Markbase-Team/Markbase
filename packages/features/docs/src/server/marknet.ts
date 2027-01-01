@@ -1,6 +1,6 @@
 import type { AgentEntry, AgentTask, Caller as NetworkCaller, Organization, Storage, TaskQuery } from "marknet";
 import type { Caller } from "@markbase/shared/auth";
-import type { Provider } from "@markbase/shared/agent-sessions";
+import { providerFromClient, type Provider } from "@markbase/shared/agent-sessions";
 import { isDesktopKey } from "@markbase/server/api-keys";
 import { flagsFor } from "@markbase/server/flags";
 import { supabase } from "@markbase/server/supabase";
@@ -9,29 +9,31 @@ import { isUuid } from "./dream-source";
 
 // What Markbase brings to Marknet: who is calling, which agents belong together,
 // and where tasks are kept. An organization is an account today, and its agents
-// are its Claude and its Codex.
+// are its Claude, its Codex and its Grok.
 
 const AGENTS: AgentEntry[] = [
   { id: "claude", name: "Claude", description: "Claude Code, on their Mac" },
   { id: "codex", name: "Codex", description: "OpenAI's Codex, on their Mac" },
+  { id: "grok", name: "Grok", description: "xAI's Grok Build, on their Mac" },
 ];
 
 export const accountAgents: Organization = { agents: async () => AGENTS };
 
 /** An agent is its tool and its account, not one of the keys it may hold. */
-const AGENT_OF: Partial<Record<Provider, string>> = { claude_code: "claude", claude_desktop: "claude", codex: "codex" };
+const AGENT_OF: Partial<Record<Provider, string>> = { claude_code: "claude", claude_desktop: "claude", codex: "codex", grok: "grok" };
 
 /**
  * Who this is on the network; null for whoever has no business there. The
  * person, and the Mac app, which runs their agents, call as the account. An
  * agent's key calls as that agent, when it was given enough access to change a
- * document: a task can make another agent do so.
+ * document: a task can make another agent do so. `client` is the program that
+ * calls by way of our MCP server: agents on one computer can share a key.
  */
-export async function networkCaller(caller: Caller | null): Promise<NetworkCaller | null> {
+export async function networkCaller(caller: Caller | null, client?: string | null): Promise<NetworkCaller | null> {
   if (!caller || !(await flagsFor(caller.ownerId)).includes("marknet")) return null;
   const org = caller.ownerId;
   if (caller.via === "session") return { org, agent: null };
-  const agent = AGENT_OF[caller.key.provider];
+  const agent = AGENT_OF[client ? providerFromClient(client) : "unknown"] ?? AGENT_OF[caller.key.provider];
   if (agent) return atLeast(caller.key.capability ?? "owner", "editor") ? { org, agent } : null;
   return (await isDesktopKey(caller.key.id)) ? { org, agent: null } : null;
 }

@@ -24,10 +24,10 @@ import { printHookResults } from "../audit-install";
 import { mcpAuth } from "./mcp-auth";
 import { toolSource } from "./tool-source";
 
-// `markbase mcp install [--desktop] [--claude-code] [--codex] [--cursor]` — wire
-// the doc tools into Claude Desktop, Claude Code, Codex, and/or Cursor. Default:
-// all detected. Authenticates first. Every agent that gets the tools and has
-// file tools of its own (all but Claude Desktop) also gets the read-audit and
+// `markbase mcp install [--desktop] [--claude-code] [--codex] [--cursor] [--grok]` — wire
+// the doc tools into Claude Desktop, Claude Code, Codex, Cursor and/or Grok.
+// Default: all detected. Authenticates first. Every agent that gets the tools and
+// takes our hooks (all but Claude Desktop and Grok) also gets the read-audit and
 // write-audit hooks, so its direct edits of vault files are attributed to it.
 
 /** What the install touches outside this function; a test hands in fakes. */
@@ -77,12 +77,14 @@ export async function runMcpInstall(argv: string[] = [], deps: McpInstallDeps = 
     code: argv.includes("--claude-code"),
     codex: argv.includes("--codex"),
     cursor: argv.includes("--cursor"),
+    grok: argv.includes("--grok"),
   };
-  const any = want.desktop || want.code || want.codex || want.cursor;
+  const any = want.desktop || want.code || want.codex || want.cursor || want.grok;
   const doDesktop = !any || want.desktop;
   const doCode = !any || want.code;
   const doCodex = !any || want.codex;
   const doCursor = !any || want.cursor;
+  const doGrok = !any || want.grok;
 
   console.log("Installing the markbase-docs MCP server…\n");
   const targets: McpTarget[] = [];
@@ -90,6 +92,7 @@ export async function runMcpInstall(argv: string[] = [], deps: McpInstallDeps = 
   if (doCode) targets.push("claude-code");
   if (doCodex) targets.push("codex");
   if (doCursor) targets.push("cursor");
+  if (doGrok) targets.push("grok");
   // The same installer the desktop app's Settings runs (@markbase/local).
   const installed = deps.installDocsMcp({ key, base, targets, forceCursor: want.cursor });
   for (const r of installed) {

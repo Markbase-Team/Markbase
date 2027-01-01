@@ -7,7 +7,8 @@ import { ALL_ENDPOINTS, type DocEndpoint } from "./endpoints";
 // that definition, like the MCP server, the skill and the CLI. The tool
 // aggregators (Zapier, Composio, Pipedream, Arcade, Klavis) and the ChatGPT
 // app directory build their integration from this document, so it lists
-// exactly what an agent may call: every endpoint not marked `humanOnly`.
+// exactly what every agent may call: each endpoint not marked `humanOnly`, nor
+// behind a flag.
 //
 // Pure: no server code, no Next. The web app serves it at
 // /api/v1/openapi.json and supplies the addresses (apps/web).
@@ -168,7 +169,7 @@ function operation(e: DocEndpoint): OpenApiOperation {
 export function openApiDocument(addresses: OpenApiAddresses, endpoints: readonly DocEndpoint[] = ALL_ENDPOINTS): OpenApiDocument {
   const paths: { [path: string]: PathItem } = {};
   for (const e of endpoints) {
-    if (e.humanOnly) continue;
+    if (e.humanOnly || e.flag) continue;
     const path = openApiPath(e.path);
     const item: PathItem = paths[path] ?? {};
     item[e.method.toLowerCase() as Lowercase<HttpMethod>] = operation(e);

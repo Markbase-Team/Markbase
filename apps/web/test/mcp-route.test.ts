@@ -13,6 +13,8 @@ const events: [string | null, string, string | undefined][] = [];
 vi.mock("@/lib/agent-auth", () => ({
   authenticateAgent: vi.fn(async () => ({ ok: true, via: "key", ownerId: "u1", keyId: "k1", scopes: ["read"] })),
 }));
+const flags = vi.hoisted(() => ({ on: [] as string[] }));
+vi.mock("@markbase/server/flags", () => ({ flagsFor: async () => flags.on }));
 vi.mock("@/lib/instance-url", () => ({ instanceUrl: async () => "https://markbase.test" }));
 vi.mock("@/lib/embed", async (original) => ({
   ...(await original<typeof import("../src/lib/embed")>()),
@@ -66,6 +68,19 @@ beforeEach(() => {
   startAnswer = async () => {
     throw new Error("offline");
   };
+});
+
+describe("POST /mcp, tools behind a flag", () => {
+  it("lists them only for an account the flag is on for", async () => {
+    const names = async () => {
+      const res = await route.POST(post({ jsonrpc: "2.0", id: 1, method: "tools/list" }));
+      return ((await res.json()) as { result: { tools: { name: string }[] } }).result.tools.map((t) => t.name);
+    };
+    expect(await names()).not.toContain("docs_sendTask");
+    flags.on = ["marknet"];
+    expect(await names()).toContain("docs_sendTask");
+    flags.on = [];
+  });
 });
 
 describe("POST /mcp, 2026-07-28", () => {

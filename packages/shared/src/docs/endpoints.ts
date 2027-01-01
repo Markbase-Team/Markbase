@@ -187,10 +187,11 @@ export const ACCOUNT_ENDPOINTS: readonly DocEndpoint[] = [
 ];
 
 // The endpoints agents may see and call — everything a person can do in the
-// app, except what an entry says `why` not.
-export const AGENT_ENDPOINTS: readonly DocEndpoint[] = [...DOC_ENDPOINTS, ...ACCOUNT_ENDPOINTS].filter(
-  (e) => !e.humanOnly
-);
+// app, except what an entry says `why` not. What is behind a flag is beside
+// them: it is offered only where the flag is on, and described nowhere else.
+const FOR_AGENTS = [...DOC_ENDPOINTS, ...ACCOUNT_ENDPOINTS].filter((e) => !e.humanOnly);
+export const AGENT_ENDPOINTS: readonly DocEndpoint[] = FOR_AGENTS.filter((e) => !e.flag);
+export const FLAGGED_ENDPOINTS: readonly DocEndpoint[] = FOR_AGENTS.filter((e) => e.flag);
 
 const BY_ID = new Map([...DOC_ENDPOINTS, ...ACCOUNT_ENDPOINTS].map((e) => [e.id, e]));
 

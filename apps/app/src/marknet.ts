@@ -1,5 +1,5 @@
 import { failureIn, type AgentSession, type ChatAgent, type SessionTools, type StreamChunk } from "@markbase/agent";
-import { CHAT_AGENT_NAMES, isChatAgent } from "@markbase/agent/core/agents";
+import { CHAT_AGENT_NAMES, CHAT_AGENTS, isChatAgent } from "@markbase/agent/core/agents";
 import { addressesIn } from "@markbase/shared/docs/markdown-rules";
 import { documentIdFromUrl, documentUrl } from "@markbase/shared/document-url";
 import { Connector, type Conversation, type Delivery, type RunRequest, type RunResult } from "marknet/node/connector";
@@ -8,9 +8,6 @@ import { Connector, type Conversation, type Delivery, type RunRequest, type RunR
 // an answer comes back into the conversation that asked. What is asked, and by
 // whom, is the router's (/api/v1/network); starting an agent is done here. No
 // Electron in this file: main.ts hands over what it needs.
-
-/** The agents that take tasks here. */
-const WORKERS: readonly ChatAgent[] = ["claude", "codex"];
 
 /** A conversation a panel has open now. */
 export interface PanelChat {
@@ -27,8 +24,8 @@ export interface MarknetOptions {
   readApiKey: () => string | null;
   /** This computer, the same after a restart. */
   id: string;
-  /** Where a vault is on this Mac; null when it is not. */
-  dirOf: (vaultId: string) => string | null;
+  /** Where a vault is on this Mac, or for a task that names none, any vault; null when there is none. */
+  dirOf: (vaultId: string | null) => string | null;
   /** The file on this Mac that a document is in, by its id; null when it is in no vault here. */
   fileOf: (docId: string) => string | null;
   open: (agent: ChatAgent, params: { cwd: string; resume?: string; tools?: SessionTools }) => Promise<AgentSession>;
@@ -89,7 +86,7 @@ export class Marknet {
         return fetch(to, { ...init, headers });
       },
       id: options.id,
-      agents: WORKERS,
+      agents: CHAT_AGENTS,
       host: { run: (r) => this.run({ ...r, prompt: withFiles(r.prompt, options) }), deliver: (d) => this.deliver({ ...d, prompt: withFiles(d.prompt, options) }) },
       log: (m) => options.log(`[marknet] ${m}`),
     });
@@ -100,9 +97,9 @@ export class Marknet {
   /** Look now: a turn ended, or someone signed in. */
   poke = (): void => this.connector.poke();
 
-  /** What a conversation needs to send tasks; null for an agent that takes no tools, or an account without Marknet. */
-  join(agent: ChatAgent, vaultId: string, id: () => string | null): Conversation | null {
-    return this.connector.available && WORKERS.includes(agent) ? this.connector.conversation(agent, vaultId, id) : null;
+  /** What a conversation needs to send tasks; null for an account without Marknet. */
+  join(agent: ChatAgent, vaultId: string | null, id: () => string | null): Conversation | null {
+    return this.connector.available ? this.connector.conversation(agent, vaultId, id) : null;
   }
 
   /** Until nothing but the caller goes on with this conversation. */
@@ -112,9 +109,9 @@ export class Marknet {
 
   /** Why an agent cannot work on this, or the folder it works in. */
   private async place(agent: string, vaultId: string | null): Promise<{ agent: ChatAgent; cwd: string } | { why: string }> {
-    if (!isChatAgent(agent) || !WORKERS.includes(agent)) return { why: `There is no agent ${agent} on this Mac.` };
-    const cwd = vaultId && this.options.dirOf(vaultId);
-    if (!cwd) return { why: `The vault this is about is not on this Mac, so ${CHAT_AGENT_NAMES[agent]} cannot open it.` };
+    if (!isChatAgent(agent)) return { why: `There is no agent ${agent} on this Mac.` };
+    const cwd = this.options.dirOf(vaultId);
+    if (!cwd) return { why: `${vaultId ? "The vault this is about is not" : "There is no vault"} on this Mac, so ${CHAT_AGENT_NAMES[agent]} cannot work there.` };
     const why = await this.options.unable(agent, cwd);
     return why ? { why } : { agent, cwd };
   }
@@ -155,7 +152,7 @@ export class Marknet {
       this.options.log(`[marknet] the answer to ${task.id} stays in the list of tasks: ${at.why}`);
       return "gone";
     }
-    const held = this.join(at.agent, task.place!, () => conversation);
+    const held = this.join(at.agent, task.place, () => conversation);
     held?.wokenBy(task.id);
     const session = await this.options.open(at.agent, { cwd: at.cwd, resume: conversation, ...(held && { tools: held.tools }) });
     try {

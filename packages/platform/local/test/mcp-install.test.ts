@@ -105,17 +105,18 @@ describe("installDocsMcp", () => {
   });
 
   it("skips an agent whose own CLI is not installed", () => {
-    // A PATH with nothing on it: neither `claude` nor `codex` can be found.
+    // A PATH with nothing on it: none of `claude`, `codex` and `grok` can be found.
     const results = installDocsMcp({
       key: KEY,
       base: BASE,
-      targets: ["claude-code", "codex"],
+      targets: ["claude-code", "codex", "grok"],
       home,
       env: { PATH: join(home, "empty") },
     });
     expect(results.map((r) => [r.name, r.status])).toEqual([
       ["Claude Code", "skipped"],
       ["Codex", "skipped"],
+      ["Grok", "skipped"],
     ]);
   });
 });

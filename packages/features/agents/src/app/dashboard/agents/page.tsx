@@ -27,6 +27,7 @@ const PROVIDER_LABEL: Record<Provider, string> = {
   claude_desktop: "Claude Desktop",
   codex: "Codex",
   cursor: "Cursor",
+  grok: "Grok",
   unknown: "Unknown",
 };
 const PROVIDER_ORDER: Provider[] = [
@@ -34,6 +35,7 @@ const PROVIDER_ORDER: Provider[] = [
   "claude_desktop",
   "codex",
   "cursor",
+  "grok",
   "unknown",
 ];
 
