@@ -27,6 +27,8 @@ export interface ToolHooks {
   agents(): Promise<{ id: string; name: string; description: string }[]>;
   /** What the `read` tool is called here, where it has another name. */
   readTool?: string;
+  /** Tools of the program that runs the agents, beside these. `call` throws what the agent is to be told. */
+  own?: { tools: readonly OwnTool[]; call(tool: string, input: { [key: string]: unknown }): Promise<string> };
   /** A task was sent from this conversation. */
   sent(caller: ToolCaller, task: string): void;
   /** The agent has a question for whoever gave it the task it is doing. */
@@ -43,6 +45,9 @@ export interface Tool {
   annotations: { readOnlyHint: boolean; destructiveHint: boolean; openWorldHint: boolean };
   _meta: { [key: string]: unknown };
 }
+
+/** A tool of the program that runs the agents. */
+export type OwnTool = Omit<Tool, "_meta">;
 
 /** Claude Code keeps the tools of a server out of sight until it searches for them. These are to be known from the start. */
 const SHOWN = { "anthropic/alwaysLoad": true };
@@ -114,6 +119,7 @@ export async function toolsFor(caller: ToolCaller, hooks: ToolHooks): Promise<To
       _meta: SHOWN,
     },
     ...(caller.doing ? [CLOSING_NOTE] : []),
+    ...(hooks.own?.tools ?? []).map((tool) => ({ ...tool, _meta: SHOWN })),
   ];
 }
 
@@ -196,6 +202,7 @@ const RUN: { [tool: string]: (input: Input, caller: ToolCaller, hooks: ToolHooks
 /** Run a tool. What goes wrong is said to the agent, which can do something about it. */
 export async function callTool(tool: string, input: Input, caller: ToolCaller, hooks: ToolHooks): Promise<{ text: string; isError: boolean }> {
   try {
+    if (hooks.own?.tools.some((t) => t.name === tool)) return { text: await hooks.own.call(tool, input), isError: false };
     if (!Object.hasOwn(RUN, tool)) throw new Error(`There is no tool ${tool}.`);
     return { text: await RUN[tool](input, caller, hooks), isError: false };
   } catch (e) {

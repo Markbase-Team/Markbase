@@ -14,6 +14,7 @@ import {
   type McpTarget,
 } from "@markbase/local";
 import { canOpenBrowser } from "@markbase/local/flows/node";
+import { callSessionTool, isSessionTool, SESSION_TOOLS, SESSION_TOOLS_WITH } from "@markbase/agent/sessions/session-tools";
 import { appUrl, environmentApiKey, loadConfig, savedApiKey } from "../config";
 import { agentBrowserLogin, ensureAuthenticated } from "../login";
 import type { Json } from "@markbase/shared/endpoint-tools";
@@ -209,15 +210,21 @@ export async function runMcp(streams: McpStreams = { input: process.stdin, outpu
 
   // The same server the hosted /mcp route runs (@markbase/shared/mcp-http);
   // only the way in differs. Here a message is a line on stdin.
+  const served = toolSource(() => fetchServedTools(auth.key()));
   const host: McpHost = {
     name: "markbase-docs",
     version: version(),
-    tools: toolSource(() => fetchServedTools(auth.key())),
+    // And two that are answered on this computer, where the account has them.
+    tools: async () => {
+      const tools = await served();
+      return tools.some((t) => t.name === SESSION_TOOLS_WITH) ? [...tools, ...SESSION_TOOLS] : tools;
+    },
     // What the hosted server says too. No cards here: they open documents at
     // an address on the instance, which the hosted server is the one to give.
     instructions: MCP_INSTRUCTIONS,
     prompts: MCP_PROMPTS,
     async call(tool, args) {
+      if (isSessionTool(tool.name)) return { ok: true, status: 200, body: await callSessionTool(tool.name, args) };
       // With a key that works: the one this machine has or, when the API
       // refuses it or there is none, the one a sign-in in the browser gives.
       // When this server is bound to a session via MARKBASE_SESSION_TOKEN, the

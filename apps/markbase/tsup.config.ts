@@ -13,6 +13,8 @@ export default defineConfig({
   noExternal: [
     "@markbase/shared",
     "@markbase/local",
+    "@markbase/agent",
+    "marknet",
   ],
   external: ["@supabase/supabase-js"],
   banner: { js: "#!/usr/bin/env node" },

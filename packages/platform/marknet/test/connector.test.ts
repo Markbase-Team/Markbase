@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { NetworkClient } from "../src/client";
-import { Connector, type AgentHost, type Delivery, type RunRequest, type RunResult } from "../src/node/connector";
+import { Connector, type ConnectorOptions, type AgentHost, type Delivery, type RunRequest, type RunResult } from "../src/node/connector";
 import type { ToolAccess } from "../src/node/tool-server";
 import { readWake } from "../src/prompts";
 import { closingNote, lastAnswer, textOf } from "../src/tasks";
@@ -22,7 +22,7 @@ async function use(tools: ToolAccess, name: string, args: object): Promise<strin
   return `${result.isError ? "ERROR " : ""}${result.content[0].text}`;
 }
 
-async function connect(net: ReturnType<typeof network>, host: Partial<AgentHost>, id = "mac") {
+async function connect(net: ReturnType<typeof network>, host: Partial<AgentHost>, id = "mac", own?: ConnectorOptions["own"]) {
   const delivered: Delivery[] = [];
   const c = new Connector({
     url: net.url,
@@ -30,6 +30,7 @@ async function connect(net: ReturnType<typeof network>, host: Partial<AgentHost>
     id,
     agents: ["claude", "codex"],
     pollMs: 20,
+    own,
     host: {
       run: async () => ({ said: "ok", conversation: "r1" }),
       deliver: async (d) => {
@@ -45,6 +46,18 @@ async function connect(net: ReturnType<typeof network>, host: Partial<AgentHost>
 }
 
 describe("the connector", () => {
+  it("gives the agents the program's own tools beside these, and says what went wrong in one", async () => {
+    const tool = { name: "weather", title: "Weather", description: "Look outside", inputSchema: { type: "object" as const, properties: {} }, annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false } };
+    const call = async (name: string, input: { [key: string]: unknown }) => {
+      if (!input.place) throw new Error("Say where.");
+      return `${name}: rain in ${String(input.place)}`;
+    };
+    const { c } = await connect(network(), {}, "mac", { tools: [tool], call });
+    const { tools } = c.conversation("claude", null, () => "chat");
+    expect(await use(tools, "weather", { place: "Oslo" })).toBe("weather: rain in Oslo");
+    expect(await use(tools, "weather", {})).toBe("ERROR Say where.");
+  });
+
   it("runs the agent a task is for, and brings the answer to the conversation that asked", async () => {
     const net = network();
     const runs: RunRequest[] = [];
