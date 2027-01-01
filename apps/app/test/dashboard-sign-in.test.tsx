@@ -57,6 +57,7 @@ beforeAll(async () => {
       api: {},
       auth: { credentials: async () => ({ loggedIn: true }), signIn, signOut: async () => {} },
       instance: {},
+      agent: {},
       agents: {},
       onOpenSettings: () => noop,
       updates: {
