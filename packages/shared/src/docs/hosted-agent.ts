@@ -1,5 +1,5 @@
-// Markbase's Claude: the agent Markbase runs for an account that has none of
-// its own at hand. On the website it does what Claude Code does in the Mac app,
+// Markbase's own agent, which is called Markbase: the one it runs for an account
+// that has none of its own at hand. Which model answers is not in its name. On the website it does what Claude Code does in the Mac app,
 // in the same panel (AgentPort in packages/features/docs/src/ui/ports.tsx): it
 // writes a new account's first document and changes it when asked.
 //
@@ -7,9 +7,13 @@
 // connect an agent of the person's own. Here is what the server and the page
 // both need: the numbers, the sentences, and what the answer's stream holds.
 
-/** What it is called, beside its edits and above its panel. The label its edits are credited with has the same words. */
-export const HOSTED_AGENT_OWNER = "Markbase";
-export const HOSTED_AGENT_NAME = `${HOSTED_AGENT_OWNER}'s Claude`;
+/** What it is called: above its panel, on its cursor, and as the writer of its edits. */
+export const HOSTED_AGENT_NAME = "Markbase";
+/** What it was called before 2027. Documents hold edits and comments under that name, shown under the new one. */
+const FORMER_NAME = "Markbase's Claude";
+
+/** An agent's name as it is now. */
+export const nameNow = (name: string): string => (name === FORMER_NAME ? HOSTED_AGENT_NAME : name);
 
 /** Requests an account gets, once. */
 export const HOSTED_REQUESTS = 10;

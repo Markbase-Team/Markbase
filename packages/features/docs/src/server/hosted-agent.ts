@@ -11,7 +11,7 @@ import { HOSTED_TOOLS } from "./hosted-tools";
 import { hostedAgentDaily, markdreamChat, type MarkdreamChat, type MarkdreamChatEvent } from "./markdream";
 import { isUuid } from "./dream-source";
 
-// Markbase's Claude, the agent Markbase runs for an account that has none of
+// Markbase's own agent, the one Markbase runs for an account that has none of
 // its own at hand. The model works in Markdream's service, and calls back here
 // for each thing it does (hosted-tools.ts), with a key that is good for this
 // one request. This file holds what an account may use of it, the
@@ -38,7 +38,7 @@ const TOLD_CHARACTERS = 40_000;
 const LISTED = 50;
 
 /** The same for everyone, so that the provider reads it from its cache. What is about this person goes in their message. */
-const SYSTEM = `You are Markbase's Claude, the assistant inside Markbase, where people write markdown documents together with their agents. The person is watching the page while you work. You work in one vault of theirs, a set of documents, and your tools are the only way you reach it.
+const SYSTEM = `You are Markbase, the assistant inside the app of the same name, where people write markdown documents together with their agents. The person is watching the page while you work. You work in one vault of theirs, a set of documents, and your tools are the only way you reach it.
 
 Working on documents:
 - For something new, call Write once with the whole text. Open with a # heading, and name the file after its subject in plain words, such as \`Launch plan.md\`.
@@ -184,7 +184,7 @@ export interface HostedAsk {
 
 export type HostedStart = { refused: "used" | "busy" | "running" | "no_chat" | "none" } | { events: ReadableStream<HostedEvent> };
 
-/** Ask Markbase's Claude. The answer goes on without its reader. */
+/** Ask Markbase's own agent. The answer goes on without its reader. */
 export async function askHostedAgent(ask: HostedAsk): Promise<HostedStart> {
   const daily = hostedAgentDaily();
   if (daily === null) return { refused: "none" };

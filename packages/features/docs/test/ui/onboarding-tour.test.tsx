@@ -13,7 +13,7 @@ vi.mock("../../src/funnels", () => ({ docsFunnel: { track: (...a: [string, strin
 const { OnboardingTour, TOUR_STEPS, startOfTour } = await import("../../src/ui/onboarding-tour");
 
 const chip = (line: string) =>
-  `<div class="doc-change"><p>${line} x</p><details class="doc-change-chip"><summary>Markbase's Claude</summary><div class="doc-change-pop"><button class="doc-change-review-accept">Accept</button></div></details></div>`;
+  `<div class="doc-change"><p>${line} x</p><details class="doc-change-chip"><summary>Markbase</summary><div class="doc-change-pop"><button class="doc-change-review-accept">Accept</button></div></details></div>`;
 const PAGE = `<ul><li><button>The doc</button></li></ul>
   <div class="ProseMirror">${chip(TOUR_LINK_LINE)}${chip(TOUR_OUTDATED_LINE)}</div>
   <button aria-label="Document actions"></button><button aria-label="Timeline"></button>

@@ -14,6 +14,8 @@ import type { ChatSessionMeta, ChatTurn as Turn, UsageInfo } from "@markbase/age
 import { CHAT_AGENTS, CHAT_AGENT_NAMES, type ChatAgent } from "@markbase/agent/core/agents";
 import { applyChunk } from "@markbase/agent/core/turns";
 import { toast } from "sonner";
+import { HOSTED_AGENT_NAME } from "@markbase/shared/docs";
+import { AgentLogo } from "@markbase/ui/agent-logo";
 import { cn } from "@markbase/ui/utils";
 import { useLatest } from "@markbase/ui/latest-ref";
 import { AgentComposer, AgentThread, AnsweringAgent, composerButtonCls as iconBtnCls, FailureNotice, FileDrop, messageOf } from "./agent-chat-thread";
@@ -171,7 +173,8 @@ export function AgentChatDock({
   const chosen = useChatAgent(agent);
   const [answering, setAnswering] = useState<ChatAgent>(chosen);
   const talkingTo = running ? answering : chosen;
-  const talkingToName = CHAT_AGENT_NAMES[talkingTo];
+  const talkingToName = agent?.hosted ? HOSTED_AGENT_NAME : CHAT_AGENT_NAMES[talkingTo];
+  const answers = useMemo(() => ({ agent: talkingTo, name: talkingToName }), [talkingTo, talkingToName]);
   /** Whose the conversation shown is; null before anything is said. */
   const conversationAgentRef = useRef<ChatAgent | null>(null);
   const { readiness, ask: askReadiness } = useAgentReadiness(agent, talkingTo);
@@ -573,7 +576,7 @@ export function AgentChatDock({
 
   return (
     <AssistantRuntimeProvider runtime={runtime}>
-      <AnsweringAgent.Provider value={talkingTo}>
+      <AnsweringAgent.Provider value={answers}>
       <FileDrop disabled={closed !== null} className={cn("flex h-full w-full min-w-0 flex-col bg-background text-sm", !embedded && "border-l")}>
         {/* A drag region on desktop: the window has no title bar of its own, so
             double-click-to-zoom and drag-to-move only work where the page says
@@ -585,12 +588,12 @@ export function AgentChatDock({
             <AgentPicker agent={talkingTo} disabled={running} onPick={(a) => chooseChatAgent(a, vaultId)} />
           ) : (
             <>
-              <AgentMark agent={talkingTo} />
+              {agent?.hosted ? <AgentLogo agent="markbase" className="size-4 shrink-0" /> : <AgentMark agent={talkingTo} />}
               <span className="truncate font-medium">{agentName}</span>
             </>
           )}
           {allowance && !allowance.closed && (
-            <span className="ml-auto text-xs whitespace-nowrap text-muted-foreground tabular-nums" title="Free requests to Markbase's Claude">
+            <span className="ml-auto text-xs whitespace-nowrap text-muted-foreground tabular-nums" title={`Free requests to ${HOSTED_AGENT_NAME}`}>
               {allowance.limit - allowance.used} of {allowance.limit} left
             </span>
           )}

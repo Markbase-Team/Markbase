@@ -34,10 +34,9 @@ export interface Explained {
 const has = (text: string, ...needles: string[]): boolean =>
   needles.some((n) => text.includes(n));
 
-/** `agent` is whose failure it is: the same words come from each of them. */
-export function explainFailure(raw: string, agent: ChatAgent = "claude"): Explained {
+/** `agent` is whose failure it is, and `name` what it is called here: the same words come from each of them. */
+export function explainFailure(raw: string, agent: ChatAgent = "claude", name = CHAT_AGENT_NAMES[agent]): Explained {
   const text = raw.toLowerCase();
-  const name = CHAT_AGENT_NAMES[agent];
 
   // Ours, from the exit watcher — the CLI died without ending the run.
   if (has(text, "cli exited (")) {

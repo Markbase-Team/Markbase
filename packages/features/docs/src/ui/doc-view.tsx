@@ -6,6 +6,7 @@ import { agentTitle, useDocsPorts } from "./ports";
 import { CachedCopyBadge, useCachedCopy } from "./use-cached-copy";
 import { Activity, ChartColumn, ChevronDown, ChevronUp, Code2, Eye, MessageSquare, Radio, Search, X } from "lucide-react";
 import { ClaudeMark } from "./claude-mark";
+import { AgentLogo } from "@markbase/ui/agent-logo";
 import {
   getMarkdown,
   setMarkdown,
@@ -699,7 +700,7 @@ export function DocView({
                       onClick={() => onPanelTabChange("claude")}
                       label={agentTitle(ports.agent)}
                     >
-                      <ClaudeMark className="size-4" />
+                      {ports.agent?.hosted ? <AgentLogo agent="markbase" className="size-4" /> : <ClaudeMark className="size-4" />}
                     </TabButton>
                   )}
                 </div>

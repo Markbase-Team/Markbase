@@ -6,7 +6,7 @@ import { documentOfFile, fileTitle, followDocument, type FirstDocument } from ".
 
 let doc: FirstDocument;
 beforeEach(() => {
-  doc = { vaultId: "v1", owner: "Ada", askedAt: 1, asked: "Plan a launch", prompt: null, failed: null, step: "reading", path: null, text: "", toolId: null, docId: null, answered: false };
+  doc = { vaultId: "v1", writer: "Ada's Claude", askedAt: 1, asked: "Plan a launch", prompt: null, failed: null, step: "reading", path: null, text: "", toolId: null, docId: null, answered: false };
 });
 const tell = (...chunks: StreamChunk[]) => {
   doc = chunks.reduce(followDocument, doc);

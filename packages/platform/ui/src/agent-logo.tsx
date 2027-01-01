@@ -27,7 +27,11 @@ interface AgentLogoFile {
   dark?: string;
 }
 
+/** Markbase's own logo, served by the website from its public folder and by the desktop app from its renderer build (vite.config.mts). */
+export const MARKBASE_LOGO = "/markbase-logo.png";
+
 const FILES: { [agent: string]: AgentLogoFile } = {
+  markbase: { light: MARKBASE_LOGO },
   // Codex is OpenAI's; the Blossom is black or white and takes no colour.
   codex: { light: "/agent-logos/openai-blossom-black.svg", dark: "/agent-logos/openai-blossom-white.svg" },
   vscode: { light: "/agent-logos/vscode.svg" },

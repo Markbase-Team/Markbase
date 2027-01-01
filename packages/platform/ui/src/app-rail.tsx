@@ -31,6 +31,7 @@ import {
 import type { SidebarSlotMap, SidebarSlotProps } from "./sidebar-slot";
 import { isDesktopApp } from "@markbase/shared/host";
 import { useFlags } from "./flags";
+import { MARKBASE_LOGO } from "./agent-logo";
 import { useConnectedAgents } from "./agents";
 import { cn } from "./utils";
 
@@ -47,8 +48,6 @@ import { cn } from "./utils";
 // Navigation goes through the port (@markbase/ui/navigation), so this knows
 // neither Next's Link nor the desktop's pushState — each shell's provider does.
 
-/** The logo, served by the website from its public folder and by the desktop app from its renderer build (vite.config.mts). */
-const LOGO = "/markbase-logo.png";
 
 /**
  * Room for the menu button that opens the main sidebar on a phone. The button
@@ -163,7 +162,7 @@ export function AppRail({
             clear of the traffic lights. No active-item highlight, by choice. */}
         <div className="flex shrink-0 justify-center pt-2 in-data-[mobile=true]:justify-start in-data-[mobile=true]:px-3">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={LOGO} alt="Markbase" width={28} height={28} draggable={false} className="size-7" />
+          <img src={MARKBASE_LOGO} alt="Markbase" width={28} height={28} draggable={false} className="size-7" />
         </div>
         <SidebarContent
           className="flex-none"

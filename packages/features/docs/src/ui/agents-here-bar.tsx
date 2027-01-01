@@ -3,7 +3,7 @@
 import type { AgentHere } from "@markbase/shared/docs";
 import { cn } from "@markbase/ui/utils";
 import { agentMark } from "./doc-agents";
-import { authorColor } from "./doc-inline-changes";
+import { authorColor, logoOf } from "./doc-inline-changes";
 
 /** How many agents have a circle of their own; the rest are a number. */
 const CIRCLES = 4;
@@ -31,7 +31,12 @@ export function AgentsHereBar({ agents, onGoTo }: { agents: readonly AgentHere[]
               style={{ backgroundColor: authorColor(a.name) }}
             >
               {a.doing && <span className="absolute inset-0 animate-ping rounded-full opacity-40 motion-reduce:hidden" style={{ backgroundColor: authorColor(a.name) }} />}
-              <span className="relative">{agentMark(a.name)}</span>
+              {logoOf({ name: a.name, agent: true }) ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={logoOf({ name: a.name, agent: true })!} alt="" aria-hidden="true" className="relative size-6 rounded-full" />
+              ) : (
+                <span className="relative">{agentMark(a.name)}</span>
+              )}
             </button>
           </li>
         ))}

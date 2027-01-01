@@ -15,6 +15,7 @@ import * as Y from "yjs";
 import { createAnchor, resolveAnchor, isOrphaned, type CrdtAnchor } from "./anchor";
 import { Node } from "prosemirror-model";
 import { docSchema } from "./schema";
+import { nameNow } from "./hosted-agent";
 import { shownRangeIn } from "./shown-quote";
 import type { DocJSON } from "./types";
 
@@ -108,7 +109,7 @@ function read(doc: Y.Doc): RawComment[] {
       id: str(m, "id"),
       parentId: strOrNull(m, "parentId"),
       body: str(m, "body"),
-      authorName: str(m, "authorName"),
+      authorName: nameNow(str(m, "authorName")),
       authorId: strOrNull(m, "authorId"),
       agent: bool(m, "agent"),
       at: num(m, "at"),

@@ -11,7 +11,7 @@ import type { AgentPort } from "./ports";
 
 const never = () => () => {};
 
-/** What this account has of Markbase's Claude; null until it is known, and with an agent of their own. */
+/** What this account has of Markbase's own agent; null until it is known, and with an agent of their own. */
 export function useHostedAllowance(agent: AgentPort | null, vaultId: string | null): HostedAllowance | null {
   const hosted = agent?.hosted;
   const allowance = useSyncExternalStore(hosted?.onChange ?? never, () => hosted?.current() ?? null, () => null);

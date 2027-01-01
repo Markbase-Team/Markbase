@@ -164,6 +164,7 @@ export {
   restoreVersion,
   KEYFRAME_EVERY,
   agentName,
+  agentsText,
   versionCreditText,
   versionContents,
   archivedCount,
