@@ -44,7 +44,8 @@ export const HOME_FOLDERS: Partial<Record<Permission, readonly string[]>> = {
 export const DRIVES = ["/Volumes", "/Network", "/net", "/System/Volumes/Data/home"] as const;
 
 const REFUSED = /operation not permitted|\bEPERM\b/i;
-const NO_CONTROL = /not authori[sz]ed to send apple events|\(-1743\)|\(-10004\)|LSOpenURLsWithRole\(\) failed|\bkLS\w+Err\b/i;
+// Inside the fence `open` fails with -54, and AppleScript finds no running app to speak to.
+const NO_CONTROL = /not authori[sz]ed to send apple events|\(-1743\)|\(-10004\)|_?LSOpenURLs\w+\(\) failed.*-54\b|got an error: Application isn.t running\. \(-600\)|\/bin\/launchctl: Operation not permitted/i;
 
 /** Is `path` named in the line, by itself or as the start of a longer one? */
 function names(line: string, path: string): boolean {

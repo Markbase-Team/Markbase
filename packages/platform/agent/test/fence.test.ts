@@ -18,6 +18,9 @@ describe("what a step was refused", () => {
     ["cat: /Users/ada/.ssh/id_ed25519: Operation not permitted", ["secrets"]],
     ["ls: /Volumes/Team: Operation not permitted", ["drives"]],
     ["execution error: Not authorized to send Apple events to Finder. (-1743)", ["control"]],
+    ["33:37: execution error: Finder got an error: Application isn't running. (-600)", ["control"]],
+    ["_LSOpenURLsWithCompletionHandler() failed with error -54 for the file /v.", ["control"]],
+    ["/bin/sh: /bin/launchctl: Operation not permitted", ["control"]],
     // A folder whose name only begins the same.
     ["ls: /Users/ada/Desktop-old: Operation not permitted", ["home"]],
     ["ls: /etc/sudoers: Operation not permitted", []],

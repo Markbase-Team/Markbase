@@ -26,6 +26,8 @@ const TOOLS = [
 const OWN = [
   ".claude", ".claude.json", ".codex", ".grok", ".markbaseConfig", ".cache", ".npm/_cacache", ".npm/_logs",
   ".local/share/claude", ".local/state/claude", "Library/Caches/claude-cli-nodejs",
+  // Taken by every tool server that uvx starts. What is beside it are programs, which stay closed to writing.
+  ".local/share/uv/tools/.lock",
   // Where they keep them signed in. macOS asks before one program reads what another saved there.
   "Library/Keychains",
 ];
@@ -53,6 +55,9 @@ const real = (path: string): string => {
 const quoted = (path: string): string => `"${path.replace(/[\\"]/g, "\\$&")}"`;
 const under = (paths: readonly string[]): string => paths.map((p) => `(subpath ${quoted(p)})`).join(" ");
 
+/** Paths in `home` that go on as `pattern` says. */
+const matching = (home: string, pattern: string): string => `(regex #"^${home.replace(/[.*+?^${}()|[\]\\"]/g, "\\$&")}${pattern}")`;
+
 /** The rules, in the sandbox's own language. */
 export function fenceRules(on: Permissions, { workspaces, never = [], home: given = homedir() }: FenceOptions): string {
   const home = real(given);
@@ -75,7 +80,8 @@ export function fenceRules(on: Permissions, { workspaces, never = [], home: give
     ...PERMISSIONS.filter((p) => p !== "secrets").flatMap((p) => (HOME_FOLDERS[p] ? [place(p, inHome(HOME_FOLDERS[p]))] : [])),
     `(allow file-read-data ${under(inHome(TOOLS))})`,
     place("secrets", inHome(HOME_FOLDERS.secrets!)),
-    `(allow file-read-data file-write* ${under(inHome(OWN))} (regex ${quoted(`^${home.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/\\.claude\\.json`).replace(/^"/, '#"').replace(/\\\\/g, "\\")}))`,
+    // The second are the temporary files it writes beside .claude.json, and the logs tool servers keep.
+    `(allow file-read-data file-write* ${under(inHome(OWN))} ${matching(home, "/\\.claude\\.json")} ${matching(home, "/\\.[^/]+/logs(/|$)")})`,
     ...(work.length > 0 ? [`(allow file-read-data file-write* ${under(work)})`] : []),
     `(deny file-write* ${under(inHome(SETTINGS))})`,
     ...(never.length > 0 ? [shut(never.map(real))] : []),
