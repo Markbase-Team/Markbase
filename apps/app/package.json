@@ -111,6 +111,7 @@
     "@markbase/ui": "*",
     "@supabase/supabase-js": "^2.106.2",
     "electron-updater": "6.3.9",
+    "marknet": "*",
     "node-pty": "^1.1.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"

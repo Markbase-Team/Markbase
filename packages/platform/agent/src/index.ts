@@ -40,7 +40,7 @@ export type {
   ClaudeSession,
   ClaudeSessionParams,
 } from "./providers/claude/runtime/claudeSession";
-export type { AgentSession, AgentSessionParams, SessionEvent } from "./core/session";
+export type { AgentSession, AgentSessionParams, SessionEvent, SessionTools } from "./core/session";
 export { filesNote, plainName, type FileFacts, type FileKind, type Look } from "./core/files";
 export { CHAT_AGENTS, CHAT_AGENT_NAMES, isChatAgent, type AgentReadiness, type ChatAgent, type InstalledAgent } from "./core/agents";
 export { INSTALLED_AGENTS, agentReadiness } from "./installed-agents";

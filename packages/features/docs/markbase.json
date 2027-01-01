@@ -29,7 +29,8 @@
     "/api/v1/docs",
     "/api/v1/vaults",
     "/api/v1/assets",
-    "/api/v1/dream"
+    "/api/v1/dream",
+    "/api/v1/network"
   ],
   "centre": [
     "markdown"

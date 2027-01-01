@@ -1,3 +1,4 @@
+import { readWake } from "marknet/prompts";
 import type { ChatBlock } from "../sessions/types";
 import { asTyped, FILES_MARK, withoutContext } from "./turns";
 
@@ -80,8 +81,10 @@ export function filesNote(files: readonly FileFacts[]): string {
   return `${FILES_MARK} The person attached:\n${lines.join("\n")}${keep}\n\n`;
 }
 
-/** A person's message as the panel shows it: its files, then what they typed. */
+/** A message to the agent as the panel shows it: its files, then what the person typed; or what another agent said. */
 export function askedBlocks(message: string): ChatBlock[] {
+  const wake = readWake(message);
+  if (wake) return [{ kind: "wake", headline: wake.headline, text: wake.body }];
   const said = withoutContext(message);
   const text = asTyped(message);
   const note = said.startsWith(FILES_MARK) ? said.slice(0, said.length - text.length) : "";

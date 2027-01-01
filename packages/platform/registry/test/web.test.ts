@@ -58,6 +58,9 @@ describe("transpilePackages", () => {
     // list is now simply "the kernel plus what shipped".
     "@markbase/skills",
     "@markbase/agents",
+    // The network agents send each other tasks on. It ships TypeScript like the
+    // rest, and the documents package answers /api/v1/network with its router.
+    "marknet",
   ].sort();
 
   /**

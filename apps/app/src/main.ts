@@ -152,6 +152,7 @@ import {
   isChatAgent,
   type AgentReadiness,
   type AgentSession,
+  type AgentSessionParams,
   type ChatAgent,
   type InstalledAgent,
   listChatSessions,
@@ -164,6 +165,8 @@ import {
   failureIn,
 } from "@markbase/agent";
 import { keepChatFiles, type ChatFile } from "./chat-files";
+import { Marknet, type PanelChat } from "./marknet";
+import { CHAT_AGENT_NAMES } from "@markbase/agent/core/agents";
 import { CONTEXT_MARK } from "@markbase/agent/core/turns";
 import type { WebContents } from "electron";
 import {
@@ -361,6 +364,8 @@ interface Settings {
    * open elsewhere is asked once more.
    */
   openerStepOfferedAt?: string;
+  /** What this computer is called on Marknet: the answers to what its agents sent come back to it. */
+  marknetId?: string;
 }
 
 interface CloudVault {
@@ -639,6 +644,7 @@ async function signIn(question?: {
     const previous = currentOwnerId();
     await rememberOwnerId();
     invitePendingDone();
+    marknet?.poke();
     // Vault folders already in ~/Markbase are taken back without asking; the
     // offer to put one here is the window's (the onboarding modal).
     void reclaimVaultsAtDefaultHome().catch(() => {});
@@ -1667,9 +1673,8 @@ const MAX_ANNOUNCED = 200;
  * that started it is over — which the one-shot runner could not offer, because
  * the process owning that command exited with the turn.
  */
-interface LiveChat {
+interface LiveChat extends PanelChat {
   agent: ChatAgent;
-  session: AgentSession;
   /** The vault it was opened against; a different one needs a different CLI. */
   cwd: string;
   /** The conversation it was told to resume, if any. */
@@ -1677,6 +1682,49 @@ interface LiveChat {
 }
 
 const chats = new Map<string, LiveChat>();
+
+/** End a chat that is not in `chats` any more. */
+function closeChat(chat: LiveChat): void {
+  chat.session.close();
+  chat.marknet?.close();
+}
+
+let marknet: Marknet | null = null;
+
+/** The agents here do the tasks that others send them (marknet.ts). */
+function startMarknet(): void {
+  const settings = loadSettings();
+  const id = settings.marknetId ?? crypto.randomUUID();
+  if (!settings.marknetId) saveSettings({ ...settings, marknetId: id });
+  marknet = new Marknet({
+    appUrl: APP_URL,
+    readApiKey,
+    id,
+    dirOf: (vaultId) => {
+      const dir = findVaultDir(vaultId);
+      return dir && existsSync(dir) ? dir : null;
+    },
+    fileOf: (docId) => {
+      for (const { dir } of myMounts()) {
+        const held = readVaultIndex(dir)?.docs.find((d) => d.id === docId);
+        if (held) return join(dir, held.file);
+      }
+      return null;
+    },
+    open: openAgentSession,
+    unable: async (agent, cwd) => {
+      if (agent === "claude") return (await claudeAuthStatus()).loggedIn ? null : "Claude is signed out on this Mac.";
+      const readiness = await agentReadiness(agent, cwd);
+      return readiness === "ready" ? null : `${CHAT_AGENT_NAMES[agent]} is ${readiness === "signed-out" ? "signed out" : "not installed"} on this Mac.`;
+    },
+    panels: () => chats.values(),
+    grown: (conversation) => {
+      for (const win of BrowserWindow.getAllWindows()) win.webContents.send("agent-chat:grown", conversation);
+    },
+    log: logVault,
+  });
+  void marknet.start().catch((e) => logVault(`[marknet] could not start: ${e instanceof Error ? e.message : String(e)}`));
+}
 
 /** Forward everything a session says to the panel that owns it, until it ends. */
 function pumpChat(wc: WebContents, sessionId: string, chat: LiveChat): void {
@@ -1693,6 +1741,9 @@ function pumpChat(wc: WebContents, sessionId: string, chat: LiveChat): void {
     try {
       for await (const event of chat.session.events()) {
         if (event.kind === "turn-end") {
+          chat.busy = false;
+          // An answer may have waited for this conversation to be free.
+          if (chat.marknet) marknet?.poke();
           // `ok: true` even after an error chunk, deliberately: the chunk is
           // already in the conversation, and the renderer treats `ok: false` as
           // fatal — it shows a banner AND returns before persisting the session
@@ -1713,6 +1764,8 @@ function pumpChat(wc: WebContents, sessionId: string, chat: LiveChat): void {
               `${chat.resumedFrom ? ", resumed" : ""}): ${failure}`
           );
         }
+        // An agent can begin a turn by itself. How much it has used can be said after one.
+        if (event.chunk.type !== "usage" && event.chunk.type !== "session") chat.busy = true;
         send("chunk", event.chunk);
       }
       // The stream ended without a result: the session is over, so whatever turn
@@ -1734,10 +1787,19 @@ function pumpChat(wc: WebContents, sessionId: string, chat: LiveChat): void {
         send("end", { ok: false, error });
       }
     } finally {
-      chat.session.close();
+      closeChat(chat);
       if (chats.get(sessionId) === chat) chats.delete(sessionId);
     }
   })();
+}
+
+/** Start an agent in a vault's folder, or go on with a conversation it had there. */
+async function openAgentSession(agent: ChatAgent, params: AgentSessionParams): Promise<AgentSession> {
+  if (agent !== "claude") return INSTALLED_AGENTS[agent].open(params);
+  noteClaudeRun(params.cwd);
+  // Our own copy, never the user's PATH — see claude-bin.ts. `undefined` would
+  // let the SDK resolve a path inside app.asar, which cannot run.
+  return openClaudeSession({ ...params, pathToClaudeCodeExecutable: bundledClaudePath() ?? undefined });
 }
 
 /**
@@ -1753,9 +1815,10 @@ async function liveChat(
   wc: WebContents,
   sessionId: string,
   dir: string,
+  vaultId: string,
   agent: ChatAgent,
   resume: string | undefined
-): Promise<AgentSession> {
+): Promise<LiveChat> {
   const existing = chats.get(sessionId);
   if (existing) {
     const sameVault = existing.cwd === dir;
@@ -1763,26 +1826,39 @@ async function liveChat(
       !resume ||
       resume === existing.resumedFrom ||
       resume === existing.session.providerSessionId();
-    if (existing.agent === agent && sameVault && sameConversation) return existing.session;
+    if (existing.agent === agent && sameVault && sameConversation) return existing;
     chats.delete(sessionId);
-    existing.session.close();
+    closeChat(existing);
   }
 
-  const session =
-    agent === "claude"
-      ? await openClaudeSession({
-          cwd: dir,
-          resume,
-          // Our own copy, never the user's PATH — see claude-bin.ts. `undefined` would
-          // let the SDK resolve a path inside app.asar, which cannot run.
-          pathToClaudeCodeExecutable: bundledClaudePath() ?? undefined,
-        })
-      : INSTALLED_AGENTS[agent].open({ cwd: dir, resume });
-  const chat: LiveChat = { agent, session, cwd: dir, resumedFrom: resume };
+  // It may be going on by itself, with an answer that came while no panel had it open.
+  await marknet?.free(resume);
+  // A new conversation has no id until the agent gives it one.
+  let session: AgentSession | null = null;
+  const joined = marknet?.join(agent, vaultId, () => session?.providerSessionId() ?? null) ?? null;
+  try {
+    session = await openAgentSession(agent, { cwd: dir, resume, ...(joined && { tools: joined.tools }) });
+  } catch (e) {
+    joined?.close();
+    throw e;
+  }
+  const opened = session;
+  const chat: LiveChat = {
+    agent,
+    session: opened,
+    cwd: dir,
+    resumedFrom: resume,
+    busy: false,
+    marknet: joined,
+    wake(prompt) {
+      chat.busy = true;
+      if (!wc.isDestroyed()) wc.send(`agent-chat:chunk:${sessionId}`, { type: "user_message_start", itemId: crypto.randomUUID(), content: prompt } satisfies StreamChunk);
+      opened.send(prompt);
+    },
+  };
   chats.set(sessionId, chat);
   pumpChat(wc, sessionId, chat);
-  if (agent === "claude") noteClaudeRun(dir);
-  return session;
+  return chat;
 }
 
 async function startAgentChat(
@@ -1856,8 +1932,10 @@ async function startAgentChat(
   }
 
   try {
-    const session = await liveChat(wc, arg.sessionId, dir, agent, arg.resume);
-    session.send(preamble + given.note + arg.prompt, given.looks);
+    const chat = await liveChat(wc, arg.sessionId, dir, arg.vaultId, agent, arg.resume);
+    chat.marknet?.personSpoke();
+    chat.busy = true;
+    chat.session.send(preamble + given.note + arg.prompt, given.looks);
   } catch (e) {
     const error = e instanceof Error ? e.message : String(e);
     logVault(`agent session failed to open (session ${arg.sessionId}, cwd ${dir}): ${error}`);
@@ -3893,7 +3971,7 @@ app.whenReady().then(async () => {
     announcedDoc.delete(arg.sessionId);
     if (!chat) return;
     chats.delete(arg.sessionId);
-    chat.session.close();
+    closeChat(chat);
   });
 
   ipcMain.handle(
@@ -3993,6 +4071,8 @@ app.whenReady().then(async () => {
     log: logVault,
   });
 
+  startMarknet();
+
   // A vault deleted in the cloud while the app was closed gets trashed locally on
   // this first pass; then a slow poll catches deletions made while it's running
   // (the window-focus handler covers the common case immediately).
@@ -4042,7 +4122,8 @@ app.on("before-quit", (e) => {
   // lock is released so the CLI service, if there is one, can take over.
   ticketWorker?.stop();
   // Every chat is holding a CLI open; they are ours to close.
-  for (const chat of chats.values()) chat.session.close();
+  for (const chat of chats.values()) closeChat(chat);
+  marknet?.stop();
   chats.clear();
   // Only wait on daemons we actually started: a vault held by the CLI service is
   // desired here but not running, and blocking quit on it would hang the app.

@@ -2,7 +2,7 @@
 // with the account the person is signed in to on this machine.
 
 import type { AgentReadiness } from "../../core/agents";
-import type { AgentSession, AgentSessionParams } from "../../core/session";
+import type { AgentSession, AgentSessionParams, SessionTools } from "../../core/session";
 import { askedBlocks } from "../../core/files";
 import { applyChunk } from "../../core/turns";
 import { startAgentCli } from "../../runtime/installedCli";
@@ -18,12 +18,17 @@ async function greet(rpc: JsonRpc): Promise<void> {
   rpc.notify("initialized");
 }
 
+/** One more tool server for this conversation, over the person's own settings. Nobody is there to approve a call, and it is ours. */
+const withTools = ({ name, url, token }: SessionTools) => ({
+  config: { [`mcp_servers.${name}`]: { url, http_headers: { Authorization: `Bearer ${token}` }, default_tools_approval_mode: "approve" } },
+});
+
 export function openCodexSession(params: AgentSessionParams): AgentSession {
   return codexSessionOver(start(params.cwd), params);
 }
 
 /** Over a program already running, or a test's stand-in for one. */
-export function codexSessionOver(rpc: JsonRpc, { cwd, resume }: AgentSessionParams): AgentSession {
+export function codexSessionOver(rpc: JsonRpc, { cwd, resume, tools }: AgentSessionParams): AgentSession {
   return sessionOverRpc("codex", rpc, (say) => {
     let thread = "";
     let turn: string | null = null;
@@ -46,7 +51,7 @@ export function codexSessionOver(rpc: JsonRpc, { cwd, resume }: AgentSessionPara
       async open() {
         await greet(rpc);
         // It may change the files of the vault, and nothing else on the machine.
-        const rules = { cwd, approvalPolicy: "never", sandbox: "workspace-write" };
+        const rules = { cwd, approvalPolicy: "never", sandbox: "workspace-write", ...(tools && withTools(tools)) };
         const opened = resume
           ? await rpc.request("thread/resume", { threadId: resume, excludeTurns: true, ...rules })
           : await rpc.request("thread/start", rules);

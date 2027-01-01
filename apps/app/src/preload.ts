@@ -447,6 +447,7 @@ const agent: AgentBridge = {
       ipcRenderer.invoke("agent-chat:sessions:get", { vaultId, id }),
     save: (vaultId, meta) => ipcRenderer.invoke("agent-chat:sessions:save", { vaultId, meta }),
     delete: (vaultId, id) => ipcRenderer.invoke("agent-chat:sessions:delete", { vaultId, id }),
+    onGrown: (cb) => on<string>("agent-chat:grown", cb),
     transcript: (vaultId, sessionId, agent): Promise<ChatTurn[] | null> =>
       ipcRenderer.invoke("agent-chat:transcript", { vaultId, sessionId, agent }),
   },

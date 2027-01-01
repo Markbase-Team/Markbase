@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { askedBlocks, filesNote } from "../src/core/files";
-import { asTyped, CONTEXT_MARK } from "../src/core/turns";
+import { applyChunk, asTyped, CONTEXT_MARK } from "../src/core/turns";
+import { NETWORK_MARK } from "marknet/prompts";
 import { parseTranscript } from "../src/sessions/transcript";
 
 const note = filesNote([
@@ -43,4 +44,14 @@ it("reads a message back as its files and what was typed", () => {
 it("a name cannot end the note or pass for another file", () => {
   const odd = filesNote([{ name: "a`\n\n- `b.pdf` (pdf)", kind: "file", pictures: 0 }]);
   expect(askedBlocks(`${odd}Hi`)).toEqual([{ kind: "file", name: "a - b.pdf (pdf)", file: "file" }, { kind: "text", text: "Hi" }]);
+});
+
+it("shows what another agent said as its words, not the person's, live and read back", () => {
+  const message = `${NETWORK_MARK} Codex answered\nFor the agent alone.\n\nIt holds.`;
+  const blocks = [{ kind: "wake", headline: "Codex answered", text: "It holds." }];
+  expect(askedBlocks(message)).toEqual(blocks);
+  const before = [{ id: "1", role: "assistant" as const, blocks: [] }];
+  const turns = applyChunk(before, { type: "user_message_start", itemId: "w", content: message });
+  expect(turns).toEqual([...before, { id: "w", role: "user", blocks }, { id: "w-answer", role: "assistant", blocks: [] }]);
+  expect(applyChunk(turns, { type: "text", content: "Good." }).at(-1)?.blocks).toEqual([{ kind: "text", text: "Good." }]);
 });

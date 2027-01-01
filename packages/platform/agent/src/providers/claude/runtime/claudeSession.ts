@@ -89,6 +89,9 @@ export async function openClaudeSession(
     spawnClaudeCodeProcess: createCustomSpawnFunction(enhancedPath, exitWatch.noteExit),
     ...(params.model ? { model: params.model } : {}),
     ...(params.resume ? { resume: params.resume } : {}),
+    ...(params.tools
+      ? { mcpServers: { [params.tools.name]: { type: "http" as const, url: params.tools.url, headers: { Authorization: `Bearer ${params.tools.token}` } } } }
+      : {}),
     ...(params.pathToClaudeCodeExecutable
       ? { pathToClaudeCodeExecutable: params.pathToClaudeCodeExecutable }
       : {}),

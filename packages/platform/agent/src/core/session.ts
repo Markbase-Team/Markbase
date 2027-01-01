@@ -25,10 +25,18 @@ export interface AgentSession {
   providerSessionId(): string | null;
 }
 
+/** A tool server (MCP over HTTP) on this computer, which the session may use beside the agent's own tools. */
+export interface SessionTools {
+  name: string;
+  url: string;
+  token: string;
+}
+
 /** What every agent needs to open one. */
 export interface AgentSessionParams {
   /** Working directory — the vault's local folder. */
   cwd: string;
   /** Resume a prior conversation by its provider session id. */
   resume?: string;
+  tools?: SessionTools;
 }
