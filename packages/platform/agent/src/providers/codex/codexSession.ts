@@ -80,8 +80,8 @@ export function codexSessionOver(rpc: JsonRpc, { cwd, resume, tools, fence }: Ag
   });
 }
 
-export async function codexReadiness(cwd: string): Promise<AgentReadiness> {
-  const rpc = start(cwd);
+export async function codexReadiness(cwd: string, fence?: Fence): Promise<AgentReadiness> {
+  const rpc = start(cwd, fence);
   try {
     await greet(rpc);
     const { account, requiresOpenaiAuth } = await rpc.request("account/read", {});
@@ -94,8 +94,8 @@ export async function codexReadiness(cwd: string): Promise<AgentReadiness> {
 const PAGE = 50;
 
 /** A past conversation, read back from Codex; null when this machine does not have it. */
-export async function readCodexTranscript(cwd: string, threadId: string): Promise<ChatTurn[] | null> {
-  const rpc = start(cwd);
+export async function readCodexTranscript(cwd: string, threadId: string, fence?: Fence): Promise<ChatTurn[] | null> {
+  const rpc = start(cwd, fence);
   try {
     await greet(rpc);
     const items: Json[] = [];

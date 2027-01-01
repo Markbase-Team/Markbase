@@ -106,8 +106,8 @@ export function grokSessionOver(rpc: JsonRpc, { cwd, resume, tools }: AgentSessi
   });
 }
 
-export async function grokReadiness(cwd: string): Promise<AgentReadiness> {
-  const rpc = start(cwd);
+export async function grokReadiness(cwd: string, fence?: Fence): Promise<AgentReadiness> {
+  const rpc = start(cwd, fence);
   try {
     return (await greet(rpc)).signIn ? "ready" : "signed-out";
   } finally {
@@ -116,8 +116,8 @@ export async function grokReadiness(cwd: string): Promise<AgentReadiness> {
 }
 
 /** A past conversation, read back from Grok; null when this machine does not have it. */
-export async function readGrokTranscript(cwd: string, sessionId: string): Promise<ChatTurn[] | null> {
-  const rpc = start(cwd);
+export async function readGrokTranscript(cwd: string, sessionId: string, fence?: Fence): Promise<ChatTurn[] | null> {
+  const rpc = start(cwd, fence);
   const updates: Json[] = [];
   rpc.onNotify = (method, params) => {
     if (method === "session/update" && params.sessionId === sessionId) updates.push(obj(params.update));

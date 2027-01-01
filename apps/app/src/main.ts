@@ -1790,7 +1790,7 @@ function startMarknet(): void {
     open: openAgentSession,
     unable: async (agent, cwd) => {
       if (agent === "claude") return (await claudeAuthStatus()).loggedIn ? null : "Claude is signed out on this Mac.";
-      const readiness = await agentReadiness(agent, cwd);
+      const readiness = await agentReadiness(agent, cwd, agentPermissions.fence(agent, cwd));
       return readiness === "ready" ? null : `${CHAT_AGENT_NAMES[agent]} is ${readiness === "signed-out" ? "signed out" : "not installed"} on this Mac.`;
     },
     panels: () => chats.values(),
@@ -2032,7 +2032,7 @@ async function startAgentChat(
   // sent us looking in the first place. The panel offers the sign-in.
   if (agent === "claude") {
     if (!(await claudeAuthStatus()).loggedIn) return { ok: false, error: "claude-not-connected" };
-  } else if (chats.get(arg.sessionId)?.agent !== agent && (await agentReadiness(agent, dir)) !== "ready") {
+  } else if (chats.get(arg.sessionId)?.agent !== agent && (await agentReadiness(agent, dir, agentPermissions.fence(agent, dir))) !== "ready") {
     return { ok: false, error: "agent-not-ready" };
   }
 
@@ -4149,13 +4149,13 @@ app.whenReady().then(async () => {
       if (!dir) return null;
       const agent = arg.agent ?? "claude";
       if (agent === "claude") return readTranscript(dir, arg.sessionId);
-      return isChatAgent(agent) ? INSTALLED_AGENTS[agent].transcript(dir, arg.sessionId) : null;
+      return isChatAgent(agent) ? INSTALLED_AGENTS[agent].transcript(dir, arg.sessionId, agentPermissions.fence(agent, dir)) : null;
     }
   );
   // Codex and Grok are the person's own: installed here, and signed in?
   ipcMain.handle("agent-chat:readiness", async (_e, arg: { agent: InstalledAgent }): Promise<AgentReadiness> => {
     if (!(arg.agent in INSTALLED_AGENTS)) return "not-installed";
-    return agentReadiness(arg.agent, app.getPath("home"));
+    return agentReadiness(arg.agent, app.getPath("home"), agentPermissions.fence(arg.agent, app.getPath("home")));
   });
 
   ipcMain.handle("agent-permissions:get", () => (canFence() ? Object.fromEntries(CHAT_AGENTS.map((a) => [a, [...agentPermissions.of(a)]])) : null));

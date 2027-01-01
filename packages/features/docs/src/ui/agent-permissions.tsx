@@ -96,7 +96,7 @@ function Switches({ port, agent: first }: { port: AgentPermissionsPort; agent: C
           <div className="divide-y">{ACTIONS.map(row)}</div>
         </section>
         <p className="text-muted-foreground">
-          macOS enforces these for {CHAT_AGENT_NAMES[agent]} and every command it runs. Turning one off stops what it is doing. They don’t cover the internet, connected services, or agents you start outside Markbase.
+          macOS enforces these for {CHAT_AGENT_NAMES[agent]} and every command it runs. Turning one off interrupts it, though a command already running may finish. They don’t cover the internet, connected services, or agents you start outside Markbase.
         </p>
       </TabsContent>
     </Tabs>
