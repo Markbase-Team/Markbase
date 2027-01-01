@@ -4,15 +4,15 @@ import type { EditorState, Transaction } from "@tiptap/pm/state";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { relativeTime } from "@markbase/ui/relative-time";
-import { diffToRead, forEachChangeUnit, isRewritten, teamOf, unitText, unitWords, type ChangeTouch, type EventActor, type RemovedRun, type TextRun, type UnitChange } from "@markbase/shared/docs";
+import { diffToRead, forEachChangeUnit, teamOf, unitText, unitWords, type ChangeTouch, type EventActor, type RemovedRun, type TextRun, type UnitChange } from "@markbase/shared/docs";
 
 // The revisions (track changes: what nobody accepted yet), marked in the text
 // itself and never written into the document: ProseMirror decorations only.
 //
 //   added    the block tinted green
 //   changed  the old words struck through in red and the new ones in green,
-//            inline; a paragraph mostly rewritten keeps its chip alone, since
-//            a wall of red and green reads worse than none
+//            inline, however much of the line changed: a change waiting for
+//            an answer never looks like accepted text
 //   format   the same words in other marks: a dotted underline
 //   removed  one collapsed red line, "2 lines removed by Codex", that opens
 //            to the text that was there
@@ -20,9 +20,9 @@ import { diffToRead, forEachChangeUnit, isRewritten, teamOf, unitText, unitWords
 // Every changed line has a small chip after its last word. It opens to one
 // Accept and one Reject for that line alone. The text already shows what
 // changed, so the panel does not say it again; only what the text leaves out
-// is there (a line mostly rewritten: the old words struck, then the new). Under
-// that is the line's own history, version by version, asked for when the panel
-// opens, not before: most are never opened.
+// is there (new formatting, or new spacing). Under that is the line's own
+// history, version by version, asked for when the panel opens, not before:
+// most are never opened.
 //
 // Changes next to each other by the same people are a run. A line above the
 // run says who and how many, with Accept all and Reject all for the run, and
@@ -125,13 +125,7 @@ function uniqueByName(actors: readonly EventActor[]): EventActor[] {
 function notInText(u: UnitChange, now: string): HTMLElement | null {
   if (u.kind === "format") return el("p", "doc-change-pop-what", "Same words, new formatting.");
   if (u.kind !== "changed" || u.was === null) return null;
-  const segments = diffToRead(u.was, now);
-  if (isRewritten(u.was, now, segments)) {
-    const line = el("p", "doc-change-pop-what");
-    line.append(el("del", "doc-change-del", u.was), " ", el("ins", "doc-change-ins", now));
-    return line;
-  }
-  return segments.some((s) => s.added || s.removed) ? null : el("p", "doc-change-pop-what", "Only the spacing changed.");
+  return diffToRead(u.was, now).some((s) => s.added || s.removed) ? null : el("p", "doc-change-pop-what", "Only the spacing changed.");
 }
 
 /**
@@ -300,8 +294,6 @@ function posAt(runs: readonly TextRun[], offset: number, fallback: number): numb
 function wordMarks(was: string, node: PMNode, unitPos: number, key: string): Decoration[] {
   const now = unitText(node);
   const segments = diffToRead(was, now);
-  // Struck and green word by word reads worse than none: its chip has the two whole.
-  if (isRewritten(was, now, segments)) return [];
   const runs = textRuns(node, unitPos);
   const out: Decoration[] = [];
   let offset = 0;

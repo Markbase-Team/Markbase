@@ -100,12 +100,3 @@ export function diffToRead(before: string, after: string): DiffSegment[] {
   flush();
   return out;
 }
-
-/** A line with more of its old words gone than this is shown as rewritten: the old one whole, then the new one. */
-const INLINE_LIMIT = 0.6;
-
-/** Whether most of the old words are gone: rewritten, not reworded. An emptied line is not: the text shows what was there. */
-export function isRewritten(was: string, now: string, segments: readonly DiffSegment[]): boolean {
-  const gone = segments.filter((s) => s.removed).reduce((n, s) => n + s.value.length, 0);
-  return now !== "" && was.length > 0 && gone / was.length > INLINE_LIMIT;
-}
