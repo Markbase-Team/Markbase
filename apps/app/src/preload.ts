@@ -455,6 +455,11 @@ const agent: AgentBridge = {
   installed: {
     readiness: (agent) => ipcRenderer.invoke("agent-chat:readiness", { agent }),
   },
+  // Whether what is said with them is copied to a vault.
+  copies: {
+    on: () => ipcRenderer.invoke("agent-chat:copies"),
+    set: (on) => ipcRenderer.invoke("agent-chat:set-copies", { on }),
+  },
   pty: {
     start: (ptyId, agentId, vaultId, cols, rows): Promise<Outcome> =>
       ipcRenderer.invoke("markbase:pty-start", { ptyId, agentId, vaultId, cols, rows }),

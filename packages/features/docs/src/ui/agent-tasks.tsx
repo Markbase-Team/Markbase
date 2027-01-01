@@ -12,7 +12,9 @@ import { useFlag } from "@markbase/ui/flags";
 import { Markdown } from "@markbase/ui/markdown";
 import { Popover, PopoverContent, PopoverTrigger } from "@markbase/ui/popover";
 import { RelativeTime } from "@markbase/ui/relative-time";
+import { Switch } from "@markbase/ui/switch";
 import { cn } from "@markbase/ui/utils";
+import type { ConversationCopiesPort } from "./ports";
 
 // The tasks that the agents of this account send each other on Marknet
 // (packages/platform/marknet), for the person to read, and to stop.
@@ -39,7 +41,7 @@ const readable = (parts: readonly Part[]): string =>
 type OpenFile = (path: string, opts?: { newTab: boolean }) => void;
 
 /** The button in the agent panel, and the list it opens. Nothing where Marknet is off. */
-export function AgentTasks({ className, onOpenFile }: { className?: string; onOpenFile?: OpenFile }) {
+export function AgentTasks({ className, copies, onOpenFile }: { className?: string; copies?: ConversationCopiesPort; onOpenFile?: OpenFile }) {
   const on = useFlag("marknet");
   const [open, setOpen] = useState(false);
   if (!on) return null;
@@ -51,8 +53,39 @@ export function AgentTasks({ className, onOpenFile }: { className?: string; onOp
       <PopoverContent align="end" className="quiet-scrollbar max-h-[min(70vh,36rem)] overflow-y-auto p-2" data-testid="agent-tasks">
         <p className="px-2 pt-1 pb-2 font-medium">Tasks between your agents</p>
         <TaskList onOpenFile={onOpenFile} />
+        {copies && <KeepConversations copies={copies} />}
       </PopoverContent>
     </Popover>
+  );
+}
+
+/** What is said with the agents stays on the computer, until the person turns this on. */
+function KeepConversations({ copies }: { copies: ConversationCopiesPort }) {
+  const [on, setOn] = useState<boolean | null>(null);
+  const [setting, setSetting] = useState(false);
+  useEffect(() => {
+    copies.on().then(setOn, () => {});
+  }, [copies]);
+  if (on === null) return null;
+  const set = async (next: boolean) => {
+    setSetting(true);
+    const { ok, error } = await copies.set(next).catch((): { ok: boolean; error?: string } => ({ ok: false }));
+    setSetting(false);
+    if (ok) setOn(next);
+    else toast.error(error ?? "That could not be changed.");
+  };
+  return (
+    <label className="mt-1 flex items-start gap-3 border-t px-2 pt-3 pb-1">
+      <span className="min-w-0 flex-1">
+        <span className="block font-medium">Keep conversations in a vault</span>
+        <span className="block text-muted-foreground">
+          {on
+            ? "What you say with Claude Code, Codex and Grok on this Mac is copied to your vault Conversations, each as a document. Turning this off leaves those there."
+            : "What you say with Claude Code, Codex and Grok stays on this Mac. Turn this on to also upload it, from now on, to a private vault of yours."}
+        </span>
+      </span>
+      <Switch checked={on} disabled={setting} onCheckedChange={(next) => void set(next)} aria-label="Keep conversations in a vault" />
+    </label>
   );
 }
 

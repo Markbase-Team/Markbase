@@ -165,6 +165,7 @@ import {
   failureIn,
 } from "@markbase/agent";
 import { keepChatFiles, type ChatFile } from "./chat-files";
+import { ConversationCopies, type CopiesSetting } from "./conversation-copies";
 import { Marknet, type PanelChat } from "./marknet";
 import { CHAT_AGENT_NAMES } from "@markbase/agent/core/agents";
 import { CONTEXT_MARK } from "@markbase/agent/core/turns";
@@ -366,6 +367,8 @@ interface Settings {
   openerStepOfferedAt?: string;
   /** What this computer is called on Marknet: the answers to what its agents sent come back to it. */
   marknetId?: string;
+  /** Whether what is said with the agents here is copied to a vault too, by account (conversation-copies.ts). None means no. */
+  conversationCopies?: { [ownerId: string]: CopiesSetting };
 }
 
 interface CloudVault {
@@ -1426,6 +1429,17 @@ function mountedForOverlapCheck(me: string | null): MountedVault[] {
   );
 }
 
+/** A new vault of whoever is signed in, not on this Mac yet. */
+async function createCloudVault(name: string): Promise<{ id: string; name: string } | { error: string }> {
+  const res = await fetch(apiUrl("/api/v1/vaults"), {
+    method: "POST",
+    headers: { authorization: `Bearer ${readApiKey() ?? ""}`, "content-type": "application/json" },
+    body: JSON.stringify({ name }),
+  });
+  const body: { vault?: { id: string; name: string }; error?: string } = await res.json().catch(() => ({}));
+  return body.vault ?? { error: body.error ?? `couldn't create the vault (${res.status})` };
+}
+
 /** Where a vault goes when nobody chose: a folder of its own in the home. */
 function defaultVaultDir(name: string): string {
   return join(homedir(), "Markbase", sanitizePathSegment(name));
@@ -1723,7 +1737,53 @@ function startMarknet(): void {
     },
     log: logVault,
   });
-  void marknet.start().catch((e) => logVault(`[marknet] could not start: ${e instanceof Error ? e.message : String(e)}`));
+  void marknet.start().then(() => conversationCopies.start()).catch((e) => logVault(`[marknet] could not start: ${e instanceof Error ? e.message : String(e)}`));
+}
+
+const CONVERSATIONS_VAULT = "Conversations";
+
+/** The choice of whoever is signed in to keep their conversations in a vault. */
+function copiesSetting(): CopiesSetting | null {
+  const me = currentOwnerId();
+  return (me && loadSettings().conversationCopies?.[me]) || null;
+}
+
+const conversationCopies = new ConversationCopies({
+  setting: () => (marknet?.available ? copiesSetting() : null),
+  dirOf: (vaultId) => {
+    const dir = findVaultDir(vaultId);
+    return dir && existsSync(dir) ? dir : null;
+  },
+  recordPath: join(app.getPath("userData"), "conversation-copies.json"),
+  log: logVault,
+});
+
+/** Turn it on or off. The first time it makes the vault; off leaves what is there. */
+async function setConversationCopies(on: boolean): Promise<{ ok: boolean; error?: string }> {
+  const me = await rememberOwnerId();
+  if (!me) return { ok: false, error: "Sign in to Markbase first." };
+  const keep = (setting: CopiesSetting): void => {
+    const settings = loadSettings();
+    saveSettings({ ...settings, conversationCopies: { ...settings.conversationCopies, [me]: setting } });
+  };
+  let setting = loadSettings().conversationCopies?.[me];
+  if (!on) {
+    if (setting) keep({ ...setting, on: false });
+    return { ok: true };
+  }
+  if (!setting) {
+    const made = await createCloudVault(CONVERSATIONS_VAULT);
+    if ("error" in made) return { ok: false, error: made.error };
+    setting = { on: false, since: 0, vaultId: made.id };
+    // Kept now, so that trying again after a folder that could not be made does not make a second vault.
+    keep(setting);
+  }
+  if (!findVaultDir(setting.vaultId)) {
+    const mounted = await mountVaultToFolder(setting.vaultId, CONVERSATIONS_VAULT, false, undefined, { defaultToHome: true });
+    if (!mounted.ok) return { ok: false, error: mounted.error ?? "Its folder could not be made on this Mac." };
+  }
+  keep({ ...setting, on: true, since: Date.now() });
+  return { ok: true };
 }
 
 /** Forward everything a session says to the panel that owns it, until it ends. */
@@ -3548,15 +3608,7 @@ function registerOrganizeIpc(): void {
     signedIn,
     showMainWindow,
     openFile: openMovedNote,
-    createVault: async (name) => {
-      const res = await fetch(apiUrl("/api/v1/vaults"), {
-        method: "POST",
-        headers: { authorization: `Bearer ${readApiKey() ?? ""}`, "content-type": "application/json" },
-        body: JSON.stringify({ name }),
-      });
-      const body: { vault?: { id: string; name: string }; error?: string } = await res.json().catch(() => ({}));
-      return body.vault ?? { error: body.error ?? `couldn't create the vault (${res.status})` };
-    },
+    createVault: createCloudVault,
     mountAt: (vaultId, name, dir) => mountVaultToFolder(vaultId, name, false, dir, { adopt: true }),
     mountedVaults: readMountedVaults,
     isMine: (v) => mountedByAccount(v, currentOwnerId()),
@@ -4013,6 +4065,11 @@ app.whenReady().then(async () => {
     return agentReadiness(arg.agent, app.getPath("home"));
   });
 
+  ipcMain.handle("agent-chat:copies", () => copiesSetting()?.on === true);
+  ipcMain.handle("agent-chat:set-copies", (_e, arg: { on: boolean }) =>
+    setConversationCopies(arg.on === true).catch((e: unknown) => ({ ok: false, error: e instanceof Error ? e.message : String(e) }))
+  );
+
   registerClaudeAuthIpc();
   registerOrganizeIpc();
   registerCredentialsIpc();
@@ -4124,6 +4181,7 @@ app.on("before-quit", (e) => {
   // Every chat is holding a CLI open; they are ours to close.
   for (const chat of chats.values()) closeChat(chat);
   marknet?.stop();
+  conversationCopies.stop();
   chats.clear();
   // Only wait on daemons we actually started: a vault held by the CLI service is
   // desired here but not running, and blocking quit on it would hang the app.

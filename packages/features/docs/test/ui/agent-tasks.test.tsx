@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { TaskView } from "marknet";
 import { partsOf, type TaskState } from "marknet/tasks";
+import type { ConversationCopiesPort } from "../../src/ui/ports";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 
 // The tasks between a person's agents: what was asked, what came back, and stopping one.
@@ -22,8 +23,8 @@ afterEach(cleanup);
 const task = (state: TaskState, over: Partial<TaskView> = {}) =>
   ({ id: "t1", from: "claude", to: "codex", title: "Check the plan", status: { state, timestamp: new Date().toISOString() }, history: [{ messageId: "m", role: "ROLE_USER", parts: partsOf("Check the plan", [{ url: "Plan.md" }]) }], artifacts: [], ...over }) as TaskView;
 
-async function open() {
-  render(<AgentTasks />);
+async function open(copies?: ConversationCopiesPort) {
+  render(<AgentTasks copies={copies} />);
   await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Tasks between your agents" })));
   await act(async () => void (await new Promise((r) => setTimeout(r, 5))));
 }
@@ -52,4 +53,24 @@ it("is not there for an account without Marknet", () => {
   on = false;
   render(<AgentTasks />);
   expect(screen.queryByRole("button")).toBeNull();
+});
+
+it("keeps conversations in a vault only once that is turned on, and says when it could not be", async () => {
+  json.mockResolvedValue({ tasks: [] });
+  const set = vi.fn().mockResolvedValueOnce({ ok: false, error: "No room." }).mockResolvedValue({ ok: true });
+  await open({ on: async () => false, set });
+  const toggle = screen.getByRole("switch", { name: "Keep conversations in a vault" });
+  expect(toggle.getAttribute("aria-checked")).toBe("false");
+  expect(set).not.toHaveBeenCalled();
+  await act(async () => void fireEvent.click(toggle));
+  expect(toggle.getAttribute("aria-checked")).toBe("false");
+  await act(async () => void fireEvent.click(toggle));
+  expect(toggle.getAttribute("aria-checked")).toBe("true");
+  expect(set).toHaveBeenLastCalledWith(true);
+});
+
+it("has no such choice where the conversations are not on this computer", async () => {
+  json.mockResolvedValue({ tasks: [] });
+  await open();
+  expect(screen.queryByRole("switch")).toBeNull();
 });
