@@ -191,7 +191,7 @@ export function TabRow({
               aria-label={`${overflow.length} more ${overflow.length === 1 ? "tab" : "tabs"}`}
               title="All tabs"
               className={cn(
-                "mb-1 flex h-7 shrink-0 items-center gap-0.5 rounded-md px-1.5 text-xs font-medium text-muted-foreground transition hover:bg-background hover:text-foreground",
+                "mb-2 flex h-7 shrink-0 items-center gap-0.5 rounded-md px-1.5 text-xs font-medium text-muted-foreground transition hover:bg-background hover:text-foreground",
                 noDrag
               )}
             >
@@ -220,7 +220,8 @@ export function TabRow({
   );
 }
 
-/** The + after the tabs. Takes a button's props, so that it can also open a menu. */
+/** The + after the tabs. Its margin, and the overflow menu's, centres it in the
+ *  strip with the other icons, where the row stands the tabs on its bottom line. */
 export function NewTabButton({ isDesktop, label = "New tab", ...button }: { isDesktop: boolean; label?: string } & ComponentProps<"button">) {
   return (
     <button
@@ -229,7 +230,7 @@ export function NewTabButton({ isDesktop, label = "New tab", ...button }: { isDe
       title={label}
       {...button}
       className={cn(
-        "mb-1 ml-0.5 flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition hover:bg-background hover:text-foreground",
+        "mb-2 ml-0.5 flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition hover:bg-background hover:text-foreground",
         noDragOn(isDesktop)
       )}
     >

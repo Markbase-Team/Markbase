@@ -2,9 +2,10 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import type { AgentReadiness, ChatSessionMeta, StreamChunk } from "@markbase/agent";
+import type { ChatAgent } from "@markbase/agent/core/agents";
 import type { AgentPort } from "../../src/ui/ports";
 import { clearCurrentSession, getCurrentSession } from "../../src/ui/agent-session-store";
-import { goToAgent, resetAgentTabs } from "../../src/ui/agent-tabs";
+import { goToAgent, openAgentTab, resetAgentTabs } from "../../src/ui/agent-tabs";
 
 // The tabs of the agent panel: conversations with Claude, Codex and Grok, side by side.
 
@@ -67,10 +68,8 @@ async function openMenu(button: string) {
   fireEvent.keyDown(trigger, { key: "Enter" });
   return within(await screen.findByRole("menu"));
 }
-async function plus(agent: string) {
-  const menu = await openMenu("New agent tab");
-  await act(async () => void fireEvent.click(menu.getByText(agent)));
-}
+/** Another tab with this agent, as choosing it beside the bot button opens one. */
+const openTab = (agent: ChatAgent) => act(async () => openAgentTab("v1", agent));
 
 it("Grok asked for while Claude works opens beside it at once, and both go on", async () => {
   const { asked, say, end, close } = await draw();
@@ -102,10 +101,10 @@ it("asked for by name, an agent's own tab is shown, and another opens only when 
   expect(tabs()).toEqual(["Claude", "Codex", "Claude*"]);
 });
 
-it("+ opens another with the agent picked, closing one ends its process, and the last cannot be closed", async () => {
+it("+ opens another with the agent shown, closing one ends its process, and the last cannot be closed", async () => {
   const { close } = await draw();
-  await plus("Codex");
-  await plus("Codex");
+  await openTab("codex");
+  fireEvent.click(screen.getByRole("button", { name: "New Codex tab" }));
   expect(tabs()).toEqual(["Claude", "Codex", "Codex*"]);
   fireEvent.click(screen.getAllByRole("button", { name: "Close Codex" })[1]);
   expect(tabs()).toEqual(["Claude", "Codex*"]);
@@ -120,7 +119,7 @@ it("the tabs and their conversations are there when the panel is opened again", 
   await type("One");
   await say(0, { type: "session", sessionId: "c1" });
   await end(0);
-  await plus("Grok");
+  await openTab("grok");
   await type("Two");
   cleanup();
   const again = await draw();
@@ -131,17 +130,17 @@ it("the tabs and their conversations are there when the panel is opened again", 
 
 it("where only Claude runs, + opens another Claude", async () => {
   await draw({ only: true });
-  fireEvent.click(screen.getByRole("button", { name: "New agent tab" }));
+  fireEvent.click(screen.getByRole("button", { name: "New Claude tab" }));
   expect(tabs()).toEqual(["Claude", "Claude*"]);
 });
 
 it("puts its tabs in the strip it is given, and none in the panel", async () => {
   const strip = document.body.appendChild(document.createElement("div"));
   await draw({ strip });
-  await plus("Grok");
+  await openTab("grok");
   expect(tabs()).toEqual(["Claude", "Grok*"]);
   expect(within(strip).getByRole("button", { name: "Grok" })).toBeTruthy();
-  expect(within(strip).getByRole("button", { name: "New agent tab" })).toBeTruthy();
+  expect(within(strip).getByRole("button", { name: "New Grok tab" })).toBeTruthy();
   cleanup();
   await draw({ strip, hosted: true });
   expect(within(strip).getByText("Claude Code")).toBeTruthy();
@@ -151,7 +150,7 @@ it("puts its tabs in the strip it is given, and none in the panel", async () => 
 it("Markbase's own, which answers one at a time, has no tabs", async () => {
   await draw({ hosted: true });
   expect(tabs()).toEqual([]);
-  expect(screen.queryByRole("button", { name: "New agent tab" })).toBeNull();
+  expect(screen.queryByRole("button", { name: /^New .* tab$/ })).toBeNull();
   expect(screen.getByText("Claude Code")).toBeTruthy();
 });
 
@@ -172,7 +171,7 @@ it("a past conversation that a tab has open is shown there, not opened twice", a
   await type("One");
   await say(0, { type: "session", sessionId: "c1" });
   await end(0);
-  await plus("Grok");
+  await openTab("grok");
   const menu = await openMenu("Chat history");
   await act(async () => void fireEvent.click(await menu.findByText("One")));
   expect(tabs()).toEqual(["Claude: One*", "Grok"]);
@@ -181,7 +180,7 @@ it("a past conversation that a tab has open is shown there, not opened twice", a
 
 it("signed out: it opens to sign in, and can be asked once they are back", async () => {
   const { ready, open } = await draw({ readiness: "signed-out" });
-  await plus("Codex");
+  await openTab("codex");
   expect(box().disabled).toBe(true);
   fireEvent.click(screen.getByRole("button", { name: "Sign in to Codex" }));
   expect(open).toHaveBeenCalledWith("codex", "v1");
@@ -193,13 +192,13 @@ it("signed out: it opens to sign in, and can be asked once they are back", async
 
 it("not installed: it says what to run", async () => {
   await draw({ readiness: "not-installed" });
-  await plus("Grok");
+  await openTab("grok");
   expect(screen.getByText("npm install -g @xai-official/grok")).toBeTruthy();
 });
 
 it("signed out behind its back, the message comes back to the box", async () => {
   const { start, ready } = await draw();
-  await plus("Codex");
+  await openTab("codex");
   start.mockResolvedValue({ ok: false, error: "agent-not-ready" });
   ready.mockResolvedValue("signed-out");
   await type("Hey");
