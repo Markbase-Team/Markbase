@@ -67,7 +67,7 @@ describe("package.json build: the bundled CLI", () => {
     const { default: pkg } = await import("../package.json");
     expect(pkg.scripts.build).toContain("npm run build:cli");
     expect(pkg.scripts["build:cli"]).toBe("tsup --config tsup.cli.config.ts && cp cli/markbase build/cli/markbase");
-    expect(pkg.build.extraResources).toEqual([{ from: "build/cli", to: "cli" }]);
+    expect(pkg.build.extraResources).toContainEqual({ from: "build/cli", to: "cli" });
   });
 
   it("has a launcher that runs the CLI on the app's own binary as Node, and says it is the app's copy", async () => {
@@ -76,6 +76,19 @@ describe("package.json build: the bundled CLI", () => {
     const launcher = join(__dirname, "..", "cli", "markbase");
     expect(statSync(launcher).mode & 0o111).not.toBe(0);
     expect(readFileSync(launcher, "utf8")).toContain('MARKBASE_BUNDLED_CLI=1 ELECTRON_RUN_AS_NODE=1 exec "$dir/../../MacOS/Markbase" "$dir/cli.mjs" "$@"');
+  });
+});
+
+describe("package.json build: the agents' apps", () => {
+  it("are built with the app, for every agent, and packed where the app looks for them", async () => {
+    const { default: pkg } = await import("../package.json");
+    expect(pkg.scripts.build).toContain("npm run build:agents");
+    expect(pkg.build.extraResources).toContainEqual({ from: "build/agents", to: "agents" });
+    const { readFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const { CHAT_AGENTS, CHAT_AGENT_NAMES } = await import("@markbase/agent/core/agents");
+    const script = readFileSync(join(__dirname, "..", "scripts", "make-agents.mjs"), "utf8");
+    for (const agent of CHAT_AGENTS) expect(script).toContain(`${agent}: "${CHAT_AGENT_NAMES[agent]}"`);
   });
 });
 

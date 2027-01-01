@@ -148,7 +148,13 @@ import {
   CliExitedError,
   openClaudeSession,
   agentReadiness,
+  CHAT_AGENTS,
   INSTALLED_AGENTS,
+  canFence,
+  reachNote,
+  refusedIn,
+  type Permission,
+  type Permissions,
   isChatAgent,
   type AgentReadiness,
   type AgentSession,
@@ -165,6 +171,7 @@ import {
   failureIn,
 } from "@markbase/agent";
 import { keepChatFiles, type ChatFile } from "./chat-files";
+import { AgentPermissions, type KeptPermissions } from "./agent-permissions";
 import { ConversationCopies, type CopiesSetting } from "./conversation-copies";
 import { Marknet, type PanelChat } from "./marknet";
 import { CHAT_AGENT_NAMES } from "@markbase/agent/core/agents";
@@ -369,6 +376,8 @@ interface Settings {
   marknetId?: string;
   /** Whether what is said with the agents here is copied to a vault too, by account (conversation-copies.ts). None means no. */
   conversationCopies?: { [ownerId: string]: CopiesSetting };
+  /** What each agent may reach on this Mac beside the vaults (agent-permissions.ts). */
+  agentPermissions?: KeptPermissions;
 }
 
 interface CloudVault {
@@ -1693,6 +1702,59 @@ interface LiveChat extends PanelChat {
   cwd: string;
   /** The conversation it was told to resume, if any. */
   resumedFrom?: string;
+  /** What it was started with, which holds for as long as its process lives. */
+  permissions: Permissions;
+  /** Say something to the panel. */
+  tell(kind: "chunk" | "end", data: StreamChunk | { ok: boolean; error?: string }): void;
+  /** What it was refused and the person has been told of. */
+  refused: Set<Permission>;
+  /** It may do more now than its process was started with: the next message starts another. */
+  outdated?: boolean;
+}
+
+const agentPermissions = new AgentPermissions({
+  load: () => loadSettings().agentPermissions,
+  save: (kept) => saveSettings({ ...loadSettings(), agentPermissions: kept }),
+  vaults: () => myMounts().map((m) => m.dir),
+  settingsPath,
+  home: () => app.getPath("home"),
+  apps: () => (app.isPackaged ? join(process.resourcesPath, "agents") : join(app.getAppPath(), "build", "agents")),
+  log: logVault,
+});
+
+/** Every agent at work, a panel's or not, so that what is turned off stops. */
+const atWork = new Map<AgentSession, ChatAgent>();
+
+/**
+ * Turn one thing on or off for an agent. A process keeps what it was started
+ * with, so turning something off ends the agent's processes now; the
+ * conversation goes on with the next message.
+ */
+function setAgentPermission(agent: ChatAgent, permission: unknown, on: boolean): void {
+  if (!agentPermissions.set(agent, permission, on)) return;
+  logVault(`${agent}: ${String(permission)} turned ${on ? "on" : "off"}`);
+  for (const [sessionId, chat] of chats) {
+    if (chat.agent !== agent) continue;
+    if (on) {
+      chat.outdated = true;
+      continue;
+    }
+    if (chat.busy) {
+      chat.tell("chunk", { type: "notice", content: "Stopped, because you turned off one of its permissions.", level: "info" });
+      chat.tell("end", { ok: true });
+    }
+    chats.delete(sessionId);
+    closeChat(chat);
+  }
+  if (on) return;
+  for (const [session, whose] of atWork) if (whose === agent) session.close();
+  for (const [id, pty] of ptys) {
+    if (pty.agent !== agent) continue;
+    pty.kill();
+    ptys.delete(id);
+  }
+  // A ticket's run is handed to the next worker, which starts at once.
+  if (agent === "claude" && ticketWorker?.status().kind === "job") ticketWorker.stopRun();
 }
 
 const chats = new Map<string, LiveChat>();
@@ -1788,13 +1850,9 @@ async function setConversationCopies(on: boolean): Promise<{ ok: boolean; error?
 
 /** Forward everything a session says to the panel that owns it, until it ends. */
 function pumpChat(wc: WebContents, sessionId: string, chat: LiveChat): void {
-  const send = (
-    kind: "chunk" | "end",
-    data: StreamChunk | { ok: boolean; error?: string }
-  ): void => {
+  const send: LiveChat["tell"] = (kind, data) => {
     // Replaced or closed: what it still says is not of the panel's conversation now.
-    if (chats.get(sessionId) !== chat) return;
-    if (!wc.isDestroyed()) wc.send(`agent-chat:${kind}:${sessionId}`, data);
+    if (chats.get(sessionId) === chat) chat.tell(kind, data);
   };
 
   void (async () => {
@@ -1827,6 +1885,15 @@ function pumpChat(wc: WebContents, sessionId: string, chat: LiveChat): void {
         // An agent can begin a turn by itself. How much it has used can be said after one.
         if (event.chunk.type !== "usage" && event.chunk.type !== "session") chat.busy = true;
         send("chunk", event.chunk);
+        // macOS refused it something that is off: the person can turn it on from the panel.
+        if ("content" in event.chunk && /^(subagent_)?tool_(result|output)$/.test(event.chunk.type)) {
+          const refused = refusedIn(event.chunk.content, chat.permissions, app.getPath("home")).filter((p) => !chat.refused.has(p));
+          if (refused.length > 0) {
+            for (const p of refused) chat.refused.add(p);
+            logVault(`${chat.agent} was refused ${refused.join(", ")} (session ${sessionId})`);
+            send("chunk", { type: "refused", permissions: refused });
+          }
+        }
       }
       // The stream ended without a result: the session is over, so whatever turn
       // the panel thinks is running is not.
@@ -1855,6 +1922,19 @@ function pumpChat(wc: WebContents, sessionId: string, chat: LiveChat): void {
 
 /** Start an agent in a vault's folder, or go on with a conversation it had there. */
 async function openAgentSession(agent: ChatAgent, params: AgentSessionParams): Promise<AgentSession> {
+  const session = await startAgent(agent, { ...params, fence: agentPermissions.fence(agent, params.cwd) });
+  const held: AgentSession = {
+    ...session,
+    close: () => {
+      atWork.delete(held);
+      session.close();
+    },
+  };
+  atWork.set(held, agent);
+  return held;
+}
+
+async function startAgent(agent: ChatAgent, params: AgentSessionParams): Promise<AgentSession> {
   if (agent !== "claude") return INSTALLED_AGENTS[agent].open(params);
   noteClaudeRun(params.cwd);
   // Our own copy, never the user's PATH — see claude-bin.ts. `undefined` would
@@ -1886,7 +1966,8 @@ async function liveChat(
       !resume ||
       resume === existing.resumedFrom ||
       resume === existing.session.providerSessionId();
-    if (existing.agent === agent && sameVault && sameConversation) return existing;
+    if (existing.agent === agent && sameVault && sameConversation && !existing.outdated) return existing;
+    if (existing.agent === agent && sameVault) resume ??= existing.session.providerSessionId() ?? undefined;
     chats.delete(sessionId);
     closeChat(existing);
   }
@@ -1895,6 +1976,7 @@ async function liveChat(
   await marknet?.free(resume);
   // A new conversation has no id until the agent gives it one.
   let session: AgentSession | null = null;
+  const permissions = agentPermissions.of(agent);
   const joined = marknet?.join(agent, vaultId, () => session?.providerSessionId() ?? null) ?? null;
   try {
     session = await openAgentSession(agent, { cwd: dir, resume, ...(joined && { tools: joined.tools }) });
@@ -1908,6 +1990,11 @@ async function liveChat(
     session: opened,
     cwd: dir,
     resumedFrom: resume,
+    permissions,
+    refused: new Set(),
+    tell(kind, data) {
+      if (!wc.isDestroyed()) wc.send(`agent-chat:${kind}:${sessionId}`, data);
+    },
     busy: false,
     marknet: joined,
     wake(prompt) {
@@ -1977,11 +2064,12 @@ async function startAgentChat(
   const viewing = arg.docPath
     ? `The user is viewing \`${arg.docPath}\`. "this document", "the doc", "this page", and "the images" mean that file and the image assets it embeds — read it (and the assets/ files it references) as needed to answer. Anything they ask you to write, add, or revise in it belongs IN that file, edited with your file tools.`
     : `The user has no document open.`;
-  const announcement = arg.docPath ?? "";
+  const reach = canFence() ? reachNote(agentPermissions.of(agent)) : "";
+  const announcement = `${reach}\n${arg.docPath ?? ""}`;
   const preamble =
     announcedDoc.get(arg.sessionId) === announcement
       ? ""
-      : `${CONTEXT_MARK} Your working directory is a Markbase vault: every document in it is a markdown file on disk, and that is what a document IS here. ${viewing} A NEW document is a new \`.md\` file you write in this folder — alongside the others, in the subfolder the subject belongs in. Do not create documents anywhere else: not in Google Docs, not in Notion, not through an MCP document tool, unless the user names that service themselves. Deleting a file DOES delete its document — the folder is the vault — so treat removing one as you would any irreversible edit: say what you are about to delete and why, and let the user answer.\n\n`;
+      : `${CONTEXT_MARK} Your working directory is a Markbase vault: every document in it is a markdown file on disk, and that is what a document IS here. ${viewing} A NEW document is a new \`.md\` file you write in this folder — alongside the others, in the subfolder the subject belongs in. Do not create documents anywhere else: not in Google Docs, not in Notion, not through an MCP document tool, unless the user names that service themselves. Deleting a file DOES delete its document — the folder is the vault — so treat removing one as you would any irreversible edit: say what you are about to delete and why, and let the user answer.${reach && ` ${reach}`}\n\n`;
   announcedDoc.set(arg.sessionId, announcement);
   // Nothing tells the main process when a chat panel is gone for good, so drop
   // the oldest once there are more than a session could plausibly need. Re-set
@@ -2011,7 +2099,7 @@ async function startAgentChat(
 // agent, so the user's PATH resolves `claude`/`codex` — and bytes relay both ways
 // keyed by ptyId (`markbase:pty-data:<id>` / `-exit:<id>`).
 
-const ptys = new Map<string, IPty>();
+const ptys = new Map<string, IPty & { agent: ChatAgent }>();
 
 function agentTerminalBin(agentId: string): string | null {
   if (agentId === "claude-code") return "claude";
@@ -2032,14 +2120,19 @@ function startPty(arg: {
   if (!bin) return { ok: false, error: "not-a-terminal-agent" };
   const shell = process.env.SHELL || "/bin/zsh";
   try {
-    const p = spawnPty(shell, ["-l", "-c", `exec ${bin}`], {
+    const agent: ChatAgent = arg.agentId === "codex" ? "codex" : "claude";
+    const fence = agentPermissions.fence(agent, dir);
+    // macOS does not put one sandbox in another, so Codex leaves its own off in ours.
+    const start = ["-l", "-c", `exec ${bin}${fence && agent === "codex" ? " --sandbox danger-full-access" : ""}`];
+    const held = fence?.(shell, start) ?? { command: shell, args: start };
+    const p = spawnPty(held.command, held.args, {
       name: "xterm-color",
       cwd: dir,
       cols: arg.cols || 80,
       rows: arg.rows || 24,
       env: process.env as { [key: string]: string },
     });
-    ptys.set(arg.ptyId, p);
+    ptys.set(arg.ptyId, Object.assign(p, { agent }));
     if (arg.agentId === "claude-code") noteClaudeRun(dir);
     p.onData((data) => {
       BrowserWindow.getAllWindows()[0]?.webContents.send(
@@ -4065,6 +4158,17 @@ app.whenReady().then(async () => {
     return agentReadiness(arg.agent, app.getPath("home"));
   });
 
+  ipcMain.handle("agent-permissions:get", () => (canFence() ? Object.fromEntries(CHAT_AGENTS.map((a) => [a, [...agentPermissions.of(a)]])) : null));
+  ipcMain.handle("agent-permissions:set", (_e, arg: { agent: ChatAgent; permission: Permission; on: boolean }) => {
+    try {
+      if (!isChatAgent(arg.agent)) return { ok: false, error: "unknown-agent" };
+      setAgentPermission(arg.agent, arg.permission, arg.on === true);
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, error: e instanceof Error ? e.message : String(e) };
+    }
+  });
+
   ipcMain.handle("agent-chat:copies", () => copiesSetting()?.on === true);
   ipcMain.handle("agent-chat:set-copies", (_e, arg: { on: boolean }) =>
     setConversationCopies(arg.on === true).catch((e: unknown) => ({ ok: false, error: e instanceof Error ? e.message : String(e) }))
@@ -4125,6 +4229,8 @@ app.whenReady().then(async () => {
     // A repo scan looks only inside this account's mounted folders. Nothing
     // else on the machine is Markbase's to read.
     mountedDirs: () => myMounts().map((v) => v.dir),
+    // A ticket's Claude is held to what the one in the panel is.
+    fence: (cwd) => agentPermissions.fence("claude", cwd),
     log: logVault,
   });
 

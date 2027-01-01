@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AssistantRuntimeProvider, useExternalStoreRuntime, type AppendMessage, type ThreadComposerRuntime } from "@assistant-ui/react";
-import { Clock3, History, Loader2, SquarePen, TextSelect, X, type LucideIcon } from "lucide-react";
+import { Clock3, History, Loader2, Shield, SquarePen, TextSelect, X, type LucideIcon } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -13,6 +13,7 @@ import {
 } from "@markbase/ui/dropdown-menu";
 import type { ChatSessionMeta, ChatTurn as Turn, UsageInfo } from "@markbase/agent";
 import { CHAT_AGENT_NAMES, type ChatAgent } from "@markbase/agent/core/agents";
+import type { Permission } from "@markbase/agent/core/permissions";
 import { applyChunk } from "@markbase/agent/core/turns";
 import { toast } from "sonner";
 import { cn } from "@markbase/ui/utils";
@@ -21,6 +22,7 @@ import { AgentComposer, AgentThread, AnsweringAgent, composerButtonCls as iconBt
 import { fileAdapter, filesOf } from "./agent-files";
 import { chatAgentIcon } from "./agent-launcher";
 import { AgentNotReady } from "./agent-not-ready";
+import { AgentAsks, AgentPermissionsDialog, allowedMessage } from "./agent-permissions";
 import { AgentTasks } from "./agent-tasks";
 import { goToAgent, noteAgentTab, selectAgentTab, setTabAgent, tabWithSession, useTabAgent } from "./agent-tabs";
 import { useAgentReadiness } from "./chat-agent";
@@ -138,7 +140,18 @@ export function AgentChatDock({
   const [turns, setTurns] = useState<Turn[]>([]);
   // Which conversation is shown, counted: another one starts at its own end.
   const [conversation, setConversation] = useState(0);
-  const showAnother = useCallback(() => setConversation((n) => n + 1), []);
+  // What the agent was refused here and the person has not answered, what they
+  // allowed since it last was told, and what they want kept off without being asked again.
+  const [asks, setAsks] = useState<Permission[]>([]);
+  const [allowed, setAllowed] = useState<Permission[]>([]);
+  const keptOff = useRef(new Set<Permission>());
+  const [permissionsOpen, setPermissionsOpen] = useState(false);
+  const showAnother = useCallback(() => {
+    setConversation((n) => n + 1);
+    setAsks([]);
+    setAllowed([]);
+    keptOff.current.clear();
+  }, []);
   // The editor selection is offered as a composer chip until the user removes it
   // or sends with it attached; `dismissedQuote` remembers which selection was
   // dropped so a NEW selection reappears while the dismissed one stays hidden.
@@ -221,6 +234,11 @@ export function AgentChatDock({
           // First provider id becomes our stable record id (Claudian-style split).
           if (!recordIdRef.current) recordIdRef.current = chunk.sessionId;
         }
+        return;
+      }
+      if (chunk.type === "refused") {
+        const fresh = chunk.permissions.filter((p) => !keptOff.current.has(p));
+        setAsks((prev) => [...prev, ...fresh.filter((p) => !prev.includes(p))]);
         return;
       }
       if (firstRunRef.current) firstDocumentChunk(chunk);
@@ -500,6 +518,15 @@ export function AgentChatDock({
     })();
   }, [running, nobody, queue, sendMessage]);
 
+  // Everything is answered and the agent is free: it goes on with what it may do now.
+  useEffect(() => {
+    if (running || nobody || queue.length > 0 || asks.length > 0 || allowed.length === 0) return;
+    void (async () => {
+      setAllowed([]);
+      await sendMessage(allowedMessage(allowed));
+    })();
+  }, [running, nobody, queue, asks, allowed, sendMessage]);
+
   const stop = useCallback(() => {
     agent?.chat.cancel(sessionId);
     runningRef.current = false;
@@ -555,7 +582,7 @@ export function AgentChatDock({
   const firstDone = useFirstDocument((d) => d?.vaultId === vaultId && d.tabId === tabId && d.docId !== null && d.answered) && !running && !fatal;
   /** There is no next request to Markbase's own agent. */
   const closed = running ? null : (allowance?.closed ?? null);
-  const asks = firstDone ? turns.filter((t) => t.role === "user").length : 0;
+  const asked = firstDone ? turns.filter((t) => t.role === "user").length : 0;
 
   const unqueue = (id: string) => setQueue((q) => q.filter((m) => m.id !== id));
   const composerRef = useRef<ThreadComposerRuntime | null>(null);
@@ -617,6 +644,17 @@ export function AgentChatDock({
           {usage.percentage}% ctx
         </span>
       )}
+      {agent?.permissions && (
+        <button
+          type="button"
+          onClick={() => setPermissionsOpen(true)}
+          aria-label={`${talkingToName}’s permissions`}
+          title={`${talkingToName}’s permissions`}
+          className={cn(iconBtnCls, "-mr-1.5 [-webkit-app-region:no-drag]")}
+        >
+          <Shield className="size-4" />
+        </button>
+      )}
       <AgentTasks copies={agent?.copies} onOpenFile={onOpenFile} className={cn(iconBtnCls, "-mr-1.5 [-webkit-app-region:no-drag]")} />
     </>
   );
@@ -665,8 +703,21 @@ export function AgentChatDock({
               Try again
             </Button>
           )}
-          {asks === 1 && !closed && <FirstChanges onPick={(change) => void sendMessage(change)} />}
-          {asks > 1 && !closed && <OtherAgents allowance={allowance} />}
+          {asked === 1 && !closed && <FirstChanges onPick={(change) => void sendMessage(change)} />}
+          {asked > 1 && !closed && <OtherAgents allowance={allowance} />}
+          {agent?.permissions && asks.length > 0 && (
+            <AgentAsks
+              port={agent.permissions}
+              agent={talkingTo}
+              asks={asks}
+              onAnswer={(permission, yes) => {
+                setAsks((prev) => prev.filter((p) => p !== permission));
+                if (yes) setAllowed((prev) => [...prev, permission]);
+                else keptOff.current.add(permission);
+              }}
+              onOpenPermissions={() => setPermissionsOpen(true)}
+            />
+          )}
           {agent && notReady && talkingTo !== "claude" && (
             <AgentNotReady agent={talkingTo} readiness={notReady} onOpen={() => void agent.open(talkingTo, vaultId)} />
           )}
@@ -742,6 +793,7 @@ export function AgentChatDock({
           )}
         </div>
       </FileDrop>
+      {agent?.permissions && <AgentPermissionsDialog port={agent.permissions} agent={talkingTo} open={permissionsOpen} onOpenChange={setPermissionsOpen} />}
       </AnsweringAgent.Provider>
     </AssistantRuntimeProvider>
   );

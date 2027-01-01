@@ -14,6 +14,7 @@
 // a fact the loop notices, not an event it has to be told about — though
 // `poke` lets the host say "now" rather than wait a tick.
 
+import type { Fence } from "@markbase/agent";
 import { runTicketWorker, RUNNER_VERSION, type WorkerState } from "@markbase/local/runner";
 
 export interface TicketWorkerDeps {
@@ -29,6 +30,8 @@ export interface TicketWorkerDeps {
   claudeBin: () => string | null;
   /** The folders a repo scan may look in: this account's mounted vaults. */
   mountedDirs: () => string[];
+  /** Holds the Claude of a ticket, working in `cwd`, to what the person allowed it. */
+  fence?: (cwd: string) => Fence | undefined;
   log: (message: string) => void;
   /** How long to wait before looking again — for a key, or after a failure. */
   retryMs?: number;
@@ -117,6 +120,7 @@ export function startTicketWorkerHost(deps: TicketWorkerDeps): TicketWorkerHost 
           // Not installed from npm; `markbase update` is not our upgrade path.
           checkForUpdates: false,
           discoverWithin: deps.mountedDirs,
+          fence: deps.fence,
           signal: attempt.signal,
           log: (m) => deps.log(`[tickets] ${m}`),
           onState: (s: WorkerState) => {

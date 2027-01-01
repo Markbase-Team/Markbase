@@ -455,6 +455,13 @@ const agent: AgentBridge = {
   installed: {
     readiness: (agent) => ipcRenderer.invoke("agent-chat:readiness", { agent }),
   },
+  // What each may reach on this Mac. Only macOS can hold them to it.
+  ...(process.platform === "darwin" && {
+    permissions: {
+      get: () => ipcRenderer.invoke("agent-permissions:get"),
+      set: (agent, permission, on) => ipcRenderer.invoke("agent-permissions:set", { agent, permission, on }),
+    },
+  }),
   // Whether what is said with them is copied to a vault.
   copies: {
     on: () => ipcRenderer.invoke("agent-chat:copies"),

@@ -12,7 +12,7 @@ import {
   type VaultLockInfo,
 } from "../vault/vault-lock";
 import type { TicketCcPatch } from "@markbase/shared/tickets";
-import { buildChatPrompt, buildPrompt, startClaudeCodeSession } from "../claude-code";
+import { buildChatPrompt, buildPrompt, startClaudeCodeSession, type ClaudeFence } from "../claude-code";
 import { discoverClaude, sessionExists } from "./discover-repos";
 // Same /api/v1/me the owner lookup used, but it keeps the connection too — see
 // resolveIdentity.
@@ -86,6 +86,8 @@ export interface RunTicketWorkerOptions {
    * have installed Claude Code.
    */
   claudeBin?: string;
+  /** What a run in `cwd` is started through, when the host holds Claude to what the person allowed it. */
+  fence?: ClaudeFence;
   /**
    * How the host stops the worker. Abort it and the loop returns: the idle
    * sleep ends, no further job is claimed, and a job in flight has its Claude
@@ -140,6 +142,8 @@ interface Ctx {
   connectionId: string | null;
   /** See RunTicketWorkerOptions.claudeBin. */
   claudeBin: string | undefined;
+  /** See RunTicketWorkerOptions.fence. */
+  fence: RunTicketWorkerOptions["fence"];
   /** See RunTicketWorkerOptions.signal — this run's, which the lock can also end. */
   signal: AbortSignal | undefined;
 }
@@ -362,6 +366,7 @@ async function runDispatch(job: Job, ctx: Ctx): Promise<{ canceled: boolean }> {
   return new Promise<{ canceled: boolean }>((resolve) => {
     const session = startClaudeCodeSession({
       claudeBin: ctx.claudeBin,
+      fence: ctx.fence,
       cwd,
       sessionId,
       resume,
@@ -442,6 +447,7 @@ async function runChat(job: Job, ctx: Ctx): Promise<{ canceled: boolean }> {
   return new Promise<{ canceled: boolean }>((resolve) => {
     const session = startClaudeCodeSession({
       claudeBin: ctx.claudeBin,
+      fence: ctx.fence,
       cwd,
       sessionId: ticket.cc_session_id ?? undefined,
       resume: true,
@@ -622,6 +628,7 @@ async function runSpawn(ctx: Ctx, claimed: ClaimedSpawnRequest): Promise<void> {
     }
     startClaudeCodeSession({
       claudeBin: ctx.claudeBin,
+      fence: ctx.fence,
       cwd: project.local_path,
       prompt: req.prompt,
       sessionId,
@@ -656,6 +663,7 @@ async function runMessage(ctx: Ctx, claimed: ClaimedMessageRequest): Promise<voi
     const cwd = session.context?.repo_cwd || homedir();
     startClaudeCodeSession({
       claudeBin: ctx.claudeBin,
+      fence: ctx.fence,
       cwd,
       prompt: req.prompt,
       sessionId: session.external_session_id,
@@ -835,6 +843,7 @@ async function claimLoop(
     // still claims work.
     connectionId: null,
     claudeBin: opts.claudeBin,
+    fence: opts.fence,
     signal,
   };
   // Ten seconds, not three. Every idle tick is one API request, and on a

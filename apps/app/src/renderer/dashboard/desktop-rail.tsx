@@ -12,6 +12,7 @@ import {
 } from "@markbase/ui/dropdown-menu";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@markbase/ui/sidebar";
 import type { AgentsBridge, ClaudeBridge, DefaultOpenerBridge, InstanceBridge } from "../../preload";
+import type { AgentPermissionsPort } from "@markbase/docs/ui/ports";
 import { SettingsDialog } from "./settings-dialog";
 
 // This shell's main sidebar: the shared AppRail with what only the desktop app
@@ -40,6 +41,7 @@ export function DesktopRail({
   instance,
   agents,
   claude,
+  permissions,
   defaultOpener,
   openExternal,
   onOpenSettings,
@@ -54,6 +56,7 @@ export function DesktopRail({
   agents: AgentsBridge;
   /** Who is signed in to Claude, and signing in and out of it. */
   claude: ClaudeBridge;
+  permissions?: AgentPermissionsPort;
   /** Opening .md files with this app. */
   defaultOpener: DefaultOpenerBridge;
   openExternal: (url: string) => void;
@@ -141,6 +144,7 @@ export function DesktopRail({
         instance={instance}
         agents={agents}
         claude={claude}
+        permissions={permissions}
         defaultOpener={defaultOpener}
         openExternal={openExternal}
         signOut={signOut}

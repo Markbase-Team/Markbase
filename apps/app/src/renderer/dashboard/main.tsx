@@ -189,6 +189,7 @@ function App() {
         agents={bridge.agents}
         defaultOpener={bridge.defaultOpener}
         claude={bridge.claude}
+        permissions={bridge.agent.permissions}
         openExternal={bridge.openExternal}
         onOpenSettings={bridge.onOpenSettings}
       />

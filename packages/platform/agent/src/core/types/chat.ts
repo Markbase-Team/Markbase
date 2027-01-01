@@ -1,4 +1,5 @@
 import type { SDKToolUseResult } from './diff';
+import type { Permission } from '../permissions';
 import type { ProviderId } from './provider';
 import type { SubagentMode, ToolCallInfo } from './tools';
 
@@ -154,6 +155,8 @@ export type StreamChunk =
     }
   | { type: 'notice'; content: string; level?: 'info' | 'warning' }
   | { type: 'done' }
+  /** A step was refused these, which the person has turned off for this agent. */
+  | { type: 'refused'; permissions: Permission[] }
   /** The conversation this is in, from an agent that does not report its usage. */
   | { type: 'session'; sessionId: string }
   | { type: 'usage'; usage: UsageInfo; sessionId?: string | null }

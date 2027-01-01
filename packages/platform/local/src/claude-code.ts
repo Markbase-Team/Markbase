@@ -227,6 +227,9 @@ export function buildPrompt(
   );
 }
 
+/** The program to start instead of Claude itself, which starts it held to limits; undefined for none. */
+export type ClaudeFence = (cwd: string) => ((command: string, args: readonly string[]) => { command: string; args: string[] }) | undefined;
+
 // Start a headless Claude Code session in `cwd` (the project's local repo) via
 // the CLI's direct/print channel — an in-process subprocess, no chat app.
 // Returns immediately. Pass a `sessionId` to know it up front (so callers can
@@ -246,6 +249,7 @@ export function startClaudeCodeSession(opts: {
    * that path (see apps/app/src/claude-bin.ts).
    */
   claudeBin?: string;
+  fence?: ClaudeFence;
   /** Project MCP config as a JSON string. Used with --strict-mcp-config so the
    *  run uses ONLY these servers (not the worker's global MCP setup). */
   mcpConfig?: string;
@@ -279,7 +283,9 @@ export function startClaudeCodeSession(opts: {
 
   let child;
   try {
-    child = spawn(opts.claudeBin ?? "claude", args, {
+    const bin = opts.claudeBin ?? "claude";
+    const held = opts.fence?.(opts.cwd)?.(bin, args) ?? { command: bin, args };
+    child = spawn(held.command, held.args, {
       cwd: opts.cwd,
       env: { ...process.env, ...(opts.extraEnv ?? {}) },
       stdio: ["ignore", "pipe", "pipe"],

@@ -3,6 +3,7 @@
 import { createContext, useContext, type ReactNode } from "react";
 import { HOSTED_AGENT_NAME, type HostedAllowance } from "@markbase/shared/docs";
 import type { FileFacts, Look } from "@markbase/agent/core/files";
+import type { Permission } from "@markbase/agent/core/permissions";
 import type { AgentReadiness, ChatAgent, ChatSessionMeta, ChatTurn, InstalledAgent, StreamChunk } from "@markbase/agent";
 
 // What the documents surface needs from the machine it is running on.
@@ -254,6 +255,14 @@ export interface InstalledAgentsPort {
   readiness(agent: InstalledAgent): Promise<AgentReadiness>;
 }
 
+/** What each agent may reach on this computer beside the vaults (@markbase/agent/core/permissions). */
+export interface AgentPermissionsPort {
+  /** What is on, by agent; null where nothing can hold them to it. */
+  get(): Promise<Record<ChatAgent, Permission[]> | null>;
+  /** Turning something off stops what the agent is doing. */
+  set(agent: ChatAgent, permission: Permission, on: boolean): Promise<Outcome>;
+}
+
 /** Whether what the person says with the agents on this computer is also kept in a vault of theirs. Off until they turn it on. */
 export interface ConversationCopiesPort {
   on(): Promise<boolean>;
@@ -307,6 +316,8 @@ export interface AgentPort {
   sessions: AgentSessionsPort;
   /** Set where Codex and Grok can run too. Ask with `useTabAgent` (agent-tabs.ts). */
   installed?: InstalledAgentsPort;
+  /** Set on a Mac, which holds them to it. */
+  permissions?: AgentPermissionsPort;
   /** Absent in a desktop app from before it could. */
   copies?: ConversationCopiesPort;
 }
