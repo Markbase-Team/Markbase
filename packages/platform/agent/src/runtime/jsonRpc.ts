@@ -4,6 +4,7 @@
 import { createInterface } from "node:readline";
 import type { Readable, Writable } from "node:stream";
 import type { ChildExit } from "../providers/claude/runtime/cliExitWatch";
+import { list, obj, str, type Json } from "../utils/json";
 
 /** The part of a child process this needs, so that a test can stand in for one. */
 export interface RpcProcess {
@@ -21,12 +22,7 @@ export interface RpcMessage {
   error?: { code?: number; message?: string; data?: unknown };
 }
 
-/** What came over the wire, not checked: read it with the helpers below. */
-export type Json = Record<string, unknown>;
-
-export const obj = (v: unknown): Json => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Json) : {});
-export const list = (v: unknown): Json[] => (Array.isArray(v) ? v.map(obj) : []);
-export const str = (v: unknown): string => (typeof v === "string" ? v : "");
+export { list, obj, str, type Json };
 
 /** The agent answered a request with an error. */
 export class RpcError extends Error {}

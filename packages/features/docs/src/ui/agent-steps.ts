@@ -37,6 +37,9 @@ const KINDS: Record<string, StepKind> = {
   docs_searchDocs: "search",
   docs_listDocs: "search",
   [`mcp__${TOOL_SERVER_NAME}__send`]: "agent",
+  // The person's conversations with every agent on this computer.
+  sessions_find: "search",
+  sessions_read: "read",
 };
 
 /** The two halves of `mcp__server__tool`, or null for a tool of the agent's own. */
@@ -79,7 +82,7 @@ function phrase(step: AgentStep): { doing: string; did: string; what: string } {
   const what = file ? fileTitle(file) : words(input, "title");
   switch (stepKind(name)) {
     case "read":
-      return { doing: "Reading", did: "Read", what: what ?? "a document" };
+      return { doing: "Reading", did: "Read", what: what ?? (name.endsWith("sessions_read") ? "an earlier conversation" : "a document") };
     case "edit":
       return { doing: "Editing", did: "Edited", what: what ?? "a document" };
     case "write":
@@ -88,7 +91,7 @@ function phrase(step: AgentStep): { doing: string; did: string; what: string } {
       const query = words(input, "pattern", "query", "q");
       return query && query !== "*"
         ? { doing: "Looking for", did: "Looked for", what: `“${query}”` }
-        : { doing: "Looking through", did: "Looked through", what: "the files" };
+        : { doing: "Looking through", did: "Looked through", what: name.endsWith("sessions_find") ? "earlier conversations" : "the files" };
     }
     case "web": {
       const url = words(input, "url");

@@ -2,7 +2,7 @@ import { NetworkClient, RouterError, type ClientOptions } from "../client";
 import { newsPrompt, taskPrompt } from "../prompts";
 import type { TaskView } from "../router";
 import { isOver, type Answer, type ClosingNote } from "../tasks";
-import type { ToolCaller } from "../tools";
+import type { ToolCaller, ToolHooks } from "../tools";
 import { ToolServer, type ToolAccess } from "./tool-server";
 
 // The connector runs on the computer where the agents are. It asks the router
@@ -59,6 +59,8 @@ export interface ConnectorOptions extends ClientOptions {
   /** The agents it can start. */
   agents: readonly string[];
   host: AgentHost;
+  /** Tools of your own that the agents get beside these. */
+  own?: ToolHooks["own"];
   log?: (message: string) => void;
   /** Something about the tasks changed here. */
   onChange?: () => void;
@@ -108,6 +110,7 @@ export class Connector {
     this.tools = new ToolServer({
       connector: options.id,
       client: this.client,
+      own: options.own,
       agents: async () => (this.known.length > 0 ? this.known : this.learn()),
       sent: (caller, task) => {
         if (caller.doing) this.jobs.get(caller.doing)?.waitsFor.add(task);

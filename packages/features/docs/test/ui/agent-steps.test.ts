@@ -62,3 +62,10 @@ it("says which agent was asked over Marknet", () => {
   expect(stepsLine([send])).toBe("Asked another agent");
   expect(stepsLine([{ ...send, state: "running" }])).toBe("Asking Codex");
 });
+
+it("says that an earlier conversation was looked for and read", () => {
+  const tool = (name: string, input = {}) => step(`mcp__${TOOL_SERVER_NAME}__${name}`, input);
+  expect(said(tool("sessions_find", { query: "launch" }))).toBe("Looked for “launch”");
+  expect(said(tool("sessions_find"))).toBe("Looked through earlier conversations");
+  expect(said(tool("sessions_read", { session: "1" }))).toBe("Read an earlier conversation");
+});

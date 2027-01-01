@@ -1,6 +1,7 @@
 import { failureIn, type AgentSession, type ChatAgent, type SessionTools, type StreamChunk } from "@markbase/agent";
 import { CHAT_AGENT_NAMES, CHAT_AGENTS, isChatAgent } from "@markbase/agent/core/agents";
 import { addressesIn } from "@markbase/shared/docs/markdown-rules";
+import { callSessionTool, sessionToolList } from "@markbase/agent/sessions/session-tools";
 import { documentIdFromUrl, documentUrl } from "@markbase/shared/document-url";
 import { Connector, type Conversation, type Delivery, type RunRequest, type RunResult } from "marknet/node/connector";
 
@@ -87,6 +88,7 @@ export class Marknet {
       },
       id: options.id,
       agents: CHAT_AGENTS,
+      own: { tools: sessionToolList(), call: callSessionTool },
       host: { run: (r) => this.run({ ...r, prompt: withFiles(r.prompt, options) }), deliver: (d) => this.deliver({ ...d, prompt: withFiles(d.prompt, options) }) },
       log: (m) => options.log(`[marknet] ${m}`),
     });

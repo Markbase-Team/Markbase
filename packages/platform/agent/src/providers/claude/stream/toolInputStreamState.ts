@@ -1,3 +1,5 @@
+import { obj } from '../../../utils/json';
+
 type JsonTokenType = 'brace' | 'bracket' | 'separator' | 'delimiter' | 'string' | 'number' | 'name';
 
 type JsonToken = {
@@ -39,14 +41,6 @@ const SHOWN_UNFINISHED = 'content';
 /** A half-written file is reported again once it has grown this much, so a long one is not sent whole for every word. */
 const MIN_GROWTH = 24;
 const MIN_GROWTH_SHARE = 0.01;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === 'object' && !Array.isArray(value);
-}
-
-function normalizeToolInput(value: unknown): Record<string, unknown> {
-  return isRecord(value) ? value : {};
-}
 
 function getContentBlockKey(parentToolUseId: string | null, index: number): string {
   return `${parentToolUseId ?? MAIN_AGENT_STREAM}:${index}`;
@@ -281,7 +275,7 @@ function parsePartialToolInput(input: string): Record<string, unknown> | null {
 
   try {
     const repairedJson = renderJson(closeOpenContainers(stripIncompleteTail(tokens)));
-    return normalizeToolInput(JSON.parse(repairedJson));
+    return obj(JSON.parse(repairedJson));
   } catch {
     return null;
   }
