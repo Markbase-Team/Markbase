@@ -4,13 +4,13 @@ import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import type { AgentReadiness, ChatSessionMeta, StreamChunk } from "@markbase/agent";
 import type { AgentPort } from "../../src/ui/ports";
 import { clearCurrentSession, getCurrentSession } from "../../src/ui/agent-session-store";
-import { chooseChatAgent } from "../../src/ui/chat-agent";
+import { goToAgent, resetAgentTabs } from "../../src/ui/agent-tabs";
 
-// Choosing who the agent panel talks to: Claude, Codex or Grok.
+// The tabs of the agent panel: conversations with Claude, Codex and Grok, side by side.
 
 let agent: AgentPort;
-vi.mock("../../src/ui/ports", () => ({ localAgent: (a: AgentPort) => a, useDocsPorts: () => ({ agent, links: { openExternal: () => {} } }) }));
-const { AgentChatDock } = await import("../../src/ui/agent-chat-dock");
+vi.mock("../../src/ui/ports", () => ({ localAgent: (a: AgentPort) => (a.hosted ? null : a), useDocsPorts: () => ({ agent, links: { openExternal: () => {} } }) }));
+const { AgentTabsPanel } = await import("../../src/ui/agent-tabs-panel");
 
 beforeAll(() => {
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
@@ -19,12 +19,14 @@ beforeAll(() => {
 afterEach(() => {
   cleanup();
   clearCurrentSession("v1");
-  chooseChatAgent("claude", "v1");
+  resetAgentTabs();
+  localStorage.clear();
 });
 
-async function draw({ readiness = "ready" as AgentReadiness, past = [] as ChatSessionMeta[] } = {}) {
-  let hear: (c: StreamChunk) => void = () => {};
-  let finish: (r: { ok: boolean; error?: string }) => void = () => {};
+async function draw({ readiness = "ready" as AgentReadiness, past = [] as ChatSessionMeta[], only = false, hosted = false } = {}) {
+  // Each tab's, in the order they were opened.
+  const hear: ((c: StreamChunk) => void)[] = [];
+  const finish: ((r: { ok: boolean; error?: string }) => void)[] = [];
   const port = {
     start: vi.fn(async (_id: string, _p: { message: string; agent?: string; resume?: string }) => ({ ok: true }) as { ok: boolean; error?: string }),
     close: vi.fn(),
@@ -36,66 +38,108 @@ async function draw({ readiness = "ready" as AgentReadiness, past = [] as ChatSe
   agent = {
     signIn: { status: async () => ({ loggedIn: true }), onEvent: () => () => {} },
     open: port.open,
-    chat: { start: port.start, cancel() {}, close: port.close, onChunk: (_: string, cb: typeof hear) => ((hear = cb), () => {}), onEnd: (_: string, cb: typeof finish) => ((finish = cb), () => {}) },
+    chat: { start: port.start, cancel() {}, close: port.close, onChunk: (_: string, cb: (typeof hear)[0]) => (hear.push(cb), () => {}), onEnd: (_: string, cb: (typeof finish)[0]) => (finish.push(cb), () => {}) },
     sessions: { list: async () => past, get: async () => null, save: port.save, transcript: port.transcript },
-    installed: { readiness: port.ready },
+    ...(!only && !hosted && { installed: { readiness: port.ready } }),
+    ...(hosted && { hosted: { current: () => null, onChange: () => () => {}, read: async () => {} } }),
   } as unknown as AgentPort;
-  render(<AgentChatDock vaultId="v1" agentName="Claude Code" />);
+  render(<AgentTabsPanel vaultId="v1" agentName="Claude Code" />);
   await act(async () => {});
   return {
     ...port,
-    say: (...cs: StreamChunk[]) => act(async () => cs.forEach((c) => hear(c))),
-    end: () => act(async () => finish({ ok: true })),
+    say: (tab: number, ...cs: StreamChunk[]) => act(async () => cs.forEach((c) => hear[tab](c))),
+    end: (tab: number) => act(async () => finish[tab]({ ok: true })),
     asked: () => port.start.mock.calls.map(([, p]) => [p.agent, p.message, p.resume]),
   };
 }
-const box = () => screen.getByRole("textbox") as HTMLTextAreaElement;
+/** The tabs in order, the one shown with a star. */
+const tabs = () => screen.getAllByRole("tab").map((t) => `${t.getAttribute("aria-label")}${t.getAttribute("aria-selected") === "true" ? "*" : ""}`);
+/** What is shown. The others are there, out of sight by a class jsdom has no styles for. */
+const panel = () => within(screen.getAllByRole("tabpanel").find((p) => !p.classList.contains("invisible"))!);
+const box = () => panel().getByRole("textbox") as HTMLTextAreaElement;
 async function type(text: string) {
   fireEvent.change(box(), { target: { value: text } });
   await act(async () => void fireEvent.keyDown(box(), { key: "Enter" }));
 }
 async function openMenu(button: string) {
-  const trigger = screen.getByRole("button", { name: button });
+  const trigger = screen.getAllByRole("button", { name: button }).at(-1)!;
   trigger.focus();
   fireEvent.keyDown(trigger, { key: "Enter" });
   return within(await screen.findByRole("menu"));
 }
-async function pick(from: string, to: string) {
-  const menu = await openMenu(`Agent: ${from}`);
-  await act(async () => void fireEvent.click(menu.getByText(to)));
+async function plus(agent: string) {
+  const menu = await openMenu("New agent tab");
+  await act(async () => void fireEvent.click(menu.getByText(agent)));
 }
 
-it("another agent starts a conversation of its own, and is there the next time", async () => {
-  const { asked, say, end, close, save } = await draw();
-  await type("Hi Claude");
-  await say({ type: "session", sessionId: "c1" }, { type: "text", content: "Hello from Claude" });
-  expect((screen.getByRole("button", { name: "Agent: Claude" }) as HTMLButtonElement).disabled).toBe(true);
-  await end();
-  await pick("Claude", "Codex");
-  expect(screen.queryByText("Hello from Claude")).toBeNull();
-  expect(close).toHaveBeenCalledTimes(1);
-  expect(box().placeholder).toBe("Message Codex");
-  await type("Hi Codex");
-  await say({ type: "session", sessionId: "x1" });
-  await end();
-  expect(asked()).toEqual([["claude", "Hi Claude", undefined], ["codex", "Hi Codex", undefined]]);
-  expect(save.mock.lastCall).toMatchObject(["v1", { agent: "codex", sessionId: "x1" }]);
-  cleanup();
-  await draw();
-  expect(screen.getByRole("button", { name: "Agent: Codex" })).toBeTruthy();
+it("Grok asked for while Claude works opens beside it at once, and both go on", async () => {
+  const { asked, say, end, close } = await draw();
+  await type("Plan the launch");
+  await say(0, { type: "session", sessionId: "c1" });
+  act(() => goToAgent("v1", "grok", true));
+  expect(tabs()).toEqual(["Claude: Plan the launch (working)", "Grok*"]);
+  expect(box().placeholder).toBe("Message Grok");
+  await type("Hi Grok");
+  expect(asked()).toEqual([["claude", "Plan the launch", undefined], ["grok", "Hi Grok", undefined]]);
+  await say(0, { type: "text", content: "Claude's answer" });
+  await end(0);
+  expect(close).not.toHaveBeenCalled();
+  expect(tabs()).toEqual(["Claude: Plan the launch", "Grok: Hi Grok (working)*"]);
+  fireEvent.click(screen.getByRole("tab", { name: "Claude: Plan the launch" }));
+  expect(panel().getByText("Claude's answer")).toBeTruthy();
+  await type("And then?");
+  expect(asked().at(-1)).toEqual(["claude", "And then?", "c1"]);
 });
 
-it("chosen from the menu above a document during a run, it waits for the run to end, and what was queued goes to it", async () => {
-  const { asked, say, end } = await draw();
+it("asked for by name, an agent's own tab is shown, and another opens only when it is already in front", async () => {
+  await draw();
+  act(() => goToAgent("v1", "codex", true));
+  act(() => goToAgent("v1", "claude", true));
+  expect(tabs()).toEqual(["Claude*", "Codex"]);
+  act(() => goToAgent("v1", "claude", false));
+  expect(tabs()).toEqual(["Claude*", "Codex"]);
+  act(() => goToAgent("v1", "claude", true));
+  expect(tabs()).toEqual(["Claude", "Codex", "Claude*"]);
+});
+
+it("+ opens another with the agent picked, closing one ends its process, and the last cannot be closed", async () => {
+  const { close } = await draw();
+  await plus("Codex");
+  await plus("Codex");
+  expect(tabs()).toEqual(["Claude", "Codex", "Codex*"]);
+  fireEvent.click(screen.getAllByRole("button", { name: "Close Codex" })[1]);
+  expect(tabs()).toEqual(["Claude", "Codex*"]);
+  expect(close).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole("button", { name: "Close Claude" }));
+  expect(tabs()).toEqual(["Codex*"]);
+  expect(screen.queryByRole("button", { name: /^Close/ })).toBeNull();
+});
+
+it("the tabs and their conversations are there when the panel is opened again", async () => {
+  const { say, end } = await draw();
   await type("One");
-  await say({ type: "session", sessionId: "c1" });
+  await say(0, { type: "session", sessionId: "c1" });
+  await end(0);
+  await plus("Grok");
   await type("Two");
-  await act(async () => chooseChatAgent("grok", "v1"));
-  expect(screen.getByRole("button", { name: "Agent: Claude" })).toBeTruthy();
-  await end();
-  expect(asked()).toEqual([["claude", "One", undefined], ["grok", "Two", undefined]]);
-  expect(screen.getByRole("button", { name: "Agent: Grok" })).toBeTruthy();
-  expect(screen.queryByText("One")).toBeNull();
+  cleanup();
+  const again = await draw();
+  // Grok's was cut short before it had a session to come back to.
+  expect(tabs()).toEqual(["Claude: One", "Grok*"]);
+  expect(again.transcript).toHaveBeenCalledWith("v1", "c1", "claude");
+});
+
+it("where only Claude runs, + opens another Claude", async () => {
+  await draw({ only: true });
+  fireEvent.click(screen.getByRole("button", { name: "New agent tab" }));
+  expect(tabs()).toEqual(["Claude", "Claude*"]);
+});
+
+it("Markbase's own, which answers one at a time, has no tabs", async () => {
+  await draw({ hosted: true });
+  expect(screen.queryByRole("tab")).toBeNull();
+  expect(screen.queryByRole("button", { name: "New agent tab" })).toBeNull();
+  expect(screen.getByText("Claude Code")).toBeTruthy();
 });
 
 it("a past conversation opens with the agent it was with", async () => {
@@ -109,9 +153,22 @@ it("a past conversation opens with the agent it was with", async () => {
   expect(asked()).toEqual([["grok", "And now?", "g1"]]);
 });
 
+it("a past conversation that a tab has open is shown there, not opened twice", async () => {
+  const meta: ChatSessionMeta = { id: "r", agent: "claude", sessionId: "c1", vaultId: "v1", docIds: [], title: "One", createdAt: "2026-12-30T00:00:00Z", updatedAt: "2026-12-30T00:00:00Z", preview: "" };
+  const { say, end, transcript } = await draw({ past: [meta] });
+  await type("One");
+  await say(0, { type: "session", sessionId: "c1" });
+  await end(0);
+  await plus("Grok");
+  const menu = await openMenu("Chat history");
+  await act(async () => void fireEvent.click(await menu.findByText("One")));
+  expect(tabs()).toEqual(["Claude: One*", "Grok"]);
+  expect(transcript).not.toHaveBeenCalled();
+});
+
 it("signed out: it opens to sign in, and can be asked once they are back", async () => {
   const { ready, open } = await draw({ readiness: "signed-out" });
-  await pick("Claude", "Codex");
+  await plus("Codex");
   expect(box().disabled).toBe(true);
   fireEvent.click(screen.getByRole("button", { name: "Sign in to Codex" }));
   expect(open).toHaveBeenCalledWith("codex", "v1");
@@ -123,13 +180,13 @@ it("signed out: it opens to sign in, and can be asked once they are back", async
 
 it("not installed: it says what to run", async () => {
   await draw({ readiness: "not-installed" });
-  await pick("Claude", "Grok");
+  await plus("Grok");
   expect(screen.getByText("npm install -g @xai-official/grok")).toBeTruthy();
 });
 
 it("signed out behind its back, the message comes back to the box", async () => {
   const { start, ready } = await draw();
-  await pick("Claude", "Codex");
+  await plus("Codex");
   start.mockResolvedValue({ ok: false, error: "agent-not-ready" });
   ready.mockResolvedValue("signed-out");
   await type("Hey");
@@ -140,8 +197,8 @@ it("signed out behind its back, the message comes back to the box", async () => 
 it("a new chat is a new process, so that it does not remember the last one", async () => {
   const { say, end, close } = await draw();
   await type("One");
-  await say({ type: "session", sessionId: "c1" });
-  await end();
+  await say(0, { type: "session", sessionId: "c1" });
+  await end(0);
   await act(async () => void fireEvent.click(screen.getByRole("button", { name: "New chat" })));
   expect(close).toHaveBeenCalledTimes(1);
 });

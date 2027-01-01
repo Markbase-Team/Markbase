@@ -1,42 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
-import { isChatAgent, type AgentReadiness, type ChatAgent } from "@markbase/agent/core/agents";
-import { clearCurrentSession, getCurrentSession } from "./agent-session-store";
-import { readLocal, writeLocal } from "./local-store";
+import { useCallback, useEffect, useState } from "react";
+import type { AgentReadiness, ChatAgent } from "@markbase/agent/core/agents";
 import type { AgentPort } from "./ports";
 
-// Which agent the panel talks to: Claude, Codex or Grok. One choice for the
-// whole app, kept for the next time, and made in the panel or in the menu above
-// a document.
-
-const KEY = "markbase:chat-agent";
-const listeners = new Set<() => void>();
-
-function chosen(): ChatAgent {
-  const kept = readLocal(KEY);
-  return isChatAgent(kept) ? kept : "claude";
-}
-
-function subscribe(heard: () => void): () => void {
-  listeners.add(heard);
-  return () => void listeners.delete(heard);
-}
-
-/** Talk to this one from now on. A conversation of another's is left for its history. */
-export function chooseChatAgent(agent: ChatAgent, vaultId: string): void {
-  const held = getCurrentSession(vaultId);
-  if (held && (held.agent ?? "claude") !== agent) clearCurrentSession(vaultId);
-  if (chosen() === agent) return;
-  writeLocal(KEY, agent);
-  for (const heard of listeners) heard();
-}
-
-/** Always Claude where the host runs no other. */
-export function useChatAgent(port: AgentPort | null): ChatAgent {
-  const agent = useSyncExternalStore(subscribe, chosen, () => "claude" as const);
-  return port?.installed ? agent : "claude";
-}
+// Whether an agent the panel can talk to is ready. Which one a conversation is
+// with is its tab's (agent-tabs.ts).
 
 /**
  * Is the agent the person installed ready to be asked? Null while it is not

@@ -18,7 +18,7 @@ import { downloadMarkdown } from "./download-doc";
 import { useEmbedMode } from "./embed-mode";
 import { useConnectedAgents } from "@markbase/ui/agents";
 import { AGENTS, useAgentLauncher } from "./agent-launcher";
-import { chooseChatAgent } from "./chat-agent";
+import { goToAgent } from "./agent-tabs";
 import { requestConnect, useInTour } from "./onboarding-flow";
 import { PublishDialog, publishLabel, usePublish } from "./publish-button";
 import { useDocFetch } from "./doc-client";
@@ -142,9 +142,9 @@ const agentButton = (active: boolean) =>
   cn("inline-flex items-center gap-0.5 rounded-md p-1.5 transition-colors", active ? "bg-sidebar-accent text-foreground" : "text-muted-foreground hover:bg-sidebar-accent hover:text-foreground");
 
 /**
- * The "open this doc in an agent" menu — Claude Code opens the embedded right
- * panel (`onOpenAgentPanel`), "Connect an agent" the connect step; every other agent launches externally in the
- * vault's folder. Rendered in the top-strip header beside the panel tabs. Hidden
+ * The "open this doc in an agent" menu — Claude Code, Codex and Grok open in a
+ * tab of the right panel (`onOpenAgentPanel`), "Connect an agent" the connect step;
+ * every other agent launches externally in the vault's folder. Rendered in the top-strip header beside the panel tabs. Hidden
  * when there's no launcher or vault (e.g. the guest page).
  *
  * Where nothing in the menu could be used (a browser runs no agent, and none is
@@ -227,7 +227,7 @@ export function AgentMenu({
             disabled={a.comingSoon || !launcher.available(a.id)}
             onSelect={() => {
               if (!a.chat) return launcher.open(a.id, { vaultId, docId: docId ?? undefined, docPath: docPath ?? undefined });
-              chooseChatAgent(a.chat, vaultId);
+              if (launcher.mode === "local") goToAgent(vaultId, a.chat, active);
               onOpenAgentPanel?.();
             }}
           >

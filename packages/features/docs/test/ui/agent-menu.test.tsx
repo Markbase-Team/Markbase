@@ -79,7 +79,7 @@ describe("AgentMenu", () => {
     expect((await menuOf(show())).queryByText("Connect an agent")).toBeNull();
   });
 
-  it("on a Mac that runs them, Codex and Grok open in the panel, chosen", async () => {
+  it("on a Mac that runs them, Codex and Grok open in a tab of the panel", async () => {
     const menu = await menuOf(show({ installed: {} } as AgentPort));
     fireEvent.click(menu.getByText("Grok"));
     expect(onOpenAgentPanel).toHaveBeenCalledTimes(1);
