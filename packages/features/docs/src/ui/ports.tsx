@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, type ReactNode } from "react";
-import { HOSTED_AGENT_NAME, type HostedAllowance } from "@markbase/shared/docs";
+import { HOSTED_AGENT_NAME, type HostedAllowance, type HostedModel } from "@markbase/shared/docs";
 import type { FileFacts, Look } from "@markbase/agent/core/files";
 import type { AgentReadiness, ChatAgent, ChatSessionMeta, ChatTurn, InstalledAgent, StreamChunk } from "@markbase/agent";
 
@@ -227,8 +227,8 @@ export interface AgentFile extends Omit<FileFacts, "path" | "textPath" | "pictur
 export interface AgentChatPort {
   start(
     sessionId: string,
-    /** `message` is what they typed; `prompt` has what goes with it too. No `agent` is Claude. */
-    params: { prompt: string; message: string; vaultId: string; docId?: string; docPath?: string; resume?: string; agent?: ChatAgent; files?: AgentFile[] }
+    /** `message` is what they typed; `prompt` has what goes with it too. No `agent` is Claude. `model` is for Markbase's own (`useHostedModel`). */
+    params: { prompt: string; message: string; vaultId: string; docId?: string; docPath?: string; resume?: string; agent?: ChatAgent; model?: string; files?: AgentFile[] }
   ): Promise<Outcome>;
   cancel(sessionId: string): void;
   /** The panel is closing for good — end the process holding its conversation. */
@@ -278,6 +278,8 @@ export interface AgentSignInPort {
 /** What an account has left of Markbase's own agent, as the server last said. */
 export interface HostedAgentPort {
   current(): HostedAllowance | null;
+  /** The models to choose from, its own choice first. */
+  models(): readonly HostedModel[];
   onChange(cb: () => void): () => void;
   read(vaultId: string): Promise<void>;
 }

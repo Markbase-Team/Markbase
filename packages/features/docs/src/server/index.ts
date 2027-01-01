@@ -195,7 +195,7 @@ export { ANSWER_LINES, ANSWERS_BETWEEN_DREAMS, saveAnswer, type SaveOutcome } fr
 export { allowanceOf, hasDream, runOfVault, runsOf, spendingOf, dreamsOnFor, type DreamRunRow } from "./dream-runs";
 export { dreamSourceChanges, dreamSourceFiles, dreamSourceHistory, dreamSourcePages, dreamSourceUsed, isUuid, MOST_FOUND, readDreamSource, searchDreamSource } from "./dream-source";
 export { conflictsOf, findingsOf, openConflict, replacementOf, settleConflict, type ConflictOf, type ConflictSide } from "./conflicts";
-export { dreamPrice, markdreamConfigured } from "./markdream";
+export { dreamPrice, hostedModels, markdreamConfigured } from "./markdream";
 export { isTurfWar, turfWarDoc } from "./turf-war-page";
 export { takeBackTurf, takeTurfSquare, turfBotMove, turfWarFor, writeTurfEntry, type TurfMove, type TurfWarState } from "./turf-war";
 export { nameTurfOwner, TurfRefused, turfTeams } from "./turf-war-names";

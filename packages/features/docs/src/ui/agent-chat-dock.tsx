@@ -33,7 +33,7 @@ import { Button } from "@markbase/ui/button";
 import { MAC_DOWNLOAD_URL } from "@markbase/shared/downloads";
 import { isDesktopApp } from "@markbase/shared/host";
 import { ClaudeSignInDialog, useClaudeSignedIn } from "./claude-sign-in";
-import { HostedClosed, useHostedAllowance } from "./hosted-agent";
+import { HostedClosed, HostedModelPicker, useHostedAllowance, useHostedModel } from "./hosted-agent";
 import { useDocsPorts, type AgentFile } from "./ports";
 import { FIRST_DOCUMENT_BRIEF, firstDocumentAnswered, firstDocumentChunk, takeFirstAsk, useFirstDocument } from "./first-document";
 import { FirstChanges, OtherAgents } from "./first-ask";
@@ -165,6 +165,9 @@ export function AgentChatDock({
   const { agent, links } = useDocsPorts();
   // Signed out, there is nobody to send to: the panel offers the sign-in instead.
   const allowance = useHostedAllowance(agent, vaultId);
+  const hostedModel = useHostedModel(agent);
+  // The usual one goes without saying: it answers even when the list cannot be had.
+  const modelId = hostedModel && hostedModel.model !== hostedModel.models[0] ? hostedModel.model.id : undefined;
   const { signedIn, lost } = useClaudeSignedIn(agent);
   const [signingIn, setSigningIn] = useState(false);
   // Who the next conversation is with, and until a run ends, who is answering.
@@ -372,6 +375,7 @@ export function AgentChatDock({
         docPath,
         resume: providerSessionRef.current ?? undefined,
         agent: chosen,
+        ...(modelId && { model: modelId }),
         ...(files.length > 0 && { files }),
       });
     let res = await start();
@@ -398,7 +402,7 @@ export function AgentChatDock({
       endFirstRun(failed);
       setFatal(failed);
     }
-  }, [agent, sessionId, vaultId, docId, docPath, activeSelection, signInLost, readinessLost, endFirstRun, chosen]);
+  }, [agent, sessionId, vaultId, docId, docPath, activeSelection, signInLost, readinessLost, endFirstRun, chosen, modelId]);
 
   // What was asked on the first screen, sent from here. A moment later, so that
   // a panel React mounts twice (in development) sends it once, from the one that stays.
@@ -700,6 +704,7 @@ export function AgentChatDock({
                 <button type="button" onClick={newChat} disabled={running} className={iconBtnCls} aria-label="New chat" title="New chat">
                   <SquarePen className="size-4" />
                 </button>
+                {hostedModel && <HostedModelPicker {...hostedModel} />}
               </>
             }
           />

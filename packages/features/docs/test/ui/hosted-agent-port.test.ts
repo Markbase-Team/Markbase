@@ -62,6 +62,18 @@ it("shows a document as it is written, and knows the conversation and what is le
   expect(port.hosted?.current()).toEqual(allowance);
 });
 
+it("gives the models to choose from, and sends the one that was chosen", async () => {
+  const models = [{ id: "a", name: "A", maker: "Acme", price: { input: 1, output: 2 } }];
+  answer = () => Response.json({ allowance, chats: [], models });
+  const port = hostedAgentPort();
+  expect(port.hosted?.models()).toEqual([]);
+  await port.hosted?.read("v");
+  expect(port.hosted?.models()).toEqual(models);
+  answer = () => streamed([end]);
+  await port.chat.start("s", { prompt: "Hi", message: "Hi", vaultId: "v", model: "a" });
+  expect(JSON.parse(asked[1].body)).toEqual({ prompt: "Hi", message: "Hi", model: "a" });
+});
+
 it("sends the files, and their names for the conversation", async () => {
   answer = () => streamed([end]);
   const looks = [{ mediaType: "image/png" as const, data: "AAAA" }];

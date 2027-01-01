@@ -1881,7 +1881,7 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
         "description": "Only the conversations about this document."
       }
     ],
-    "summary": "What an account has of Markbase's Claude, and its conversations",
+    "summary": "What an account has of Markbase's Claude, its conversations, and the models to choose from",
     "humanOnly": true,
     "why": "Markbase's own agent, in the panel of its page; an agent that calls the API is one already."
   },
@@ -1912,6 +1912,11 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
         "name": "doc",
         "type": "string",
         "description": "The document open on the page."
+      },
+      {
+        "name": "model",
+        "type": "string",
+        "description": "The id of the model to answer with. Without one, the first of the list."
       },
       {
         "name": "files",

@@ -4,7 +4,7 @@ import { HOSTED_FILE_BYTES, HOSTED_FILE_TYPES, HOSTED_MESSAGE_LIMIT, HOSTED_SAYS
 import { isJsonObject, type Json, type JsonObject } from "@markbase/shared/json";
 import { isDesktopKey } from "@markbase/server/api-keys";
 import { instanceUrlOf } from "@markbase/server/instance-url";
-import { askHostedAgent, hasHostedAgent, hostedAllowance, hostedDoc, hostedTranscript, hostedWorkerOf, listHostedChats, noteHostedChatDoc, runHostedTool, stopHostedAgent, type HostedStart } from "../server";
+import { askHostedAgent, hasHostedAgent, hostedAllowance, hostedDoc, hostedModels, hostedTranscript, hostedWorkerOf, listHostedChats, noteHostedChatDoc, runHostedTool, stopHostedAgent, type HostedStart } from "../server";
 import { endpoint, selfCheckedEndpoint } from "./define";
 import { json } from "./respond";
 import { vaultIn } from "./vaults";
@@ -42,15 +42,15 @@ export const claudeEndpoint = endpoint({
   capability: null,
   scope: "read",
   params: [{ name: "doc", type: "string", description: "Only the conversations about this document." }],
-  summary: "What an account has of Markbase's Claude, and its conversations",
+  summary: "What an account has of Markbase's Claude, its conversations, and the models to choose from",
   humanOnly: true,
   why: WHY,
 }, async (req, { id }, a) => {
   const no = await theirVault(req, id, a.actor.userId);
   if (no) return no;
   const doc = new URL(req.url).searchParams.get("doc") ?? undefined;
-  const [allowance, chats] = await Promise.all([hostedAllowance(a.actor.userId), listHostedChats(a.actor.userId, id, doc)]);
-  return json({ allowance, chats });
+  const [allowance, chats, models] = await Promise.all([hostedAllowance(a.actor.userId), listHostedChats(a.actor.userId, id, doc), hostedModels()]);
+  return json({ allowance, chats, models });
 });
 
 const REFUSED: Record<Extract<HostedStart, { refused: string }>["refused"], { error: string; status: number }> = {
@@ -58,6 +58,7 @@ const REFUSED: Record<Extract<HostedStart, { refused: string }>["refused"], { er
   busy: { error: HOSTED_SAYS.busy, status: 503 },
   running: { error: HOSTED_SAYS.running, status: 409 },
   no_chat: { error: "That conversation is gone. Start a new one.", status: 404 },
+  model: { error: HOSTED_SAYS.model, status: 400 },
   none: { error: "This Markbase has no agent of its own.", status: 404 },
 };
 
@@ -98,6 +99,7 @@ export const askClaudeEndpoint = endpoint({
     { name: "prompt", type: "string", description: "What the agent is told, when more goes with it." },
     { name: "chat", type: "string", description: "The conversation to go on with." },
     { name: "doc", type: "string", description: "The document open on the page." },
+    { name: "model", type: "string", description: "The id of the model to answer with. Without one, the first of the list." },
     { name: "files", type: "json", description: "What the model is shown of the files that go with it: images and PDFs, as {mediaType, data} in base64." },
     { name: "attached", type: "json", description: "Those files as the conversation shows them: {name, kind}." },
   ],
@@ -108,17 +110,17 @@ export const askClaudeEndpoint = endpoint({
   const { userId } = a.actor;
   const no = await theirVault(req, id, userId);
   if (no) return no;
-  const { message, prompt = message, chat, doc, ...rest } = await bodyOf(req);
+  const { message, prompt = message, chat, doc, model, ...rest } = await bodyOf(req);
   const given = filesIn(rest.files, rest.attached);
   if (!given) return json({ error: "files must be images or PDFs, with their names in attached" }, 400);
   if (given.files.reduce((n, f) => n + (f.data.length * 3) / 4, 0) > HOSTED_FILE_BYTES + 1024) return json({ error: `Those files are too big: they can be ${HOSTED_FILE_BYTES / (1024 * 1024)} MB together.` }, 413);
   if (typeof message !== "string" || (!message.trim() && given.attached.length === 0) || typeof prompt !== "string") return json({ error: "message (a string) required" }, 400);
-  if ((chat !== undefined && typeof chat !== "string") || (doc !== undefined && typeof doc !== "string")) return json({ error: "chat and doc must be strings" }, 400);
+  if ((chat !== undefined && typeof chat !== "string") || (doc !== undefined && typeof doc !== "string") || (model !== undefined && typeof model !== "string")) return json({ error: "chat, doc and model must be strings" }, 400);
   if (prompt.length > HOSTED_MESSAGE_LIMIT || message.length > HOSTED_MESSAGE_LIMIT) {
     return json({ error: `That message is too long: it can be up to ${HOSTED_MESSAGE_LIMIT.toLocaleString("en-US")} characters.` }, 413);
   }
   const open = doc ? await hostedDoc({ userId, vaultId: id }, doc) : null;
-  const started = await askHostedAgent({ userId, vaultId: id, chatId: chat, message, prompt, ...given, ...(open && { doc: open }), toolsUrl: `${instanceUrlOf(req.headers)}/api/v1/claude/tools` });
+  const started = await askHostedAgent({ userId, vaultId: id, chatId: chat, message, prompt, model, ...given, ...(open && { doc: open }), toolsUrl: `${instanceUrlOf(req.headers)}/api/v1/claude/tools` });
   if (!("refused" in started)) return asLines(started.events);
   const { error, status } = REFUSED[started.refused];
   const allowance = await hostedAllowance(userId);

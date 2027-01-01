@@ -2,7 +2,7 @@
 import "./setup";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { StreamChunk } from "@markbase/agent";
-import type { HostedAllowance } from "@markbase/shared/docs";
+import type { HostedAllowance, HostedModel } from "@markbase/shared/docs";
 import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 import type { AgentPort } from "../../src/ui/ports";
 import { fakeSignIn, withPorts } from "./fakes";
@@ -166,7 +166,8 @@ it("brings the first change into view, once, and only when it is off the screen"
 });
 
 /** Markbase's own agent: the same port, with what the account has of it. */
-const hostedOf = (agent: AgentPort, allowance: HostedAllowance): AgentPort => ({ ...agent, hosted: { current: () => allowance, onChange: () => () => {}, read: async () => {} } });
+const NO_MODELS: HostedModel[] = [];
+const hostedOf = (agent: AgentPort, allowance: HostedAllowance): AgentPort => ({ ...agent, hosted: { current: () => allowance, onChange: () => () => {}, models: () => NO_MODELS, read: async () => {} } });
 
 it("on the website it says what is free, and counts what was used when it offers an agent of their own", async () => {
   const { agent: local, start, say, finish } = agentPort(true);

@@ -1,5 +1,5 @@
 import { logFailure } from "@markbase/shared/failure";
-import type { HostedFile } from "@markbase/shared/docs";
+import type { HostedFile, HostedModel } from "@markbase/shared/docs";
 import type { JsonObject } from "@markbase/shared/json";
 import { fetchWithTimeout, TRANSFER_TIMEOUT_MS } from "@markbase/shared/timeout-fetch";
 import { runLimit } from "./dream-limit";
@@ -200,10 +200,13 @@ export interface MarkdreamChat {
   source: { url: string; key: string };
   limit: number;
   web: boolean;
+  /** One of `hostedModels`; left out, the first of them. */
+  model?: string;
 }
 
 /** What it answers, a JSON object on each line. */
 export type MarkdreamChatEvent =
+  | { type: "model"; model: string }
   | { type: "text"; text: string }
   | { type: "tool"; id: string; name: string }
   | { type: "tool-input"; id: string; delta: string }
@@ -213,6 +216,27 @@ export type MarkdreamChatEvent =
   | { type: "ping" }
   | { type: "end"; end: "done" | "limit" | "steps" | "cut" | "declined" | "heavy"; cost: number }
   | { type: "failed"; cost: number };
+
+/** How long the list of models is taken as it was. */
+const MODELS_MS = 5 * 60_000;
+/** The page waits for the list, and does without one that is slow to come. */
+const MODELS_TIMEOUT_MS = 3_000;
+let models: { list: HostedModel[]; until: number } | null = null;
+
+/** The models the hosted agent can work with, its own choice first. None where the service cannot say: then there is nothing to choose. */
+export async function hostedModels(): Promise<HostedModel[]> {
+  if (models && Date.now() < models.until) return models.list;
+  try {
+    const res = await fetchWithTimeout(`${serviceUrl()}/v1/chats/models`, { headers: serviceHeaders(), timeoutMs: MODELS_TIMEOUT_MS });
+    // A service from before there was a choice.
+    if (!res.ok && res.status !== 404) throw new MarkdreamError(res.status, `the models were answered ${res.status}`, null);
+    models = { list: res.ok ? ((await res.json()) as { models: HostedModel[] }).models : [], until: Date.now() + MODELS_MS };
+  } catch (e) {
+    logFailure("the hosted agent's models", e as Error);
+    return models?.list ?? [];
+  }
+  return models.list;
+}
 
 /** Open a chat, and read what comes of it as it comes. It stops when `signal` says so: there is no deadline of its own. */
 export async function* markdreamChat(chat: MarkdreamChat, signal: AbortSignal): AsyncGenerator<MarkdreamChatEvent> {

@@ -13,8 +13,9 @@ vi.mock("../src/handlers/vaults", () => ({ vaultIn: async () => ({ vault: { id: 
 const { askClaudeEndpoint } = await import("../src/handlers/hosted-agent");
 
 /** What the service was sent, how it ends, and what was written to the database. */
-let told: { messages: { role: string; text: string; files?: object[] }[] } | null;
+let told: { messages: { role: string; text: string; files?: object[] }[]; model?: string } | null;
 let end: string;
+const models = [{ id: "usual", name: "Usual", maker: "Acme", price: { input: 1, output: 1 } }, { id: "other", name: "Other", maker: "Acme", price: { input: 1, output: 1 } }];
 let saved: { path: string; body: JsonObject }[];
 
 beforeEach(() => {
@@ -26,9 +27,10 @@ beforeEach(() => {
   vi.stubGlobal("fetch", async (at: string | URL | Request, init: RequestInit = {}) => {
     const url = new URL(at instanceof Request ? at.url : at);
     const body = (init.body ? JSON.parse(String(init.body)) : {}) as JsonObject;
+    if (url.pathname === "/v1/chats/models") return Response.json({ models });
     if (url.host === "service.test") {
       told = body as typeof told & JsonObject;
-      return new Response(`${JSON.stringify({ type: "end", end, cost: 0 })}\n`);
+      return new Response(`${JSON.stringify({ type: "model", model: "usual" })}\n${JSON.stringify({ type: "end", end, cost: 0 })}\n`);
     }
     if (init.method !== "GET") saved.push({ path: url.pathname, body });
     if (url.pathname.endsWith("take_hosted_request")) return Response.json({ outcome: "taken", granted: 0.3 });
@@ -77,5 +79,22 @@ it("are refused when they are not what the page sends, or too big", async () => 
   for (const body of wrong) expect((await ask({ message: "Hi", ...body })).status, JSON.stringify(body)).toBe(400);
   expect((await ask({ message: "Hi", attached, files: [{ mediaType: "image/png", data: "A".repeat(HOSTED_FILE_BYTES * 1.4) }] })).status).toBe(413);
   expect((await ask({ message: " " })).status).toBe(400);
+  expect(told).toBeNull();
+});
+
+it("go to the model that was chosen, and to no other when that one is gone", async () => {
+  const res = await ask({ message: "Hi", files: [picture], attached, model: "other" });
+  expect((await events(res)).map((e) => e.type)).toEqual(["chat", "end"]);
+  expect(told!.model).toBe("other");
+  await events(await ask({ message: "Hi" }));
+  expect(told!.model).toBeUndefined();
+
+  [told, saved] = [null, []];
+  const gone = await ask({ message: "Hi", model: "retired" });
+  expect(gone.status).toBe(400);
+  expect(await gone.json()).toMatchObject({ error: HOSTED_SAYS.model });
+  // None of their requests was taken for it.
+  expect(saved.filter((s) => s.path.endsWith("take_hosted_request"))).toEqual([]);
+  expect((await ask({ message: "Hi", model: 5 })).status).toBe(400);
   expect(told).toBeNull();
 });
