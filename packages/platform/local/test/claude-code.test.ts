@@ -47,3 +47,22 @@ describe("startClaudeCodeSession: which Claude runs", () => {
     expect(result.error).toMatch(/ENOENT/);
   });
 });
+
+it("starts Claude through what holds it to its limits, with the folder it works in", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "fenced-"));
+  const seen: unknown[] = [];
+  const result = await new Promise<ClaudeCodeResult>((resolve) =>
+    startClaudeCodeSession({
+      cwd: dir,
+      prompt: "hi",
+      claudeBin: "/no/such/claude",
+      fence: (cwd) => (command, args) => {
+        seen.push(cwd, command, args[0]);
+        return { command: "/bin/echo", args: ['{"type":"result","result":"held"}'] };
+      },
+      onComplete: resolve,
+    })
+  );
+  expect(seen).toEqual([dir, "/no/such/claude", "-p"]);
+  expect(result).toMatchObject({ ok: true, summary: "held" });
+});
