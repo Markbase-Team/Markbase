@@ -1,4 +1,5 @@
 import { agentJson, authenticateAgent, preflight } from "@/lib/agent-auth";
+import { flagsFor } from "@markbase/server/flags";
 import { agentTools } from "@markbase/shared/docs/agent-tools";
 
 export const runtime = "nodejs";
@@ -13,5 +14,5 @@ export function OPTIONS() {
 export async function GET(req: Request) {
   const auth = await authenticateAgent(req, "read");
   if (!auth.ok) return agentJson({ error: auth.error }, auth.status);
-  return agentJson({ tools: agentTools() });
+  return agentJson({ tools: agentTools(await flagsFor(auth.ownerId)) });
 }

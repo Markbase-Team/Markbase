@@ -4,6 +4,9 @@
 import type { StreamChunk } from "../../core/types/chat";
 import { list, obj, str, type Json } from "../../runtime/jsonRpc";
 
+/** `server__tool`, as it names the tool of a server; Claude says `mcp__server__tool`. */
+const mcpName = (name: string): string => (name.includes("__") && !name.startsWith("mcp__") ? `mcp__${name}` : name);
+
 /** A tool of Grok's, by the name it gives it. */
 function stepOf(tool: string, raw: Json, seen: string): { name: string; input: Json } {
   const path = str(raw.file_path) || str(raw.target_file) || seen;
@@ -27,7 +30,7 @@ function stepOf(tool: string, raw: Json, seen: string): { name: string; input: J
     case "spawn_subagent":
       return { name: "Task", input: raw };
     case "use_tool":
-      return { name: str(raw.tool_name) || tool, input: obj(raw.tool_input) };
+      return { name: mcpName(str(raw.tool_name)) || tool, input: obj(raw.tool_input) };
     default:
       return { name: tool, input: raw };
   }

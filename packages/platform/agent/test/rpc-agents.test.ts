@@ -236,6 +236,24 @@ describe("Grok", () => {
     ]);
   });
 
+  it("is given a tool server for the conversation, new or gone on with, and its tools have Claude's names", async () => {
+    const tools = { name: "net", url: "http://127.0.0.1:1/mcp", token: "t" };
+    const mcpServers = [{ type: "http", name: "net", url: tools.url, headers: [{ name: "Authorization", value: "Bearer t" }] }];
+    for (const [resume, method] of [[undefined, "session/new"], ["s1", "session/load"]] as const) {
+      const s = standIn({
+        ...base,
+        "session/prompt": (_p, tell) => {
+          tell(...update({ sessionUpdate: "tool_call", ...step("1", "use_tool", { rawInput: { tool_name: "net__send", tool_input: { to: "codex" } } }) }));
+          return { stopReason: "end_turn" };
+        },
+      });
+      const session = grokSessionOver(s.rpc, { cwd: "/v", resume, tools });
+      session.send("Go");
+      expect(chunks(await hear(session))).toContainEqual({ type: "tool_use", id: "1", name: "mcp__net__send", input: { to: "codex" } });
+      expect(s.said(method)[0].params).toMatchObject({ mcpServers });
+    }
+  });
+
   it("does not answer again what an earlier conversation said", async () => {
     const s = standIn({
       ...base,

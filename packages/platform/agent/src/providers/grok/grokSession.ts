@@ -3,7 +3,7 @@
 // person is signed in to on this machine.
 
 import type { AgentReadiness } from "../../core/agents";
-import type { AgentSession, AgentSessionParams } from "../../core/session";
+import type { AgentSession, AgentSessionParams, SessionTools } from "../../core/session";
 import { askedBlocks } from "../../core/files";
 import { applyChunk } from "../../core/turns";
 import { startAgentCli } from "../../runtime/installedCli";
@@ -43,6 +43,9 @@ export function openGrokSession(params: AgentSessionParams): AgentSession {
   return grokSessionOver(start(params.cwd), params);
 }
 
+/** A tool server for this conversation, as the protocol names one. */
+const serverOf = ({ name, url, token }: SessionTools) => ({ type: "http", name, url, headers: [{ name: "Authorization", value: `Bearer ${token}` }] });
+
 /** How a turn can end short of an answer. */
 const CUT_SHORT: Record<string, string> = {
   max_tokens: "Grok stopped here: its answer reached the longest it can be.",
@@ -51,7 +54,7 @@ const CUT_SHORT: Record<string, string> = {
 };
 
 /** Over a program already running, or a test's stand-in for one. */
-export function grokSessionOver(rpc: JsonRpc, { cwd, resume }: AgentSessionParams): AgentSession {
+export function grokSessionOver(rpc: JsonRpc, { cwd, resume, tools }: AgentSessionParams): AgentSession {
   return sessionOverRpc("grok", rpc, (say) => {
     let session = "";
     let window = 0;
@@ -73,9 +76,10 @@ export function grokSessionOver(rpc: JsonRpc, { cwd, resume }: AgentSessionParam
     return {
       async open() {
         seesPictures = await signIn(rpc);
+        const mcpServers = tools ? [serverOf(tools)] : [];
         const opened = resume
-          ? await rpc.request("session/load", { sessionId: resume, cwd, mcpServers: [] })
-          : await rpc.request("session/new", { cwd, mcpServers: [] });
+          ? await rpc.request("session/load", { sessionId: resume, cwd, mcpServers })
+          : await rpc.request("session/new", { cwd, mcpServers });
         session = resume ?? str(opened.sessionId);
         const models = obj(opened.models);
         const model = list(models.availableModels).find((m) => m.modelId === models.currentModelId);

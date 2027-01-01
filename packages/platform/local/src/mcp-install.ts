@@ -5,7 +5,7 @@ import { delimiter, dirname, join } from "node:path";
 import { isJsonObject as isObject, type Json, type JsonObject } from "./json";
 
 // Connecting the Markbase docs MCP server to the agents on this machine:
-// Claude Desktop, Claude Code, Codex and Cursor.
+// Claude Desktop, Claude Code, Codex, Cursor and Grok.
 //
 // One implementation for both things that offer it — `markbase mcp install`
 // in the CLI and "Connect agents" in the desktop app's Settings — so the two
@@ -24,7 +24,7 @@ import { isJsonObject as isObject, type Json, type JsonObject } from "./json";
 //   Claude Desktop  its claude_desktop_config.json (merged, other servers kept)
 //   Cursor          ~/.cursor/mcp.json (the same shape)
 //   Claude Code     `claude mcp add`, so it owns its own large config file
-//   Codex           `codex mcp add`, the same reason
+//   Codex, Grok     `codex mcp add`, `grok mcp add`, the same reason
 //
 // Running it again replaces the entry, so it is safe to repeat (a new key,
 // another instance).
@@ -44,13 +44,14 @@ export function usableApiKey(key: string | null | undefined): string {
   return k === PLACEHOLDER_API_KEY ? "" : k;
 }
 
-export type McpTarget = "desktop" | "claude-code" | "codex" | "cursor";
+export type McpTarget = "desktop" | "claude-code" | "codex" | "cursor" | "grok";
 
 export const MCP_TARGETS: { target: McpTarget; name: string }[] = [
   { target: "desktop", name: "Claude Desktop" },
   { target: "claude-code", name: "Claude Code" },
   { target: "codex", name: "Codex" },
   { target: "cursor", name: "Cursor" },
+  { target: "grok", name: "Grok" },
 ];
 
 export interface McpInstallResult {
@@ -77,7 +78,7 @@ export interface McpInstallOptions {
   /** The home directory; the real one unless a test says otherwise. */
   home?: string;
   /**
-   * The environment `claude` and `codex` are looked up and run in. A desktop
+   * The environment `claude`, `codex` and `grok` are looked up and run in. A desktop
    * app is started without the shell's PATH, so it passes one that has the
    * usual install locations (see withToolPath).
    */
@@ -138,6 +139,7 @@ export function withToolPath(env: NodeJS.ProcessEnv = process.env, home: string 
     join(home, ".local", "bin"),
     join(home, ".claude", "local"),
     join(home, ".npm-global", "bin"),
+    join(home, ".grok", "bin"),
     join(home, ".bun", "bin"),
     join(home, ".volta", "bin"),
   ];
@@ -147,7 +149,7 @@ export function withToolPath(env: NodeJS.ProcessEnv = process.env, home: string 
 
 /** Add the server through an agent's own CLI, which then owns its config file. */
 function installWithCli(
-  cli: "claude" | "codex",
+  cli: "claude" | "codex" | "grok",
   add: string[],
   remove: string[],
   env: NodeJS.ProcessEnv
@@ -190,6 +192,10 @@ export function installDocsMcp(opts: McpInstallOptions): McpInstallResult[] {
           "--", ...run,
         ];
         return { target, name, ...installWithCli("claude", add, ["mcp", "remove", DOCS_MCP_SERVER, "-s", "user"], env) };
+      }
+      if (target === "grok") {
+        const add = ["mcp", "add", DOCS_MCP_SERVER, ...vars.flatMap((v) => ["-e", v]), "--", ...run];
+        return { target, name, ...installWithCli("grok", add, ["mcp", "remove", DOCS_MCP_SERVER], env) };
       }
       // Codex: NAME comes before the `--` command, and env vars are `--env K=V`.
       const add = [

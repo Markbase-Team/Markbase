@@ -42,9 +42,9 @@ Usage:
   markbase api <endpoint>      Call a document endpoint (markbase api list to see all)
                              e.g. markbase api editDoc id=<doc> quote="a" insert="b"
   markbase mcp install         Add the doc tools to Claude Desktop, Claude Code,
-                             Codex + Cursor (--desktop / --claude-code / --codex
-                             / --cursor to pick specific ones), and the audit
-                             hooks to every agent they land on
+                             Codex, Cursor + Grok (--desktop / --claude-code /
+                             --codex / --cursor / --grok to pick specific ones),
+                             and the audit hooks to every agent that takes them
   markbase mcp                 Run the MCP server (stdio) — Claude Desktop runs this
   markbase audit install       Add the read-audit and write-audit hooks to Claude Code,
                              Codex + Cursor by hand (mcp install and the desktop

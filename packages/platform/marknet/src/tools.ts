@@ -25,6 +25,8 @@ export interface ToolHooks {
   connector: string;
   client: NetworkClient;
   agents(): Promise<{ id: string; name: string; description: string }[]>;
+  /** What the `read` tool is called here, where it has another name. */
+  readTool?: string;
   /** A task was sent from this conversation. */
   sent(caller: ToolCaller, task: string): void;
   /** The agent has a question for whoever gave it the task it is doing. */
@@ -157,7 +159,7 @@ async function send(input: Input, caller: ToolCaller, hooks: ToolHooks): Promise
   });
   if (note) return `${other.name} can read it. It is not woken, and nothing comes back.`;
   hooks.sent(caller, task);
-  const back = caller.conversation ? "The answer arrives in this conversation by itself, so end your turn now and do not wait or check for it." : "Read the answer later with the `read` tool and this id.";
+  const back = caller.conversation ? "The answer arrives in this conversation by itself, so end your turn now and do not wait or check for it." : `Read the answer with the \`${hooks.readTool ?? "read"}\` tool and this id.`;
   return `${goesOn ? "Said" : "Sent"} to ${other.name}. Task ${task}. ${back}`;
 }
 

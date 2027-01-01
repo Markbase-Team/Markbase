@@ -8,8 +8,8 @@ import { API_CALLS, API_SECTIONS, FOR_PROGRAMS, NOT_IN_REFERENCE, apiReference }
 describe("the API reference", () => {
   const listed = API_SECTIONS.flatMap((s) => Object.keys(s.calls));
 
-  it("has every call a key can make, once, or says it leaves it out", () => {
-    const callable = ALL_ENDPOINTS.filter((e) => !e.humanOnly || FOR_PROGRAMS.includes(e.id)).map((e) => e.id);
+  it("has every call any key can make, once, or says it leaves it out", () => {
+    const callable = ALL_ENDPOINTS.filter((e) => (!e.humanOnly && !e.flag) || FOR_PROGRAMS.includes(e.id)).map((e) => e.id);
     expect([...listed, ...NOT_IN_REFERENCE].sort()).toEqual([...callable].sort());
   });
 

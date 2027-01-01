@@ -63,6 +63,7 @@ What each part does:
 | `skill` | Optional. `whenToUse`, `input`, `output`, `example`: adds a full section to the agent skill, and `whenToUse` is appended to the tool's description. |
 | `destructive` | `true` if it removes something that cannot be brought back. Agents' apps can then ask before running it. |
 | `humanOnly` + `why` | Hide it from agents. `why` is required and is read in review; see below. |
+| `flag` | Offer it to agents only where this feature flag is on. It is left out of the skill and the public API reference, and its handler still checks the flag itself. |
 
 ### The access check is not yours to write
 

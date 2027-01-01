@@ -11,7 +11,7 @@ import { Marknet, withFiles, type PanelChat } from "../src/marknet";
 // task is for, and bringing the answer into the conversation that asked.
 
 const DOC = "0b9f6a52-7d53-4f2f-8d0e-2a7f5a1d9c11";
-const AGENTS = ["claude", "codex"].map((id) => ({ id, name: id === "claude" ? "Claude" : "Codex", description: "here" }));
+const AGENTS = ["claude", "codex", "grok"].map((id) => ({ id, name: id[0].toUpperCase() + id.slice(1), description: "here" }));
 
 interface Opened {
   agent: ChatAgent;
@@ -60,7 +60,7 @@ beforeEach(async () => {
     appUrl: net.url,
     readApiKey: () => "key",
     id: "mac",
-    dirOf: (vault) => (vault === "v1" ? "/vault" : null),
+    dirOf: (vault) => (vault === "v1" || vault === null ? "/vault" : null),
     fileOf: (doc) => (doc === DOC ? "/vault/Plan.md" : null),
     unable: async () => null,
     open: async (agent, { resume, tools }) => {
@@ -113,6 +113,13 @@ describe("a task for an agent on this Mac", () => {
     expect(opened[1]).toMatchObject({ agent: "claude", resume: "chat-7", closed: true });
     expect(grown).toEqual(["chat-7"]);
     await marknet.free("chat-7");
+  });
+
+  it("is done by Grok, in any vault here when it names none", async () => {
+    const id = await client.send({ from: "codex", to: "grok", text: "Check the plan", links: [], extras: {} });
+    marknet.poke();
+    await expect.poll(async () => (await client.task(id)).status.state).toBe("TASK_STATE_COMPLETED");
+    expect(opened).toMatchObject([{ agent: "grok", tools: { name: "marknet" } }]);
   });
 
   it("says why when it cannot be done here", async () => {

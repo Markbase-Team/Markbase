@@ -31,6 +31,8 @@ export function hookProvider(agent: string): Provider {
       return "codex";
     case "cursor":
       return "cursor";
+    case "grok":
+      return "grok";
     default:
       return "unknown";
   }

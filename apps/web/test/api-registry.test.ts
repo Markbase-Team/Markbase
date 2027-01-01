@@ -8,7 +8,7 @@ import {
   DOC_ENDPOINTS,
   type DocEndpoint,
 } from "@markbase/shared/docs/endpoints";
-import { agentTools } from "@markbase/shared/docs/agent-tools";
+import { agentTools, everyAgentTool } from "@markbase/shared/docs/agent-tools";
 
 // Every action the backend serves is in the endpoint registry, and the registry
 // says for each one whether an agent may call it — and if not, why.
@@ -122,13 +122,16 @@ describe("what agents are offered", () => {
   });
 
   it("every other endpoint is a tool, and nothing else is", () => {
-    const tools = agentTools().map((t) => t.name).sort();
-    expect(tools).toEqual(REGISTERED.filter((e) => !e.humanOnly).map((e) => e.id).sort());
-    expect(AGENT_ENDPOINTS.map((e) => e.id).sort()).toEqual(tools);
+    const ids = (es: readonly { id: string }[]) => es.map((e) => e.id).sort();
+    const open = REGISTERED.filter((e) => !e.humanOnly);
+    const names = (tools: readonly { name: string }[]) => tools.map((t) => t.name).sort();
+    expect(names(everyAgentTool())).toEqual(ids(open));
+    expect(names(agentTools())).toEqual(ids(open.filter((e) => !e.flag)));
+    expect(ids(AGENT_ENDPOINTS)).toEqual(names(agentTools()));
   });
 
   it("a tool that removes something says so", () => {
-    for (const t of agentTools()) {
+    for (const t of everyAgentTool()) {
       if (t.method === "DELETE" && /^docs_delete/.test(t.name)) expect(t.destructive, t.name).toBe(true);
       if (t.method === "GET") expect([t.readOnly, t.destructive], t.name).toEqual([true, false]);
     }

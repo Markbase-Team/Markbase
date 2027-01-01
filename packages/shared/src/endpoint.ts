@@ -1,3 +1,4 @@
+import type { FlagName } from "./flags";
 import { callerFromHeaders, type Caller } from "./auth";
 import { failureAnswer, logFailure } from "./failure";
 
@@ -70,6 +71,11 @@ export interface EndpointDef {
    * an omission.
    */
   why?: string;
+  /**
+   * Only for accounts this feature flag is on for (./flags). Everyone else's
+   * agents do not see it, and the code behind it answers them "not found".
+   */
+  flag?: FlagName;
   /** It removes something that cannot be brought back. Told to the agent's client. */
   destructive?: boolean;
   /** It reaches past this account: anyone with a link, or another service. Told to the agent's client. */

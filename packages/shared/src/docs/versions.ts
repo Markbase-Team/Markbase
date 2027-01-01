@@ -258,6 +258,7 @@ export function agentName(agent: string): string {
     claude_desktop: "Claude Desktop",
     codex: "Codex",
     cursor: "Cursor",
+    grok: "Grok",
   };
   return known[agent.toLowerCase()] ?? agent;
 }

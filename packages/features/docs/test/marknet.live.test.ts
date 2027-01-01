@@ -58,7 +58,7 @@ describe.skipIf(!URL_ || !KEY)("Marknet (live)", () => {
   it("takes a task from Claude to Codex and brings the answer back, for the Mac app", async () => {
     const me = await person(true);
     const mac = new NetworkClient({ url: BASE, fetch: as(await keyOf(me, `${keys.DESKTOP_KEY_NAME} · today`, "unknown")) });
-    expect((await mac.agents()).map((a) => a.address)).toEqual([`${BASE}/${me}/claude`, `${BASE}/${me}/codex`]);
+    expect((await mac.agents()).map((a) => a.address)).toEqual(["claude", "codex", "grok"].map((a) => `${BASE}/${me}/${a}`));
     const id = await mac.send(message);
     // Five computers ask at once, and one gets it.
     const taken = await Promise.all([1, 2, 3, 4, 5].map((n) => mac.take("codex", { connector: `mac-${n}`, running: [], room: true })));
@@ -93,6 +93,37 @@ describe.skipIf(!URL_ || !KEY)("Marknet (live)", () => {
     // A key that may only view cannot set another agent to work, and one made by hand is no agent.
     expect(await status(await keyOf(me, "Codex", "codex", "viewer"), me)).toBe(404);
     expect(await status(await keyOf(me, "My script", "unknown"), me)).toBe(404);
+  });
+
+  it("is in the tools of an agent in a terminal, which reads its answer there", async () => {
+    const { sendTaskEndpoint, readTasksEndpoint } = await import("../src/handlers/agent-tasks");
+    const me = await person(true);
+    // One key for every agent on the computer, as the Mac app hands out: each is the program that calls.
+    const key = await keyOf(me, `${keys.DESKTOP_KEY_NAME} · today`, "unknown");
+    const ask = async (client: string, path: string, body?: object) => {
+      const headers = { [CALLER_HEADER]: serializeCaller(key), host: "markbase.test", "x-forwarded-proto": "http", "x-mcp-client": client };
+      const req = new Request(`http://markbase.test/api/v1/agent/tasks${path}`, { headers, ...(body && { method: "POST", body: JSON.stringify(body) }) });
+      const res = await (body ? sendTaskEndpoint : readTasksEndpoint).handle(req, {});
+      return { status: res.status, ...((await res.json()) as { said?: string; error?: string }) };
+    };
+    const sent = await ask("claude-code", "", { to: "grok", text: "Check the plan" });
+    expect(sent.said).toMatch(/^Sent to Grok\. Task \S+\. Read the answer with the `docs_readTasks` tool/);
+    const id = /Task (\S+)\./.exec(sent.said!)![1];
+    const mac = new NetworkClient({ url: BASE, fetch: as(key) });
+    expect((await mac.take("grok", { connector: "mac", running: [], room: true })).task).toMatchObject({ id, from: "claude", to: "grok", place: null, handoffs: 0 });
+
+    // Grok hands it on from a terminal tool: that counts as a handoff.
+    const on = await ask("grok-shell-markbase-docs", "", { to: "codex", text: "Check the dates" });
+    expect((await mac.task(/Task (\S+)\./.exec(on.said!)![1])).handoffs).toBe(1);
+
+    const waiting = ask("claude-code", `?task=${id}&wait=true`);
+    await mac.answer("grok", { connector: "mac", task: id, state: "TASK_STATE_COMPLETED", text: "It holds.", conversation: "g1" });
+    expect((await waiting).said).toContain("grok:\nIt holds.");
+    expect((await ask("codex-mcp-client", `?task=${id}`)).status).toBe(400);
+    expect(await ask("some-script", "", { to: "grok", text: "Hi" })).toMatchObject({ status: 400, error: expect.stringContaining("which agent you are") });
+    const other = await keyOf(await person(false), "Claude Code", "claude_code");
+    const refused = await sendTaskEndpoint.handle(new Request("http://markbase.test/api/v1/agent/tasks", { method: "POST", body: "{}", headers: { [CALLER_HEADER]: serializeCaller(other) } }), {});
+    expect(refused.status).toBe(404);
   });
 
   it("is not there without the flag", async () => {

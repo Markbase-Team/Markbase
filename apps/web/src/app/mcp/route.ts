@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { agentTools } from "@markbase/shared/docs/agent-tools";
+import { flagsFor } from "@markbase/server/flags";
+import { agentTools, everyAgentTool } from "@markbase/shared/docs/agent-tools";
 import { EMBED_TOOLS, appApp } from "@markbase/shared/docs/apps/app-app";
 import { SETTLE_CONFLICT_TOOL, changesApp } from "@markbase/shared/docs/apps/changes-app";
 import { docApp } from "@markbase/shared/docs/apps/doc-app";
@@ -174,6 +175,12 @@ export async function POST(req: Request) {
   // server's URL, which is how Claude derives it.
   const cardHost = claudeCardHost(`${new URL(documentsUrl).origin}/mcp`);
 
+  // Which tools are on offer depends on the account's flags, which are asked for
+  // only when the tools are listed. A call finds its tool among all of them, and
+  // the API refuses one that is not for this account.
+  const lists = messages.some((m) => isJsonObject(m) && m.method === "tools/list");
+  const tools = lists ? agentTools(await flagsFor(caller.ownerId)) : everyAgentTool();
+
   const host: McpHost = {
     name: "markbase-docs",
     version: "1.0.0",
@@ -189,7 +196,7 @@ export async function POST(req: Request) {
     // The embed experiment (docs/embed-proof.md) adds the real app, full page,
     // as a card and its two tools — only while it is switched on.
     // The change card's own tool is listed for the card only.
-    tools: () => [...agentTools(), SETTLE_CONFLICT_TOOL, ...(embed ? EMBED_TOOLS : [])],
+    tools: () => [...tools, SETTLE_CONFLICT_TOOL, ...(embed ? EMBED_TOOLS : [])],
     instructions: instructionsWith(overview),
     // In an app that shows cards (Claude), a document, the changes made to
     // one and the "where to begin" answer are drawn in the conversation.

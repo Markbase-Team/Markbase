@@ -55,6 +55,8 @@ export function toolName(provider: Provider): string | null {
       return "Codex";
     case "cursor":
       return "Cursor";
+    case "grok":
+      return "Grok";
     case "unknown":
       return null;
   }
