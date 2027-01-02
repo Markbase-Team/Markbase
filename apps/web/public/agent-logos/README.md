@@ -12,3 +12,8 @@ redraw them; replace a file only with a newer one from the same source.
 
 The Claude, Claude Code and Cursor marks are drawn inline in
 `packages/platform/ui/src/agent-logo.tsx`, from Simple Icons (CC0).
+
+Grok Build's mark is drawn inline in the same file, as its owner's page draws
+it (https://grok.com/product/build), under the guidelines at
+https://spacexsi.com/legal/brand-guidelines: unaltered, and only to refer to
+Grok Build.
