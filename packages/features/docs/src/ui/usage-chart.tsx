@@ -25,7 +25,7 @@ const short = (n: number) => n.toLocaleString(undefined, { notation: "compact" }
 export function UsageChart({ days }: Pick<MeUsage, "days">) {
   const top = scaleTop(Math.max(...days.map((d) => d.calls)));
   return (
-    <figure>
+    <figure className="relative">
       <div className="flex h-28 gap-2" aria-hidden>
         <div className="relative flex min-w-0 flex-1 border-b">
           <span className="absolute inset-x-0 top-0 border-t border-dashed" />
@@ -59,17 +59,21 @@ export function UsageChart({ days }: Pick<MeUsage, "days">) {
         <span>{dayName(days[0].day)}</span>
         <span>Today (UTC)</span>
       </figcaption>
-      <table className="sr-only">
-        <caption>API calls per day</caption>
-        <tbody>
-          {days.map(({ day, calls }) => (
-            <tr key={day}>
-              <th scope="row">{dayName(day)}</th>
-              <td>{callsLine(calls)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      {/* Hidden by a box around it, in the figure's own frame: a table is never
+          smaller than its rows, and its thirty stood below the page, which then scrolled. */}
+      <div className="sr-only">
+        <table>
+          <caption>API calls per day</caption>
+          <tbody>
+            {days.map(({ day, calls }) => (
+              <tr key={day}>
+                <th scope="row">{dayName(day)}</th>
+                <td>{callsLine(calls)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </figure>
   );
 }
