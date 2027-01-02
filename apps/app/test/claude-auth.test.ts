@@ -5,11 +5,14 @@ import { codeProblem, extractAuthUrl, loginEnv, loginError, loginResult } from "
 // to the CLI, what a failure says, and the limit its localhost server is given.
 
 const url = "https://claude.com/cai/oauth/authorize?code=true&state=abc-123&redirect_uri=x";
+/** As Claude Code 2.1.358 prints it: the state is not in it. */
+const shortUrl = "https://claude.ai/oauth/authorize?z-Ab_1";
 
 describe("codeProblem", () => {
   it("lets this sign-in's code through, with the space a paste brings", () => {
     expect(codeProblem(" the-code#abc-123\n", url)).toBeNull();
     expect(codeProblem("the-code#abc-123", null)).toBeNull();
+    expect(codeProblem("the-code#abc-123", shortUrl)).toBeNull();
   });
 
   it("stops an earlier page's code, and half of one", () => {
@@ -22,6 +25,7 @@ describe("codeProblem", () => {
 describe("loginError", () => {
   it("says what to do when the server refuses the code, and otherwise what the CLI said", () => {
     expect(loginError("Login failed: Request failed with status code 400\n", 1)).toContain("Start again for a new one");
+    expect(loginError("Couldn't log in: That code wasn't accepted. It may be incomplete, expired, already used.\n", 1)).toContain("Start again for a new one");
     expect(loginError("Login failed: no network\n", 1)).toBe("Login failed: no network");
     expect(loginError("", 3)).toContain("code 3");
   });
@@ -46,5 +50,6 @@ describe("loginEnv", () => {
 describe("extractAuthUrl", () => {
   it("reads the URL out of the hyperlink it is printed as", () => {
     expect(extractAuthUrl(`visit: \x1b]8;;${url}\x07${url}\x1b]8;;\x07\n`)).toBe(url);
+    expect(extractAuthUrl(`If the browser didn't open, visit:\n${shortUrl}\nPaste code here if prompted > `)).toBe(shortUrl);
   });
 });
