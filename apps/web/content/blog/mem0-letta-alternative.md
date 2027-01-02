@@ -29,6 +29,8 @@ The questions teams using coding agents run into are different:
 
 We wrote more about that difference in [Institutional memory for AI agents is not memory](/blog/institutional-memory-for-ai-agents).
 
+![Agent memory picks facts out of chats for an agent to recall. With shared documents, agents and people read and edit one record of what was decided](/blog/mem0-letta-alternative.svg)
+
 ## What Markbase does instead
 
 - **It is a folder of markdown documents.** The format every model reads and writes, with nothing to integrate.

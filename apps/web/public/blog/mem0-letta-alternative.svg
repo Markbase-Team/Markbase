@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 460" width="960" height="460" role="img" aria-labelledby="t d">
+  <title id="t">Agent memory compared with shared documents</title>
+  <desc id="d">A memory tool such as Mem0 or Letta takes facts from chats and an agent recalls them. With shared documents, people and agents write a decision down in one document that all of them read and edit.</desc>
+  <style>
+    .box { fill: #ffffff; stroke: #18181b; stroke-width: 2; }
+    .lime { fill: #e5ff6e; stroke: #18181b; stroke-width: 2; }
+    .gone { fill: #f4f4f5; stroke: #a1a1aa; stroke-width: 2; stroke-dasharray: 8 6; }
+    .head { font: 700 24px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #18181b; }
+    .name { font: 600 23px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #18181b; }
+    .small { font: 400 19px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #3f3f46; }
+    .line { stroke: #18181b; stroke-width: 2.5; fill: none; }
+    .lost { stroke: #a1a1aa; stroke-width: 2.5; fill: none; stroke-dasharray: 8 6; }
+    .cross { stroke: #dc2626; stroke-width: 4; stroke-linecap: round; fill: none; }
+  </style>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#18181b"/></marker>
+  </defs>
+  <rect width="960" height="460" fill="#fafafa"/>
+  <text class="head" x="40" y="52" text-anchor="start">Agent memory: Mem0, Letta</text>
+  <rect class="box" x="40" y="76" width="250" height="110" rx="16"/>
+  <text class="name" x="165" y="125" text-anchor="middle">Chats</text>
+  <text class="small" x="165" y="153" text-anchor="middle">what was said</text>
+  <path class="line" d="M290 131 L352 131" marker-end="url(#a)"/>
+  <rect class="box" x="355" y="76" width="250" height="110" rx="16"/>
+  <text class="name" x="480" y="125" text-anchor="middle">Facts</text>
+  <text class="small" x="480" y="153" text-anchor="middle">picked out of chats</text>
+  <path class="line" d="M605 131 L667 131" marker-end="url(#a)"/>
+  <rect class="box" x="670" y="76" width="250" height="110" rx="16"/>
+  <text class="name" x="795" y="125" text-anchor="middle">An agent</text>
+  <text class="small" x="795" y="153" text-anchor="middle">recalls them</text>
+  <text class="head" x="40" y="262" text-anchor="start">Shared documents: Markbase</text>
+  <rect class="box" x="40" y="286" width="250" height="110" rx="16"/>
+  <text class="name" x="165" y="335" text-anchor="middle">Your agents</text>
+  <text class="small" x="165" y="363" text-anchor="middle">read and edit</text>
+  <path class="line" d="M290 341 L352 341" marker-end="url(#a)"/>
+  <rect class="lime" x="355" y="286" width="250" height="110" rx="16"/>
+  <text class="name" x="480" y="335" text-anchor="middle">decisions.md</text>
+  <text class="small" x="480" y="363" text-anchor="middle">what you decided</text>
+  <path class="line" d="M670 341 L608 341" marker-end="url(#a)"/>
+  <rect class="box" x="670" y="286" width="250" height="110" rx="16"/>
+  <text class="name" x="795" y="335" text-anchor="middle">Your team</text>
+  <text class="small" x="795" y="363" text-anchor="middle">read and edit</text>
+  <text class="small" x="480" y="436" text-anchor="middle">Memory suits facts about a user. Documents suit plans and decisions.</text>
+</svg>

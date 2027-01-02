@@ -5,6 +5,8 @@ Claude keeps forgetting context for two reasons. A new chat or session starts wi
 - **Between conversations.** A new chat in Claude, or a new Claude Code session, does not see the previous one. Claude's memory features and project knowledge carry some things over, but not the details of what you worked out yesterday.
 - **Inside a long conversation.** Every model has a limit on how much text it can hold at once. Near that limit, Claude Code compacts the session into a summary and the Claude apps work from a shortened history. The summary keeps the gist and drops the specifics: the exact field name, the edge case you ruled out, the reason you chose one approach over another.
 
+![A decision kept in Monday’s chat is lost to Tuesday’s chat. Written to decisions.md, it is there for Tuesday’s chat to read](/blog/claude-keeps-forgetting-context.svg)
+
 There is a third, quieter version: **context rot**. Long before the limit, models use long inputs less reliably. Chroma's [Context Rot study](https://research.trychroma.com/context-rot) tested 18 models, including Claude 4, GPT-4.1 and Gemini 2.5, and found their performance grows less reliable as input length grows, even on simple tasks. Earlier, the ["Lost in the Middle" paper](https://arxiv.org/abs/2307.03172) showed models recall information at the start and end of a long context better than in the middle. An instruction you gave two hours ago is technically still there and gets followed less reliably anyway.
 
 ## Why doesn't re-explaining fix it?
@@ -72,7 +74,7 @@ The drop in how reliably a model uses information as its context grows longer. I
 
 ### Does this work with ChatGPT and Cursor too?
 
-Yes. They forget for the same reasons. Connecting them to the same Markbase vault means they read the same plan and decisions as Claude does. See [shared memory for AI agents](/blog/shared-memory-for-ai-agents).
+Yes. They forget for the same reasons. Connecting them to the same Markbase vault means they read the same plan and decisions as Claude does. See [shared memory for AI agents](/blog/shared-memory-for-ai-agents), and [Codex memory across sessions](/blog/codex-memory-across-sessions) for what Codex keeps.
 
 ## Related reading
 
