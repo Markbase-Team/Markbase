@@ -454,6 +454,7 @@ const agent: AgentBridge = {
   // Codex and Grok, as the person installed them.
   installed: {
     readiness: (agent) => ipcRenderer.invoke("agent-chat:readiness", { agent }),
+    update: (agent): Promise<Outcome> => ipcRenderer.invoke("agent-chat:update", { agent }),
   },
   // Whether what is said with them is copied to a vault.
   copies: {

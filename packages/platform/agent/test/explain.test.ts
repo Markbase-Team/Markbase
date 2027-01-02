@@ -104,3 +104,29 @@ it("names the agent whose failure it is", () => {
   expect(explainFailure("The Codex CLI exited (exit code 1) without ending the run.", "codex").title).toBe("Codex stopped unexpectedly");
   expect(explainFailure("Authentication required: no auth method id provided", "grok").hint).toContain("`grok`");
 });
+
+describe("what can be pressed beside it", () => {
+  const fix = (raw: string, agent: Parameters<typeof explainFailure>[1] = "codex") => explainFailure(raw, agent).fix;
+
+  it("an old Codex is updated, in each of the words it has for it", () => {
+    for (const raw of [
+      "Invalid request",
+      "Invalid request: unknown variant `thread/start`, expected one of `initialize`",
+      "The 'gpt-5-codex' model is not supported when using Codex with a ChatGPT account.",
+      'Codex on this Mac is too old for Markbase. Open Codex in the agent panel, press "Update Codex", and send this again.',
+    ])
+      expect(explainFailure(raw, "codex")).toMatchObject({ title: "The Codex on this Mac is too old", fix: "update" });
+  });
+
+  it("Claude comes with the app, so it is never that", () => {
+    expect(fix("Invalid request", "claude")).toBe("retry");
+  });
+
+  it("the rest have theirs", () => {
+    expect(fix("Codex is signed out on this Mac.")).toBe("sign-in");
+    expect(fix("Credit balance is too low", "claude")).toBe("sign-in");
+    expect(fix("Grok is not installed on this Mac.", "grok")).toBe("set-up");
+    expect(fix("API Error: 529 overloaded_error", "claude")).toBe("retry");
+    expect(fix("API Error: 400 prompt is too long", "claude")).toBeNull();
+  });
+});

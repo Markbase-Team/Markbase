@@ -107,6 +107,8 @@ const GUARDED: ReadonlyArray<{ prefix: string; identity: Identity }> = [
   // The addresses of an account's agents. To anyone else an address answers as
   // one that does not exist, signed in or not, which the handler does.
   { prefix: "/api/v1/network", identity: "optional" },
+  // Tasks for an account's other agents, from one in a terminal.
+  { prefix: "/api/v1/agent/tasks", identity: "required" },
   // Funnel events the app reports about itself: a modal shown, a button pressed.
   { prefix: "/api/v1/funnel-events", identity: "required" },
   { prefix: "/api/admin/projects", identity: "required" },

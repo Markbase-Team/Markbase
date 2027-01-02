@@ -39,13 +39,17 @@ import type { ChatBlock, ChatTurn } from "@markbase/agent";
 // The deep path, not the package root: the root re-exports the session runtime,
 // which imports the Agent SDK, which imports async_hooks — none of which can
 // exist in a browser bundle. This module imports nothing at all.
-import type { ChatAgent } from "@markbase/agent/core/agents";
+import { CHAT_AGENT_NAMES, type ChatAgent, type InstalledAgent } from "@markbase/agent/core/agents";
 import type { FileKind } from "@markbase/agent/core/files";
-import { explainFailure } from "@markbase/agent/core/explain";
+import { explainFailure, type Fix } from "@markbase/agent/core/explain";
+import { failureIn } from "@markbase/agent/core/failure";
+import { Button } from "@markbase/ui/button";
 import { CopyButton } from "@markbase/ui/copy-button";
 import { Markdown } from "@markbase/ui/markdown";
 import { cn } from "@markbase/ui/utils";
 import { previewOf } from "./agent-files";
+import { UpdateFailed, useAgentUpdate } from "./agent-not-ready";
+import type { InstalledAgentsPort } from "./ports";
 import { stepFile, stepKind, stepLine, stepsLine, type AgentStep, type StepKind, type StepState } from "./agent-steps";
 
 // How a conversation with an agent looks: assistant-ui's thread, in Markbase's
@@ -147,8 +151,22 @@ function PlainText({ text }: { text: string }) {
  */
 function FromAnotherAgent({ data }: { data: unknown }) {
   const [open, setOpen] = useState(false);
+  // The last, but for the answer to it.
+  const past = useAuiState((s) => s.message.index < s.thread.messages.length - 2);
   const block = data as ChatBlock;
   if (block.kind !== "wake") return null;
+  // Why it failed is for the person too: not folded, and with what to do about it.
+  if (block.failed) {
+    return (
+      <div className="w-full space-y-1.5" data-testid="from-another-agent">
+        <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <ArrowDownLeft className="size-3.5 shrink-0" />
+          {block.headline}
+        </p>
+        <FailureNotice text={block.text} taskOf={block.failed} past={past} />
+      </div>
+    );
+  }
   return (
     <div className="w-full rounded-xl border px-3.5 py-2" data-testid="from-another-agent">
       <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="flex w-full items-center gap-1.5 text-left text-xs text-muted-foreground transition hover:text-foreground">
@@ -241,7 +259,8 @@ function AssistantMessage() {
             case "group-steps":
               return <StepRun indices={part.indices}>{children}</StepRun>;
             case "text":
-              return <Prose text={part.text} />;
+              // Claude says some of its failures as if they were its answer.
+              return failureIn({ type: "text", content: part.text }) ? <SaidApart block={{ kind: "error", text: part.text }} /> : <Prose text={part.text} />;
             case "reasoning":
               return <Thought text={part.text} />;
             case "tool-call":
@@ -426,7 +445,9 @@ function CopyReply() {
 }
 
 function SaidApart({ block }: { block: ChatBlock }) {
-  if (block.kind === "error") return <FailureNotice text={block.text} />;
+  // What to do is offered for the last thing said, not for what was got past.
+  const past = useAuiState((s) => !s.message.isLast);
+  if (block.kind === "error") return <FailureNotice text={block.text} past={past} />;
   if (block.kind !== "notice") return null;
   return (
     <div
@@ -439,6 +460,55 @@ function SaidApart({ block }: { block: ChatBlock }) {
     </div>
   );
 }
+
+/** What the panel can do about a failure. One that is missing has no button. */
+export interface FailureFixes {
+  /** Send the message that failed again. */
+  retry?: () => void;
+  /** Have the task that agent was given sent to it again. */
+  resend?: (agent: ChatAgent) => void;
+  signIn?: (agent: ChatAgent) => void;
+  update?: InstalledAgentsPort["update"];
+  /** Open that agent in the panel. */
+  setUp?: (agent: ChatAgent) => void;
+}
+export const Fixes = createContext<FailureFixes>({});
+
+const FIX_LABEL: Record<Fix, (name: string) => string> = {
+  retry: () => "Try again",
+  "sign-in": (name) => `Sign in to ${name}`,
+  update: (name) => `Update ${name}`,
+  "set-up": (name) => `Open ${name}`,
+};
+
+/** The one thing to press about a failure, and once that is done, sending it again. */
+function FixButton({ fix, agent, ofTask }: { fix: Fix; agent: ChatAgent; ofTask: boolean }) {
+  const { retry, resend, signIn, update, setUp } = useContext(Fixes);
+  const [done, setDone] = useState(false);
+  const now = done ? "retry" : fix;
+  if (now === "update") return agent !== "claude" && update ? <UpdateButton agent={agent} update={update} onUpdated={() => setDone(true)} /> : null;
+  const press = {
+    retry: ofTask ? resend && (() => resend(agent)) : retry,
+    "sign-in": signIn && (() => (signIn(agent), setDone(true))),
+    "set-up": setUp && (() => setUp(agent)),
+  }[now];
+  return press ? <Fixing onClick={press}>{FIX_LABEL[now](CHAT_AGENT_NAMES[agent])}</Fixing> : null;
+}
+
+function UpdateButton({ agent, update, onUpdated }: { agent: InstalledAgent; update: InstalledAgentsPort["update"]; onUpdated: () => void }) {
+  const { busy, error, run } = useAgentUpdate(agent, update, onUpdated);
+  const name = CHAT_AGENT_NAMES[agent];
+  return (
+    <div className="mt-1 space-y-1">
+      {error && <UpdateFailed agent={agent} error={error} />}
+      <Fixing disabled={busy} onClick={run}>
+        {busy ? `Updating ${name}…` : FIX_LABEL.update(name)}
+      </Fixing>
+    </div>
+  );
+}
+
+const Fixing = (props: { onClick: () => void; disabled?: boolean; children: ReactNode }) => <Button type="button" variant="outline" size="sm" className="mt-2 flex" {...props} />;
 
 /** Whose answers these are, which a failure is said of. */
 export const AnsweringAgent = createContext<ChatAgent>("claude");
@@ -453,14 +523,16 @@ export const AnsweringAgent = createContext<ChatAgent>("claude");
  * throwing it out: an error we have not seen before is exactly the one somebody
  * will need to read in full.
  */
-export function FailureNotice({ text }: { text: string }) {
-  const { title, hint, retryable } = explainFailure(text, useContext(AnsweringAgent));
+export function FailureNotice({ text, taskOf, past = false }: { text: string; taskOf?: ChatAgent; past?: boolean }) {
+  const answering = useContext(AnsweringAgent);
+  const agent = taskOf ?? answering;
+  const { title, hint, retryable, fix } = explainFailure(text, agent);
   const [showRaw, setShowRaw] = useState(false);
   // Nothing to expand when the headline already IS the message — an
   // unrecognised error is quoted rather than summarised.
   const hasMore = text.trim() !== title;
   return (
-    <div className="rounded-lg border border-destructive/25 bg-destructive/5 px-3 py-2">
+    <div role="alert" className="rounded-lg border border-destructive/25 bg-destructive/5 px-3 py-2">
       <div className="flex items-start gap-2">
         <TriangleAlert className="mt-[3px] size-3.5 shrink-0 text-destructive" />
         <div className="min-w-0 flex-1">
@@ -483,6 +555,7 @@ export function FailureNotice({ text }: { text: string }) {
               {text}
             </pre>
           )}
+          {fix && !past && <FixButton fix={fix} agent={agent} ofTask={taskOf !== undefined} />}
         </div>
       </div>
     </div>

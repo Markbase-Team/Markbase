@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
 import { CALLER_HEADER, parseCaller } from "@markbase/shared/auth";
+import { DOC_ENDPOINTS } from "@markbase/shared/docs/endpoints";
 
 // The gate. Two channels reach one API, and everything behind /api/v1/terms
 // trusts that a request which got there was already authenticated — so the
@@ -379,4 +380,18 @@ describe("proxy — /api/v1/assets is guarded, optional", () => {
     expect(res.status).toBe(200);
     expect(callerSeen(res)?.ownerId).toBe("owner_1");
   });
+});
+
+// A handler reads its caller off the header the gate attaches. A prefix the
+// gate does not know answers everybody "Missing credentials".
+it("knows who is calling at every endpoint that takes an account", async () => {
+  // Called without an account, by a secret of their own.
+  const BY_SECRET = /^\/(webhooks|dream|claude)\//;
+  const unknown: string[] = [];
+  for (const { id, method, path } of DOC_ENDPOINTS) {
+    if (BY_SECRET.test(path)) continue;
+    const res = await proxy(req(`/api/v1${path.replace(/:\w+/g, "x")}`, { method }));
+    if (!callerSeen(res)) unknown.push(id);
+  }
+  expect(unknown).toEqual([]);
 });

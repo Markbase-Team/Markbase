@@ -6,7 +6,7 @@ import type { AgentReadiness } from "../../core/agents";
 import type { AgentSession, AgentSessionParams, SessionTools } from "../../core/session";
 import { askedBlocks } from "../../core/files";
 import { applyChunk } from "../../core/turns";
-import { startAgentCli } from "../../runtime/installedCli";
+import { findAgentCli, startAgentCli } from "../../runtime/installedCli";
 import { list, obj, str, type Json, type JsonRpc } from "../../runtime/jsonRpc";
 import { sessionOverRpc } from "../../runtime/rpcSession";
 import type { ChatTurn } from "../../sessions/types";
@@ -106,6 +106,7 @@ export function grokSessionOver(rpc: JsonRpc, { cwd, resume, tools }: AgentSessi
 }
 
 export async function grokReadiness(cwd: string): Promise<AgentReadiness> {
+  if (!findAgentCli("grok")) return "not-installed";
   const rpc = start(cwd);
   try {
     return (await greet(rpc)).signIn ? "ready" : "signed-out";
