@@ -17,28 +17,63 @@ beforeAll(() => vi.stubGlobal("ResizeObserver", class { observe() {} unobserve()
 beforeEach(() => json.mockReset());
 afterEach(cleanup);
 
+const NOT_YET = { signedIn: null, reach: "none" };
+
 it("is connected with the webhook of a routine, and says why when it is refused", async () => {
-  json.mockResolvedValueOnce({ connected: false });
+  json.mockResolvedValue(NOT_YET);
   render(<GrokBotRow />);
   fireEvent.click(await screen.findByRole("button", { name: "Connect" }));
   fireEvent.click(screen.getByRole("button", { name: "Open Grok Bot" }));
   expect(openExternal).toHaveBeenCalledWith(grokBotSetupLink("https://markbase.test/mcp"));
   expect(screen.getByRole("button", { name: "Copy message" })).toBeTruthy();
-  const form = screen.getByTestId("connect-grok-bot");
-  const press = () => act(async () => void fireEvent.submit(form.querySelector("form")!));
+  const press = () => act(async () => void fireEvent.submit(screen.getByTestId("connect-grok-bot").querySelector("form")!));
   await press();
-  expect(json).toHaveBeenCalledTimes(1);
+  expect(json).not.toHaveBeenCalledWith("/api/v1/agent/grok-bot", expect.objectContaining({ method: "PUT" }));
   fireEvent.change(screen.getByLabelText("URL"), { target: { value: "https://api2.cursor.sh/automations/webhook/r1" } });
   fireEvent.change(screen.getByLabelText("Key"), { target: { value: "crsr_1" } });
   json.mockRejectedValueOnce(new Error("Grok Bot did not take the task: its webhook answered 401."));
   await press();
   expect(screen.getByRole("alert").textContent).toContain("401");
-  json.mockResolvedValueOnce({ connected: true });
+  json.mockResolvedValueOnce({ ...NOT_YET, reach: "sent" });
   await press();
   expect(json).toHaveBeenLastCalledWith("/api/v1/agent/grok-bot", { method: "PUT", body: JSON.stringify({ url: "https://api2.cursor.sh/automations/webhook/r1", key: "crsr_1" }) });
-  json.mockResolvedValueOnce({ connected: false });
-  fireEvent.click(await screen.findByRole("button", { name: "Disconnect" }));
-  await waitFor(() => expect(screen.getByRole("button", { name: "Connect" })).toBeTruthy());
+  // The webhook took a task. That is not an answer.
+  expect(screen.getByLabelText("Grok Bot says hello: waiting")).toBeTruthy();
+  expect(screen.queryByText(/^Connected/)).toBeNull();
+});
+
+it("ticks each step as it is seen to happen, and says Connected only after the answer", async () => {
+  vi.useFakeTimers();
+  try {
+    const next = async (status: object) => {
+      json.mockResolvedValue(status);
+      await act(async () => void (await vi.advanceTimersByTimeAsync(3_000)));
+    };
+    json.mockResolvedValue(NOT_YET);
+    render(<GrokBotRow />);
+    await next(NOT_YET);
+    fireEvent.click(screen.getByRole("button", { name: "Connect" }));
+    expect(screen.getByLabelText("Send Grok Bot one message: to do")).toBeTruthy();
+    const signedIn = new Date().toISOString();
+    await next({ signedIn, reach: "none" });
+    expect(screen.getByLabelText("Send Grok Bot one message: done")).toBeTruthy();
+    expect(screen.getByLabelText("Paste its webhook: to do")).toBeTruthy();
+    await next({ signedIn, reach: "opened" });
+    expect(screen.getByLabelText("Paste its webhook: done")).toBeTruthy();
+    expect(screen.queryByText(/^Connected/)).toBeNull();
+    await next({ signedIn, reach: "answered" });
+    expect(screen.getByLabelText("Grok Bot says hello: done")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(screen.getByText(/^Connected/)).toBeTruthy();
+    const asked = json.mock.calls.length;
+    await next({ signedIn, reach: "answered" });
+    expect(json).toHaveBeenCalledTimes(asked);
+    json.mockResolvedValue({ signedIn, reach: "none" });
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Disconnect" })));
+    expect(screen.getByText("Signed in. Its webhook is missing.")).toBeTruthy();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it("is not there when the server does not know", async () => {

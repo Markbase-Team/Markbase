@@ -29,7 +29,7 @@ export function isGrokBotHook(address: string): boolean {
 export const grokBotSetup = (mcpUrl: string): string =>
   `Set yourself up to take tasks from Markbase. First, add a custom MCP server called Markbase at ${mcpUrl} and let me sign in. ` +
   `Second, create a routine named "Markbase inbox" that starts from a webhook, with this instruction: "A task waits in your Markbase inbox. Call the Markbase tool docs_openTask with the task and code from the webhook's body, or with nothing if there is no body. If it says to stop, stop. Do the task. Then always call docs_answerTask with that task and attempt, your whole answer in text, and state done, failed (say why) or question (when you must know something first; then end the run). What you write in chat does not reach Markbase." ` +
-  `Third, send me the link to that routine's Webhook URL and key.`;
+  `Third, send me the links to that routine's Webhook URL and Webhook key.`;
 
 /** Opens the Grok Bot app with that message written. The person sends it. */
 export const grokBotSetupLink = (mcpUrl: string): string => `${GROK_BOT_PROMPT}text=${encodeURIComponent(grokBotSetup(mcpUrl))}`;
@@ -39,5 +39,20 @@ export const GROK_BOT_PROMPT = "grokbot://app/v1/prompt?";
 
 /** GET /api/v1/agent/grok-bot */
 export interface GrokBotConnection {
-  connected: boolean;
+  /** When Grok Bot, as far as we can tell, signed in to Markbase. A guess until it opens a task. */
+  signedIn: string | null;
+  /**
+   * What came of its webhook since it was pasted: "none" is pasted yet; the
+   * first task is "sent", then "opened"; "silent" is that nothing came back.
+   * Only "answered" shows that all of it works.
+   */
+  reach: "none" | "sent" | "opened" | "silent" | "answered";
 }
+
+/**
+ * May this sign-in be Grok Bot's? Its connectors are kept on Cursor's servers,
+ * and sign in under that name. Cursor's own editor says what it is with its
+ * first call, which makes its provider known; Grok Bot's is known from the
+ * first task it opens.
+ */
+export const maybeGrokBot = ({ name, provider }: { name: string; provider: string }): boolean => (provider === "unknown" && /^(grok|cursor)\b/i.test(name)) || (provider === "grok" && /^cursor\b/i.test(name));

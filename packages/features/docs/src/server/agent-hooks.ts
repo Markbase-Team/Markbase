@@ -1,11 +1,14 @@
 import { chase, isUnopened, newTask, noBell, openedText, openTask, partsOf, rangWith, report, ringFor, type AgentTask, type Report, type Webhook } from "marknet";
+import { hasReplied, isSent, isSilent } from "marknet/called";
 import { changeTask } from "marknet/change";
 import type { Caller } from "@markbase/shared/auth";
 import { logFailure } from "@markbase/shared/failure";
-import { GROK_BOT } from "@markbase/shared/grok-bot";
+import { GROK_BOT, maybeGrokBot, type GrokBotConnection } from "@markbase/shared/grok-bot";
+import { listApiKeys } from "@markbase/server/api-keys";
 import { decryptSecret, encryptSecret } from "@markbase/server/secrets-crypto";
+import { setConnectionProvider } from "@markbase/server/db/agent-sessions";
 import { supabase } from "@markbase/server/supabase";
-import { accountAgents, grokBotConnection, taskTable, tasksWaiting } from "./marknet";
+import { accountAgents, grokBotConnection, grokBotHook, taskTable, tasksWaiting } from "./marknet";
 
 // An agent that runs elsewhere and has its inbox here: Grok Bot. A webhook of
 // its own is the bell that says a task waits. The Mac app has no part in it, so
@@ -29,6 +32,22 @@ async function hookOf(ownerId: string, agent: string): Promise<Webhook | null> {
 export async function disconnectGrokBot(ownerId: string): Promise<void> {
   const { error } = await table().delete().eq("owner_id", ownerId).eq("agent", GROK_BOT.id);
   if (error) throw error;
+}
+
+const RECENT = 50;
+
+/** How far connecting Grok Bot has come: what was seen of it, and not what was only set up. */
+export async function grokBotStatus(ownerId: string): Promise<GrokBotConnection> {
+  const [hook, keys] = await Promise.all([grokBotHook(ownerId), listApiKeys(ownerId)]);
+  const key = keys.find((k) => k.id === hook?.connection_id) ?? keys.find((k) => k.last_used_at && maybeGrokBot(k));
+  const signedIn = key?.created_at ?? null;
+  if (!hook) return { signedIn, reach: "none" };
+  const since = Date.parse(hook.created_at);
+  const tasks = (await taskTable.list({ org: ownerId, to: GROK_BOT.id, limit: RECENT, order: "last" })).filter((t) => Date.parse(t.createdAt) >= since);
+  if (tasks.some(hasReplied)) return { signedIn, reach: "answered" };
+  const last = tasks[0];
+  if (last && isSilent(last)) return { signedIn, reach: "silent" };
+  return { signedIn, reach: last?.status.state === "TASK_STATE_WORKING" && !isSent(last) ? "opened" : "sent" };
 }
 
 const MESSAGE = "A task waits in your Markbase inbox. Open it with the Markbase tool docs_openTask, giving it this `task` and `code`, and do what it says.";
@@ -73,6 +92,8 @@ async function isGrokBot(caller: Caller | null, task: AgentTask | null, code: st
   if (!task || !(await rangWith(task, code))) return false;
   const { error } = await table().update({ connection_id: caller.key.id }).eq("owner_id", caller.ownerId).eq("agent", GROK_BOT.id);
   if (error) throw error;
+  // It signed in under Cursor's name. Now it is known, and disconnecting Cursor leaves it alone.
+  await setConnectionProvider(caller.key.id, "grok");
   return true;
 }
 

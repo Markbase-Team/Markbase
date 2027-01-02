@@ -135,7 +135,7 @@ describe.skipIf(!URL_ || !KEY)("Marknet (live)", () => {
     const ask = async (endpoint: typeof openTaskEndpoint, caller: Caller, body?: object) => {
       const headers = { [CALLER_HEADER]: serializeCaller(caller), host: "markbase.test", "x-forwarded-proto": "http", "x-mcp-client": "grok-something" };
       const res = await endpoint.handle(new Request("http://markbase.test/api/v1/agent/x", { headers, method: body ? "POST" : "GET", ...(body && { body: JSON.stringify(body) }) }), {});
-      return { status: res.status, ...((await res.json()) as { said?: string; error?: string; connected?: boolean }) };
+      return { status: res.status, ...((await res.json()) as { said?: string; error?: string; reach?: string; signedIn?: string | null }) };
     };
     const bells: { url: string; auth: string | null; body: { task: string; code: string } }[] = [];
     let status = 401;
@@ -154,24 +154,29 @@ describe.skipIf(!URL_ || !KEY)("Marknet (live)", () => {
       expect(bells).toEqual([]);
       // A key that is wrong is told at once, and nothing is kept.
       expect((await ask(connectGrokBotEndpoint, session, hook)).error).toContain("401, Invalid API key");
-      expect((await ask(readGrokBotEndpoint, session)).connected).toBe(false);
+      expect(await ask(readGrokBotEndpoint, session)).toMatchObject({ reach: "none", signedIn: null });
       expect((await mac.agents()).map((a) => a.id)).not.toContain("grok-bot");
       status = 200;
-      expect((await ask(connectGrokBotEndpoint, session, hook)).connected).toBe(true);
+      expect((await ask(connectGrokBotEndpoint, session, hook)).reach).toBe("sent");
       expect(bells.at(-1)).toMatchObject({ url: hook.url, auth: "Bearer crsr_secret1" });
       expect((await admin.schema("docs").from("agent_hooks").select("*").eq("owner_id", me)).data).toMatchObject([{ connection_id: null }]);
       expect(JSON.stringify((await admin.schema("docs").from("agent_hooks").select("*").eq("owner_id", me)).data)).not.toContain("crsr_secret1");
 
       // Its connection is not known until it brings a bell's code.
-      const bot = await keyOf(me, "Some MCP client", "unknown", "viewer");
+      const bot = await keyOf(me, "Cursor", "unknown", "viewer");
       const hello = bells.at(-1)!.body;
       expect((await ask(openTaskEndpoint, bot, { task: hello.task })).status).toBe(404);
       expect((await ask(openTaskEndpoint, bot)).status).toBe(404);
       expect((await ask(openTaskEndpoint, bot, hello)).said).toContain("Say hello from Grok Bot");
+      // Being called is not being connected: only its answer is.
+      expect(await ask(readGrokBotEndpoint, session)).toMatchObject({ reach: "opened", signedIn: expect.any(String) });
+      // It is not taken for Cursor any more.
+      expect((await keys.connectedAgents(me)).map((a) => a.agent)).not.toContain("cursor");
       const attempt = async (id: string) => (await mac.task(id)).work!.called!.attempt;
       expect((await ask(answerTaskEndpoint, claude, { task: hello.task, attempt: await attempt(hello.task), state: "done", text: "Me" })).status).toBe(404);
       expect((await ask(answerTaskEndpoint, bot, { task: hello.task, attempt: 99, state: "done", text: "Hello" })).status).toBe(409);
       expect((await ask(answerTaskEndpoint, bot, { task: hello.task, attempt: await attempt(hello.task), state: "done", text: "Hello" })).said).toContain("kept");
+      expect((await ask(readGrokBotEndpoint, session)).reach).toBe("answered");
 
       // Claude sends it one, and it finds it in its inbox without the bell.
       const asClaude = new NetworkClient({ url: BASE, fetch: as(claude) });
@@ -191,7 +196,7 @@ describe.skipIf(!URL_ || !KEY)("Marknet (live)", () => {
       const full: Caller = { ...bot, key: { ...(bot as Extract<Caller, { via: "api_key" }>).key, capability: null } } as Caller;
       expect((await ask(readTasksEndpoint, full)).said).toContain(id);
 
-      expect((await ask(disconnectGrokBotEndpoint, session)).connected).toBe(false);
+      expect((await ask(disconnectGrokBotEndpoint, session)).reach).toBe("none");
       expect((await ask(openTaskEndpoint, bot)).status).toBe(404);
     } finally {
       vi.unstubAllGlobals();

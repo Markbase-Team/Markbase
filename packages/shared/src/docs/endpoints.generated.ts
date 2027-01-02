@@ -2017,7 +2017,7 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "method": "GET",
     "path": "/agent/grok-bot",
     "scope": "read",
-    "summary": "Whether Grok Bot is connected",
+    "summary": "How far connecting Grok Bot has come",
     "capability": null,
     "humanOnly": true,
     "why": "It takes the key of the person's Grok Bot webhook, which is theirs to give and to take back."

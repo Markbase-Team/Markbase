@@ -35,6 +35,8 @@ const working = (now: string) => ({ state: "TASK_STATE_WORKING" as const, timest
 export const isSilent = (task: AgentTask): boolean => task.status.state === "TASK_STATE_FAILED" && calledOf(task)?.silent === true;
 /** The bell rang, and the agent has not opened it. */
 export const isSent = (task: AgentTask): boolean => task.status.state === "TASK_STATE_WORKING" && calledOf(task)?.heard === null;
+/** It said something back: an answer, a question, or that it cannot do it. */
+export const hasReplied = (task: AgentTask): boolean => ["TASK_STATE_COMPLETED", "TASK_STATE_INPUT_REQUIRED", "TASK_STATE_FAILED"].includes(task.status.state) && !isSilent(task) && !!calledOf(task)?.heard;
 /** It failed, or was not heard of: the bell can ring again. */
 export const canCallAgain = (task: AgentTask): boolean => task.status.state === "TASK_STATE_FAILED" && !!calledOf(task);
 /** It is in the inbox, and no run of the agent has it. */

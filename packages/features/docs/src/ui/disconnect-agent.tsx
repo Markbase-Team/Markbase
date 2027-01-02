@@ -12,7 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
  * first, since the agent's keys stop working at once; the row turns back into
  * Connect when the list comes back without it.
  */
-export function DisconnectAgent({ option }: { option: ConnectOption }) {
+export function DisconnectAgent({ option, maybeGrokBot = false }: { option: ConnectOption; /** Its sign-in may be Grok Bot's, which uses Cursor's name. */ maybeGrokBot?: boolean }) {
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -39,7 +39,7 @@ export function DisconnectAgent({ option }: { option: ConnectOption }) {
           <DialogContent data-testid={`disconnect-${option.id}`}>
             <DialogHeader className="border-b-0 pb-0">
               <DialogTitle>Disconnect {option.name}?</DialogTitle>
-              <DialogDescription>It loses access to your documents right away. You can connect it again anytime.</DialogDescription>
+              <DialogDescription>It loses access to your documents right away. You can connect it again anytime.{maybeGrokBot && " Grok Bot signs in under this name too, so this may disconnect Grok Bot."}</DialogDescription>
             </DialogHeader>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setAsking(false)} disabled={busy}>
