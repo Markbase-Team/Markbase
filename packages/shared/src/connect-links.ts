@@ -308,6 +308,8 @@ export interface ConnectedAgent {
   agent: AgentId;
   /** The most recent use of any of its keys. */
   last_used_at: string | null;
+  /** Each of its keys may as well be Grok Bot's, which signs in under Cursor's name. */
+  maybeGrokBot?: true;
 }
 
 export interface MeAgents {
@@ -332,6 +334,8 @@ const BY_PROVIDER: Record<string, AgentId> = {
 export function agentOfKey(key: { name: string; provider: string }): AgentId | null {
   const stamped = BY_PROVIDER[key.provider];
   if (stamped) return stamped;
+  // Grok Bot signs in under Cursor's name: once it is known to be Grok, it is not Cursor.
+  if (key.provider === "grok") return null;
   const n = key.name.toLowerCase();
   if (n.includes("chatgpt") || n.includes("openai")) return "chatgpt";
   if (n.includes("visual studio code") || n.includes("vs code") || n.includes("vscode")) return "vscode";

@@ -4,6 +4,7 @@ import { isProvider, type Provider } from "@markbase/shared/agent-sessions";
 import type { AccountKey } from "@markbase/shared/account-keys";
 import type { KeyCapability } from "@markbase/shared/auth";
 import { agentOfKey, type AgentId, type ConnectedAgent } from "@markbase/shared/connect-links";
+import { maybeGrokBot } from "@markbase/shared/grok-bot";
 
 export type ApiScope = "read" | "write";
 
@@ -325,13 +326,15 @@ export async function connectedAgents(ownerId: string): Promise<ConnectedAgent[]
     .returns<{ name: string; provider: string; last_used_at: string | null }[]>();
   if (error) throw error;
   const latest = new Map<ConnectedAgent["agent"], string | null>();
+  const sure = new Set<ConnectedAgent["agent"]>();
   for (const key of data ?? []) {
     const agent = agentOfKey(key);
     if (!agent) continue;
+    if (!maybeGrokBot(key)) sure.add(agent);
     const seen = latest.get(agent) ?? null;
     latest.set(agent, seen && (!key.last_used_at || seen > key.last_used_at) ? seen : key.last_used_at);
   }
-  return [...latest].map(([agent, last_used_at]) => ({ agent, last_used_at }));
+  return [...latest].map(([agent, last_used_at]) => ({ agent, last_used_at, ...(!sure.has(agent) && { maybeGrokBot: true as const }) }));
 }
 
 /**

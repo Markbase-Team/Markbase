@@ -6,7 +6,7 @@ import type { PricingPlan } from "@markbase/shared/pricing";
 import { buttonVariants } from "@markbase/ui/button";
 import { cn } from "@markbase/ui/utils";
 
-// The plans side by side: on the landing page and on /pricing.
+// The plans side by side, on /pricing.
 
 export function PlanCards({ plans }: { plans: PricingPlan[] }) {
   return (

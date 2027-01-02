@@ -14,6 +14,7 @@ import {
   parseTabs,
   popAction,
   reachableDocIds,
+  recentDocIds,
   reduceTabs,
   restoreTabs,
   serializeTabs,
@@ -253,6 +254,17 @@ describe("storage", () => {
     expect(activeDocId(s)).toBe("b");
     expect(s.tabs[1].history[0].title).toBe("Untitled");
     expect(migrateOpenTabs(null, tabId, null)).toEqual(EMPTY_TABS);
+  });
+});
+
+describe("recentDocIds", () => {
+  it("goes back through this tab, then the other tabs, then what was closed, without the one on screen", () => {
+    let s = run(EMPTY_TABS, open("closed"), open("x", "new"), open("y"), open("a", "new"), open("b"), open("c"));
+    s = reduceTabs(s, { type: "close", tabId: s.tabs[0].tabId });
+    expect(recentDocIds(s)).toEqual(["b", "a", "y", "x", "closed"]);
+    // A step back: what is ahead comes after what the other tab shows.
+    expect(recentDocIds(reduceTabs(s, { type: "back" }))).toEqual(["a", "y", "c", "x", "closed"]);
+    expect(recentDocIds(EMPTY_TABS)).toEqual([]);
   });
 });
 

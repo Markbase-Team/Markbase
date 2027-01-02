@@ -4,12 +4,12 @@ import { readClosingNote } from "marknet/tasks";
 import { callTool, type ToolCaller, type ToolHooks } from "marknet/tools";
 import { callerFromHeaders } from "@markbase/shared/auth";
 import { documentIdFromUrl } from "@markbase/shared/document-url";
-import { isGrokBotHook, type GrokBotConnection } from "@markbase/shared/grok-bot";
+import { isGrokBotHook } from "@markbase/shared/grok-bot";
 import { isJsonObject, type Json } from "@markbase/shared/json";
 import { instanceUrlOf } from "@markbase/server/instance-url";
 import { getDocAccess, getDocument } from "../server";
-import { answerInbox, callWaiting, connectGrokBot, disconnectGrokBot, openInbox } from "../server/agent-hooks";
-import { accountAgents, hasGrokBot, networkCaller, taskTable } from "../server/marknet";
+import { answerInbox, callWaiting, connectGrokBot, disconnectGrokBot, grokBotStatus, openInbox } from "../server/agent-hooks";
+import { accountAgents, networkCaller, taskTable } from "../server/marknet";
 import { credentialsFrom } from "./actor";
 import { endpoint } from "./define";
 import { json } from "./respond";
@@ -222,11 +222,11 @@ async function personHere(req: Request): Promise<string | null> {
   const me = await networkCaller(callerFromHeaders(req.headers), credentialsFrom(req).client);
   return me && me.agent === null ? me.org : null;
 }
-const connection = (connected: boolean) => json({ connected } satisfies GrokBotConnection);
+const standing = async (person: string) => json(await grokBotStatus(person));
 
-export const readGrokBotEndpoint = endpoint({ id: "docs_readGrokBot", method: "GET", path: GROK_BOT_PATH, scope: "read", summary: "Whether Grok Bot is connected", ...THEIRS }, async (req) => {
+export const readGrokBotEndpoint = endpoint({ id: "docs_readGrokBot", method: "GET", path: GROK_BOT_PATH, scope: "read", summary: "How far connecting Grok Bot has come", ...THEIRS }, async (req) => {
   const person = await personHere(req);
-  return person ? connection(await hasGrokBot(person)) : AWAY();
+  return person ? standing(person) : AWAY();
 });
 
 export const connectGrokBotEndpoint = endpoint(
@@ -253,7 +253,7 @@ export const connectGrokBotEndpoint = endpoint(
     if (!isGrokBotHook(url)) return json({ error: "That is not the URL of a Grok Bot webhook. Copy it from the routine's Webhook section." }, 400);
     if (!/^[\x21-\x7e]{8,500}$/.test(key)) return json({ error: "That is not a webhook key. Copy it from the routine's Webhook section." }, 400);
     const made = await connectGrokBot(person, { url, key });
-    return made.connected ? connection(true) : json({ error: made.why }, 400);
+    return made.connected ? standing(person) : json({ error: made.why }, 400);
   }
 );
 
@@ -261,5 +261,5 @@ export const disconnectGrokBotEndpoint = endpoint({ id: "docs_disconnectGrokBot"
   const person = await personHere(req);
   if (!person) return AWAY();
   await disconnectGrokBot(person);
-  return connection(false);
+  return standing(person);
 });
