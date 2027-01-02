@@ -101,8 +101,13 @@ describe.runIf(process.platform === "darwin")("on a Mac", () => {
   });
 
   it("lets a tool that stops at a file it cannot read go on without it", () => {
-    expect(run(set(), `test ! -e "${at(".npmrc")}"`).ok).toBe(true);
-    expect(run(set("secrets"), `test -e "${at(".npmrc")}"`).ok).toBe(true);
+    // Asked as Yarn does, through access(); a shell's test -e asks another way.
+    const there = (on: ReadonlySet<Permission>) => {
+      const { command, args } = fenceFor(on, { home, workspaces: [at("Documents/Vault")] })(process.execPath, ["-p", `require("fs").existsSync(${JSON.stringify(at(".npmrc"))})`]);
+      return spawnSync(command, args, { encoding: "utf8", cwd: at("Documents/Vault") }).stdout.trim();
+    };
+    expect(there(set())).toBe("false");
+    expect(there(set("secrets"))).toBe("true");
   });
 
   it("changes files elsewhere only with both switches on", () => {

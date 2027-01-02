@@ -89,7 +89,11 @@ export function fenceRules(on: Permissions, { workspaces, never = [], home: give
     `(allow file-read-data file-write* ${under(inHome(OWN))} ${matching(home, "/\\.claude\\.json")} ${matching(home, "/\\.[^/]+/logs(/|$)")})`,
     // After what is open to it, since some of these are in there.
     place("secrets", inHome(HOME_FOLDERS.secrets!)),
-    ...(on.has("secrets") ? [] : [`(deny file-read-metadata ${under(inHome(HIDDEN))})`]),
+    ...(on.has("secrets") ? [] : [
+          `(deny file-read-metadata ${under(inHome(HIDDEN))})`,
+          // What access() asks, and so Node's existsSync. An unknown name would stop the agent, so a macOS without it goes without.
+          `(if (defined? 'file-test-existence) (deny file-test-existence ${under(inHome(HIDDEN))}))`,
+        ]),
     ...(work.length > 0 ? [`(allow file-read-data file-write* ${under(work)})`] : []),
     `(deny file-write* ${under(inHome(SETTINGS))})`,
     ...(never.length > 0 ? [shut(never.map(real))] : []),
