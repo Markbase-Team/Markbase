@@ -2,6 +2,8 @@ import { describe, it, expect } from "vitest";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { DOC_ENDPOINTS } from "@markbase/shared/docs/endpoints";
+import { guardFor } from "../src/proxy";
 
 // Behind a guarded prefix, a route file is the URL and nothing else. The gate
 // in src/proxy.ts authenticates, answers preflight and sets CORS before the
@@ -19,7 +21,7 @@ const appRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
  * rule by the package boundary test's `next/*` check and by having no
  * `@/lib` to reach for.
  */
-const GUARDED_DIRS = ["docs", "vaults", "assets"].map((d) =>
+const GUARDED_DIRS = ["docs", "vaults", "assets", "agent/tasks", "agent/grok-bot"].map((d) =>
   join(appRoot, "src/app/api/v1", d)
 );
 
@@ -61,4 +63,12 @@ describe("route files behind the gate", () => {
       }
     }
   );
+});
+
+// An endpoint reads the caller off the header the gate attaches, so one on a
+// path with no gate answers 401 to everyone.
+it("the gate stands before every documents endpoint, but for those whose caller proves itself otherwise", () => {
+  const OTHERWISE = /^\/(webhooks|dream|claude)(\/|$)/;
+  const open = DOC_ENDPOINTS.filter((e) => !OTHERWISE.test(e.path) && guardFor(`/api/v1${e.path}`) === null).map((e) => e.path);
+  expect(open).toEqual([]);
 });

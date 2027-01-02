@@ -31,7 +31,8 @@
     "./signup-domains": "./src/signup-domains.ts",
     "./skill-bundle": "./src/skill-bundle.ts",
     "./supabase": "./src/supabase.ts",
-    "./secrets": "./src/secrets.ts"
+    "./secrets": "./src/secrets.ts",
+    "./secrets-crypto": "./src/secrets-crypto.ts"
   },
   "scripts": {
     "test": "vitest run",

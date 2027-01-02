@@ -1880,7 +1880,7 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
       {
         "name": "to",
         "type": "string",
-        "description": "The agent: claude, codex or grok. Leave it out with `task`."
+        "description": "The agent: claude, codex, grok, or grok-bot where it is connected. Leave it out with `task`."
       },
       {
         "name": "text",
@@ -1909,9 +1909,9 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
         "description": "True when it is only for its information: it is not woken, and nothing comes back."
       }
     ],
-    "summary": "Give another agent of this person a task (Claude, Codex or Grok, on their Mac)",
+    "summary": "Give another agent of this person a task (Claude, Codex or Grok on their Mac, or Grok Bot in the cloud)",
     "skill": {
-      "whenToUse": "When the person asks you to hand something to another of their agents, or to get its opinion or review. The Markbase app on their Mac starts it, in the vault's folder and not in yours, so give full paths. When you have tools named `send` and `read` from marknet, use those instead. Then read the answer with docs_readTasks.",
+      "whenToUse": "When the person asks you to hand something to another of their agents, or to get its opinion or review. The Markbase app on their Mac starts it, in the vault's folder and not in yours, so give full paths. Grok Bot runs in the cloud and cannot open files: link Markbase documents for it. When you have tools named `send` and `read` from marknet, use those instead. Then read the answer with docs_readTasks.",
       "input": "`{ to, text, links?, vault? }`, or `{ task, text }` to go on with one you sent",
       "output": "`{ said }`: the task's id"
     }
@@ -1941,6 +1941,120 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
       "input": "`task?` and `wait?`",
       "output": "`{ said }`: the tasks, or everything said in the one you named"
     }
+  },
+  {
+    "id": "docs_openTask",
+    "method": "POST",
+    "path": "/agent/tasks/open",
+    "capability": null,
+    "scope": "write",
+    "flag": "marknet",
+    "params": [
+      {
+        "name": "task",
+        "type": "string",
+        "description": "The `task` the webhook gave you. Without it, the oldest task that waits for you."
+      },
+      {
+        "name": "code",
+        "type": "string",
+        "description": "The `code` the webhook gave you."
+      }
+    ],
+    "summary": "Open a task in your Markbase inbox, and mark it as begun (for Grok Bot)",
+    "skill": {
+      "whenToUse": "Only for Grok Bot, when a webhook from Markbase says that a task waits, or a routine looks for one. Stop when it says to: another run has the task. Answer with docs_answerTask. Claude, Codex and Grok Build are given their tasks by the Mac app.",
+      "input": "`{ task, code }` from the webhook, or nothing",
+      "output": "`{ said }`: the task, and how to answer"
+    }
+  },
+  {
+    "id": "docs_answerTask",
+    "method": "POST",
+    "path": "/agent/tasks/answer",
+    "capability": null,
+    "scope": "write",
+    "flag": "marknet",
+    "params": [
+      {
+        "name": "task",
+        "type": "string",
+        "required": true,
+        "description": "The id of the task you opened."
+      },
+      {
+        "name": "attempt",
+        "type": "number",
+        "required": true,
+        "description": "The number of the attempt, which opening the task gave you."
+      },
+      {
+        "name": "state",
+        "type": "string",
+        "required": true,
+        "description": "done, failed, question when you need an answer first, or working when it takes long and you are still at it."
+      },
+      {
+        "name": "text",
+        "type": "string",
+        "description": "Your whole answer, why it failed, or your question. Markdown. Not needed with working."
+      },
+      {
+        "name": "note",
+        "type": "json",
+        "description": "With done: what whoever goes on from here should know, as { \"result\", \"decisions\"?: [{ \"decision\", \"why\" }], \"used\"?: [], \"open\"?: [] }."
+      }
+    ],
+    "summary": "Answer a task you opened with docs_openTask (for Grok Bot)",
+    "skill": {
+      "whenToUse": "Only after docs_openTask, at the end of the same run. It is the only way your answer gets back to whoever asked.",
+      "input": "`{ task, attempt, state, text?, note? }`",
+      "output": "`{ said }`"
+    }
+  },
+  {
+    "id": "docs_readGrokBot",
+    "method": "GET",
+    "path": "/agent/grok-bot",
+    "scope": "read",
+    "summary": "Whether Grok Bot is connected",
+    "capability": null,
+    "humanOnly": true,
+    "why": "It takes the key of the person's Grok Bot webhook, which is theirs to give and to take back."
+  },
+  {
+    "id": "docs_connectGrokBot",
+    "method": "PUT",
+    "path": "/agent/grok-bot",
+    "scope": "write",
+    "params": [
+      {
+        "name": "url",
+        "type": "string",
+        "required": true,
+        "description": "The URL of the webhook of a Grok Bot routine."
+      },
+      {
+        "name": "key",
+        "type": "string",
+        "required": true,
+        "description": "The webhook's key."
+      }
+    ],
+    "summary": "Connect Grok Bot by the webhook of one of its routines",
+    "capability": null,
+    "humanOnly": true,
+    "why": "It takes the key of the person's Grok Bot webhook, which is theirs to give and to take back."
+  },
+  {
+    "id": "docs_disconnectGrokBot",
+    "method": "DELETE",
+    "path": "/agent/grok-bot",
+    "scope": "write",
+    "summary": "Disconnect Grok Bot",
+    "capability": null,
+    "humanOnly": true,
+    "why": "It takes the key of the person's Grok Bot webhook, which is theirs to give and to take back."
   },
   {
     "id": "docs_claude",

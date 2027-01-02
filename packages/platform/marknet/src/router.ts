@@ -1,6 +1,8 @@
 import { Extensions, TaskState, taskStateToJSON, HTTP_EXTENSION_HEADER, A2A_VERSION_HEADER, type ListTasksRequest, type ListTasksResponse, type Message } from "@a2a-js/sdk";
 import { A2AError, RequestMalformedError, TaskNotFoundError, UnsupportedOperationError } from "@a2a-js/sdk/errors";
 import { AgentEvent, DefaultRequestHandler, JsonRpcTransportHandler, ServerCallContext, validateVersion, type AgentExecutor, type TaskStore } from "@a2a-js/sdk/server";
+import { callAgain } from "./called";
+import { changeTask } from "./change";
 import type { AgentEntry, Caller, Organization, SignIn, Storage } from "./parts";
 import { a2aMessage, a2aTask, cardJson, cardOf, extrasOf, messageOf } from "./wire";
 import { answer, ANSWER_STATES, cancel, isOver, markTold, mayRetry, MAX_OPEN, newTask, OPEN_STATES, partsOf, readClosingNote, Refused, sayMore, take, TASK_STATES, titleOf, wasDropped, type AgentTask } from "./tasks";
@@ -14,7 +16,7 @@ import { answer, ANSWER_STATES, cancel, isOver, markTold, mayRetry, MAX_OPEN, ne
 //   <base>/<org>/<agent>                               A2A: send, get, list, cancel
 //   <base>/<org>/<agent>/take | answer                 for the connector that runs it
 //   <base>/<org>/news | told                           answers on their way back
-//   <base>/<org>/tasks, tasks/<id>, tasks/<id>/cancel  for the person
+//   <base>/<org>/tasks, tasks/<id>, tasks/<id>/cancel | again  for the person
 //
 // `<org>` may be "me": the caller's own. Anyone outside the organization gets
 // the answer an address that does not exist gives.
@@ -25,6 +27,11 @@ export interface RouterOptions {
   storage: Storage;
   /** The address all of this is under, with no slash at its end. */
   base: (req: Request) => string;
+  /**
+   * A task is in an agent's inbox. This is where the bell rings for one that
+   * does not look by itself (./webhook.ts): answer with the task as it stands then.
+   */
+  waits?: (task: AgentTask) => Promise<AgentTask>;
   /** How long a sender that waits for the answer may hold its request. */
   waitMs?: number;
   now?: () => Date;
@@ -38,7 +45,6 @@ const MAX_BODY = 400_000;
 const LISTED = 50;
 const LOOK_MS = 1_000;
 const WAIT_MS = 50_000;
-const SAVE_TRIES = 5;
 
 type Json = { [key: string]: unknown };
 const json = (body: unknown, status = 200): Response => Response.json(body, { status });
@@ -51,19 +57,10 @@ export type TaskView = AgentTask & { title: string };
 const view = (task: AgentTask): TaskView => ({ ...task, title: titleOf(task) });
 
 export function createRouter(options: RouterOptions): (req: Request) => Promise<Response> {
-  const { signIn, organization, storage, waitMs = WAIT_MS, newId = () => crypto.randomUUID() } = options;
+  const { signIn, organization, storage, waits = async (task) => task, waitMs = WAIT_MS, newId = () => crypto.randomUUID() } = options;
   const now = () => (options.now?.() ?? new Date()).toISOString();
 
-  /** Change a task by a rule. Someone else's change in between is read first, and the rule asked again. */
-  async function change(org: string, id: string, rule: (task: AgentTask) => AgentTask): Promise<AgentTask | null> {
-    for (let i = 0; i < SAVE_TRIES; i++) {
-      const task = await storage.get(org, id);
-      if (!task) return null;
-      const next = rule(task);
-      if (next === task || (await storage.save(next, task.version))) return next;
-    }
-    throw new Error(`Task ${id} kept changing.`);
-  }
+  const change = (org: string, id: string, rule: (task: AgentTask) => AgentTask) => changeTask(storage, org, id, rule);
 
   async function openTasks(org: string): Promise<number> {
     return (await storage.list({ org, states: OPEN_STATES, limit: MAX_OPEN, order: "last" })).length;
@@ -86,7 +83,7 @@ export function createRouter(options: RouterOptions): (req: Request) => Promise<
         return sayMore(task, said, wokenBy, now());
       });
       if (!next) throw new TaskNotFoundError(`Task not found: ${taskId}`);
-      return next;
+      return waits(next);
     }
     if (!extras.note && (await openTasks(caller.org)) >= MAX_OPEN) throw new Refused(`There are ${MAX_OPEN} tasks that are not over. Wait for some, or ask the person to stop some.`);
     const task = newTask(
@@ -94,7 +91,7 @@ export function createRouter(options: RouterOptions): (req: Request) => Promise<
       now()
     );
     if (!(await storage.save(task, null))) throw new Error(`Task ${taskId} is there already.`);
-    return task;
+    return isOver(task) ? task : waits(task);
   }
 
   /** Hold on until the task is answered or asks something, as A2A has a sender wait unless it says not to. */
@@ -245,6 +242,11 @@ export function createRouter(options: RouterOptions): (req: Request) => Promise<
         if (act === "cancel" && req.method === "POST" && sent(self, task)) {
           const next = await change(caller.org, id, (t) => cancel(t, now()));
           return next ? json({ task: view(next) }) : nothing();
+        }
+        // The person's to choose: the work may have been done already, unheard.
+        if (act === "again" && req.method === "POST" && self.agent === null) {
+          const next = await change(caller.org, id, (t) => callAgain(t, now()));
+          return next ? json({ task: view(await waits(next)) }) : nothing();
         }
         return nothing();
       }

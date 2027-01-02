@@ -86,7 +86,7 @@ export async function toolsFor(caller: ToolCaller, hooks: ToolHooks): Promise<To
       description:
         `Give another agent of this person a task, and get its answer back in this conversation. You can reach ${list || "no other agent yet"}. ` +
         "Use it when the person asks you to hand something to another agent, or to get its opinion or review. The other agent sees only your message, not this conversation: say what to do, what is known and what to answer with, and link the documents it needs. " +
-        "It works in the same folder as you. Do not wait or check for the answer: say that you sent it and end your turn. The answer arrives as a new message.",
+        "Unless it is said to run elsewhere, it works in the same folder as you. Do not wait or check for the answer: say that you sent it and end your turn. The answer arrives as a new message.",
       inputSchema: {
         type: "object",
         properties: {

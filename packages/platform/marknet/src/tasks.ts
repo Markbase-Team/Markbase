@@ -8,6 +8,8 @@
 // 1.0): TaskState, TaskStatus, Message, Part, Artifact, contextId. What A2A has
 // no word for stands beside them in AgentTask, and travels as metadata (./wire.ts).
 
+import type { Called } from "./called";
+
 export const TASK_STATES = ["TASK_STATE_SUBMITTED", "TASK_STATE_WORKING", "TASK_STATE_INPUT_REQUIRED", "TASK_STATE_COMPLETED", "TASK_STATE_FAILED", "TASK_STATE_CANCELED"] as const;
 /** The states a task has here. A2A has two more, which no rule of ours leads to. */
 export type TaskState = (typeof TASK_STATES)[number];
@@ -117,6 +119,8 @@ export interface Work {
   conversation: string | null;
   /** How many times it was begun. */
   tries: number;
+  /** For an agent that is called, and does not ask for its tasks (./called.ts). */
+  called?: Called;
 }
 
 export interface AgentTask {
@@ -209,7 +213,8 @@ export function newTask(t: NewTask, now: string): AgentTask {
   };
 }
 
-const changed = (task: AgentTask, change: Partial<AgentTask>, now: string): AgentTask => ({ ...task, ...change, version: task.version + 1, updatedAt: now });
+/** The task with a change, as its next version. */
+export const changed = (task: AgentTask, change: Partial<AgentTask>, now: string): AgentTask => ({ ...task, ...change, version: task.version + 1, updatedAt: now });
 
 /** The history, with what its agent asked last: nothing said in a task is lost when its status changes. */
 const withQuestion = ({ history, status }: AgentTask): Message[] => [...history, ...(status.message ? [status.message] : [])];

@@ -1,5 +1,5 @@
 import { supabase } from "@markbase/server/supabase";
-import { decryptSecret, encryptSecret, maskPreview } from "./secrets-crypto";
+import { decryptSecret, encryptSecret, maskPreview } from "@markbase/server/secrets-crypto";
 
 // Non-sensitive metadata about a stored secret. The encrypted columns
 // (ciphertext/iv/auth_tag) are NEVER selected into here, so they never leave

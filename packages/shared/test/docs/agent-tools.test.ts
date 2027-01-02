@@ -30,7 +30,7 @@ describe("agentTools", () => {
     const tasks = (tools: { name: string }[]) => tools.map((t) => t.name).filter((n) => /Tasks?$/.test(n));
     expect(tasks(agentTools())).toEqual([]);
     expect(tasks(agentTools(["dreams"]))).toEqual([]);
-    expect(tasks(agentTools(["marknet"]))).toEqual(["docs_readTasks", "docs_sendTask"].reverse());
+    expect(tasks(agentTools(["marknet"]))).toEqual(["docs_sendTask", "docs_readTasks", "docs_openTask", "docs_answerTask"]);
   });
 
   // Analytics is an API call, so it is a tool: the same answer the Analytics

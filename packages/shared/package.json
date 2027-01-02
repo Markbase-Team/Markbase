@@ -16,6 +16,7 @@
     "./connect-links": "./src/connect-links.ts",
     "./document-url": "./src/document-url.ts",
     "./downloads": "./src/downloads.ts",
+    "./grok-bot": "./src/grok-bot.ts",
     "./host": "./src/host.ts",
     "./embed-cookies": "./src/embed-cookies.ts",
     "./endpoint": "./src/endpoint.ts",

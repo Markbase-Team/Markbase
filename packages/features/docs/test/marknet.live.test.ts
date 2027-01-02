@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { allSaid, textOf } from "marknet";
 import { NetworkClient } from "marknet/client";
@@ -124,6 +124,79 @@ describe.skipIf(!URL_ || !KEY)("Marknet (live)", () => {
     const other = await keyOf(await person(false), "Claude Code", "claude_code");
     const refused = await sendTaskEndpoint.handle(new Request("http://markbase.test/api/v1/agent/tasks", { method: "POST", body: "{}", headers: { [CALLER_HEADER]: serializeCaller(other) } }), {});
     expect(refused.status).toBe(404);
+  });
+
+  it("gives Grok Bot an inbox: a bell for each task, opened and answered by its own connection", async () => {
+    vi.stubEnv("SECRETS_ENCRYPTION_KEY", Buffer.alloc(32, 7).toString("base64"));
+    const { answerTaskEndpoint, connectGrokBotEndpoint, disconnectGrokBotEndpoint, openTaskEndpoint, readGrokBotEndpoint, readTasksEndpoint } = await import("../src/handlers/agent-tasks");
+    const { lookAfterCalled } = await import("../src/server/agent-hooks");
+    const me = await person(true);
+    const session: Caller = { via: "session", ownerId: me, email: null };
+    const ask = async (endpoint: typeof openTaskEndpoint, caller: Caller, body?: object) => {
+      const headers = { [CALLER_HEADER]: serializeCaller(caller), host: "markbase.test", "x-forwarded-proto": "http", "x-mcp-client": "grok-something" };
+      const res = await endpoint.handle(new Request("http://markbase.test/api/v1/agent/x", { headers, method: body ? "POST" : "GET", ...(body && { body: JSON.stringify(body) }) }), {});
+      return { status: res.status, ...((await res.json()) as { said?: string; error?: string; connected?: boolean }) };
+    };
+    const bells: { url: string; auth: string | null; body: { task: string; code: string } }[] = [];
+    let status = 401;
+    const real = globalThis.fetch;
+    vi.stubGlobal("fetch", async (url: string | URL | Request, init?: RequestInit) => {
+      if (!String(url).startsWith("https://api2.cursor.sh/")) return real(url, init);
+      bells.push({ url: String(url), auth: new Headers(init?.headers).get("authorization"), body: JSON.parse(String(init?.body)) });
+      return Response.json({ message: "Invalid API key" }, { status });
+    });
+    try {
+      const hook = { url: "https://api2.cursor.sh/automations/webhook/r1", key: "Authorization: Bearer crsr_secret1" };
+      const claude = await keyOf(me, "Claude Code", "claude_code");
+      const mac = new NetworkClient({ url: BASE, fetch: as(session) });
+      expect((await ask(connectGrokBotEndpoint, claude, hook)).status).toBe(404);
+      expect((await ask(connectGrokBotEndpoint, session, { ...hook, url: "https://169.254.169.254/automations" })).status).toBe(400);
+      expect(bells).toEqual([]);
+      // A key that is wrong is told at once, and nothing is kept.
+      expect((await ask(connectGrokBotEndpoint, session, hook)).error).toContain("401, Invalid API key");
+      expect((await ask(readGrokBotEndpoint, session)).connected).toBe(false);
+      expect((await mac.agents()).map((a) => a.id)).not.toContain("grok-bot");
+      status = 200;
+      expect((await ask(connectGrokBotEndpoint, session, hook)).connected).toBe(true);
+      expect(bells.at(-1)).toMatchObject({ url: hook.url, auth: "Bearer crsr_secret1" });
+      expect((await admin.schema("docs").from("agent_hooks").select("*").eq("owner_id", me)).data).toMatchObject([{ connection_id: null }]);
+      expect(JSON.stringify((await admin.schema("docs").from("agent_hooks").select("*").eq("owner_id", me)).data)).not.toContain("crsr_secret1");
+
+      // Its connection is not known until it brings a bell's code.
+      const bot = await keyOf(me, "Some MCP client", "unknown", "viewer");
+      const hello = bells.at(-1)!.body;
+      expect((await ask(openTaskEndpoint, bot, { task: hello.task })).status).toBe(404);
+      expect((await ask(openTaskEndpoint, bot)).status).toBe(404);
+      expect((await ask(openTaskEndpoint, bot, hello)).said).toContain("Say hello from Grok Bot");
+      const attempt = async (id: string) => (await mac.task(id)).work!.called!.attempt;
+      expect((await ask(answerTaskEndpoint, claude, { task: hello.task, attempt: await attempt(hello.task), state: "done", text: "Me" })).status).toBe(404);
+      expect((await ask(answerTaskEndpoint, bot, { task: hello.task, attempt: 99, state: "done", text: "Hello" })).status).toBe(409);
+      expect((await ask(answerTaskEndpoint, bot, { task: hello.task, attempt: await attempt(hello.task), state: "done", text: "Hello" })).said).toContain("kept");
+
+      // Claude sends it one, and it finds it in its inbox without the bell.
+      const asClaude = new NetworkClient({ url: BASE, fetch: as(claude) });
+      const id = await asClaude.send({ ...message, to: "grok-bot" });
+      expect((await ask(openTaskEndpoint, bot)).said).toMatch(/from Claude[\s\S]*Review the plan/);
+      expect((await ask(openTaskEndpoint, bot)).said).toContain("No task waits");
+      // Nothing is heard: it is rung for once more.
+      const rung = bells.length;
+      expect(await lookAfterCalled(new Date(Date.now() + 3 * 3_600_000))).toBe(1);
+      expect(bells).toHaveLength(rung + 1);
+      expect((await ask(openTaskEndpoint, bot, bells.at(-1)!.body)).said).toContain("An earlier run of yours");
+      await ask(answerTaskEndpoint, bot, { task: id, attempt: await attempt(id), state: "done", text: "It holds.", note: { result: "No clash." } });
+      expect((await new NetworkClient({ url: BASE, fetch: as(session) }).news("mac")).map((t) => allSaid(t).map((m) => textOf(m.parts)))).toEqual([["Review the plan", "It holds."]]);
+
+      // With access to edit, it is an agent like the others, whatever it calls itself.
+      await admin.from("api_keys").update({ capability: null }).eq("id", bot.via === "api_key" ? bot.key.id : "");
+      const full: Caller = { ...bot, key: { ...(bot as Extract<Caller, { via: "api_key" }>).key, capability: null } } as Caller;
+      expect((await ask(readTasksEndpoint, full)).said).toContain(id);
+
+      expect((await ask(disconnectGrokBotEndpoint, session)).connected).toBe(false);
+      expect((await ask(openTaskEndpoint, bot)).status).toBe(404);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
   });
 
   it("is not there without the flag", async () => {
