@@ -16,6 +16,7 @@ describe("what a step was refused", () => {
     ["EPERM: operation not permitted, open '/Users/ada/Repo/app/main.ts'", ["home"]],
     ["PermissionError: [Errno 1] Operation not permitted: '/Users/ada/Library/Mail'", ["appData"]],
     ["cat: /Users/ada/.ssh/id_ed25519: Operation not permitted", ["secrets"]],
+    ["cat: /Users/ada/.npmrc: Operation not permitted", ["secrets"]],
     ["ls: /Volumes/Team: Operation not permitted", ["drives"]],
     ["execution error: Not authorized to send Apple events to Finder. (-1743)", ["control"]],
     ["33:37: execution error: Finder got an error: Application isn't running. (-600)", ["control"]],
@@ -57,6 +58,7 @@ it("keeps a quote in a folder's name inside the name", () => {
 // The fence itself, which only a Mac has.
 describe.runIf(process.platform === "darwin")("on a Mac", () => {
   let home = "";
+  const TOKENS = [".npmrc", ".cargo/credentials.toml", ".config/gh/hosts.yml", ".cache/huggingface/token"];
   const at = (path: string) => join(home, path);
   const run = (on: ReadonlySet<Permission>, script: string) => {
     const { command, args } = fenceFor(on, { home, workspaces: [at("Documents/Vault")], never: [at("Library/App")] })("/bin/sh", ["-c", script]);
@@ -66,10 +68,11 @@ describe.runIf(process.platform === "darwin")("on a Mac", () => {
 
   beforeAll(() => {
     home = realpathSync(mkdtempSync(join(tmpdir(), "fence-")));
-    for (const dir of ["Desktop", "Documents/Vault", "Repo", ".ssh", ".claude", "Library/App", "Library/Mail"]) {
+    for (const dir of ["Desktop", "Documents/Vault", "Repo", ".ssh", ".claude", ".cargo", ".config/gh", ".cache/huggingface", "Library/App", "Library/Mail"]) {
       mkdirSync(at(dir), { recursive: true });
       writeFileSync(at(`${dir}/a.txt`), dir);
     }
+    for (const file of TOKENS) writeFileSync(at(file), "token");
   });
   afterAll(() => rmSync(home, { recursive: true, force: true }));
 
@@ -84,6 +87,22 @@ describe.runIf(process.platform === "darwin")("on a Mac", () => {
     expect(off.ok).toBe(false);
     expect(refusedIn(off.said, set(), home)).toEqual([permission]);
     expect(run(set(permission), look).ok).toBe(true);
+  });
+
+  it("keeps the tokens among a tool's settings closed, and the settings open", () => {
+    for (const file of TOKENS) {
+      for (const on of [set(), set("home")]) {
+        const { ok, said } = run(on, `cat "${at(file)}"`);
+        expect([file, ok, refusedIn(said, on, home)]).toEqual([file, false, ["secrets"]]);
+      }
+      expect(run(set("secrets"), `cat "${at(file)}"`).ok).toBe(true);
+    }
+    expect(run(set(), `cat "${at(".cargo/a.txt")}" && echo x > "${at(".cache/huggingface/model")}"`).ok).toBe(true);
+  });
+
+  it("lets a tool that stops at a file it cannot read go on without it", () => {
+    expect(run(set(), `test ! -e "${at(".npmrc")}"`).ok).toBe(true);
+    expect(run(set("secrets"), `test -e "${at(".npmrc")}"`).ok).toBe(true);
   });
 
   it("changes files elsewhere only with both switches on", () => {

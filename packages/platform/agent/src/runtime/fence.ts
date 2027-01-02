@@ -4,7 +4,7 @@
 // that is off is refused before macOS would ask the person in Markbase's name.
 //
 // The last rule that matches wins. Reading a folder's or file's attributes stays
-// allowed everywhere: programs look up each folder on the way to their own.
+// allowed everywhere but for HIDDEN: programs look up each folder on the way to their own.
 
 import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
@@ -18,7 +18,7 @@ const SANDBOX = "/usr/bin/sandbox-exec";
 
 /** Programs and their settings, which the agents and their commands cannot run without. */
 const TOOLS = [
-  ".agents", ".bash_profile", ".bashrc", ".bun", ".cache", ".cargo", ".config", ".deno", ".gitconfig", ".gitignore", ".gitignore_global", ".local", ".npm", ".npm-global", ".npmrc",
+  ".agents", ".bash_profile", ".bashrc", ".bun", ".cache", ".cargo", ".config", ".deno", ".gitconfig", ".gitignore", ".gitignore_global", ".local", ".npm", ".npm-global",
   ".nvm", ".oh-my-zsh", ".profile", ".pyenv", ".rbenv", ".rustup", ".volta", ".zprofile", ".zshenv", ".zshrc",
   "anaconda3", "miniconda3", "miniforge3", "Library/pnpm", "Library/Python",
 ];
@@ -33,6 +33,12 @@ const OWN = [
 ];
 /** A hook written here would run outside the fence, the next time the agent is started in a terminal. */
 const SETTINGS = [".claude/settings.json", ".claude/settings.local.json", ".claude/hooks", ".codex/hooks.json", ".grok/hooks"];
+
+/**
+ * Among the secrets, what is to look as if it were not there: Yarn 1 reads
+ * this file if it exists, and stops altogether when it cannot.
+ */
+const HIDDEN = [".npmrc"];
 
 const TEMPORARY = ["/private/tmp", "/private/var/tmp", "/private/var/folders", "/dev"];
 
@@ -79,9 +85,11 @@ export function fenceRules(on: Permissions, { workspaces, never = [], home: give
     place("drives", DRIVES),
     ...PERMISSIONS.filter((p) => p !== "secrets").flatMap((p) => (HOME_FOLDERS[p] ? [place(p, inHome(HOME_FOLDERS[p]))] : [])),
     `(allow file-read-data ${under(inHome(TOOLS))})`,
-    place("secrets", inHome(HOME_FOLDERS.secrets!)),
     // The second are the temporary files it writes beside .claude.json, and the logs tool servers keep.
     `(allow file-read-data file-write* ${under(inHome(OWN))} ${matching(home, "/\\.claude\\.json")} ${matching(home, "/\\.[^/]+/logs(/|$)")})`,
+    // After what is open to it, since some of these are in there.
+    place("secrets", inHome(HOME_FOLDERS.secrets!)),
+    ...(on.has("secrets") ? [] : [`(deny file-read-metadata ${under(inHome(HIDDEN))})`]),
     ...(work.length > 0 ? [`(allow file-read-data file-write* ${under(work)})`] : []),
     `(deny file-write* ${under(inHome(SETTINGS))})`,
     ...(never.length > 0 ? [shut(never.map(real))] : []),

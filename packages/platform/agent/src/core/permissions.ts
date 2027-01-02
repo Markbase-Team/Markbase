@@ -25,7 +25,7 @@ export const PERMISSION_WORDS: Record<Permission, { name: string; about: string;
   home: { name: "Other folders in your home folder", about: "Code and anything else you keep there.", reach: "open other folders in your home folder" },
   drives: { name: "External and network drives", about: "USB drives, disk images and shared folders.", reach: "open an external or network drive" },
   appData: { name: "Other apps’ data", about: "Mail, messages, browser data and iCloud Drive.", reach: "open other apps’ data" },
-  secrets: { name: "Passwords and keys in files", about: "SSH keys and sign-ins for tools such as AWS and GitHub.", reach: "use your saved keys" },
+  secrets: { name: "Passwords and keys in files", about: "SSH keys and sign-ins for tools such as AWS, GitHub and npm.", reach: "use your saved keys" },
   edit: { name: "Change files outside your vaults", about: "Only in the places that are on above.", reach: "change files outside your vaults" },
   control: { name: "Open and control other apps", about: "An app it controls can reach places that are off here.", reach: "open or control another app" },
 };
@@ -37,7 +37,12 @@ export const HOME_FOLDERS: Partial<Record<Permission, readonly string[]>> = {
   downloads: ["Downloads"],
   media: ["Pictures", "Music", "Movies"],
   appData: ["Library"],
-  secrets: [".ssh", ".aws", ".gnupg", ".kube", ".azure", ".docker/config.json", ".netrc", ".git-credentials", ".config/gh", ".config/gcloud", ".config/op"],
+  secrets: [
+    ".ssh", ".aws", ".gnupg", ".kube", ".azure", ".docker/config.json", ".netrc", ".git-credentials", ".vault-token", ".terraform.d/credentials.tfrc.json", ".pgpass", ".my.cnf",
+    ".config/gh", ".config/gcloud", ".config/op", ".config/git/credentials", ".config/glab-cli", ".config/hub", ".config/doctl", ".config/stripe", ".config/rclone", ".config/containers/auth.json",
+    // What package managers sign in with, kept among their settings.
+    ".npmrc", ".yarnrc.yml", ".pypirc", ".pip", ".config/pip", ".cargo/credentials", ".cargo/credentials.toml", ".gem/credentials", ".local/share/uv/credentials", ".cache/huggingface/token", ".cache/huggingface/stored_tokens",
+  ],
 };
 
 /** Where drives are: /Volumes, and where the system mounts what a network shares. */
