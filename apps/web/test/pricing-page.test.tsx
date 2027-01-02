@@ -79,14 +79,15 @@ describe("the pricing page with dreams on", () => {
 });
 
 describe("the landing page", () => {
-  it("shows the same plans in a section of its own, where its bar's Pricing link goes", async () => {
+  it("shows no plans or paid prices, and links to them only in the footer", async () => {
+    dreamer = "everyone";
     const { MarkbaseLanding } = await import("@/app/markbase-landing");
     const html = renderToStaticMarkup(await MarkbaseLanding());
-    expect(html).toContain('href="/#pricing"');
-    const section = html.match(/<section id="pricing".*?Questions about the plans/)?.[0] ?? "";
-    const plans = (from: string) => [...from.matchAll(/<h3[^>]*>[^<]*<\/h3>.*?<\/ul>/g)].map((m) => m[0]);
-    expect(plans(section)).toHaveLength(2);
-    expect(plans(section)).toEqual(plans(await pricingHtml()));
+    expect(html).not.toContain("#pricing");
+    expect(html).not.toContain('id="pricing"');
+    expect(html).not.toMatch(/\$\d/);
+    expect(html.match(/"price":"[^"]*"/g)).toEqual(['"price":"0"']);
+    expect(html.match(/href="\/pricing"/g)).toHaveLength(1);
   });
 });
 
@@ -109,23 +110,17 @@ describe("what the landing page calls free", () => {
 });
 
 describe("links to it", () => {
-  it("are in the header, the footer and the landing page", async () => {
+  it("are in the header and the footer", async () => {
     const { SiteHeader } = await import("@/components/site-header");
     const { SiteFooter } = await import("@/components/site-footer");
-    const { MarkbaseLanding } = await import("@/app/markbase-landing");
     expect(renderToStaticMarkup(<SiteHeader />)).toContain('href="/pricing"');
     expect(renderToStaticMarkup(<SiteFooter />)).toContain('href="/pricing"');
-    // Under its own plans, and in the footer.
-    expect(renderToStaticMarkup(await MarkbaseLanding()).match(/href="\/pricing"/g)).toHaveLength(2);
   });
 
-  it("are in the sitemap, llms.txt and the landing's structured data", async () => {
+  it("are in the sitemap and llms.txt", async () => {
     const { default: sitemap } = await import("@/app/sitemap");
     expect((await sitemap()).map((e) => e.url)).toContain("https://markbase.so/pricing");
     const { GET } = await import("@/app/llms.txt/route");
     expect(await GET().text()).toContain("https://markbase.so/pricing");
-    const { MarkbaseLanding } = await import("@/app/markbase-landing");
-    const html = renderToStaticMarkup(await MarkbaseLanding());
-    expect(html).toContain('"name":"Platform","price":"4","priceCurrency":"USD"');
   });
 });
