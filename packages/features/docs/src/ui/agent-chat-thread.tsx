@@ -281,7 +281,7 @@ const Prose = memo(function Prose({ text }: { text: string }) {
       content={text}
       onOpenFile={useContext(OpenFileContext)}
       // The size has to sit HERE: Markdown carries `prose-sm`, which sets one of its own.
-      className="max-w-none text-sm break-words text-foreground prose-headings:my-2 prose-headings:text-[1em] prose-p:my-2 prose-pre:my-2 prose-pre:overflow-x-auto first:prose-p:mt-0"
+      className="max-w-none text-sm break-words text-foreground prose-headings:my-2 prose-headings:text-[1em] prose-p:my-2 prose-ol:my-2 prose-ul:my-2 prose-pre:my-2 prose-pre:overflow-x-auto first:prose-p:mt-0"
     />
   );
 });
