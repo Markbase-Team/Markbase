@@ -1729,7 +1729,10 @@ function startMarknet(): void {
     unable: async (agent, cwd) => {
       if (agent === "claude") return (await claudeAuthStatus()).loggedIn ? null : "Claude is signed out on this Mac.";
       const readiness = await agentReadiness(agent, cwd);
-      return readiness === "ready" ? null : `${CHAT_AGENT_NAMES[agent]} is ${readiness === "signed-out" ? "signed out" : "not installed"} on this Mac.`;
+      if (readiness === "ready") return null;
+      const name = CHAT_AGENT_NAMES[agent];
+      if (readiness === "outdated") return `${name} on this Mac is too old for Markbase. Open ${name} in the agent panel, press "Update ${name}", and send this again.`;
+      return `${name} is ${readiness === "signed-out" ? "signed out" : "not installed"} on this Mac.`;
     },
     panels: () => chats.values(),
     grown: (conversation) => {
@@ -4063,6 +4066,18 @@ app.whenReady().then(async () => {
   ipcMain.handle("agent-chat:readiness", async (_e, arg: { agent: InstalledAgent }): Promise<AgentReadiness> => {
     if (!(arg.agent in INSTALLED_AGENTS)) return "not-installed";
     return agentReadiness(arg.agent, app.getPath("home"));
+  });
+  ipcMain.handle("agent-chat:update", async (_e, arg: { agent: InstalledAgent }): Promise<{ ok: boolean; error?: string }> => {
+    const update = arg.agent in INSTALLED_AGENTS ? INSTALLED_AGENTS[arg.agent].update : undefined;
+    if (!update) return { ok: false, error: "There is no update for this agent." };
+    return update().then(
+      () => ({ ok: true }),
+      (e: unknown) => {
+        const error = e instanceof Error ? e.message : String(e);
+        logVault(`[agents] ${arg.agent} was not updated: ${error}`);
+        return { ok: false, error };
+      }
+    );
   });
 
   ipcMain.handle("agent-chat:copies", () => copiesSetting()?.on === true);

@@ -10,11 +10,13 @@ import { list, obj, str, type Json, type JsonRpc } from "../../runtime/jsonRpc";
 import { sessionOverRpc } from "../../runtime/rpcSession";
 import type { ChatTurn } from "../../sessions/types";
 import { CodexChunks } from "./codexChunks";
+import { newestCodex, tooOld } from "./codexCli";
 
-const start = (cwd: string): JsonRpc => startAgentCli("codex", ["app-server"], cwd);
+const start = async (cwd: string): Promise<JsonRpc> => startAgentCli("codex", ["app-server"], cwd, (await newestCodex())?.file);
 
+/** Reading a past conversation by pages was still marked experimental in the older ones we run. */
 async function greet(rpc: JsonRpc): Promise<void> {
-  await rpc.request("initialize", { clientInfo: { name: "markbase", title: "Markbase", version: "1" }, capabilities: null });
+  await rpc.request("initialize", { clientInfo: { name: "markbase", title: "Markbase", version: "1" }, capabilities: { experimentalApi: true } });
   rpc.notify("initialized");
 }
 
@@ -23,8 +25,8 @@ const withTools = ({ name, url, token }: SessionTools) => ({
   config: { [`mcp_servers.${name}`]: { url, http_headers: { Authorization: `Bearer ${token}` }, default_tools_approval_mode: "approve" } },
 });
 
-export function openCodexSession(params: AgentSessionParams): AgentSession {
-  return codexSessionOver(start(params.cwd), params);
+export async function openCodexSession(params: AgentSessionParams): Promise<AgentSession> {
+  return codexSessionOver(await start(params.cwd), params);
 }
 
 /** Over a program already running, or a test's stand-in for one. */
@@ -79,7 +81,10 @@ export function codexSessionOver(rpc: JsonRpc, { cwd, resume, tools }: AgentSess
 }
 
 export async function codexReadiness(cwd: string): Promise<AgentReadiness> {
-  const rpc = start(cwd);
+  const cli = await newestCodex();
+  if (!cli) return "not-installed";
+  if (tooOld(cli)) return "outdated";
+  const rpc = await start(cwd);
   try {
     await greet(rpc);
     const { account, requiresOpenaiAuth } = await rpc.request("account/read", {});
@@ -93,7 +98,7 @@ const PAGE = 50;
 
 /** A past conversation, read back from Codex; null when this machine does not have it. */
 export async function readCodexTranscript(cwd: string, threadId: string): Promise<ChatTurn[] | null> {
-  const rpc = start(cwd);
+  const rpc = await start(cwd);
   try {
     await greet(rpc);
     const items: Json[] = [];

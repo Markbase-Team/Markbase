@@ -17,13 +17,13 @@ import { applyChunk } from "@markbase/agent/core/turns";
 import { toast } from "sonner";
 import { cn } from "@markbase/ui/utils";
 import { useLatest } from "@markbase/ui/latest-ref";
-import { AgentComposer, AgentThread, AnsweringAgent, composerButtonCls as iconBtnCls, FailureNotice, FileDrop, messageOf } from "./agent-chat-thread";
+import { AgentComposer, AgentThread, AnsweringAgent, composerButtonCls as iconBtnCls, FailureNotice, FileDrop, Fixes, type FailureFixes, messageOf } from "./agent-chat-thread";
 import { agentEdits, type AgentEdit } from "./agent-follow";
 import { fileAdapter, filesOf } from "./agent-files";
 import { chatAgentIcon } from "./agent-launcher";
 import { AgentNotReady } from "./agent-not-ready";
 import { AgentTasks } from "./agent-tasks";
-import { goToAgent, noteAgentTab, selectAgentTab, setTabAgent, tabWithSession, useTabAgent } from "./agent-tabs";
+import { goToAgent, noteAgentTab, openAgentTab, selectAgentTab, setTabAgent, tabWithSession, useTabAgent } from "./agent-tabs";
 import { useAgentReadiness } from "./chat-agent";
 import {
   clearCurrentSession,
@@ -615,6 +615,17 @@ export function AgentChatDock({
     };
   }, [runtime]);
 
+  const canSend = !running && !nobody && closed === null;
+  // Another agent's answer that failed is not the person's message, which went through.
+  const wokenLast = turns.filter((t) => t.role === "user").at(-1)?.blocks[0]?.kind === "wake";
+  const fixes: FailureFixes = {
+    ...(canSend && again && !again.first && !wokenLast && { retry: () => void sendMessage(again.text, false, again.files) }),
+    ...(canSend && { resend: (to) => void sendMessage(`Send that task to ${CHAT_AGENT_NAMES[to]} again.`) }),
+    signIn: (who) => (who === "claude" ? setSigningIn(true) : void agent?.open(who, vaultId)),
+    update: agent?.installed?.update,
+    setUp: (who) => openAgentTab(vaultId, who),
+  };
+
   /** What goes at the end of the panel's top line. */
   const beside = (
     <>
@@ -635,6 +646,7 @@ export function AgentChatDock({
   return (
     <AssistantRuntimeProvider runtime={runtime}>
       <AnsweringAgent.Provider value={talkingTo}>
+      <Fixes.Provider value={fixes}>
       <FileDrop disabled={closed !== null} className={cn("flex h-full w-full min-w-0 flex-col bg-background text-sm", !embedded && "border-l")}>
         {bar !== undefined ? (
           bar && shown && createPortal(beside, bar)
@@ -671,15 +683,10 @@ export function AgentChatDock({
             </div>
           )}
           {fatal && !closed && <FailureNotice text={fatal} />}
-          {fatal && !closed && !nobody && !running && again && !again.first && (
-            <Button type="button" variant="outline" size="sm" className="self-start" onClick={() => void sendMessage(again.text, false, again.files)}>
-              Try again
-            </Button>
-          )}
           {asks === 1 && !closed && <FirstChanges onPick={(change) => void sendMessage(change)} />}
           {asks > 1 && !closed && <OtherAgents allowance={allowance} />}
           {agent && notReady && talkingTo !== "claude" && (
-            <AgentNotReady agent={talkingTo} readiness={notReady} onOpen={() => void agent.open(talkingTo, vaultId)} />
+            <AgentNotReady agent={talkingTo} readiness={notReady} onOpen={() => void agent.open(talkingTo, vaultId)} update={agent.installed?.update} onUpdated={askReadiness} />
           )}
           {agent && signedOut && (
             <div className="flex flex-col items-center gap-3">
@@ -687,9 +694,9 @@ export function AgentChatDock({
               <Button type="button" variant="accent" onClick={() => setSigningIn(true)}>
                 Sign in to Claude
               </Button>
-              <ClaudeSignInDialog port={agent.signIn} openExternal={links.openExternal} open={signingIn} onClose={() => setSigningIn(false)} />
             </div>
           )}
+          {agent && <ClaudeSignInDialog port={agent.signIn} openExternal={links.openExternal} open={signingIn} onClose={() => setSigningIn(false)} />}
         </AgentThread>
 
         <div className="shrink-0 px-3 pb-3">
@@ -753,6 +760,7 @@ export function AgentChatDock({
           )}
         </div>
       </FileDrop>
+      </Fixes.Provider>
       </AnsweringAgent.Provider>
     </AssistantRuntimeProvider>
   );

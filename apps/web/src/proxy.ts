@@ -122,8 +122,7 @@ const GUARDED: ReadonlyArray<{ prefix: string; identity: Identity }> = [
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
-/** What is asked of a caller on this path; null where the route checks for itself. */
-export function guardFor(pathname: string): Identity | null {
+function guardFor(pathname: string): Identity | null {
   const hit = GUARDED.find(
     ({ prefix }) => pathname === prefix || pathname.startsWith(`${prefix}/`)
   );

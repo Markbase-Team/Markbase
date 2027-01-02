@@ -186,7 +186,7 @@ describe("the connector", () => {
     });
     await use(c.conversation("claude", null, () => "chat").tools, "send", { to: "codex", text: "Go" });
     await expect.poll(() => delivered.length).toBe(1);
-    expect(readWake(delivered[0].prompt)).toEqual({ headline: "Codex could not finish", body: "Codex is not installed." });
+    expect(readWake(delivered[0].prompt)).toEqual({ headline: "Codex could not finish", body: "Codex is not installed.", failed: "Codex" });
   });
 
   it("counts handoffs across answers until the person says something", async () => {

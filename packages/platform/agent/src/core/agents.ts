@@ -22,4 +22,4 @@ export const INSTALL_COMMANDS: Record<InstalledAgent, string> = {
 };
 
 /** Whether an agent can be asked something here, and what is missing when it cannot. */
-export type AgentReadiness = "ready" | "signed-out" | "not-installed";
+export type AgentReadiness = "ready" | "signed-out" | "outdated" | "not-installed";
