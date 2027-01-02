@@ -173,10 +173,10 @@ export const BLOG_POSTS: BlogPost[] = [
     signup: "Give Claude a memory that lasts",
     kind: "Note",
     author: JESSIE,
-    title: "Why Claude keeps forgetting context, and how to stop re-explaining",
+    title: "Why Claude keeps forgetting context — and the one-file fix",
     date: "2026-12-24",
     summary:
-      "Claude forgets between chats, and long sessions get summarized until details drop out. Why it happens, what context rot is, and how to stop re-explaining.",
+      "Why Claude forgets between chats and drops detail from long sessions, what context rot is, and the one fix: keep context in a file Claude re-reads every time.",
     keywords: [
       "Claude keeps forgetting",
       "Claude keeps forgetting context",

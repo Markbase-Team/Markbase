@@ -54,6 +54,10 @@ When Claude forgets, the plan is still there, and the next session reads it inst
 
 A new conversation starts without the previous one, and a long conversation gets summarized near Claude's context limit, which drops details. Models also attend less reliably to instructions far back in a long context. Keeping the important parts in a document Claude reads each session avoids all three.
 
+### Does Claude keep context between chats?
+
+No. Each new chat, and each new Claude Code session, starts without the last one. Claude's memory features carry over a few personal preferences, not the specifics of what you worked out before. Keep those specifics in a document Claude reads at the start of each session, and every new chat picks them up.
+
 ### Why does Claude Code lose context in long sessions?
 
 When a session approaches the context limit, Claude Code compacts it: older messages are replaced by a summary. Anything not in the summary is gone from the session. If the plan and decisions are in files, Claude Code can read them again after compaction.
