@@ -1,6 +1,7 @@
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 
+import { remarkNumberedLists } from "./numbered-lists";
 import { cn } from "./utils";
 
 // A path-shaped inline-code token: no whitespace, and either a doc extension or a
@@ -104,7 +105,7 @@ export function Markdown({
         className
       )}
     >
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
+      <ReactMarkdown remarkPlugins={[remarkGfm, remarkNumberedLists]} components={components}>
         {content}
       </ReactMarkdown>
     </div>
