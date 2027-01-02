@@ -122,7 +122,8 @@ export function loginEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 
 /**
  * Why a pasted code cannot be this sign-in's, or null when it can. The page ends
- * with `code#state`, and `state` is the one in the URL that opened it. The CLI
+ * with `code#state`, and `state` is the one in the URL that opened it, where
+ * that URL says it (a short one does not, and the server then decides). The CLI
  * does not compare them: a code from an earlier attempt's tab goes to the
  * server, which answers 400 and ends the sign-in.
  */
@@ -136,7 +137,7 @@ export function codeProblem(pasted: string, url: string | null): string | null {
 
 /** What to tell the person when the CLI gave up. */
 export function loginError(stderr: string, exitCode: number | null): string {
-  if (/status code 40[01]|Invalid authorization code/i.test(stderr)) return "Claude did not accept that code. It may have expired or been used already. Start again for a new one.";
+  if (/status code 40[01]|Invalid authorization code|code wasn't accepted/i.test(stderr)) return "Claude did not accept that code. It may have expired or been used already. Start again for a new one.";
   return stderr.trim() || `Sign-in ended with code ${exitCode}. Try again.`;
 }
 
