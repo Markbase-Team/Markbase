@@ -8,6 +8,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuGroup,
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "@markbase/ui/dropdown-menu";
@@ -72,6 +73,13 @@ const NO_FILES: AgentFile[] = [];
 
 /** What a message is called where only words fit: a title, a chip. */
 const titleOf = ({ text, files }: Message): string => text || files.map((f) => f.name).join(", ");
+
+/** What a conversation saved without its first message is called. */
+const UNTITLED = "Untitled chat";
+
+/** What was first asked in a conversation, to call it by. */
+const firstAsked = (turns: readonly Turn[]): string | undefined =>
+  turns.find((t) => t.role === "user")?.blocks.flatMap((b) => (b.kind === "text" ? [b.text] : b.kind === "file" ? [b.name] : [])).at(-1);
 
 /** A one-line preview of the selected text for the composer chip. */
 function selectionLabel(quote: string): string {
@@ -282,7 +290,7 @@ export function AgentChatDock({
             sessionId: provider,
             vaultId,
             docIds: [...docIds],
-            title: firstPromptRef.current.slice(0, 80) || "Untitled chat",
+            title: firstPromptRef.current.slice(0, 80) || UNTITLED,
             createdAt,
             updatedAt: now,
             preview: firstPromptRef.current.slice(0, 140),
@@ -356,8 +364,7 @@ export function AgentChatDock({
 
   // The tab is called what was first asked in it.
   useEffect(() => {
-    const first = turns.find((t) => t.role === "user")?.blocks.flatMap((b) => (b.kind === "text" ? [b.text] : b.kind === "file" ? [b.name] : []));
-    noteAgentTab(vaultId, tabId, { title: getCurrentSession(tabId)?.firstPrompt || first?.at(-1) || null, running });
+    noteAgentTab(vaultId, tabId, { title: getCurrentSession(tabId)?.firstPrompt || firstAsked(turns) || null, running });
   }, [turns, running, vaultId, tabId]);
   // Closed with the panel, it is not at work any more.
   useEffect(
@@ -521,11 +528,12 @@ export function AgentChatDock({
     setQueue([]);
   }, [agent, sessionId, endFirstRun]);
 
-  // Refresh the history list (chats about THIS doc — the doc→sessions direction).
+  // Refresh the history list: every chat in the vault, whichever document is open.
+  // Listing only this document's made the rest look lost once their tabs were gone.
   const refreshSessions = useCallback(() => {
     if (!agent) return;
-    void agent.sessions.list(vaultId, docId).then(setSessions).catch(() => setSessions([]));
-  }, [agent, vaultId, docId]);
+    void agent.sessions.list(vaultId).then(setSessions).catch(() => setSessions([]));
+  }, [agent, vaultId]);
 
   // Reopen a past session: render its transcript (from ~/.claude) and set up resume.
   const openSession = useCallback(
@@ -538,19 +546,24 @@ export function AgentChatDock({
       setFatal(null);
       const past = await agent.sessions.transcript(vaultId, meta.sessionId, meta.agent).catch(() => null);
       const whose = meta.agent ?? "claude";
+      // One saved without a name gets the one it should have had, here and in the list.
+      const title = (meta.title === UNTITLED && firstAsked(past ?? [])) || meta.title;
+      if (title !== meta.title) {
+        void agent.sessions.save(vaultId, { ...meta, title: title.slice(0, 80), preview: title.slice(0, 140) }).catch(() => {});
+      }
       conversationAgentRef.current = whose;
       setTabAgent(vaultId, tabId, whose);
       providerSessionRef.current = meta.sessionId;
       recordIdRef.current = meta.id;
       createdAtRef.current = meta.createdAt;
-      firstPromptRef.current = meta.title;
+      firstPromptRef.current = title;
       // Picking a conversation from history makes it the one you are having.
       setCurrentSession(tabId, {
         agent: whose,
         recordId: meta.id,
         providerSessionId: meta.sessionId,
         createdAt: meta.createdAt,
-        firstPrompt: meta.title,
+        firstPrompt: title,
       });
       setUsage(null);
       showAnother();
@@ -560,6 +573,14 @@ export function AgentChatDock({
     },
     [running, agent, vaultId, tabId, showAnother]
   );
+
+  const aboutThis = docId ? sessions.filter((s) => s.docIds.includes(docId)) : [];
+  const others = sessions.filter((s) => !aboutThis.includes(s));
+  /** The history menu: this document's chats first, then every other one. */
+  const pastChats = [
+    { label: "Chats about this doc", chats: aboutThis },
+    { label: aboutThis.length > 0 ? "Other chats in this vault" : "Chats in this vault", chats: others },
+  ].filter((g) => g.chats.length > 0);
 
   const desktopReady = agent !== null;
   // The first document is written and open: what to do next with it.
@@ -736,19 +757,18 @@ export function AgentChatDock({
                     </button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="start" side="top" className="max-h-96 w-72 overflow-y-auto">
-                    <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
-                      {docId ? "Chats about this doc" : "Chats in this vault"}
-                    </DropdownMenuLabel>
-                    {sessions.length === 0 ? (
-                      <div className="px-2 py-2 text-xs text-muted-foreground">No saved chats yet.</div>
-                    ) : (
-                      sessions.map((s) => (
-                        <DropdownMenuItem key={s.id} onSelect={() => void openSession(s)} className="flex flex-col items-start gap-0.5" disabled={running}>
-                          <span className="w-full truncate font-medium">{s.title}</span>
-                          <span className="text-[11px] text-muted-foreground">{agent?.installed && `${CHAT_AGENT_NAMES[s.agent ?? "claude"]} · `}{formatWhen(s.updatedAt)}</span>
-                        </DropdownMenuItem>
-                      ))
-                    )}
+                    {sessions.length === 0 && <div className="px-2 py-2 text-xs text-muted-foreground">No saved chats yet.</div>}
+                    {pastChats.map(({ label, chats }) => (
+                      <DropdownMenuGroup key={label} aria-label={label}>
+                        <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">{label}</DropdownMenuLabel>
+                        {chats.map((s) => (
+                          <DropdownMenuItem key={s.id} onSelect={() => void openSession(s)} className="flex flex-col items-start gap-0.5" disabled={running}>
+                            <span className="w-full truncate font-medium">{s.title}</span>
+                            <span className="text-[11px] text-muted-foreground">{agent?.installed && `${CHAT_AGENT_NAMES[s.agent ?? "claude"]} · `}{formatWhen(s.updatedAt)}</span>
+                          </DropdownMenuItem>
+                        ))}
+                      </DropdownMenuGroup>
+                    ))}
                   </DropdownMenuContent>
                 </DropdownMenu>
                 <button type="button" onClick={newChat} disabled={running} className={iconBtnCls} aria-label="New chat" title="New chat">

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
-import type { AgentReadiness, ChatSessionMeta, StreamChunk } from "@markbase/agent";
+import type { AgentReadiness, ChatSessionMeta, ChatTurn, StreamChunk } from "@markbase/agent";
 import type { ChatAgent } from "@markbase/agent/core/agents";
 import type { AgentPort } from "../../src/ui/ports";
 import { clearCurrentSession, getCurrentSession } from "../../src/ui/agent-session-store";
@@ -24,7 +24,7 @@ afterEach(() => {
   localStorage.clear();
 });
 
-async function draw({ readiness = "ready" as AgentReadiness, past = [] as ChatSessionMeta[], only = false, hosted = false, strip = undefined as HTMLElement | undefined } = {}) {
+async function draw({ readiness = "ready" as AgentReadiness, past = [] as ChatSessionMeta[], only = false, hosted = false, strip = undefined as HTMLElement | undefined, docId = undefined as string | undefined, said = [] as ChatTurn[] } = {}) {
   // Each tab's, in the order they were opened.
   const hear: ((c: StreamChunk) => void)[] = [];
   const finish: ((r: { ok: boolean; error?: string }) => void)[] = [];
@@ -32,8 +32,8 @@ async function draw({ readiness = "ready" as AgentReadiness, past = [] as ChatSe
     start: vi.fn(async (_id: string, _p: { message: string; agent?: string; resume?: string }) => ({ ok: true }) as { ok: boolean; error?: string }),
     close: vi.fn(),
     open: vi.fn(async () => ({ ok: true })),
-    save: vi.fn(async () => {}),
-    transcript: vi.fn(async () => []),
+    save: vi.fn(async (_v: string, _m: ChatSessionMeta) => {}),
+    transcript: vi.fn(async () => said),
     ready: vi.fn(async () => readiness),
     update: vi.fn(async (_: string) => ({ ok: true }) as { ok: boolean; error?: string }),
   };
@@ -41,11 +41,11 @@ async function draw({ readiness = "ready" as AgentReadiness, past = [] as ChatSe
     signIn: { status: async () => ({ loggedIn: true }), onEvent: () => () => {} },
     open: port.open,
     chat: { start: port.start, cancel() {}, close: port.close, onChunk: (_: string, cb: (typeof hear)[0]) => (hear.push(cb), () => {}), onEnd: (_: string, cb: (typeof finish)[0]) => (finish.push(cb), () => {}) },
-    sessions: { list: async () => past, get: async () => null, save: port.save, transcript: port.transcript },
+    sessions: { list: async (_v: string, doc?: string) => past.filter((c) => !doc || c.docIds.includes(doc)), get: async () => null, save: port.save, transcript: port.transcript },
     ...(!only && !hosted && { installed: { readiness: port.ready, update: port.update } }),
     ...(hosted && { hosted: { current: () => null, onChange: () => () => {}, read: async () => {} } }),
   } as unknown as AgentPort;
-  render(<AgentTabsPanel vaultId="v1" agentName="Claude Code" strip={strip} />);
+  render(<AgentTabsPanel vaultId="v1" agentName="Claude Code" strip={strip} docId={docId} />);
   await act(async () => {});
   return {
     ...port,
@@ -177,6 +177,32 @@ it("a past conversation that a tab has open is shown there, not opened twice", a
   await act(async () => void fireEvent.click(await menu.findByText("One")));
   expect(tabs()).toEqual(["Claude: One*", "Grok"]);
   expect(transcript).not.toHaveBeenCalled();
+});
+
+const chat = (id: string, title: string, docIds: string[]): ChatSessionMeta => ({ id, agent: "claude", sessionId: id, vaultId: "v1", docIds, title, createdAt: "2026-12-30T00:00:00Z", updatedAt: "2026-12-30T00:00:00Z", preview: title });
+
+it("the history has every chat of the vault, this document's first", async () => {
+  await draw({ past: [chat("a", "Plan", ["d2"]), chat("b", "Budget", ["d1", "d2"]), chat("c", "No document", [])], docId: "d1" });
+  const menu = await openMenu("Chat history");
+  const titles = (group: string) => within(menu.getByRole("group", { name: group })).getAllByRole("menuitem").map((i) => i.querySelector(".font-medium")!.textContent);
+  expect(titles("Chats about this doc")).toEqual(["Budget"]);
+  expect(titles("Other chats in this vault")).toEqual(["Plan", "No document"]);
+});
+
+it("a document with no chats still shows the vault's, and not that there are none", async () => {
+  await draw({ past: [chat("a", "Plan", ["d2"])], docId: "d1" });
+  const menu = await openMenu("Chat history");
+  expect(menu.getByText("Chats in this vault")).toBeTruthy();
+  expect(menu.getByText("Plan")).toBeTruthy();
+  expect(menu.queryByText("No saved chats yet.")).toBeNull();
+});
+
+it("a chat saved without a name is given what was first asked in it, once opened", async () => {
+  const { save } = await draw({ past: [chat("a", "Untitled chat", ["d2"])], said: [{ id: "t1", role: "user", blocks: [{ kind: "text", text: "Collect Google's suggestions" }] }] });
+  const menu = await openMenu("Chat history");
+  await act(async () => void fireEvent.click(await menu.findByText("Untitled chat")));
+  expect(tabs()).toEqual(["Claude: Collect Google's suggestions*"]);
+  expect(save.mock.calls[0][1]).toMatchObject({ id: "a", title: "Collect Google's suggestions", docIds: ["d2"], updatedAt: "2026-12-30T00:00:00Z" });
 });
 
 it("signed out: it opens to sign in, and can be asked once they are back", async () => {
