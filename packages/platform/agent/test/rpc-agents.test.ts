@@ -4,8 +4,8 @@ import { describe, expect, it } from "vitest";
 import type { Look } from "../src/core/files";
 import type { AgentSession, SessionEvent } from "../src/core/session";
 import { asTyped } from "../src/core/turns";
-import { codexSessionOver, codexTurns } from "../src/providers/codex/codexSession";
-import { grokSessionOver, grokTurns } from "../src/providers/grok/grokSession";
+import { codexModelsOver, codexSessionOver, codexTurns } from "../src/providers/codex/codexSession";
+import { grokModelsOver, grokSessionOver, grokTurns } from "../src/providers/grok/grokSession";
 import { JsonRpc, type Json } from "../src/runtime/jsonRpc";
 
 // Codex and Grok, run over JSON-RPC. What the stand-ins say has the shape the
@@ -313,4 +313,81 @@ describe("Grok", () => {
 it("only our own words are taken off a message", () => {
   expect(asTyped("[Context] Here.\n\nOne\n\nTwo")).toBe("One\n\nTwo");
   expect(asTyped("One\n\nTwo")).toBe("One\n\nTwo");
+});
+
+describe("the model", () => {
+  const efforts = (...e: string[]) => e.map((reasoningEffort) => ({ reasoningEffort }));
+  const codexModels = [
+    { model: "big", displayName: "Big", description: "Most capable.", isDefault: true, supportedReasoningEfforts: efforts("low", "ultra"), defaultReasoningEffort: "low" },
+    { model: "small", displayName: "Small", description: "Fast.", supportedReasoningEfforts: efforts("low", "medium"), defaultReasoningEffort: "medium" },
+    { model: "secret", displayName: "Secret", hidden: true },
+  ];
+  /** Two pages, as a long list comes. */
+  const pages: Answer = (p) => (p.cursor ? { data: codexModels.slice(1), nextCursor: null } : { data: codexModels.slice(0, 1), nextCursor: "2" });
+
+  it("is one of those Codex lists, and its standard one is the person's own setting", async () => {
+    const named = [{ id: "big", name: "Big", about: "Most capable." }, { id: "small", name: "Small", about: "Fast." }];
+    expect(await codexModelsOver(standIn({ "model/list": pages }).rpc, "/v")).toEqual({ models: named, standard: "big" });
+    expect(await codexModelsOver(standIn({ "model/list": pages, "config/read": () => ({ config: { model: "small" } }) }).rpc, "/v")).toMatchObject({ standard: "small" });
+    const own = await codexModelsOver(standIn({ "model/list": pages, "config/read": () => ({ config: { model: "mine" } }) }).rpc, "/v");
+    expect(own).toEqual({ models: [{ id: "mine", name: "mine" }, ...named], standard: "mine" });
+  });
+
+  it("is changed for Codex with the next message, once, with an effort the model has", async () => {
+    const s = standIn({
+      "model/list": pages,
+      "thread/start": () => ({ thread: { id: "t1" }, model: "big", reasoningEffort: "ultra" }),
+      "turn/start": (_p, tell) => (setTimeout(() => tell("turn/completed", codexDone())), { turn: { id: "u1" } }),
+    });
+    const session = codexSessionOver(s.rpc, { cwd: "/v" });
+    for (const model of ["big", "small", "small", "big"]) {
+      await session.setModel(model);
+      session.send("Go");
+      await hear(session);
+    }
+    expect(s.said("turn/start").map(({ params }) => [params.model, params.effort])).toEqual([
+      [undefined, undefined],
+      ["small", "medium"],
+      [undefined, undefined],
+      ["big", "low"],
+    ]);
+  });
+
+  const modelState = {
+    currentModelId: "g1",
+    availableModels: [{ modelId: "g1", name: "Grok One", description: "Latest", _meta: { totalContextTokens: 1000 } }, { modelId: "g2", name: "Grok Two", _meta: { totalContextTokens: 200 } }],
+  };
+  const grok: Record<string, Answer> = {
+    initialize: () => ({ authMethods: [{ id: "cached_token" }], _meta: { modelState } }),
+    "session/new": () => ({ sessionId: "s1", models: modelState }),
+    "session/prompt": () => ({ stopReason: "end_turn", _meta: { totalTokens: 100 } }),
+  };
+
+  it("is one of those Grok says it has as it is greeted, with no conversation begun", async () => {
+    const s = standIn(grok);
+    expect(await grokModelsOver(s.rpc)).toEqual({ models: [{ id: "g1", name: "Grok One", about: "Latest" }, { id: "g2", name: "Grok Two", about: "" }], standard: "g1" });
+    expect(s.asked.map((a) => a.method)).toEqual(["initialize"]);
+  });
+
+  it("is changed for Grok before the next message, and how full it is goes by the new one", async () => {
+    const s = standIn(grok);
+    const session = grokSessionOver(s.rpc, { cwd: "/v" });
+    const full: number[] = [];
+    for (const model of ["g1", "g2", "g2"]) {
+      await session.setModel(model);
+      session.send("Go");
+      full.push(...chunks(await hear(session)).flatMap((c) => (c.type === "usage" ? [c.usage.percentage] : [])));
+    }
+    expect(s.said("session/set_model").map((a) => a.params)).toEqual([{ sessionId: "s1", modelId: "g2" }]);
+    expect(full).toEqual([10, 50, 50]);
+  });
+
+  it("refused by Grok is said, and the message is not answered by another", async () => {
+    const s = standIn({ ...grok, "session/set_model": () => Promise.reject(new Error("unknown model")) });
+    const session = grokSessionOver(s.rpc, { cwd: "/v" });
+    await session.setModel("gone");
+    session.send("Go");
+    expect(chunks(await hear(session)).at(-1)).toEqual({ type: "error", content: "unknown model" });
+    expect(s.said("session/prompt")).toEqual([]);
+  });
 });

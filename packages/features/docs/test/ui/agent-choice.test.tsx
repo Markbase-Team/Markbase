@@ -5,6 +5,7 @@ import type { AgentReadiness, ChatSessionMeta, StreamChunk } from "@markbase/age
 import type { ChatAgent } from "@markbase/agent/core/agents";
 import type { AgentPort } from "../../src/ui/ports";
 import { clearCurrentSession, getCurrentSession } from "../../src/ui/agent-session-store";
+import { resetAgentModels } from "../../src/ui/agent-models";
 import { goToAgent, openAgentTab, resetAgentTabs } from "../../src/ui/agent-tabs";
 
 // The tabs of the agent panel: conversations with Claude, Codex and Grok, side by side.
@@ -21,15 +22,16 @@ afterEach(() => {
   cleanup();
   clearCurrentSession("v1");
   resetAgentTabs();
+  resetAgentModels();
   localStorage.clear();
 });
 
-async function draw({ readiness = "ready" as AgentReadiness, past = [] as ChatSessionMeta[], only = false, hosted = false, strip = undefined as HTMLElement | undefined } = {}) {
+async function draw({ readiness = "ready" as AgentReadiness, past = [] as ChatSessionMeta[], only = false, hosted = false, strip = undefined as HTMLElement | undefined, models = undefined as AgentPort["models"] } = {}) {
   // Each tab's, in the order they were opened.
   const hear: ((c: StreamChunk) => void)[] = [];
   const finish: ((r: { ok: boolean; error?: string }) => void)[] = [];
   const port = {
-    start: vi.fn(async (_id: string, _p: { message: string; agent?: string; resume?: string }) => ({ ok: true }) as { ok: boolean; error?: string }),
+    start: vi.fn(async (_id: string, _p: { message: string; agent?: string; model?: string; resume?: string }) => ({ ok: true }) as { ok: boolean; error?: string }),
     close: vi.fn(),
     open: vi.fn(async () => ({ ok: true })),
     save: vi.fn(async () => {}),
@@ -43,6 +45,7 @@ async function draw({ readiness = "ready" as AgentReadiness, past = [] as ChatSe
     chat: { start: port.start, cancel() {}, close: port.close, onChunk: (_: string, cb: (typeof hear)[0]) => (hear.push(cb), () => {}), onEnd: (_: string, cb: (typeof finish)[0]) => (finish.push(cb), () => {}) },
     sessions: { list: async () => past, get: async () => null, save: port.save, transcript: port.transcript },
     ...(!only && !hosted && { installed: { readiness: port.ready, update: port.update } }),
+    ...(models && { models }),
     ...(hosted && { hosted: { current: () => null, onChange: () => () => {}, read: async () => {} } }),
   } as unknown as AgentPort;
   render(<AgentTabsPanel vaultId="v1" agentName="Claude Code" strip={strip} />);
@@ -253,4 +256,66 @@ it("a new chat is a new process, so that it does not remember the last one", asy
   await end(0);
   await act(async () => void fireEvent.click(screen.getByRole("button", { name: "New chat" })));
   expect(close).toHaveBeenCalledTimes(1);
+});
+
+const LISTS = {
+  claude: { models: [{ id: "default", name: "Default" }, { id: "sonnet", name: "Sonnet", about: "For simpler tasks" }], standard: "default" },
+  codex: { models: [{ id: "big", name: "Big" }, { id: "small", name: "Small" }], standard: "big" },
+  grok: { models: [{ id: "g1", name: "Grok One" }, { id: "g2", name: "Grok Two" }], standard: "g1" },
+};
+const pick = async (shown: string, model: RegExp) => {
+  const menu = await openMenu(`Model: ${shown}`);
+  await act(async () => void fireEvent.click(menu.getByRole("menuitemradio", { name: model })));
+};
+
+it("each agent is asked with the model chosen from its own list, which its next tab keeps", async () => {
+  const { start, end } = await draw({ models: async (a) => LISTS[a] });
+  const sent = () => start.mock.calls.map(([, p]) => p.model);
+  await type("One");
+  await end(0);
+  await pick("Default", /^Sonnet/);
+  await type("Two");
+  expect(sent()).toEqual(["default", "sonnet"]);
+  await openTab("codex");
+  await pick("Big", /^Small/);
+  await type("Three");
+  await openTab("claude");
+  expect(panel().getByRole("button", { name: "Model: Sonnet" })).toBeTruthy();
+  await openTab("grok");
+  await type("Four");
+  expect(sent().slice(2)).toEqual(["small", "g1"]);
+  cleanup();
+  resetAgentTabs();
+  await draw({ models: async (a) => LISTS[a] });
+  await openTab("codex");
+  expect(panel().getByRole("button", { name: "Model: Small" })).toBeTruthy();
+});
+
+it("a model the agent no longer lists gives way to its standard one", async () => {
+  localStorage.setItem("markbase:chat-models", JSON.stringify({ claude: "gone" }));
+  const { start } = await draw({ models: async (a) => LISTS[a] });
+  expect(panel().getByRole("button", { name: "Model: Default" })).toBeTruthy();
+  await type("One");
+  expect(start.mock.calls[0][1].model).toBe("default");
+});
+
+it("a list that could not be read is asked for again when the menu is opened", async () => {
+  const models = vi.fn(async (a: ChatAgent) => LISTS[a]).mockRejectedValueOnce(new Error("late"));
+  const { start } = await draw({ models });
+  await type("One");
+  expect(start.mock.calls[0][1]).not.toHaveProperty("model");
+  await openMenu("Model: Model");
+  await act(async () => {});
+  expect(screen.getByRole("menuitemradio", { name: /^Sonnet/ })).toBeTruthy();
+});
+
+it("there is no model to choose where the app cannot list them, or the agent is not ready", async () => {
+  await draw();
+  expect(screen.queryByRole("button", { name: /^Model/ })).toBeNull();
+  cleanup();
+  const models = vi.fn(async (a: ChatAgent) => LISTS[a]);
+  await draw({ models, readiness: "signed-out" });
+  await openTab("codex");
+  expect(panel().queryByRole("button", { name: /^Model/ })).toBeNull();
+  expect(models.mock.calls).toEqual([["claude"]]);
 });

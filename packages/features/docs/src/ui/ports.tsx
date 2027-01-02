@@ -3,7 +3,7 @@
 import { createContext, useContext, type ReactNode } from "react";
 import { HOSTED_AGENT_NAME, type HostedAllowance } from "@markbase/shared/docs";
 import type { FileFacts, Look } from "@markbase/agent/core/files";
-import type { AgentReadiness, ChatAgent, ChatSessionMeta, ChatTurn, InstalledAgent, StreamChunk } from "@markbase/agent";
+import type { AgentModels, AgentReadiness, ChatAgent, ChatSessionMeta, ChatTurn, InstalledAgent, StreamChunk } from "@markbase/agent";
 
 // What the documents surface needs from the machine it is running on.
 //
@@ -228,7 +228,7 @@ export interface AgentChatPort {
   start(
     sessionId: string,
     /** `message` is what they typed; `prompt` has what goes with it too. No `agent` is Claude. */
-    params: { prompt: string; message: string; vaultId: string; docId?: string; docPath?: string; resume?: string; agent?: ChatAgent; files?: AgentFile[] }
+    params: { prompt: string; message: string; vaultId: string; docId?: string; docPath?: string; resume?: string; agent?: ChatAgent; /** One of `models`; the agent's own choice when absent. */ model?: string; files?: AgentFile[] }
   ): Promise<Outcome>;
   cancel(sessionId: string): void;
   /** The panel is closing for good — end the process holding its conversation. */
@@ -309,6 +309,8 @@ export interface AgentPort {
   sessions: AgentSessionsPort;
   /** Set where Codex and Grok can run too. Ask with `useTabAgent` (agent-tabs.ts). */
   installed?: InstalledAgentsPort;
+  /** The models an agent lists. Absent where there is nothing to choose: Markbase's own agent, and a desktop app from before it could. */
+  models?(agent: ChatAgent): Promise<AgentModels>;
   /** Absent in a desktop app from before it could. */
   copies?: ConversationCopiesPort;
 }

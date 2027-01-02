@@ -278,3 +278,18 @@ describe("closing", () => {
     expect(input.closed).toBe(true);
   });
 });
+
+describe("the model", () => {
+  it("is changed when it is another, and a refusal leaves it as it was", async () => {
+    const { stream, session } = open();
+    const setModel = vi.fn(async (model?: string) => {
+      if (model === "gone") throw new Error('Model "gone" is not a recognized model id.');
+    });
+    stream.setModel = setModel;
+    await session.setModel("sonnet");
+    await session.setModel("sonnet");
+    await expect(session.setModel("gone")).rejects.toThrow("not a recognized model");
+    await session.setModel("sonnet");
+    expect(setModel.mock.calls).toEqual([["sonnet"], ["gone"]]);
+  });
+});

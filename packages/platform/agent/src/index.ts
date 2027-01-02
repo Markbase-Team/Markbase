@@ -43,4 +43,6 @@ export type {
 export type { AgentSession, AgentSessionParams, SessionEvent, SessionTools } from "./core/session";
 export { filesNote, plainName, type FileFacts, type FileKind, type Look } from "./core/files";
 export { CHAT_AGENTS, CHAT_AGENT_NAMES, isChatAgent, type AgentReadiness, type ChatAgent, type InstalledAgent } from "./core/agents";
+export type { AgentModel, AgentModels } from "./core/models";
+export { readClaudeModels } from "./providers/claude/claudeModels";
 export { INSTALLED_AGENTS, agentReadiness } from "./installed-agents";

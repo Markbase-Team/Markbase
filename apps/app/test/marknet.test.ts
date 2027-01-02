@@ -40,6 +40,7 @@ function agentSaying(held: Opened, says: string): AgentSession {
       yield { kind: "chunk", chunk: { type: "text", content: says } };
       yield { kind: "turn-end" };
     },
+    setModel: async () => {},
     interrupt: async () => {},
     close: () => void (held.closed = true),
     providerSessionId: () => held.resume ?? `${held.agent}-1`,

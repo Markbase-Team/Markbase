@@ -16,6 +16,8 @@ export interface RpcConversation {
   open(): Promise<string>;
   /** Ask, and settle when the agent has finished with it. A failure is a chunk, or thrown. */
   ask(prompt: string, looks: readonly Look[]): Promise<void>;
+  /** The model to ask with from now on. */
+  setModel(model: string): void;
   /** Stop what is being asked. `ask` settles as it lands. */
   stop(): Promise<void>;
 }
@@ -86,6 +88,9 @@ export function sessionOverRpc(
         if (!rpc.ended) out.end();
         rpc.close();
       });
+    },
+    async setModel(model) {
+      talk.setModel(model);
     },
     async interrupt() {
       skip = waiting;
