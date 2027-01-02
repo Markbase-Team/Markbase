@@ -1,10 +1,13 @@
-import { api } from "@markbase/shared/api-client";
-import { uploadAssetFile } from "@markbase/shared/docs";
-import { importedText, officeKind, readOfficeFile, stemOf } from "./read-office";
+import { api, ApiError } from "@markbase/shared/api-client";
+import { pdfDocument, uploadAssetFile } from "@markbase/shared/docs";
+import { FREE_LIMITS, LIMIT_STATUS } from "@markbase/shared/limits";
+import { importedText, officeKind, readOfficeFile, stemOf, UnreadableFile } from "./read-office";
 import { UPLOAD_PORTS } from "./use-vault-media";
 
-// A PDF, Word or PowerPoint file brought into a vault: a document with its
-// text and pictures, and the file itself kept beside it.
+// A file brought into a vault. A PDF stays a PDF: it is listed as one and opens
+// as its pages (@markbase/shared/docs/pdf-file). A Word or PowerPoint file, which
+// no page here can show, becomes a document with its text and pictures, and the
+// file itself is kept beside it.
 
 export interface Imported {
   doc: { id: string; title: string };
@@ -26,10 +29,19 @@ const create = <T>(body: object): Promise<T> =>
 
 /** Import one file. Throws `UnreadableFile`, or the API's refusal to create the document. */
 export async function importOfficeFile(vaultId: string, file: File): Promise<Imported> {
-  const title = stemOf(file.name);
+  const pdf = officeKind(file.name) === "pdf";
+  const title = pdf ? file.name : stemOf(file.name);
   const read = await readOfficeFile(file);
+  const left: string[] = [];
   // Asked first: a file that is uploaded for a document there is no room for would stay in the vault.
-  await create({ vault_id: vaultId, title, content: read.markdown, check: true });
+  const check = () => create({ vault_id: vaultId, title, content: read.markdown, check: true });
+  await check().catch((e) => {
+    // A long PDF is shown whole. Only the text beside it is cut to what a document may hold.
+    if (!pdf || !(e instanceof ApiError) || e.status !== LIMIT_STATUS.document_size) throw e;
+    read.markdown = read.markdown.slice(0, FREE_LIMITS.documentCharacters - 1_000);
+    left.push(`${file.name} is long. You can read all of it, but search and agents have only its first ${FREE_LIMITS.documentCharacters.toLocaleString("en-US")} characters.`);
+    return check();
+  });
 
   const notices: Imported["notices"] = {};
   const upload = async (name: string, data: Blob): Promise<{ path: string } | { reason: string }> => {
@@ -39,8 +51,18 @@ export async function importOfficeFile(vaultId: string, file: File): Promise<Imp
     return sent.asset ? { path: sent.asset.path } : { reason: `Couldn't upload ${name}. Try again.` };
   };
 
-  const left: string[] = [];
+  const made = async (content: string): Promise<Imported> => {
+    const { doc, notice } = await create<Created>({ vault_id: vaultId, title, content });
+    notices.documents = notice;
+    return { doc: { id: doc.id, title: doc.title ?? title }, left, notices };
+  };
+
   const original = await upload(file.name, file);
+  if (pdf) {
+    if ("reason" in original) throw new UnreadableFile(original.reason);
+    if (read.scanned) left.push(`${file.name} is scanned. You can read it here, but search and agents find no text in it.`);
+    return made(pdfDocument(original.path, read.markdown));
+  }
   if ("reason" in original) left.push(`The text of ${file.name} is in, but not the file itself. ${original.reason}`);
 
   // One after another: the server picks each a free name from the ones there are.
@@ -52,10 +74,7 @@ export async function importOfficeFile(vaultId: string, file: File): Promise<Imp
   const missing = read.unshown + read.pictures.length - paths.size;
   if (missing > 0) left.push(missing === 1 ? `A picture in ${file.name} could not be brought in.` : `${missing} pictures in ${file.name} could not be brought in.`);
 
-  const content = importedText(read, paths, "path" in original ? { name: file.name, path: original.path } : null);
-  const { doc, notice } = await create<Created>({ vault_id: vaultId, title, content });
-  notices.documents = notice;
-  return { doc: { id: doc.id, title: doc.title ?? title }, left, notices };
+  return made(importedText(read, paths, "path" in original ? { name: file.name, path: original.path } : null));
 }
 
 /**

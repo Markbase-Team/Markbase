@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { pdfDocument } from "@markbase/shared/docs/pdf-file";
 import { CALLER_HEADER, serializeCaller, type Caller } from "@markbase/shared/auth";
 
 // Every document an agent is given carries `url`, the link a person opens it
@@ -7,11 +8,12 @@ import { CALLER_HEADER, serializeCaller, type Caller } from "@markbase/shared/au
 const MINE = { id: "mine", title: "Mine", path: null, owner_id: "me", vault_id: "v1", tab_group_id: "mine", version: 1, content: "hello", content_head: "hello", updated_at: "2026-12-01T00:00:00Z", created_at: "2026-12-01T00:00:00Z", properties: { kind: "note" } };
 const THEIRS = { ...MINE, id: "theirs", title: "Theirs", owner_id: "someone", vault_id: "their_vault", capability: "editor", member_path: null, has_crdt: true };
 const MINE_URL = "https://markbase.so/dashboard/documents/mine?vault=v1";
+const PDF = { ...MINE, id: "pdf", title: "Report.pdf", content: pdfDocument("assets/Report.pdf", "hello") };
 const THEIRS_URL = "https://markbase.so/dashboard/documents/theirs?vault=shared";
 
 vi.mock("../src/server/documents", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/server/documents")>()),
-  getDocument: async (id: string) => [MINE, THEIRS].find((d) => d.id === id) ?? null,
+  getDocument: async (id: string) => [MINE, THEIRS, PDF].find((d) => d.id === id) ?? null,
   createDocument: async () => MINE,
   listTabs: async () => [],
   listDocumentsForUser: async () => [MINE, THEIRS],
@@ -100,4 +102,11 @@ describe("the link on every document an agent is given", () => {
     const headers = { "x-forwarded-host": "wiki.example.com", "x-forwarded-proto": "https" };
     expect((await call(D.readDocEndpoint, { id: "mine", headers })).doc.url).toBe("https://wiki.example.com/dashboard/documents/mine?vault=v1");
   });
+});
+
+it("refuses an edit to the text of a PDF", async () => {
+  const headers = { [CALLER_HEADER]: serializeCaller(AGENT), "x-mcp-request": "1" };
+  const res = await editDocEndpoint.handle(new Request("https://markbase.so/api/v1/x", { method: "POST", headers, body: JSON.stringify({ quote: "hello", insert: "bye" }) }), { id: "pdf" });
+  expect(res.status).toBe(422);
+  expect((await res.json()).error).toContain("This is a PDF");
 });

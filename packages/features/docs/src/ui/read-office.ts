@@ -1,6 +1,7 @@
 import { docToMarkdown, imageRefs, leadingH1, markdownToDoc, rewriteImageRefs } from "@markbase/shared/docs";
 import type { OfficeAttachment, OfficeIssue } from "officeparser/slim";
 import { withLists } from "./office-lists";
+import { pdfCmaps, pdfWorker } from "./pdfjs";
 
 // A PDF, a Word document or a PowerPoint deck, read into markdown.
 //
@@ -30,6 +31,8 @@ export interface Picture {
 export interface ReadFile {
   markdown: string;
   pictures: Picture[];
+  /** A PDF that is pictures of pages: it has no text to search or to give an agent. */
+  scanned: boolean;
   /** How many pictures no browser can show (a Windows metafile, a TIFF), which are not in the markdown. */
   unshown: number;
 }
@@ -38,9 +41,6 @@ export interface ReadFile {
 export class UnreadableFile extends Error {}
 
 const SHOWN = new Set(["image/png", "image/jpeg", "image/gif", "image/webp", "image/svg+xml"]);
-
-/** pdf.js's tables for Chinese, Japanese and Korean fonts, which the web app and the desktop app both serve here. */
-const CMAPS = "/pdf-cmaps/";
 
 const isOld = (name: string): string | null => (/\.(doc|ppt)$/i.exec(name)?.[1].toLowerCase() ?? null);
 
@@ -80,14 +80,15 @@ export async function readOfficeFile(file: File): Promise<ReadFile> {
     const { OfficeParser } = await import("officeparser/slim");
     const ast = await OfficeParser.parseOffice(kind === "pdf" ? bytes : withLists(bytes, kind), {
       fileType: kind,
-      extractAttachments: true,
+      // A PDF is shown as it is, so only its text is read.
+      extractAttachments: kind !== "pdf",
       allowRemoteAssets: false,
       ignoreSlideMasters: true,
       ignoreHeadersAndFooters: true,
       onWarning: (w) => warnings.push(w),
       ...(kind === "pdf" && {
-        pdfWorkerSrc: new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString(),
-        pdfCMapUrl: new URL(CMAPS, window.location.href).toString(),
+        pdfWorkerSrc: pdfWorker(),
+        pdfCMapUrl: pdfCmaps(),
       }),
     });
     attachments = ast.attachments;
@@ -103,15 +104,16 @@ export async function readOfficeFile(file: File): Promise<ReadFile> {
     console.error(`[import] ${kind}:`, e);
     throw new UnreadableFile(why(name, (e as { officeIssue?: OfficeIssue }).officeIssue?.code));
   }
-  if (kind === "pdf" && warnings.some((w) => w.code === "PDF_NO_TEXT_EXTRACTED")) {
-    throw new UnreadableFile(`${name} has no text in it, only pictures of pages. It looks scanned.`);
+  if (kind === "pdf") {
+    const scanned = warnings.some((w) => w.code === "PDF_NO_TEXT_EXTRACTED");
+    const text = scanned ? "" : withoutImages(unpaged(written), () => true);
+    return { markdown: docToMarkdown(markdownToDoc(text)), pictures: [], unshown: 0, scanned };
   }
 
   const byName = new Map(attachments.map((a) => [a.name, a]));
   const pictures = new Map<string, Picture>();
   let unshown = 0;
-  let markdown = kind === "docx" ? written : unpaged(written);
-  if (kind === "pptx") markdown = deckOutline(markdown);
+  let markdown = kind === "pptx" ? deckOutline(unpaged(written)) : written;
   markdown = withoutImages(markdown, (target) => {
     const a = byName.get(target);
     if (a && SHOWN.has(a.mimeType)) {
@@ -121,7 +123,7 @@ export async function readOfficeFile(file: File): Promise<ReadFile> {
     unshown++;
     return true;
   });
-  return { markdown: docToMarkdown(markdownToDoc(markdown)), pictures: [...pictures.values()], unshown };
+  return { markdown: docToMarkdown(markdownToDoc(markdown)), pictures: [...pictures.values()], unshown, scanned: false };
 }
 
 /** The markdown without the images `gone` picks. */

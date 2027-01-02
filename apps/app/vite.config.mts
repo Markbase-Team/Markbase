@@ -13,8 +13,8 @@ import { featuresEnvValue } from "../../packages/platform/registry/src/web";
 
 const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 
-// pdf.js's font tables, served here as the website serves them (apps/web/scripts/gen-pdf-cmaps.ts).
-const pdfCmaps = join(dirname(createRequire(here("../../packages/features/docs/package.json")).resolve("pdfjs-dist/package.json")), "cmaps");
+// pdf.js's font tables and image decoders, served here as the website serves them (apps/web/scripts/gen-pdfjs.ts).
+const pdfjs = dirname(createRequire(here("../../packages/features/docs/package.json")).resolve("pdfjs-dist/package.json"));
 
 // The renderer half of this app.
 //
@@ -36,7 +36,7 @@ const pdfCmaps = join(dirname(createRequire(here("../../packages/features/docs/p
 export default defineConfig({
   root: here("./src/renderer"),
   base: "./",
-  plugins: [react(), tailwindcss(), agentLogos(here("../web/public/agent-logos"), here("./dist/renderer/agent-logos")), agentLogos(here("../web/public/markbase-logo.png"), here("./dist/renderer/markbase-logo.png")), agentLogos(pdfCmaps, here("./dist/renderer/pdf-cmaps"))],
+  plugins: [react(), tailwindcss(), agentLogos(here("../web/public/agent-logos"), here("./dist/renderer/agent-logos")), agentLogos(here("../web/public/markbase-logo.png"), here("./dist/renderer/markbase-logo.png")), ...["cmaps", "wasm"].map((part) => agentLogos(join(pdfjs, part), here(`./dist/renderer/pdfjs/${part}`)))],
   // @markbase/shared/browser reads the Supabase project from the names the
   // website's build gives it. These pages have no Next build, and the pair
   // cannot be baked in either: this app is built once and the machine it runs

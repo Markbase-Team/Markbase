@@ -53,18 +53,30 @@ offline in any editor. Images are compared by content, never by name.
 ### PDF, Word and PowerPoint
 
 Press **Import files** at the top of the sidebar, or drop files on the
-sidebar. Each `.pdf`, `.docx` or `.pptx` becomes a document: its headings,
-lists, tables and pictures, and for a deck its slides in order with their
-speaker notes. The file is read in your browser or the desktop app. It is then
-kept in the vault's `assets` folder, and the document's first line links to it.
+sidebar.
 
-- The document is a copy. Changing the file later does not change it.
-- A scanned PDF is pictures of pages, with no text to bring in, and is refused.
+**A PDF stays a PDF.** It is listed beside your documents under its own name,
+opens in a tab as its pages, and is moved, shared and deleted like a document.
+Search finds the words in it, and agents read them. Nobody can change them,
+you or an agent.
+
+**A `.docx` or `.pptx` becomes a document**: its headings, lists, tables and
+pictures, and for a deck its slides in order with their speaker notes. The
+file itself is kept in the vault's `assets` folder, and the document's first
+line links to it. The document is a copy, so changing the file later does not
+change it.
+
+The files are read in your browser or the desktop app.
+
+- A scanned PDF is pictures of pages. You can read it, but search and agents
+  find no text in it.
+- Of a very long PDF, search and agents have the first 100,000 characters.
 - A file with a password is refused. So are `.doc` and `.ppt`: save those as
   `.docx` or `.pptx` first.
-- In a team's vault, the file itself opens only for the person who imported
-  it. Move the document to Knowledge and the team can read it, with its
-  pictures.
+- In a folder on your computer, a PDF is two files: the PDF in `assets`, and
+  a small `.pdf.md` with its text.
+- In a team's vault, the file opens only for the person who imported it. Move
+  the document or the PDF to Knowledge and the team can read it.
 
 ### What is left alone
 

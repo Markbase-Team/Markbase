@@ -1,6 +1,6 @@
 import { supabase } from "@markbase/server/supabase";
 import { logFailure } from "@markbase/shared/failure";
-import { acceptedTexts, FIRST_DOC_PATHS, INDEX_PATH, applyAnchoredEdit, checkpoint, getMarkdown, isFilledIn, inPrivate, isPrivate, keepRejected, mapAccepted, inKnowledge, readReview, readReviewNote, rejectedOn, setMarkdown, setTracking, sourcesOfChange, splitFrontmatter, TEMPLATE_FOLDER, threeWayMerge, versionCount, withFrontmatterOf, withoutRejected, writeReviewNote, type AnchoredEdit, type RejectedChange, type VaultKind } from "@markbase/shared/docs";
+import { acceptedTexts, FIRST_DOC_PATHS, INDEX_PATH, applyAnchoredEdit, checkpoint, getMarkdown, isFilledIn, inPrivate, isPrivate, keepRejected, mapAccepted, inKnowledge, pdfFileOf, readReview, readReviewNote, rejectedOn, setMarkdown, setTracking, sourcesOfChange, splitFrontmatter, TEMPLATE_FOLDER, threeWayMerge, versionCount, withFrontmatterOf, withoutRejected, writeReviewNote, type AnchoredEdit, type RejectedChange, type VaultKind } from "@markbase/shared/docs";
 import { collapseToPrimary } from "@markbase/shared/docs/tab-group";
 import type { Actor } from "./auth";
 import { editDocCrdt, readDocCrdt } from "./doc-crdt";
@@ -385,7 +385,7 @@ export async function deleteDreamPage(vaultId: string, pageId: string): Promise<
  * What became of a change to a person's document. When it was not made:
  * - `not_found`: no document of a person's with that id in the vault's Knowledge.
  * - `moved_on`: the passage is not in the text any more.
- * - `not_tracked`: nobody could reject it. Track changes is off, or it
+ * - `not_tracked`: nobody could reject it. It is a PDF, or track changes is off, or it
  *   changes the front matter, which track changes does not cover.
  * - `empties`: it would leave the document with no text.
  */
@@ -428,6 +428,7 @@ export async function editAsDream(vaultId: string, docId: string, edit: Anchored
       if (versionCount(doc) === 0) checkpoint(doc, {});
       if (readReview(doc)?.tracking === false) throw new Refused("not_tracked");
       const before = getMarkdown(doc);
+      if (pdfFileOf(before)) throw new Refused("not_tracked");
       try {
         applyAnchoredEdit(doc, edit);
       } catch (e) {

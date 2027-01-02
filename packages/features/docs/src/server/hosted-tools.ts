@@ -2,7 +2,7 @@ import { logFailure } from "@markbase/shared/failure";
 import { isJsonObject, type Json, type JsonObject } from "@markbase/shared/json";
 import { LimitReached } from "@markbase/shared/limits";
 import { sendNudges } from "@markbase/server/nudges";
-import { applyAnchoredEdit, docToMarkdown, getMarkdown, HOSTED_AGENT_NAME, inDreamFolder, markdownToDoc } from "@markbase/shared/docs";
+import { applyAnchoredEdit, docToMarkdown, getMarkdown, HOSTED_AGENT_NAME, inDreamFolder, markdownToDoc, PDF_IS_READ_ONLY, pdfFileOf } from "@markbase/shared/docs";
 import { normalizePath } from "@markbase/shared";
 import { atLeast, capabilityFor } from "./auth";
 import { indexPropertiesQuietly, editDocCrdt, readDocCrdt } from "./doc-crdt";
@@ -188,6 +188,7 @@ async function edit(worker: HostedWorker, { file_path, old_string: quote, new_st
   if (isAnswer(listed)) return listed;
   const doc = await getDocument(listed.id);
   if (!doc || !(await canEdit(worker, doc))) return refused("They can read this document but not change it.");
+  if (pdfFileOf(doc.content)) return refused(PDF_IS_READ_ONLY);
   const shown = showAtWork(doc.id, HOSTED_AGENT_NAME, "writing", { quote });
   try {
     await withinDocumentSize(

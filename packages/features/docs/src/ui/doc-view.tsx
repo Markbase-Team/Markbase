@@ -10,7 +10,10 @@ import {
   setMarkdown,
   observeMarkdown,
   type DocJSON,
+  isPdfName,
+  pdfFileOf,
 } from "@markbase/shared/docs";
+import { PdfDoc, PdfOpening } from "./pdf-doc";
 import { docCrdtPool, type CrdtEntry } from "./doc-crdt-pool";
 import { isDraftDocId } from "./first-draft-doc";
 import { isLocalDocId } from "./local-file-crdt";
@@ -149,6 +152,8 @@ export function DocView({
   const editable = capability === "owner" || capability === "editor";
   const canComment = editable || capability === "commenter";
   const isGuest = Boolean(shareToken);
+  // A PDF shows its pages. Its text is for search and for agents.
+  const pdf = pdfFileOf(tabDocs[0]?.seedMarkdown ?? "");
 
   // Which version is open in the main area (CRDT history), or null while editing.
   const [previewIndex, setPreviewIndex] = useState<number | null>(null);
@@ -289,6 +294,7 @@ export function DocView({
   // Cmd/Ctrl+F opens the find bar.
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
+      if (pdf) return; // the bar looks through an editor, and the browser's own finds what is on the pages
       if ((e.metaKey || e.ctrlKey) && (e.key === "f" || e.key === "F")) {
         if (!rootRef.current || rootRef.current.offsetParent === null) return;
         e.preventDefault();
@@ -298,7 +304,7 @@ export function DocView({
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [pdf]);
 
   // (Re)apply the search to the active subtab's editor as the term or active
   // subtab changes while the bar is open.
@@ -529,11 +535,13 @@ export function DocView({
                   <CachedCopyBadge state={cachedCopy} />
                   <AgentsHereBar agents={agents} onGoTo={(name) => editorHandles.current.get(activeTabId)?.scrollToAgent(name)} />
                 </div>
-                <ViewModeSwitcher
-                  mode={viewMode}
-                  onPreview={() => setViewMode("preview")}
-                  onMarkdown={() => setViewMode("markdown")}
-                />
+                {!pdf && (
+                  <ViewModeSwitcher
+                    mode={viewMode}
+                    onPreview={() => setViewMode("preview")}
+                    onMarkdown={() => setViewMode("markdown")}
+                  />
+                )}
                 <div className="flex flex-1 justify-end">
                   <DocActionSet
                     key={docId}
@@ -559,7 +567,12 @@ export function DocView({
             <div ref={scrollRef} className="quiet-scrollbar min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto [scrollbar-gutter:stable]">
               <div ref={contentRef} className="mx-auto max-w-3xl px-2 pt-3 pb-40">
                 {conflicts.outOfDate && previewIndex === null && <OutOfDateBanner key={conflicts.outOfDate.id} mark={conflicts.outOfDate} onOpen={(id) => onOpenWikiLink?.(id, "current")} onStillHolds={conflicts.stillHolds} />}
-                {viewMode === "markdown" ? (
+                {pdf ? (
+                  <PdfDoc key={docId} docId={docId} path={pdf} />
+                ) : provisional && isPdfName(docPath) ? (
+                  // Known by its name alone until the server answers: not its text first and then its pages.
+                  <PdfOpening />
+                ) : viewMode === "markdown" ? (
                   // Editable raw markdown, one textarea per subtab. Each edits its
                   // tab's Y.Doc markdown directly (the source of truth), so the
                   // change reaches the rich editor and the cloud like any edit.

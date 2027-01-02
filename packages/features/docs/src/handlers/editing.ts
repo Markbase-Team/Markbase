@@ -1,6 +1,6 @@
 import { answerFailure } from "@markbase/shared/failure";
 import { callerFromHeaders } from "@markbase/shared/auth";
-import { accountOf, applyAnchoredEdit, DRAFT_LIMIT, setMarkdown, versionCreditText, versionText } from "@markbase/shared/docs";
+import { accountOf, applyAnchoredEdit, DRAFT_LIMIT, PDF_IS_READ_ONLY, pdfFileOf, setMarkdown, versionCreditText, versionText } from "@markbase/shared/docs";
 import { atLeast, editDocCrdt, isTurfWar, lastReadBy, playWelcomeEdit, showAgent, versionCredit, withinDocumentSize, withVersion } from "../server";
 import { LimitReached } from "@markbase/shared/limits";
 import { endpoint } from "./define";
@@ -56,6 +56,8 @@ export const editDocEndpoint = endpoint({
       return json({ error: "On this page an edit is a move: quote a square as it stands (`Cf⬜`) and insert it with your team's sign, your name and a line if you like (`Cf🟦 Nova: hello`). \"How agents play\" on the page has the others." }, 422);
     }
   }
+
+  if (pdfFileOf(auth.doc.content)) return json({ error: PDF_IS_READ_ONLY }, 422);
 
   // Said while the edit is being saved, so a reader's eye is at the passage when it changes.
   const shown = showAgent(id, auth, "writing", { quote });

@@ -1,4 +1,5 @@
 import type { AttachmentAdapter, PendingAttachment } from "@assistant-ui/react";
+import { loadPdfjs } from "./pdfjs";
 import { filesNote, PICTURE_TYPES, plainName, type FileKind, type Look, type PictureType } from "@markbase/agent/core/files";
 import { HOSTED_AGENT_NAME, HOSTED_FILE_BYTES, isVideoTarget, type HostedFile } from "@markbase/shared/docs";
 import type { AgentFile } from "./ports";
@@ -133,8 +134,7 @@ async function readVideo(file: File): Promise<Ready> {
 
 /** How many pages, and with `text` what is written on them. Throws for one that is broken or has a password. */
 async function readPdf(file: File, text: boolean): Promise<Ready> {
-  const pdfjs = await import("pdfjs-dist");
-  pdfjs.GlobalWorkerOptions.workerSrc ||= new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
+  const pdfjs = await loadPdfjs();
   const task = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) });
   try {
     const pdf = await task.promise;

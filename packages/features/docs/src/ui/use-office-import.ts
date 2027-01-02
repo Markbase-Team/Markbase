@@ -20,7 +20,7 @@ export function useOfficeImport(vaultId: string | null, onImported: (doc: Import
             made++;
             toastNotice("documents", notices.documents);
             toastNotice("storage", notices.storage);
-            for (const line of left) toastRefusal(line);
+            for (const line of left) toast(line, { duration: 12_000 });
             onImported(doc);
           } catch (e) {
             toastRefusal(e instanceof Error && e.message ? e.message : `Couldn't import ${file.name}. Try again.`);
