@@ -14,15 +14,13 @@ import {
 } from "lucide-react";
 import { SiteFooter } from "@/components/site-footer";
 import { PartnerLandingBanner } from "@/components/partner";
-import { PlanCards } from "@/components/plan-cards";
 import { MARKDOWNLIST_URL } from "@/lib/listings";
 
 import { DOWNLOAD_PAGE, MAC_DOWNLOAD_URL, MAC_FIRST_OPEN_NOTE, REPO_URL } from "@markbase/shared/downloads";
 import { FREE_LIMITS, PRICING_PAGE } from "@markbase/shared/limits";
-import { PRICING_LINE, PRICING_PLANS } from "@markbase/shared/pricing";
+import { FREE_PLAN } from "@markbase/shared/pricing";
 import { COMPARISONS } from "@/lib/comparisons";
 import { latestMacVersion } from "@/lib/latest-release";
-import { plansToShow } from "@/lib/plans";
 import { ProductScreenshot } from "@/components/product-screenshot";
 import { SITE_DESCRIPTION, SITE_DISAMBIGUATION, SITE_HEADLINE, SITE_PROFILES, SITE_SCREENSHOT, SITE_TAGLINE } from "@/lib/seo";
 import { DownloadButton } from "@markbase/ui/download-button";
@@ -97,13 +95,14 @@ const structuredData = (version: string | null) => ({
         height: SITE_SCREENSHOT.height,
         caption: SITE_SCREENSHOT.alt,
       },
-      offers: PRICING_PLANS.map(({ name, price }) => ({
+      // Only what the page itself says: the free plan. The paid ones are on /pricing.
+      offers: {
         "@type": "Offer",
-        name,
-        price: String(price),
+        name: FREE_PLAN.name,
+        price: String(FREE_PLAN.price),
         priceCurrency: "USD",
         url: `${SITE_URL}${PRICING_PAGE}`,
-      })),
+      },
       downloadUrl: MAC_DOWNLOAD_URL,
       ...(version ? { softwareVersion: version } : {}),
       license: "https://www.apache.org/licenses/LICENSE-2.0",
@@ -213,7 +212,7 @@ const FAQ: { q: string; a: string; links?: { text: string; href: string }[] }[] 
 ];
 
 export async function MarkbaseLanding() {
-  const [version, { plans }] = await Promise.all([latestMacVersion(), plansToShow()]);
+  const version = await latestMacVersion();
   return (
     <div
       className={`${display.variable} ${body.variable} ${mono.variable} min-h-svh bg-white font-[family-name:var(--font-landing-sans)] text-zinc-900 [letter-spacing:-0.02em]`}
@@ -474,20 +473,6 @@ export async function MarkbaseLanding() {
         </div>
       </section>
 
-      {/* The plans. /pricing shows them too, and answers questions about them. */}
-      <section id="pricing" className="scroll-mt-24 border-t border-zinc-100 px-6 py-20 md:py-24">
-        <div className="mx-auto flex max-w-6xl flex-col items-center gap-10">
-          <div className="flex max-w-xl flex-col items-center gap-3 text-center">
-            <h2 className={`${DISPLAY} text-3xl font-semibold leading-[1.1] tracking-[-0.05em] md:text-[40px]`}>Pricing</h2>
-            <p className="text-base leading-relaxed text-zinc-600">{PRICING_LINE}</p>
-          </div>
-          <PlanCards plans={plans} />
-          <Link href={PRICING_PAGE} className={`${textLink} text-sm`}>
-            Questions about the plans <ArrowRight className="size-3.5" />
-          </Link>
-        </div>
-      </section>
-
       {/* FAQ */}
       <section id="faq" className="scroll-mt-24 border-t border-zinc-100 px-6 py-20 md:py-24">
         <div className="mx-auto max-w-6xl">
@@ -586,9 +571,6 @@ function LandingNav() {
           </Link>
           <Link href={DOCS_HREF} className="transition hover:text-zinc-900">
             Docs
-          </Link>
-          <Link href="/#pricing" className="transition hover:text-zinc-900">
-            Pricing
           </Link>
           <a href={REPO_URL} className="transition hover:text-zinc-900">
             GitHub
