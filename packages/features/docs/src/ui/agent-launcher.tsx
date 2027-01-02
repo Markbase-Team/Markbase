@@ -8,8 +8,10 @@ import {
   type ComponentType,
   type ReactNode,
 } from "react";
-import { Braces, MessageSquare, Orbit, SquareMousePointer } from "lucide-react";
+import { MessageSquare, SquareMousePointer } from "lucide-react";
 import type { ChatAgent } from "@markbase/agent/core/agents";
+import { AgentLogo } from "@markbase/ui/agent-logo";
+import { cn } from "@markbase/ui/utils";
 import { ClaudeMark } from "./claude-mark";
 import { localAgent, useDocsPorts } from "./ports";
 
@@ -38,12 +40,16 @@ export type AgentInfo = {
   comingSoon?: boolean;
 };
 
+/** OpenAI's file keeps clear space around the mark, half its width: drawn larger, the mark is the size of the icons beside it. */
+const CodexMark = ({ className }: { className?: string }) => <AgentLogo agent="codex" className={cn(className, "scale-[1.9]")} />;
+const GrokMark = ({ className }: { className?: string }) => <AgentLogo agent="grok" className={className} />;
+
 // The agents shown in the menu. Same list everywhere; availability + behaviour
 // come from the active launcher.
 export const AGENTS: AgentInfo[] = [
   { id: "claude-code", name: "Claude Code", icon: ClaudeMark, chat: "claude" },
-  { id: "codex", name: "Codex", icon: Braces, chat: "codex" },
-  { id: "grok", name: "Grok", icon: Orbit, chat: "grok" },
+  { id: "codex", name: "Codex", icon: CodexMark, chat: "codex" },
+  { id: "grok", name: "Grok", icon: GrokMark, chat: "grok" },
   { id: "cursor", name: "Cursor", icon: SquareMousePointer, comingSoon: true },
   { id: "claude-desktop", name: "Claude Desktop", icon: MessageSquare, comingSoon: true },
 ];

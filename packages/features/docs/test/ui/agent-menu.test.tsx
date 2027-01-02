@@ -2,6 +2,7 @@
 import "./setup";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { AgentLogo } from "@markbase/ui/agent-logo";
 import { AgentLauncherProvider } from "../../src/ui/agent-launcher";
 import type { AgentPort } from "../../src/ui/ports";
 import { withPorts } from "./fakes";
@@ -54,6 +55,18 @@ describe("AgentMenu", () => {
     expect(onOpenChange.mock.calls).toEqual([[true]]);
     expect(requestConnect).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("shows Codex and Grok by their makers' own marks", async () => {
+    const menu = await menuOf(show(mac));
+    const codex = menu.getByRole("menuitem", { name: "Codex" });
+    expect([...codex.querySelectorAll("img")].map((i) => i.getAttribute("src"))).toEqual([
+      "/agent-logos/openai-blossom-black.svg",
+      "/agent-logos/openai-blossom-white.svg",
+    ]);
+    const { container } = render(<AgentLogo agent="grok" />);
+    const mark = menu.getByRole("menuitem", { name: "Grok" }).querySelector("path")!.getAttribute("d");
+    expect(mark).toBe(container.querySelector("path")!.getAttribute("d"));
   });
 
   it("shows the panel, and hides it when it is shown", () => {
