@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 500" width="960" height="500" role="img" aria-labelledby="t d">
+  <title id="t">Which instruction file Claude Code reads by default</title>
+  <desc id="d">With only AGENTS.md in the repository, Claude Code reads AGENTS.md. With both files, it reads CLAUDE.md and ignores AGENTS.md. With a CLAUDE.md that imports AGENTS.md, it reads both.</desc>
+  <style>
+    .box { fill: #ffffff; stroke: #18181b; stroke-width: 2; }
+    .lime { fill: #e5ff6e; stroke: #18181b; stroke-width: 2; }
+    .gone { fill: #f4f4f5; stroke: #a1a1aa; stroke-width: 2; stroke-dasharray: 8 6; }
+    .head { font: 700 24px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #18181b; }
+    .name { font: 600 23px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #18181b; }
+    .small { font: 400 19px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #3f3f46; }
+    .line { stroke: #18181b; stroke-width: 2.5; fill: none; }
+    .lost { stroke: #a1a1aa; stroke-width: 2.5; fill: none; stroke-dasharray: 8 6; }
+    .cross { stroke: #dc2626; stroke-width: 4; stroke-linecap: round; fill: none; }
+  </style>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#18181b"/></marker>
+  </defs>
+  <rect width="960" height="500" fill="#fafafa"/>
+  <text class="head" x="40" y="50" text-anchor="start">In your repository</text>
+  <text class="head" x="560" y="50" text-anchor="start">Claude Code reads</text>
+  <rect class="box" x="40" y="74" width="400" height="100" rx="16"/>
+  <text class="name" x="240" y="132" text-anchor="middle">Only AGENTS.md</text>
+  <path class="line" d="M440 124 L556 124" marker-end="url(#a)"/>
+  <rect class="box" x="560" y="74" width="360" height="100" rx="16"/>
+  <text class="name" x="740" y="132" text-anchor="middle">AGENTS.md</text>
+  <rect class="box" x="40" y="204" width="400" height="100" rx="16"/>
+  <text class="name" x="240" y="248" text-anchor="middle">Both files</text>
+  <text class="small" x="240" y="276" text-anchor="middle">no import</text>
+  <path class="line" d="M440 254 L556 254" marker-end="url(#a)"/>
+  <rect class="gone" x="560" y="204" width="360" height="100" rx="16"/>
+  <text class="name" x="740" y="248" text-anchor="middle">CLAUDE.md only</text>
+  <text class="small" x="740" y="276" text-anchor="middle">AGENTS.md is ignored</text>
+  <rect class="box" x="40" y="334" width="400" height="100" rx="16"/>
+  <text class="name" x="240" y="378" text-anchor="middle">Both files</text>
+  <text class="small" x="240" y="406" text-anchor="middle">CLAUDE.md starts with @AGENTS.md</text>
+  <path class="line" d="M440 384 L556 384" marker-end="url(#a)"/>
+  <rect class="lime" x="560" y="334" width="360" height="100" rx="16"/>
+  <text class="name" x="740" y="378" text-anchor="middle">Both</text>
+  <text class="small" x="740" y="406" text-anchor="middle">one set of rules to maintain</text>
+  <text class="small" x="480" y="474" text-anchor="middle">Defaults from Claude Code v2.1.277</text>
+</svg>

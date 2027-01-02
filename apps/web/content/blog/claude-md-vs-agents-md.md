@@ -16,6 +16,8 @@ Both are ordinary markdown with no required sections. Agents read the file close
 
 Yes, from Claude Code v2.1.277. According to [Anthropic's memory docs](https://code.claude.com/docs/en/memory), by default it reads `AGENTS.md` only when there is no `CLAUDE.md` (or `CLAUDE.local.md`) in your working directory or above it. If both exist, it reads `CLAUDE.md` and ignores `AGENTS.md`, unless you change the **Project instructions** setting in `/config` to read both.
 
+![With only AGENTS.md, Claude Code reads it. With both files it reads CLAUDE.md only. With a CLAUDE.md that imports AGENTS.md it reads both](/blog/claude-md-vs-agents-md.svg)
+
 That default has one trap: adding a `CLAUDE.md` for a single Claude-specific rule silently stops Claude Code from reading your `AGENTS.md`.
 
 ## How do you use CLAUDE.md and AGENTS.md together?
