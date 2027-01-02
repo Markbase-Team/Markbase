@@ -8,16 +8,17 @@ import { isDesktopApp } from "@markbase/shared/host";
 import { cn } from "@markbase/ui/utils";
 import { AgentChatDock, AgentMark } from "./agent-chat-dock";
 import { closeAgentTab, openAgentTab, selectAgentTab, useAgentTabs, useTabAgent, type AgentTab } from "./agent-tabs";
-import { localAgent, useDocsPorts } from "./ports";
+import { chatAgentName, useDocsPorts } from "./ports";
 import { NewTabButton, TAB_ROW, TabRow, TabStrip, noDragOn } from "./tab-strip";
 
 type DockProps = Omit<ComponentProps<typeof AgentChatDock>, "tabId" | "shown" | "bar">;
 
 /**
  * The agent panel: a tab for each conversation, and a + for another with the
- * same agent. Where the
- * agent is not on this machine there is one conversation and no tabs: Markbase's
- * own answers one request of an account at a time.
+ * same agent. The same on the website, where the agent is Markbase's own and
+ * answers one request of an account at a time: what is sent from another tab
+ * meanwhile waits in it (AgentChatDock). Where no agent can chat there are no
+ * tabs, and the panel says so.
  */
 export function AgentTabsPanel(
   props: DockProps & {
@@ -26,10 +27,10 @@ export function AgentTabsPanel(
   }
 ) {
   const { agent } = useDocsPorts();
-  return localAgent(agent) ? <Tabs {...props} /> : <OneChat {...props} />;
+  return agent ? <Tabs {...props} /> : <NoChat {...props} />;
 }
 
-function OneChat({ strip, ...dock }: ComponentProps<typeof AgentTabsPanel>) {
+function NoChat({ strip, ...dock }: ComponentProps<typeof AgentTabsPanel>) {
   const [bar, setBar] = useState<HTMLElement | null>(null);
   if (strip === undefined) return <AgentChatDock {...dock} />;
   return (
@@ -51,7 +52,9 @@ function OneChat({ strip, ...dock }: ComponentProps<typeof AgentTabsPanel>) {
 function Tabs({ embedded = false, selection, strip, ...dock }: ComponentProps<typeof AgentTabsPanel>) {
   const { vaultId } = dock;
   const { tabs, active } = useAgentTabs(vaultId);
-  const shown = useTabAgent(useDocsPorts().agent, vaultId, active);
+  const { agent } = useDocsPorts();
+  const shown = useTabAgent(agent, vaultId, active);
+  const nameOf = (tab: AgentTab) => chatAgentName(agent, tab.agent);
   const isDesktop = isDesktopApp();
   // Where the conversation shown puts what belongs beside the tabs.
   const [bar, setBar] = useState<HTMLElement | null>(null);
@@ -61,8 +64,9 @@ function Tabs({ embedded = false, selection, strip, ...dock }: ComponentProps<ty
         <TabRow
           tabs={tabs.map((tab) => ({
             tabId: tab.id,
+            // Short, for a narrow tab: whose Claude it is, the full name says.
             title: tab.title ?? CHAT_AGENT_NAMES[tab.agent],
-            label: labelOf(tab),
+            label: labelOf(nameOf(tab), tab),
             icon: tab.running ? <Loader2 className="size-4 shrink-0 animate-spin" /> : <AgentMark agent={tab.agent} />,
             pinned: false,
             fixed: tabs.length === 1,
@@ -73,7 +77,7 @@ function Tabs({ embedded = false, selection, strip, ...dock }: ComponentProps<ty
           isDesktop={isDesktop}
         />
         {/* Another with the agent shown. A different one is chosen beside the bot button (AgentMenu). */}
-        <NewTabButton label={`New ${CHAT_AGENT_NAMES[shown]} tab`} isDesktop={isDesktop} onClick={() => openAgentTab(vaultId, shown)} />
+        <NewTabButton label={`New ${chatAgentName(agent, shown)} tab`} isDesktop={isDesktop} onClick={() => openAgentTab(vaultId, shown)} />
       </div>
       <div ref={setBar} className={cn("relative z-10 flex shrink-0 items-center gap-2 pr-2 empty:hidden", noDragOn(isDesktop))} />
     </>
@@ -85,7 +89,7 @@ function Tabs({ embedded = false, selection, strip, ...dock }: ComponentProps<ty
           laid out, so that each is still at its end when it is shown again. */}
       <div className="relative min-h-0 flex-1">
         {tabs.map((tab) => (
-          <div key={tab.id} role="group" aria-label={labelOf(tab)} className={cn("absolute inset-0", tab.id !== active && "invisible")}>
+          <div key={tab.id} role="group" aria-label={labelOf(nameOf(tab), tab)} className={cn("absolute inset-0", tab.id !== active && "invisible")}>
             <AgentChatDock {...dock} embedded tabId={tab.id} shown={tab.id === active} bar={bar} selection={tab.id === active ? selection : null} />
           </div>
         ))}
@@ -95,5 +99,5 @@ function Tabs({ embedded = false, selection, strip, ...dock }: ComponentProps<ty
 }
 
 /** What a tab is called in full: who it is with, what about, and whether it is at work. */
-const labelOf = ({ agent, title, running }: AgentTab): string =>
-  `${CHAT_AGENT_NAMES[agent]}${title ? `: ${title}` : ""}${running ? " (working)" : ""}`;
+const labelOf = (name: string, { title, running }: AgentTab): string =>
+  `${name}${title ? `: ${title}` : ""}${running ? " (working)" : ""}`;

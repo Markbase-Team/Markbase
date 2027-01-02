@@ -23,7 +23,7 @@ import { fileAdapter, filesOf } from "./agent-files";
 import { chatAgentIcon } from "./agent-launcher";
 import { AgentNotReady } from "./agent-not-ready";
 import { AgentTasks } from "./agent-tasks";
-import { goToAgent, noteAgentTab, openAgentTab, selectAgentTab, setTabAgent, tabWithSession, useTabAgent } from "./agent-tabs";
+import { goToAgent, noteAgentTab, openAgentTab, otherTabRunning, selectAgentTab, setTabAgent, startAgentTab, tabWithSession, useOtherTabRunning, useTabAgent } from "./agent-tabs";
 import { useAgentReadiness } from "./chat-agent";
 import {
   clearCurrentSession,
@@ -38,7 +38,7 @@ import { MAC_DOWNLOAD_URL } from "@markbase/shared/downloads";
 import { isDesktopApp } from "@markbase/shared/host";
 import { ClaudeSignInDialog, useClaudeSignedIn } from "./claude-sign-in";
 import { HostedClosed, useHostedAllowance } from "./hosted-agent";
-import { useDocsPorts, type AgentFile } from "./ports";
+import { chatAgentName, useDocsPorts, type AgentFile } from "./ports";
 import { FIRST_DOCUMENT_BRIEF, firstDocumentAnswered, firstDocumentChunk, takeFirstAsk, useFirstDocument } from "./first-document";
 import { FirstChanges, OtherAgents } from "./first-ask";
 
@@ -187,7 +187,10 @@ export function AgentChatDock({
   const chosen = useTabAgent(agent, vaultId, tabId);
   const [answering, setAnswering] = useState<ChatAgent>(chosen);
   const talkingTo = running ? answering : chosen;
-  const talkingToName = CHAT_AGENT_NAMES[talkingTo];
+  const talkingToName = chatAgentName(agent, talkingTo);
+  // Markbase's own answers one request of an account at a time: the next one waits here for the other tab's.
+  const otherRunning = useOtherTabRunning(vaultId, tabId);
+  const waiting = running || (!!agent?.hosted && otherRunning);
   /** Whose the conversation shown is; null before anything is said. */
   const conversationAgentRef = useRef<ChatAgent | null>(null);
   const { readiness, ask: askReadiness } = useAgentReadiness(agent, talkingTo);
@@ -316,12 +319,14 @@ export function AgentChatDock({
     let looked = false;
     // Markbase's own goes on while the page is closed: they come back to what it said.
     const resumeHosted = async (): Promise<void> => {
-      if (!agent.hosted || looked) return;
+      // In the vault's first tab; one opened after it is for something new.
+      if (!agent.hosted || looked || tabId !== vaultId) return;
       looked = true;
       const [last] = await agent.sessions.list(vaultId).catch(() => []);
       if (dropped || !last || Date.now() - Date.parse(last.updatedAt) > RESUME_WITHIN_MS) return;
       // They have begun something since.
       if (getCurrentSession(tabId) || runningRef.current || providerSessionRef.current) return;
+      if (tabWithSession(vaultId, last.sessionId)) return;
       setCurrentSession(tabId, { recordId: last.id, providerSessionId: last.sessionId, createdAt: last.createdAt, firstPrompt: last.title });
     };
     const adopt = async (): Promise<void> => {
@@ -414,6 +419,7 @@ export function AgentChatDock({
     firstRunRef.current = first;
     onEditRef.current?.(null);
     setRunning(true);
+    startAgentTab(vaultId, tabId);
     const start = () =>
       agent.chat.start(sessionId, {
         prompt,
@@ -449,7 +455,7 @@ export function AgentChatDock({
       endFirstRun(failed);
       setFatal(failed);
     }
-  }, [agent, sessionId, vaultId, docId, docPath, activeSelection, signInLost, readinessLost, onEditRef, endFirstRun, chosen]);
+  }, [agent, sessionId, vaultId, tabId, docId, docPath, activeSelection, signInLost, readinessLost, onEditRef, endFirstRun, chosen]);
 
   // What was asked on the first screen, sent from here. A moment later, so that
   // a panel React mounts twice (in development) sends it once, from the one that stays.
@@ -474,7 +480,7 @@ export function AgentChatDock({
     const message = sent.content.flatMap((p) => (p.type === "text" ? [p.text] : [])).join("\n").trim();
     const files = filesOf(sent.attachments);
     if (!message && files.length === 0) return;
-    if (running) setQueue((q) => [...q, { id: nextTurnId(), text: message, files }]);
+    if (waiting) setQueue((q) => [...q, { id: nextTurnId(), text: message, files }]);
     else void sendMessage(message, false, files);
   };
 
@@ -500,7 +506,9 @@ export function AgentChatDock({
   // needs the previous run's session id to resume from, which only exists once
   // that run has finished.
   useEffect(() => {
-    if (running || nobody || queue.length === 0) return;
+    if (waiting || nobody || queue.length === 0) return;
+    // Two tabs waited for a third, and the other of them has just begun.
+    if (agent?.hosted && otherTabRunning(vaultId, tabId)) return;
     const [next, ...rest] = queue;
     // Both in the async body: taking the message off the queue synchronously
     // while effects flush costs a render pass, and the send that follows is
@@ -509,7 +517,7 @@ export function AgentChatDock({
       setQueue(rest);
       await sendMessage(next.text, false, next.files);
     })();
-  }, [running, nobody, queue, sendMessage]);
+  }, [waiting, nobody, queue, sendMessage, agent, vaultId, tabId]);
 
   const stop = useCallback(() => {
     agent?.chat.cancel(sessionId);
@@ -615,7 +623,7 @@ export function AgentChatDock({
     };
   }, [runtime]);
 
-  const canSend = !running && !nobody && closed === null;
+  const canSend = !waiting && !nobody && closed === null;
   // Another agent's answer that failed is not the person's message, which went through.
   const wokenLast = turns.filter((t) => t.role === "user").at(-1)?.blocks[0]?.kind === "wake";
   const fixes: FailureFixes = {
@@ -709,7 +717,7 @@ export function AgentChatDock({
                   ? "Sign in to Claude to chat"
                   : notReady
                     ? `Set up ${talkingToName} to chat`
-                    : running
+                    : waiting
                       ? `Reply now, and it sends when ${talkingToName} finishes`
                       : `Message ${talkingToName}`
             }

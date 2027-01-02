@@ -10,7 +10,7 @@ import { goToAgent, openAgentTab, resetAgentTabs } from "../../src/ui/agent-tabs
 // The tabs of the agent panel: conversations with Claude, Codex and Grok, side by side.
 
 let agent: AgentPort;
-vi.mock("../../src/ui/ports", () => ({ localAgent: (a: AgentPort) => (a.hosted ? null : a), useDocsPorts: () => ({ agent, links: { openExternal: () => {} } }) }));
+vi.mock("../../src/ui/ports", async (real) => ({ ...(await real<typeof import("../../src/ui/ports")>()), useDocsPorts: () => ({ agent, links: { openExternal: () => {} } }) }));
 const { AgentTabsPanel } = await import("../../src/ui/agent-tabs-panel");
 
 beforeAll(() => {
@@ -144,15 +144,34 @@ it("puts its tabs in the strip it is given, and none in the panel", async () => 
   expect(within(strip).getByRole("button", { name: "New Grok tab" })).toBeTruthy();
   cleanup();
   await draw({ strip, hosted: true });
-  expect(within(strip).getByText("Claude Code")).toBeTruthy();
+  expect(within(strip).getByRole("button", { name: "New Markbase's Claude tab" })).toBeTruthy();
   strip.remove();
 });
 
-it("Markbase's own, which answers one at a time, has no tabs", async () => {
-  await draw({ hosted: true });
-  expect(tabs()).toEqual([]);
-  expect(screen.queryByRole("button", { name: /^New .* tab$/ })).toBeNull();
-  expect(screen.getByText("Claude Code")).toBeTruthy();
+it("Markbase's own has tabs too, and what is sent in others waits for the one at work, one after another", async () => {
+  const { asked, end } = await draw({ hosted: true });
+  expect(tabs()).toEqual(["Markbase's Claude*"]);
+  await type("One");
+  const another = () => fireEvent.click(screen.getByRole("button", { name: "New Markbase's Claude tab" }));
+  another();
+  expect(box().placeholder).toBe("Reply now, and it sends when Markbase's Claude finishes");
+  await type("Two");
+  another();
+  await type("Three");
+  const sent = () => asked().map(([, message]) => message);
+  expect(sent()).toEqual(["One"]);
+  await end(0);
+  expect(sent()).toEqual(["One", "Two"]);
+  await end(1);
+  expect(sent()).toEqual(["One", "Two", "Three"]);
+});
+
+it("Markbase's own goes on with the last conversation in the first tab, and not in a new one", async () => {
+  const now = new Date().toISOString();
+  const { transcript } = await draw({ hosted: true, past: [{ id: "h1", sessionId: "h1", vaultId: "v1", docIds: [], title: "Launch", createdAt: now, updatedAt: now, preview: "" }] });
+  await act(async () => void fireEvent.click(screen.getByRole("button", { name: "New Markbase's Claude tab" })));
+  expect(tabs()).toEqual(["Markbase's Claude: Launch", "Markbase's Claude*"]);
+  expect(transcript).toHaveBeenCalledTimes(1);
 });
 
 it("a past conversation opens with the agent it was with", async () => {

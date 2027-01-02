@@ -7,7 +7,7 @@ import type { AgentPort, AgentSignInEvent } from "../../src/ui/ports";
 // in the page, and takes no message until then.
 
 let agent: AgentPort;
-vi.mock("../../src/ui/ports", () => ({ useDocsPorts: () => ({ agent, links: { openExternal: () => {} } }) }));
+vi.mock("../../src/ui/ports", async (real) => ({ ...(await real<typeof import("../../src/ui/ports")>()), useDocsPorts: () => ({ agent, links: { openExternal: () => {} } }) }));
 const track = vi.fn();
 vi.mock("../../src/funnels", () => ({ docsFunnel: { track: (...a: [string, string, object?]) => track(...a) } }));
 const { AgentChatDock } = await import("../../src/ui/agent-chat-dock");

@@ -14,7 +14,8 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("next/link", () => ({ default: ({ children, ...p }: { children: React.ReactNode; href: string }) => <a {...p}>{children}</a> }));
 vi.mock("@/lib/supabase/client", () => ({ createSupabaseBrowserClient: () => ({ auth: { signOut: async () => ({}) } }) }));
-vi.mock("@/lib/supabase/server", () => ({ getCurrentUser: async () => ({ email: "ada@example.com" }) }));
+vi.mock("@/lib/supabase/server", () => ({ getCurrentUser: async () => ({ id: "u1", email: "ada@example.com" }) }));
+vi.mock("@markbase/docs/server", () => ({ ownerDisplayName: async () => "Ada Lovelace" }));
 vi.mock("@/lib/instance-url", () => ({ instanceUrl: async () => "https://markbase.so" }));
 vi.mock("@/lib/embed-mode", () => ({ inEmbedFrame: async () => false }));
 vi.mock("@/generated/feature-slots", () => ({ FEATURE_SIDEBAR_SLOTS: {}, FEATURE_PROVIDERS: [] }));
@@ -60,12 +61,12 @@ describe("the dashboard's rail", () => {
 
   it("names the account row in a tooltip", async () => {
     render(await DashboardLayout({ children: <p>page</p> }));
-    const row = screen.getByRole("button", { name: /ada@example.com/ });
+    const row = screen.getByRole("button", { name: /Ada Lovelace/ });
     await act(async () => {
       fireEvent.pointerMove(row);
       fireEvent.focus(row);
     });
-    expect((await screen.findByRole("tooltip")).textContent).toContain("ada@example.com");
+    expect((await screen.findByRole("tooltip")).textContent).toContain("Signed in as Ada Lovelace");
   });
 });
 
@@ -84,7 +85,7 @@ describe("the main sidebar on a phone", () => {
     fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
     expect(screen.getByRole("link", { name: "Documents" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Connections" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: /ada@example.com/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Ada Lovelace/ })).toBeTruthy();
   });
 
   it("closes once you go somewhere", async () => {
@@ -97,7 +98,7 @@ describe("the main sidebar on a phone", () => {
   it("closes behind Settings, which stays open", async () => {
     render(await DashboardLayout({ children: <p>page</p> }));
     fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
-    fireEvent.keyDown(screen.getByRole("button", { name: /ada@example.com/ }), { key: "Enter" });
+    fireEvent.keyDown(screen.getByRole("button", { name: /Ada Lovelace/ }), { key: "Enter" });
     fireEvent.click(await screen.findByRole("menuitem", { name: "Settings" }));
     expect(await screen.findByRole("dialog", { name: "Settings" })).toBeTruthy();
     await waitFor(() => expect(screen.queryByRole("link", { name: "Documents", hidden: true })).toBeNull());

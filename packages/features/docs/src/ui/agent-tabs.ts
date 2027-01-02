@@ -116,6 +116,16 @@ export function useAgentTabs(vaultId: string): AgentTabs {
   return useSyncExternalStore(subscribe, () => tabsOf(vaultId), () => NO_TABS);
 }
 
+/** A tab is at work from now on: the others know before they draw again. */
+export const startAgentTab = (vaultId: string, id: string): void => change(vaultId, id, { running: true });
+
+/** Whether another tab of the vault is at work. */
+export const otherTabRunning = (vaultId: string, id: string): boolean => tabsOf(vaultId).tabs.some((t) => t.id !== id && t.running);
+
+export function useOtherTabRunning(vaultId: string, id: string): boolean {
+  return useSyncExternalStore(subscribe, () => otherTabRunning(vaultId, id), () => false);
+}
+
 /** Who a tab's conversation is with. Always Claude where the host runs no other. */
 export function useTabAgent(port: AgentPort | null, vaultId: string, id: string): ChatAgent {
   const agent = useSyncExternalStore(subscribe, () => tabsOf(vaultId).tabs.find((t) => t.id === id)?.agent ?? "claude", () => "claude" as const);
