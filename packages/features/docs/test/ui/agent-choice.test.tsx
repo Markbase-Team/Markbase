@@ -35,13 +35,14 @@ async function draw({ readiness = "ready" as AgentReadiness, past = [] as ChatSe
     save: vi.fn(async () => {}),
     transcript: vi.fn(async () => []),
     ready: vi.fn(async () => readiness),
+    update: vi.fn(async (_: string) => ({ ok: true }) as { ok: boolean; error?: string }),
   };
   agent = {
     signIn: { status: async () => ({ loggedIn: true }), onEvent: () => () => {} },
     open: port.open,
     chat: { start: port.start, cancel() {}, close: port.close, onChunk: (_: string, cb: (typeof hear)[0]) => (hear.push(cb), () => {}), onEnd: (_: string, cb: (typeof finish)[0]) => (finish.push(cb), () => {}) },
     sessions: { list: async () => past, get: async () => null, save: port.save, transcript: port.transcript },
-    ...(!only && !hosted && { installed: { readiness: port.ready } }),
+    ...(!only && !hosted && { installed: { readiness: port.ready, update: port.update } }),
     ...(hosted && { hosted: { current: () => null, onChange: () => () => {}, read: async () => {} } }),
   } as unknown as AgentPort;
   render(<AgentTabsPanel vaultId="v1" agentName="Claude Code" strip={strip} />);
@@ -194,6 +195,45 @@ it("not installed: it says what to run", async () => {
   await draw({ readiness: "not-installed" });
   await openTab("grok");
   expect(screen.getByText("npm install -g @xai-official/grok")).toBeTruthy();
+});
+
+it("too old: it updates it, and can then be asked", async () => {
+  const { ready, update } = await draw({ readiness: "outdated" });
+  await openTab("codex");
+  update.mockResolvedValueOnce({ ok: false, error: "The update did not finish: npm error code EACCES." });
+  await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Update Codex" })));
+  expect(screen.getByRole("alert").textContent).toContain("EACCES");
+  expect(screen.getByText("npm install -g @openai/codex")).toBeTruthy();
+  ready.mockResolvedValue("ready");
+  await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Try again" })));
+  expect(update).toHaveBeenLastCalledWith("codex");
+  expect(box().disabled).toBe(false);
+});
+
+it("a task another agent could not finish says why, with what to do about it", async () => {
+  const { say, end, asked, update } = await draw();
+  await type("Have Codex check the plan");
+  await end(0);
+  await say(0, { type: "user_message_start", content: "[Marknet] Codex could not finish\nAbout the task.\n\nInvalid request" } as StreamChunk, { type: "text", content: "Codex bounced it." });
+  expect(screen.getByText("The Codex on this Mac is too old")).toBeTruthy();
+  await end(0);
+  await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Update Codex" })));
+  expect(update).toHaveBeenCalledWith("codex");
+  await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Try again" })));
+  expect(asked().at(-1)?.slice(0, 2)).toEqual(["claude", "Send that task to Codex again."]);
+  // It has been got past: nothing is offered for it any more.
+  await say(0, { type: "text", content: "Sent." });
+  await end(0);
+  expect(screen.queryByRole("button", { name: /Codex again|Update Codex|Try again/ })).toBeNull();
+});
+
+it("a turn that failed is sent again from its error", async () => {
+  const { say, end, asked } = await draw();
+  await type("Shorten it");
+  await say(0, { type: "error", content: "API Error: 529 overloaded_error" });
+  await end(0);
+  await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Try again" })));
+  expect(asked().map(([, m]) => m)).toEqual(["Shorten it", "Shorten it"]);
 });
 
 it("signed out behind its back, the message comes back to the box", async () => {

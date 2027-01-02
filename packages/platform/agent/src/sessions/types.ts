@@ -42,8 +42,8 @@ export type ChatBlock =
   | { kind: "text"; text: string }
   /** A file the person gave. `preview` is a small picture of it, while the panel still has one. */
   | { kind: "file"; name: string; file: FileKind; preview?: string }
-  /** What another agent said, which the network brought here (marknet). */
-  | { kind: "wake"; headline: string; text: string }
+  /** What another agent said, which the network brought here (marknet). `failed` is the agent that could not finish: the text is then why. */
+  | { kind: "wake"; headline: string; text: string; failed?: ChatAgent }
   | { kind: "thinking"; text: string }
   | { kind: "tool"; id: string; name: string; input: Record<string, unknown>; result?: string; isError?: boolean }
   | { kind: "error"; text: string }

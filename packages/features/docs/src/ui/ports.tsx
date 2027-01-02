@@ -252,6 +252,8 @@ export interface AgentSessionsPort {
 /** The agents the person installed on this machine, which can chat here beside Claude. */
 export interface InstalledAgentsPort {
   readiness(agent: InstalledAgent): Promise<AgentReadiness>;
+  /** Update one that is "outdated", the way it was installed. It can take minutes. */
+  update(agent: InstalledAgent): Promise<Outcome>;
 }
 
 /** Whether what the person says with the agents on this computer is also kept in a vault of theirs. Off until they turn it on. */

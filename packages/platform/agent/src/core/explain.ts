@@ -29,13 +29,23 @@ export interface Explained {
    * doing something, and a panel that cannot tell them apart is no help.
    */
   retryable: boolean;
+  /** What the person can press beside it; null when only they know what to do. */
+  fix: Fix | null;
 }
+
+/** "set-up" opens that agent in the panel, which says how to install it. */
+export type Fix = "retry" | "sign-in" | "update" | "set-up";
 
 const has = (text: string, ...needles: string[]): boolean =>
   needles.some((n) => text.includes(n));
 
 /** `agent` is whose failure it is: the same words come from each of them. */
 export function explainFailure(raw: string, agent: ChatAgent = "claude"): Explained {
+  const { fix, ...said } = explain(raw, agent);
+  return { ...said, fix: fix ?? (said.retryable ? "retry" : null) };
+}
+
+function explain(raw: string, agent: ChatAgent): Omit<Explained, "fix"> & { fix?: Fix } {
   const text = raw.toLowerCase();
   const name = CHAT_AGENT_NAMES[agent];
 
@@ -48,21 +58,38 @@ export function explainFailure(raw: string, agent: ChatAgent = "claude"): Explai
     };
   }
 
+  // Before the rest: an old program refuses requests it does not know, and asks
+  // for a model that is gone, in words that say nothing of its age.
+  if (agent === "codex" && (/^invalid request(: unknown|\s*$)/m.test(text) || has(text, "too old for markbase", "model is not supported when using codex"))) {
+    return {
+      title: "The Codex on this Mac is too old",
+      hint: "Update it, then send this again.",
+      retryable: false,
+      fix: "update",
+    };
+  }
+
+  if (has(text, `${agent} is not installed`)) {
+    return { title: `${name} isn't installed on this Mac`, hint: `Open ${name} here to see how to install it.`, retryable: false, fix: "set-up" };
+  }
+
   if (has(text, "credit balance is too low", "credits_required")) {
     return {
       title: `This ${name} account is out of credit`,
       hint: "Top it up, or sign in as an account that has some.",
       retryable: false,
+      fix: "sign-in",
     };
   }
 
   // Before the generic 4xx check: these are 401/403 and they are NOT retryable,
   // which is the whole reason to separate them.
-  if (has(text, "failed to authenticate", "request not allowed", "api error: 401", "api error: 403", "unauthorized", "authentication required")) {
+  if (has(text, "failed to authenticate", "request not allowed", "api error: 401", "api error: 403", "unauthorized", "authentication required", "is signed out on this mac")) {
     return {
       title: `${name} isn't signed in on this machine`,
       hint: `Run \`${agent}\` in a terminal and sign in, then try again.`,
       retryable: false,
+      fix: "sign-in",
     };
   }
 
@@ -115,7 +142,7 @@ export function explainFailure(raw: string, agent: ChatAgent = "claude"): Explai
   if (has(text, "api error: 4")) {
     return {
       title: `${name} refused the request`,
-      hint: null,
+      hint: "The same message would be refused again. Change it, or start a new chat.",
       retryable: false,
     };
   }

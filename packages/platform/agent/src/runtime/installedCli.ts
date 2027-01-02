@@ -11,34 +11,37 @@ import { resolveWindowsCmdShimSpawnSpec } from "../utils/windowsCmdShim";
 import { JsonRpc } from "./jsonRpc";
 
 /** An app opened from the Dock has almost no PATH, so the usual places are added; these are the agents' own. */
-function searchPath(): string {
+export function searchPath(): string {
   return [getEnhancedPath(), join(homedir(), ".grok", "bin"), join(homedir(), ".npm-global", "bin")].join(delimiter);
 }
 
 const EXTENSIONS = process.platform === "win32" ? [".exe", ".cmd"] : [""];
 
-/** The full path of an agent's program, or null where it is not installed. */
-export function findAgentCli(agent: InstalledAgent, path = searchPath()): string | null {
+/** The full path of every copy of an agent's program, in the order of the path. */
+export function findAgentClis(agent: InstalledAgent, path = searchPath()): string[] {
+  const found = new Set<string>();
   for (const dir of path.split(delimiter)) {
     if (!dir) continue;
     for (const ext of EXTENSIONS) {
       const file = join(dir, agent + ext);
       try {
         accessSync(file, constants.X_OK);
-        if (statSync(file).isFile()) return file;
+        if (statSync(file).isFile()) found.add(file);
       } catch {
         // Not here.
       }
     }
   }
-  return null;
+  return [...found];
 }
+
+/** The one a terminal would run, or null where it is not installed. */
+export const findAgentCli = (agent: InstalledAgent, path?: string): string | null => findAgentClis(agent, path)[0] ?? null;
 
 export class NotInstalledError extends Error {}
 
 /** Start an agent's program and talk to it. */
-export function startAgentCli(agent: InstalledAgent, args: string[], cwd: string): JsonRpc {
-  const command = findAgentCli(agent);
+export function startAgentCli(agent: InstalledAgent, args: string[], cwd: string, command = findAgentCli(agent)): JsonRpc {
   if (!command) throw new NotInstalledError(`${agent} is not installed on this machine.`);
   const spec = resolveWindowsCmdShimSpawnSpec({ command, args });
   const child = spawn(spec.command, spec.args, {

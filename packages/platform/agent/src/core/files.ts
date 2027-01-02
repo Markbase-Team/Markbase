@@ -1,5 +1,6 @@
 import { readWake } from "marknet/prompts";
 import type { ChatBlock } from "../sessions/types";
+import { CHAT_AGENTS, CHAT_AGENT_NAMES } from "./agents";
 import { asTyped, FILES_MARK, withoutContext } from "./turns";
 
 // Files a person gives an agent with a message. Safe to import from a page.
@@ -84,7 +85,10 @@ export function filesNote(files: readonly FileFacts[]): string {
 /** A message to the agent as the panel shows it: its files, then what the person typed; or what another agent said. */
 export function askedBlocks(message: string): ChatBlock[] {
   const wake = readWake(message);
-  if (wake) return [{ kind: "wake", headline: wake.headline, text: wake.body }];
+  if (wake) {
+    const failed = CHAT_AGENTS.find((a) => CHAT_AGENT_NAMES[a] === wake.failed);
+    return [{ kind: "wake", headline: wake.headline, text: wake.body, ...(failed && { failed }) }];
+  }
   const said = withoutContext(message);
   const text = asTyped(message);
   const note = said.startsWith(FILES_MARK) ? said.slice(0, said.length - text.length) : "";
