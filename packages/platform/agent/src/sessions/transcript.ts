@@ -51,6 +51,12 @@ export function findTranscriptFile(cwd: string, sessionId: string): string | nul
   return null;
 }
 
+/** What the CLI writes as the person's message when they press Stop. They did not type it. */
+const STOPPED = /^\[Request interrupted by user(?: for tool use)?\]$/;
+
+/** Did the person type this, or did the CLI write it in their name? */
+const isTyped = (entry: TranscriptLine, text: string): boolean => !entry.isMeta && text.trim() !== "" && !STOPPED.test(text.trim());
+
 /** Flatten a tool_result's content (string, or an array of text parts) to text. */
 function toolResultText(content: string | RawBlock[] | undefined): string {
   if (typeof content === "string") return content;
@@ -102,10 +108,10 @@ export function parseTranscript(raw: string): ChatTurn[] {
     if (entry.type === "user" && content !== undefined) {
       const blocks: ChatBlock[] = [];
       if (typeof content === "string") {
-        if (content.trim() && !entry.isMeta) blocks.push(...askedBlocks(content));
+        if (isTyped(entry, content)) blocks.push(...askedBlocks(content));
       } else {
         for (const c of content) {
-          if (c.type === "text" && c.text?.trim() && !entry.isMeta) {
+          if (c.type === "text" && c.text && isTyped(entry, c.text)) {
             blocks.push(...askedBlocks(c.text));
           } else if (c.type === "tool_result" && c.tool_use_id) {
             const tool = toolById.get(c.tool_use_id);

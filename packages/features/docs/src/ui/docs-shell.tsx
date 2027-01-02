@@ -1167,7 +1167,10 @@ export function DocsShell({
     <AgentLauncherProvider>
     <DocsStoreProvider>
     <LinkTitles.Provider value={linkTitle}>
-      <div className="flex h-svh w-full min-w-0">
+      {/* The window itself never scrolls: each pane does. Clipped, not hidden, since a
+          hidden overflow can still be scrolled; relative, so that it also clips what
+          is placed absolutely in a pane. */}
+      <div className="relative flex h-svh w-full min-w-0 overflow-clip">
         {/* The sidebar column: its header and its tree in ONE container, so
             the header is exactly the column's width wherever this surface is
             mounted — with the web shell's icon rail beside it, or (desktop app)
