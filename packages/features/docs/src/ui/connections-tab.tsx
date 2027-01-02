@@ -52,6 +52,7 @@ function Agents() {
   }
 
   const used = new Map(agents.map((a) => [a.agent, a.last_used_at]));
+  const unsure = new Set(agents.filter((a) => a.maybeGrokBot).map((a) => a.agent));
   const options = connectedFirst(
     optionsFor(connectOptions(`${origin}/mcp`), { phone, connected: (id) => used.has(id) }),
     (o) => used.has(o.id),
@@ -69,12 +70,12 @@ function Agents() {
               testId={`agent-${option.id}`}
               mark={<AgentMark option={option} />}
               name={option.name}
-              meta={connected && last ? <>Used <RelativeTime value={last} /></> : option.caption}
+              meta={unsure.has(option.id) ? "This may be Grok Bot: it uses the same name" : connected && last ? <>Used <RelativeTime value={last} /></> : option.caption}
               trailing={
                 connected ? (
                   <span className="flex shrink-0 items-center gap-3">
                     <Connected />
-                    <DisconnectAgent option={option} />
+                    <DisconnectAgent option={option} maybeGrokBot={unsure.has(option.id)} />
                   </span>
                 ) : (
                   <ConnectButton

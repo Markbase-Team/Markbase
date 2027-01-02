@@ -163,13 +163,15 @@ describe.skipIf(!URL_ || !KEY)("Marknet (live)", () => {
       expect(JSON.stringify((await admin.schema("docs").from("agent_hooks").select("*").eq("owner_id", me)).data)).not.toContain("crsr_secret1");
 
       // Its connection is not known until it brings a bell's code.
-      const bot = await keyOf(me, "Some MCP client", "unknown", "viewer");
+      const bot = await keyOf(me, "Cursor", "unknown", "viewer");
       const hello = bells.at(-1)!.body;
       expect((await ask(openTaskEndpoint, bot, { task: hello.task })).status).toBe(404);
       expect((await ask(openTaskEndpoint, bot)).status).toBe(404);
       expect((await ask(openTaskEndpoint, bot, hello)).said).toContain("Say hello from Grok Bot");
       // Being called is not being connected: only its answer is.
       expect(await ask(readGrokBotEndpoint, session)).toMatchObject({ reach: "opened", signedIn: expect.any(String) });
+      // It is not taken for Cursor any more.
+      expect((await keys.connectedAgents(me)).map((a) => a.agent)).not.toContain("cursor");
       const attempt = async (id: string) => (await mac.task(id)).work!.called!.attempt;
       expect((await ask(answerTaskEndpoint, claude, { task: hello.task, attempt: await attempt(hello.task), state: "done", text: "Me" })).status).toBe(404);
       expect((await ask(answerTaskEndpoint, bot, { task: hello.task, attempt: 99, state: "done", text: "Hello" })).status).toBe(409);

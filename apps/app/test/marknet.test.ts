@@ -48,6 +48,8 @@ function agentSaying(held: Opened, says: string): AgentSession {
 
 beforeEach(async () => {
   [opened, panels, grown] = [[], [], []];
+  // This test's own: what the one before still had under way when it ended is not written here.
+  const [openedHere, grownHere] = [opened, grown];
   const router = createRouter({
     signIn: async (req) => (req.headers.get("authorization") === "Bearer key" ? { org: "home", agent: null } : null),
     organization: { agents: async () => AGENTS },
@@ -65,11 +67,11 @@ beforeEach(async () => {
     unable: async () => null,
     open: async (agent, { resume, tools }) => {
       const held: Opened = { agent, resume, tools, asked: [], closed: false };
-      opened.push(held);
+      openedHere.push(held);
       return agentSaying(held, agent === "codex" ? "The dates clash." : "Codex says they clash.");
     },
     panels: () => panels,
-    grown: (id) => void grown.push(id),
+    grown: (id) => void grownHere.push(id),
     log: () => {},
   });
   await marknet.start();

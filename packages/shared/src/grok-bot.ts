@@ -52,6 +52,7 @@ export interface GrokBotConnection {
 /**
  * May this sign-in be Grok Bot's? Its connectors are kept on Cursor's servers,
  * and sign in under that name. Cursor's own editor says what it is with its
- * first call, which makes its provider known.
+ * first call, which makes its provider known; Grok Bot's is known from the
+ * first task it opens.
  */
-export const maybeGrokBot = (key: { name: string; provider: string }): boolean => key.provider === "unknown" && /^(grok|cursor)\b/i.test(key.name);
+export const maybeGrokBot = ({ name, provider }: { name: string; provider: string }): boolean => (provider === "unknown" && /^(grok|cursor)\b/i.test(name)) || (provider === "grok" && /^cursor\b/i.test(name));

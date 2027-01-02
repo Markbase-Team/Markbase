@@ -10,7 +10,7 @@ import { CONNECTIONS_TAB, DEVELOPER_TAB, isSpecialTab, specialTitle, WEBHOOKS_TA
 // own. And the ids that mark a tab as one of these views rather than a
 // document. The agent list and the site's address are faked.
 
-let agents: { agent: string; last_used_at: string | null }[] | null = [];
+let agents: { agent: string; last_used_at: string | null; maybeGrokBot?: true }[] | null = [];
 const disconnectAgent = vi.fn(async (_agent: string) => {});
 vi.mock("@markbase/ui/agents", () => ({ useConnectedAgents: () => agents, disconnectAgent: (agent: string) => disconnectAgent(agent) }));
 const toasts = { success: vi.fn(), error: vi.fn() };
@@ -60,6 +60,15 @@ describe("special tabs", () => {
 });
 
 describe("ConnectionsTab's agents", () => {
+  it("say where Cursor may be Grok Bot, before it is disconnected", async () => {
+    agents = [{ agent: "cursor", last_used_at: null, maybeGrokBot: true }, { agent: "codex", last_used_at: null }];
+    render(<ConnectionsTab />);
+    expect(row("cursor").textContent).toContain("may be Grok Bot");
+    expect(row("codex").textContent).not.toContain("Grok Bot");
+    fireEvent.click(within(row("cursor")).getByRole("button", { name: "Disconnect Cursor" }));
+    expect(screen.getByTestId("disconnect-cursor").textContent).toContain("may disconnect Grok Bot");
+  });
+
   it("have Grok Bot among them, with where its webhook goes, for an account with Marknet", async () => {
     const { unmount } = render(<ConnectionsTab />);
     await act(async () => {});

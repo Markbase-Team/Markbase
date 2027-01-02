@@ -6,6 +6,7 @@ import { logFailure } from "@markbase/shared/failure";
 import { GROK_BOT, maybeGrokBot, type GrokBotConnection } from "@markbase/shared/grok-bot";
 import { listApiKeys } from "@markbase/server/api-keys";
 import { decryptSecret, encryptSecret } from "@markbase/server/secrets-crypto";
+import { setConnectionProvider } from "@markbase/server/db/agent-sessions";
 import { supabase } from "@markbase/server/supabase";
 import { accountAgents, grokBotConnection, grokBotHook, taskTable, tasksWaiting } from "./marknet";
 
@@ -91,6 +92,8 @@ async function isGrokBot(caller: Caller | null, task: AgentTask | null, code: st
   if (!task || !(await rangWith(task, code))) return false;
   const { error } = await table().update({ connection_id: caller.key.id }).eq("owner_id", caller.ownerId).eq("agent", GROK_BOT.id);
   if (error) throw error;
+  // It signed in under Cursor's name. Now it is known, and disconnecting Cursor leaves it alone.
+  await setConnectionProvider(caller.key.id, "grok");
   return true;
 }
 

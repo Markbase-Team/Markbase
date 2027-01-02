@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { agentOfKey } from "../src/connect-links";
 import { grokBotSetup, grokBotSetupLink, isGrokBotHook, maybeGrokBot } from "../src/grok-bot";
 
 it("knows a Grok Bot webhook by its servers, and sends a key nowhere else", () => {
@@ -19,5 +20,7 @@ it("takes a sign-in by Grok or Cursor for Grok Bot's, until it says that it is s
   expect(maybeGrokBot({ name: "Cursor · 2027-01-02", provider: "unknown" })).toBe(true);
   expect(maybeGrokBot({ name: "Grok Bot · 2027-01-02", provider: "unknown" })).toBe(true);
   expect(maybeGrokBot({ name: "Cursor · 2027-01-02", provider: "cursor" })).toBe(false);
+  expect(maybeGrokBot({ name: "Cursor · 2027-01-02", provider: "grok" })).toBe(true);
+  expect(agentOfKey({ name: "Cursor · 2027-01-02", provider: "grok" })).toBeNull();
   expect(maybeGrokBot({ name: "Claude · 2027-01-02", provider: "unknown" })).toBe(false);
 });
