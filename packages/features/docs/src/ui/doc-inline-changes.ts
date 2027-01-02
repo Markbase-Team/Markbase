@@ -189,7 +189,9 @@ function chip(u: UnitChange, emptied: boolean, now: () => string, inRun: boolean
   details.setAttribute("name", "doc-change-chip");
   const summary = el("summary", inRun ? "doc-change-chip-plain" : "");
   if (!inRun) summary.appendChild(avatars(u.authors));
-  summary.appendChild(el("span", "", chipLabel(u, emptied, inRun)));
+  const label = chipLabel(u, emptied, inRun);
+  summary.title = label; // Where there is no room, the words are cut short (tiptap.css).
+  summary.appendChild(el("span", "", label));
   details.appendChild(summary);
   const pop = el("div", "doc-change-pop");
   if (u.churn) pop.appendChild(el("p", "doc-change-pop-note", "Changed back and forth by several authors. Worth a look."));

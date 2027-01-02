@@ -545,7 +545,9 @@ export function DocView({
               </div>
             )}
             <div className="flex min-h-0 flex-1">
-            <div ref={scrollRef} className="quiet-scrollbar min-h-0 min-w-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
+            {/* overflow-x-hidden: with overflow-y alone the browser lets the page scroll sideways too,
+                by whatever sticks out of it. Wide content scrolls in its own box (tiptap.css). */}
+            <div ref={scrollRef} className="quiet-scrollbar min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto [scrollbar-gutter:stable]">
               <div ref={contentRef} className="mx-auto max-w-3xl px-2 pt-3 pb-40">
                 {conflicts.outOfDate && previewIndex === null && <OutOfDateBanner key={conflicts.outOfDate.id} mark={conflicts.outOfDate} onOpen={(id) => onOpenWikiLink?.(id, "current")} onStillHolds={conflicts.stillHolds} />}
                 {viewMode === "markdown" ? (

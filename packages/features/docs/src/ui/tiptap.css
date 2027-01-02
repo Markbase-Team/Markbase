@@ -191,6 +191,23 @@
   font-size: 0.875rem;
   line-height: 1.5;
 }
+/* A table too wide for the page scrolls in its own box: the page itself never
+   moves sideways (doc-view.tsx). The space under it is the box's padding, which
+   stays the same when the box makes room for a panel (below). */
+.ProseMirror .tableWrapper {
+  margin: 0.75rem 0 0;
+  padding-bottom: 0.3rem;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.ProseMirror .tableWrapper > table {
+  margin: 0;
+}
+/* Room for a change's open panel (.doc-change-pop, 320px at most), which the box would cut off. Nothing below moves. */
+.ProseMirror .tableWrapper:has(.doc-change-chip[open]) {
+  padding-bottom: calc(0.3rem + 340px);
+  margin-bottom: -340px;
+}
 .ProseMirror th,
 .ProseMirror td {
   border: 0;
@@ -433,7 +450,7 @@ a[href^="agent:"] {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  max-width: 240px;
+  max-width: min(240px, calc(100% - 6px));
   margin-left: 6px;
   padding: 1px 8px 1px 6px;
   border-radius: 999px;
@@ -503,6 +520,7 @@ a[href^="agent:"] {
 .ProseMirror .doc-change-chip {
   position: relative;
   display: inline-block;
+  max-width: calc(100% - 6px);
   margin-left: 6px;
   vertical-align: baseline;
   font-size: 11px;
@@ -521,7 +539,14 @@ a[href^="agent:"] {
   border: 1px solid var(--border);
   background: var(--background);
   color: var(--muted-foreground);
+  max-width: 100%;
   white-space: nowrap;
+}
+/* In a narrow table cell the words are cut short, not let out past the page's edge; the whole of them is the chip's tooltip. */
+.ProseMirror .doc-change-chip > summary > span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 /* In a run the line above has the author: the chip is a word, no circle. */
 .ProseMirror .doc-change-chip > summary.doc-change-chip-plain {
@@ -540,6 +565,7 @@ a[href^="agent:"] {
 }
 .ProseMirror .doc-change-avatars {
   display: inline-flex;
+  flex-shrink: 0;
 }
 .ProseMirror .doc-change-avatar {
   display: inline-flex;

@@ -47,6 +47,8 @@ describe("DocInlineChanges", () => {
     expect(inText(ed, ".doc-change-del").map((n) => n.textContent)).toEqual(["/v1/pay "]);
     expect(inText(ed, ".doc-change-ins").map((n) => n.textContent)).toEqual(["/v2/checkout "]);
     expect(q(ed, ".doc-change-chip summary")[0].textContent).toBe("CJessie's Claude · changed");
+    // In a narrow table cell the words are cut short, and the tooltip has them whole.
+    expect(q(ed, ".doc-change-chip summary")[0].getAttribute("title")).toBe("Jessie's Claude · changed");
     // The document's own text is untouched.
     expect(ed.getText()).not.toContain("/v1/pay");
     setChangeMarks(ed, null);
