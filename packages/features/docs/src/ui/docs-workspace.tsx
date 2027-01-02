@@ -9,9 +9,9 @@ import {
   type ComponentType,
   type CSSProperties,
 } from "react";
-import { FileText, X } from "lucide-react";
+import { Bot, FileText, X } from "lucide-react";
 import type { Capability } from "@markbase/docs/server";
-import { cn } from "@markbase/ui/utils";
+import { cn, isEditableTarget } from "@markbase/ui/utils";
 import { AgentMenu } from "./doc-action-set";
 import { PanelTabBar } from "./panel-tab-bar";
 import type { PanelTab } from "./panel-tabs";
@@ -36,6 +36,7 @@ import { agentTitle, useDocsPorts } from "./ports";
 import { DEFAULT_PANEL_WIDTH, savedAgentPanelWidth, savedPanelWidth, startPanelDrag } from "./panel-width";
 import { useClientValue } from "./client-value";
 import { AgentPanel } from "./agent-panel";
+import { noteScrolling, noteTyping, type AgentEdit } from "./agent-follow";
 import { FirstAsk, FirstChangeInView, FirstDraft, FirstFailed } from "./first-ask";
 import { askForDocument, dropFirstDocument, fileTitle, useFirstDocument } from "./first-document";
 import { CONNECTIONS_TAB, DEVELOPER_TAB, specialTitle, WEBHOOKS_TAB } from "./special-tabs";
@@ -88,6 +89,7 @@ export function DocsWorkspace({
   userName,
   vaultId,
   onOpenWikiLink,
+  onAgentEdit,
   firstAsk = null,
   onEmptyPage,
 }: {
@@ -119,6 +121,8 @@ export function DocsWorkspace({
   vaultId?: string | null;
   /** Follow a `[[wiki-link]]`: resolve to a vault doc and open it — here, or in a new tab. */
   onOpenWikiLink?: OpenWikiLink;
+  /** The agent in view is changing a document (agent-follow.ts). */
+  onAgentEdit?: (edit: AgentEdit | null) => void;
   /** A new account's first screen, while it is up: the blank canvas asks what they are working on. */
   firstAsk?: { onAsked: () => void } | null;
   /** Start a document of their own instead of the one an agent would write. */
@@ -300,6 +304,7 @@ export function DocsWorkspace({
         agentName={agentTitle(ports.agent)}
         selection={agentSel && agentSel.docId === activeId ? agentSel.sel : null}
         onOpenFile={onOpenWikiLink ? openAgentFile : undefined}
+        onEdit={onAgentEdit}
       />
     </div>
   ) : null;
@@ -310,13 +315,17 @@ export function DocsWorkspace({
         ownTab
           ? // The tab its document is about to have.
             [{ tabId: DRAFT_TAB, title: draftTitle || "New document", pinned: false }]
-          : tabs.map((t) => ({
-              tabId: t.tabId,
+          : tabs.map((t) => {
               // A special tab is always called what it is; one opened from the URL
               // was given a document's placeholder title.
-              title: specialTitle(currentEntry(t)?.docId ?? "") || currentEntry(t)?.title || (drafting && t.tabId === activeTabId && draftTitle) || "New tab",
-              pinned: t.pinned,
-            }))
+              const title = specialTitle(currentEntry(t)?.docId ?? "") || currentEntry(t)?.title || (drafting && t.tabId === activeTabId && draftTitle) || "New tab";
+              return {
+                tabId: t.tabId,
+                title,
+                pinned: t.pinned,
+                ...(t.agent && { icon: <Bot className="size-4 shrink-0" strokeWidth={1.5} />, label: `${title} (follows the agent)` }),
+              };
+            })
       }
       activeTabId={ownTab ? DRAFT_TAB : activeTabId}
       onSelect={ownTab ? () => {} : onSelectTab}
@@ -383,7 +392,11 @@ export function DocsWorkspace({
             // Keep-alive stack: one mounted slot per recently-viewed doc, the
             // active one shown, the rest display:none. Switching between them is a
             // visibility toggle — no editor rebuild, no CRDT reconnect.
-            <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
+            <div
+              className="relative min-h-0 min-w-0 flex-1 overflow-hidden"
+              onKeyDownCapture={(e) => isEditableTarget(e.target) && noteTyping()}
+              onWheelCapture={noteScrolling}
+            >
               {aliveIds.map((id) => (
             <div key={id} className={cn("h-full", id === activeId ? "block" : "hidden")}>
               <DocViewSlot

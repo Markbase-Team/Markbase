@@ -166,6 +166,51 @@ describe("titles", () => {
   });
 });
 
+describe("the agent's tab", () => {
+  const follow = (docId: string, show = true): DocTabAction => ({ type: "follow", docId, title: docId.toUpperCase(), newTabId: tabId(), show });
+  const agentTabs = (s: DocTabsState) => s.tabs.filter((t) => t.agent).length;
+
+  it("is one tab that moves from document to document, and leaves the others as they were", () => {
+    const mine = run(EMPTY_TABS, open("a"), open("b", "new"), { type: "newTab", tabId: "blank" });
+    const s = run(mine, follow("x"), follow("y"), follow("z"));
+    expect(shown(s)).toEqual(["a", "b", null, "z"]);
+    expect(activeDocId(s)).toBe("z");
+    expect(s.tabs.slice(0, 3)).toEqual(mine.tabs);
+    expect(activeDocId(run(s, { type: "back" }))).toBe("y");
+  });
+
+  it("goes to a tab that shows the document already, and does not take it over", () => {
+    const mine = run(EMPTY_TABS, open("a"), open("b", "new"));
+    const s = run(mine, follow("a"));
+    expect(s.tabs).toEqual(mine.tabs);
+    expect(activeDocId(s)).toBe("a");
+    expect(shown(run(s, follow("x")))).toEqual(["a", "x", "b"]);
+  });
+
+  it("waits behind the tab they are typing in, and stays put when that is its own", () => {
+    const s = run(EMPTY_TABS, open("a"), follow("x", false), follow("y", false));
+    expect(shown(s)).toEqual(["a", "y"]);
+    expect(activeDocId(s)).toBe("a");
+    const inIt = run(s, follow("y"));
+    expect(activeDocId(inIt)).toBe("y");
+    expect(run(inIt, follow("z", false))).toBe(inIt);
+  });
+
+  it("is theirs once they open something in it, pin it or bring it back", () => {
+    const s = run(EMPTY_TABS, open("a"), follow("x"));
+    expect(shown(run(s, open("b"), follow("y")))).toEqual(["a", "b", "y"]);
+    const own = s.activeTabId!;
+    expect(shown(run(s, { type: "pin", tabId: own, pinned: true }, follow("y")))).toEqual(["a", "x", "y"]);
+    const back = run(s, { type: "close", tabId: own }, follow("y"), { type: "reopenClosed" });
+    expect(agentTabs(back)).toBe(1);
+  });
+
+  it("is still the agent's after a reload", () => {
+    const s = run(EMPTY_TABS, open("a"), follow("x"));
+    expect(shown(run(parseTabs(serializeTabs(s))!, follow("y")))).toEqual(["a", "y"]);
+  });
+});
+
 describe("storage", () => {
   it("round-trips", () => {
     let s = run(EMPTY_TABS, open("a"), open("b"), open("c", "new"));

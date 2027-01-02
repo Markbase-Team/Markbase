@@ -36,6 +36,7 @@ import { DocTimeline } from "./doc-timeline";
 import { LivePanel } from "./live-panel";
 import { AgentsHereBar } from "./agents-here-bar";
 import { useAgentsHere } from "./use-agents-here";
+import { mayGoToEdit } from "./agent-follow";
 import { useLiveWriters } from "./use-live-writers";
 import { useDocTimeline } from "./use-doc-timeline";
 import { useConflicts } from "./use-conflicts";
@@ -382,6 +383,14 @@ export function DocView({
   const versionsHere = useDocVersions(activeTabId, panelOpen && panelTab === "timeline" && !fromServer);
   const live = useLiveWriters(activeTabId, panelOpen && panelTab === "live");
   const agents = useAgentsHere(activeTabId, !isLocalDocId(activeTabId) || isDraftDocId(activeTabId));
+  // The change the agent in view just made, brought into view.
+  const lastAgent = agents.reduce<(typeof agents)[number] | null>((last, a) => (last && last.lastAt >= a.lastAt ? last : a), null);
+  const [lastName, lastAt] = [lastAgent?.name, lastAgent?.lastAt];
+  useEffect(() => {
+    if (!lastName || !lastAt || !mayGoToEdit(docId)) return;
+    const frame = requestAnimationFrame(() => editorHandles.current.get(activeTabId)?.scrollToAgent(lastName, true));
+    return () => cancelAnimationFrame(frame);
+  }, [lastName, lastAt, docId, activeTabId]);
   // Only who may review has marks, and the server says who may.
   const liveRevisions = useLiveRevisions(timeline.timeline?.review ? timeline.ydoc : null, userName);
   const changeView = useInlineChanges(activeTabId, timeline.timeline, userName, timeline.refresh, liveRevisions);

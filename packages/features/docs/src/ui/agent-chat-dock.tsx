@@ -18,6 +18,7 @@ import { toast } from "sonner";
 import { cn } from "@markbase/ui/utils";
 import { useLatest } from "@markbase/ui/latest-ref";
 import { AgentComposer, AgentThread, AnsweringAgent, composerButtonCls as iconBtnCls, FailureNotice, FileDrop, messageOf } from "./agent-chat-thread";
+import { agentEdits, type AgentEdit } from "./agent-follow";
 import { fileAdapter, filesOf } from "./agent-files";
 import { chatAgentIcon } from "./agent-launcher";
 import { AgentNotReady } from "./agent-not-ready";
@@ -108,6 +109,7 @@ export function AgentChatDock({
   agentName,
   selection,
   onOpenFile,
+  onEdit,
   embedded = false,
   tabId = vaultId,
   shown = true,
@@ -124,6 +126,8 @@ export function AgentChatDock({
   /** Jump to a file the agent references (a tool's file_path, or a doc path in its
    *  prose) — resolves against the vault and opens it as a tab. */
   onOpenFile?: (path: string, opts?: { newTab: boolean }) => void;
+  /** The agent shown is changing this document; null when it failed to, or begins another run. */
+  onEdit?: (edit: AgentEdit | null) => void;
   /** Rendered inside the doc panel (one right section) rather than as its own
    *  bordered column — drop the left border the panel already provides. */
   embedded?: boolean;
@@ -198,6 +202,8 @@ export function AgentChatDock({
   // the document changes under a live conversation — and it must not be a
   // dependency of that subscription, whose cleanup closes the Claude process.
   const docIdRef = useLatest(docId);
+  // The same for who hears of its edits: only of the tab in view.
+  const onEditRef = useLatest(shown ? onEdit : undefined);
 
   // Persistence (the `.chat/` index). A stable record id (ours, set on the first
   // captured provider session id) is kept separate from providerSessionRef (the
@@ -213,6 +219,7 @@ export function AgentChatDock({
   // end event clears the running flag (and surfaces a fatal error if the run died).
   useEffect(() => {
     if (!agent) return;
+    const editIn = agentEdits();
     const offChunk = agent.chat.onChunk(sessionId, (chunk) => {
       if (chunk.type === "usage" || chunk.type === "session") {
         if (chunk.type === "usage") setUsage(chunk.usage);
@@ -223,7 +230,10 @@ export function AgentChatDock({
         }
         return;
       }
+      const edit = editIn(chunk);
+      // The canvas follows the first screen's run by itself.
       if (firstRunRef.current) firstDocumentChunk(chunk);
+      else if (edit !== undefined) onEditRef.current?.(edit);
       // Another agent's answer came: this conversation goes on by itself.
       if (chunk.type === "user_message_start") {
         runningRef.current = true;
@@ -290,7 +300,7 @@ export function AgentChatDock({
       agent.chat.close(sessionId);
     };
     // Not `docId`: moving to another document is not the panel going away.
-  }, [agent, sessionId, vaultId, tabId, docIdRef, endFirstRun]);
+  }, [agent, sessionId, vaultId, tabId, docIdRef, onEditRef, endFirstRun]);
 
   /**
    * Follow the tab's current conversation.
@@ -402,6 +412,7 @@ export function AgentChatDock({
     conversationAgentRef.current = chosen;
     setAnswering(chosen);
     firstRunRef.current = first;
+    onEditRef.current?.(null);
     setRunning(true);
     const start = () =>
       agent.chat.start(sessionId, {
@@ -438,7 +449,7 @@ export function AgentChatDock({
       endFirstRun(failed);
       setFatal(failed);
     }
-  }, [agent, sessionId, vaultId, docId, docPath, activeSelection, signInLost, readinessLost, endFirstRun, chosen]);
+  }, [agent, sessionId, vaultId, docId, docPath, activeSelection, signInLost, readinessLost, onEditRef, endFirstRun, chosen]);
 
   // What was asked on the first screen, sent from here. A moment later, so that
   // a panel React mounts twice (in development) sends it once, from the one that stays.

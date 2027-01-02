@@ -111,7 +111,7 @@ export type DocEditorHandle = {
   // `caret` also puts the caret there, to change the passage.
   scrollToQuote: (quote: string, opts?: { caret?: boolean }) => boolean;
   // Bring an agent's cursor into view; false when it has none here.
-  scrollToAgent: (name: string) => boolean;
+  scrollToAgent: (name: string, ifHidden?: boolean) => boolean;
   // Find-in-document (Cmd+F): highlight matches of `term`, step through them, and
   // clear. Counts/index are 1-based (index 0 = no matches).
   search: (term: string) => SearchStatus;
@@ -632,7 +632,7 @@ export const DocEditor = forwardRef<
         }, 1600);
         return true;
       },
-      scrollToAgent: (name: string) => (editorRef.current ? scrollToAgent(editorRef.current, name) : false),
+      scrollToAgent: (name: string, ifHidden?: boolean) => (editorRef.current ? scrollToAgent(editorRef.current, name, ifHidden) : false),
       search: (term: string) => {
         const ed = editorRef.current;
         if (!ed) return { count: 0, index: 0 };

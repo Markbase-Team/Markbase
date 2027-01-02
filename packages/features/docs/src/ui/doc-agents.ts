@@ -378,12 +378,20 @@ export function showAgentEdits(editor: Editor, doc: Y.Doc): () => void {
   });
 }
 
-/** Bring an agent's cursor into view. False when it has none on this page. */
-export function scrollToAgent(editor: Editor, name: string): boolean {
+/** How near the window's top and bottom a cursor may be and still count as seen: there are bars there. */
+const EDGE = { top: 100, bottom: 40 };
+
+/** Bring an agent's cursor into view. False when it has none on this page. `ifHidden`: only when it is not seen already. */
+export function scrollToAgent(editor: Editor, name: string, ifHidden = false): boolean {
   const pos = agentsKey.getState(editor.state)?.spots.get(name);
   if (pos === undefined) return false;
   const { node } = editor.view.domAtPos(Math.min(pos, editor.state.doc.content.size));
-  (node instanceof HTMLElement ? node : node.parentElement)?.scrollIntoView({ behavior: "smooth", block: "center" });
+  const at = node instanceof HTMLElement ? node : node.parentElement;
+  if (ifHidden && at) {
+    const { top, bottom } = at.getBoundingClientRect();
+    if (top >= EDGE.top && bottom <= window.innerHeight - EDGE.bottom) return true;
+  }
+  at?.scrollIntoView({ behavior: "smooth", block: "center" });
   return true;
 }
 
