@@ -11,6 +11,13 @@ already a vault works. Unmounting stops syncing on that machine and leaves the
 files where they are. To mount from a terminal instead, see the CLI path in
 the [Quick start](/docs/quick-start#with-the-cli).
 
+## Finding a file
+
+Press ⌘P (Ctrl+P on Windows and Linux) and type part of a file's name or
+folder. Enter opens it, and ⌘Enter opens it in a new tab. With nothing typed,
+the files you had open last are on top. To look for words inside documents,
+use the search button above the file list.
+
 ## How sync works
 
 A background sync keeps the folder and the cloud in step, both ways. Save a

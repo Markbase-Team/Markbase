@@ -2272,6 +2272,8 @@ function buildMenu(): void {
       // to it by name (preload's onTabCommand).
       label: "Tabs",
       submenu: [
+        { label: "Go to File…", accelerator: "CmdOrCtrl+P", click: () => sendTabCommand("goToFile") },
+        { type: "separator" },
         { label: "New Tab", accelerator: "CmdOrCtrl+T", click: () => sendTabCommand("newTab") },
         { label: "Close Tab", accelerator: "CmdOrCtrl+W", click: () => sendTabCommand("closeTab") },
         {
