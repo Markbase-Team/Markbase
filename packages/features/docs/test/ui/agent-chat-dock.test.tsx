@@ -9,7 +9,7 @@ import { clearCurrentSession, setCurrentSession } from "../../src/ui/agent-sessi
 // what a person can do while the agent works.
 
 let agent: AgentPort;
-vi.mock("../../src/ui/ports", () => ({ useDocsPorts: () => ({ agent, links: { openExternal: () => {} } }) }));
+vi.mock("../../src/ui/ports", async (real) => ({ ...(await real<typeof import("../../src/ui/ports")>()), useDocsPorts: () => ({ agent, links: { openExternal: () => {} } }) }));
 const said = vi.fn();
 vi.mock("sonner", () => ({ toast: { error: (why: string) => said(why) } }));
 const { AgentChatDock } = await import("../../src/ui/agent-chat-dock");

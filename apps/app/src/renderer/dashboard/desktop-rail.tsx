@@ -1,24 +1,14 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronRight, LogOut, Settings } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import { parseFeatures, visibleSidebar } from "@markbase/registry/runtime";
+import { AccountMenu } from "@markbase/ui/account-menu";
 import { AppRail } from "@markbase/ui/app-rail";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@markbase/ui/dropdown-menu";
-import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@markbase/ui/sidebar";
 import type { AgentsBridge, ClaudeBridge, DefaultOpenerBridge, InstanceBridge } from "../../preload";
 import { SettingsDialog } from "./settings-dialog";
 
 // This shell's main sidebar: the shared AppRail with what only the desktop app
 // has — which entries it can open itself, and a footer for the signed-in user.
-// The footer says who that is first. Hovering it opens its menu: Settings
-// (which instance the app is on, the Claude account) and
-// Log out. It offered "Switch account" for a day, which re-ran the sign-in flow
+// The footer is the shared AccountMenu: Settings (which instance the app is on,
+// the Claude account) and Log out. It offered "Switch account" for a day, which re-ran the sign-in flow
 // — but the window still held the site session, so the same account came
 // straight back and nothing visibly happened. Logging out forgets the key and
 // clears that session; the next sign-in starts from the login form, with
@@ -65,74 +55,14 @@ export function DesktopRail({
     () => visibleSidebar(parseFeatures(process.env.MARKBASE_FEATURES_JSON)),
     []
   );
-  const initial = userName.trim().charAt(0).toUpperCase() || "?";
   const [settingsOpen, setSettingsOpen] = useState(false);
   useEffect(() => onOpenSettings(() => setSettingsOpen(true)), [onOpenSettings]);
-
-  // The menu opens on hover and stays while the pointer is on it or its row;
-  // a short grace period covers the gap between the two. A click still works.
-  const [menuOpen, setMenuOpen] = useState(false);
-  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const hoverIn = () => {
-    if (closeTimer.current) clearTimeout(closeTimer.current);
-    closeTimer.current = null;
-    setMenuOpen(true);
-  };
-  const hoverOut = () => {
-    if (closeTimer.current) clearTimeout(closeTimer.current);
-    closeTimer.current = setTimeout(() => setMenuOpen(false), 150);
-  };
 
   return (
     <AppRail
       entries={entries}
       available={AVAILABLE}
-      footer={
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen} modal={false}>
-              <DropdownMenuTrigger asChild>
-                <SidebarMenuButton
-                  size="lg"
-                  tooltip={`Signed in as ${userName}`}
-                  className="data-[state=open]:bg-sidebar-accent"
-                  onMouseEnter={hoverIn}
-                  onMouseLeave={hoverOut}
-                >
-                  <div className="flex size-8 items-center justify-center rounded-full border bg-background text-xs font-semibold">
-                    {initial}
-                  </div>
-                  <span className="flex-1 min-w-0 truncate text-left text-[12px] group-data-[collapsible=icon]:hidden">
-                    {userName}
-                  </span>
-                  <ChevronRight className="ml-auto size-4 text-muted-foreground group-data-[collapsible=icon]:hidden" />
-                </SidebarMenuButton>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent
-                side="top"
-                align="start"
-                sideOffset={8}
-                className="w-(--radix-dropdown-menu-trigger-width) min-w-56"
-                onMouseEnter={hoverIn}
-                onMouseLeave={hoverOut}
-              >
-                <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
-                  Signed in as <span className="font-medium text-foreground">{userName}</span>
-                </DropdownMenuLabel>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onSelect={() => setSettingsOpen(true)}>
-                  <Settings className="size-4" />
-                  Settings
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => void signOut().then(onSignedOut)}>
-                  <LogOut className="size-4" />
-                  Log out
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </SidebarMenuItem>
-        </SidebarMenu>
-      }
+      footer={<AccountMenu name={userName} onSettings={() => setSettingsOpen(true)} onLogOut={() => void signOut().then(onSignedOut)} />}
     >
       <SettingsDialog
         open={settingsOpen}

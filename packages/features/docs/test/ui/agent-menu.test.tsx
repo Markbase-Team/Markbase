@@ -110,6 +110,16 @@ describe("AgentMenu", () => {
     expect(localStorage.getItem("markbase:chat-agent")).toBe("grok");
   });
 
+  it("on the website Markbase's own opens in the panel, and those of a Mac are shown as that", async () => {
+    const menu = await menuOf(show({ hosted: {} } as AgentPort));
+    for (const name of ["Claude Code", "Codex", "Grok"]) {
+      const item = menu.getByRole("menuitem", { name: `${name} Mac app only` });
+      expect(item.getAttribute("aria-disabled")).toBe("true");
+    }
+    fireEvent.click(menu.getByText("Markbase's Claude"));
+    expect(onOpenChange.mock.calls).toEqual([[true]]);
+  });
+
   it("where they cannot run, they are not offered", async () => {
     connected = [{ agent: "cursor" }];
     expect((await menuOf(show())).getByText("Codex").getAttribute("aria-disabled")).toBe("true");
