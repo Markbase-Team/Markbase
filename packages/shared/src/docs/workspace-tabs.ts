@@ -6,6 +6,10 @@
 // tab is something you ask for (⌘/Ctrl-click, middle-click, ⌘T); a pinned tab is
 // never navigated away from — whatever you open from it lands in a new tab.
 //
+// An agent at work has one tab too, the one that `follow` opens and moves from
+// document to document. It never moves a tab of the person's, and once they open
+// something in the agent's tab it is theirs.
+//
 // The one-tab-per-document model this replaces added a tab for every file you
 // looked at, so browsing a folder left a strip of twenty tabs squeezed to a few
 // letters each.
@@ -34,6 +38,8 @@ export interface DocTab {
   index: number;
   /** Never navigated away from: opening a document from it opens a new tab. */
   pinned: boolean;
+  /** The tab that follows the agent. At most one is. */
+  agent?: true;
 }
 
 export interface DocTabsState {
@@ -45,6 +51,8 @@ export interface DocTabsState {
 
 export type DocTabAction =
   | { type: "open"; docId: string; title: string; intent: OpenIntent; newTabId: string }
+  /** An agent is changing this document. `show`: go to it; otherwise its tab waits behind the one on screen. */
+  | { type: "follow"; docId: string; title: string; newTabId: string; show: boolean }
   | { type: "newTab"; tabId: string }
   | { type: "select"; tabId: string }
   | { type: "selectRelative"; delta: number }
@@ -107,6 +115,13 @@ function blankTab(tabId: string): DocTab {
   return { tabId, history: [], index: -1, pinned: false };
 }
 
+/** The same tab, as the person's own. */
+function owned(tab: DocTab): DocTab {
+  if (!tab.agent) return tab;
+  const { agent: _agent, ...rest } = tab;
+  return rest;
+}
+
 /** Put `tab` right after the active tab (or at the end), and make it active. */
 function insertActive(s: DocTabsState, tab: DocTab): DocTabsState {
   const at = s.tabs.findIndex((t) => t.tabId === s.activeTabId);
@@ -138,7 +153,7 @@ function retitleTab(t: DocTab, titles: ReadonlyMap<string, string>): DocTab {
 
 /** Add closed tabs to the reopen list. A blank tab has nothing to come back to. */
 function remember(closed: DocTab[], gone: DocTab[]): DocTab[] {
-  const worth = gone.filter((t) => t.history.length > 0).reverse();
+  const worth = gone.filter((t) => t.history.length > 0).map(owned).reverse();
   return [...worth, ...closed].slice(0, MAX_CLOSED);
 }
 
@@ -155,9 +170,25 @@ export function reduceTabs(s: DocTabsState, a: DocTabAction): DocTabsState {
             ? replaceTab(s, retitleTab(tab, new Map([[a.docId, a.title]])))
             : s;
         }
-        return replaceTab(s, visit(tab, entry));
+        return replaceTab(s, visit(owned(tab), entry));
       }
       return insertActive(s, visit(blankTab(a.newTabId), entry));
+    }
+    case "follow": {
+      if (activeDocId(s) === a.docId) return s;
+      // A tab that shows it already is gone to, and stays whose it is.
+      const holder = s.tabs.find((t) => currentEntry(t)?.docId === a.docId);
+      if (holder) return a.show ? { ...s, activeTabId: holder.tabId } : s;
+      const entry = { docId: a.docId, title: a.title || "Untitled" };
+      const own = s.tabs.find((t) => t.agent);
+      if (own) {
+        // They are busy in it: it stays where it is.
+        if (!a.show && own.tabId === s.activeTabId) return s;
+        const next = replaceTab(s, visit(own, entry));
+        return a.show ? { ...next, activeTabId: own.tabId } : next;
+      }
+      const next = insertActive(s, { ...visit(blankTab(a.newTabId), entry), agent: true });
+      return a.show ? next : { ...next, activeTabId: s.activeTabId ?? next.activeTabId };
     }
     case "newTab":
       return insertActive(s, blankTab(a.tabId));
@@ -220,7 +251,7 @@ export function reduceTabs(s: DocTabsState, a: DocTabAction): DocTabsState {
     }
     case "pin": {
       const tab = s.tabs.find((t) => t.tabId === a.tabId);
-      return !tab || tab.pinned === a.pinned ? s : replaceTab(s, { ...tab, pinned: a.pinned });
+      return !tab || tab.pinned === a.pinned ? s : replaceTab(s, { ...owned(tab), pinned: a.pinned });
     }
     case "retitle": {
       let changed = false;
@@ -250,6 +281,7 @@ function tabToJson(t: DocTab): JsonValue {
     history: t.history.map((e) => ({ docId: e.docId, title: e.title })),
     index: t.index,
     pinned: t.pinned,
+    ...(t.agent && { agent: true }),
   };
 }
 
@@ -273,7 +305,7 @@ function parseTab(v: JsonValue): DocTab | null {
   }
   const raw = typeof v.index === "number" && Number.isInteger(v.index) ? v.index : history.length - 1;
   const index = history.length === 0 ? -1 : Math.min(Math.max(raw, 0), history.length - 1);
-  return { tabId: v.tabId, history, index, pinned: v.pinned === true };
+  return { tabId: v.tabId, history, index, pinned: v.pinned === true, ...(v.agent === true && { agent: true as const }) };
 }
 
 /** Stored tabs, or null when there's nothing usable (absent, another version, junk). */

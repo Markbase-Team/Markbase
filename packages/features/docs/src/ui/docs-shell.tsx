@@ -36,6 +36,7 @@ import { isSpecialTab, specialTitle } from "./special-tabs";
 import { useOnboardingFlow } from "./onboarding-flow";
 import { DreamIntro } from "./dream-intro";
 import { documentOfFile, dropFirstDocument, fileTitle, firstDocumentOpened, useFirstDocument } from "./first-document";
+import { editedDocument, isMarkdown, isTyping, watchEdit, type AgentEdit } from "./agent-follow";
 import { docsFunnel } from "../funnels";
 import { TOUR_DOC_PATH } from "@markbase/shared/docs/tour";
 import { playTourEdit } from "./tour-edit";
@@ -951,6 +952,53 @@ export function DocsShell({
     };
   }, [firstFile, focusedVaultId, ports.vaults]);
 
+  // The document the agent in view is changing opens in the agent's own tab. Each
+  // is gone to once: who leaves it while the agent goes on there is not brought back.
+  const [agentEdit, setAgentEdit] = useState<AgentEdit | null>(null);
+  const followedRef = useRef<string | null>(null);
+  /** An edit is acted on when it comes, not again when the list of documents is read again. */
+  const heardRef = useRef<AgentEdit | null>(null);
+  const onAgentEdit = useCallback((edit: AgentEdit | null) => {
+    if (!edit) followedRef.current = null;
+    setAgentEdit(edit);
+  }, []);
+  const [vaultDir, setVaultDir] = useState<{ vaultId: string; dir: string | null } | null>(null);
+  useEffect(() => {
+    if (!focusedVaultId) return;
+    let gone = false;
+    void Promise.resolve(ports.vaults?.mounted())
+      .catch(() => undefined)
+      .then((mounted) => {
+        if (!gone) setVaultDir({ vaultId: focusedVaultId, dir: mounted?.find((v) => v.vaultId === focusedVaultId)?.dir ?? null });
+      });
+    return () => {
+      gone = true;
+    };
+  }, [focusedVaultId, ports.vaults]);
+  useEffect(() => {
+    if (!agentEdit || heardRef.current === agentEdit || vaultDir?.vaultId !== focusedVaultId) return;
+    const { file, docId, saved } = agentEdit;
+    const id = docId ?? (file && editedDocument(vaultDocs, file, vaultDir.dir)?.id);
+    if (id) {
+      heardRef.current = agentEdit;
+      watchEdit(id);
+      if (followedRef.current === id) return;
+      const show = !isTyping();
+      if (show) followedRef.current = id;
+      act({ type: "follow", docId: id, title: titleOf(id), newTabId: newTabId(), show });
+      return;
+    }
+    // A new file: it is a document in a moment. The host says so, and where there is none the list is asked.
+    if (!saved || !file || !isMarkdown(file) || !focusedVaultId) return;
+    const url = docListUrl(focusedVaultId);
+    const poll = setInterval(() => void refreshDocList(url).catch(() => {}), FIRST_DOC_POLL_MS);
+    const giveUp = setTimeout(() => setAgentEdit(null), FIRST_DOC_WAIT_MS);
+    return () => {
+      clearInterval(poll);
+      clearTimeout(giveUp);
+    };
+  }, [agentEdit, vaultDocs, vaultDir, focusedVaultId, act, titleOf]);
+
   const onDeletedVault = useCallback(
     (id: string) => {
       invalidateUrl(VAULTS_URL); // the cached list still has this vault
@@ -1155,6 +1203,7 @@ export function DocsShell({
           userId={userId}
           userName={userName}
           onOpenWikiLink={openWikiLink}
+          onAgentEdit={onAgentEdit}
           firstAsk={firstAsk}
           onEmptyPage={newDoc}
         />
