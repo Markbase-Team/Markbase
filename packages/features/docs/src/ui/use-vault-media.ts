@@ -22,18 +22,33 @@
 import { api } from "@markbase/shared/api-client";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { docAssetsPath, isImageTarget, isSignedAssetUrl, isVideoTarget, MediaRegistry, uploadAssetFile, type AssetUploadPorts, type MarkdownLens } from "@markbase/shared/docs";
+import { docAssetsPath, imageRefs, isExternalRef, isImageTarget, isSignedAssetUrl, isVideoTarget, MediaRegistry, uploadAssetFile, type AssetUploadPorts, type MarkdownLens } from "@markbase/shared/docs";
 import { useLatest } from "@markbase/ui/latest-ref";
 import { useDocFetch } from "./doc-client";
 import { toastNotice, toastRefusal } from "./limit-toast";
 import { docGet } from "./doc-get";
 import { isLocalDocId } from "./local-file-crdt";
+import { useDocText } from "./use-doc-text";
 
 /** A large file goes to storage on a signed URL: this page's own fetch, with no credentials of ours. */
 const UPLOAD_PORTS: AssetUploadPorts = {
   api: (path, init) => api.request(path, init),
   storage: (url, init) => fetch(url, init),
 };
+
+/**
+ * How long to wait before each new ask about an image the text names and the
+ * list did not have. An agent that saves a picture in the folder and links it
+ * changes the text at once, and the file follows when the sync daemon has sent
+ * it. The waits grow, and end: a name that no file has stays broken.
+ */
+const LATE_IMAGE_MS = [1_000, 3_000, 6_000, 12_000, 25_000, 50_000];
+
+/** The vault files a text shows as images, as it writes them: one string, so that it can be compared. */
+function imagesNamed(markdown: string): string {
+  const targets = imageRefs(markdown).map((r) => r.target).filter((t) => t && !isExternalRef(t));
+  return JSON.stringify([...new Set(targets)].sort());
+}
 
 interface AssetResponse {
   assets?: Array<{ path: string; url: string | null; targets?: string[] }>;
@@ -105,37 +120,72 @@ export function useVaultMedia(vaultId: string | null, docId: string): VaultMedia
   const lens = useMemo(() => registry.lens(), [registry]);
   const registryRef = useLatest(registry);
 
-  useEffect(() => {
-    if (!askDoc) return;
-    let cancelled = false;
-    void (async () => {
-      // Async, not synchronous: see the note in use-doc-comments.
-      setReady(false);
+  /** Ask which images the document shows, and add the ones not known yet. */
+  const ask = useCallback(
+    async (doc: string, cancelled: () => boolean): Promise<void> => {
       try {
-        const body = await docGet<AssetResponse>(docFetchRef.current, docAssetsPath(askDoc));
-        if (cancelled) return;
+        const body = await docGet<AssetResponse>(docFetchRef.current, docAssetsPath(doc));
+        if (cancelled()) return;
+        const known = registryRef.current;
         let added = 0;
         for (const a of body.assets ?? []) {
           if (!a.url) continue;
           // Each target as the text writes it, which is what the lens is handed
           // and what it must hand back; the vault path for an older answer.
           for (const path of a.targets?.length ? a.targets : [a.path]) {
-            registryRef.current.add({ path, url: a.url });
+            // One that shows already keeps its URL: each answer signs a new one,
+            // which would load the picture again and start a playing video over.
+            if (known.urlForPath(path) !== null) continue;
+            known.add({ path, url: a.url });
+            added++;
           }
-          added++;
         }
         if (added > 0) setVersion((v) => v + 1); // tell the editor to re-resolve
       } catch {
         // Offline or refused: images render as broken rather than the document
-        // failing to open. The paths are intact and resolve on reload.
-      } finally {
-        if (!cancelled) setReady(true);
+        // failing to open. The paths are intact and resolve on a later ask.
       }
+    },
+    [registryRef, docFetchRef]
+  );
+
+  useEffect(() => {
+    if (!askDoc) return;
+    let cancelled = false;
+    void (async () => {
+      // Async, not synchronous: see the note in use-doc-comments.
+      setReady(false);
+      await ask(askDoc, () => cancelled);
+      if (!cancelled) setReady(true);
     })();
     return () => {
       cancelled = true;
     };
-  }, [askDoc, registryRef, docFetchRef]);
+  }, [askDoc, ask]);
+
+  // The list above is from when the document opened. An image that an agent or
+  // another person adds after that is asked for when the text names it.
+  const named = useDocText(askDoc, imagesNamed);
+  useEffect(() => {
+    if (!askDoc || !ready || named === null) return;
+    const targets = JSON.parse(named) as string[];
+    const missing = (): boolean => targets.some((t) => registryRef.current.urlForPath(t) === null);
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const waitFor = (turn: number): void => {
+      if (turn >= LATE_IMAGE_MS.length || !missing()) return;
+      timer = setTimeout(() => {
+        void ask(askDoc, () => cancelled).then(() => {
+          if (!cancelled) waitFor(turn + 1);
+        });
+      }, LATE_IMAGE_MS[turn]);
+    };
+    waitFor(0);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [askDoc, ready, named, ask, registryRef]);
 
   const upload = useCallback(
     async (file: File): Promise<string | null> => {
