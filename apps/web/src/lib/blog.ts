@@ -114,6 +114,23 @@ export interface BlogVideo {
 
 export const BLOG_POSTS: BlogPost[] = [
   {
+    slug: "codex-memory-across-sessions",
+    signup: "Give Codex a memory that lasts",
+    kind: "Note",
+    author: JESSIE,
+    title: "Codex memory across sessions: why it forgets and how to fix it",
+    date: "2027-01-01",
+    summary:
+      "Codex memories are off by default, and they wait hours before learning from a chat. How to turn them on, why Codex still forgets, and what to write down.",
+    keywords: [
+      "Codex memory across sessions",
+      "Codex keeps forgetting context",
+      "Codex persistent memory",
+      "Codex memories",
+      "Codex remember previous session",
+    ],
+  },
+  {
     slug: "what-team-docs-look-like-underneath",
     kind: "Note",
     author: JESSIE,

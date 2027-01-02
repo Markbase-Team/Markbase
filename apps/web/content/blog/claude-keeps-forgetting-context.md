@@ -72,7 +72,7 @@ The drop in how reliably a model uses information as its context grows longer. I
 
 ### Does this work with ChatGPT and Cursor too?
 
-Yes. They forget for the same reasons. Connecting them to the same Markbase vault means they read the same plan and decisions as Claude does. See [shared memory for AI agents](/blog/shared-memory-for-ai-agents).
+Yes. They forget for the same reasons. Connecting them to the same Markbase vault means they read the same plan and decisions as Claude does. See [shared memory for AI agents](/blog/shared-memory-for-ai-agents), and [Codex memory across sessions](/blog/codex-memory-across-sessions) for what Codex keeps.
 
 ## Related reading
 
