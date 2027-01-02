@@ -20,6 +20,6 @@ export * from "./changes";
 export * from "./linked-docs";
 export * from "./trash";
 export { marknetRoute } from "./marknet";
-export { readTasksEndpoint, sendTaskEndpoint } from "./agent-tasks";
+export { answerTaskEndpoint, connectGrokBotEndpoint, disconnectGrokBotEndpoint, openTaskEndpoint, readGrokBotEndpoint, readTasksEndpoint, sendTaskEndpoint } from "./agent-tasks";
 export { readTurfWarEndpoint, takeTurfNameEndpoint, watchTurfWarEndpoint } from "./turf-war";
 export { askClaudeEndpoint, claudeChatEndpoint, claudeEndpoint, claudeToolEndpoint, stopClaudeEndpoint } from "./hosted-agent";

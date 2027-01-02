@@ -1,0 +1,7 @@
+import { expect, it } from "vitest";
+import { isGrokBotHook } from "../src/grok-bot";
+
+it("knows a Grok Bot webhook by its servers, and sends a key nowhere else", () => {
+  for (const url of ["https://api2.cursor.sh/automations/webhook/1", "https://hooks.grok.com/x", "https://api.x.ai/hook"]) expect(isGrokBotHook(url)).toBe(true);
+  for (const url of ["http://api2.cursor.sh/a", "https://cursor.sh.evil.com/a", "https://evilcursor.sh/a", "https://u:p@api2.cursor.sh/a", "https://api2.cursor.sh:8443/a", "https://127.0.0.1/a", "not a url", ""]) expect(isGrokBotHook(url)).toBe(false);
+});

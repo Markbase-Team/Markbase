@@ -47,6 +47,13 @@ Claude ── send ──▶ router ◀── take ── connector ──▶ Co
 - **The tools** (`src/tools.ts`) are what an agent sees: `send`, `read`, and
   `closing_note` while it does a task.
 
+An agent that runs on its maker's servers needs no connector. Its tasks wait in
+its inbox like any other's, and a webhook is its bell: the router is given
+`waits`, which rings it (`src/webhook.ts`). The agent opens the task, which marks
+it as begun, and answers it. When nothing is heard the bell rings once more, and
+then the task says so. A late answer is still taken, until a later attempt has
+opened the task. The person can have the bell rung again (`src/called.ts`).
+
 Only a task or its answer wakes an agent. After five handoffs with no person in
 between, the network stops and the agent asks the person.
 

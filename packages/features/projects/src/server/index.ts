@@ -11,4 +11,4 @@ export {
   updateSecret,
   type SecretMeta,
 } from "./secrets";
-export { isSecretsConfigured } from "./secrets-crypto";
+export { isSecretsConfigured } from "@markbase/server/secrets-crypto";

@@ -111,7 +111,11 @@ export class Connector {
       connector: options.id,
       client: this.client,
       own: options.own,
-      agents: async () => (this.known.length > 0 ? this.known : this.learn()),
+      // Asked each time: the person may have connected one since.
+      agents: () => this.learn().catch((e: unknown) => {
+        if (this.known.length > 0) return this.known;
+        throw e;
+      }),
       sent: (caller, task) => {
         if (caller.doing) this.jobs.get(caller.doing)?.waitsFor.add(task);
         this.changed();

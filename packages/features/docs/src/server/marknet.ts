@@ -1,6 +1,7 @@
-import type { AgentEntry, AgentTask, Caller as NetworkCaller, Organization, Storage, TaskQuery } from "marknet";
+import type { AgentEntry, AgentTask, Caller as NetworkCaller, Organization, Storage, TaskQuery, TaskState } from "marknet";
 import type { Caller } from "@markbase/shared/auth";
 import { providerFromClient, type Provider } from "@markbase/shared/agent-sessions";
+import { GROK_BOT } from "@markbase/shared/grok-bot";
 import { isDesktopKey } from "@markbase/server/api-keys";
 import { flagsFor } from "@markbase/server/flags";
 import { supabase } from "@markbase/server/supabase";
@@ -9,7 +10,8 @@ import { isUuid } from "./dream-source";
 
 // What Markbase brings to Marknet: who is calling, which agents belong together,
 // and where tasks are kept. An organization is an account today, and its agents
-// are its Claude, its Codex and its Grok.
+// are its Claude, its Codex, its Grok and, once it is connected, its Grok Bot
+// (./agent-hooks.ts).
 
 const AGENTS: AgentEntry[] = [
   { id: "claude", name: "Claude", description: "Claude Code, on their Mac" },
@@ -17,7 +19,21 @@ const AGENTS: AgentEntry[] = [
   { id: "grok", name: "Grok", description: "xAI's Grok Build, on their Mac" },
 ];
 
-export const accountAgents: Organization = { agents: async () => AGENTS };
+const GROK_BOT_ENTRY: AgentEntry = {
+  ...GROK_BOT,
+  description: "xAI's Grok Bot, which runs elsewhere, in the cloud, with the Mac closed too. It cannot open files on the Mac: link Markbase documents and pages by their full address, or put what it needs in the message",
+};
+
+/** The connection Grok Bot uses Markbase with: null while that is not known, undefined when Grok Bot is not connected. */
+export async function grokBotConnection(ownerId: string): Promise<string | null | undefined> {
+  const { data, error } = await supabase.schema("docs").from("agent_hooks").select("connection_id").eq("owner_id", ownerId).eq("agent", GROK_BOT.id).maybeSingle<{ connection_id: string | null }>();
+  if (error) throw error;
+  return data ? data.connection_id : undefined;
+}
+/** Whether Grok Bot is connected: Markbase has its webhook. */
+export const hasGrokBot = async (ownerId: string): Promise<boolean> => (await grokBotConnection(ownerId)) !== undefined;
+
+export const accountAgents: Organization = { agents: async (org) => ((await hasGrokBot(org)) ? [...AGENTS, GROK_BOT_ENTRY] : AGENTS) };
 
 /** An agent is its tool and its account, not one of the keys it may hold. */
 const AGENT_OF: Partial<Record<Provider, string>> = { claude_code: "claude", claude_desktop: "claude", codex: "codex", grok: "grok" };
@@ -33,7 +49,9 @@ export async function networkCaller(caller: Caller | null, client?: string | nul
   if (!caller || !(await flagsFor(caller.ownerId)).includes("marknet")) return null;
   const org = caller.ownerId;
   if (caller.via === "session") return { org, agent: null };
-  const agent = AGENT_OF[client ? providerFromClient(client) : "unknown"] ?? AGENT_OF[caller.key.provider];
+  const named = AGENT_OF[client ? providerFromClient(client) : "unknown"] ?? AGENT_OF[caller.key.provider];
+  // Grok Bot's connection may call itself Grok, or nothing we know.
+  const agent = (named === undefined || named === "grok") && (await grokBotConnection(org)) === caller.key.id ? GROK_BOT.id : named;
   if (agent) return atLeast(caller.key.capability ?? "owner", "editor") ? { org, agent } : null;
   return (await isDesktopKey(caller.key.id)) ? { org, agent: null } : null;
 }
@@ -87,3 +105,10 @@ export const taskTable: Storage = {
     return (data ?? []).length === 1;
   },
 };
+
+/** The tasks for an agent, of every account, that have stood this way since before `before`. The oldest first. */
+export async function tasksWaiting(receiver: string, state: TaskState, before: Date, limit: number): Promise<AgentTask[]> {
+  const { data, error } = await table().select("task").eq("receiver", receiver).eq("state", state).lt("updated_at", before.toISOString()).order("updated_at").limit(limit).returns<{ task: AgentTask }[]>();
+  if (error) throw error;
+  return (data ?? []).map((row) => row.task);
+}

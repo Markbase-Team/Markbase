@@ -2,6 +2,7 @@ import { createRouter } from "marknet";
 import { callerFromHeaders } from "@markbase/shared/auth";
 import { answerFailure } from "@markbase/shared/failure";
 import { instanceUrlOf } from "@markbase/server/instance-url";
+import { callWaiting } from "../server/agent-hooks";
 import { accountAgents, networkCaller, taskTable } from "../server/marknet";
 
 // Marknet's router, at /api/v1/network. It is one handler for all of its paths
@@ -12,6 +13,7 @@ const router = createRouter({
   signIn: (req) => networkCaller(callerFromHeaders(req.headers)),
   organization: accountAgents,
   storage: taskTable,
+  waits: callWaiting,
   base: (req) => `${instanceUrlOf(req.headers)}/api/v1/network`,
 });
 

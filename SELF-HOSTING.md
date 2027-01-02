@@ -255,6 +255,8 @@ calls them on another host unless you schedule it. They are optional:
 - `GET /api/cron/dreams` — starts the dreams of vaults that dream by themselves
   at night, and saves a dream that ended while this instance could not be told
   (needs `MARKDREAM_URL`). Every ten minutes.
+- `GET /api/cron/agent-tasks` — reminds Grok Bot of a task it has not reported
+  on, and then says in the list of tasks that there is no answer. Every five minutes.
 - `GET /api/cron/sweep-vault-assets` — removes uploaded images no document
   references any more.
 - `GET /api/cron/classify-unread` — the AI inbox triage (needs `OPENROUTER_API_KEY`).

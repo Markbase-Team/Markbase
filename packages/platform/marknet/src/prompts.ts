@@ -19,6 +19,9 @@ const said = (parts: readonly Part[] | null): string => (parts ? `${textOf(parts
 
 const wake = (headline: string, guide: string, body: string): string => `${NETWORK_MARK} ${headline}\n${guide}\n\n${body}`;
 
+/** What was said so far, to the agent that does the task. */
+const talk = (task: AgentTask): string => allSaid(task).map((m) => (m.role === "ROLE_AGENT" ? `You asked: ${said(m.parts)}` : said(m.parts))).join("\n\n");
+
 /** To the agent that is asked: the task, or what its sender said since it asked something. */
 export function taskPrompt(task: AgentTask, nameOf: (agent: string) => string): string {
   const who = task.from ? nameOf(task.from) : "Someone";
@@ -31,8 +34,19 @@ export function taskPrompt(task: AgentTask, nameOf: (agent: string) => string): 
   return wake(
     `${who} gave you a task`,
     `Task ${task.id}. Do it now, in this conversation. ${CARE} Your last message goes back as the answer, so make it complete by itself: what you did, where it is, and what is open. Read what it links to, rather than going by what is said about it. When your result is worth keeping, write it where the work is and link to it. Just before that last message, leave a closing note with \`closing_note\`, for whoever goes on from here.${again} If you cannot go on without an answer from ${who}, use the \`send\` tool with \`question\`, then end your turn: the reply comes here.`,
-    allSaid(task).map((m) => (m.role === "ROLE_AGENT" ? `You asked: ${said(m.parts)}` : said(m.parts))).join("\n\n")
+    talk(task)
   );
+}
+
+/** What an agent reads when it opens a task of its inbox by itself (./called.ts). `how`: how it answers. */
+export function openedText(task: AgentTask, nameOf: (agent: string) => string, how: string): string {
+  const { attempt, earlier } = task.work?.called ?? {};
+  return [
+    `Task ${task.id}, from ${task.from ? nameOf(task.from) : "the person"}. It is marked as begun, and this is attempt ${attempt}: give both with your answer.${task.from ? ` ${CARE}` : ""}`,
+    ...(earlier ? [`An earlier run of yours had this task, was last heard of at ${earlier}, and has not answered. Look at what it did before you do any of it again. If it is done already, send that answer.`] : []),
+    `${how} Read what it links to, rather than going by what is said about it. You cannot open files on the person's computer: when you need one that is not here, ask for it.`,
+    talk(task),
+  ].join("\n\n");
 }
 
 /** To the conversation that sent it: how it ended, or what is asked. */

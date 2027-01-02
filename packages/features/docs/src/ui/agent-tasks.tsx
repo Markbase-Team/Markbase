@@ -4,9 +4,11 @@ import { useCallback, useEffect, useState } from "react";
 import { ChevronRight, Loader2, Waypoints } from "lucide-react";
 import { toast } from "sonner";
 import type { TaskView } from "marknet";
+import { canCallAgain, isSent, isSilent } from "marknet/called";
 import { allSaid, closingNote, isOver, linksOf, noteText, textOf, type Part, type TaskState } from "marknet/tasks";
 import { CHAT_AGENT_NAMES, isChatAgent } from "@markbase/agent/core/agents";
 import { api } from "@markbase/shared/api-client";
+import { GROK_BOT } from "@markbase/shared/grok-bot";
 import { Button } from "@markbase/ui/button";
 import { useFlag } from "@markbase/ui/flags";
 import { Markdown } from "@markbase/ui/markdown";
@@ -14,6 +16,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@markbase/ui/popover";
 import { RelativeTime } from "@markbase/ui/relative-time";
 import { Switch } from "@markbase/ui/switch";
 import { cn } from "@markbase/ui/utils";
+import { GrokBotRow } from "./grok-bot";
 import type { ConversationCopiesPort } from "./ports";
 
 // The tasks that the agents of this account send each other on Marknet
@@ -32,7 +35,15 @@ const SAID: Record<TaskState, string> = {
   TASK_STATE_CANCELED: "Stopped",
 };
 
-const nameOf = (agent: string | null): string => (agent === null ? "You" : isChatAgent(agent) ? CHAT_AGENT_NAMES[agent] : agent);
+const nameOf = (agent: string | null): string => (agent === null ? "You" : agent === GROK_BOT.id ? GROK_BOT.name : isChatAgent(agent) ? CHAT_AGENT_NAMES[agent] : agent);
+
+/** How it stands. Grok Bot is called, so it waits for no Mac, and being told is not yet being at work. */
+function standing(task: TaskView): string {
+  if (isSilent(task)) return `No answer from ${nameOf(task.to)}`;
+  if (isSent(task)) return "Sent";
+  if (task.to === GROK_BOT.id && task.status.state === "TASK_STATE_SUBMITTED") return "Sending";
+  return SAID[task.status.state];
+}
 
 /** What was said, with what it points at: an address as a link, and a file by its path, which opens it. */
 const readable = (parts: readonly Part[]): string =>
@@ -53,6 +64,7 @@ export function AgentTasks({ className, copies, onOpenFile }: { className?: stri
       <PopoverContent align="end" className="quiet-scrollbar max-h-[min(70vh,36rem)] overflow-y-auto p-2" data-testid="agent-tasks">
         <p className="px-2 pt-1 pb-2 font-medium">Tasks between your agents</p>
         <TaskList onOpenFile={onOpenFile} />
+        <GrokBotRow />
         {copies && <KeepConversations copies={copies} />}
       </PopoverContent>
     </Popover>
@@ -109,11 +121,11 @@ function TaskList({ onOpenFile }: { onOpenFile?: OpenFile }) {
     };
   }, [ask]);
 
-  const stop = async (task: TaskView) => {
+  const act = async (task: TaskView, what: "cancel" | "again") => {
     try {
-      await api.json(`${TASKS}/${task.id}/cancel`, { method: "POST" });
+      await api.json(`${TASKS}/${task.id}/${what}`, { method: "POST" });
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "It could not be stopped.");
+      toast.error(e instanceof Error ? e.message : what === "cancel" ? "It could not be stopped." : "It could not be tried again.");
     }
     await ask();
   };
@@ -126,7 +138,7 @@ function TaskList({ onOpenFile }: { onOpenFile?: OpenFile }) {
   return (
     <ul className="space-y-0.5">
       {tasks.map((task) => (
-        <TaskRow key={task.id} task={task} onStop={() => stop(task)} onOpenFile={onOpenFile} />
+        <TaskRow key={task.id} task={task} onAct={(what) => act(task, what)} onOpenFile={onOpenFile} />
       ))}
     </ul>
   );
@@ -136,10 +148,11 @@ function Said({ text, onOpenFile }: { text: string; onOpenFile?: OpenFile }) {
   return <Markdown content={text} onOpenFile={onOpenFile} className="max-w-none text-sm break-words text-foreground prose-p:my-1 prose-ul:my-1 prose-li:my-0" />;
 }
 
-function TaskRow({ task, onStop, onOpenFile }: { task: TaskView; onStop: () => Promise<void>; onOpenFile?: OpenFile }) {
+function TaskRow({ task, onAct, onOpenFile }: { task: TaskView; onAct: (what: "cancel" | "again") => Promise<void>; onOpenFile?: OpenFile }) {
   const [open, setOpen] = useState(false);
-  const [stopping, setStopping] = useState(false);
+  const [acting, setActing] = useState(false);
   const { state } = task.status;
+  const offer = !isOver(task) ? ({ what: "cancel", label: "Stop" } as const) : canCallAgain(task) ? ({ what: "again", label: "Try again" } as const) : null;
   const note = open ? closingNote(task) : null;
   return (
     <li className="rounded-lg">
@@ -148,7 +161,7 @@ function TaskRow({ task, onStop, onOpenFile }: { task: TaskView; onStop: () => P
         <span className="min-w-0 flex-1">
           <span className="block truncate">{task.title}</span>
           <span className="block truncate text-xs text-muted-foreground">
-            {nameOf(task.from)} to {nameOf(task.to)} · <span className={cn(state === "TASK_STATE_FAILED" && "text-destructive")}>{SAID[state]}</span> · <RelativeTime value={task.status.timestamp} />
+            {nameOf(task.from)} to {nameOf(task.to)} · <span className={cn(state === "TASK_STATE_FAILED" && "text-destructive")}>{standing(task)}</span> · <RelativeTime value={task.status.timestamp} />
           </span>
         </span>
       </button>
@@ -166,18 +179,18 @@ function TaskRow({ task, onStop, onOpenFile }: { task: TaskView; onStop: () => P
               <Said text={[note.result, noteText(note)].filter(Boolean).join("\n\n")} onOpenFile={onOpenFile} />
             </div>
           )}
-          {!isOver(task) && (
+          {offer && (
             <Button
               size="sm"
               variant="outline"
-              disabled={stopping}
+              disabled={acting}
               onClick={async () => {
-                setStopping(true);
-                await onStop();
-                setStopping(false);
+                setActing(true);
+                await onAct(offer.what);
+                setActing(false);
               }}
             >
-              Stop
+              {offer.label}
             </Button>
           )}
         </div>

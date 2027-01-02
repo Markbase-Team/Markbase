@@ -19,7 +19,7 @@ const appRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
  * rule by the package boundary test's `next/*` check and by having no
  * `@/lib` to reach for.
  */
-const GUARDED_DIRS = ["docs", "vaults", "assets"].map((d) =>
+const GUARDED_DIRS = ["docs", "vaults", "assets", "agent/tasks", "agent/grok-bot"].map((d) =>
   join(appRoot, "src/app/api/v1", d)
 );
 

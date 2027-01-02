@@ -10,7 +10,8 @@ import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 let on = true;
 vi.mock("@markbase/ui/flags", () => ({ useFlag: (name: string) => name === "marknet" && on }));
 const json = vi.fn();
-vi.mock("@markbase/shared/api-client", () => ({ api: { json: (...args: unknown[]) => json(...args) } }));
+// Grok Bot's line under the tasks asks for itself: see grok-bot.test.tsx.
+vi.mock("@markbase/shared/api-client", () => ({ api: { json: (...args: unknown[]) => (args[0] === "/api/v1/agent/grok-bot" ? Promise.reject(new Error("off")) : json(...args)) } }));
 const { AgentTasks } = await import("../../src/ui/agent-tasks");
 
 beforeAll(() => vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} }));
@@ -47,6 +48,28 @@ it("stops one that is not over, and shows how it stands then", async () => {
   await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Stop" })));
   expect(json).toHaveBeenCalledWith("/api/v1/network/me/tasks/t1/cancel", { method: "POST" });
   expect(screen.getByText(/Claude to Codex/).textContent).toContain("Stopped");
+});
+
+const called = (state: TaskState, over: object = {}) =>
+  task(state, { to: "grok-bot", work: { connector: "webhook", conversation: null, tries: 1, called: { bell: "h", attempt: 1, heard: null, earlier: null, reminded: false, silent: false, again: false, ...over } } });
+
+it("says of Grok Bot only what is known: sent, at work, or no answer, which can be tried again", async () => {
+  for (const [shown, said] of [
+    [called("TASK_STATE_WORKING"), "Sent"],
+    [called("TASK_STATE_WORKING", { heard: "2027-01-02T03:00:00Z" }), "Working"],
+    [called("TASK_STATE_FAILED"), "Could not finish"],
+  ] as const) {
+    json.mockResolvedValue({ tasks: [shown] });
+    await open();
+    expect(screen.getByText(/Claude to Grok Bot/).textContent).toContain(said);
+    cleanup();
+  }
+  json.mockResolvedValue({ tasks: [called("TASK_STATE_FAILED", { silent: true })] });
+  await open();
+  expect(screen.getByText(/Claude to Grok Bot/).textContent).toContain("No answer from Grok Bot");
+  fireEvent.click(screen.getByRole("button", { name: /Check the plan/ }));
+  await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Try again" })));
+  expect(json).toHaveBeenCalledWith("/api/v1/network/me/tasks/t1/again", { method: "POST" });
 });
 
 it("is not there for an account without Marknet", () => {

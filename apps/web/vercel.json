@@ -3,6 +3,7 @@
   "ignoreCommand": "bash vercel-ignore.sh",
   "crons": [
     { "path": "/api/cron/dreams", "schedule": "*/10 * * * *" },
+    { "path": "/api/cron/agent-tasks", "schedule": "*/5 * * * *" },
     { "path": "/api/cron/signup-domains", "schedule": "17 5 * * 1" }
   ]
 }
