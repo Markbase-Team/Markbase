@@ -20,12 +20,22 @@ export function isGrokBotHook(address: string): boolean {
   return url.protocol === "https:" && !url.port && !url.username && !url.password && HOSTS.some((h) => url.hostname === h || url.hostname.endsWith(`.${h}`));
 }
 
-/** What the person sends Grok Bot, so that it makes the routine. */
-export const GROK_BOT_ROUTINE = `Create a routine named "Markbase inbox" that starts from a webhook. Each call means that a task waits in your Markbase inbox. In every run:
-1. Call the Markbase tool docs_openTask with \`task\` and \`code\` from the webhook's body. If there is no body, call it with nothing. It gives you the task and marks it as begun. If it says to stop, stop.
-2. Do the task. Open the Markbase documents it links to with the Markbase tools.
-3. Call docs_answerTask with that \`task\` and the \`attempt\` it gave you, your whole answer in \`text\`, and \`state\` "done". If you could not do it, use "failed" and say why. If you need to know something first, use "question" and end the run.
-Always finish with step 3: what you write in this chat does not reach Markbase. Then tell me where to copy the webhook's URL and key.`;
+/**
+ * What the person sends Grok Bot, once: it adds Markbase, makes the routine
+ * and says where the webhook's URL and key are. It cannot read those two
+ * itself, so they are the one thing the person copies. Each task says more when
+ * it is opened, so the routine is short: a link can fill in 1,000 characters.
+ */
+export const grokBotSetup = (mcpUrl: string): string =>
+  `Set yourself up to take tasks from Markbase. First, add a custom MCP server called Markbase at ${mcpUrl} and let me sign in. ` +
+  `Second, create a routine named "Markbase inbox" that starts from a webhook, with this instruction: "A task waits in your Markbase inbox. Call the Markbase tool docs_openTask with the task and code from the webhook's body, or with nothing if there is no body. If it says to stop, stop. Do the task. Then always call docs_answerTask with that task and attempt, your whole answer in text, and state done, failed (say why) or question (when you must know something first; then end the run). What you write in chat does not reach Markbase." ` +
+  `Third, send me the link to that routine's Webhook URL and key.`;
+
+/** Opens the Grok Bot app with that message written. The person sends it. */
+export const grokBotSetupLink = (mcpUrl: string): string => `${GROK_BOT_PROMPT}text=${encodeURIComponent(grokBotSetup(mcpUrl))}`;
+
+/** The start of a link that writes a message in the Grok Bot app and sends nothing (https://docs.grok.com/grok-bot/deep-links). */
+export const GROK_BOT_PROMPT = "grokbot://app/v1/prompt?";
 
 /** GET /api/v1/agent/grok-bot */
 export interface GrokBotConnection {

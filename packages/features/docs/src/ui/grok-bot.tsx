@@ -1,20 +1,23 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
+import { ExternalLink } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@markbase/shared/api-client";
-import { GROK_BOT_ROUTINE, type GrokBotConnection } from "@markbase/shared/grok-bot";
+import { grokBotSetup, grokBotSetupLink, type GrokBotConnection } from "@markbase/shared/grok-bot";
+import { isDesktopApp } from "@markbase/shared/host";
 import { Button } from "@markbase/ui/button";
 import { CopyButton } from "@markbase/ui/copy-button";
-import { CopyField } from "@markbase/ui/copy-field";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@markbase/ui/dialog";
 import { Input } from "@markbase/ui/input";
 import { Label } from "@markbase/ui/label";
+import { useDocsPorts } from "./ports";
 import { useSiteOrigin } from "./site-origin";
 
 // Connecting Grok Bot, which runs in the cloud: Markbase is added to it as a
 // connector, so that it can open its inbox and answer, and a webhook of one of
-// its routines is given to Markbase, to tell it that a task waits.
+// its routines is given to Markbase, to tell it that a task waits. One message
+// has Grok Bot do all of it but the last: only the person can see the webhook's key.
 
 const GROK_BOT_URL = "/api/v1/agent/grok-bot";
 
@@ -82,10 +85,18 @@ function Step({ n, title, children }: { n: number; title: string; children: Reac
 
 function ConnectGrokBot({ onClose, onConnected }: { onClose: () => void; onConnected: () => void }) {
   const origin = useSiteOrigin();
+  const { links } = useDocsPorts();
+  const mcpUrl = `${origin}/mcp`;
   const [url, setUrl] = useState("");
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
+
+  function openGrokBot() {
+    const link = grokBotSetupLink(mcpUrl);
+    if (isDesktopApp()) links.openExternal(link);
+    else window.location.href = link;
+  }
 
   async function connect(e: FormEvent) {
     e.preventDefault();
@@ -110,19 +121,18 @@ function ConnectGrokBot({ onClose, onConnected }: { onClose: () => void; onConne
             <DialogDescription>It gets an inbox in Markbase. A webhook tells it when a task waits, and it answers there.</DialogDescription>
           </DialogHeader>
           <ol className="space-y-5 text-sm">
-            <Step n={1} title="Add Markbase to Grok Bot">
-              <p className="text-muted-foreground">In the Grok Bot app, open Connect apps, then Add a custom connector. Name it Markbase, choose Remote HTTPS, paste this address, and sign in.</p>
-              {origin && <CopyField value={`${origin}/mcp`} copyLabel="Copy address" />}
-            </Step>
-            <Step n={2} title="Send Grok Bot this message">
-              <p className="text-muted-foreground">It makes the routine that opens its inbox.</p>
-              <div className="flex items-start gap-2 rounded-lg border bg-muted/40 py-1.5 pr-1.5 pl-3">
-                <p className="quiet-scrollbar max-h-24 min-w-0 flex-1 overflow-y-auto text-xs whitespace-pre-wrap">{GROK_BOT_ROUTINE}</p>
-                <CopyButton text={GROK_BOT_ROUTINE} label="Copy message" iconOnly />
+            <Step n={1} title="Send Grok Bot one message">
+              <p className="text-muted-foreground">It is written for you. Press Send in Grok Bot, then Add it and Authorize when it asks.</p>
+              <div className="flex gap-2">
+                <Button type="button" variant="outline" size="sm" className="flex-1" disabled={!origin} onClick={openGrokBot}>
+                  Open Grok Bot <ExternalLink />
+                </Button>
+                {origin && <CopyButton text={grokBotSetup(mcpUrl)} label="Copy message" />}
               </div>
+              <p className="text-xs text-muted-foreground">If it opens without the message, copy it and paste it there.</p>
             </Step>
-            <Step n={3} title="Paste the routine's webhook">
-              <p className="text-muted-foreground">Open the routine in Grok Bot. Its Webhook section has both.</p>
+            <Step n={2} title="Paste its webhook">
+              <p className="text-muted-foreground">Grok Bot answers with a link to both. Use its desktop app: the phone app does not show them.</p>
               <div className="space-y-2">
                 <Label htmlFor="grok-bot-url">URL</Label>
                 <Input id="grok-bot-url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…" autoComplete="off" />

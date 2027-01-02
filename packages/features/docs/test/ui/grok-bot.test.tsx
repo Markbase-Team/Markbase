@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { grokBotSetupLink } from "@markbase/shared/grok-bot";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 
 // Connecting Grok Bot, from the list of tasks.
@@ -7,6 +8,9 @@ import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 const json = vi.fn();
 vi.mock("@markbase/shared/api-client", () => ({ api: { json: (...args: unknown[]) => json(...args) } }));
 vi.mock("../../src/ui/site-origin", () => ({ useSiteOrigin: () => "https://markbase.test" }));
+const openExternal = vi.fn();
+vi.mock("../../src/ui/ports", () => ({ useDocsPorts: () => ({ links: { openExternal } }) }));
+vi.mock("@markbase/shared/host", async (original) => ({ ...(await original<typeof import("@markbase/shared/host")>()), isDesktopApp: () => true }));
 const { GrokBotRow } = await import("../../src/ui/grok-bot");
 
 beforeAll(() => vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} }));
@@ -17,7 +21,9 @@ it("is connected with the webhook of a routine, and says why when it is refused"
   json.mockResolvedValueOnce({ connected: false });
   render(<GrokBotRow />);
   fireEvent.click(await screen.findByRole("button", { name: "Connect" }));
-  expect(screen.getByText("https://markbase.test/mcp")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Open Grok Bot" }));
+  expect(openExternal).toHaveBeenCalledWith(grokBotSetupLink("https://markbase.test/mcp"));
+  expect(screen.getByRole("button", { name: "Copy message" })).toBeTruthy();
   const form = screen.getByTestId("connect-grok-bot");
   const press = () => act(async () => void fireEvent.submit(form.querySelector("form")!));
   await press();
