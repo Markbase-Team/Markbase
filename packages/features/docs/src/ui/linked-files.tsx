@@ -5,7 +5,7 @@ import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, ChevronRight, Loader2, Sea
 import { api } from "@markbase/shared/api-client";
 import type { LinkedDoc, LinkedDocs } from "@markbase/shared/docs/doc-links";
 import { folderOf } from "@markbase/shared/folders";
-import { isPdfName } from "@markbase/shared/docs/pdf-file";
+import { fileKindNamed } from "@markbase/shared/docs/office-file";
 import { intentFromClick, type OpenIntent } from "@markbase/shared/docs/workspace-tabs";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@markbase/ui/dialog";
 import { cn } from "@markbase/ui/utils";
@@ -63,8 +63,8 @@ const FOLDED_KEY = "mb:linkedFilesFolded";
 export function LinkedSection({ docId, title, left, onOpenDoc }: { docId: string; title: string; /** Where the file's title starts, which this lines up with. */ left: number; onOpenDoc: OpenDoc }) {
   const { answer: linked } = useDocAnswer<LinkedDocs>(docId, `linked?most=${SHOWN + 1}`, true, 0, true);
   const { media: shown, renew } = useDocMedia(docId);
-  // A PDF's own file is the page that is open, not something it links to.
-  const media = isPdfName(title) ? shown.filter((m) => !isPdfName(m.path)) : shown;
+  // The file a document is (a PDF, a Word document) is the page that is open, not something it links to.
+  const media = fileKindNamed(title) ? shown.filter((m) => !fileKindNamed(m.path)) : shown;
   const [preview, setPreview] = useState<string | null>(null);
   const [folded, setFolded] = useState(() => readLocalJson(FOLDED_KEY) === true);
   const [all, setAll] = useState(false);

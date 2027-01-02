@@ -46,6 +46,17 @@ dependency.
 > OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 > SOFTWARE.
 
+## DOCX Editor and PPTX Editor — Apache-2.0
+
+Word documents and decks open in the free packages of
+[DOCX Editor](https://www.docx-editor.dev) and PPTX Editor by EigenPal. They are
+dependencies, and their builds come with fonts under licences of their own (the
+SIL Open Font License, Apache-2.0, the GUST Font License and others). All those
+texts are in [`apps/web/public/licenses/editors.txt`](./apps/web/public/licenses/editors.txt),
+which the website serves and the Mac app carries. `node scripts/editor-licenses.mjs`
+writes it again after an upgrade. Their paid packages (`@docx-editor.dev/pro`)
+are not used, and must not be added without a licence.
+
 ## CommonMark and GitHub Flavored Markdown specs — CC BY-SA 4.0
 
 `packages/shared/test/docs/fixtures/commonmark-0.31.2.json` holds the examples of

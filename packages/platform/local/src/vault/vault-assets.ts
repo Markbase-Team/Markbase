@@ -50,22 +50,69 @@ export interface AssetPlan {
  * an asset has no such safety net, because the bytes exist only where they exist.
  * Deleting someone's original image because a row vanished is unrecoverable, so
  * the answer is to upload it instead — the exact reverse of destructive.
+ *
+ * Where both hold a file and differ, the cloud's is taken, but for a Word
+ * document or a deck: a person opens one from the folder, changes it and saves
+ * it. `synced` is what each held when the two were last the same, which says
+ * which side has changed since.
  */
-export function planAssetSync(cloud: CloudAsset[], disk: DiskAsset[]): AssetPlan {
+export function planAssetSync(cloud: CloudAsset[], disk: DiskAsset[], synced: ReadonlyMap<string, string> = new Map()): AssetPlan {
   const onDisk = new Map(disk.map((d) => [d.path, d.sha256]));
   const inCloud = new Map(cloud.map((c) => [c.path, c.sha256]));
+  const onlyHere = new Set(
+    cloud.filter((c) => isEditedFile(c.path) && onDisk.has(c.path) && synced.get(c.path) === c.sha256).map((c) => c.path)
+  );
 
   // Missing locally, or the same path now holds different bytes.
-  const download = cloud.filter((c) => onDisk.get(c.path) !== c.sha256);
-  const upload = disk.filter((d) => inCloud.get(d.path) !== d.sha256).map((d) => d.path);
+  const download = cloud.filter((c) => onDisk.get(c.path) !== c.sha256 && !onlyHere.has(c.path));
+  // Never both: if fetching the cloud's fails, ours must not replace it.
+  const coming = new Set(download.map((c) => c.path));
+  const upload = disk.filter((d) => inCloud.get(d.path) !== d.sha256 && !coming.has(d.path)).map((d) => d.path);
 
   return { download, upload };
 }
 
+/** A file people change in place, in another application. */
+export const isEditedFile = (path: string): boolean => /\.(docx|pptx)$/i.test(path);
+
+/** Where a vault keeps what its edited files held when folder and cloud were last the same (`planAssetSync`). Without it the next difference is kept beside the file, and nothing is lost. */
+const syncedFilesPath = (root: string): string => join(root, ".markbase", "files.json");
+
+export function readSyncedFiles(root: string): Map<string, string> {
+  try {
+    const kept = JSON.parse(readFileSync(syncedFilesPath(root), "utf8")) as Record<string, string>;
+    return new Map(Object.entries(kept).filter(([, sha256]) => typeof sha256 === "string"));
+  } catch {
+    return new Map();
+  }
+}
+
+export function writeSyncedFiles(root: string, synced: ReadonlyMap<string, string>): void {
+  try {
+    mkdirSync(dirname(syncedFilesPath(root)), { recursive: true });
+    writeFileSync(syncedFilesPath(root), JSON.stringify(Object.fromEntries(synced), null, 2) + "\n");
+  } catch {
+    // The worst of losing it is a copy beside a file.
+  }
+}
+
+/** Keep a file's bytes under a free name beside it, and say which. */
+export function keepAside(root: string, path: string, bytes: Uint8Array): string {
+  const [, name, extension] = /^(.*)(\.[^./]+)$/.exec(path) ?? [null, path, ""];
+  for (let n = 1; ; n++) {
+    const beside = `${name} (changed on this computer${n > 1 ? ` ${n}` : ""})${extension}`;
+    if (existsSync(join(root, beside))) continue;
+    writeAsset(root, beside, bytes);
+    return beside;
+  }
+}
+
 /** Hex sha256 — the same content address the cloud keys objects by. */
 export function hashFile(absPath: string): string {
-  return createHash("sha256").update(readFileSync(absPath)).digest("hex");
+  return hashBytes(readFileSync(absPath));
 }
+
+export const hashBytes = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex");
 
 /** Extension → content type. Also the list of files we carry as assets (`isAssetPath`). */
 const MIME: Record<string, string> = {
@@ -85,6 +132,8 @@ const MIME: Record<string, string> = {
   mp3: "audio/mpeg",
   wav: "audio/wav",
   pdf: "application/pdf",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
 };
 
 /**

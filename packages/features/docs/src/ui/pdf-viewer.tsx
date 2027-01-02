@@ -7,7 +7,7 @@ import type { EventBus, PDFViewer as Pages } from "pdfjs-dist/web/pdf_viewer.mjs
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Button } from "@markbase/ui/button";
-import { PdfBroken, PdfOpening } from "./pdf-opening";
+import { FileBroken, FileOpening } from "./file-opening";
 import { loadPdfjs, loadPdfViewer, pdfCmaps, pdfDecoders } from "./pdfjs";
 
 // A PDF across the whole tab, in pdf.js's own viewer: it draws pages as they
@@ -186,7 +186,7 @@ export default function PdfViewer({ url, name, lead, actions }: { url: string; /
         <div ref={scroller} tabIndex={0} aria-label={name} className="quiet-scrollbar absolute inset-0 overflow-auto outline-none">
           <div className="pdfViewer [&_.page]:shadow-md" />
         </div>
-        {broken ? <PdfBroken /> : !pdf && <PdfOpening />}
+        {broken ? <FileBroken /> : !pdf && <FileOpening />}
         {finding && pdf && open.current && <FindBar box={findBox} bus={open.current.bus} onClose={() => { setFinding(false); scroller.current?.focus({ preventScroll: true }); }} />}
       </div>
     </div>

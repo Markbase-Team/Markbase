@@ -56,6 +56,8 @@ export default defineConfig({
     "process.env.MARKBASE_FEATURES_JSON": JSON.stringify(featuresEnvValue()),
   },
   build: {
+    // The Word editor's modules wait at their top level, which older targets cannot. Electron's Chromium can.
+    target: "es2022",
     outDir: here("./dist/renderer"),
     emptyOutDir: true,
     rollupOptions: {

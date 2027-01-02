@@ -23,6 +23,7 @@ const CONTENT_WRITES: ReadonlySet<string> = new Set([
   "docs_writeCrdt",
   "docs_editDoc",
   "docs_restoreDoc",
+  "docs_saveFile",
   "docs_acceptRevisions",
   "docs_rejectRevisions",
   "docs_setTracking",

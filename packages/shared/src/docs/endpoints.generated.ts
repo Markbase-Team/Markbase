@@ -915,6 +915,11 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
         "description": "The document it is being put in."
       },
       {
+        "name": "base",
+        "type": "string",
+        "description": "The sha256 of the copy this one was made from. Refused when the file at `path` is another by now."
+      },
+      {
         "name": "content_type",
         "type": "string"
       }
@@ -922,6 +927,33 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
     "summary": "File a large upload in its vault once its bytes are sent",
     "humanOnly": true,
     "why": "It is the last step of a file upload, which a tool call cannot make."
+  },
+  {
+    "id": "docs_startFileSave",
+    "method": "POST",
+    "path": "/docs/:id/file/uploads",
+    "capability": "editor",
+    "scope": "write",
+    "params": [
+      {
+        "name": "size",
+        "type": "number",
+        "description": "The file's size in bytes. One that will not fit is refused here, before it is sent."
+      }
+    ],
+    "summary": "Get a one-time URL to send a large Word or PowerPoint file to",
+    "humanOnly": true,
+    "why": "It answers with a URL to send a file's bytes to, which a tool call cannot do."
+  },
+  {
+    "id": "docs_saveFile",
+    "method": "POST",
+    "path": "/docs/:id/file",
+    "capability": "editor",
+    "scope": "write",
+    "summary": "Save a changed Word or PowerPoint file",
+    "humanOnly": true,
+    "why": "It takes a multipart file upload, which a tool call's JSON arguments cannot carry."
   },
   {
     "id": "docs_readCrdt",

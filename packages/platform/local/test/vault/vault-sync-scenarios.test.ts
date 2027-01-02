@@ -286,6 +286,8 @@ class FakeAppServer {
           }
           const m = /name="path"\r?\n\r?\n([^\r\n]+)/.exec(body);
           if (m) this.uploaded.push(m[1]);
+          const sent = /name="file"[^]*?\r\n\r\n([^]*?)\r\n--/.exec(body);
+          if (m && sent && this.assets.has(m[1])) this.addAsset(m[1], Buffer.from(sent[1]));
           res.writeHead(200, { "content-type": "application/json" }).end("{}");
         });
         return;
@@ -912,6 +914,44 @@ describe("scenario 7b — media is listed cheaply", () => {
     // Once the folder has it, nothing asks for a URL again.
     await waitMs(500);
     expect(v.app.assetLists.filter((l) => l.urls).length).toBe(signedAfterFetch);
+  });
+});
+
+// A Word document in the vault, opened from the folder in Word and saved there.
+describe("scenario 7c — a Word document changed in the folder", () => {
+  const PLAN = "assets/Plan.docx";
+  const BESIDE = "assets/Plan (changed on this computer).docx";
+  async function withPlan() {
+    const v = await vault();
+    v.app.addAsset(PLAN, Buffer.from("first"));
+    v.cloud.createViaApi("Plan.docx.md", '---\nword_file: "/assets/Plan.docx"\n---\n\nfirst\n');
+    await v.start();
+    await waitFor(() => v.read(PLAN) === "first");
+    await settle();
+    const save = (text: string) => {
+      writeFileSync(join(v.dir, PLAN), text);
+      v.watcher.emit("change", join(v.dir, PLAN));
+    };
+    return { v, save };
+  }
+
+  it("goes up, and is not written over", async () => {
+    const { v, save } = await withPlan();
+    save("changed in Word");
+    await waitFor(() => v.app.uploaded.includes(PLAN));
+    await settle();
+    expect(v.read(PLAN)).toBe("changed in Word");
+    expect(existsSync(join(v.dir, BESIDE))).toBe(false);
+  });
+
+  it("is kept beside the newer one when someone saved that in between", async () => {
+    const { v, save } = await withPlan();
+    v.app.addAsset(PLAN, Buffer.from("theirs"));
+    save("mine");
+    await waitFor(() => v.read(PLAN) === "theirs");
+    expect(v.read(BESIDE)).toBe("mine");
+    await settle();
+    expect(v.app.uploaded).toEqual([]);
   });
 });
 

@@ -14,10 +14,12 @@
          process as it serves the page (page-policy.ts). A script that got in
          could not call anywhere else with the page's standing. The images the
          page shows are vault media (img-src https:). A video dropped on the agent panel is a blob:, played
-         out of sight for its stills (media-src). The ws: is the dev server. -->
+         out of sight for its stills (media-src). The Word and PowerPoint editors
+         measure text and read fonts in WebAssembly, which comes with the app
+         (wasm-unsafe-eval, which allows no eval). The ws: is the dev server. -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; media-src 'self' blob:; connect-src 'self' %SUPABASE_ORIGIN% wss: ws://localhost:3000"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; media-src 'self' blob:; connect-src 'self' %SUPABASE_ORIGIN% wss: ws://localhost:3000"
     />
     <title>Markbase</title>
   </head>

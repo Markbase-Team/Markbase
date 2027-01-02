@@ -49,6 +49,11 @@ import { isSharedVault } from "@markbase/shared/shared-vault";
 import { embedPathBeside, rawRefsIn, resolveRef } from "@markbase/shared/asset-refs";
 import {
   planAssetSync,
+  hashBytes,
+  isEditedFile,
+  keepAside,
+  readSyncedFiles,
+  writeSyncedFiles,
   listDiskAssets,
   writeAsset,
   type CloudAsset,
@@ -407,7 +412,9 @@ async function uploadAsset(
   apiKey: string,
   vaultId: string,
   path: string,
-  bytes: Uint8Array
+  bytes: Uint8Array,
+  /** What the cloud holds there, when this is a changed copy of it. */
+  base?: string
 ): Promise<AssetUploadResult> {
   // The basename is only a fallback name; `path` is what the markdown references,
   // so it must win — an image the user filed at notes/img/a.png stays there.
@@ -432,7 +439,7 @@ async function uploadAsset(
         }),
       storage: (url, init) => fetchWithTimeout(url, { ...init, timeoutMs: TRANSFER_TIMEOUT_MS }),
     },
-    { vaultId, name: basename(path), data, path }
+    { vaultId, name: basename(path), data, path, base }
   );
 }
 
@@ -1903,6 +1910,25 @@ export async function startVaultSync(opts: VaultSyncOptions): Promise<() => Prom
    * uploaded: an image added beside a shared document here has no vault of ours
    * to go to, and a viewer could not send one anyway. Nothing is ever deleted.
    */
+  // What the files people change held when the folder and the cloud were last the same.
+  const synced = readSyncedFiles(dir);
+  const settled = (path: string, sha256: string): void => {
+    if (!isEditedFile(path) || synced.get(path) === sha256) return;
+    synced.set(path, sha256);
+    writeSyncedFiles(dir, synced);
+  };
+  const fetched = (path: string, bytes: Uint8Array): void => {
+    const sha256 = hashBytes(bytes);
+    // Read now, not when the pass began: Word may have saved it while this came down.
+    const here = isEditedFile(path) ? readAsset(dir, path) : null;
+    if (here !== null && ![sha256, synced.get(path)].includes(hashBytes(here))) {
+      log(`${path} was changed here and in the cloud: this computer's copy is ${keepAside(dir, path, here)}`);
+    }
+    writeAsset(dir, path, bytes);
+    settled(path, sha256);
+    log(`fetched ${path}`);
+  };
+
   type SharedAsset = { path: string; sha256: string; targets?: string[] };
   const sharedAssetLists = new Map<string, { etag: string | null; assets: SharedAsset[] }>();
   const reconcileSharedAssets = async (): Promise<boolean> => {
@@ -1973,8 +1999,7 @@ export async function startVaultSync(opts: VaultSyncOptions): Promise<() => Prom
         try {
           const res = await fetchWithTimeout(url, { timeoutMs: TRANSFER_TIMEOUT_MS });
           if (!res.ok) continue;
-          writeAsset(dir, m.local, new Uint8Array(await res.arrayBuffer()));
-          log(`fetched ${m.local}`);
+          fetched(m.local, new Uint8Array(await res.arrayBuffer()));
         } catch (e) {
           log(`couldn't fetch ${m.local}: ${e instanceof Error ? e.message : String(e)}`);
         }
@@ -2030,7 +2055,9 @@ export async function startVaultSync(opts: VaultSyncOptions): Promise<() => Prom
     // dependency tree when I caught it.
     const mine = cloudAssets.filter((a) => !foreignVault(a.path) && !ignore.ignores(a.path));
     const disk = listDiskAssets(dir, assetHashes, ignore).filter((a) => !foreignVault(a.path));
-    const plan = planAssetSync(mine, disk);
+    const plan = planAssetSync(mine, disk, synced);
+    const inCloud = new Map(mine.map((a) => [a.path, a.sha256]));
+    for (const a of disk) if (inCloud.get(a.path) === a.sha256) settled(a.path, a.sha256);
 
     // Signed URLs only for what's about to be fetched, and only when something is.
     let signed: CloudAssetList["assets"] = [];
@@ -2048,8 +2075,7 @@ export async function startVaultSync(opts: VaultSyncOptions): Promise<() => Prom
       try {
         const res = await fetchWithTimeout(url, { timeoutMs: TRANSFER_TIMEOUT_MS });
         if (!res.ok) continue;
-        writeAsset(dir, a.path, new Uint8Array(await res.arrayBuffer()));
-        log(`fetched ${a.path}`);
+        fetched(a.path, new Uint8Array(await res.arrayBuffer()));
       } catch (e) {
         log(`couldn't fetch ${a.path}: ${e instanceof Error ? e.message : String(e)}`);
       }
@@ -2090,8 +2116,9 @@ export async function startVaultSync(opts: VaultSyncOptions): Promise<() => Prom
       // — so one failed fetch escaped as an unhandled rejection and took the rest
       // of the pass with it. On a saturated link that produced 8,668 of them.
       try {
-        const result = await uploadAsset(appUrl, apiKey, myVaultId, path, bytes);
+        const result = await uploadAsset(appUrl, apiKey, myVaultId, path, bytes, isEditedFile(path) ? inCloud.get(path) : undefined);
         if (result.ok) {
+          settled(path, hashBytes(bytes));
           log(`uploaded ${path}`);
           notSynced.settled(path);
         } else if (result.limit && result.limit !== "requests") {

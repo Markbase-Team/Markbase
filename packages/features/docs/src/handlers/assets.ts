@@ -19,6 +19,7 @@ import {
   assetsForPerson,
   getVault,
   isInVault,
+  isUploadId,
   mayPlace,
   roomForFile,
   roleInVault,
@@ -180,13 +181,15 @@ export const listAssetsEndpoint = selfCheckedEndpoint({
  * assets/, which is the convention Obsidian and most markdown tooling expect.
  * Put in a document the caller has from their team, it goes under Knowledge
  * like the document, or only the caller could see it. Null when the name is
- * someone else's file. `replaces` is the size of the caller's own file there.
+ * someone else's file, or the file there is not `base` anymore, the copy the
+ * upload was made from. `replaces` is the size of the caller's own file there.
  */
-async function pathFor(req: Request, vaultId: string, userId: string, wanted: unknown, docId: unknown, name: string): Promise<{ path: string; replaces: number } | null> {
+async function pathFor(req: Request, vaultId: string, userId: string, wanted: unknown, docId: unknown, name: string, base: unknown): Promise<{ path: string; replaces: number } | null> {
   const files = await listAssets(vaultId);
   if (typeof wanted === "string" && wanted.trim()) {
     const path = normalizePath(wanted);
     const there = files.find((x) => x.path === path);
+    if (there && typeof base === "string" && base && there.sha256 !== base) return null;
     return there && there.owner_id !== userId ? null : { path, replaces: there?.size_bytes ?? 0 };
   }
   const taken = files.map((x) => x.path);
@@ -225,7 +228,7 @@ export const uploadAssetEndpoint = endpoint({
     return json({ error: "Vault not found" }, 404);
   }
 
-  const place = await pathFor(req, vaultId, a.actor.userId, form.get("path"), form.get("doc_id"), file.name);
+  const place = await pathFor(req, vaultId, a.actor.userId, form.get("path"), form.get("doc_id"), file.name, form.get("base"));
   if (place === null) return json({ error: TAKEN }, 409);
   if (!(await mayPlace(vaultId, place.path, a.actor.userId))) return json({ error: EDITORS_SHARE }, 403);
   const notice = await roomForFile(req.headers, vaultId, a.actor.userId, { name: file.name, bytes: file.size }, place.replaces);
@@ -279,9 +282,6 @@ export const startAssetUploadEndpoint = endpoint({
   return json({ upload_id: uploadId, url }, 201);
 });
 
-// The id is part of a storage key, so nothing but the uuid we handed out.
-const UPLOAD_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
-
 // POST { vault_id, upload_id, name, path?, content_type? } — file what was sent.
 export const finishAssetUploadEndpoint = endpoint({
   id: "docs_finishAssetUpload",
@@ -296,6 +296,7 @@ export const finishAssetUploadEndpoint = endpoint({
     { name: "name", type: "string", required: true, description: "The file's own name." },
     { name: "path", type: "string", description: "Where to file it in the vault. Left out, a free name under assets/." },
     { name: "doc_id", type: "string", description: "The document it is being put in." },
+    { name: "base", type: "string", description: "The sha256 of the copy this one was made from. Refused when the file at `path` is another by now." },
     { name: "content_type", type: "string" },
   ],
   summary: "File a large upload in its vault once its bytes are sent",
@@ -305,11 +306,11 @@ export const finishAssetUploadEndpoint = endpoint({
   const body = (await bodyOf(req)) ?? {};
   const { vault_id: vaultId, upload_id: uploadId, name, content_type: contentType } = body;
   if (typeof vaultId !== "string" || !vaultId) return json({ error: "vault_id is required" }, 400);
-  if (typeof uploadId !== "string" || !UPLOAD_ID.test(uploadId)) return json({ error: "upload_id is required" }, 400);
+  if (!isUploadId(uploadId)) return json({ error: "upload_id is required" }, 400);
   if (typeof name !== "string" || !name) return json({ error: "name is required" }, 400);
   if (!(await isInVault(vaultId, a.actor.userId))) return json({ error: "Vault not found" }, 404);
 
-  const place = await pathFor(req, vaultId, a.actor.userId, body.path, body.doc_id, name);
+  const place = await pathFor(req, vaultId, a.actor.userId, body.path, body.doc_id, name, body.base);
   if (place === null) return json({ error: TAKEN }, 409);
   if (!(await mayPlace(vaultId, place.path, a.actor.userId))) return json({ error: EDITORS_SHARE }, 403);
   let notice = null as string | null;

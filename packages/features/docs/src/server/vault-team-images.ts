@@ -45,7 +45,7 @@ const WRITTEN = "id, owner_id, path, content, shown_images";
 export async function assetsForPerson(vault: VaultRow, userId: string): Promise<AssetRow[]> {
   const assets = await listAssets(vault.id);
   if (vault.kind !== "team") return assets;
-  const { data, error } = await db().rpc("visible_documents", { me: userId, vault: vault.id }).select(WRITTEN).neq("owner_id", userId).is("deleted_at", null).or("content.like.*![*,content.ilike.*<img*,content.like.*pdf_file:*");
+  const { data, error } = await db().rpc("visible_documents", { me: userId, vault: vault.id }).select(WRITTEN).neq("owner_id", userId).is("deleted_at", null).or("content.like.*![*,content.ilike.*<img*,content.like.*pdf_file:*,content.like.*word_file:*,content.like.*powerpoint_file:*");
   if (error) throw error;
   const seen = new Set(assets.filter((a) => a.owner_id === userId || inKnowledge(a.path, "team")).map((a) => a.id));
   for (const doc of data as Written[]) {

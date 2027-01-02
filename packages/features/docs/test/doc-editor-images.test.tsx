@@ -264,7 +264,7 @@ describe("dropping an image", () => {
     const editor = await open("one\n\ntwo\n");
     const { view } = editor;
     caretAfter(editor, "two");
-    vi.spyOn(view, "posAtCoords").mockReturnValue({ pos: 4, inside: 0 });
+    vi.spyOn(view, "posAtCoords").mockReturnValue({ pos: 4, inside: 0, affinity: 0 });
     const event = new Event("drop") as DragEvent;
     Object.defineProperty(event, "dataTransfer", { value: { files: [new File(["x"], "a.png", { type: "image/png" })] } });
     const slice = editor.state.doc.slice(0, 0);

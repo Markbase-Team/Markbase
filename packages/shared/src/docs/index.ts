@@ -53,12 +53,15 @@ export {
 export { docFileSlug, combineTabMarkdown } from "./download";
 export { docExcerpt, EXCERPT_LENGTH } from "./excerpt";
 export {
+  saveDocFile,
   uploadAssetFile,
   DIRECT_UPLOAD_BYTES,
   MAX_ASSET_BYTES,
   type AssetUpload,
   type AssetUploadPorts,
   type AssetUploadResult,
+  type FileSave,
+  type FileSaveResult,
 } from "./asset-upload";
 export { applySteps } from "./steps";
 export { quoteAsRead, quoteRangeIn, resolveQuoteToRange, docText, caretText, posToCaretOffset, caretOffsetToPos } from "./anchors";
@@ -398,4 +401,4 @@ export { keepRejected, noteRejected, rejectedOn, sourcesOfChange, withoutRejecte
 export { filledFolder, filledPath, filledWithout, isFilledIn, READY_MADE, saysNothingFound, TEMPLATE_FOLDER, type ReadyMade } from "./templates";
 export { DREAM_FOLDER, inDreamFolder, inKnowledge, inPrivate, intoKnowledge, intoPrivate, isPrivate, isTemplate, KNOWLEDGE, knowledgeOnceVault, PRIVATE_FOLDER, INDEX_NAME, INDEX_PATH, type VaultKind } from "./knowledge";
 export { FIRST_DOC_PATHS, TOUR_DOC_PATH, TOUR_FAQ_TITLE, TOUR_LINK_LINE, TOUR_OUTDATED_LINE } from "./tour";
-export { isPdfName, PDF_IS_READ_ONLY, pdfDocument, pdfFileOf } from "./pdf-file";
+export { fileDocument, fileKindNamed, fileOf, textFollowsFile, withFileText, type FileKind, type KeptFile } from "./office-file";

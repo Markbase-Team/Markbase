@@ -1094,3 +1094,16 @@ describe("the quiet scrollbar has one definition", () => {
     }
   });
 });
+
+/** The editors for Word documents and decks, which are heavy, free, and have paid parts that we have no licence for. */
+const FILE_EDITORS = /@(?:docx|pptx)-editor\.dev\//;
+const FILE_EDITOR_HOMES = ["packages/features/docs/src/ui/slides-editor.tsx", "packages/features/docs/src/ui/word-editor.tsx"];
+
+describe("the Word and PowerPoint editors", () => {
+  it("are imported by their two homes only, and never their paid parts", () => {
+    const roots = [...Object.values(PKG_DIR).map((d) => join(d, "src")), join(REPO, "apps/web/src"), join(REPO, "apps/app/src")];
+    const found = roots.flatMap((root) => sourceFiles(root)).filter((f) => FILE_EDITORS.test(readFileSync(f, "utf8")));
+    expect(found.map((f) => f.slice(REPO.length + 1)).sort()).toEqual(FILE_EDITOR_HOMES);
+    for (const f of found) expect(readFileSync(f, "utf8")).not.toMatch(/from "@(?:docx|pptx)-editor\.dev\/pro/);
+  });
+});

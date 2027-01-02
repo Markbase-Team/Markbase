@@ -1,6 +1,6 @@
 import { supabase } from "@markbase/server/supabase";
 import { logFailure } from "@markbase/shared/failure";
-import { acceptedTexts, FIRST_DOC_PATHS, INDEX_PATH, applyAnchoredEdit, checkpoint, getMarkdown, isFilledIn, inPrivate, isPrivate, keepRejected, mapAccepted, inKnowledge, pdfFileOf, readReview, readReviewNote, rejectedOn, setMarkdown, setTracking, sourcesOfChange, splitFrontmatter, TEMPLATE_FOLDER, threeWayMerge, versionCount, withFrontmatterOf, withoutRejected, writeReviewNote, type AnchoredEdit, type RejectedChange, type VaultKind } from "@markbase/shared/docs";
+import { acceptedTexts, FIRST_DOC_PATHS, INDEX_PATH, applyAnchoredEdit, checkpoint, getMarkdown, isFilledIn, inPrivate, isPrivate, keepRejected, mapAccepted, inKnowledge, fileOf, readReview, readReviewNote, rejectedOn, setMarkdown, setTracking, sourcesOfChange, splitFrontmatter, TEMPLATE_FOLDER, threeWayMerge, versionCount, withFrontmatterOf, withoutRejected, writeReviewNote, type AnchoredEdit, type RejectedChange, type VaultKind } from "@markbase/shared/docs";
 import { collapseToPrimary } from "@markbase/shared/docs/tab-group";
 import type { Actor } from "./auth";
 import { editDocCrdt, readDocCrdt } from "./doc-crdt";
@@ -428,7 +428,7 @@ export async function editAsDream(vaultId: string, docId: string, edit: Anchored
       if (versionCount(doc) === 0) checkpoint(doc, {});
       if (readReview(doc)?.tracking === false) throw new Refused("not_tracked");
       const before = getMarkdown(doc);
-      if (pdfFileOf(before)) throw new Refused("not_tracked");
+      if (fileOf(before)) throw new Refused("not_tracked");
       try {
         applyAnchoredEdit(doc, edit);
       } catch (e) {

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { pdfDocument } from "@markbase/shared/docs/pdf-file";
+import { fileDocument } from "@markbase/shared/docs/office-file";
 import { CALLER_HEADER, serializeCaller, type Caller } from "@markbase/shared/auth";
 
 // Every document an agent is given carries `url`, the link a person opens it
@@ -8,7 +8,7 @@ import { CALLER_HEADER, serializeCaller, type Caller } from "@markbase/shared/au
 const MINE = { id: "mine", title: "Mine", path: null, owner_id: "me", vault_id: "v1", tab_group_id: "mine", version: 1, content: "hello", content_head: "hello", updated_at: "2026-12-01T00:00:00Z", created_at: "2026-12-01T00:00:00Z", properties: { kind: "note" } };
 const THEIRS = { ...MINE, id: "theirs", title: "Theirs", owner_id: "someone", vault_id: "their_vault", capability: "editor", member_path: null, has_crdt: true };
 const MINE_URL = "https://markbase.so/dashboard/documents/mine?vault=v1";
-const PDF = { ...MINE, id: "pdf", title: "Report.pdf", content: pdfDocument("assets/Report.pdf", "hello") };
+const PDF = { ...MINE, id: "pdf", title: "Report.pdf", content: fileDocument("pdf", "assets/Report.pdf", "hello") };
 const THEIRS_URL = "https://markbase.so/dashboard/documents/theirs?vault=shared";
 
 vi.mock("../src/server/documents", async (importOriginal) => ({

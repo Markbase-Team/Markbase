@@ -55,30 +55,38 @@ offline in any editor. Images are compared by content, never by name.
 Press **Import files** at the top of the sidebar, or drop files on the
 sidebar.
 
-**A PDF stays a PDF.** It is listed beside your documents under its own name,
-fills its tab with its pages, and is moved, shared and deleted like a document.
-Zoom with the buttons above the pages or by pinching, type a page number to go
-to it, and press ⌘F to find words in it.
-Search finds the words in it, and agents read them. Nobody can change them,
-you or an agent.
+Each stays the file it is. It is listed beside your documents under its own
+name, and is moved, shared and deleted like a document. Search finds the words
+in it, and agents read them.
 
-**A `.docx` or `.pptx` becomes a document**: its headings, lists, tables and
-pictures, and for a deck its slides in order with their speaker notes. The
-file itself is kept in the vault's `assets` folder, and the document's first
-line links to it. The document is a copy, so changing the file later does not
-change it.
+**A PDF** fills its tab with its pages. Zoom with the buttons above the pages or by pinching, type a page number to go
+to it, and press ⌘F to find words in it. Nobody can change it.
+
+**A Word document (`.docx`) or a deck (`.pptx`)** opens in an editor. What you
+change is saved to the file a moment later, and **Download** gives you the file
+as it is now. Agents read these files and cannot change them.
+
+- Two people cannot type in one file at the same time. If someone else saved it
+  while you were changing it, Markbase asks which copy to keep.
+- Charts stay in the file, and the editor shows a grey box in their place.
+  Changes that Word tracked and comments stay in it too, and you cannot add new
+  ones.
+- On your computer you can also open the file from the vault's `assets` folder
+  in Word or PowerPoint. What you save there goes to the vault. If it was also
+  changed in the vault, your copy is kept beside it with "(changed on this
+  computer)" in its name.
 
 The files are read in your browser or the desktop app.
 
 - A scanned PDF is pictures of pages. You can read it, but search and agents
   find no text in it.
-- Of a very long PDF, search and agents have the first 100,000 characters.
+- Of a very long file, search and agents have the first 100,000 characters.
 - A file with a password is refused. So are `.doc` and `.ppt`: save those as
   `.docx` or `.pptx` first.
-- In a folder on your computer, a PDF is two files: the PDF in `assets`, and
-  a small `.pdf.md` with its text.
+- In a folder on your computer, each is two files: the file itself in `assets`,
+  and a small one with its text, like `Plan.docx.md`.
 - In a team's vault, the file opens only for the person who imported it. Move
-  the document or the PDF to Knowledge and the team can read it.
+  it to Knowledge and the team can read it.
 
 ### What is left alone
 

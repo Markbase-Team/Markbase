@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { DIRECT_UPLOAD_BYTES, MAX_ASSET_BYTES, uploadAssetFile } from "../../src/docs";
+import { DIRECT_UPLOAD_BYTES, MAX_ASSET_BYTES, saveDocFile, uploadAssetFile } from "../../src/docs";
 
 // The host in front of the API refuses a body over 4.5 MB before our code runs,
 // so a screen recording used to vanish. A big file goes straight to storage.
@@ -81,5 +81,39 @@ describe("uploadAssetFile", () => {
     p.storage.mockResolvedValueOnce(new Response("{}", { status: 400 }));
     expect(await uploadAssetFile(p, big)).toEqual(no);
     expect(p.api).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("saveDocFile", () => {
+  const change = (size: number) => ({ docId: "d1", name: "Plan.docx", data: new Blob([new Uint8Array(size)]), base: "old", text: "words" });
+  const form = (init: RequestInit) => {
+    const words: Record<string, string> = {};
+    (init.body as FormData).forEach((value, name) => void (typeof value === "string" && (words[name] = value)));
+    return words;
+  };
+
+  it("says which copy it was made from, and what the file now says", async () => {
+    const p = ports(answer({ sha256: "new" }, 200));
+    expect(await saveDocFile(p, change(10))).toEqual({ ok: true, sha256: "new" });
+    expect(p.api.mock.calls[0][0]).toBe("/api/v1/docs/d1/file");
+    expect(form(p.api.mock.calls[0][1])).toEqual({ base: "old", text: "words" });
+  });
+
+  it("sends a bigger file straight to storage first", async () => {
+    const p = ports(answer(STARTED), answer({ sha256: "new" }, 200));
+    expect(await saveDocFile(p, change(DIRECT_UPLOAD_BYTES))).toEqual({ ok: true, sha256: "new" });
+    expect(p.api.mock.calls.map((c) => c[0])).toEqual(["/api/v1/docs/d1/file/uploads", "/api/v1/docs/d1/file"]);
+    expect(p.storage).toHaveBeenCalledOnce();
+    expect(form(p.api.mock.calls[1][1])).toEqual({ base: "old", text: "words", upload_id: "up1" });
+  });
+
+  it("tells a newer copy in the vault from any other refusal", async () => {
+    expect(await saveDocFile(ports(answer({}, 412)), change(1))).toEqual({ ok: false, newer: true });
+    for (const p of [ports(answer({}, 500)), ports(answer({}, 500), answer({}))]) {
+      expect(await saveDocFile(p, change(1))).toMatchObject({ ok: false, reason: expect.stringContaining("Plan.docx") });
+    }
+    const p = ports();
+    expect(await saveDocFile(p, { ...change(1), data: { size: MAX_ASSET_BYTES + 1 } as Blob })).toMatchObject({ ok: false });
+    expect(p.api).not.toHaveBeenCalled();
   });
 });

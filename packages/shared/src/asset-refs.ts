@@ -22,7 +22,7 @@
 // computes, or an image the daemon wants is one the API withholds.
 
 import { imageRefs } from "./docs/media";
-import { pdfFileOf } from "./docs/pdf-file";
+import { fileOf } from "./docs/office-file";
 
 /**
  * Markdown image syntax and inline HTML. Both are common in real notes — Obsidian
@@ -106,9 +106,9 @@ export function resolveRef(docPath: string, raw: string): string | null {
 export function rawRefsIn(markdown: string): string[] {
   const out: string[] = [];
   for (const m of markdown.matchAll(IMAGE_RE)) out.push(m[1] ?? m[2] ?? "");
-  // A document that is a PDF shows that file.
-  const pdf = pdfFileOf(markdown);
-  if (pdf) out.push(pdf.split("/").map(encodeURIComponent).join("/")); // a name may hold what ends an address: ( # ?
+  // A document that is a PDF, a Word document or a deck shows that file.
+  const file = fileOf(markdown);
+  if (file) out.push(file.path.split("/").map(encodeURIComponent).join("/")); // a name may hold what ends an address: ( # ?
   return out;
 }
 

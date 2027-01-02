@@ -4,7 +4,7 @@ import { File as NodeFile } from "node:buffer";
 import { join } from "node:path";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { describe, expect, it, vi } from "vitest";
-import { importedText, officeKind, readOfficeFile } from "../src/ui/read-office";
+import { officeKind, readOfficeFile } from "../src/ui/read-office";
 
 // Three files as Word, PowerPoint and a PDF writer leave them: lists made by
 // style, a slide whose bullets its layout gives, a table, a picture, a chart.
@@ -24,14 +24,12 @@ function changed(name: string, part: string, change: (xml: string) => string): F
 
 describe("a Word document", () => {
   it("becomes markdown, with the lists its styles make", async () => {
-    const { markdown, pictures, unshown } = await readOfficeFile(sample("Launch plan.docx"));
+    const { markdown } = await readOfficeFile(sample("Launch plan.docx"));
     expect(markdown.startsWith("# Launch plan\n")).toBe(true);
     expect(markdown).toContain("Ship the **import** feature by *March* with a_snake_name");
     expect(markdown).toContain("- First goal\n- Second goal\n  - Nested goal\n\n1. Step one\n2. Step two\n");
     expect(markdown).toContain("| Ads | $100 | Ann |");
-    expect(markdown).toContain("![](image1.png)");
-    expect(pictures.map((p) => [p.name, p.data.type])).toEqual([["image1.png", "image/png"]]);
-    expect(unshown).toBe(0);
+    expect(markdown).not.toContain("![");
   });
 
   it("keeps a numbered heading a heading", async () => {
@@ -72,19 +70,6 @@ describe("a file that cannot be read", () => {
   });
 
   it("knows a kind by the end of the name", () => {
-    expect([officeKind("a.b.PDF"), officeKind("x.pptx"), officeKind("x.docx.zip")]).toEqual(["pdf", "pptx", null]);
-  });
-});
-
-describe("the document's text", () => {
-  const read = { markdown: "# Plan\n\nHello ![](image1.png)\n\n![](image2.png)\n" };
-
-  it("names the pictures where they are in the vault, and the file it came from under the title", () => {
-    const text = importedText(read, new Map([["image1.png", "assets/Plan 1.png"]]), { name: "Plan [v2].docx", path: "assets/Plan [v2].docx" });
-    expect(text).toBe("# Plan\n\nImported from [Plan \\[v2\\].docx](<assets/Plan [v2].docx>).\n\nHello ![](<assets/Plan 1.png>)\n");
-  });
-
-  it("starts with the file it came from when it has no title", () => {
-    expect(importedText({ markdown: "Hello\n" }, new Map(), { name: "a.pdf", path: "assets/a.pdf" })).toBe("Imported from [a.pdf](<assets/a.pdf>).\n\nHello\n");
+    expect([officeKind("a.b.PDF"), officeKind("x.pptx"), officeKind("x.docx.zip"), officeKind("x.docx.md")]).toEqual(["pdf", "pptx", null, null]);
   });
 });

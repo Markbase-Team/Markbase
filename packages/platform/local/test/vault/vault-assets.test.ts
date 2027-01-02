@@ -70,6 +70,25 @@ describe("planAssetSync", () => {
   });
 });
 
+// A person opens the vault's Word document in Word and saves it. The cloud's copy
+// must not be written over that, and a copy someone else saved must not be lost.
+describe("a Word document or a deck that is changed in place", () => {
+  const PLAN = "assets/Plan.docx";
+  const plan = (inCloud: string, here: string, synced?: string) => planAssetSync([cloud(PLAN, inCloud)], [disk(PLAN, here)], new Map(synced ? [[PLAN, synced]] : []));
+
+  it("goes up when only the copy here has changed", () => {
+    expect(plan("v1", "mine", "v1")).toEqual({ download: [], upload: [PLAN] });
+  });
+
+  it("comes down when only the cloud's has", () => {
+    expect(plan("v2", "v1", "v1")).toMatchObject({ download: [{ path: PLAN, sha256: "v2" }], upload: [] });
+  });
+
+  it("does not go up over the cloud's when both have, or when nobody knows", () => {
+    for (const synced of ["v1", undefined]) expect(plan("v2", "mine", synced)).toMatchObject({ download: [{ path: PLAN }], upload: [] });
+  });
+});
+
 // The browser gets a content type free — a pasted File carries one. The daemon
 // reads bytes off a disk that stores no such thing, so an uploaded image landed
 // as application/octet-stream and a signed URL then served it as a download

@@ -7,6 +7,7 @@ export * from "./vaults";
 export * from "./vault-team";
 export * from "./start";
 export * from "./assets";
+export * from "./doc-file";
 export * from "./crdt";
 export { definedEndpoints, endpointRoute, type Endpoint, type RouteParams } from "./define";
 export * from "./status";

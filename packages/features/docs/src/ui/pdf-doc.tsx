@@ -2,10 +2,10 @@
 
 import { lazy, Suspense, useState, type ReactNode } from "react";
 import { docAssetsPath } from "@markbase/shared/docs";
-import { PdfBroken, PdfOpening } from "./pdf-opening";
+import { FileBroken, FileOpening } from "./file-opening";
 import { useDocAnswer } from "./use-doc-answer";
 
-// A document that is a PDF (@markbase/shared/docs/pdf-file), across its whole
+// A document that is a PDF (@markbase/shared/docs/office-file), across its whole
 // tab. The viewer, and pdf.js with it, is loaded when the first one is opened.
 
 const PdfViewer = lazy(() => import("./pdf-viewer"));
@@ -22,13 +22,13 @@ export function PdfDoc({ docId, path, title, ...bar }: { docId: string; /** From
   return (
     <div className="relative flex min-h-0 min-w-0 flex-1">
       {url ? (
-        <Suspense fallback={<PdfOpening />}>
+        <Suspense fallback={<FileOpening />}>
           <PdfViewer url={url} name={title} {...bar} />
         </Suspense>
       ) : failed || answer ? (
-        <PdfBroken />
+        <FileBroken />
       ) : (
-        <PdfOpening />
+        <FileOpening />
       )}
     </div>
   );

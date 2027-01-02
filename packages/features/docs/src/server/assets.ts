@@ -99,20 +99,24 @@ export async function putAsset(input: {
   bytes: Uint8Array;
   contentType?: string;
 }): Promise<AssetRow> {
-  const sha256 = hashBytes(input.bytes);
-  const key = objectKey(input.vaultId, sha256);
+  return indexAsset(input, await storeBytes(input.vaultId, input.bytes, input.contentType));
+}
+
+/** Put bytes under their content address in a vault, and say what it is. */
+async function storeBytes(vaultId: string, bytes: Uint8Array, contentType?: string): Promise<string> {
+  const sha256 = hashBytes(bytes);
+  const key = objectKey(vaultId, sha256);
 
   const { error: upErr } = await supabase.storage
     .from(ASSET_BUCKET)
-    .upload(key, input.bytes, {
-      contentType: input.contentType ?? "application/octet-stream",
+    .upload(key, bytes, {
+      contentType: contentType ?? "application/octet-stream",
       // Immutable by construction: this key can only ever hold these bytes.
       upsert: false,
     });
   // A duplicate is success — the bytes we wanted are already there.
   if (upErr && !/exists/i.test(upErr.message)) throw upErr;
-
-  return indexAsset(input, sha256);
+  return sha256;
 }
 
 /** The row that says which bytes a vault holds at a path. */
@@ -147,6 +151,9 @@ async function indexAsset(
  */
 const uploadKey = (vaultId: string, uploadId: string): string => `${vaultId}/upload-${uploadId}`;
 
+/** Part of a storage key, so nothing but the uuid we handed out. */
+export const isUploadId = (id: unknown): id is string => typeof id === "string" && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id);
+
 /** A one-time URL to PUT a file to, for one too big to pass through the API. */
 export async function startAssetUpload(vaultId: string): Promise<{ uploadId: string; url: string }> {
   const uploadId = randomUUID();
@@ -171,6 +178,12 @@ export async function finishAssetUpload(input: {
   contentType?: string;
   room?: (bytes: number) => Promise<void>;
 }): Promise<AssetRow | null> {
+  const sent = await takeUpload(input);
+  return sent && indexAsset({ ...input, bytes: sent.bytes }, sent.sha256);
+}
+
+/** Move a direct upload to its content address. Null when nothing arrived under its id. */
+async function takeUpload(input: { vaultId: string; uploadId: string; room?: (bytes: number) => Promise<void> }): Promise<{ bytes: Uint8Array; sha256: string } | null> {
   const bucket = supabase.storage.from(ASSET_BUCKET);
   const from = uploadKey(input.vaultId, input.uploadId);
   const { data: blob } = await bucket.download(from);
@@ -190,7 +203,32 @@ export async function finishAssetUpload(input: {
     if (!/exists/i.test(error.message)) throw error;
     await bucket.remove([from]);
   }
-  return indexAsset({ ...input, bytes }, sha256);
+  return { bytes, sha256 };
+}
+
+/**
+ * Give a file new bytes, if it still holds the ones they were made from (`base`).
+ * "newer" when it does not: someone saved in between, and theirs stays. Null when
+ * no upload arrived. The old bytes go with the sweep of unclaimed objects.
+ */
+export async function replaceAsset(
+  asset: AssetRow,
+  base: string,
+  sent: { bytes: Uint8Array } | { uploadId: string; room: (bytes: number) => Promise<void> },
+  contentType: string
+): Promise<AssetRow | "newer" | null> {
+  if (asset.sha256 !== base) return "newer";
+  const stored = "bytes" in sent ? { bytes: sent.bytes, sha256: await storeBytes(asset.vault_id, sent.bytes, contentType) } : await takeUpload({ vaultId: asset.vault_id, ...sent });
+  if (!stored) return null;
+  const { data, error } = await db()
+    .from("assets")
+    .update({ sha256: stored.sha256, size_bytes: stored.bytes.byteLength, content_type: contentType, stored_in: null })
+    .eq("id", asset.id)
+    .eq("sha256", base)
+    .select("*")
+    .maybeSingle();
+  if (error) throw error;
+  return (data as AssetRow | null) ?? "newer";
 }
 
 /** A time-limited URL the browser can render. */

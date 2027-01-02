@@ -17,9 +17,11 @@
     "typecheck": "npm run typecheck --workspaces --if-present",
     "gen:endpoints": "tsx packages/features/docs/scripts/gen-endpoints.ts && tsx packages/features/docs/scripts/gen-skill.ts && npm run gen:api -w @markbase/web && tsx packages/features/agents/scripts/gen-endpoints.ts"
   },
+  "//overrides": "prosemirror-view: the Word editor needs 1.44.4 or newer, and from 1.45 a link in a document that is read-only no longer opens when it is clicked (doc-editor.tsx follows links on mouseup; test/doc-editor-links.test.tsx).",
   "overrides": {
     "@tiptap/core": "3.27.1",
-    "@tiptap/pm": "3.27.1"
+    "@tiptap/pm": "3.27.1",
+    "prosemirror-view": "1.44.4"
   },
   "//optionalDependencies": "Linux native binaries for the Vercel build (Turbopack/lightningcss + Tailwind v4 oxide) and for vitest/rollup in CI, x64 and arm64 — the Docker image (Dockerfile) builds on whichever the host is, and an Apple Silicon host is arm64. npm skips them on macOS (os/cpu mismatch); declaring them forces full lockfile entries so a linux install actually gets them — otherwise it fails with 'Cannot find module …linux-x64-gnu(.node)'.",
   "optionalDependencies": {

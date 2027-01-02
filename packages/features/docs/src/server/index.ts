@@ -129,6 +129,8 @@ export {
   putAsset,
   startAssetUpload,
   finishAssetUpload,
+  isUploadId,
+  replaceAsset,
   signAssetUrl,
   downloadAsset,
   deleteAsset,

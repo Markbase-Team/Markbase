@@ -67,7 +67,15 @@ describe("package.json build: the bundled CLI", () => {
     const { default: pkg } = await import("../package.json");
     expect(pkg.scripts.build).toContain("npm run build:cli");
     expect(pkg.scripts["build:cli"]).toBe("tsup --config tsup.cli.config.ts && cp cli/markbase build/cli/markbase");
-    expect(pkg.build.extraResources).toEqual([{ from: "build/cli", to: "cli" }]);
+    expect(pkg.build.extraResources).toContainEqual({ from: "build/cli", to: "cli" });
+  });
+
+  it("packs the licences of the Word and PowerPoint editors and their fonts", async () => {
+    const { default: pkg } = await import("../package.json");
+    const { existsSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    expect(pkg.build.extraResources).toContainEqual({ from: "../web/public/licenses", to: "licenses" });
+    expect(existsSync(join(__dirname, "../../web/public/licenses/editors.txt"))).toBe(true);
   });
 
   it("has a launcher that runs the CLI on the app's own binary as Node, and says it is the app's copy", async () => {

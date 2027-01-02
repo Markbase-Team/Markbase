@@ -50,8 +50,6 @@ import { DocsStoreProvider, loadedTitle, preloadDocWorkspaces, subscribeLoadedDo
 import { DocsWorkspace } from "./docs-workspace";
 import { DocsHeader } from "./docs-header";
 import { ImportDrop } from "./import-drop";
-import { keptFileUrl } from "./import-office";
-import { officeKind } from "./read-office";
 import { useOfficeImport } from "./use-office-import";
 import { fetchDocList, refreshDocList, invalidateDocLists, peekDocList, subscribeDocLists } from "./doc-list-fetch";
 import { LinkTitles } from "./wiki-link";
@@ -688,13 +686,6 @@ export function DocsShell({
       // is in another vault, or was shared. Its title comes with the document.
       const id = hit?.id ?? (target.startsWith("/") ? idFromPath(target) : null);
       if (!id) {
-        // The file an imported document came from, which its first line links to.
-        if (focusedVaultId && officeKind(target)) {
-          const url = await keptFileUrl(focusedVaultId, target).catch(() => null);
-          if (url) return ports.links.openExternal(url);
-          toast(`${target.split("/").pop()} is not here for you. Only the person who imported it can open it.`);
-          return;
-        }
         toast(quote ? "The document this came from is not in this vault anymore." : `No document called "${target}" here.`);
         return;
       }
@@ -702,7 +693,7 @@ export function DocsShell({
       // A citation's quote: scroll to the passage and flash it once the document is open.
       if (quote) requestQuoteJump({ docId: id, quote });
     },
-    [resolveDoc, focusedVaultId, openDoc, idFromPath, titleOf, ports.links]
+    [resolveDoc, focusedVaultId, openDoc, idFromPath, titleOf]
   );
 
   const recent = useMemo(() => recentDocIds(tabs), [tabs]);

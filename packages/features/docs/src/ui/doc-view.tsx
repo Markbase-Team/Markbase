@@ -10,11 +10,12 @@ import {
   setMarkdown,
   observeMarkdown,
   type DocJSON,
-  isPdfName,
-  pdfFileOf,
+  fileKindNamed,
+  fileOf,
 } from "@markbase/shared/docs";
+import { OfficeDoc } from "./office-doc";
 import { PdfDoc } from "./pdf-doc";
-import { PdfOpening } from "./pdf-opening";
+import { FileOpening } from "./file-opening";
 import { docCrdtPool, type CrdtEntry } from "./doc-crdt-pool";
 import { isDraftDocId } from "./first-draft-doc";
 import { isLocalDocId } from "./local-file-crdt";
@@ -153,10 +154,10 @@ export function DocView({
   const editable = capability === "owner" || capability === "editor";
   const canComment = editable || capability === "commenter";
   const isGuest = Boolean(shareToken);
-  // A PDF shows its pages. Its text is for search and for agents.
-  const pdf = pdfFileOf(tabDocs[0]?.seedMarkdown ?? "");
+  // A PDF, a Word document or a deck shows its pages. Its text is for search and for agents.
+  const file = fileOf(tabDocs[0]?.seedMarkdown ?? "");
   // Until the server answers it is known by its name alone, and its text is not shown first.
-  const isPdf = pdf !== null || (provisional && isPdfName(docPath));
+  const isFile = file !== null || (provisional && fileKindNamed(docPath) !== null);
 
   // Which version is open in the main area (CRDT history), or null while editing.
   const [previewIndex, setPreviewIndex] = useState<number | null>(null);
@@ -297,7 +298,7 @@ export function DocView({
   // Cmd/Ctrl+F opens the find bar.
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (isPdf) return; // its viewer has its own
+      if (isFile) return; // its viewer has its own
       if ((e.metaKey || e.ctrlKey) && (e.key === "f" || e.key === "F")) {
         if (!rootRef.current || rootRef.current.offsetParent === null) return;
         e.preventDefault();
@@ -307,7 +308,7 @@ export function DocView({
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [isPdf]);
+  }, [isFile]);
 
   // (Re)apply the search to the active subtab's editor as the term or active
   // subtab changes while the bar is open.
@@ -504,7 +505,7 @@ export function DocView({
       {/* No top padding: the grid starts flush against the tab strip so the panel
           column's border-l runs right up to it (no floating gap). Each column adds
           its own top spacing inside instead. */}
-      <div className={cn("flex min-w-0 flex-1 flex-col @container/doc", !isPdf && "px-4 pb-3")}>
+      <div className={cn("flex min-w-0 flex-1 flex-col @container/doc", !isFile && "px-4 pb-3")}>
         {/* Center + right as a grid: the doc column flexes, the panel is a
             drag-resizable column the grid template adds/removes — cleaner than a
             flex aside for a collapsible sidebar.
@@ -548,7 +549,7 @@ export function DocView({
                 can answer to ITS width, not the viewport's: with the
                 comments/history panel open on a small window the column can be
                 ~350px. Under 32rem the Knowledge button is its icon alone. */}
-            {isPdf ? null : actionSet && (
+            {isFile ? null : actionSet && (
               <div className="mx-auto flex w-full max-w-3xl shrink-0 items-center px-2 pt-2 pb-1">
                 {/* Left rail. Normally empty — it exists to keep the view switcher
                     centred — so the cached-copy badge sits here without moving
@@ -567,11 +568,17 @@ export function DocView({
                 </div>
               </div>
             )}
-            {isPdf ? (
-              // Edge to edge, as a PDF viewer is: none of the page a document's text sits on.
+            {isFile ? (
+              // Edge to edge, as its own application shows it: none of the page a document's text sits on.
               <>
                 {outOfDateBanner && <div className="px-4 pt-2">{outOfDateBanner}</div>}
-                {pdf ? <PdfDoc key={docId} docId={docId} path={pdf} title={tabDocs[0].title} lead={<CachedCopyBadge state={cachedCopy} />} actions={actionSet} /> : <div className="relative flex-1"><PdfOpening /></div>}
+                {file?.kind === "pdf" ? (
+                  <PdfDoc key={docId} docId={docId} path={file.path} title={tabDocs[0].title} lead={<CachedCopyBadge state={cachedCopy} />} actions={actionSet} />
+                ) : file ? (
+                  <OfficeDoc key={docId} docId={docId} kind={file.kind} path={file.path} title={tabDocs[0].title} text={tabDocs[0].seedMarkdown} editable={editable} lead={<CachedCopyBadge state={cachedCopy} />} actions={actionSet} />
+                ) : (
+                  <div className="relative flex-1"><FileOpening /></div>
+                )}
               </>
             ) : (
             <div className="flex min-h-0 flex-1">
@@ -653,7 +660,7 @@ export function DocView({
           </div>
 
           {panelOpen && (
-            <aside className={cn("relative flex min-h-0 min-w-0 flex-col border-l pl-4 pt-3 @max-[36rem]/doc:absolute @max-[36rem]/doc:inset-0 @max-[36rem]/doc:z-20 @max-[36rem]/doc:border-l-0 @max-[36rem]/doc:bg-background @max-[36rem]/doc:pl-0", isPdf && "pr-4 pb-3")}>
+            <aside className={cn("relative flex min-h-0 min-w-0 flex-col border-l pl-4 pt-3 @max-[36rem]/doc:absolute @max-[36rem]/doc:inset-0 @max-[36rem]/doc:z-20 @max-[36rem]/doc:border-l-0 @max-[36rem]/doc:bg-background @max-[36rem]/doc:pl-0", isFile && "pr-4 pb-3")}>
               {/* Drag the left edge to resize the panel. Not when the panel lays
                   over the document: there is no edge to drag. */}
               <div
