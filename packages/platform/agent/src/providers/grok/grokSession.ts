@@ -3,6 +3,7 @@
 // person is signed in to on this machine.
 
 import type { AgentReadiness } from "../../core/agents";
+import { inTime, modelsWith, type AgentModels } from "../../core/models";
 import type { AgentSession, AgentSessionParams, SessionTools } from "../../core/session";
 import { askedBlocks } from "../../core/files";
 import { applyChunk } from "../../core/turns";
@@ -18,8 +19,8 @@ const start = (cwd: string): JsonRpc => startAgentCli("grok", ["--no-auto-update
 /** The way in that opens a browser. Any other it offers is a sign-in it already has. */
 const BROWSER_SIGN_IN = "grok.com";
 
-/** The sign-in it has, or null where there is none, and whether it takes pictures. */
-async function greet(rpc: JsonRpc): Promise<{ signIn: string | null; seesPictures: boolean }> {
+/** The sign-in it has, or null where there is none, whether it takes pictures, and its models. */
+async function greet(rpc: JsonRpc): Promise<{ signIn: string | null; seesPictures: boolean; models: Json }> {
   const said = await rpc.request("initialize", {
     protocolVersion: 1,
     clientInfo: { name: "markbase", version: "1" },
@@ -28,6 +29,7 @@ async function greet(rpc: JsonRpc): Promise<{ signIn: string | null; seesPicture
   return {
     signIn: list(said.authMethods).map((m) => str(m.id)).find((id) => id && id !== BROWSER_SIGN_IN) ?? null,
     seesPictures: obj(obj(said.agentCapabilities).promptCapabilities).image === true,
+    models: obj(obj(said._meta).modelState),
   };
 }
 
@@ -58,6 +60,14 @@ export function grokSessionOver(rpc: JsonRpc, { cwd, resume, tools }: AgentSessi
   return sessionOverRpc("grok", rpc, (say) => {
     let session = "";
     let window = 0;
+    /** Its models, the one the conversation is on, and the one asked for. */
+    let models: Json[] = [];
+    let model = "";
+    let wanted = "";
+    const isOn = (id: string): void => {
+      model = id;
+      window = Number(obj(models.find((m) => m.modelId === id)?._meta).totalContextTokens) || 0;
+    };
     let seesPictures = false;
     const chunks = new GrokChunks();
 
@@ -81,12 +91,19 @@ export function grokSessionOver(rpc: JsonRpc, { cwd, resume, tools }: AgentSessi
           ? await rpc.request("session/load", { sessionId: resume, cwd, mcpServers })
           : await rpc.request("session/new", { cwd, mcpServers });
         session = resume ?? str(opened.sessionId);
-        const models = obj(opened.models);
-        const model = list(models.availableModels).find((m) => m.modelId === models.currentModelId);
-        window = Number(obj(model?._meta).totalContextTokens) || 0;
+        const state = obj(opened.models);
+        models = list(state.availableModels);
+        isOn(str(state.currentModelId));
         return session;
       },
+      setModel(next) {
+        wanted = next;
+      },
       async ask(prompt, looks) {
+        if (wanted && wanted !== model) {
+          await rpc.request("session/set_model", { sessionId: session, modelId: wanted });
+          isOn(wanted);
+        }
         // Where it takes none, it has them as files: the note says where.
         const pictures = seesPictures ? looks.filter((l) => l.mediaType.startsWith("image/")).map(({ mediaType, data }) => ({ type: "image", mimeType: mediaType, data })) : [];
         const ended = await rpc.request("session/prompt", { sessionId: session, prompt: [{ type: "text", text: prompt }, ...pictures] });
@@ -114,6 +131,18 @@ export async function grokReadiness(cwd: string): Promise<AgentReadiness> {
     rpc.close();
   }
 }
+
+/** Over a program already running, which it ends. It says them as it is greeted. */
+export async function grokModelsOver(rpc: JsonRpc): Promise<AgentModels> {
+  const ask = async (): Promise<AgentModels> => {
+    const { models } = await greet(rpc);
+    const all = list(models.availableModels).map((m) => ({ id: str(m.modelId), name: str(m.name) || str(m.modelId), about: str(m.description) }));
+    return modelsWith(all, str(models.currentModelId) || null);
+  };
+  return inTime(ask()).finally(() => rpc.close());
+}
+
+export const readGrokModels = (cwd: string): Promise<AgentModels> => grokModelsOver(start(cwd));
 
 /** A past conversation, read back from Grok; null when this machine does not have it. */
 export async function readGrokTranscript(cwd: string, sessionId: string): Promise<ChatTurn[] | null> {

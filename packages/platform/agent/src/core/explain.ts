@@ -69,6 +69,10 @@ function explain(raw: string, agent: ChatAgent): Omit<Explained, "fix"> & { fix?
     };
   }
 
+  if (has(text, "is not a recognized model")) {
+    return { title: `${name} doesn't have that model`, hint: "Pick another one under the message box, then send it again.", retryable: true };
+  }
+
   if (has(text, `${agent} is not installed`)) {
     return { title: `${name} isn't installed on this Mac`, hint: `Open ${name} here to see how to install it.`, retryable: false, fix: "set-up" };
   }

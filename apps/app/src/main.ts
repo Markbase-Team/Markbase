@@ -149,7 +149,9 @@ import {
   openClaudeSession,
   agentReadiness,
   INSTALLED_AGENTS,
+  readClaudeModels,
   isChatAgent,
+  type AgentModels,
   type AgentReadiness,
   type AgentSession,
   type AgentSessionParams,
@@ -1934,6 +1936,7 @@ async function startAgentChat(
     docPath?: string;
     resume?: string;
     agent?: ChatAgent;
+    model?: string;
     files?: ChatFile[];
   }
 ): Promise<{ ok: boolean; error?: string }> {
@@ -1998,9 +2001,19 @@ async function startAgentChat(
     const chat = await liveChat(wc, arg.sessionId, dir, arg.vaultId, agent, arg.resume);
     chat.marknet?.personSpoke();
     chat.busy = true;
+    if (arg.model) {
+      try {
+        await chat.session.setModel(arg.model);
+      } catch (e) {
+        chat.busy = false;
+        throw e;
+      }
+    }
     chat.session.send(preamble + given.note + arg.prompt, given.looks);
   } catch (e) {
     const error = e instanceof Error ? e.message : String(e);
+    // Nothing of this message was said, so the next one says again where the agent is.
+    announcedDoc.delete(arg.sessionId);
     logVault(`agent session failed to open (session ${arg.sessionId}, cwd ${dir}): ${error}`);
     return { ok: false, error };
   }
@@ -4007,6 +4020,7 @@ app.whenReady().then(async () => {
         docPath?: string;
         resume?: string;
         agent?: ChatAgent;
+        model?: string;
         files?: ChatFile[];
       }
     ) => startAgentChat(e.sender, arg)
@@ -4068,6 +4082,16 @@ app.whenReady().then(async () => {
   ipcMain.handle("agent-chat:readiness", async (_e, arg: { agent: InstalledAgent }): Promise<AgentReadiness> => {
     if (!(arg.agent in INSTALLED_AGENTS)) return "not-installed";
     return agentReadiness(arg.agent, app.getPath("home"));
+  });
+  ipcMain.handle("agent-chat:models", async (_e, arg: { agent: ChatAgent }): Promise<AgentModels> => {
+    if (!isChatAgent(arg.agent)) throw new Error("unknown-agent");
+    const home = app.getPath("home");
+    try {
+      return await (arg.agent === "claude" ? readClaudeModels(home, bundledClaudePath() ?? undefined) : INSTALLED_AGENTS[arg.agent].models(home));
+    } catch (e) {
+      logVault(`[agents] ${arg.agent}'s models could not be read: ${e instanceof Error ? e.message : String(e)}`);
+      throw e;
+    }
   });
   ipcMain.handle("agent-chat:update", async (_e, arg: { agent: InstalledAgent }): Promise<{ ok: boolean; error?: string }> => {
     const update = arg.agent in INSTALLED_AGENTS ? INSTALLED_AGENTS[arg.agent].update : undefined;

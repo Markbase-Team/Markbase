@@ -15,6 +15,8 @@ export interface AgentSession {
    * is allowed and is how a follow-up is asked without waiting. `looks` are shown with it, as far as the agent can take them.
    */
   send(prompt: string, looks?: readonly Look[]): void;
+  /** Answer with this model from the next message on. Refused by an agent that says at once that it has no such model. */
+  setModel(model: string): Promise<void>;
   /** Stop the turn in flight. The session stays open for the next message. */
   interrupt(): Promise<void>;
   /** End the session, and the process with it. */

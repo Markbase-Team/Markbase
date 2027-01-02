@@ -21,9 +21,10 @@ import { AgentComposer, AgentThread, AnsweringAgent, composerButtonCls as iconBt
 import { agentEdits, type AgentEdit } from "./agent-follow";
 import { fileAdapter, filesOf } from "./agent-files";
 import { chatAgentIcon } from "./agent-launcher";
+import { ModelMenu, modelInUse, useAgentModels } from "./agent-models";
 import { AgentNotReady } from "./agent-not-ready";
 import { AgentTasks } from "./agent-tasks";
-import { goToAgent, noteAgentTab, openAgentTab, selectAgentTab, setTabAgent, tabWithSession, useTabAgent } from "./agent-tabs";
+import { goToAgent, noteAgentTab, openAgentTab, selectAgentTab, setTabAgent, setTabModel, tabWithSession, useTabAgent, useTabModel } from "./agent-tabs";
 import { useAgentReadiness } from "./chat-agent";
 import {
   clearCurrentSession,
@@ -196,6 +197,11 @@ export function AgentChatDock({
   const notReady = readiness === null || readiness === "ready" ? null : readiness;
   /** There is nobody to send to. */
   const nobody = signedOut || notReady !== null;
+  // The model of the next message, which is the chosen agent's.
+  const ready = chosen === "claude" ? signedIn === true : talkingTo === chosen && readiness === "ready";
+  const { models, failed: modelsFailed, refresh: refreshModels } = useAgentModels(agent, chosen, ready);
+  const chosenModel = useTabModel(vaultId, tabId);
+  const model = agent?.models ? modelInUse(models, chosenModel) : null;
   const signInLost = useLatest(lost);
   // Read when a turn ENDS, not when the subscription below was made. The panel
   // follows you between documents (the workspace hosts one for all of them), so
@@ -423,6 +429,7 @@ export function AgentChatDock({
         docPath,
         resume: providerSessionRef.current ?? undefined,
         agent: chosen,
+        ...(model && { model }),
         ...(files.length > 0 && { files }),
       });
     let res = await start();
@@ -449,7 +456,7 @@ export function AgentChatDock({
       endFirstRun(failed);
       setFatal(failed);
     }
-  }, [agent, sessionId, vaultId, docId, docPath, activeSelection, signInLost, readinessLost, onEditRef, endFirstRun, chosen]);
+  }, [agent, sessionId, vaultId, docId, docPath, activeSelection, signInLost, readinessLost, onEditRef, endFirstRun, chosen, model]);
 
   // What was asked on the first screen, sent from here. A moment later, so that
   // a panel React mounts twice (in development) sends it once, from the one that stays.
@@ -754,6 +761,9 @@ export function AgentChatDock({
                 <button type="button" onClick={newChat} disabled={running} className={iconBtnCls} aria-label="New chat" title="New chat">
                   <SquarePen className="size-4" />
                 </button>
+                {agent?.models && !nobody && (
+                  <ModelMenu agent={chosen} models={models} failed={modelsFailed} chosen={chosenModel} onChoose={(next) => setTabModel(vaultId, tabId, next)} onOpen={refreshModels} />
+                )}
               </>
             }
           />

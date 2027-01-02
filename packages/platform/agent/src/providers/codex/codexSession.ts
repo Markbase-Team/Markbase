@@ -2,6 +2,7 @@
 // with the account the person is signed in to on this machine.
 
 import type { AgentReadiness } from "../../core/agents";
+import { inTime, modelsWith, type AgentModels } from "../../core/models";
 import type { AgentSession, AgentSessionParams, SessionTools } from "../../core/session";
 import { askedBlocks } from "../../core/files";
 import { applyChunk } from "../../core/turns";
@@ -37,6 +38,18 @@ export function codexSessionOver(rpc: JsonRpc, { cwd, resume, tools }: AgentSess
     let stopWanted = false;
     let finished: (() => void) | null = null;
     let chunks = new CodexChunks();
+    /** What the conversation is on, and what was asked for. */
+    let model = "";
+    let effort = "";
+    let wanted = "";
+
+    /** What to say to change it. Codex keeps the effort it was at, which the other model may not have. */
+    const switched = async (): Promise<Json> => {
+      if (!wanted || wanted === model) return {};
+      const next = effort ? (await listed(rpc)).find((m) => m.model === wanted) : undefined;
+      const fits = !next || list(next.supportedReasoningEfforts).some((e) => e.reasoningEffort === effort);
+      return { model: wanted, ...(!fits && { effort: next.defaultReasoningEffort }) };
+    };
 
     rpc.onNotify = (method, params) => {
       // An agent it started has a conversation of its own.
@@ -58,6 +71,8 @@ export function codexSessionOver(rpc: JsonRpc, { cwd, resume, tools }: AgentSess
           ? await rpc.request("thread/resume", { threadId: resume, excludeTurns: true, ...rules })
           : await rpc.request("thread/start", rules);
         thread = str(obj(opened.thread).id);
+        model = str(opened.model);
+        effort = str(opened.reasoningEffort);
         return thread;
       },
       async ask(prompt, looks) {
@@ -67,10 +82,16 @@ export function codexSessionOver(rpc: JsonRpc, { cwd, resume, tools }: AgentSess
         const done = new Promise<void>((resolve) => (finished = resolve));
         // It takes pictures, by their path. A PDF it reads from the text beside it.
         const pictures = looks.flatMap(({ mediaType, path }) => (path && mediaType.startsWith("image/") ? [{ type: "localImage", path }] : []));
-        const begun = await rpc.request("turn/start", { threadId: thread, input: [{ type: "text", text: prompt, text_elements: [] }, ...pictures] });
+        const change = await switched();
+        const begun = await rpc.request("turn/start", { threadId: thread, input: [{ type: "text", text: prompt, text_elements: [] }, ...pictures], ...change });
+        if (change.model) model = str(change.model);
+        if (change.effort) effort = str(change.effort);
         turn = str(obj(begun.turn).id);
         if (stopWanted) await interrupt().catch(() => {});
         await Promise.race([done, rpc.died]);
+      },
+      setModel(next) {
+        wanted = next;
       },
       async stop() {
         stopWanted = true;
@@ -93,6 +114,32 @@ export async function codexReadiness(cwd: string): Promise<AgentReadiness> {
     rpc.close();
   }
 }
+
+/** The models it offers the account signed in here. */
+async function listed(rpc: JsonRpc): Promise<Json[]> {
+  const models: Json[] = [];
+  let cursor: string | null = null;
+  do {
+    const page: Json = await rpc.request("model/list", { cursor });
+    models.push(...list(page.data).filter((m) => m.hidden !== true));
+    cursor = str(page.nextCursor) || null;
+  } while (cursor);
+  return models;
+}
+
+/** Over a program already running, which it ends. */
+export async function codexModelsOver(rpc: JsonRpc, cwd: string): Promise<AgentModels> {
+  const ask = async (): Promise<AgentModels> => {
+    await greet(rpc);
+    const models = await listed(rpc);
+    const { config } = await rpc.request("config/read", { cwd }).catch((): Json => ({}));
+    const standard = str(obj(config).model) || str(models.find((m) => m.isDefault === true)?.model) || null;
+    return modelsWith(models.map((m) => ({ id: str(m.model), name: str(m.displayName) || str(m.model), about: str(m.description) })), standard);
+  };
+  return inTime(ask()).finally(() => rpc.close());
+}
+
+export const readCodexModels = async (cwd: string): Promise<AgentModels> => codexModelsOver(await start(cwd), cwd);
 
 const PAGE = 50;
 

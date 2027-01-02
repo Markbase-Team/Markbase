@@ -26,6 +26,7 @@ import {
   createTransformStreamState,
   createTransformUsageState,
   transformSDKMessage,
+  type TransformOptions,
 } from "../stream/transformClaudeMessage";
 import { createCustomSpawnFunction } from "./customSpawn";
 import { watchForEarlyExit, CliExitedError, type ExitWatch } from "./cliExitWatch";
@@ -40,6 +41,7 @@ import { MessageQueue } from "./messageQueue";
  */
 export interface SessionStream extends AsyncGenerator<SDKMessage, void> {
   interrupt?(): Promise<unknown>;
+  setModel?(model?: string): Promise<void>;
 }
 
 type SessionContent =
@@ -136,7 +138,7 @@ export function sessionOver(
    */
   let lastReported: string | null = null;
 
-  const transformOptions = {
+  const transformOptions: TransformOptions = {
     intendedModel: model,
     streamState: createTransformStreamState(),
     usageState: createTransformUsageState(),
@@ -204,6 +206,12 @@ export function sessionOver(
         message: { role: "user", content: [{ type: "text", text: prompt }, ...looks.map(shown)] },
         parent_tool_use_id: null,
       });
+    },
+    async setModel(next): Promise<void> {
+      if (next === transformOptions.intendedModel) return;
+      // A CLI that died leaves the request unanswered.
+      await Promise.race([stream.setModel?.(next), exitWatch.died]);
+      transformOptions.intendedModel = next;
     },
     async interrupt(): Promise<void> {
       // Set before awaiting, so anything already on its way down is silenced too.

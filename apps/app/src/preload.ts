@@ -456,6 +456,7 @@ const agent: AgentBridge = {
     readiness: (agent) => ipcRenderer.invoke("agent-chat:readiness", { agent }),
     update: (agent): Promise<Outcome> => ipcRenderer.invoke("agent-chat:update", { agent }),
   },
+  models: (agent) => ipcRenderer.invoke("agent-chat:models", { agent }),
   // Whether what is said with them is copied to a vault.
   copies: {
     on: () => ipcRenderer.invoke("agent-chat:copies"),
