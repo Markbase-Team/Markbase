@@ -2,15 +2,17 @@
 // the logo of the app they use, not for an icon we chose to stand for it.
 //
 // Claude's, Claude Code's and Cursor's are from Simple Icons (simpleicons.org,
-// CC0) and are drawn here. OpenAI's and Visual Studio Code's are not in that
+// CC0) and are drawn here, as is Grok Build's, from its own page
+// (grok.com/product/build). OpenAI's and Visual Studio Code's are not in that
 // set, at their owners' request: they are the owners' own files, unmodified,
 // served from the web app's /agent-logos (see the README there for where each
 // came from and the terms it is used under). All of them remain their owners'
 // trademarks and are used only to name the product a button connects.
 
-/** One mark: its 24x24 path and the colour its owner uses, or null to follow the text colour. */
+/** One mark: its path, 24x24 unless `viewBox` says otherwise, and the colour its owner uses, or null to follow the text colour. */
 interface AgentMark {
   path: string;
+  viewBox?: string;
   color: string | null;
 }
 
@@ -19,6 +21,8 @@ const MARKS: { [agent: string]: AgentMark } = {
   "claude-code": { color: "#D97757", path: "M21 10.5h3v3h-3v3h-1.5v3H18v-3h-1.5v3H15v-3H9v3H7.5v-3H6v3H4.5v-3H3v-3H0v-3h3v-6h18Zm-15 0h1.5v-3H6Zm10.5 0H18v-3h-1.5z" },
   // Cursor's mark is black on light and white on dark, so it follows the text.
   cursor: { color: null, path: "M11.503.131 1.891 5.678a.84.84 0 0 0-.42.726v11.188c0 .3.162.575.42.724l9.609 5.55a1 1 0 0 0 .998 0l9.61-5.55a.84.84 0 0 0 .42-.724V6.404a.84.84 0 0 0-.42-.726L12.497.131a1.01 1.01 0 0 0-.996 0M2.657 6.338h18.55c.263 0 .43.287.297.515L12.23 22.918c-.062.107-.229.064-.229-.06V12.335a.59.59 0 0 0-.295-.51l-9.11-5.257c-.109-.063-.064-.23.061-.23" },
+  // Grok Build took over Cursor and its cube: this is how grok.com draws the agent beside its name.
+  grok: { color: null, viewBox: "0 0 20 22", path: "M19.162 5.452 10.698.565a.88.88 0 0 0-.879 0L1.356 5.452a.74.74 0 0 0-.37.64v9.853a.74.74 0 0 0 .37.64l8.464 4.887a.879.879 0 0 0 .879 0l8.464-4.886a.74.74 0 0 0 .37-.64V6.091a.74.74 0 0 0-.37-.64Zm-.531 1.035L10.46 20.639c-.055.095-.201.056-.201-.055v-9.266a.52.52 0 0 0-.26-.45L1.975 6.237c-.096-.056-.057-.202.054-.202h16.34c.233 0 .378.252.262.453Z" },
 };
 
 /** A mark shipped as its owner's file. `dark` is the file for a dark background, when it differs. */
@@ -57,7 +61,7 @@ export function AgentLogo({ agent, className }: { agent: string; className?: str
   const mark = MARKS[agent];
   if (!mark) return null;
   return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" className={className} fill={mark.color ?? "currentColor"}>
+    <svg viewBox={mark.viewBox ?? "0 0 24 24"} aria-hidden="true" className={className} fill={mark.color ?? "currentColor"}>
       <path d={mark.path} />
     </svg>
   );
