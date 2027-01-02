@@ -17,7 +17,9 @@ import { ComingSoonBadge } from "@markbase/ui/coming-soon";
 import { downloadMarkdown } from "./download-doc";
 import { useEmbedMode } from "./embed-mode";
 import { useConnectedAgents } from "@markbase/ui/agents";
+import { Badge } from "@markbase/ui/badge";
 import { AGENTS, useAgentLauncher } from "./agent-launcher";
+import { ClaudeMark } from "./claude-mark";
 import { goToAgent } from "./agent-tabs";
 import { requestConnect, useInTour } from "./onboarding-flow";
 import { PublishDialog, publishLabel, usePublish } from "./publish-button";
@@ -143,9 +145,11 @@ const agentButton = (active: boolean) =>
 
 /**
  * The agents' button, at the right end of the top strip: it shows their panel and
- * hides it. Beside it, on a Mac, a menu of who to open there: Claude Code, Codex
+ * hides it. Beside it a menu of who to open there: Claude Code, Codex
  * and Grok each in a tab of the panel, "Connect an agent" the connect step, and
- * every other agent launches externally in the vault's folder. Hidden when there's
+ * every other agent launches externally in the vault's folder. On the website the
+ * menu is the same with Markbase's own first, the one that answers there, and
+ * those that run on a Mac marked so. Hidden when there's
  * no launcher or vault (e.g. the guest page).
  *
  * Where nothing in the menu could be used (a browser runs no agent, and none is
@@ -195,15 +199,17 @@ export function AgentMenu({
     </button>
   );
   if (inTour || nothingToOpen) return toggle("Connect an agent");
-  if (launcher.mode === "hosted") return toggle(`Ask ${HOSTED_AGENT_NAME}`);
+  const hosted = launcher.mode === "hosted";
   const label =
     launcher.mode === "local"
       ? "Open in this vault's folder"
-      : "Start a cloud agent on this doc";
+      : hosted
+        ? "Open beside your documents"
+        : "Start a cloud agent on this doc";
   return (
     <DropdownMenu>
       <div className="flex shrink-0 items-center">
-        {toggle("Show the agents", "rounded-r-none")}
+        {toggle(hosted ? `Ask ${HOSTED_AGENT_NAME}` : "Show the agents", "rounded-r-none")}
         <DropdownMenuTrigger asChild>
           <button type="button" aria-label="Choose an agent" title={label} className={cn(agentButton(open), "h-7 rounded-l-none px-1")}>
             <ChevronDown className="size-3 opacity-60" />
@@ -214,10 +220,21 @@ export function AgentMenu({
         <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
           {label}
         </DropdownMenuLabel>
+        {hosted && (
+          <DropdownMenuItem
+            onSelect={() => {
+              goToAgent(vaultId, "claude", open);
+              onOpenChange?.(true);
+            }}
+          >
+            <ClaudeMark className="size-4" />
+            {HOSTED_AGENT_NAME}
+          </DropdownMenuItem>
+        )}
         {AGENTS.map((a) => (
           <DropdownMenuItem
             key={a.id}
-            disabled={a.comingSoon || !launcher.available(a.id)}
+            disabled={a.comingSoon || hosted || !launcher.available(a.id)}
             onSelect={() => {
               if (!a.chat) return launcher.open(a.id, { vaultId, docId: docId ?? undefined, docPath: docPath ?? undefined });
               if (launcher.mode === "local") goToAgent(vaultId, a.chat, open);
@@ -226,7 +243,7 @@ export function AgentMenu({
           >
             <a.icon className="size-4" />
             {a.name}
-            {a.comingSoon && <ComingSoonBadge className="ml-auto" />}
+            {a.comingSoon ? <ComingSoonBadge className="ml-auto" /> : hosted && <Badge variant="outline" className="ml-auto">Mac app only</Badge>}
           </DropdownMenuItem>
         ))}
         {!embed && (

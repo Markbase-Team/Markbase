@@ -2,6 +2,7 @@
 
 import { createContext, useContext, type ReactNode } from "react";
 import { HOSTED_AGENT_NAME, type HostedAllowance } from "@markbase/shared/docs";
+import { CHAT_AGENT_NAMES } from "@markbase/agent/core/agents";
 import type { FileFacts, Look } from "@markbase/agent/core/files";
 import type { AgentReadiness, ChatAgent, ChatSessionMeta, ChatTurn, InstalledAgent, StreamChunk } from "@markbase/agent";
 
@@ -318,6 +319,9 @@ export const localAgent = (agent: AgentPort | null): AgentPort | null => (agent?
 
 /** What the panel is called. */
 export const agentTitle = (agent: AgentPort | null): string => (agent?.hosted ? HOSTED_AGENT_NAME : "Claude Code");
+
+/** What one that chats in the panel is called there: on the website the one Claude is Markbase's. */
+export const chatAgentName = (port: AgentPort | null, agent: ChatAgent): string => (port?.hosted ? HOSTED_AGENT_NAME : CHAT_AGENT_NAMES[agent]);
 
 /**
  * A host menu that claims the tab keys (⌘T, ⌘W, ⌘⇧T, ⌘⌥←/→, ⌃Tab, ⌃⇧Tab)

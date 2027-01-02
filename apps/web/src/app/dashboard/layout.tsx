@@ -1,4 +1,5 @@
 import { getCurrentUser } from "@/lib/supabase/server";
+import { ownerDisplayName } from "@markbase/docs/server";
 import { instanceUrl } from "@/lib/instance-url";
 import { parseFeatures, visibleSidebar } from "@markbase/registry/runtime";
 import { AppSidebar } from "@/components/app-sidebar";
@@ -33,6 +34,7 @@ export default async function AdminDashboardLayout({
   // Middleware guarantees a signed-in user here; fall back gracefully.
   const [user, url, embed] = await Promise.all([getCurrentUser(), instanceUrl(), inEmbedFrame()]);
   const email = user?.email ?? "";
+  const userName = user && !embed ? await ownerDisplayName(user.id, email) : "";
 
   // Which features this build shipped, and what they put in the sidebar.
   // next.config.ts inlined the set at build time; nothing here touches disk.
@@ -59,7 +61,7 @@ export default async function AdminDashboardLayout({
       >
         {/* Inside a card's frame (lib/embed-mode) the app is the documents
             surface alone: no rail, no account menu, no settings. */}
-        {!embed && <AppSidebar email={email} instanceUrl={url} featureEntries={features} />}
+        {!embed && <AppSidebar email={email} userName={userName} instanceUrl={url} featureEntries={features} />}
         {/* One layout at every width: on a phone the rail beside it becomes a
             drawer behind a menu button (AppRail) and nothing else changes. */}
         <SidebarInset className="min-w-0">{children}</SidebarInset>

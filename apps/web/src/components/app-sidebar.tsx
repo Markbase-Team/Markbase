@@ -2,22 +2,17 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronRight, LogOut, Settings } from "lucide-react";
+import { LogOut } from "lucide-react";
 import type { SidebarEntry } from "@markbase/registry";
 import { DEFAULT_APP_URL } from "@markbase/shared/instance";
 import { DreamCreditSettings } from "@markbase/docs/ui/dream-credit";
 import { DisplayNameField } from "@markbase/ui/display-name-field";
 import { JoinLinkField } from "@markbase/ui/join-link";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { AccountMenu } from "@markbase/ui/account-menu";
 import { AppRail } from "@markbase/ui/app-rail";
-import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from "@markbase/ui/sidebar";
+import { useSidebar } from "@markbase/ui/sidebar";
 import { FEATURE_SIDEBAR_SLOTS } from "@/generated/feature-slots";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@markbase/ui/dropdown-menu";
 import {
   Dialog,
   DialogContent,
@@ -29,8 +24,8 @@ import { Button } from "@markbase/ui/button";
 
 /**
  * This shell's main sidebar: the shared AppRail, plus what only the website
- * has — the per-feature sidebar sections generated for this build, and a footer
- * for the signed-in user with Settings and Log out. (The API keys page is
+ * has — the per-feature sidebar sections generated for this build, and what is in
+ * its Settings. The footer is the shared AccountMenu. (The API keys page is
  * still at /dashboard/api-keys; it is just not offered from the menu.)
  *
  * Who sees which entry is decided in the dashboard layout, which knows both
@@ -39,10 +34,13 @@ import { Button } from "@markbase/ui/button";
  */
 export function AppSidebar({
   email,
+  userName,
   instanceUrl,
   featureEntries,
 }: {
   email: string;
+  /** What they are called, as the Mac app shows it too. */
+  userName: string;
   /** This instance's own address; its join link is in Settings unless this is the hosted app. */
   instanceUrl: string;
   /** Contributed by the features this build shipped. See packages/features. */
@@ -51,7 +49,6 @@ export function AppSidebar({
   const router = useRouter();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const { setOpenMobile } = useSidebar();
-  const initial = email.trim().charAt(0).toUpperCase() || "?";
 
   async function logout() {
     await createSupabaseBrowserClient().auth.signOut();
@@ -65,42 +62,15 @@ export function AppSidebar({
       entries={featureEntries}
       slots={FEATURE_SIDEBAR_SLOTS}
       footer={
-        // Signed-in user → drop-up → Settings (with Log out).
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <SidebarMenuButton size="lg" tooltip={email} className="data-[state=open]:bg-sidebar-accent">
-                  <div className="flex size-8 items-center justify-center rounded-full border bg-background text-xs font-semibold">
-                    {initial}
-                  </div>
-                  <span className="flex-1 min-w-0 truncate text-left text-[12px] group-data-[collapsible=icon]:hidden">
-                    {email}
-                  </span>
-                  <ChevronRight className="ml-auto size-4 text-muted-foreground group-data-[collapsible=icon]:hidden" />
-                </SidebarMenuButton>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent
-                side="top"
-                align="start"
-                sideOffset={8}
-                className="w-(--radix-dropdown-menu-trigger-width) min-w-56"
-              >
-                <DropdownMenuItem
-                  onSelect={(e) => {
-                    e.preventDefault();
-                    setSettingsOpen(true);
-                    // On a phone this menu is in the drawer; Settings takes its place.
-                    setOpenMobile(false);
-                  }}
-                >
-                  <Settings className="size-4" />
-                  Settings
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </SidebarMenuItem>
-        </SidebarMenu>
+        <AccountMenu
+          name={userName}
+          onSettings={() => {
+            setSettingsOpen(true);
+            // On a phone this menu is in the drawer; Settings takes its place.
+            setOpenMobile(false);
+          }}
+          onLogOut={() => void logout()}
+        />
       }
     >
       {/* Settings dialog */}
