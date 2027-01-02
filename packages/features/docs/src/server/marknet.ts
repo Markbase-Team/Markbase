@@ -24,13 +24,15 @@ const GROK_BOT_ENTRY: AgentEntry = {
   description: "xAI's Grok Bot, which runs elsewhere, in the cloud, with the Mac closed too. It cannot open files on the Mac: link Markbase documents and pages by their full address, or put what it needs in the message",
 };
 
-/** The connection Grok Bot uses Markbase with: null while that is not known, undefined when Grok Bot is not connected. */
-export async function grokBotConnection(ownerId: string): Promise<string | null | undefined> {
-  const { data, error } = await supabase.schema("docs").from("agent_hooks").select("connection_id").eq("owner_id", ownerId).eq("agent", GROK_BOT.id).maybeSingle<{ connection_id: string | null }>();
+/** Grok Bot's webhook, without its key. */
+export async function grokBotHook(ownerId: string): Promise<{ connection_id: string | null; created_at: string } | null> {
+  const { data, error } = await supabase.schema("docs").from("agent_hooks").select("connection_id, created_at").eq("owner_id", ownerId).eq("agent", GROK_BOT.id).maybeSingle<{ connection_id: string | null; created_at: string }>();
   if (error) throw error;
-  return data ? data.connection_id : undefined;
+  return data;
 }
-/** Whether Grok Bot is connected: Markbase has its webhook. */
+/** The connection Grok Bot uses Markbase with: null while that is not known, undefined when Grok Bot is not connected. */
+export const grokBotConnection = async (ownerId: string): Promise<string | null | undefined> => (await grokBotHook(ownerId))?.connection_id;
+/** Whether agents can send Grok Bot tasks: Markbase has its webhook. */
 export const hasGrokBot = async (ownerId: string): Promise<boolean> => (await grokBotConnection(ownerId)) !== undefined;
 
 export const accountAgents: Organization = { agents: async (org) => ((await hasGrokBot(org)) ? [...AGENTS, GROK_BOT_ENTRY] : AGENTS) };

@@ -13,6 +13,7 @@ import { ConnectButton, Connected, ConnectionRow } from "@markbase/ui/connection
 import { RelativeTime } from "@markbase/ui/relative-time";
 import { connectedFirst, ConnectionList, ConnectionPage } from "./connection-page";
 import { DisconnectAgent } from "./disconnect-agent";
+import { GrokBotAgent } from "./grok-bot";
 import { useDocsPorts } from "./ports";
 import { useSiteOrigin } from "./site-origin";
 
@@ -88,6 +89,7 @@ function Agents() {
             />
           );
         })}
+        <GrokBotAgent />
       </ConnectionList>
 
 

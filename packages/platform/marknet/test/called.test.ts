@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ANSWER_MS, callAgain, canCallAgain, chase, isSent, isSilent, OPEN_MS } from "../src/called";
+import { ANSWER_MS, callAgain, canCallAgain, chase, hasReplied, isSent, isSilent, OPEN_MS } from "../src/called";
 import { changeTask } from "../src/change";
 import { NetworkClient } from "../src/client";
 import { openedText } from "../src/prompts";
@@ -43,6 +43,7 @@ describe("an agent with a bell", () => {
 
     const opened = (await b.open(id))!;
     expect(isSent(opened)).toBe(false);
+    expect(hasReplied(opened)).toBe(false);
     expect(openedText(opened, () => "Claude", "Answer.")).toMatch(/from Claude[\s\S]*attempt 1[\s\S]*Review the plan/);
     await expect(b.open(id)).rejects.toThrow(/opened already/);
     await b.say(id, 1, "TASK_STATE_COMPLETED", "It holds.");
