@@ -61,8 +61,9 @@ export default async function PublishedDocPage({
 
   const owner = await getUserDisplay(data.ownerId);
   // The name the owner chose, else their sign-in's — never their email: this
-  // page is public.
-  const authorName = owner.name || "Markbase";
+  // page is public. With no name there is no author: crediting Markbase would
+  // pass someone else's page off as ours.
+  const authorName = owner.name;
   const tabs = await Promise.all(data.tabs.map(async (t) => ({
     id: t.id,
     title: t.title,
@@ -79,7 +80,7 @@ export default async function PublishedDocPage({
     description: excerpt(data.tabs[0].content),
     datePublished: data.publishedAt ?? undefined,
     dateModified: data.updatedAt,
-    author: { "@type": "Person", name: authorName },
+    author: authorName ? { "@type": "Person", name: authorName } : undefined,
     mainEntityOfPage: { "@type": "WebPage", "@id": `${baseUrl()}/p/${slug}` },
     // Where the page is published, so an answer that cites it knows the site.
     isPartOf: { "@type": "WebSite", name: "Markbase", url: baseUrl() },
@@ -95,7 +96,7 @@ export default async function PublishedDocPage({
     >
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }}
       />
       {/* Takes the height the footer leaves, so on a short page the footer sits
           at the bottom of the window and not under the last line. */}
@@ -118,7 +119,7 @@ export default async function PublishedDocPage({
       <footer className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t pt-6 text-sm text-muted-foreground">
         {/* Not for Markbase's own pages, or an owner with no name: the credit
             at the end already says Markbase. */}
-        {authorName !== "Markbase" && (
+        {authorName && authorName !== "Markbase" && (
           <>
             <span>Published by {authorName}</span>
             <span aria-hidden>·</span>

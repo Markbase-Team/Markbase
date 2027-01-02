@@ -18,6 +18,7 @@ vi.mock("@markbase/docs/server", () => ({
   getPublishedTabs: async (slug: string) =>
     slug === "launch-plan-abc" ? published : slug === "one-image" ? { ...published, tabs: [{ id: "t9", title: "Pic", content: "![a](assets/a.gif)" }] }
     : slug === "one-video" ? { ...published, tabs: [{ id: "t8", title: "Clip", content: "![x](assets/clip.mp4)" }] }
+    : slug === "hostile" ? { ...published, tabs: [{ id: "t6", title: "</script><script>alert(1)</script>", content: "Hi." }] }
     : slug === "linked" ? { ...published, tabs: [{ id: "t7", title: "Launch", content: "See [[pricing]] and [[secret-plan]]." }] }
     : null,
   publishedLinks: async () => (name: string) => (name === "pricing" ? { title: "Pricing and billing", href: "/p/pricing-1" } : null),
@@ -50,6 +51,46 @@ describe("the published page", () => {
     expect(data.isPartOf).toEqual({ "@type": "WebSite", name: "Markbase", url: "https://markbase.so" });
     const metadata = await generateMetadata({ params: Promise.resolve({ slug: "launch-plan-abc" }) });
     expect(metadata.alternates).toEqual({ canonical: "/p/launch-plan-abc", types: { "text/markdown": "/p/launch-plan-abc.md" } });
+  });
+});
+
+describe("the published page's author", () => {
+  const render = async (slug: string, name: string | null) => {
+    owner.name = name;
+    try {
+      const { default: PublishedDocPage } = await import("@/app/p/[slug]/page");
+      const html = renderToStaticMarkup(await PublishedDocPage({ params: Promise.resolve({ slug }) }));
+      return { html, data: JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/)?.[1] ?? "{}") };
+    } finally {
+      owner.name = "Jessie";
+    }
+  };
+
+  it("is the owner, by name", async () => {
+    const { html, data } = await render("linked", "Ana");
+    expect(data.author).toEqual({ "@type": "Person", name: "Ana" });
+    expect(html).toContain("Published by Ana");
+  });
+
+  it("is left out when the owner has no name, never Markbase", async () => {
+    for (const name of [null, ""]) {
+      const { html, data } = await render("linked", name);
+      expect(data.headline).toBe("Launch");
+      expect(data).not.toHaveProperty("author");
+      expect(html).not.toContain("Published by");
+    }
+  });
+
+  it("is not repeated in the footer on Markbase's own pages", async () => {
+    const { html, data } = await render("linked", "Markbase");
+    expect(data.author).toEqual({ "@type": "Person", name: "Markbase" });
+    expect(html).not.toContain("Published by");
+  });
+
+  it("sits in data a document's title cannot break out of", async () => {
+    const { html, data } = await render("hostile", "Ana");
+    expect(data.headline).toBe("</script><script>alert(1)</script>");
+    expect(html).not.toContain("<script>alert(1)");
   });
 });
 
