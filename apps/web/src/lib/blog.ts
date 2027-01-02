@@ -108,6 +108,8 @@ export interface BlogVideo {
   poster: string;
   width: number;
   height: number;
+  /** How long it runs, in whole seconds. */
+  seconds: number;
   /** What the video shows, for anyone who can't watch it. */
   label: string;
 }
@@ -284,6 +286,7 @@ export const BLOG_POSTS: BlogPost[] = [
       poster: "/blog/connect-claude-connector.jpg",
       width: 1920,
       height: 1080,
+      seconds: 57,
       label:
         "Markbase is connected from Claude's connectors: a new account is made during sign-in and Claude is given Owner access. Claude then shows a getting-started card, writes the chat up as a document, comments on another and makes a share link.",
     },
@@ -301,6 +304,7 @@ export const BLOG_POSTS: BlogPost[] = [
       poster: "/blog/markbase-in-claude.jpg",
       width: 1920,
       height: 1080,
+      seconds: 22,
       label:
         "Claude is asked for a Markbase document. It appears as a card in the chat, and Open full page shows the whole document beside the conversation.",
     },
@@ -554,19 +558,47 @@ export function blogPostingData(post: BlogPost) {
   };
 }
 
+/** The pictures in a post's body, as absolute URLs, in the order they appear. */
+export function blogPictures(markdown: string): string[] {
+  return [...markdown.matchAll(/!\[[^\]]*\]\((\/[^)\s]+)\)/g)].map(([, src]) => `${siteUrl()}${src}`);
+}
+
+/** A post's own video as schema.org sees it, so a search or an answer can show it. */
+function blogVideoData(post: BlogPost, video: BlogVideo) {
+  const base = siteUrl();
+  return {
+    "@type": "VideoObject",
+    name: post.title,
+    description: video.label,
+    thumbnailUrl: [`${base}${video.poster}`],
+    uploadDate: `${post.date}T00:00:00Z`,
+    duration: `PT${video.seconds}S`,
+    contentUrl: `${base}${video.mp4}`,
+    width: video.width,
+    height: video.height,
+  };
+}
+
 /**
  * What search engines and AI answers read about a post's page: the article and
- * where it sits, plus its FAQ as an FAQPage when the body has one.
+ * where it sits, its video and the pictures in its text, plus its FAQ as an
+ * FAQPage when the body has one.
  */
 export function blogPageData(post: BlogPost, markdown: string) {
   const base = siteUrl();
   const url = `${base}${blogPath(post.slug)}`;
   const faq = blogFaq(markdown);
+  const posting = blogPostingData(post);
+  const pictures = blogPictures(markdown);
+  // The logo stands in for a picture only when the post has none at all.
+  const own = post.video || post.image ? posting.image : [];
   return {
     "@context": "https://schema.org",
     "@graph": [
       {
-        ...blogPostingData(post),
+        ...posting,
+        ...(pictures.length > 0 ? { image: [...own, ...pictures] } : {}),
+        ...(post.video ? { video: blogVideoData(post, post.video) } : {}),
         isPartOf: { "@type": "Blog", name: "Markbase blog", url: `${base}${blogPath()}` },
       },
       {

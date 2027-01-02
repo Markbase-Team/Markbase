@@ -8,6 +8,8 @@ Anthropic's [Claude Code memory documentation](https://code.claude.com/docs/en/m
 - **Notes it keeps for itself.** Recent versions of Claude Code can save notes about a project as they work and read them back next time. They are useful for small facts, and they are private to your machine and your account.
 - **The code itself.** Claude Code can read your repository, commit history and anything else on disk. Everything it learns that way it learns again, each session.
 
+![A new Claude Code session loads CLAUDE.md and Claude’s own notes, and reads code and documents when needed. Yesterday’s conversation is not carried over](/blog/claude-code-memory-across-sessions.svg)
+
 What it does not carry: the conversation. The reasoning behind a decision, the approach you tried and abandoned, the plan you agreed on at the end of yesterday's session. When the session ends, all of that is gone unless someone wrote it down.
 
 Long sessions have the same problem from the inside. When the context fills up, Claude Code compacts it into a summary, and details drop out of the summary. That is when it starts asking things you already answered.

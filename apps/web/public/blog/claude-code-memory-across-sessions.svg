@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 500" width="960" height="500" role="img" aria-labelledby="t d">
+  <title id="t">What a new Claude Code session starts with</title>
+  <desc id="d">A new Claude Code session loads your CLAUDE.md files and the notes Claude saved. It reads your code and documents when it needs them. Yesterday’s conversation does not carry over.</desc>
+  <style>
+    .box { fill: #ffffff; stroke: #18181b; stroke-width: 2; }
+    .lime { fill: #e5ff6e; stroke: #18181b; stroke-width: 2; }
+    .gone { fill: #f4f4f5; stroke: #a1a1aa; stroke-width: 2; stroke-dasharray: 8 6; }
+    .head { font: 700 24px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #18181b; }
+    .name { font: 600 23px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #18181b; }
+    .small { font: 400 19px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #3f3f46; }
+    .line { stroke: #18181b; stroke-width: 2.5; fill: none; }
+    .lost { stroke: #a1a1aa; stroke-width: 2.5; fill: none; stroke-dasharray: 8 6; }
+    .cross { stroke: #dc2626; stroke-width: 4; stroke-linecap: round; fill: none; }
+  </style>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#18181b"/></marker>
+  </defs>
+  <rect width="960" height="500" fill="#fafafa"/>
+  <rect class="box" x="40" y="40" width="370" height="90" rx="16"/>
+  <text class="name" x="225" y="79" text-anchor="middle">CLAUDE.md</text>
+  <text class="small" x="225" y="107" text-anchor="middle">your rules, loaded at the start</text>
+  <rect class="box" x="40" y="150" width="370" height="90" rx="16"/>
+  <text class="name" x="225" y="189" text-anchor="middle">Claude’s own notes</text>
+  <text class="small" x="225" y="217" text-anchor="middle">loaded at the start</text>
+  <rect class="box" x="40" y="260" width="370" height="90" rx="16"/>
+  <text class="name" x="225" y="299" text-anchor="middle">Your code and documents</text>
+  <text class="small" x="225" y="327" text-anchor="middle">read when needed</text>
+  <rect class="gone" x="40" y="380" width="370" height="90" rx="16"/>
+  <text class="name" x="225" y="419" text-anchor="middle">Yesterday’s conversation</text>
+  <text class="small" x="225" y="447" text-anchor="middle">not carried over</text>
+  <rect class="lime" x="640" y="120" width="280" height="160" rx="16"/>
+  <text class="name" x="780" y="180" text-anchor="middle">New session</text>
+  <text class="small" x="780" y="208" text-anchor="middle">starts with an empty</text>
+  <text class="small" x="780" y="236" text-anchor="middle">conversation</text>
+  <path class="line" d="M410 85 L636 160" marker-end="url(#a)"/>
+  <path class="line" d="M410 195 L636 200" marker-end="url(#a)"/>
+  <path class="line" d="M410 305 L636 240" marker-end="url(#a)"/>
+  <path class="lost" d="M420 425 L780 425"/>
+  <path class="cross" d="M589 414 L611 436 M611 414 L589 436"/>
+  <text class="head" x="800" y="432" text-anchor="start">gone</text>
+</svg>
