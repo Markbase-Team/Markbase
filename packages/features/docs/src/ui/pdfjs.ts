@@ -5,6 +5,12 @@ export async function loadPdfjs(): Promise<typeof import("pdfjs-dist")> {
   return pdfjs;
 }
 
+/** pdf.js's own viewer, which looks for the library on `globalThis` as it loads. */
+export async function loadPdfViewer(): Promise<typeof import("pdfjs-dist/web/pdf_viewer.mjs")> {
+  Object.assign(globalThis, { pdfjsLib: await loadPdfjs() });
+  return import("pdfjs-dist/web/pdf_viewer.mjs");
+}
+
 /** Where its worker is. */
 export const pdfWorker = (): string => new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
 

@@ -56,7 +56,9 @@ Press **Import files** at the top of the sidebar, or drop files on the
 sidebar.
 
 **A PDF stays a PDF.** It is listed beside your documents under its own name,
-opens in a tab as its pages, and is moved, shared and deleted like a document.
+fills its tab with its pages, and is moved, shared and deleted like a document.
+Zoom with the buttons above the pages or by pinching, type a page number to go
+to it, and press ⌘F to find words in it.
 Search finds the words in it, and agents read them. Nobody can change them,
 you or an agent.
 

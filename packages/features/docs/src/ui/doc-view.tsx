@@ -13,7 +13,8 @@ import {
   isPdfName,
   pdfFileOf,
 } from "@markbase/shared/docs";
-import { PdfDoc, PdfOpening } from "./pdf-doc";
+import { PdfDoc } from "./pdf-doc";
+import { PdfOpening } from "./pdf-opening";
 import { docCrdtPool, type CrdtEntry } from "./doc-crdt-pool";
 import { isDraftDocId } from "./first-draft-doc";
 import { isLocalDocId } from "./local-file-crdt";
@@ -154,6 +155,8 @@ export function DocView({
   const isGuest = Boolean(shareToken);
   // A PDF shows its pages. Its text is for search and for agents.
   const pdf = pdfFileOf(tabDocs[0]?.seedMarkdown ?? "");
+  // Until the server answers it is known by its name alone, and its text is not shown first.
+  const isPdf = pdf !== null || (provisional && isPdfName(docPath));
 
   // Which version is open in the main area (CRDT history), or null while editing.
   const [previewIndex, setPreviewIndex] = useState<number | null>(null);
@@ -294,7 +297,7 @@ export function DocView({
   // Cmd/Ctrl+F opens the find bar.
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (pdf) return; // the bar looks through an editor, and the browser's own finds what is on the pages
+      if (isPdf) return; // its viewer has its own
       if ((e.metaKey || e.ctrlKey) && (e.key === "f" || e.key === "F")) {
         if (!rootRef.current || rootRef.current.offsetParent === null) return;
         e.preventDefault();
@@ -304,7 +307,7 @@ export function DocView({
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [pdf]);
+  }, [isPdf]);
 
   // (Re)apply the search to the active subtab's editor as the term or active
   // subtab changes while the bar is open.
@@ -418,6 +421,25 @@ export function DocView({
   // A guest came for one document, and is not told what another says.
   const conflicts = useConflicts(activeTabId, !isGuest);
 
+  const outOfDateBanner = conflicts.outOfDate && previewIndex === null && <OutOfDateBanner key={conflicts.outOfDate.id} mark={conflicts.outOfDate} onOpen={(id) => onOpenWikiLink?.(id, "current")} onStillHolds={conflicts.stillHolds} />;
+  const actionSet = chromeInHeader && onOpenShare && (
+    <DocActionSet
+      key={docId}
+      isOwner={capability === "owner"}
+      canShare={!provisional}
+      docId={docId}
+      tabDocs={tabDocs}
+      title={tabDocs[0]?.title ?? ""}
+      editable={editable}
+      canComment={canComment}
+      onOpenShare={onOpenShare}
+      isDesktop={isDesktop}
+      publish={publish}
+      vaultId={vaultId}
+      path={docPath}
+    />
+  );
+
   return (
     <main ref={rootRef} className="relative flex h-full w-full min-w-0">
       {findOpen && (
@@ -482,7 +504,7 @@ export function DocView({
       {/* No top padding: the grid starts flush against the tab strip so the panel
           column's border-l runs right up to it (no floating gap). Each column adds
           its own top spacing inside instead. */}
-      <div className="flex min-w-0 flex-1 flex-col px-4 pb-3 @container/doc">
+      <div className={cn("flex min-w-0 flex-1 flex-col @container/doc", !isPdf && "px-4 pb-3")}>
         {/* Center + right as a grid: the doc column flexes, the panel is a
             drag-resizable column the grid template adds/removes — cleaner than a
             flex aside for a collapsible sidebar.
@@ -526,7 +548,7 @@ export function DocView({
                 can answer to ITS width, not the viewport's: with the
                 comments/history panel open on a small window the column can be
                 ~350px. Under 32rem the Knowledge button is its icon alone. */}
-            {chromeInHeader && onOpenShare && (
+            {isPdf ? null : actionSet && (
               <div className="mx-auto flex w-full max-w-3xl shrink-0 items-center px-2 pt-2 pb-1">
                 {/* Left rail. Normally empty — it exists to keep the view switcher
                     centred — so the cached-copy badge sits here without moving
@@ -535,44 +557,30 @@ export function DocView({
                   <CachedCopyBadge state={cachedCopy} />
                   <AgentsHereBar agents={agents} onGoTo={(name) => editorHandles.current.get(activeTabId)?.scrollToAgent(name)} />
                 </div>
-                {!pdf && (
-                  <ViewModeSwitcher
-                    mode={viewMode}
-                    onPreview={() => setViewMode("preview")}
-                    onMarkdown={() => setViewMode("markdown")}
-                  />
-                )}
+                <ViewModeSwitcher
+                  mode={viewMode}
+                  onPreview={() => setViewMode("preview")}
+                  onMarkdown={() => setViewMode("markdown")}
+                />
                 <div className="flex flex-1 justify-end">
-                  <DocActionSet
-                    key={docId}
-                    isOwner={capability === "owner"}
-                    canShare={!provisional}
-                    docId={docId}
-                    tabDocs={tabDocs}
-                    title={tabDocs[0]?.title ?? ""}
-                    editable={editable}
-                    canComment={canComment}
-                    onOpenShare={onOpenShare}
-                    isDesktop={isDesktop}
-                    publish={publish}
-                    vaultId={vaultId}
-                    path={docPath}
-                  />
+                  {actionSet}
                 </div>
               </div>
             )}
+            {isPdf ? (
+              // Edge to edge, as a PDF viewer is: none of the page a document's text sits on.
+              <>
+                {outOfDateBanner && <div className="px-4 pt-2">{outOfDateBanner}</div>}
+                {pdf ? <PdfDoc key={docId} docId={docId} path={pdf} title={tabDocs[0].title} lead={<CachedCopyBadge state={cachedCopy} />} actions={actionSet} /> : <div className="relative flex-1"><PdfOpening /></div>}
+              </>
+            ) : (
             <div className="flex min-h-0 flex-1">
             {/* overflow-x-hidden: with overflow-y alone the browser lets the page scroll sideways too,
                 by whatever sticks out of it. Wide content scrolls in its own box (tiptap.css). */}
             <div ref={scrollRef} className="quiet-scrollbar min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto [scrollbar-gutter:stable]">
               <div ref={contentRef} className="mx-auto max-w-3xl px-2 pt-3 pb-40">
-                {conflicts.outOfDate && previewIndex === null && <OutOfDateBanner key={conflicts.outOfDate.id} mark={conflicts.outOfDate} onOpen={(id) => onOpenWikiLink?.(id, "current")} onStillHolds={conflicts.stillHolds} />}
-                {pdf ? (
-                  <PdfDoc key={docId} docId={docId} path={pdf} />
-                ) : provisional && isPdfName(docPath) ? (
-                  // Known by its name alone until the server answers: not its text first and then its pages.
-                  <PdfOpening />
-                ) : viewMode === "markdown" ? (
+                {outOfDateBanner}
+                {viewMode === "markdown" ? (
                   // Editable raw markdown, one textarea per subtab. Each edits its
                   // tab's Y.Doc markdown directly (the source of truth), so the
                   // change reaches the rich editor and the cloud like any edit.
@@ -641,10 +649,11 @@ export function DocView({
               </div>
             </div>
             </div>
+            )}
           </div>
 
           {panelOpen && (
-            <aside className="relative flex min-h-0 min-w-0 flex-col border-l pl-4 pt-3 @max-[36rem]/doc:absolute @max-[36rem]/doc:inset-0 @max-[36rem]/doc:z-20 @max-[36rem]/doc:border-l-0 @max-[36rem]/doc:bg-background @max-[36rem]/doc:pl-0">
+            <aside className={cn("relative flex min-h-0 min-w-0 flex-col border-l pl-4 pt-3 @max-[36rem]/doc:absolute @max-[36rem]/doc:inset-0 @max-[36rem]/doc:z-20 @max-[36rem]/doc:border-l-0 @max-[36rem]/doc:bg-background @max-[36rem]/doc:pl-0", isPdf && "pr-4 pb-3")}>
               {/* Drag the left edge to resize the panel. Not when the panel lays
                   over the document: there is no edge to drag. */}
               <div
