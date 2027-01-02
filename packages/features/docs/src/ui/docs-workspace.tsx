@@ -230,6 +230,8 @@ export function DocsWorkspace({
   // is a different folder, so a fresh panel (the dock is keyed by it).
   const [docVault, setDocVault] = useState<string | null>(null);
   if (data?.vaultId && data.vaultId !== docVault) setDocVault(data.vaultId);
+  // A blank tab is in the focused vault, unless a conversation is open already.
+  if (!activeId && !agentShown && vaultId && docVault) setDocVault(null);
   const agentVault = docVault ?? vaultId ?? null;
   const agentOpen = agentShown && agentVault !== null;
   /** Beside the documents, and not under them. */
@@ -242,6 +244,8 @@ export function DocsWorkspace({
   /** With no tab open, the draft shows as the one it will be. */
   const ownTab = drafting && tabs.length === 0;
   const draftedId = useFirstDocument((d) => d?.docId ?? null);
+  /** The canvas asks a new account what they are working on. */
+  const askingFirst = !activeId && !special && !drafting && firstAsk && vaultId ? { firstAsk, vaultId } : null;
   const askFirst = useCallback(
     (prompt: string) => {
       if (!vaultId || !firstAsk) return;
@@ -348,7 +352,8 @@ export function DocsWorkspace({
           {(activeId || drafting) && (
             <PanelTabBar panelTab={panelTab} panelOpen={panelOpen} onPanelTabChange={setPanelTab} onPanelOpenChange={setPanelOpen} />
           )}
-          {(activeId || drafting || agentOpen) && (
+          {/* There with no document open too. Only the first question stands alone: it is put to the agent itself. */}
+          {(!askingFirst || agentOpen) && (
             <div
               className={cn("flex h-full items-center", agentBeside ? "ml-3 border-l border-border" : "ml-0.5")}
               style={agentBeside ? { width: `var(--agent-panel-w, ${agentWidth}px)` } : undefined}
@@ -433,12 +438,12 @@ export function DocsWorkspace({
             <FirstFailed onEmptyPage={onEmptyPage} />
           ) : drafting ? (
             <FirstDraft userName={userName} isDesktop={isDesktop} />
-          ) : firstAsk && vaultId ? (
+          ) : askingFirst ? (
             <FirstAsk
-              vaultId={vaultId}
+              vaultId={askingFirst.vaultId}
               onAsk={askFirst}
               onEmptyPage={() => {
-                firstAsk.onAsked();
+                askingFirst.firstAsk.onAsked();
                 onEmptyPage();
               }}
             />
