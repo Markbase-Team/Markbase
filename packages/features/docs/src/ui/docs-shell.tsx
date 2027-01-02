@@ -19,6 +19,7 @@ import {
   initialTabs,
   popAction,
   reachableDocIds,
+  recentDocIds,
   reduceTabs,
   restoreTabs,
   serializeTabs,
@@ -27,6 +28,7 @@ import {
   type OpenIntent,
 } from "@markbase/shared/docs/workspace-tabs";
 import { DocsSidebar } from "./docs-sidebar";
+import { isQuickOpenKey, QuickOpen } from "./quick-open";
 import { isUntitled } from "@markbase/shared/docs";
 import { docResolver, type LinkableDoc } from "@markbase/shared/docs/doc-links";
 import { setActiveDoc } from "./active-doc";
@@ -86,6 +88,7 @@ const TAB_COMMANDS = [
   "forward",
   "nextTab",
   "prevTab",
+  "goToFile",
 ] as const;
 type TabCommand = (typeof TAB_COMMANDS)[number];
 function isTabCommand(s: string): s is TabCommand {
@@ -225,6 +228,8 @@ export function DocsShell({
   const setSidebarOpen = setToggled;
   // The sidebar's two states: the file tree, or a search across the vault.
   const [searching, setSearching] = useState(false);
+  // ⌘P: go to a file by typing its name.
+  const [quickOpen, setQuickOpen] = useState(false);
 
   // The tabs. They start from the URL (a deep link renders its document at once)
   // and are replaced by the stored set once mounted.
@@ -689,6 +694,8 @@ export function DocsShell({
     [resolveDoc, focusedVaultId, openDoc, idFromPath, titleOf]
   );
 
+  const recent = useMemo(() => recentDocIds(tabs), [tabs]);
+
   // Stable, because the workspace and its memoised slots receive them.
   const selectTab = useCallback((tabId: string) => act({ type: "select", tabId }), [act]);
   const closeTab = useCallback((tabId: string) => act({ type: "close", tabId }), [act]);
@@ -726,6 +733,8 @@ export function DocsShell({
           return act({ type: "selectRelative", delta: 1 });
         case "prevTab":
           return act({ type: "selectRelative", delta: -1 });
+        case "goToFile":
+          return setQuickOpen((on) => !on);
       }
     },
     [act, newTab, closeActiveTab, goBack, goForward]
@@ -744,11 +753,19 @@ export function DocsShell({
 
   // The keys a browser lets us have. ⌘⌥← / ⌘⌥→ (Ctrl+Alt elsewhere) step back and
   // forward in the tab — Obsidian's keys; the desktop menu owns those there.
+  // ⌘P (Ctrl+P elsewhere) goes to a file; the desktop menu owns that one too.
   // ⌘1–⌘8 pick a tab by position and ⌘9 the last, where the browser doesn't keep
   // them for its own tabs (i.e. the desktop app).
   useEffect(() => {
     const menuOwnsKeys = ports.tabMenu !== null;
     function onKey(e: KeyboardEvent) {
+      if (isQuickOpenKey(e)) {
+        if (menuOwnsKeys) return;
+        e.preventDefault(); // the browser's Print
+        e.stopPropagation();
+        if (!e.repeat) runTabCommand("goToFile");
+        return;
+      }
       if (!(e.metaKey || e.ctrlKey) || e.shiftKey) return;
       if (e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
         if (menuOwnsKeys) return;
@@ -1208,6 +1225,13 @@ export function DocsShell({
           onEmptyPage={newDoc}
         />
 
+        <QuickOpen
+          open={quickOpen}
+          onOpenChange={setQuickOpen}
+          docs={docsReadFor === focusedVaultId ? vaultDocs : null}
+          recent={recent}
+          onOpenDoc={openDoc}
+        />
         <NewVaultModal
           open={modalOpen}
           onOpenChange={setModalOpen}

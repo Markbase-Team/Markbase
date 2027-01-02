@@ -104,6 +104,30 @@ export function reachableDocIds(tabs: readonly DocTab[]): Set<string> {
 }
 
 /**
+ * The documents opened lately, newest first, without the one on screen: this
+ * tab's history back from where it is, then what the other tabs show, then the
+ * rest of every history, and last what was closed.
+ */
+export function recentDocIds(s: DocTabsState): string[] {
+  const here = activeTab(s);
+  const others = s.tabs.filter((t) => t !== here);
+  const ids = new Set<string>();
+  const add = (entries: readonly HistEntry[]) => {
+    for (let i = entries.length - 1; i >= 0; i--) ids.add(entries[i].docId);
+  };
+  if (here) add(here.history.slice(0, Math.max(0, here.index)));
+  for (const t of others) {
+    const shows = currentEntry(t);
+    if (shows) ids.add(shows.docId);
+  }
+  if (here) add(here.history.slice(here.index + 1));
+  for (const t of [...others, ...s.closed]) add(t.history);
+  const showing = activeDocId(s);
+  if (showing) ids.delete(showing);
+  return [...ids];
+}
+
+/**
  * What a click asks for. ⌘/Ctrl-click and middle-click open a new tab — the
  * browser's gestures, and Obsidian's. Everything else opens in place.
  */
