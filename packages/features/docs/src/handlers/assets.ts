@@ -107,7 +107,7 @@ async function docReader(
 }
 
 // GET ?vault=<id> — every asset in the vault, each with a signed URL, for its
-// owner. In a team's vault, the ones the caller can see. `urls=0` leaves the URLs out (url: null) for callers that only diff
+// owner. In a team's vault, the ones the caller can see. With `path=`, that one alone. `urls=0` leaves the URLs out (url: null) for callers that only diff
 // the list. Honors If-None-Match: an unchanged list is a 304.
 //
 // GET ?doc=<id> — the one route to a document's images (`docAssetsPath`), for
@@ -124,7 +124,7 @@ export const listAssetsEndpoint = selfCheckedEndpoint({
   params: [
     { name: "vault", type: "string", description: "One of your vaults: every file in it. Exclusive with doc." },
     { name: "doc", type: "string", description: "A document you can read: the files it links to. Exclusive with vault." },
-    { name: "path", type: "string", description: "With doc: one image as the document writes it. Answers with a redirect to the file." },
+    { name: "path", type: "string", description: "With doc: one image as the document writes it. Answers with a redirect to the file. With vault: list only the file at this path." },
     { name: "urls", type: "string", description: "`0`: leave out the signed download URLs." },
   ],
   summary: "List the images and files in a vault, or the ones a document links to",
@@ -135,7 +135,6 @@ export const listAssetsEndpoint = selfCheckedEndpoint({
   const target = params.get("path");
   if (vaultId && docId) return json({ error: "vault and doc are exclusive" }, 400);
   if (!vaultId && !docId) return json({ error: "vault or doc is required" }, 400);
-  if (target !== null && !docId) return json({ error: "path needs doc" }, 400);
 
   let assets: DocAsset[];
   if (docId) {
@@ -160,7 +159,7 @@ export const listAssetsEndpoint = selfCheckedEndpoint({
     if (!vault || !(await roleInVault(vault, a.actor.userId))) {
       return json({ error: "Vault not found" }, 404);
     }
-    assets = (await assetsForPerson(vault, a.actor.userId)).map((row) => ({ row, targets: [] }));
+    assets = (await assetsForPerson(vault, a.actor.userId)).filter((row) => target === null || row.path === target).map((row) => ({ row, targets: [] }));
   }
 
   const withUrls = params.get("urls") !== "0";

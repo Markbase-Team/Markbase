@@ -197,6 +197,12 @@ export const createDocEndpoint = endpoint({
      * person. Credits the first version; see adoptedFileActor.
      */
     written_by?: { agent?: string | null } | null;
+    /**
+     * Only ask whether it could be created, and create nothing: an import
+     * uploads a file's pictures first, and should not for a document there is
+     * no room for.
+     */
+    check?: boolean;
   } = {};
   try {
     body = await req.json();
@@ -251,6 +257,7 @@ export const createDocEndpoint = endpoint({
   const vaultId = body.vault_id ?? (await ensureDefaultVault(a.actor.userId)).id;
   const content = docToMarkdown(doc);
   const notice = await roomForDocument(req.headers, vaultId, a.actor.userId, content);
+  if (body.check) return json({ fits: true });
   const created = await createDocument({
     title: body.title,
     content,

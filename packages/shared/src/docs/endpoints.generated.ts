@@ -831,7 +831,7 @@ export const GENERATED_DOC_ENDPOINTS: readonly DocEndpoint[] = [
       {
         "name": "path",
         "type": "string",
-        "description": "With doc: one image as the document writes it. Answers with a redirect to the file."
+        "description": "With doc: one image as the document writes it. Answers with a redirect to the file. With vault: list only the file at this path."
       },
       {
         "name": "urls",

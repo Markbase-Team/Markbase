@@ -30,7 +30,7 @@ import { docGet } from "./doc-get";
 import { isLocalDocId } from "./local-file-crdt";
 
 /** A large file goes to storage on a signed URL: this page's own fetch, with no credentials of ours. */
-const UPLOAD_PORTS: AssetUploadPorts = {
+export const UPLOAD_PORTS: AssetUploadPorts = {
   api: (path, init) => api.request(path, init),
   storage: (url, init) => fetch(url, init),
 };

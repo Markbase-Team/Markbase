@@ -1,6 +1,8 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { agentLogos } from "./src/vite-agent-logos";
 // Imported by path, not as @markbase/registry/web: Vite externalizes anything it
@@ -11,6 +13,8 @@ import { featuresEnvValue } from "../../packages/platform/registry/src/web";
 
 const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 
+// pdf.js's font tables, served here as the website serves them (apps/web/scripts/gen-pdf-cmaps.ts).
+const pdfCmaps = join(dirname(createRequire(here("../../packages/features/docs/package.json")).resolve("pdfjs-dist/package.json")), "cmaps");
 
 // The renderer half of this app.
 //
@@ -32,7 +36,7 @@ const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 export default defineConfig({
   root: here("./src/renderer"),
   base: "./",
-  plugins: [react(), tailwindcss(), agentLogos(here("../web/public/agent-logos"), here("./dist/renderer/agent-logos")), agentLogos(here("../web/public/markbase-logo.png"), here("./dist/renderer/markbase-logo.png"))],
+  plugins: [react(), tailwindcss(), agentLogos(here("../web/public/agent-logos"), here("./dist/renderer/agent-logos")), agentLogos(here("../web/public/markbase-logo.png"), here("./dist/renderer/markbase-logo.png")), agentLogos(pdfCmaps, here("./dist/renderer/pdf-cmaps"))],
   // @markbase/shared/browser reads the Supabase project from the names the
   // website's build gives it. These pages have no Next build, and the pair
   // cannot be baked in either: this app is built once and the machine it runs

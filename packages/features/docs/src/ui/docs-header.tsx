@@ -1,7 +1,9 @@
 "use client";
 
-import { FilePlus, FolderPlus, PanelLeftClose, Search } from "lucide-react";
+import { FilePlus, FileUp, FolderPlus, PanelLeftClose, Search } from "lucide-react";
+import { useRef } from "react";
 import { cn } from "@markbase/ui/utils";
+import { OFFICE_ACCEPT } from "./read-office";
 
 // The header row of the documentation sidebar: the icon-only create actions,
 // the search toggle and the collapse toggle. On desktop it also reserves room
@@ -32,6 +34,8 @@ export function DocsHeader({
   onToggleSearch,
   onNewFolder,
   onNewDoc,
+  onImport,
+  importing,
   onCollapse,
 }: {
   isDesktop: boolean;
@@ -49,8 +53,12 @@ export function DocsHeader({
   onToggleSearch?: () => void;
   onNewFolder: () => void;
   onNewDoc: () => void;
+  /** Bring PDF, Word and PowerPoint files in as documents. Absent where there is no vault to bring them into. */
+  onImport?: (files: File[]) => void;
+  importing?: boolean;
   onCollapse?: () => void;
 }) {
+  const picker = useRef<HTMLInputElement>(null);
   const iconBtn =
     "rounded-md p-1.5 text-muted-foreground/80 transition hover:bg-sidebar-accent hover:text-foreground disabled:opacity-50";
   // Icon-only buttons: the button opts out of the window-drag region, but its SVG
@@ -117,6 +125,33 @@ export function DocsHeader({
                 >
                   <FilePlus className="size-4" strokeWidth={1.5} />
                 </button>
+                {onImport && (
+                  <>
+                    <button
+                      type="button"
+                      aria-label="Import files"
+                      title="Import PDF, Word or PowerPoint"
+                      onClick={() => picker.current?.click()}
+                      disabled={importing}
+                      className={iconBtn}
+                    >
+                      <FileUp className="size-4" strokeWidth={1.5} />
+                    </button>
+                    <input
+                      ref={picker}
+                      type="file"
+                      multiple
+                      hidden
+                      accept={OFFICE_ACCEPT}
+                      data-testid="import-files"
+                      onChange={(e) => {
+                        const files = [...(e.target.files ?? [])];
+                        e.target.value = ""; // so that the same file can be picked again
+                        onImport(files);
+                      }}
+                    />
+                  </>
+                )}
               </>
             )}
             {onCollapse && (

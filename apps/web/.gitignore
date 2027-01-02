@@ -2,3 +2,5 @@ src/generated/
 # route files gen-feature-slots.ts writes from the feature manifests
 src/app/(features)/
 src/app/dashboard/(features)/
+# pdf.js's font tables, which gen-pdf-cmaps.ts copies from the package
+public/pdf-cmaps/

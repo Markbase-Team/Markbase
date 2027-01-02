@@ -282,6 +282,13 @@ describe("GET /assets?doc=:id", () => {
     expect(assets.map((a) => [a.path, a.targets])).toEqual(vaultAssets.map((a) => [a.path, []]));
   });
 
+  it("gives one file of the vault by its path", async () => {
+    listAssets.mockResolvedValue(vaultAssets);
+    const ask = async (path: string) => ((await (await assetsHandler.GET(req(OWNER, `/assets?vault=a0000000-0000-4000-8000-000000000001&path=${path}`))).json()) as { assets: Array<{ path: string }> }).assets.map((a) => a.path);
+    expect(await ask(encodeURIComponent(vaultAssets[0].path))).toEqual([vaultAssets[0].path]);
+    expect(await ask("assets/none.pdf")).toEqual([]);
+  });
+
   it("refuses a stranger the vault list", async () => {
     expect((await assetsHandler.GET(req(null, "/assets?vault=a0000000-0000-4000-8000-000000000001"))).status).toBe(401);
   });
@@ -304,10 +311,10 @@ describe("GET /assets?doc=:id", () => {
     expect(again.status).toBe(304);
   });
 
-  it("refuses vault and doc together, neither, and a path without a doc", async () => {
+  it("refuses vault and doc together, neither, and a path in neither", async () => {
     expect((await assetsHandler.GET(req(OWNER, "/assets?vault=a0000000-0000-4000-8000-000000000001&doc=doc_1"))).status).toBe(400);
     expect((await assetsHandler.GET(req(OWNER, "/assets"))).status).toBe(400);
-    expect((await assetsHandler.GET(req(OWNER, "/assets?vault=a0000000-0000-4000-8000-000000000001&path=x.png"))).status).toBe(400);
+    expect((await assetsHandler.GET(req(OWNER, "/assets?path=x.png"))).status).toBe(400);
   });
 
   it("says which targets in the text name each file, so every reader's editor can show them", async () => {

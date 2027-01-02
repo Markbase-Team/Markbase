@@ -43,9 +43,25 @@ An image a document references, `![diagram](assets/diagram.png)`, is uploaded
 with it and downloaded wherever the vault is mounted, so the folder renders
 offline in any editor. Images are compared by content, never by name.
 
+### PDF, Word and PowerPoint
+
+Press **Import files** at the top of the sidebar, or drop files on the
+sidebar. Each `.pdf`, `.docx` or `.pptx` becomes a document: its headings,
+lists, tables and pictures, and for a deck its slides in order with their
+speaker notes. The file is read in your browser or the desktop app. It is then
+kept in the vault's `assets` folder, and the document's first line links to it.
+
+- The document is a copy. Changing the file later does not change it.
+- A scanned PDF is pictures of pages, with no text to bring in, and is refused.
+- A file with a password is refused. So are `.doc` and `.ppt`: save those as
+  `.docx` or `.pptx` first.
+- In a team's vault, the file itself opens only for the person who imported
+  it. Move the document to Knowledge and the team can read it, with its
+  pictures.
+
 ### What is left alone
 
-PDFs, an Obsidian workspace, `.DS_Store`: a vault sits next to other files and
+PDFs you put in the folder yourself, an Obsidian workspace, `.DS_Store`: a vault sits next to other files and
 never touches them. Dotfiles and dot-folders are never synced.
 
 ### .markbaseignore

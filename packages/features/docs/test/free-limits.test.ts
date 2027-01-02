@@ -62,6 +62,13 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 describe("documents", () => {
+  it("says whether one would fit, and makes none, when only asked", async () => {
+    expect(await (await create({ title: "Import", check: true })).json()).toEqual({ fits: true });
+    held!.documents = FREE_LIMITS.documents;
+    expect((await create({ title: "Import", check: true })).status).toBe(409);
+    expect(createDocument).not.toHaveBeenCalled();
+  });
+
   it("lets the last one in, and not the next", async () => {
     held!.documents = FREE_LIMITS.documents - 1;
     expect((await create({ title: "Last" })).status).toBe(201);

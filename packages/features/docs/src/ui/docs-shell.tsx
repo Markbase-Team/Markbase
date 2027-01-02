@@ -47,6 +47,10 @@ import { SHARED_SCOPE, isSharedScope } from "./scope";
 import { DocsStoreProvider, loadedTitle, preloadDocWorkspaces, subscribeLoadedDocs } from "./docs-store";
 import { DocsWorkspace } from "./docs-workspace";
 import { DocsHeader } from "./docs-header";
+import { ImportDrop } from "./import-drop";
+import { keptFileUrl } from "./import-office";
+import { officeKind } from "./read-office";
+import { useOfficeImport } from "./use-office-import";
 import { fetchDocList, refreshDocList, invalidateDocLists, peekDocList, subscribeDocLists } from "./doc-list-fetch";
 import { LinkTitles } from "./wiki-link";
 import { cachedGet, invalidateUrl } from "@markbase/ui/app-cache";
@@ -679,6 +683,13 @@ export function DocsShell({
       // is in another vault, or was shared. Its title comes with the document.
       const id = hit?.id ?? (target.startsWith("/") ? idFromPath(target) : null);
       if (!id) {
+        // The file an imported document came from, which its first line links to.
+        if (focusedVaultId && officeKind(target)) {
+          const url = await keptFileUrl(focusedVaultId, target).catch(() => null);
+          if (url) return ports.links.openExternal(url);
+          toast(`${target.split("/").pop()} is not here for you. Only the person who imported it can open it.`);
+          return;
+        }
         toast(quote ? "The document this came from is not in this vault anymore." : `No document called "${target}" here.`);
         return;
       }
@@ -686,7 +697,7 @@ export function DocsShell({
       // A citation's quote: scroll to the passage and flash it once the document is open.
       if (quote) requestQuoteJump({ docId: id, quote });
     },
-    [resolveDoc, focusedVaultId, openDoc, idFromPath, titleOf]
+    [resolveDoc, focusedVaultId, openDoc, idFromPath, titleOf, ports.links]
   );
 
   // Stable, because the workspace and its memoised slots receive them.
@@ -819,6 +830,17 @@ export function DocsShell({
   );
 
   const newDoc = useCallback(() => void createDoc(), [createDoc]);
+
+  const importVault = isSharedScope(focusedVaultId) ? null : focusedVaultId;
+  const onImported = useCallback(
+    (doc: { id: string; title: string }) => {
+      invalidateDocLists();
+      setTreeVersion((v) => v + 1);
+      openDoc(doc.id, doc.title);
+    },
+    [openDoc]
+  );
+  const { importing, importFiles } = useOfficeImport(importVault, onImported);
 
   const newFolder = useCallback(async () => {
     if (isSharedScope(focusedVaultId)) return;
@@ -1107,7 +1129,7 @@ export function DocsShell({
   }
 
   const fileList = (
-    <>
+    <ImportDrop onDrop={importVault && !importing ? importFiles : undefined}>
       <DocsHeader
         isDesktop={isDesktop}
         canCreate={!sharedFocused}
@@ -1121,6 +1143,8 @@ export function DocsShell({
         }}
         onNewFolder={() => void newFolder()}
         onNewDoc={newDoc}
+        onImport={importVault ? (files) => void importFiles(files) : undefined}
+        importing={importing}
         onCollapse={() => setSidebar(false)}
       />
       <DocsSidebar
@@ -1141,7 +1165,7 @@ export function DocsShell({
         onTeamChanged={onTeamChanged}
         notice={notice}
       />
-    </>
+    </ImportDrop>
   );
 
   return (
