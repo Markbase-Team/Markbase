@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 460" width="960" height="460" role="img" aria-labelledby="t d">
+  <title id="t">When the next Codex chat can use what you decided</title>
+  <desc id="d">With Codex memories turned on, a chat must be idle for 6 hours before Codex may learn from it, so a chat opened sooner does not know. A document is ready as soon as it is saved, and the next chat can read it.</desc>
+  <style>
+    .box { fill: #ffffff; stroke: #18181b; stroke-width: 2; }
+    .lime { fill: #e5ff6e; stroke: #18181b; stroke-width: 2; }
+    .gone { fill: #f4f4f5; stroke: #a1a1aa; stroke-width: 2; stroke-dasharray: 8 6; }
+    .head { font: 700 24px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #18181b; }
+    .name { font: 600 23px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #18181b; }
+    .small { font: 400 19px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #3f3f46; }
+    .line { stroke: #18181b; stroke-width: 2.5; fill: none; }
+    .lost { stroke: #a1a1aa; stroke-width: 2.5; fill: none; stroke-dasharray: 8 6; }
+    .cross { stroke: #dc2626; stroke-width: 4; stroke-linecap: round; fill: none; }
+  </style>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#18181b"/></marker>
+  </defs>
+  <rect width="960" height="460" fill="#fafafa"/>
+  <text class="head" x="40" y="52" text-anchor="start">Codex memories, once turned on</text>
+  <rect class="box" x="40" y="76" width="250" height="110" rx="16"/>
+  <text class="name" x="165" y="125" text-anchor="middle">Chat ends</text>
+  <text class="small" x="165" y="153" text-anchor="middle">We drop Redis</text>
+  <path class="line" d="M290 131 L352 131" marker-end="url(#a)"/>
+  <rect class="gone" x="355" y="76" width="250" height="110" rx="16"/>
+  <text class="name" x="480" y="125" text-anchor="middle">6 hours idle</text>
+  <text class="small" x="480" y="153" text-anchor="middle">Codex waits</text>
+  <path class="line" d="M605 131 L667 131" marker-end="url(#a)"/>
+  <rect class="box" x="670" y="76" width="250" height="110" rx="16"/>
+  <text class="name" x="795" y="125" text-anchor="middle">Maybe a memory</text>
+  <text class="small" x="795" y="153" text-anchor="middle">Codex decides</text>
+  <text class="head" x="40" y="262" text-anchor="start">A document</text>
+  <rect class="box" x="40" y="286" width="250" height="110" rx="16"/>
+  <text class="name" x="165" y="335" text-anchor="middle">Chat ends</text>
+  <text class="small" x="165" y="363" text-anchor="middle">We drop Redis</text>
+  <path class="line" d="M290 341 L352 341" marker-end="url(#a)"/>
+  <rect class="lime" x="355" y="286" width="250" height="110" rx="16"/>
+  <text class="name" x="480" y="335" text-anchor="middle">decisions.md</text>
+  <text class="small" x="480" y="363" text-anchor="middle">ready when saved</text>
+  <path class="line" d="M605 341 L667 341" marker-end="url(#a)"/>
+  <rect class="box" x="670" y="286" width="250" height="110" rx="16"/>
+  <text class="name" x="795" y="335" text-anchor="middle">Next chat</text>
+  <text class="small" x="795" y="363" text-anchor="middle">reads it right away</text>
+  <text class="small" x="480" y="436" text-anchor="middle">6 hours is the default in OpenAI’s configuration reference.</text>
+</svg>

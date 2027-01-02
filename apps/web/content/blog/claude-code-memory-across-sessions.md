@@ -74,4 +74,4 @@ Rules for every agent can go in `AGENTS.md`, which Codex, Cursor and others read
 
 ## Related reading
 
-[Shared memory for AI agents](/blog/shared-memory-for-ai-agents) covers the same idea across several agents and tools, and [Agents](/docs/agents) in the docs explains how Claude Code reaches a vault.
+[Shared memory for AI agents](/blog/shared-memory-for-ai-agents) covers the same idea across several agents and tools, [Codex memory across sessions](/blog/codex-memory-across-sessions) answers the question for Codex, and [Agents](/docs/agents) in the docs explains how Claude Code reaches a vault.
